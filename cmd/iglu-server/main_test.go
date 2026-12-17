@@ -18,7 +18,7 @@ func TestServeAnswersAndStopsCleanlyOnCancel(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, ln, api.New(nil)) }()
+	go func() { done <- serve(ctx, ln, api.New(api.Config{})) }()
 
 	resp, err := http.Get("http://" + ln.Addr().String() + "/healthz")
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 )
@@ -21,18 +22,33 @@ const checkTimeout = 5 * time.Second
 // Check reports whether one dependency is working. It must honour ctx.
 type Check func(ctx context.Context) error
 
-// Server serves every route in api/openapi.yaml.
-type Server struct {
-	checks  map[string]Check
-	mux     *http.ServeMux
-	handler http.Handler // mux behind the standard middleware
-	routes  []string     // registered "METHOD /path" patterns, for the route check
+// Config is what the API server needs from the rest of Iglu.
+type Config struct {
+	// Checks are the readiness checks by name, as shown by /readyz (spec §19.1).
+	Checks map[string]Check
+	// TrustedProxies returns the current system.trusted_proxy_cidrs setting.
+	// It is called on every request; nil means no proxy is trusted.
+	TrustedProxies func() []netip.Prefix
 }
 
-// New builds the API server. checks are the readiness checks by name, as shown
-// by /readyz (spec §19.1).
-func New(checks map[string]Check) *Server {
-	s := &Server{checks: checks, mux: http.NewServeMux()}
+// Server serves every route in api/openapi.yaml.
+type Server struct {
+	checks         map[string]Check
+	trustedProxies func() []netip.Prefix
+	limiter        *rateLimiter
+	mux            *http.ServeMux
+	handler        http.Handler // mux behind the standard middleware
+	routes         []string     // registered "METHOD /path" patterns, for the route check
+}
+
+// New builds the API server.
+func New(cfg Config) *Server {
+	s := &Server{
+		checks:         cfg.Checks,
+		trustedProxies: cfg.TrustedProxies,
+		limiter:        newRateLimiter(globalRatePerMinute),
+		mux:            http.NewServeMux(),
+	}
 	strict := NewStrictHandlerWithOptions(s, nil, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, _ error) {
 			WriteError(w, http.StatusBadRequest, "bad_request", "The request could not be read.", nil)
@@ -49,7 +65,7 @@ func New(checks map[string]Check) *Server {
 		},
 	})
 	s.mux.HandleFunc("/", s.fallback)
-	s.handler = chain(s.mux)
+	s.handler = s.chain(s.mux)
 	return s
 }
 

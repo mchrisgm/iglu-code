@@ -22,10 +22,12 @@ const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 
 	"base-uri 'self'; form-action 'self'; object-src 'none'"
 
 // chain wraps next in the standard middleware, outermost first: the request ID
-// exists before anything logs, the access log sees the final status, and
-// recovery sits inside it so a panic is logged as the 500 it becomes.
-func chain(next http.Handler) http.Handler {
-	return withRequestID(withAccessLog(withRecovery(withSecurityHeaders(withBodyLimit(next)))))
+// and client address exist before anything logs, the access log sees the final
+// status, recovery sits inside it so a panic is logged as the 500 it becomes,
+// and the rate limit sits inside the security headers so a 429 carries them.
+func (s *Server) chain(next http.Handler) http.Handler {
+	return withRequestID(s.withClientIP(withAccessLog(withRecovery(
+		withSecurityHeaders(s.withRateLimit(withBodyLimit(next)))))))
 }
 
 type requestIDKey struct{}
@@ -111,6 +113,7 @@ func withAccessLog(next http.Handler) http.Handler {
 				"path", r.URL.Path,
 				"status", status,
 				"duration_ms", time.Since(start).Milliseconds(),
+				"client_ip", ClientIP(r.Context()).String(),
 			)
 		}()
 		next.ServeHTTP(sw, r)

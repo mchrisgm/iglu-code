@@ -16,4 +16,21 @@ var definitions = []Definition{
 		Restart:     RestartServer,
 		Since:       "0.1.0",
 	},
+	{
+		Key:         "system.trusted_proxy_cidrs",
+		Label:       "Trusted reverse proxies",
+		Help:        "Networks of the reverse proxies in front of Iglu. Only from these does Iglu believe the X-Forwarded-For header when it works out a client's address, which feeds rate limits, audit and login checks. Leave empty when clients connect directly.",
+		Type:        TypeList,
+		Elem:        TypeCIDR,
+		Default:     []string{},
+		Category:    "system",
+		Subcategory: "Reverse proxy",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		FourEyes:    &yes, // a wrong value lets clients forge their address
+		Since:       "0.1.0",
+	},
 }
+
+var yes = true
