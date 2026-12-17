@@ -185,7 +185,16 @@ people, accounts outside the admin account rule, or roles that are scoped, expir
 or waiting for activation. People on the emergency admin list do not count, and
 neither do members of an Entra group who have never signed in to Iglu.
 
+## Reading roles in Iglu
+
+Anyone who holds a role sees **Admin** in the top bar. It opens **Roles & admins**,
+the list of roles with what each inherits from and how many permissions it gives.
+A role's page lists every permission it gives by category, marked **Own** or
+**Inherited from** the role it comes from.
+
+![The roles list](../screenshots/roles-desktop.png)
+
 ## Not yet available
 
-Managing roles and assignments in the dashboard, roles for a group, and just-in-time roles arrive with later releases.
+Changing roles and assignments in the dashboard (the API above does it today), roles for a group, and just-in-time roles arrive with later releases.
 See [STATUS.md](../../STATUS.md).

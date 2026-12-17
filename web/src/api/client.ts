@@ -9,7 +9,11 @@ export type SessionInfo = components['schemas']['SessionInfo']
 
 /** A failed API call. `status` is 0 when the server could not be reached. */
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    /** The server's explanation, when it sent one. */
+    readonly detail = '',
+  ) {
     super(`request failed with status ${status}`)
   }
 }
@@ -18,7 +22,12 @@ async function call(path: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(path, init).catch(() => {
     throw new ApiError(0)
   })
-  if (!res.ok) throw new ApiError(res.status)
+  if (!res.ok) {
+    // Errors carry text a person can read (api/openapi.yaml, Error); a proxy's error page does not.
+    const body: unknown = await res.json().catch(() => undefined)
+    const message = (body as { message?: unknown } | undefined)?.message
+    throw new ApiError(res.status, typeof message === 'string' ? message : '')
+  }
   return res
 }
 
@@ -34,3 +43,6 @@ export const postJSON = async <T>(path: string): Promise<T> => (await call(path,
 
 /** Sends a DELETE and returns the JSON answer. The server checks its Origin. */
 export const deleteJSON = async <T>(path: string): Promise<T> => (await call(path, { method: 'DELETE' })).json()
+
+export type PermissionCategory = components['schemas']['PermissionCategory']
+export type Role = components['schemas']['Role']
