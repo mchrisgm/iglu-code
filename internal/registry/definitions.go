@@ -31,6 +31,38 @@ var definitions = []Definition{
 		FourEyes:    &yes, // a wrong value lets clients forge their address
 		Since:       "0.1.0",
 	},
+	{
+		Key:         "identity.session_lifetime",
+		Label:       "Session lifetime",
+		Help:        "How long after signing in a session ends, however active it is. The person then signs in again.",
+		Type:        TypeDuration,
+		Default:     "8h",
+		Min:         seconds(5 * 60),
+		Max:         seconds(7 * 24 * 3600),
+		Category:    "identity_sessions",
+		Subcategory: "Sessions",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		Since:       "0.1.0",
+	},
+	{
+		Key:         "identity.session_idle_timeout",
+		Label:       "Session idle timeout",
+		Help:        "How long a session may go unused before it ends. Applies to sessions that already exist as soon as it is changed.",
+		Type:        TypeDuration,
+		Default:     "30m",
+		Min:         seconds(60),
+		Max:         seconds(24 * 3600),
+		Category:    "identity_sessions",
+		Subcategory: "Sessions",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		Since:       "0.1.0",
+	},
 }
 
 var yes = true
+
+func seconds(n float64) *float64 { return &n }
