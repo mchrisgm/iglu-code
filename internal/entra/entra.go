@@ -103,6 +103,14 @@ func (p *Provider) AuthURL(state, secret string) string {
 	return p.oauth.AuthCodeURL(state, oauth2.S256ChallengeOption(secret), oidc.Nonce(nonce(secret)))
 }
 
+// FreshAuthURL implements identity.Reauthenticator. prompt=login makes
+// Microsoft ask for credentials again, "negating single sign-on". The
+// browser could drop the parameter, so what proves a fresh sign-in is the
+// auth_time claim that Exchange reads, never this request.
+func (p *Provider) FreshAuthURL(state, secret string) string {
+	return p.oauth.AuthCodeURL(state, oauth2.S256ChallengeOption(secret), oidc.Nonce(nonce(secret)), oauth2.SetAuthURLParam("prompt", "login"))
+}
+
 // Exchange implements identity.Authenticator: it redeems the code, then
 // accepts the ID token only if its signature, issuer, audience, expiry,
 // nonce and tenant all check out.
@@ -130,6 +138,8 @@ func (p *Provider) Exchange(ctx context.Context, code, secret string) (identity.
 		Name     string `json:"name"`
 		Username string `json:"preferred_username"`
 		Email    string `json:"email"`
+		// AuthTime is an optional claim the app registration must turn on.
+		AuthTime int64 `json:"auth_time"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
 		return identity.Profile{}, fmt.Errorf("entra: id token claims: %w", err)
@@ -150,7 +160,7 @@ func (p *Provider) Exchange(ctx context.Context, code, secret string) (identity.
 	if err != nil {
 		return identity.Profile{}, err
 	}
-	return identity.Profile{
+	profile := identity.Profile{
 		Groups:    groups,
 		Directory: directory,
 		Provider:  identity.Microsoft,
@@ -161,7 +171,11 @@ func (p *Provider) Exchange(ctx context.Context, code, secret string) (identity.
 		DisplayName:  claims.Name,
 		Email:        claims.Email,
 		RefreshToken: token.RefreshToken,
-	}, nil
+	}
+	if claims.AuthTime > 0 {
+		profile.AuthenticatedAt = time.Unix(claims.AuthTime, 0)
+	}
+	return profile, nil
 }
 
 // stsCode is Microsoft's own error number at the start of an error description.

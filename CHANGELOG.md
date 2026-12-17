@@ -67,6 +67,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Admin sessions: a session that holds a role ends 4 hours after sign-in
   (`admins.admin_session_hours`) and after 15 minutes without use, and shows an
   "Admin mode" bar.
+- Sessions record when the person last entered their credentials, and
+  `/auth/login/microsoft?fresh=true` makes Microsoft ask for them again. The Entra app
+  registration needs the optional ID token claim `auth_time`.
+- Signing in again ends the session it replaces.
 - `IGLU_BOOTSTRAP_ADMIN_UPNS` is an emergency admin list for first setup, with a warning
   logged at every use.
 - `TRUSTED_PROXY_CIDRS` sets the trusted reverse proxies on first start, so client

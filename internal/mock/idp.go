@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 )
@@ -105,6 +106,8 @@ func (idp IdP) Exchange(_ context.Context, code, _ string) (identity.Profile, er
 			RefreshToken: "mock-refresh-" + p.code,
 			Groups:       idp.groups(p),
 			Directory:    idp.directory(p),
+			// Choosing someone in the picker is the mock's credential check.
+			AuthenticatedAt: time.Now(),
 		}
 		if provider == identity.GitHub {
 			// GitHub's subject is the numeric user id (spec §4).

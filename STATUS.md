@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 10c3: step-up sign-in for admin actions (§4). The Admin Settings area (row 7) needs roles first, so it follows row 10
+**Next task:** row 10d: the roles and assignments API, with step-up enforced on its changes (§4.1). The Admin Settings area (row 7) needs roles first, so it follows row 10
 
 ## Open pull requests
 
-- `feat/p0-4.1-admin-sessions`: admin session limits and the "Admin mode" bar (§4.1).
+- `feat/p0-4-step-up`: sessions record the last authentication; sign-in can demand credentials again (§4).
 
 ## Merged pull requests
 
@@ -45,6 +45,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#33](https://github.com/mchrisgm/iglu-code/pull/33) `ROLE_MAP` import, the mock cast's roles, permissions on `/api/me` (§4.1).
 - [#34](https://github.com/mchrisgm/iglu-code/pull/34) The emergency admin list `IGLU_BOOTSTRAP_ADMIN_UPNS` (§4).
 - [#36](https://github.com/mchrisgm/iglu-code/pull/36) The admin account rule `ADMIN_UPN_PATTERN` (§4.1).
+- [#37](https://github.com/mchrisgm/iglu-code/pull/37) Admin session limits and the "Admin mode" bar (§4.1).
 
 ## P0 order of work
 
@@ -83,9 +84,9 @@ One feature is one branch and one pull request. Dependencies first.
 | 10b3 | `ROLE_MAP` import at first start, roles for the mock cast through Entra groups, permissions on `/api/me` | §4.1, §30 | merged (#33) |
 | 10b4 | `IGLU_BOOTSTRAP_ADMIN_UPNS` emergency allowlist | §4 | merged (#34) |
 | 10c1 | Admin account rule `ADMIN_UPN_PATTERN`: roles of non-matching accounts are inactive | §4.1 | merged (#36) |
-| 10c2 | Admin sessions (`ADMIN_SESSION_HOURS`, 15-minute idle), "Admin mode" bar | §4.1 | in review |
-| 10c3 | Step-up: a fresh sign-in (`prompt=login` or `max_age=600`) before admin actions | §4 | |
-| 10d | Roles and assignments API and screens: role editor, anti-escalation, `MIN_ADMINS`, expiry warnings, the `ROLE_MAP` banner, refusing an assignment to an account off the admin account rule and showing existing ones as inactive ([#35](https://github.com/mchrisgm/iglu-code/issues/35)) | §4.1 | |
+| 10c2 | Admin sessions (`ADMIN_SESSION_HOURS`, 15-minute idle), "Admin mode" bar | §4.1 | merged (#37) |
+| 10c3 | Step-up groundwork: sessions record when the person last authenticated (`auth_time`), `fresh=true` sign-in sends `prompt=login`, re-sign-in replaces the session | §4 | in review |
+| 10d | Step-up enforced on admin changes (10-minute window setting, `step_up_required` answer, the prompt in the web app with a way back to the page). Roles and assignments API and screens: role editor, anti-escalation, `MIN_ADMINS`, expiry warnings, the `ROLE_MAP` banner, refusing an assignment to an account off the admin account rule and showing existing ones as inactive ([#35](https://github.com/mchrisgm/iglu-code/issues/35)) | §4.1 | |
 | 10e | Eligible assignments (just-in-time activation), "I just activated a role" refresh | §4.1 | |
 | 10f | Admin directory, "Check access", own permissions on Profile | §4.1 | |
 | 11 | Groups with nesting, policies, entitlements | §5 | |

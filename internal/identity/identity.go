@@ -80,6 +80,10 @@ type Profile struct {
 	Groups []ExternalGroup
 	// Directory is nil when the provider has no directory.
 	Directory *Directory
+	// AuthenticatedAt is when the person last entered their credentials at
+	// the provider, which single sign-on can leave hours in the past. Zero
+	// when the provider did not say.
+	AuthenticatedAt time.Time
 }
 
 // ExternalGroup is a group an account holds at its provider: an Entra
@@ -105,6 +109,14 @@ type Authenticator interface {
 	// Exchange verifies the code from the callback with the provider and
 	// returns who signed in. secret is the one AuthURL was given.
 	Exchange(ctx context.Context, code, secret string) (Profile, error)
+}
+
+// Reauthenticator is a provider that can make the person enter their
+// credentials again instead of letting single sign-on answer (spec §4,
+// step-up).
+type Reauthenticator interface {
+	// FreshAuthURL is AuthURL for a sign-in that must ask for credentials.
+	FreshAuthURL(state, secret string) string
 }
 
 // ErrRevoked means the provider no longer vouches for an account: it was
@@ -147,9 +159,12 @@ type Session struct {
 	DisplayName  string
 	Email        string
 	AuthProvider Provider
-	// SignedInAt is when the person last proved who they are, which step-up
-	// checks compare against.
+	// SignedInAt is when the session began.
 	SignedInAt time.Time
+	// AuthenticatedAt is when the person last entered their credentials at
+	// the provider, which step-up checks compare against. Zero when the
+	// provider did not say: such a session is never fresh.
+	AuthenticatedAt time.Time
 }
 
 // Service signs people in and out and checks sessions. It is safe for
@@ -235,6 +250,8 @@ func (s *Service) SignIn(ctx context.Context, p Profile, c Client) (string, erro
 	err = q.CreateSession(ctx, store.CreateSessionParams{
 		IDHash: hash(token), UserID: userID, AuthProvider: string(p.Provider), Ip: ip,
 		UserAgent: c.UserAgent, CreatedAt: timestamp(now), ExpiresAt: timestamp(now.Add(lifetime)),
+		// A provider's clock may run ahead; nobody authenticated in the future.
+		AuthenticatedAt: pgtype.Timestamptz{Time: earlier(p.AuthenticatedAt, now), Valid: !p.AuthenticatedAt.IsZero()},
 	})
 	if err == nil {
 		err = tx.Commit(ctx)
@@ -280,7 +297,16 @@ func (s *Service) Session(ctx context.Context, token string) (Session, error) {
 		Email:        row.Email.String,
 		AuthProvider: Provider(row.AuthProvider),
 		SignedInAt:   row.CreatedAt.Time,
+		// The zero time when the column is NULL.
+		AuthenticatedAt: row.AuthenticatedAt.Time,
 	}, nil
+}
+
+func earlier(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
 }
 
 // limits returns the absolute lifetime and idle timeout that hold for one

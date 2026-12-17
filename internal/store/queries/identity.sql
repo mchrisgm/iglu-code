@@ -25,11 +25,11 @@ SET display_name = sqlc.arg(display_name), email = sqlc.arg(email), last_login_a
 WHERE id = sqlc.arg(user_id);
 
 -- name: CreateSession :exec
-INSERT INTO sessions (id_hash, user_id, auth_provider, ip, user_agent, created_at, last_seen_at, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $6, $7);
+INSERT INTO sessions (id_hash, user_id, auth_provider, ip, user_agent, created_at, last_seen_at, expires_at, authenticated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8);
 
 -- name: GetSession :one
-SELECT s.user_id, s.auth_provider, s.created_at, s.last_seen_at, s.expires_at,
+SELECT s.user_id, s.auth_provider, s.created_at, s.last_seen_at, s.expires_at, s.authenticated_at,
        u.display_name, u.email, u.status AS user_status
 FROM sessions s
 JOIN users u ON u.id = s.user_id
