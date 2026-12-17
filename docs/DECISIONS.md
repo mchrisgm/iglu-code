@@ -1154,3 +1154,18 @@ and the two REST calls. A real sign-in needs a GitHub App.
 - **Not here:** marking permissions the person does not hold before they save (the
   server names them on save; row 10d4c).
 
+## D-054: Finding a person to give a role to (§4.1)
+
+- **`GET /api/admin/role-assignments/people?q=`** needs `roles.assign` and returns
+  up to 20 people, by name: id, name and Microsoft sign-in name. The "give a role"
+  form needs to turn a name into the id that `POST /api/admin/role-assignments`
+  takes, and there is no user directory yet (the Users screens come later in P0).
+- **A narrow route, not an early user directory.** `users.read` can be scoped to
+  part of the organisation, so a directory has to filter by the reader's scope;
+  `roles.assign` is global only, so this route has no such question.
+- **Who is found:** active people with an active Microsoft account, since roles
+  count only in a Microsoft session. The name or the sign-in name must contain the
+  query, in any case. Fewer than 2 characters, or more than 100, finds nobody.
+- The query is matched with `position()`, not `LIKE`, so `%` and `_` are ordinary
+  characters.
+

@@ -249,6 +249,15 @@ type PermissionInfo struct {
 	Scopeable bool `json:"scopeable"`
 }
 
+// Person defines model for Person.
+type Person struct {
+	Id openapi_types.UUID `json:"id"`
+
+	// Login The sign-in name of their Microsoft account.
+	Login string `json:"login"`
+	Name  string `json:"name"`
+}
+
 // ProviderID defines model for ProviderID.
 type ProviderID string
 
@@ -384,6 +393,11 @@ type SessionInfo struct {
 // Provider defines model for Provider.
 type Provider = ProviderID
 
+// FindPeopleForRolesParams defines parameters for FindPeopleForRoles.
+type FindPeopleForRolesParams struct {
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+}
+
 // GetRoleImpactParams defines parameters for GetRoleImpact.
 type GetRoleImpactParams struct {
 	Permissions *[]string             `form:"permissions,omitempty" json:"permissions,omitempty"`
@@ -435,6 +449,9 @@ type ServerInterface interface {
 	// CreateRoleAssignment Give a role to a person or an Entra group.
 	// (POST /api/admin/role-assignments)
 	CreateRoleAssignment(w http.ResponseWriter, r *http.Request)
+	// FindPeopleForRoles Find a person to give a role to.
+	// (GET /api/admin/role-assignments/people)
+	FindPeopleForRoles(w http.ResponseWriter, r *http.Request, params FindPeopleForRolesParams)
 	// DeleteRoleAssignment Take a role away.
 	// (DELETE /api/admin/role-assignments/{id})
 	DeleteRoleAssignment(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -536,6 +553,39 @@ func (siw *ServerInterfaceWrapper) CreateRoleAssignment(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateRoleAssignment(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FindPeopleForRoles operation middleware
+func (siw *ServerInterfaceWrapper) FindPeopleForRoles(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FindPeopleForRolesParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FindPeopleForRoles(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1177,6 +1227,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/roles/{id}/impact", wrapper.GetRoleImpact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/role-assignments", wrapper.ListRoleAssignments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/role-assignments", wrapper.CreateRoleAssignment)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/role-assignments/people", wrapper.FindPeopleForRoles)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/role-assignments/{id}", wrapper.DeleteRoleAssignment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/permissions", wrapper.ListPermissions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/people", wrapper.ListMockPeople)
@@ -1348,6 +1399,58 @@ func (response CreateRoleAssignment422JSONResponse) VisitCreateRoleAssignmentRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FindPeopleForRolesRequestObject struct {
+	Params FindPeopleForRolesParams
+}
+
+type FindPeopleForRolesResponseObject interface {
+	VisitFindPeopleForRolesResponse(w http.ResponseWriter) error
+}
+
+type FindPeopleForRoles200JSONResponse struct {
+	People []Person `json:"people"`
+}
+
+func (response FindPeopleForRoles200JSONResponse) VisitFindPeopleForRolesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FindPeopleForRoles401JSONResponse struct{ ErrorJSONResponse }
+
+func (response FindPeopleForRoles401JSONResponse) VisitFindPeopleForRolesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FindPeopleForRoles403JSONResponse Error
+
+func (response FindPeopleForRoles403JSONResponse) VisitFindPeopleForRolesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2404,6 +2507,9 @@ type StrictServerInterface interface {
 	// CreateRoleAssignment Give a role to a person or an Entra group.
 	// (POST /api/admin/role-assignments)
 	CreateRoleAssignment(ctx context.Context, request CreateRoleAssignmentRequestObject) (CreateRoleAssignmentResponseObject, error)
+	// FindPeopleForRoles Find a person to give a role to.
+	// (GET /api/admin/role-assignments/people)
+	FindPeopleForRoles(ctx context.Context, request FindPeopleForRolesRequestObject) (FindPeopleForRolesResponseObject, error)
 	// DeleteRoleAssignment Take a role away.
 	// (DELETE /api/admin/role-assignments/{id})
 	DeleteRoleAssignment(ctx context.Context, request DeleteRoleAssignmentRequestObject) (DeleteRoleAssignmentResponseObject, error)
@@ -2577,6 +2683,32 @@ func (sh *strictHandler) CreateRoleAssignment(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateRoleAssignmentResponseObject); ok {
 		if err := validResponse.VisitCreateRoleAssignmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FindPeopleForRoles operation middleware
+func (sh *strictHandler) FindPeopleForRoles(w http.ResponseWriter, r *http.Request, params FindPeopleForRolesParams) {
+	var request FindPeopleForRolesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.FindPeopleForRoles(ctx, request.(FindPeopleForRolesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FindPeopleForRoles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FindPeopleForRolesResponseObject); ok {
+		if err := validResponse.VisitFindPeopleForRolesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

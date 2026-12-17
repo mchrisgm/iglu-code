@@ -140,3 +140,16 @@ WHERE a.role_id = ANY(@role_ids::uuid[]) AND a.id IS DISTINCT FROM @without::uui
         WHERE g.provider = i.provider AND g.subject = i.subject AND g.group_id = a.principal_id
     ))
   );
+
+-- name: FindPeople :many
+-- Active people with an active Microsoft account whose name or sign-in name
+-- contains @query, whatever its case. position() and not LIKE, so nothing in
+-- the query is a wildcard.
+-- shortcut: reads every user; move to a trigram index past some 50,000 users.
+SELECT u.id, u.display_name, i.login
+FROM users u
+JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+WHERE u.status = 'active'
+  AND (position(lower(@query::text) in lower(u.display_name)) > 0 OR position(lower(@query::text) in lower(i.login)) > 0)
+ORDER BY u.display_name, u.id
+LIMIT 20;

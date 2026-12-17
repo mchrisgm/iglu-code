@@ -193,6 +193,46 @@ func (q *Queries) DeleteRoleParents(ctx context.Context, roleID pgtype.UUID) err
 	return err
 }
 
+const findPeople = `-- name: FindPeople :many
+SELECT u.id, u.display_name, i.login
+FROM users u
+JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+WHERE u.status = 'active'
+  AND (position(lower($1::text) in lower(u.display_name)) > 0 OR position(lower($1::text) in lower(i.login)) > 0)
+ORDER BY u.display_name, u.id
+LIMIT 20
+`
+
+type FindPeopleRow struct {
+	ID          pgtype.UUID
+	DisplayName string
+	Login       string
+}
+
+// Active people with an active Microsoft account whose name or sign-in name
+// contains @query, whatever its case. position() and not LIKE, so nothing in
+// the query is a wildcard.
+// shortcut: reads every user; move to a trigram index past some 50,000 users.
+func (q *Queries) FindPeople(ctx context.Context, query string) ([]FindPeopleRow, error) {
+	rows, err := q.db.Query(ctx, findPeople, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FindPeopleRow
+	for rows.Next() {
+		var i FindPeopleRow
+		if err := rows.Scan(&i.ID, &i.DisplayName, &i.Login); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getAssignment = `-- name: GetAssignment :one
 SELECT role_id, principal_type, principal_id FROM role_assignments WHERE id = $1
 `

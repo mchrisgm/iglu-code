@@ -316,6 +316,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/role-assignments/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find a person to give a role to.
+         * @description Needs `roles.assign`. Up to 20 active people with a Microsoft account
+         *     whose name or sign-in name contains `q`, by name. A `q` shorter than
+         *     2 characters or longer than 100 finds nobody.
+         */
+        get: operations["findPeopleForRoles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/role-assignments/{id}": {
         parameters: {
             query?: never;
@@ -509,6 +531,13 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "expired" | "inactive";
+        };
+        Person: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The sign-in name of their Microsoft account. */
+            login: string;
         };
         RoleImpact: {
             /** @description How many active people hold the role now. Some may already hold a gained permission through another role. */
@@ -1083,6 +1112,32 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    findPeopleForRoles: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        people: components["schemas"]["Person"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     deleteRoleAssignment: {
