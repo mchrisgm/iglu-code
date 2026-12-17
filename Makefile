@@ -13,7 +13,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 TEST_DB_DEFAULT := postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable
 export IGLU_TEST_DATABASE_URL ?= $(TEST_DB_DEFAULT)
 
-.PHONY: build lint test audit generate db-up db-down web-deps web-build
+.PHONY: build lint test audit generate db-up db-down web-deps web-build demo
 
 build: web-build ## Static binaries in ./bin, with the web app embedded
 	go build $(GOFLAGS_BUILD) -o bin/ ./cmd/...
@@ -38,6 +38,10 @@ lint: generate web-build ## golangci-lint (with gosec and gofmt); generated code
 		{ echo "golangci-lint $(GOLANGCI_LINT_VERSION) is required: https://golangci-lint.run/docs/welcome/install/"; exit 1; }
 	golangci-lint run ./...
 	npm --prefix web run typecheck
+
+demo: db-up build ## Iglu in mock mode on http://localhost:8787/, with nothing external but Postgres
+	@echo "Iglu demo (mock mode): open http://localhost:8787/"
+	IGLU_MOCK=1 IGLU_DATABASE_URL='$(TEST_DB_DEFAULT)' ./bin/iglu-server
 
 db-up: ## Start the development Postgres and wait until it is healthy
 	$(COMPOSE) up -d --wait db
