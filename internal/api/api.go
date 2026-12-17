@@ -23,9 +23,10 @@ type Check func(ctx context.Context) error
 
 // Server serves every route in api/openapi.yaml.
 type Server struct {
-	checks map[string]Check
-	mux    *http.ServeMux
-	routes []string // registered "METHOD /path" patterns, for the route check
+	checks  map[string]Check
+	mux     *http.ServeMux
+	handler http.Handler // mux behind the standard middleware
+	routes  []string     // registered "METHOD /path" patterns, for the route check
 }
 
 // New builds the API server. checks are the readiness checks by name, as shown
@@ -48,12 +49,13 @@ func New(checks map[string]Check) *Server {
 		},
 	})
 	s.mux.HandleFunc("/", s.fallback)
+	s.handler = chain(s.mux)
 	return s
 }
 
 // ServeHTTP implements http.Handler.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	s.mux.ServeHTTP(w, r)
+	s.handler.ServeHTTP(w, r)
 }
 
 // recorder registers generated routes on the server's mux and remembers them.

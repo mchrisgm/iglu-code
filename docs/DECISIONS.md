@@ -166,3 +166,28 @@ counts as failing. Today's checks are `database` and `migrations`. The others th
 spec lists (Proxmox, Entra JWKS, egress proxy, worker heartbeats) register themselves
 when their features land. `/healthz` never looks at dependencies, so a database outage
 does not make an orchestrator restart a healthy process.
+
+## D-017: Middleware choices (§3, §31, §33)
+
+Every request passes, in order, through: request ID, access log, panic recovery,
+security headers, body limit. The spec lists the middleware; these details are ours.
+
+- **Request IDs are always generated** (16 random bytes, hex). An incoming
+  `X-Request-ID` is ignored, because the ID is written to every log line and a client
+  must not be able to choose that text. If the firm's proxy needs to correlate, it can
+  read the ID from the response header.
+- **The access log records the path, never the query string.** OAuth callbacks and
+  workspace tickets carry secrets there (§31: secrets are never logged).
+- **Headers.** The CSP is `default-src 'self'` with explicit same-origin `script-src`
+  and `style-src`, no inline or eval, `frame-ancestors 'none'`, `object-src 'none'`.
+  HSTS is sent on every response (browsers ignore it over plain HTTP, and production
+  refuses to start without https). `X-Frame-Options: DENY` and `nosniff` are added to
+  the spec's list for older browsers. If a later screen needs an exception, such as an
+  inline style, the screen changes, not the policy.
+- **Body limit.** 1 MB on every request by default; routes that stream more set their
+  own limit when they land. The 413 response in the error shape arrives with the first
+  route that reads a body, where it can be tested end to end.
+- **Recovery** answers a generic `internal` error and logs the panic with its stack.
+
+Still to come from the spec's middleware list: client IP behind trusted proxies and
+rate limits (the next PR), and auth, CSRF and Origin checks (with sessions, §4).

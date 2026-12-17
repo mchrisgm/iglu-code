@@ -4,12 +4,14 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 4 below: HTTP middleware (§3, §31)
+**Next task:** row 4b below: client IP and rate limits (§31)
 
 ## Open pull requests
 
-- `feat/p0-28-api-health`: `api/openapi.yaml`, generated strict server, error shape,
-  route check, `/healthz` and `/readyz` (§3, §19.1, §28).
+- [#7](https://github.com/mchrisgm/iglu-code/pull/7) `feat/p0-28-api-health`: `api/openapi.yaml`,
+  generated strict server, error shape, route check, `/healthz` and `/readyz` (§3, §19.1, §28).
+- `feat/p0-31-http-middleware`: request IDs, access log, panic recovery, security headers,
+  body limit (§3, §31). Stacked on #7.
 
 ## Merged pull requests
 
@@ -31,7 +33,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 1 | Stack skeleton, Makefile, CI, PR template | §3 | merged (#2) |
 | 2 | Postgres, migrations, `store` (sqlc, goose); job tables arrive per domain (D-008) | §3, §27 | merged (#6) |
 | 3 | API foundations: OpenAPI, generated server, error shape, route check, health endpoints | §3, §19.1, §28 | in review |
-| 4 | HTTP middleware: request ID, logging, recovery, security headers, size limits, client IP, rate limits | §3, §31 | next |
+| 4 | HTTP middleware: request ID, logging, recovery, security headers, size limits | §3, §31 | in review |
+| 4b | Client IP behind trusted proxies, rate limits | §31 | next |
 | 5 | Settings registry and code generation | §5.7, §3 | |
 | 6 | Design system: tokens and core components (first UI PR) | §29 | |
 | 7 | Admin Settings area | §5.7 | |
