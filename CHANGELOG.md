@@ -102,3 +102,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   In mock mode (`make demo`) a picker lets you sign in as any of the demo people.
 - Requests that change something are refused unless they come from Iglu's own pages
   (Origin check), and sign-in starts are limited to 20 a minute per client.
+- **Admin → Roles & admins → Assignments** lists who holds which role, and lets
+  holders of `roles.assign` give and remove roles for the whole organisation or some
+  cost centres, with an optional end date.

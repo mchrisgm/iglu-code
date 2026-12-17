@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 10d4c2: the assignments screen, then the `ROLE_MAP` banner (§4.1). The Admin Settings area (row 7) needs roles first, so it follows row 10
+**Next task:** row 10d4c3: the `ROLE_MAP` banner (§4.1), then rows 10e and 10f. The Admin Settings area (row 7) needs roles first, so it follows row 10
 
 ## Open pull requests
 
-- `feat/p0-4.1-role-people`: `GET /api/admin/role-assignments/people`, the person search for giving a role (§4.1).
+- `feat/p0-4.1-assignments-screen`: the Assignments screen, giving and removing roles in the dashboard (§4.1, §29).
 
 ## Merged pull requests
 
@@ -55,6 +55,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#46](https://github.com/mchrisgm/iglu-code/pull/46) The roles list and role page under Admin (§4.1, §29).
 - [#47](https://github.com/mchrisgm/iglu-code/pull/47) `GET /api/admin/roles/{id}/impact`, the editor's impact preview (§4.1).
 - [#48](https://github.com/mchrisgm/iglu-code/pull/48) The role editor, deleting a role, and the step-up prompt (§4.1, §29).
+- [#49](https://github.com/mchrisgm/iglu-code/pull/49) `GET /api/admin/role-assignments/people`, the person search for giving a role (§4.1).
 
 ## P0 order of work
 
@@ -103,8 +104,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 10d4a | Roles & admins screens: the Admin link, the roles list, a role's page with what it gives and where each permission comes from | §4.1, §29 | merged (#46) |
 | 10d4b1 | Impact preview API: `GET /api/admin/roles/{id}/impact` says how many people a change to a custom role reaches and what it gives and takes | §4.1 | merged (#47) |
 | 10d4b2 | Role editor: permission checklist, parent picker, inheritance graph (SVG), impact preview; create, change and delete, with the step-up prompt and a way back | §4.1 | merged (#48) |
-| 10d4c1 | People search API: `GET /api/admin/role-assignments/people` finds a person to give a role to | §4.1 | in review |
-| 10d4c2 | Assignments screen: give and remove, scope, expiry warnings; a warning in the editor for permissions the person does not hold | §4.1 | |
+| 10d4c1 | People search API: `GET /api/admin/role-assignments/people` finds a person to give a role to | §4.1 | merged (#49) |
+| 10d4c2 | Assignments screen: give and remove, scope with the warning for permissions a scoped assignment ignores, ends-soon marks; marks in the role editor and the give form for permissions the person does not hold. The 7-day and 1-day expiry notices are sent with notifications (row 13) | §4.1, §29 | in review |
 | 10d4c3 | The `ROLE_MAP` banner | §4.1 | |
 | 10e | Eligible assignments (just-in-time activation), "I just activated a role" refresh | §4.1 | |
 | 10f | Admin directory, "Check access", own permissions on Profile | §4.1 | |

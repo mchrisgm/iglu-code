@@ -282,3 +282,29 @@
   fill: var(--color-accent-subtle-text);
   font-weight: var(--weight-semibold);
 }
+
+/* The parts of one admin area, side by side; the current one is underlined in the accent. */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.tabs a {
+  padding: var(--space-2) 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  color: var(--color-text-secondary);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+.tabs a:hover {
+  color: var(--color-text);
+}
+
+.tabs a[aria-current='page'] {
+  border-bottom-color: var(--color-accent-solid);
+  color: var(--color-text);
+}

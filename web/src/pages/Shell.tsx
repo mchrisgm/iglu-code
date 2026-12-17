@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet, useNavigate, useOutletContext } from 'react-router'
+import { Link, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router'
 import { getJSON, post, type Me } from '../api/client'
 import { Button, EmptyState, ErrorState, Logo, Skeleton } from '../components'
 import { returnPath } from './roleDraft'
@@ -12,6 +12,7 @@ import { useLoad } from './useLoad'
  */
 export function Shell() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const me = useLoad(() => getJSON<Me>('/api/me'))
   const [signOutFailed, setSignOutFailed] = useState(false)
   const signedOut = me.status === 'error' && me.error.status === 401
@@ -41,9 +42,9 @@ export function Shell() {
         </Link>
         {me.status === 'ready' && me.data.permissions.includes('roles.read') && (
           <nav aria-label="Main">
-            <NavLink to="/admin/roles" className="topbar__link" data-tour="admin-link">
+            <Link to="/admin/roles" className="topbar__link" aria-current={pathname.startsWith('/admin/') ? 'page' : undefined} data-tour="admin-link">
               Admin
-            </NavLink>
+            </Link>
           </nav>
         )}
         {me.status === 'ready' && (

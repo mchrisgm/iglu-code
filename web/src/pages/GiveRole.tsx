@@ -1,0 +1,296 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useLocation, useNavigate, useOutletContext } from 'react-router'
+import { ApiError, getJSON, sendJSON, type Me, type PermissionCategory, type Person, type Role, type RoleAssignment } from '../api/client'
+import { Button, Checkbox, ErrorState, Select, Skeleton, TextField } from '../components'
+import { costCentres, endOfDay, ignoredWhenScoped, who } from './assignmentView'
+import { stepUp } from './roleDraft'
+import './shell.css'
+import { StepUp } from './StepUp'
+import { useLoad } from './useLoad'
+
+type Draft = { roleId: string; kind: 'user' | 'entra_group'; person?: Person; groupId: string; scoped: boolean; centres: string; ends: string; reason: string }
+
+const empty: Draft = { roleId: '', kind: 'user', groupId: '', scoped: false, centres: '', ends: '', reason: '' }
+
+const isDraft = (value: unknown): value is Draft => {
+  const d = value as Partial<Draft> | null
+  const person = d?.person as Partial<Person> | undefined
+  return (
+    [d?.roleId, d?.groupId, d?.centres, d?.ends, d?.reason].every((v) => typeof v === 'string') &&
+    (d?.kind === 'user' || d?.kind === 'entra_group') &&
+    typeof d.scoped === 'boolean' &&
+    (person === undefined || [person.id, person.name, person.login].every((v) => typeof v === 'string'))
+  )
+}
+
+const back = (
+  <Link to="/admin/assignments" className="page__back">
+    All assignments
+  </Link>
+)
+
+/** Admin → Roles & admins → Assignments → Give a role (spec §4.1). */
+export function GiveRolePage() {
+  const me = useOutletContext<Me>()
+  const loaded = useLoad(() =>
+    Promise.all([getJSON<{ roles: Role[] }>('/api/admin/roles'), getJSON<{ categories: PermissionCategory[] }>('/api/admin/permissions')]),
+  )
+  if (!me.permissions.includes('roles.assign')) {
+    return (
+      <main className="page">
+        {back}
+        <ErrorState title="You can’t give roles">Giving and removing roles needs the roles.assign permission.</ErrorState>
+      </main>
+    )
+  }
+  if (loaded.status !== 'ready') {
+    return (
+      <main className="page">
+        {back}
+        {loaded.status === 'loading' ? (
+          <Skeleton label="Loading roles" lines={8} />
+        ) : (
+          <ErrorState title="Unable to load roles" onRetry={loaded.retry}>
+            {loaded.error.status === 403 ? loaded.error.detail : 'Check your connection and try again.'}
+          </ErrorState>
+        )}
+      </main>
+    )
+  }
+  return <Form roles={loaded.data[0].roles} categories={loaded.data[1].categories} />
+}
+
+function Form({ roles, categories }: { roles: Role[]; categories: PermissionCategory[] }) {
+  const me = useOutletContext<Me>()
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  // Work kept across a sign-in for step-up comes back once.
+  const [restored] = useState(() => {
+    const kept = stepUp.take(sessionStorage, pathname)
+    return isDraft(kept) ? kept : undefined
+  })
+  const [draft, setDraft] = useState<Draft>(restored ?? empty)
+  const [asked, setAsked] = useState(false) // Give role was pressed: say what is missing
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState<string>()
+  const [askSignIn, setAskSignIn] = useState(false)
+  const set = (change: Partial<Draft>) => setDraft((d) => ({ ...d, ...change }))
+
+  const role = roles.find((r) => r.id === draft.roleId)
+  const centres = costCentres(draft.centres)
+  const ignored = draft.scoped ? ignoredWhenScoped(role, categories) : []
+  // A hint only: the server decides, for the scope asked for.
+  const unheld = (role?.effective ?? []).map((e) => e.permission).filter((p) => !me.permissions.includes(p))
+  const principal = draft.kind === 'user' ? draft.person?.id : draft.groupId.trim()
+  const complete = role && principal && (!draft.scoped || centres.length > 0)
+
+  const give = (event: FormEvent) => {
+    event.preventDefault()
+    setAsked(true)
+    setFailed(undefined)
+    if (!complete) return
+    setSaving(true)
+    sendJSON<RoleAssignment>('POST', '/api/admin/role-assignments', {
+      role_id: role.id,
+      principal_type: draft.kind,
+      principal_id: principal,
+      scope: draft.scoped ? { type: 'cost_centres', values: centres } : { type: 'global' },
+      expires_at: endOfDay(draft.ends),
+      reason: draft.reason.trim() || undefined,
+    }).then(
+      (made) => navigate('/admin/assignments', { state: { notice: `${made.role.name} given to ${who(made)}.` } }),
+      (error: unknown) => {
+        setSaving(false)
+        const { code, detail } = error instanceof ApiError ? error : new ApiError(0)
+        if (code === 'step_up_required') setAskSignIn(true)
+        else setFailed(detail || 'Unable to give the role. Check your connection and try again.')
+      },
+    )
+  }
+
+  return (
+    <main className="page">
+      {back}
+      <h1>Give a role</h1>
+      {restored && (
+        <p className="notice" role="status">
+          You’re signed in again. Your changes are still here: give the role to finish.
+        </p>
+      )}
+      <form className="page__form" onSubmit={give} noValidate>
+        <section aria-labelledby="what-heading">
+          <h2 id="what-heading">Role</h2>
+          <Select
+            label="Role"
+            help={role?.description || 'You can give a role only if you hold everything it gives.'}
+            error={
+              asked && !role
+                ? 'Choose a role.'
+                : unheld.length > 0
+                  ? `You cannot give this role, because you do not hold ${unheld.slice(0, 3).join(', ')}${unheld.length > 3 ? ` and ${unheld.length - 3} more` : ''}.`
+                  : undefined
+            }
+            value={draft.roleId}
+            onChange={(e) => set({ roleId: e.target.value })}
+            required
+            data-tour="assignment-role"
+          >
+            <option value="">Choose a role</option>
+            {roles.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </Select>
+        </section>
+
+        <section aria-labelledby="who-heading">
+          <h2 id="who-heading">Who gets it</h2>
+          <Select label="Give it to" value={draft.kind} onChange={(e) => set({ kind: e.target.value as Draft['kind'] })}>
+            <option value="user">A person</option>
+            <option value="entra_group">An Entra group</option>
+          </Select>
+          {draft.kind === 'entra_group' ? (
+            <TextField
+              label="Group object ID"
+              help="The Object ID of the group in Microsoft Entra. Its members get the role when they next sign in."
+              error={asked && !principal ? 'Enter the group’s object ID.' : undefined}
+              value={draft.groupId}
+              onChange={(e) => set({ groupId: e.target.value })}
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={100}
+            />
+          ) : draft.person ? (
+            <ul className="rows" aria-label="Person chosen">
+              <li className="rows__split" data-tour="assignment-person">
+                <div>
+                  <span>{draft.person.name}</span>
+                  <span className="rows__source">{draft.person.login}</span>
+                </div>
+                <Button onClick={() => set({ person: undefined })}>Change person</Button>
+              </li>
+            </ul>
+          ) : (
+            <FindPerson error={asked ? 'Search for a person and choose them.' : undefined} onChoose={(person) => set({ person })} />
+          )}
+        </section>
+
+        <section aria-labelledby="scope-heading">
+          <h2 id="scope-heading">Where and how long</h2>
+          <Checkbox
+            label="Limit to cost centres"
+            note="The role then counts only for people and igloos in those cost centres."
+            checked={draft.scoped}
+            onChange={(e) => set({ scoped: e.target.checked })}
+          />
+          {draft.scoped && (
+            <TextField
+              label="Cost centres"
+              help="Separate them with commas. For example CC-100, CC-200."
+              error={asked && centres.length === 0 ? 'Enter at least one cost centre.' : undefined}
+              value={draft.centres}
+              onChange={(e) => set({ centres: e.target.value })}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          )}
+          {ignored.length > 0 && (
+            <p className="notice" data-tour="assignment-scope-warning">
+              Limited to cost centres, {role?.name} does not give {ignored.join(', ')}. {ignored.length === 1 ? 'That permission counts' : 'Those permissions count'} only for the whole
+              organisation.
+            </p>
+          )}
+          <TextField
+            label="End date"
+            type="date"
+            help="Optional. The role stops at the end of this day. Leave it empty for no end date."
+            value={draft.ends}
+            onChange={(e) => set({ ends: e.target.value })}
+          />
+          <TextField
+            label="Reason"
+            help="Optional. Shown with the assignment and in the audit log."
+            value={draft.reason}
+            onChange={(e) => set({ reason: e.target.value })}
+            maxLength={500}
+          />
+        </section>
+
+        <section aria-label="Finish">
+          {failed && (
+            <p className="notice notice--error" role="alert">
+              {failed}
+            </p>
+          )}
+          <div className="page__actions">
+            <Button type="submit" variant="primary" loading={saving} data-tour="assignment-save">
+              Give role
+            </Button>
+            <Link to="/admin/assignments" className="btn btn--secondary">
+              Cancel
+            </Link>
+          </div>
+        </section>
+      </form>
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
+    </main>
+  )
+}
+
+/** Finds a person by name or sign-in name, a moment after typing stops. */
+function FindPerson({ error, onChoose }: { error?: string; onChoose: (person: Person) => void }) {
+  const [q, setQ] = useState('')
+  const [found, setFound] = useState<{ q: string; people?: Person[] }>()
+  const typed = q.trim()
+  useEffect(() => {
+    if (typed.length < 2) return
+    let current = true
+    const timer = setTimeout(() => {
+      getJSON<{ people: Person[] }>(`/api/admin/role-assignments/people?q=${encodeURIComponent(typed)}`).then(
+        ({ people }) => current && setFound({ q: typed, people }),
+        () => current && setFound({ q: typed }),
+      )
+    }, 300)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [typed])
+  const result = typed.length >= 2 && found?.q === typed ? found : undefined
+  return (
+    <>
+      <TextField
+        label="Person"
+        type="search"
+        help="Type at least 2 letters of their name or sign-in name. Only people who have signed in with Microsoft are found."
+        error={error}
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        autoComplete="off"
+        spellCheck={false}
+        maxLength={100}
+        data-tour="assignment-person-search"
+      />
+      <div aria-live="polite">
+        {result && !result.people && <p className="notice notice--error">Unable to search right now. Check your connection and try again.</p>}
+        {result?.people?.length === 0 && <p className="notice">Nobody found for “{typed}”. They may not have signed in yet.</p>}
+        {result?.people && result.people.length > 0 && (
+          <ul className="rows" aria-label="People found">
+            {result.people.map((person) => (
+              <li key={person.id} className="rows__split">
+                <div>
+                  <span>{person.name}</span>
+                  <span className="rows__source">{person.login}</span>
+                </div>
+                <Button aria-label={`Choose ${person.name}`} onClick={() => onChoose(person)}>
+                  Choose
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </>
+  )
+}

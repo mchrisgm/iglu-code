@@ -54,3 +54,6 @@ export async function sendJSON<T>(method: 'POST' | 'PATCH' | 'DELETE', path: str
   const res = await call(path, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
   return (res.status === 204 ? undefined : await res.json()) as T
 }
+export type AssignmentScope = components['schemas']['AssignmentScope']
+export type RoleAssignment = components['schemas']['RoleAssignment']
+export type Person = components['schemas']['Person']

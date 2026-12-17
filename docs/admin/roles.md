@@ -218,7 +218,36 @@ the change reaches.
 If your sign-in is older than the step-up window, Iglu asks you to sign in again and
 brings you back to the editor with your changes, ready to save.
 
+The checklist marks permissions you do not hold yourself; a role that gives one of
+them cannot be saved by you.
+
+## Giving and removing roles in Iglu
+
+**Roles & admins** has a second tab, **Assignments**: every role given to a person or
+an Entra group, with its scope, when it ends and the reason. An assignment that ends
+within 7 days is marked **Ends in N days**; one that has ended is marked **Expired**,
+and one for an account that does not match the admin account rule **Not in effect**.
+
+![The assignments list](../screenshots/assignments-desktop.png)
+
+With `roles.assign` you also see **Give a role** and a **Remove** button on each row.
+To give a role:
+
+1. Choose the role. If it gives something you do not hold, Iglu says so here.
+2. Search for the person by name or sign-in name and choose them. Only people who
+   have signed in with Microsoft are found. For an Entra group, choose **An Entra
+   group** and paste its Object ID from Microsoft Entra.
+3. Leave the role for the whole organisation, or tick **Limit to cost centres** and
+   list them. Iglu names the permissions that then do not count.
+4. Optionally set an end date (the role stops at the end of that day) and a reason.
+
+![Giving a role](../screenshots/give-role-desktop.png)
+
+Removing asks you to confirm and takes effect at once. The rules under
+[Giving roles](#giving-roles) apply here too, and Iglu shows the reason when it
+refuses.
+
 ## Not yet available
 
-Giving and removing roles in the dashboard (the API above does it today), roles for a group, and just-in-time roles arrive with later releases.
+Roles for an Iglu group, just-in-time roles and expiry notices arrive with later releases.
 See [STATUS.md](../../STATUS.md).
