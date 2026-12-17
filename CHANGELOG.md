@@ -142,3 +142,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   stored together or not at all, with reset to default. A change that would lock
   admins out (an admin account rule that leaves you out, or sign-in without
   Microsoft) is refused.
+- Admin → Settings: every setting by category, with search, filters and the value
+  in force. Read-only for now.

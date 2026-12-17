@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** the Admin Settings area (row 7): the screens (7c).
+**Next task:** the Admin Settings area (row 7): editing on the Settings screen (7c2), then System's environment values (7c3).
 
 ## Open pull requests
 
-- `feat/p0-5.7-settings-change-api`: changing settings over the API (§5.7).
+- `feat/p0-5.7-settings-screen`: Admin → Settings, browsing, search and filters (§5.7, §29).
 
 ## Merged pull requests
 
@@ -86,8 +86,10 @@ One feature is one branch and one pull request. Dependencies first.
 | 6b | Web app embedded in the server binary and served by it | §3 | merged (#13) |
 | 7 | Admin Settings area, in slices: | §5.7 | |
 | 7a | Reading: `GET /api/admin/settings/registry` (definitions) and `GET /api/admin/settings?category=` (values, who changed them, "differs from environment seed") (D-066) | §5.7, §28 | merged (#65) |
-| 7b | Changing: `PATCH /api/admin/settings`, all or none, reset to default, refusing a change that would lock admins out (D-067). Applies at once until change approval (§13.1, P1) | §5.7, §28 | in review |
-| 7c | The Settings screens: categories, search, filters, review changes, reset to default; System's read-only bootstrap values | §5.7, §29 | |
+| 7b | Changing: `PATCH /api/admin/settings`, all or none, reset to default, refusing a change that would lock admins out (D-067). Applies at once until change approval (§13.1, P1) | §5.7, §28 | merged (#66) |
+| 7c1 | **Admin → Settings**: categories, search across all settings, "Only changed" and "Only two-person approval" filters, value in force with default, who changed it, badges (D-068) | §5.7, §29 | in review |
+| 7c2 | Editing on the Settings screen: inline validation, Review changes, reset to default | §5.7, §29 | |
+| 7c3 | Settings → System: the read-only bootstrap values, "Set in environment" | §5.7 | |
 | 8 | Mock mode foundations and `make demo` | §30 | merged (#14) |
 | 9a | Users, identities and server-side sessions | §4 | merged (#15) |
 | 9b | Sign-in routes, session cookie, Origin check, login rate limit, mock identity provider | §4, §30, §31 | merged (#16) |
@@ -192,6 +194,9 @@ for each feature lands in that feature's PR (§30).
 - Settings (D-067): changes apply at once; four-eyes settings go through a change
   request once change approval exists (§13.1, P1). Changes are not in the audit log
   until there is one (issue #59).
+
+- Settings screen (D-068): no per-category catalogue links or "Export this category"
+  until the catalogues and configuration export (§13.4, P1) exist.
 
 - Settings (D-066): "Overridden in N policies" and `GET /api/admin/settings/{key}/usage`
   arrive with groups and policies (row 11); a setting's history with §13.2 (P1).

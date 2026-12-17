@@ -412,3 +412,98 @@
 .rows__split > .page__actions {
   display: flex;
 }
+
+/* Settings: the categories beside the list; on a phone, one choice above it. */
+.page--wide {
+  max-width: 72rem;
+}
+
+.settings {
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-5);
+}
+
+.settings__pick {
+  display: none;
+}
+
+.settings__nav ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings__nav a {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.settings__nav a:hover {
+  background: var(--color-bg-subtle);
+  color: var(--color-text);
+}
+
+.settings__nav a[aria-current='page'] {
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-subtle-text);
+  font-weight: var(--weight-medium);
+}
+
+.settings__list {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.settings__help {
+  max-width: 44rem;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.settings__values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  margin: 0;
+}
+
+.settings__values > div {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.settings__values dt {
+  color: var(--color-text-secondary);
+}
+
+.settings__values dd {
+  margin: 0;
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 48rem) {
+  .settings {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .settings__pick {
+    display: grid;
+  }
+
+  .settings__nav {
+    display: none;
+  }
+}

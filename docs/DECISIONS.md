@@ -1528,3 +1528,28 @@ and the two REST calls. A real sign-in needs a GitHub App.
 - **Other server instances** pick a change up at their next reload (seconds),
   as before.
 
+## D-068: The Settings screen, browsing (§5.7, §29)
+
+- **Third part of the admin area**, after Roles & admins and Users, shown to
+  anyone with `system.read`. `/admin/settings/<category>` is the address, so a
+  category can be linked to.
+- **All 27 categories are listed from the start**, as the spec orders them,
+  with the number of settings beside those that have any. Most are empty until
+  their features are built and say so. Settings opens on the first category
+  that has something in it.
+- **On a phone the categories are one choice above the list**, not 27 links to
+  scroll past.
+- **A search looks in every category** (name, key, description, category name)
+  and each result says where it lives. The two filters from the spec, "Only
+  changed" and "Only two-person approval", narrow a category or a search.
+- **Values are shown in words**: On and Off, "None" for an empty list, "Not
+  set" for an empty text, the unit after a number, "Hidden" for a sensitive
+  value. The default is shown only when the value differs from it.
+- **"Four-eyes" is worded "Two-person approval"** on screen.
+- **Badges:** Changed, Differs from environment seed, Two-person approval, when
+  a restart is needed, and where else the setting can be set (per group, per
+  person, per igloo) once such settings exist.
+- **Read-only in this slice**; editing is row 7c2. "Overridden in N policies"
+  and history wait for policies and §13.2; catalogue links and "Export this
+  category" for the catalogues and §13.4.
+

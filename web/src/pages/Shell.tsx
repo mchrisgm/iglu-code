@@ -70,16 +70,13 @@ export function Shell() {
       )}
       {me.status === 'ready' && pathname.startsWith('/admin/') && adminHome(me.data.permissions) && (
         <nav className="sections" aria-label="Admin" data-tour="admin-sections">
-          {me.data.permissions.includes('roles.read') && (
-            <Link to="/admin/roles" aria-current={pathname.startsWith('/admin/users') ? undefined : 'page'}>
-              Roles &amp; admins
-            </Link>
-          )}
-          {me.data.permissions.includes('users.read') && (
-            <Link to="/admin/users" aria-current={pathname.startsWith('/admin/users') ? 'page' : undefined}>
-              Users
-            </Link>
-          )}
+          {adminSections
+            .filter((section) => me.data.permissions.includes(section.needs))
+            .map((section) => (
+              <Link key={section.to} to={section.to} aria-current={section === adminSection(pathname) ? 'page' : undefined}>
+                {section.name}
+              </Link>
+            ))}
         </nav>
       )}
       {signOutFailed && (
@@ -104,9 +101,19 @@ export function Shell() {
   )
 }
 
+/** The parts of the admin area, each with the permission that opens it and where its pages live. */
+const adminSections = [
+  { name: 'Roles & admins', to: '/admin/roles', needs: 'roles.read', under: '/admin/' },
+  { name: 'Users', to: '/admin/users', needs: 'users.read', under: '/admin/users' },
+  { name: 'Settings', to: '/admin/settings', needs: 'system.read', under: '/admin/settings' },
+]
+
+/** The part a page belongs to: the longest match, so the pages about roles are whatever is not another part's. */
+const adminSection = (pathname: string) =>
+  adminSections.filter((section) => pathname.startsWith(section.under)).sort((a, b) => b.under.length - a.under.length)[0]
+
 /** Where the Admin link leads: the first part of the admin area this person can read, if any. */
-const adminHome = (permissions: string[]): string | undefined =>
-  permissions.includes('roles.read') ? '/admin/roles' : permissions.includes('users.read') ? '/admin/users' : undefined
+const adminHome = (permissions: string[]): string | undefined => adminSections.find((section) => permissions.includes(section.needs))?.to
 
 /** The dashboard's place. Igloos arrive with the lifecycle work (STATUS.md). */
 export function Dashboard() {
