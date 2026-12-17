@@ -23,6 +23,7 @@ var adminOperations = map[string]roles.Permission{
 	"ListPermissions": "roles.read",
 	"CreateRole":      "roles.manage",
 	"ChangeRole":      "roles.manage",
+	"GetRoleImpact":   "roles.manage",
 	"DeleteRole":      "roles.manage",
 
 	"ListRoleAssignments":  "roles.read",
@@ -173,9 +174,10 @@ func (r refused) write(w http.ResponseWriter) error {
 	return nil
 }
 
-func (r refused) VisitCreateRoleResponse(w http.ResponseWriter) error { return r.write(w) }
-func (r refused) VisitChangeRoleResponse(w http.ResponseWriter) error { return r.write(w) }
-func (r refused) VisitDeleteRoleResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitCreateRoleResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r refused) VisitChangeRoleResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r refused) VisitDeleteRoleResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r refused) VisitGetRoleImpactResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }
@@ -263,6 +265,37 @@ func (s *Server) ChangeRole(ctx context.Context, request ChangeRoleRequestObject
 	slog.InfoContext(ctx, "role changed", "role", changed.Role.Name, "role_id", changed.ID, "version", changed.Role.Version, "by", session.UserID)
 	out, err := role(changed)
 	return ChangeRole200JSONResponse(out), err
+}
+
+// GetRoleImpact previews a change to a custom role (spec §4.1).
+func (s *Server) GetRoleImpact(ctx context.Context, request GetRoleImpactRequestObject) (GetRoleImpactResponseObject, error) {
+	var own []roles.Permission
+	var parents []string
+	if p := permissions(request.Params.Permissions); p != nil {
+		own = *p
+	}
+	if p := ids(request.Params.Parents); p != nil {
+		parents = *p
+	}
+	if len(own) > 200 || len(parents) > 50 { // the limits in api/openapi.yaml
+		return refused{http.StatusUnprocessableEntity, Error{Error: "invalid", Message: "Too many permissions or parents."}}, nil
+	}
+	impact, err := s.roles.Impact(ctx, request.Id.String(), own, parents)
+	if r, ok := refusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	// Never nil, so the lists are [] and not null in JSON.
+	out := GetRoleImpact200JSONResponse{People: impact.People, Gained: []string{}, Lost: []string{}}
+	for _, p := range impact.Gained {
+		out.Gained = append(out.Gained, string(p))
+	}
+	for _, p := range impact.Lost {
+		out.Lost = append(out.Lost, string(p))
+	}
+	return out, nil
 }
 
 // DeleteRole deletes a custom role (spec §4.1).

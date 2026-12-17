@@ -1103,3 +1103,26 @@ and the two REST calls. A real sign-in needs a GitHub App.
 - **Screens come in three pull requests** (rows 10d4a to 10d4c), reading first,
   so each one stays reviewable.
 
+## D-052: The impact preview of a role change (§4.1)
+
+- **`GET /api/admin/roles/{id}/impact`** takes the role's own permissions and
+  parents as they would be saved, as repeated `permissions` and `parents` query
+  parameters, and needs `roles.manage`. It is a `GET` because it stores nothing, so
+  the step-up rule for changes (D-047) does not apply and the editor can ask as the
+  person ticks boxes.
+- **The answer is one count and two lists:** how many people hold the role now, and
+  which permissions the role would start and stop giving. The spec's sentence
+  ("Saving gives 4 people 2 new permissions and removes 1") is built from these.
+  The count is not worked out per person: someone may already hold a gained
+  permission through another role. Doing it per person would cost a pass over every
+  holder's assignments on each tick of a box; the sentence in the editor says "up to".
+- **Who counts:** active people with an active Microsoft account who hold the role
+  through an assignment that is in force (not eligible-only, not expired, account
+  rule satisfied), directly, through an Entra group they were in at their last
+  sign-in or refresh, or through a role that inherits from this one. Any scope
+  counts, since a scoped holder is reached too.
+- **It refuses what saving would refuse** (unknown permission or parent, a cycle,
+  too deep, a built-in role), with the same messages, so the editor can show the
+  problem before the person saves. The checks are one function shared with saving.
+- **A new role has no impact to ask about:** nobody holds it yet.
+

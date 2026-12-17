@@ -151,6 +151,13 @@ only if you hold everything it gives.
 role inherits from it or anyone is assigned it. Built-in roles cannot be changed or
 deleted; make a custom role that inherits from one.
 
+### What a change would do
+
+`GET /api/admin/roles/{id}/impact?permissions=…&parents=…` answers before you save:
+how many people hold the role now, and which permissions it would start and stop
+giving. Repeat `permissions` and `parents` once per value, as they would be saved.
+It changes nothing and needs `roles.manage`.
+
 ## Giving roles
 
 `GET /api/admin/role-assignments` lists every assignment with its status: `active`,

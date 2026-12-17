@@ -120,10 +120,11 @@ SELECT role_id, principal_type, principal_id FROM role_assignments WHERE id = $1
 DELETE FROM role_assignments WHERE id = $1;
 
 -- name: RoleHolders :many
--- The active people who can use one of the roles for the whole organisation
--- right now, with the sign-in name of their Microsoft account, as they would
--- be without the assignment @without (null: with every assignment). A person
--- appears once per assignment.
+-- The active people who can use one of the roles right now, for the whole
+-- organisation or (with @any_scope) for any part of it, with the sign-in name
+-- of their Microsoft account, as they would be without the assignment
+-- @without (null: with every assignment). A person appears once per
+-- assignment.
 SELECT u.id, i.login
 FROM role_assignments a
 JOIN users u ON u.status = 'active'
@@ -131,7 +132,7 @@ JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status 
 WHERE a.role_id = ANY(@role_ids::uuid[]) AND a.id IS DISTINCT FROM @without::uuid
   AND NOT a.eligible
   AND (a.expires_at IS NULL OR a.expires_at > @at)
-  AND a.scope_json ->> 'type' = 'global'
+  AND (@any_scope::bool OR a.scope_json ->> 'type' = 'global')
   AND (
     (a.principal_type = 'user' AND a.principal_id = u.id::text)
     OR (a.principal_type = 'entra_group' AND EXISTS (

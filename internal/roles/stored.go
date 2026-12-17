@@ -256,7 +256,6 @@ func (s *Service) custom(ctx context.Context, id string) (pgx.Tx, Set, pgtype.UU
 // otherwise over the role with that id. draft says what it should become,
 // given what it is now.
 func (s *Service) save(ctx context.Context, actor Permissions, id string, draft func(now Role) (Draft, error)) (Listed, error) {
-	invalid := func(message string) (Listed, error) { return Listed{}, &Problem{"invalid", message} }
 	tx, set, key, err := s.custom(ctx, id)
 	if err != nil {
 		return Listed{}, err
@@ -268,41 +267,11 @@ func (s *Service) save(ctx context.Context, actor Permissions, id string, draft 
 	}
 
 	d.Name = strings.TrimSpace(d.Name)
-	switch {
-	case !roleName.MatchString(d.Name):
-		return invalid("A role's name is 2 to 63 lower-case letters, digits and underscores, and starts with a letter.")
-	case utf8.RuneCountInString(d.Description) > 500:
-		return invalid("A role's description is at most 500 characters.")
+	own, parentIDs, err := set.put(key.String(), d)
+	if err != nil {
+		return Listed{}, err
 	}
-	// Never nil: the column holds a JSON array, and nil would store null.
-	own := slices.Compact(append([]Permission{}, slices.Sorted(slices.Values(d.Permissions))...))
-	for _, p := range own {
-		if _, ok := Lookup(p); !ok {
-			return invalid(fmt.Sprintf("There is no permission %q.", p))
-		}
-	}
-	var parents []string
-	var parentIDs []pgtype.UUID
-	for _, parent := range slices.Compact(slices.Sorted(slices.Values(d.Parents))) {
-		var parentID pgtype.UUID
-		if parentID.Scan(parent) != nil {
-			return invalid("A role can only inherit from a role that exists.")
-		}
-		if _, ok := set[parentID.String()]; !ok {
-			return invalid("A role can only inherit from a role that exists.")
-		}
-		parents, parentIDs = append(parents, parentID.String()), append(parentIDs, parentID)
-	}
-	at := key.String() // of a new role: the empty string, which no stored role has
-	for other, r := range set {
-		if r.Name == d.Name && other != at {
-			return Listed{}, &Problem{"conflict", fmt.Sprintf("A role named %q already exists.", d.Name)}
-		}
-	}
-	set[at] = Role{Name: d.Name, Permissions: own, Parents: parents}
-	if err := set.Validate(); err != nil {
-		return invalid(strings.TrimPrefix(err.Error(), "roles: ") + ".")
-	}
+	at := key.String()
 	// Nobody can give what they do not hold (spec §4.1, anti-escalation). A
 	// role has no scope of its own, so holding means holding globally.
 	var missing []string
@@ -348,6 +317,48 @@ func (s *Service) save(ctx context.Context, actor Permissions, id string, draft 
 		}
 	}
 	return Listed{}, errors.New("roles: save: the role is gone") // deleted in the same instant
+}
+
+// put checks a custom role as d wants it and puts it in the set at the key
+// at, which is the empty string for a new role (no stored role has it). It
+// returns the role's own permissions, tidied, and its parents' ids.
+func (set Set) put(at string, d Draft) ([]Permission, []pgtype.UUID, error) {
+	invalid := func(message string) error { return &Problem{"invalid", message} }
+	switch {
+	case !roleName.MatchString(d.Name):
+		return nil, nil, invalid("A role's name is 2 to 63 lower-case letters, digits and underscores, and starts with a letter.")
+	case utf8.RuneCountInString(d.Description) > 500:
+		return nil, nil, invalid("A role's description is at most 500 characters.")
+	}
+	// Never nil: the column holds a JSON array, and nil would store null.
+	own := slices.Compact(append([]Permission{}, slices.Sorted(slices.Values(d.Permissions))...))
+	for _, p := range own {
+		if _, ok := Lookup(p); !ok {
+			return nil, nil, invalid(fmt.Sprintf("There is no permission %q.", p))
+		}
+	}
+	var parents []string
+	var parentIDs []pgtype.UUID
+	for _, parent := range slices.Compact(slices.Sorted(slices.Values(d.Parents))) {
+		var parentID pgtype.UUID
+		if parentID.Scan(parent) != nil {
+			return nil, nil, invalid("A role can only inherit from a role that exists.")
+		}
+		if _, ok := set[parentID.String()]; !ok {
+			return nil, nil, invalid("A role can only inherit from a role that exists.")
+		}
+		parents, parentIDs = append(parents, parentID.String()), append(parentIDs, parentID)
+	}
+	for other, r := range set {
+		if r.Name == d.Name && other != at {
+			return nil, nil, &Problem{"conflict", fmt.Sprintf("A role named %q already exists.", d.Name)}
+		}
+	}
+	set[at] = Role{Name: d.Name, Permissions: own, Parents: parents}
+	if err := set.Validate(); err != nil {
+		return nil, nil, invalid(strings.TrimPrefix(err.Error(), "roles: ") + ".")
+	}
+	return own, parentIDs, nil
 }
 
 // Delete removes a custom role that nothing uses: no role inherits from it

@@ -421,7 +421,7 @@ JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status 
 WHERE a.role_id = ANY($1::uuid[]) AND a.id IS DISTINCT FROM $2::uuid
   AND NOT a.eligible
   AND (a.expires_at IS NULL OR a.expires_at > $3)
-  AND a.scope_json ->> 'type' = 'global'
+  AND ($4::bool OR a.scope_json ->> 'type' = 'global')
   AND (
     (a.principal_type = 'user' AND a.principal_id = u.id::text)
     OR (a.principal_type = 'entra_group' AND EXISTS (
@@ -432,9 +432,10 @@ WHERE a.role_id = ANY($1::uuid[]) AND a.id IS DISTINCT FROM $2::uuid
 `
 
 type RoleHoldersParams struct {
-	RoleIds []pgtype.UUID
-	Without pgtype.UUID
-	At      pgtype.Timestamptz
+	RoleIds  []pgtype.UUID
+	Without  pgtype.UUID
+	At       pgtype.Timestamptz
+	AnyScope bool
 }
 
 type RoleHoldersRow struct {
@@ -442,12 +443,18 @@ type RoleHoldersRow struct {
 	Login string
 }
 
-// The active people who can use one of the roles for the whole organisation
-// right now, with the sign-in name of their Microsoft account, as they would
-// be without the assignment @without (null: with every assignment). A person
-// appears once per assignment.
+// The active people who can use one of the roles right now, for the whole
+// organisation or (with @any_scope) for any part of it, with the sign-in name
+// of their Microsoft account, as they would be without the assignment
+// @without (null: with every assignment). A person appears once per
+// assignment.
 func (q *Queries) RoleHolders(ctx context.Context, arg RoleHoldersParams) ([]RoleHoldersRow, error) {
-	rows, err := q.db.Query(ctx, roleHolders, arg.RoleIds, arg.Without, arg.At)
+	rows, err := q.db.Query(ctx, roleHolders,
+		arg.RoleIds,
+		arg.Without,
+		arg.At,
+		arg.AnyScope,
+	)
 	if err != nil {
 		return nil, err
 	}

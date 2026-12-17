@@ -119,3 +119,20 @@ func (s Set) Effective(key string) map[Permission][]string {
 	}
 	return effective
 }
+
+// ancestors returns the keys of every role the one at key inherits from,
+// directly or through others. The set must be valid.
+func (s Set) ancestors(key string) []string {
+	var out []string
+	var walk func(string)
+	walk = func(key string) {
+		for _, parent := range s[key].Parents {
+			if !slices.Contains(out, parent) {
+				out = append(out, parent)
+				walk(parent)
+			}
+		}
+	}
+	walk(key)
+	return out
+}
