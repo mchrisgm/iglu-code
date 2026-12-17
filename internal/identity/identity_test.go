@@ -506,3 +506,51 @@ func TestUnlinkKeepsTheLastValidAccount(t *testing.T) {
 		t.Errorf("unlinking the disabled account: %v", err)
 	}
 }
+
+func TestAnAdminCountsSomeonesLiveSessionsAndSignsThemOutEverywhere(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	f.strictMicrosoft(nil)
+	stale := f.signIn(t, alice) // idle past the limit below, and not swept yet
+	f.now = f.now.Add(adminIdle + time.Minute)
+	first := f.signIn(t, alice)
+	user := f.userOf(t, first)
+	if err := f.Link(ctx, user, aliceGitHub); err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.Add(time.Minute)
+	f.signIn(t, alice)
+	gitHub := f.signIn(t, aliceGitHub)
+	other := f.signIn(t, maya)
+	seen := f.now
+
+	// Only Microsoft sessions that are still live count, and only for the people asked about.
+	got, err := f.LiveSessions(ctx, Microsoft, []string{user})
+	if err != nil || len(got) != 1 || got[user].Count != 2 || !got[user].LastActiveAt.Equal(seen) {
+		t.Fatalf("LiveSessions = %+v, %v; want 2 for alice, last active %s", got, err, seen)
+	}
+	if got, err := f.LiveSessions(ctx, Microsoft, nil); err != nil || len(got) != 0 {
+		t.Errorf("LiveSessions for nobody = %+v, %v", got, err)
+	}
+
+	// Everything of hers ends, whatever she signed in with; nobody else's does.
+	if found, err := f.SignOutEverywhere(ctx, user); err != nil || !found {
+		t.Fatalf("SignOutEverywhere = %v, %v", found, err)
+	}
+	for _, token := range []string{stale, first, gitHub} {
+		if _, err := f.Session(ctx, token); !errors.Is(err, ErrNoSession) {
+			t.Errorf("a session of hers still answers: %v", err)
+		}
+	}
+	if _, err := f.Session(ctx, other); err != nil {
+		t.Errorf("someone else was signed out: %v", err)
+	}
+	if got, _ := f.LiveSessions(ctx, Microsoft, []string{user}); len(got) != 0 {
+		t.Errorf("after signing out, LiveSessions = %+v", got)
+	}
+	for _, unknown := range []string{"7b0c7a52-93f4-4d53-8b0c-4e2f6d1a9c11", "not-an-id"} {
+		if found, err := f.SignOutEverywhere(ctx, unknown); err != nil || found {
+			t.Errorf("SignOutEverywhere(%q) = %v, %v; want not found", unknown, found, err)
+		}
+	}
+}

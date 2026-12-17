@@ -1,4 +1,4 @@
-import type { AssignmentScope, PermissionCategory, Role, RoleAssignment } from '../api/client'
+import type { AdminRole, AssignmentScope, PermissionCategory, Role, RoleAssignment } from '../api/client'
 
 const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
@@ -41,3 +41,11 @@ export function missingToGive(role: Role | undefined, held: string[], scoped: bo
   const skipped = scoped ? ignoredWhenScoped(role, categories) : []
   return (role?.effective ?? []).map((e) => e.permission).filter((p) => !held.includes(p) && !skipped.includes(p))
 }
+
+/** How an admin came to hold a role, in the admin directory (spec §4.1). A group has no name here, only its Entra object ID. */
+export function heldThrough(role: AdminRole): string {
+  if (role.principal_type === 'user') return 'Given directly'
+  return role.principal_type === 'emergency_list' ? 'From the emergency admin list' : `Through Entra group ${role.principal_id}`
+}
+
+export const adminSessions = (n: number): string => (n === 0 ? 'No admin session' : n === 1 ? '1 admin session' : `${n} admin sessions`)

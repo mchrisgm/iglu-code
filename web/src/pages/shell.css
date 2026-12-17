@@ -352,3 +352,17 @@
 .tree[open] .tree__chevron {
   transform: rotate(90deg);
 }
+
+/* The ways one person holds roles, inside their row of the admin directory. */
+.held {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Text of a split row that wraps before it pushes the action to a new line. */
+.rows__split > .rows__grow {
+  flex: 1 1 16rem;
+}

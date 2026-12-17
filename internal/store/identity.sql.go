@@ -376,6 +376,61 @@ func (q *Queries) ListIdentities(ctx context.Context, userID pgtype.UUID) ([]Lis
 	return items, nil
 }
 
+const listProviderSessions = `-- name: ListProviderSessions :many
+SELECT user_id, auth_provider, created_at, last_seen_at, expires_at
+FROM sessions
+WHERE auth_provider = $1 AND user_id = ANY($2::uuid[])
+  AND expires_at > $3 AND last_seen_at >= $4
+`
+
+type ListProviderSessionsParams struct {
+	Provider  string
+	UserIds   []pgtype.UUID
+	Now       pgtype.Timestamptz
+	IdleSince pgtype.Timestamptz
+}
+
+type ListProviderSessionsRow struct {
+	UserID       pgtype.UUID
+	AuthProvider string
+	CreatedAt    pgtype.Timestamptz
+	LastSeenAt   pgtype.Timestamptz
+	ExpiresAt    pgtype.Timestamptz
+}
+
+// The sessions of some people signed in with one provider that the general
+// timeouts have not ended.
+func (q *Queries) ListProviderSessions(ctx context.Context, arg ListProviderSessionsParams) ([]ListProviderSessionsRow, error) {
+	rows, err := q.db.Query(ctx, listProviderSessions,
+		arg.Provider,
+		arg.UserIds,
+		arg.Now,
+		arg.IdleSince,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProviderSessionsRow
+	for rows.Next() {
+		var i ListProviderSessionsRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.AuthProvider,
+			&i.CreatedAt,
+			&i.LastSeenAt,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSessions = `-- name: ListSessions :many
 SELECT s.user_id, s.auth_provider, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at,
        (s.id_hash = $1::bytea)::boolean AS current

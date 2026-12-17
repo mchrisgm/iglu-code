@@ -342,7 +342,33 @@ Removing asks you to confirm and takes effect at once. The rules under
 [Giving roles](#giving-roles) apply here too, and Iglu shows the reason when it
 refuses.
 
+## The admin directory
+
+The third tab, **Admins**, answers "who can administer Iglu?". It lists everyone who
+holds a role and has signed in with Microsoft. For each person it shows:
+
+- the accounts they can sign in with;
+- how many admin sessions they have open (sessions signed in with Microsoft, the only
+  ones roles count in) and when one was last used;
+- each role, the roles it inherits, and how they hold it: given directly, through an
+  Entra group, or from the [emergency admin list](#the-emergency-admin-list);
+- where the role applies and when it ends;
+- **Only when activated** or **Active until** for a
+  [just-in-time role](#just-in-time-roles), and **Not in effect** for an account the
+  [admin account rule](#separate-admin-accounts) switches off.
+
+![The admin directory](../screenshots/admins-desktop.png)
+
+A member of an Entra group who has never signed in to Iglu is not listed: Iglu learns
+who is in a group when they sign in.
+
+With `users.suspend` you see **Sign out everywhere** beside each person but yourself.
+It ends every session of theirs at once, on every device, whatever they signed in
+with. It takes nothing else away: they keep their roles and can sign in again. To
+stop that, remove their roles on the Assignments tab.
+
 ## Not yet available
 
-Roles for an Iglu group and expiry notices arrive with later releases.
+Roles for an Iglu group, expiry notices and each admin's last admin action in the
+directory arrive with later releases.
 See [STATUS.md](../../STATUS.md).

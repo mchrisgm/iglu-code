@@ -164,3 +164,11 @@ SET department = NULLIF(@department::text, ''),
     )
 FROM identities i
 WHERE i.provider = @provider AND i.subject = @subject AND u.id = i.user_id;
+
+-- name: ListProviderSessions :many
+-- The sessions of some people signed in with one provider that the general
+-- timeouts have not ended.
+SELECT user_id, auth_provider, created_at, last_seen_at, expires_at
+FROM sessions
+WHERE auth_provider = @provider AND user_id = ANY(@user_ids::uuid[])
+  AND expires_at > @now AND last_seen_at >= @idle_since;

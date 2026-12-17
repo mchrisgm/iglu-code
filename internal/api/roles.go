@@ -31,6 +31,10 @@ var adminOperations = map[string]roles.Permission{
 	"DeleteRoleAssignment": "roles.assign",
 	"FindPeopleForRoles":   "roles.assign",
 	"GetRoleMapStatus":     "roles.read",
+
+	"ListAdmins": "roles.read",
+	// Signing someone out everywhere is part of what users.suspend allows.
+	"RevokeAdminSessions": "users.suspend",
 }
 
 // admit decides whether the request may reach an admin operation. When it

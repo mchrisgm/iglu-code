@@ -1334,3 +1334,39 @@ and the two REST calls. A real sign-in needs a GitHub App.
   (D-054), until Iglu can look names up.
 - **An eligible role that is not active** gives nothing, so it is not in the
   tree; it is under **Roles you can activate** on the same page.
+
+## D-061: The admin directory (§4.1)
+
+- **Who is in it.** Everyone who has signed in with Microsoft and holds a role
+  that gives something: given to them, through an Entra group their account is
+  in, or from the emergency admin list. Iglu learns a group's members only when
+  they sign in, so a member who never has is not listed; the page says so.
+  Suspended people and people whose Microsoft account is disabled cannot use a
+  role and are left out. Ended assignments are left out.
+- **Roles that are not on right now are listed, and marked.** A just-in-time
+  role shows **Only when activated** or **Active until**; a role the admin
+  account rule switches off shows **Not in effect**. The spec says "every
+  account with any admin-class permission"; someone reviewing who can
+  administer Iglu needs these people too.
+- **How each role is held**: given directly, through an Entra group (by Object
+  ID, D-054) or from the emergency list, with the roles it inherits, its scope
+  and its end date. Iglu groups arrive with row 11.
+- **Identity provider** is the list of providers the person can sign in with.
+- **Active admin sessions** are the person's live sessions signed in with
+  Microsoft, since roles count only there (D-040, D-044), judged by the same
+  limits as the Profile session list.
+- **Last admin action** comes from the audit log, which does not exist yet.
+  The directory shows when an admin session was last used instead (issue #59).
+- **Revoke sessions** ends every session of the person, whatever they signed
+  in with: someone who signs an admin out because the account may be in the
+  wrong hands does not want a GitHub session left open. It takes no role away,
+  and the dialog says so. It needs `users.suspend`, whose description already
+  covers "sign them out everywhere", and a recent sign-in like every admin
+  change (D-047). It works for any person, not only one in the directory. A log
+  line stands in for the audit event (issue #59).
+- **Your own row has no button.** Profile already has sign-out for your own
+  sessions; the API does not refuse it, since it harms nobody else.
+- **Scope.** The admin gate asks for the permission for the whole organisation
+  (as for every `/api/admin` route so far), so a helpdesk role limited to some
+  cost centres cannot sign people out yet. Scoped user actions come with the
+  Users admin area.

@@ -735,6 +735,58 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/admins:
+    get:
+      operationId: listAdmins
+      summary: "The admin directory: everyone who holds a role, and how."
+      description: |
+        Needs `roles.read`. Lists people who have signed in with Microsoft
+        and hold a role themselves, through an Entra group or from the
+        emergency admin list, by name. A just-in-time role is listed whether
+        or not it is active.
+      tags: [admin]
+      responses:
+        "200":
+          description: The admins.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [admins]
+                properties:
+                  admins:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Admin"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/admins/{user}/revoke-sessions:
+    post:
+      operationId: revokeAdminSessions
+      summary: Sign a person out everywhere.
+      description: |
+        Needs `users.suspend` and a recent sign-in. Ends every session of the
+        person, whatever they signed in with. They can sign in again; to stop
+        that, take their roles away or suspend them.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: The person is signed out everywhere.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/permissions:
     get:
       operationId: listPermissions
@@ -999,6 +1051,69 @@ components:
           description: >-
             Only with `eligible`: how long one activation can last. At most,
             and when left out, the `admins.activation_max_hours` setting.
+    Admin:
+      type: object
+      required: [user_id, name, login, providers, roles, admin_sessions]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        login:
+          type: string
+          description: The sign-in name of their Microsoft account.
+        providers:
+          type: array
+          description: The providers they can sign in with.
+          items:
+            $ref: "#/components/schemas/ProviderID"
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminRole"
+        admin_sessions:
+          type: integer
+          description: Their live sessions signed in with Microsoft, the only ones roles count in.
+        last_active_at:
+          type: string
+          format: date-time
+          description: When one of those sessions was last used. Left out when there is none.
+    AdminRole:
+      type: object
+      required: [role, inherits, principal_type, scope, eligible, in_effect]
+      properties:
+        assignment_id:
+          type: string
+          format: uuid
+          description: Left out for the emergency admin list.
+        role:
+          $ref: "#/components/schemas/RoleRef"
+        inherits:
+          type: array
+          description: The roles this one inherits from, however far up.
+          items:
+            type: string
+        principal_type:
+          type: string
+          description: "`user` (given to the person), `entra_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS."
+        principal_id:
+          type: string
+          description: The Entra group's object ID. Only for a group.
+        scope:
+          $ref: "#/components/schemas/AssignmentScope"
+        expires_at:
+          type: string
+          format: date-time
+        eligible:
+          type: boolean
+          description: Just-in-time. It counts only while `active_until` is set.
+        active_until:
+          type: string
+          format: date-time
+        in_effect:
+          type: boolean
+          description: False when the admin account rule switches the role off for this account.
     MyPermissions:
       type: object
       required: [categories]

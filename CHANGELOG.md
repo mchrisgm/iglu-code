@@ -119,3 +119,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - **Profile → What you can do** lists the admin permissions you hold by category,
   with the role each one comes from, who it was given to and where it applies.
   The same answer is at `GET /api/me/permissions`.
+- **Admin → Roles & admins → Admins** lists everyone who holds a role, how they
+  hold it and whether they have an admin session open. With `users.suspend` you
+  can sign a person out everywhere from there.

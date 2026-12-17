@@ -4,6 +4,7 @@ import './styles/base.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Route, Routes } from 'react-router'
+import { Admins } from './pages/Admins'
 import { Assignments } from './pages/Assignments'
 import { DesignSystem } from './pages/DesignSystem'
 import { GiveRolePage } from './pages/GiveRole'
@@ -30,6 +31,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/roles/:id" element={<RolePage />} />
           <Route path="admin/roles/:id/edit" element={<RoleEditorPage />} />
           <Route path="admin/assignments" element={<Assignments />} />
+          <Route path="admin/admins" element={<Admins />} />
           <Route path="admin/assignments/new" element={<GiveRolePage />} />
           <Route path="*" element={<NotFound />} />
         </Route>
