@@ -40,9 +40,14 @@ export function Shell() {
           <Logo title="" />
           <span className="topbar__name">Iglu</span>
         </Link>
-        {me.status === 'ready' && me.data.permissions.includes('roles.read') && (
+        {me.status === 'ready' && adminHome(me.data.permissions) && (
           <nav aria-label="Main">
-            <Link to="/admin/roles" className="topbar__link" aria-current={pathname.startsWith('/admin/') ? 'page' : undefined} data-tour="admin-link">
+            <Link
+              to={adminHome(me.data.permissions)!}
+              className="topbar__link"
+              aria-current={pathname.startsWith('/admin/') ? 'page' : undefined}
+              data-tour="admin-link"
+            >
               Admin
             </Link>
           </nav>
@@ -62,6 +67,20 @@ export function Shell() {
         <p className="adminbar" data-tour="admin-mode-bar">
           <strong>Admin mode</strong> This session holds admin permissions. It ends after at most 15 minutes without use.
         </p>
+      )}
+      {me.status === 'ready' && pathname.startsWith('/admin/') && adminHome(me.data.permissions) && (
+        <nav className="sections" aria-label="Admin" data-tour="admin-sections">
+          {me.data.permissions.includes('roles.read') && (
+            <Link to="/admin/roles" aria-current={pathname.startsWith('/admin/users') ? undefined : 'page'}>
+              Roles &amp; admins
+            </Link>
+          )}
+          {me.data.permissions.includes('users.read') && (
+            <Link to="/admin/users" aria-current={pathname.startsWith('/admin/users') ? 'page' : undefined}>
+              Users
+            </Link>
+          )}
+        </nav>
       )}
       {signOutFailed && (
         <p className="banner" role="alert">
@@ -84,6 +103,10 @@ export function Shell() {
     </>
   )
 }
+
+/** Where the Admin link leads: the first part of the admin area this person can read, if any. */
+const adminHome = (permissions: string[]): string | undefined =>
+  permissions.includes('roles.read') ? '/admin/roles' : permissions.includes('users.read') ? '/admin/users' : undefined
 
 /** The dashboard's place. Igloos arrive with the lifecycle work (STATUS.md). */
 export function Dashboard() {

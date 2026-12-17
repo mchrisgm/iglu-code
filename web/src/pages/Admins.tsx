@@ -109,7 +109,7 @@ export function Admins() {
       {signingOut && (
         <SignOut
           key={signingOut.user_id}
-          admin={signingOut}
+          person={{ id: signingOut.user_id, name: signingOut.name }}
           onClose={() => setSigningOut(undefined)}
           onDone={() => {
             setNotice(`${signingOut.name} is signed out everywhere.`)
@@ -123,7 +123,7 @@ export function Admins() {
 }
 
 /** Signing someone out interrupts their work, so it is confirmed, and the dialog says what it does not do. */
-function SignOut({ admin, onClose, onDone }: { admin: Admin; onClose: () => void; onDone: () => void }) {
+export function SignOut({ person, onClose, onDone }: { person: { id: string; name: string }; onClose: () => void; onDone: () => void }) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<string>()
   const [askSignIn, setAskSignIn] = useState(false)
@@ -131,7 +131,7 @@ function SignOut({ admin, onClose, onDone }: { admin: Admin; onClose: () => void
   const signOut = () => {
     setBusy(true)
     setFailed(undefined)
-    sendJSON<void>('POST', `/api/admin/admins/${admin.user_id}/revoke-sessions`).then(onDone, (error: unknown) => {
+    sendJSON<void>('POST', `/api/admin/admins/${person.id}/revoke-sessions`).then(onDone, (error: unknown) => {
       setBusy(false)
       const { code, detail } = error instanceof ApiError ? error : new ApiError(0)
       if (code === 'step_up_required') setAskSignIn(true)
@@ -144,7 +144,7 @@ function SignOut({ admin, onClose, onDone }: { admin: Admin; onClose: () => void
     <Dialog
       open
       onClose={onClose}
-      title={`Sign ${admin.name} out everywhere?`}
+      title={`Sign ${person.name} out everywhere?`}
       footer={
         <>
           <Button onClick={onClose}>Keep them signed in</Button>

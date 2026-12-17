@@ -35,17 +35,25 @@ Two exceptions:
 ## Suspending by hand
 
 Someone with `users.suspend` (the `helpdesk` role and those that inherit it) can keep
-a person out without waiting for Entra or GitHub. Until the Users screen arrives this
-is done through the API, signed in with Microsoft, shortly after signing in:
+a person out without waiting for Entra or GitHub.
 
-| Request | What it does |
-|---|---|
-| `POST /api/admin/users/{id}/suspend` | Ends all the person's sessions and refuses their sign-ins. |
-| `POST /api/admin/users/{id}/reinstate` | Lets them sign in again. |
-| `POST /api/admin/users/{id}/signout` | Ends all their sessions. They can sign in again. |
+Open **Admin → Users**, signed in with Microsoft. Search for the person by name or
+sign-in name, or set **Status** to **Suspended** to see who is suspended and whether
+a person or a sign-in provider did it.
 
-`GET /api/admin/users?q=name` finds the person's `id`; add `status=suspended` to see
-who is suspended, and by whom (`person` or `provider`).
+![The Users list](../screenshots/users-desktop.png)
+
+- **Suspend** ends all the person's sessions and refuses their sign-ins. Iglu asks
+  you to confirm.
+- **Reinstate** lets them sign in again.
+- **Sign out everywhere** ends all their sessions. They can sign in again.
+
+Iglu may ask you to sign in again first: changes like these need a sign-in from the
+last few minutes. The list shows 50 people at a time; search to find anyone else.
+Someone who has never signed in to Iglu is not listed.
+
+The same through the API: `GET /api/admin/users?q=name&status=suspended`, and
+`POST /api/admin/users/{id}/suspend`, `/reinstate` and `/signout`.
 
 - A role limited to some cost centres reaches only people in those cost centres.
 - You cannot suspend yourself.
@@ -74,5 +82,4 @@ log.
 ## Not yet available
 
 Stopping a suspended person's igloos, cancelling their jobs, deleting their igloos
-after `SUSPENDED_DELETE_DAYS`, and a screen for suspending by hand arrive with those
-features. See [STATUS.md](../../STATUS.md).
+after `SUSPENDED_DELETE_DAYS` arrive with those features. See [STATUS.md](../../STATUS.md).

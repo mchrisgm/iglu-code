@@ -1450,3 +1450,24 @@ and the two REST calls. A real sign-in needs a GitHub App.
   and its scope, false for the caller's own row, so the screen shows buttons
   only where they would work. The routes check again.
 
+## D-065: The Users screen and the admin area's navigation (§4, §29)
+
+- **Navigation.** The admin area now has more than one part, so a row of
+  links sits under the Admin mode bar on every `/admin` page: **Roles &
+  admins** (for `roles.read`) and **Users** (for `users.read`). The **Admin**
+  link in the top bar shows for either permission and opens the first part the
+  person can read. Settings joins this row with row 7; if the row outgrows a
+  phone's width it becomes a menu then.
+- **One list, searched as you type** (300 ms after the last key), with a status
+  filter. The list on screen stays while the next one loads, so it does not
+  flicker. 50 people at most, with a line saying so (D-064).
+- **Buttons in a row are plain**, with the red only on the confirming button
+  in the dialog: twenty red buttons down a page say nothing.
+- **Suspend asks first; Reinstate does not.** Suspending interrupts a person's
+  work. Reinstating is undone by suspending again, and the notice says what
+  happened.
+- **Someone a provider suspended has no Reinstate button**, and a line says
+  how they come back (D-063).
+- **Your own row has no buttons** (D-061, D-063).
+- A person's sessions are still not shown to an admin; noted in STATUS.
+
