@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react'
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes } from 'react'
 import { Icon, type IconName } from './Icon'
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -24,4 +24,9 @@ export function Button({ variant = 'secondary', icon, loading = false, className
       {children}
     </button>
   )
+}
+
+/** A link that looks like a button, for actions that navigate. */
+export function ButtonLink({ variant = 'secondary', className = '', ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { variant?: Props['variant'] }) {
+  return <a className={`btn btn--${variant} ${className}`} {...rest} />
 }

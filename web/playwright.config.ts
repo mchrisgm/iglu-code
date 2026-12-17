@@ -1,14 +1,20 @@
 import { defineConfig } from '@playwright/test'
 
-// Runs against the production build, the same files the server will embed.
+// Runs against the real server binary in mock mode (spec §30), so the tests
+// cover the embedded files, the security headers and the sign-in routes
+// together. `make test` builds the binary and starts Postgres first.
+const database = process.env.IGLU_TEST_DATABASE_URL ?? 'postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable'
+
 export default defineConfig({
   testDir: 'e2e',
   forbidOnly: !!process.env.CI,
   reporter: 'list',
-  use: { baseURL: 'http://127.0.0.1:4173' },
+  // "localhost", not 127.0.0.1: browsers accept Secure cookies over plain HTTP only there.
+  use: { baseURL: 'http://localhost:8787' },
   webServer: {
-    command: 'npm run build && npx vite preview --host 127.0.0.1 --port 4173 --strictPort',
-    url: 'http://127.0.0.1:4173',
+    command: '../bin/iglu-server',
+    env: { IGLU_MOCK: '1', IGLU_DATABASE_URL: database },
+    url: 'http://localhost:8787/readyz',
     reuseExistingServer: !process.env.CI,
   },
   projects: [
