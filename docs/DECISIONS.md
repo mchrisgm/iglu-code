@@ -70,3 +70,9 @@ with the reason beside it.
 
 The repository was empty, and a pull request needs a base branch. `main` got a single
 empty root commit, so every file still arrives through a reviewed PR.
+
+## D-007: Apache-2.0 licence
+
+The spec names no licence for Iglu itself. The owner chose Apache-2.0 on 2026-12-17. It
+matches almost every Go dependency the spec lists, and its explicit patent grant suits
+software that a regulated firm will run and modify.
