@@ -102,6 +102,10 @@ Administering Iglu is built on permissions grouped into roles. The generated
 built-in roles. The first roles are given with `ROLE_MAP`; see
 [Roles and admins](docs/admin/roles.md).
 
+We recommend giving roles to Entra groups managed with Privileged Identity Management
+(PIM): a person then holds an Iglu role only while they have activated the group in
+Entra. See [Roles through Entra PIM groups](docs/admin/roles.md#roles-through-entra-pim-groups).
+
 ## Decisions
 
 Recorded in [docs/DECISIONS.md](docs/DECISIONS.md).

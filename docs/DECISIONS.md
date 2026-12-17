@@ -1213,3 +1213,27 @@ and the two REST calls. A real sign-in needs a GitHub App.
   before. It is a hint for the operator, not a control.
 - Known limit, unchanged from the start-up check: giving the same role to the same
   group twice counts as a difference.
+
+## D-057: "I just activated a role" (§4.1, Entra PIM)
+
+- **`POST /api/me/groups/refresh`** asks the provider now about the account the
+  session signed in with, and stores its groups, directory attributes and new
+  refresh token exactly as the 15-minute round does (`identity.RefreshNow` shares
+  the round's code). Only that account: it is the one whose groups count in this
+  session. It counts as the account's check, so the next round leaves it alone
+  until an interval has passed.
+- **A refusal is handled as in the round.** If the provider no longer vouches for
+  the account, it is disabled and its sessions end; the caller gets 401.
+- **Limits.** The route shares the sign-in limit (20 a minute per client), because
+  like a sign-in it makes Iglu call the provider. No step-up: it only reads what
+  the provider already says about the caller.
+- **Answers:** 204; 409 `no_refresh` when there is no refresh token to ask with
+  (sign in again instead); 502 `provider_unavailable` when the provider gave no
+  answer, and nothing is changed.
+- **Where the button is.** The spec says "the profile menu". There is no menu yet,
+  only the Profile page, so the button is in its Account section, for sessions
+  signed in with Microsoft (roles never count in a GitHub session). After a
+  successful check the page loads again, as after linking, so the top bar and the
+  admin screens follow the new permissions.
+- **Split.** Row 10e became 10e1 (this), 10e2 (eligible assignments in the API)
+  and 10e3 (in the dashboard).

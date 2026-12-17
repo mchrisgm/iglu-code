@@ -479,6 +479,9 @@ type ServerInterface interface {
 	// GetMe The signed-in person.
 	// (GET /api/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// RefreshMyGroups Ask the provider now which groups the signed-in person holds.
+	// (POST /api/me/groups/refresh)
+	RefreshMyGroups(w http.ResponseWriter, r *http.Request)
 	// UnlinkIdentity Unlink one of the signed-in person's accounts.
 	// (DELETE /api/me/identities/{id})
 	UnlinkIdentity(w http.ResponseWriter, r *http.Request, id ProviderID)
@@ -804,6 +807,20 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RefreshMyGroups operation middleware
+func (siw *ServerInterfaceWrapper) RefreshMyGroups(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RefreshMyGroups(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1234,6 +1251,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/link/{provider}", wrapper.StartLink)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/identities/{id}", wrapper.UnlinkIdentity)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/groups/refresh", wrapper.RefreshMyGroups)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/sessions", wrapper.EndMyOtherSessions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/sessions", wrapper.ListMySessions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/roles", wrapper.ListRoles)
@@ -2082,6 +2100,77 @@ func (response GetMe401JSONResponse) VisitGetMeResponse(w http.ResponseWriter) e
 	return err
 }
 
+type RefreshMyGroupsRequestObject struct {
+}
+
+type RefreshMyGroupsResponseObject interface {
+	VisitRefreshMyGroupsResponse(w http.ResponseWriter) error
+}
+
+type RefreshMyGroups204Response struct {
+}
+
+func (response RefreshMyGroups204Response) VisitRefreshMyGroupsResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RefreshMyGroups401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RefreshMyGroups401JSONResponse) VisitRefreshMyGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshMyGroups409JSONResponse Error
+
+func (response RefreshMyGroups409JSONResponse) VisitRefreshMyGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshMyGroups429JSONResponse Error
+
+func (response RefreshMyGroups429JSONResponse) VisitRefreshMyGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshMyGroups502JSONResponse Error
+
+func (response RefreshMyGroups502JSONResponse) VisitRefreshMyGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UnlinkIdentityRequestObject struct {
 	Id ProviderID `json:"id"`
 }
@@ -2606,6 +2695,9 @@ type StrictServerInterface interface {
 	// GetMe The signed-in person.
 	// (GET /api/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// RefreshMyGroups Ask the provider now which groups the signed-in person holds.
+	// (POST /api/me/groups/refresh)
+	RefreshMyGroups(ctx context.Context, request RefreshMyGroupsRequestObject) (RefreshMyGroupsResponseObject, error)
 	// UnlinkIdentity Unlink one of the signed-in person's accounts.
 	// (DELETE /api/me/identities/{id})
 	UnlinkIdentity(ctx context.Context, request UnlinkIdentityRequestObject) (UnlinkIdentityResponseObject, error)
@@ -3022,6 +3114,30 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMeResponseObject); ok {
 		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RefreshMyGroups operation middleware
+func (sh *strictHandler) RefreshMyGroups(w http.ResponseWriter, r *http.Request) {
+	var request RefreshMyGroupsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RefreshMyGroups(ctx, request.(RefreshMyGroupsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RefreshMyGroups")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RefreshMyGroupsResponseObject); ok {
+		if err := validResponse.VisitRefreshMyGroupsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

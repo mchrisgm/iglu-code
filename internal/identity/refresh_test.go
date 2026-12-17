@@ -247,3 +247,66 @@ func TestAnAccountBeingCheckedIsSavedEvenWhenTheServerIsStopping(t *testing.T) {
 		t.Errorf("stored token = %q, want ghr-2", got)
 	}
 }
+
+func TestRefreshNowAsksAboutOneAccountWithoutWaitingForTheInterval(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	msSession, _ := f.aliceWithBoth(t)
+	user := f.userOf(t, msSession)
+	microsoft := &fakeProvider{next: "rt-2", groups: []ExternalGroup{quant}}
+	github := &fakeProvider{next: "ghr-2"}
+	providers := map[Provider]Refresher{Microsoft: microsoft, GitHub: github}
+
+	// A moment after signing in, long before the interval: she activated a role at the provider.
+	f.now = start.Add(time.Minute)
+	if err := f.RefreshNow(ctx, providers, user, Microsoft); err != nil {
+		t.Fatalf("RefreshNow: %v", err)
+	}
+	if got := f.groupsOf(t, alice); len(got) != 1 || got[0] != quant {
+		t.Errorf("groups = %+v, want quant", got)
+	}
+	if got := f.storedToken(t, alice); got != "rt-2" {
+		t.Errorf("stored token = %q, want rt-2", got)
+	}
+	if len(github.got) != 0 {
+		t.Error("her other account was asked about too")
+	}
+	// It counts as a check: the round that follows leaves the account alone.
+	f.now = start.Add(interval)
+	if got := f.refresh(t, providers); got != (RefreshResult{Checked: 1}) || len(microsoft.got) != 1 || len(github.got) != 1 {
+		t.Errorf("the round after: %+v, want only her GitHub account checked", got)
+	}
+}
+
+func TestRefreshNowSaysWhyItCouldNotRefresh(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	msSession, ghSession := f.aliceWithBoth(t)
+	user := f.userOf(t, msSession)
+	f.now = start.Add(time.Minute)
+
+	// The provider is not set up to be asked again.
+	if err := f.RefreshNow(ctx, map[Provider]Refresher{}, user, Microsoft); !errors.Is(err, ErrNoToken) {
+		t.Errorf("no refresher: %v, want ErrNoToken", err)
+	}
+	// Nobody has such an account.
+	if err := f.RefreshNow(ctx, map[Provider]Refresher{}, "00000000-0000-4000-8000-000000000000", Microsoft); !errors.Is(err, ErrNoToken) {
+		t.Errorf("an unknown person: %v, want ErrNoToken", err)
+	}
+	// An outage changes nothing.
+	down := &fakeProvider{err: errors.New("entra: status 503")}
+	if err := f.RefreshNow(ctx, map[Provider]Refresher{Microsoft: down}, user, Microsoft); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("an outage: %v, want ErrUnavailable", err)
+	}
+	if identity, _ := f.status(t, alice); identity != "active" || !f.live(t, msSession) {
+		t.Error("an outage changed the account or ended the session")
+	}
+	// A refusal is the same as in the background round: the account is disabled and its sessions end.
+	gone := &fakeProvider{err: errors.Join(errors.New("bad_refresh_token"), ErrRevoked)}
+	if err := f.RefreshNow(ctx, map[Provider]Refresher{GitHub: gone}, user, GitHub); !errors.Is(err, ErrRevoked) {
+		t.Errorf("a refusal: %v, want ErrRevoked", err)
+	}
+	if identity, user := f.status(t, octo); identity != "disabled" || user != "active" || f.live(t, ghSession) || !f.live(t, msSession) {
+		t.Errorf("after a refusal: account %s, user %s; want the GitHub account disabled and only its session ended", identity, user)
+	}
+}

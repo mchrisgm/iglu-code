@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router'
-import { ApiError, deleteJSON, getJSON, postJSON, type AuthProviders, type Identity, type Me, type ProviderID, type SessionInfo } from '../api/client'
+import { ApiError, deleteJSON, getJSON, post, postJSON, type AuthProviders, type Identity, type Me, type ProviderID, type SessionInfo } from '../api/client'
 import { Button, Dialog, ErrorState, Skeleton, StatusBadge } from '../components'
-import { endedMessage, linkReason, profileNotice, providerName } from './profileCopy'
+import { endedMessage, groupsRefreshed, linkReason, profileNotice, providerName } from './profileCopy'
 import './shell.css'
 import { useLoad } from './useLoad'
 import { describeUserAgent } from './userAgent'
@@ -17,6 +17,14 @@ function When({ at }: { at: string }) {
 /** Who you are to Iglu, and where you are signed in (spec §4). */
 export function Profile() {
   const me = useOutletContext<Me>()
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  // Linking, unlinking and the groups check load this page again with a result code in the address.
+  const [result] = useState(() => ({ notice: profileNotice(params), refreshed: groupsRefreshed(params) }))
+  useEffect(() => {
+    // The result has been read; a reload or a shared link should not repeat it.
+    if (result.notice || result.refreshed) navigate('/profile', { replace: true })
+  }, [result, navigate])
   return (
     <main className="page">
       <h1>Profile</h1>
@@ -34,10 +42,66 @@ export function Profile() {
           <dt>Signed in with</dt>
           <dd>{providerName[me.auth_provider]}</dd>
         </dl>
+        {me.auth_provider === 'microsoft' && <RefreshGroups done={result.refreshed} />}
       </section>
-      <Accounts me={me} />
+      <Accounts me={me} notice={result.notice} />
       <Sessions />
     </main>
+  )
+}
+
+/**
+ * "I just activated a role" (spec §4.1): roles held through a Microsoft Entra
+ * group count once Iglu knows of the membership, which it checks every 15
+ * minutes. This checks now. Roles count only in a Microsoft session, so only
+ * such a session is offered it.
+ */
+function RefreshGroups({ done }: { done: boolean }) {
+  const navigate = useNavigate()
+  const hintId = useId()
+  const [state, setState] = useState<{ working: boolean; failed?: string }>({ working: false })
+
+  const refresh = () => {
+    setState({ working: true })
+    post('/api/me/groups/refresh').then(
+      // A full load: the top bar and every page read what you may do.
+      () => window.location.assign('/profile?groups=refreshed'),
+      (error: unknown) => {
+        const { status, detail } = error instanceof ApiError ? error : new ApiError(0)
+        if (status === 401) navigate('/sign-in', { replace: true })
+        else
+          setState({
+            working: false,
+            failed:
+              status === 429
+                ? 'Too many attempts. Wait a minute and try again.'
+                : ((status === 409 || status === 502) && detail) || 'Unable to check your groups. Check your connection and try again.',
+          })
+      },
+    )
+  }
+
+  return (
+    <>
+      <div className="page__actions">
+        <Button onClick={refresh} loading={state.working} aria-describedby={hintId} data-tour="refresh-groups-button">
+          I just activated a role
+        </Button>
+      </div>
+      <p id={hintId} className="page__hint">
+        Joined a group or activated a role in Microsoft Entra? Iglu checks every 15 minutes. This checks now.
+      </p>
+      {done && !state.failed && (
+        <p className="notice" role="status">
+          Your groups are up to date. Roles you hold through them count now.
+        </p>
+      )}
+      {state.failed && (
+        <p className="notice notice--error" role="alert">
+          {state.failed}
+        </p>
+      )}
+    </>
   )
 }
 
@@ -46,15 +110,7 @@ export function Profile() {
  * provider and comes back to this page with a result code in the address;
  * unlinking reloads the page the same way, so both report in one place.
  */
-function Accounts({ me }: { me: Me }) {
-  const navigate = useNavigate()
-  const [params] = useSearchParams()
-  const [notice] = useState(() => profileNotice(params))
-  useEffect(() => {
-    // The result has been read; a reload or a shared link should not repeat it.
-    if (notice) navigate('/profile', { replace: true })
-  }, [notice, navigate])
-
+function Accounts({ me, notice }: { me: Me; notice: ReturnType<typeof profileNotice> }) {
   const providers = useLoad(() => getJSON<AuthProviders>('/auth/providers'))
   const [linkFailed, setLinkFailed] = useState<string>()
   const [linking, setLinking] = useState<ProviderID>()

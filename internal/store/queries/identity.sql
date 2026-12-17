@@ -112,6 +112,15 @@ ORDER BY i.token_checked_at NULLS FIRST
 LIMIT 1
 FOR UPDATE OF u, i SKIP LOCKED;
 
+-- name: TokenOfUser :one
+-- One person's active account at a provider, locked as NextDueToken locks
+-- it, but waiting for a server that is checking it now.
+SELECT i.provider, i.subject, i.user_id, i.login, i.refresh_token
+FROM identities i
+JOIN users u ON u.id = i.user_id
+WHERE i.user_id = $1 AND i.provider = $2 AND i.status = 'active' AND u.status = 'active'
+FOR UPDATE OF u, i;
+
 -- name: MarkTokenChecked :exec
 UPDATE identities SET token_checked_at = $3 WHERE provider = $1 AND subject = $2;
 

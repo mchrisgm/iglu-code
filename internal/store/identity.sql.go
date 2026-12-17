@@ -633,6 +633,42 @@ func (q *Queries) SuspendUser(ctx context.Context, arg SuspendUserParams) error 
 	return err
 }
 
+const tokenOfUser = `-- name: TokenOfUser :one
+SELECT i.provider, i.subject, i.user_id, i.login, i.refresh_token
+FROM identities i
+JOIN users u ON u.id = i.user_id
+WHERE i.user_id = $1 AND i.provider = $2 AND i.status = 'active' AND u.status = 'active'
+FOR UPDATE OF u, i
+`
+
+type TokenOfUserParams struct {
+	UserID   pgtype.UUID
+	Provider string
+}
+
+type TokenOfUserRow struct {
+	Provider     string
+	Subject      string
+	UserID       pgtype.UUID
+	Login        string
+	RefreshToken []byte
+}
+
+// One person's active account at a provider, locked as NextDueToken locks
+// it, but waiting for a server that is checking it now.
+func (q *Queries) TokenOfUser(ctx context.Context, arg TokenOfUserParams) (TokenOfUserRow, error) {
+	row := q.db.QueryRow(ctx, tokenOfUser, arg.UserID, arg.Provider)
+	var i TokenOfUserRow
+	err := row.Scan(
+		&i.Provider,
+		&i.Subject,
+		&i.UserID,
+		&i.Login,
+		&i.RefreshToken,
+	)
+	return i, err
+}
+
 const touchSession = `-- name: TouchSession :exec
 UPDATE sessions SET last_seen_at = $2 WHERE id_hash = $1
 `

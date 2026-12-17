@@ -228,6 +228,34 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/me/groups/refresh:
+    post:
+      operationId: refreshMyGroups
+      summary: Ask the provider now which groups the signed-in person holds.
+      description: |
+        "I just activated a role": Iglu asks the provider of the account this
+        session signed in with for its groups and attributes now, instead of
+        at the next 15-minute round, so a group joined a moment ago (for
+        example through Entra PIM) counts at once. A provider that no longer
+        vouches for the account ends its sessions, as in the round. Shares
+        the sign-in limit of 20 requests a minute per client.
+
+        409 `no_refresh`: Iglu holds nothing to ask the provider with for
+        this account; signing in again refreshes the groups. 502
+        `provider_unavailable`: the provider did not answer and nothing
+        changed.
+      tags: [me]
+      responses:
+        "204":
+          description: The groups are as the provider has them now.
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /api/me/sessions:
     get:
       operationId: listMySessions

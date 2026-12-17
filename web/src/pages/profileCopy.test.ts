@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { endedMessage, profileNotice } from './profileCopy'
+import { endedMessage, groupsRefreshed, profileNotice } from './profileCopy'
 
 it('says how many other sessions were signed out', () => {
   expect(endedMessage(0)).toBe('No other sessions were signed in.')
@@ -27,4 +27,10 @@ it('never shows text from the address', () => {
   expect(notice('linked=%3Cb%3Epwned')).toBeUndefined()
   expect(notice('unlinked=okta')).toBeUndefined()
   expect(notice('')).toBeUndefined()
+})
+
+it('knows from the address that the groups were just checked, and nothing else', () => {
+  expect(groupsRefreshed(new URLSearchParams('groups=refreshed'))).toBe(true)
+  expect(groupsRefreshed(new URLSearchParams('groups=%3Cb%3E'))).toBe(false)
+  expect(groupsRefreshed(new URLSearchParams('linked=github'))).toBe(false)
 })

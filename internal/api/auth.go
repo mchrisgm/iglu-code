@@ -179,13 +179,23 @@ var (
 	tooManySignIns     = ErrorJSONResponse{Error: "rate_limited", Message: "Too many sign-in attempts. Wait a moment and try again."}
 )
 
+// signInLimited counts one request against the client's sign-in limit, which
+// every route that sends Iglu to a provider shares. When the client is over
+// it, it sets Retry-After and reports true.
+func (s *Server) signInLimited(ctx context.Context) bool {
+	ok, retry := s.loginLimiter.allow(ClientIP(ctx))
+	if !ok {
+		x := ctx.Value(exchangeKey{}).(exchange)
+		x.w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retry.Seconds()))))
+	}
+	return !ok
+}
+
 // beginLogin starts one trip to a provider: it applies the per-client limit,
 // then makes the login secret and puts it in the login cookie. When limited
 // it sets Retry-After and makes no secret.
 func (s *Server) beginLogin(ctx context.Context) (secret string, limited bool, err error) {
-	if ok, retry := s.loginLimiter.allow(ClientIP(ctx)); !ok {
-		x := ctx.Value(exchangeKey{}).(exchange)
-		x.w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retry.Seconds()))))
+	if s.signInLimited(ctx) {
 		return "", true, nil
 	}
 	raw := make([]byte, 32)

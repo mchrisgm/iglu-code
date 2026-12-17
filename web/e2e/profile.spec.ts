@@ -80,3 +80,32 @@ test('profile lists your sessions and signs out the others', async ({ page, brow
   await page.getByRole('link', { name: 'Iglu, go to the dashboard' }).click()
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
 })
+
+test('"I just activated a role" checks your groups with Microsoft now', async ({ page }, testInfo) => {
+  await signInAs(page, 'Microsoft', 'Erin Evans') // auditor through an Entra group
+  await page.goto('/profile')
+  const button = page.getByRole('button', { name: 'I just activated a role' })
+  await expect(button).toHaveAccessibleDescription(/checks every 15 minutes/)
+  await button.click()
+  await expect(page.getByText('Your groups are up to date.')).toHaveRole('status')
+  await expect(page).toHaveURL(/\/profile$/)
+  await expect(page.getByRole('link', { name: 'Admin', exact: true })).toBeVisible()
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/profile-groups-${testInfo.project.name}.png` })
+
+  // When the provider gives no answer, the page says so in the server's words and stays put.
+  await page.route('**/api/me/groups/refresh', (route) =>
+    route.fulfill({ status: 502, json: { error: 'provider_unavailable', message: 'Your sign-in provider did not answer. Nothing changed. Try again in a minute.' } }),
+  )
+  await button.click()
+  await expect(page.getByRole('alert')).toHaveText('Your sign-in provider did not answer. Nothing changed. Try again in a minute.')
+})
+
+test('a GitHub session is not offered the role check, since roles count only with Microsoft', async ({ page }) => {
+  await signInAs(page, 'GitHub', 'Hugo Hale')
+  await page.goto('/profile')
+  await expect(page.getByRole('heading', { name: 'Profile', level: 1 })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'I just activated a role' })).toHaveCount(0)
+})
