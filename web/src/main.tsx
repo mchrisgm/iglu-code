@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { Admins } from './pages/Admins'
 import { Assignments } from './pages/Assignments'
+import { CheckAccess } from './pages/CheckAccess'
 import { DesignSystem } from './pages/DesignSystem'
 import { GiveRolePage } from './pages/GiveRole'
 import { MockSignIn } from './pages/MockSignIn'
@@ -32,6 +33,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/roles/:id/edit" element={<RoleEditorPage />} />
           <Route path="admin/assignments" element={<Assignments />} />
           <Route path="admin/admins" element={<Admins />} />
+          <Route path="admin/check-access" element={<CheckAccess />} />
           <Route path="admin/assignments/new" element={<GiveRolePage />} />
           <Route path="*" element={<NotFound />} />
         </Route>

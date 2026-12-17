@@ -677,6 +677,26 @@ func (q *Queries) MicrosoftLogin(ctx context.Context, userID pgtype.UUID) (strin
 	return login, err
 }
 
+const personForAccess = `-- name: PersonForAccess :one
+SELECT u.status, coalesce(u.cost_centre, '')::text AS cost_centre,
+       EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active') AS microsoft
+FROM users u WHERE u.id = $1
+`
+
+type PersonForAccessRow struct {
+	Status     string
+	CostCentre string
+	Microsoft  bool
+}
+
+// What an access check needs to know about a person.
+func (q *Queries) PersonForAccess(ctx context.Context, id pgtype.UUID) (PersonForAccessRow, error) {
+	row := q.db.QueryRow(ctx, personForAccess, id)
+	var i PersonForAccessRow
+	err := row.Scan(&i.Status, &i.CostCentre, &i.Microsoft)
+	return i, err
+}
+
 const roleHolders = `-- name: RoleHolders :many
 SELECT u.id, i.login
 FROM role_assignments a

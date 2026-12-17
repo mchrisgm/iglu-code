@@ -122,3 +122,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - **Admin → Roles & admins → Admins** lists everyone who holds a role, how they
   hold it and whether they have an admin session open. With `users.suspend` you
   can sign a person out everywhere from there.
+- **Admin → Roles & admins → Check access** answers "can this person do this, and
+  why?" in words, for example which role and group allow it, or that the role
+  is limited to other cost centres. Also at `POST /api/admin/check-access`.

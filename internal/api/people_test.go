@@ -27,9 +27,13 @@ func TestAnAdminFindsAPersonToGiveARoleTo(t *testing.T) {
 		}
 	}
 
+	// Reading roles is enough to search: Check access needs it too (D-062).
 	erin := signIn(t, s, "microsoft", "erin") // auditor: reads roles, cannot give them
-	rec = call(s, http.MethodGet, people+"?q=alice", erin)
+	if rec = call(s, http.MethodGet, people+"?q=alice", erin); rec.Code != http.StatusOK {
+		t.Errorf("an auditor searching = %d %s", rec.Code, rec.Body)
+	}
+	rec = call(s, http.MethodGet, people+"?q=alice", signIn(t, s, "microsoft", "dave"))
 	if got := decode[Error](t, rec); rec.Code != http.StatusForbidden || got.Error != "forbidden" {
-		t.Errorf("an auditor searching = %d %+v", rec.Code, got)
+		t.Errorf("someone with no role searching = %d %+v", rec.Code, got)
 	}
 }

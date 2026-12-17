@@ -439,8 +439,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Find a person to give a role to.
-         * @description Needs `roles.assign`. Up to 20 active people with a Microsoft account
+         * Find a person to give a role to, or to check the access of.
+         * @description Needs `roles.read`. Up to 20 active people with a Microsoft account
          *     whose name or sign-in name contains `q`, by name. A `q` shorter than
          *     2 characters or longer than 100 finds nobody.
          */
@@ -515,6 +515,31 @@ export interface paths {
          *     that, take their roles away or suspend them.
          */
         post: operations["revokeAdminSessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/check-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Can this person do this, and why?
+         * @description Needs `roles.read`. Answers for a session of the person signed in
+         *     with Microsoft right now, with the reason in words. With
+         *     `target_user_id` the question is about an action on that person;
+         *     without it, about the whole organisation, which a role limited to
+         *     some cost centres does not cover. It changes nothing, so it does not
+         *     ask for a recent sign-in.
+         */
+        post: operations["checkAccess"];
         delete?: never;
         options?: never;
         head?: never;
@@ -669,6 +694,25 @@ export interface components {
             eligible?: boolean;
             /** @description Only with `eligible`: how long one activation can last. At most, and when left out, the `admins.activation_max_hours` setting. */
             max_activation_hours?: number;
+        };
+        AccessQuestion: {
+            /**
+             * Format: uuid
+             * @description Whose access to check.
+             */
+            user_id: string;
+            /** @description A permission from the catalogue, such as `users.suspend`. */
+            permission: string;
+            /**
+             * Format: uuid
+             * @description The person the action would be done to. Left out, the question is about the whole organisation.
+             */
+            target_user_id?: string;
+        };
+        AccessDecision: {
+            allowed: boolean;
+            /** @description The reason, in words an admin can read. */
+            why: string;
         };
         Admin: {
             /** Format: uuid */
@@ -1588,6 +1632,34 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    checkAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessQuestion"];
+            };
+        };
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessDecision"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listPermissions: {

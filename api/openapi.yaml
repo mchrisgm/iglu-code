@@ -678,9 +678,9 @@ paths:
   /api/admin/role-assignments/people:
     get:
       operationId: findPeopleForRoles
-      summary: Find a person to give a role to.
+      summary: Find a person to give a role to, or to check the access of.
       description: |
-        Needs `roles.assign`. Up to 20 active people with a Microsoft account
+        Needs `roles.read`. Up to 20 active people with a Microsoft account
         whose name or sign-in name contains `q`, by name. A `q` shorter than
         2 characters or longer than 100 finds nobody.
       tags: [admin]
@@ -786,6 +786,39 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/check-access:
+    post:
+      operationId: checkAccess
+      summary: Can this person do this, and why?
+      description: |
+        Needs `roles.read`. Answers for a session of the person signed in
+        with Microsoft right now, with the reason in words. With
+        `target_user_id` the question is about an action on that person;
+        without it, about the whole organisation, which a role limited to
+        some cost centres does not cover. It changes nothing, so it does not
+        ask for a recent sign-in.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccessQuestion"
+      responses:
+        "200":
+          description: The answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessDecision"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/admin/permissions:
     get:
@@ -1051,6 +1084,31 @@ components:
           description: >-
             Only with `eligible`: how long one activation can last. At most,
             and when left out, the `admins.activation_max_hours` setting.
+    AccessQuestion:
+      type: object
+      required: [user_id, permission]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          description: Whose access to check.
+        permission:
+          type: string
+          maxLength: 100
+          description: A permission from the catalogue, such as `users.suspend`.
+        target_user_id:
+          type: string
+          format: uuid
+          description: The person the action would be done to. Left out, the question is about the whole organisation.
+    AccessDecision:
+      type: object
+      required: [allowed, why]
+      properties:
+        allowed:
+          type: boolean
+        why:
+          type: string
+          description: The reason, in words an admin can read.
     Admin:
       type: object
       required: [user_id, name, login, providers, roles, admin_sessions]

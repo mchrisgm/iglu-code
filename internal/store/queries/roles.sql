@@ -219,3 +219,9 @@ FROM users u
 JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
 WHERE u.status = 'active' AND lower(i.login) = ANY(@logins::text[])
 ORDER BY u.display_name, u.id;
+
+-- name: PersonForAccess :one
+-- What an access check needs to know about a person.
+SELECT u.status, coalesce(u.cost_centre, '')::text AS cost_centre,
+       EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active') AS microsoft
+FROM users u WHERE u.id = $1;

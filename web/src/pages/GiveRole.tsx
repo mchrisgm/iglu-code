@@ -274,8 +274,22 @@ function Form({ roles, categories }: { roles: Role[]; categories: PermissionCate
   )
 }
 
+const findHelp = 'Type at least 2 letters of their name or sign-in name. Only people who have signed in with Microsoft are found.'
+
 /** Finds a person by name or sign-in name, a moment after typing stops. */
-function FindPerson({ error, onChoose }: { error?: string; onChoose: (person: Person) => void }) {
+export function FindPerson({
+  label = 'Person',
+  help = findHelp,
+  tour = 'assignment-person-search',
+  error,
+  onChoose,
+}: {
+  label?: string
+  help?: string
+  tour?: string
+  error?: string
+  onChoose: (person: Person) => void
+}) {
   const [q, setQ] = useState('')
   const [found, setFound] = useState<{ q: string; people?: Person[] }>()
   const typed = q.trim()
@@ -297,16 +311,16 @@ function FindPerson({ error, onChoose }: { error?: string; onChoose: (person: Pe
   return (
     <>
       <TextField
-        label="Person"
+        label={label}
         type="search"
-        help="Type at least 2 letters of their name or sign-in name. Only people who have signed in with Microsoft are found."
+        help={help}
         error={error}
         value={q}
         onChange={(e) => setQ(e.target.value)}
         autoComplete="off"
         spellCheck={false}
         maxLength={100}
-        data-tour="assignment-person-search"
+        data-tour={tour}
       />
       <div aria-live="polite">
         {result && !result.people && <p className="notice notice--error">Unable to search right now. Check your connection and try again.</p>}

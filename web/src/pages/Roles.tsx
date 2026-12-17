@@ -25,7 +25,7 @@ const allRoles = (
   </Link>
 )
 
-/** The parts of Roles & admins: what a role gives, who was given it, and the people who hold one. */
+/** The parts of Roles & admins: what a role gives, who was given it, the people who hold one, and what a person may do. */
 export function RolesTabs() {
   // A hint for whoever runs the server; if it cannot be read, the pages work without it.
   const roleMap = useLoad(() => getJSON<{ differs: boolean }>('/api/admin/role-map'))
@@ -49,6 +49,9 @@ export function RolesTabs() {
         </NavLink>
         <NavLink to="/admin/admins" end>
           Admins
+        </NavLink>
+        <NavLink to="/admin/check-access" end>
+          Check access
         </NavLink>
       </nav>
     </>
