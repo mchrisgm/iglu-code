@@ -201,7 +201,21 @@ A role's page lists every permission it gives by category, marked **Own** or
 
 ![The roles list](../screenshots/roles-desktop.png)
 
+## Making and changing roles in Iglu
+
+With `roles.manage` you also see **New role** on the list, and **Edit** and
+**Delete role** on a custom role's page. The editor has the role's name and
+description, the roles it inherits from with a graph of the result, and every
+permission by category, with the ones it already inherits marked. Before you save it
+says how many permissions the role gives and, for an existing role, how many people
+the change reaches.
+
+![The role editor](../screenshots/role-editor-desktop.png)
+
+If your sign-in is older than the step-up window, Iglu asks you to sign in again and
+brings you back to the editor with your changes, ready to save.
+
 ## Not yet available
 
-Changing roles and assignments in the dashboard (the API above does it today), roles for a group, and just-in-time roles arrive with later releases.
+Giving and removing roles in the dashboard (the API above does it today), roles for a group, and just-in-time roles arrive with later releases.
 See [STATUS.md](../../STATUS.md).

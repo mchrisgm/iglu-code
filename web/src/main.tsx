@@ -8,6 +8,7 @@ import { DesignSystem } from './pages/DesignSystem'
 import { MockSignIn } from './pages/MockSignIn'
 import { NotFound } from './pages/NotFound'
 import { Profile } from './pages/Profile'
+import { RoleEditorPage } from './pages/RoleEditor'
 import { RolePage, Roles } from './pages/Roles'
 import { Dashboard, Shell } from './pages/Shell'
 import { SignIn } from './pages/SignIn'
@@ -23,7 +24,9 @@ createRoot(document.getElementById('root')!).render(
           <Route index element={<Dashboard />} />
           <Route path="profile" element={<Profile />} />
           <Route path="admin/roles" element={<Roles />} />
+          <Route path="admin/roles/new" element={<RoleEditorPage />} />
           <Route path="admin/roles/:id" element={<RolePage />} />
+          <Route path="admin/roles/:id/edit" element={<RoleEditorPage />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

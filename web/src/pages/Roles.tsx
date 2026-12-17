@@ -1,9 +1,10 @@
-import { Fragment, useId, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
-import { ApiError, getJSON, type PermissionCategory, type Role } from '../api/client'
-import { EmptyState, ErrorState, Skeleton } from '../components'
+import { Fragment, useId, useState, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { ApiError, getJSON, sendJSON, type Me, type PermissionCategory, type Role } from '../api/client'
+import { Button, Dialog, EmptyState, ErrorState, Skeleton } from '../components'
 import { permissionGroups, summary } from './roleView'
 import './shell.css'
+import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 
 /** What to show when roles cannot be loaded: the server's reason for a refusal, a retry for anything else. */
@@ -27,10 +28,25 @@ const allRoles = (
 /** Admin → Roles & admins: every role and how much it gives (spec §4.1, §29). */
 export function Roles() {
   const roles = useLoad(() => getJSON<{ roles: Role[] }>('/api/admin/roles'))
+  const me = useOutletContext<Me>()
+  // What the page before this one did, such as deleting a role.
+  const notice = (useLocation().state as { notice?: string } | null)?.notice
   return (
     <main className="page">
-      <h1>Roles &amp; admins</h1>
+      <div className="page__section-header">
+        <h1>Roles &amp; admins</h1>
+        {me.permissions.includes('roles.manage') && (
+          <Link to="/admin/roles/new" className="btn btn--primary" data-tour="new-role">
+            New role
+          </Link>
+        )}
+      </div>
       <p className="page__hint">A role is a set of permissions. Roles can inherit from other roles.</p>
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
       {roles.status === 'loading' && <Skeleton label="Loading roles" lines={6} />}
       {roles.status === 'error' && <Failed error={roles.error} retry={roles.retry} />}
       {roles.status === 'ready' && (
@@ -63,6 +79,7 @@ export function RolePage() {
 }
 
 function RoleDetail({ id }: { id: string }) {
+  const me = useOutletContext<Me>()
   const loaded = useLoad(() =>
     Promise.all([
       getJSON<Role>(`/api/admin/roles/${encodeURIComponent(id)}`),
@@ -91,9 +108,19 @@ function RoleDetail({ id }: { id: string }) {
   return (
     <main className="page">
       {allRoles}
-      <h1>
-        <code>{role.name}</code>
-      </h1>
+      <div className="page__section-header">
+        <h1>
+          <code>{role.name}</code>
+        </h1>
+        {!role.builtin && me.permissions.includes('roles.manage') && (
+          <div className="page__actions">
+            <Link to={`/admin/roles/${role.id}/edit`} className="btn btn--secondary" data-tour="role-edit">
+              Edit
+            </Link>
+            <DeleteRole role={role} />
+          </div>
+        )}
+      </div>
       {role.description && <p>{role.description}</p>}
       <dl className="facts" data-tour="role-facts">
         <dt>Kind</dt>
@@ -146,6 +173,60 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
       <ul className="rows" aria-labelledby={id}>
         {children}
       </ul>
+    </>
+  )
+}
+
+/** Deleting cannot be undone, so it is confirmed, and the dialog says what is lost. */
+function DeleteRole({ role }: { role: Role }) {
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [failed, setFailed] = useState<string>()
+  const [askSignIn, setAskSignIn] = useState(false)
+
+  const remove = () => {
+    setDeleting(true)
+    setFailed(undefined)
+    sendJSON<void>('DELETE', `/api/admin/roles/${role.id}`).then(
+      () => navigate('/admin/roles', { state: { notice: `${role.name} deleted.` } }),
+      (error: unknown) => {
+        setDeleting(false)
+        const { code, detail } = error instanceof ApiError ? error : new ApiError(0)
+        if (code === 'step_up_required') {
+          setOpen(false)
+          setAskSignIn(true)
+        } else setFailed(detail || 'Unable to delete the role. Check your connection and try again.')
+      },
+    )
+  }
+
+  return (
+    <>
+      <Button variant="danger" onClick={() => setOpen(true)} data-tour="role-delete">
+        Delete role
+      </Button>
+      <Dialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title={`Delete ${role.name}?`}
+        footer={
+          <>
+            <Button onClick={() => setOpen(false)}>Keep it</Button>
+            <Button variant="danger" loading={deleting} onClick={remove}>
+              Delete role
+            </Button>
+          </>
+        }
+      >
+        <p>The role and its list of permissions are removed. This cannot be undone. A role that is still assigned, or that another role inherits from, is not deleted.</p>
+        {failed && (
+          <p className="notice notice--error" role="alert">
+            {failed}
+          </p>
+        )}
+      </Dialog>
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} />
     </>
   )
 }

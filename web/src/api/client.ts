@@ -13,6 +13,8 @@ export class ApiError extends Error {
     readonly status: number,
     /** The server's explanation, when it sent one. */
     readonly detail = '',
+    /** The server's stable code for the failure, such as `conflict`. */
+    readonly code = '',
   ) {
     super(`request failed with status ${status}`)
   }
@@ -23,10 +25,9 @@ async function call(path: string, init?: RequestInit): Promise<Response> {
     throw new ApiError(0)
   })
   if (!res.ok) {
-    // Errors carry text a person can read (api/openapi.yaml, Error); a proxy's error page does not.
-    const body: unknown = await res.json().catch(() => undefined)
-    const message = (body as { message?: unknown } | undefined)?.message
-    throw new ApiError(res.status, typeof message === 'string' ? message : '')
+    // Errors carry a code and text a person can read (api/openapi.yaml, Error); a proxy's error page does not.
+    const body = ((await res.json().catch(() => undefined)) ?? {}) as { error?: unknown; message?: unknown }
+    throw new ApiError(res.status, typeof body.message === 'string' ? body.message : '', typeof body.error === 'string' ? body.error : '')
   }
   return res
 }
@@ -46,3 +47,10 @@ export const deleteJSON = async <T>(path: string): Promise<T> => (await call(pat
 
 export type PermissionCategory = components['schemas']['PermissionCategory']
 export type Role = components['schemas']['Role']
+export type RoleImpact = components['schemas']['RoleImpact']
+
+/** Sends a change with a JSON body and returns the JSON answer, or nothing for an empty one. The server checks its Origin. */
+export async function sendJSON<T>(method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  const res = await call(path, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+  return (res.status === 204 ? undefined : await res.json()) as T
+}

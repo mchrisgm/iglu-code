@@ -1126,3 +1126,31 @@ and the two REST calls. A real sign-in needs a GitHub App.
   problem before the person saves. The checks are one function shared with saving.
 - **A new role has no impact to ask about:** nobody holds it yet.
 
+## D-053: The role editor and the step-up prompt (§4.1, §29)
+
+- **One page creates and changes a role**, at `/admin/roles/new` and
+  `/admin/roles/{id}/edit`. It is offered only to a session that holds
+  `roles.manage`; the API decides in any case.
+- **Parents the server would refuse as a cycle are greyed out** (the role itself is
+  left out; roles that inherit from it are disabled with the reason). Everything else
+  is checked by the server on save, and its message is shown: a taken name on the
+  name field, the rest above the Save button.
+- **The inheritance graph is drawn in levels**, the role at the bottom and each
+  ancestor above everything that inherits from it. A wide graph scrolls inside its
+  own frame instead of shrinking, so names stay readable at 360 px. The same graph is
+  given in words to screen readers.
+- **The impact line asks the server 0.3 s after the last change** and says "up to N
+  people" when it gives something to more than one person (D-052).
+- **Step-up with a way back.** When the server answers `step_up_required`, a dialog
+  offers "Sign in again". The page and the unsaved role are kept in the tab's
+  `sessionStorage` for 10 minutes; after the sign-in lands on the dashboard, Iglu
+  goes back to the page once and restores the work, and the person presses Save
+  again. Nothing is saved without that press. The kept path is used only if it is a
+  path inside Iglu. The role draft holds no secrets.
+  This is done in the browser so the sign-in routes need no return address, which
+  would be one more thing to validate there.
+- **Deleting is confirmed in a dialog** that says what is lost and what blocks it;
+  the list then says "{name} deleted."
+- **Not here:** marking permissions the person does not hold before they save (the
+  server names them on save; row 10d4c).
+

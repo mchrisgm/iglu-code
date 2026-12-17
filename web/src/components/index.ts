@@ -2,6 +2,7 @@ import './components.css'
 
 export { Button, ButtonLink } from './Button'
 export { Card } from './Card'
+export { Checkbox } from './Checkbox'
 export { Dialog } from './Dialog'
 export { Icon, type IconName } from './Icon'
 export { Logo } from './Logo'
