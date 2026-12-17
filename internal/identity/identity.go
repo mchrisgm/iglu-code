@@ -35,6 +35,21 @@ const (
 // them in: the user is suspended or this identity is disabled.
 var ErrDenied = errors.New("identity: sign-in denied")
 
+// Linking and unlinking refuse with one of these.
+var (
+	// ErrIdentityTaken means the account already belongs to another user. An
+	// account belongs to one user only (spec §4).
+	ErrIdentityTaken = errors.New("identity: the account belongs to another user")
+	// ErrProviderLinked means the user already has a different account of
+	// that provider.
+	ErrProviderLinked = errors.New("identity: another account of that provider is already linked")
+	// ErrNotLinked means the user has no account of that provider.
+	ErrNotLinked = errors.New("identity: no account of that provider is linked")
+	// ErrLastIdentity means unlinking would leave the user no valid account
+	// to sign in with.
+	ErrLastIdentity = errors.New("identity: the last valid account cannot be unlinked")
+)
+
 // ErrNoSession means the token names no live session. It deliberately does not
 // say whether the session expired, was signed out or never existed.
 var ErrNoSession = errors.New("identity: no session")
@@ -106,7 +121,7 @@ func New(pool *pgxpool.Pool, timeouts func() (lifetime, idle time.Duration)) *Se
 // cookie. An account seen for the first time gets a new user. Accounts are
 // never matched to an existing user by e-mail, name or login (spec §4, §31).
 func (s *Service) SignIn(ctx context.Context, p Profile, c Client) (string, error) {
-	if (p.Provider != Microsoft && p.Provider != GitHub) || p.Subject == "" || p.Login == "" || p.DisplayName == "" {
+	if !complete(p) {
 		return "", fmt.Errorf("identity: incomplete profile from provider %q", p.Provider)
 	}
 	raw := make([]byte, tokenBytes)
@@ -132,7 +147,7 @@ func (s *Service) SignIn(ctx context.Context, p Profile, c Client) (string, erro
 		userID, err = q.CreateUser(ctx, store.CreateUserParams{DisplayName: p.DisplayName, Email: email, LastLoginAt: timestamp(now)})
 		if err == nil {
 			err = q.CreateIdentity(ctx, store.CreateIdentityParams{
-				Provider: string(p.Provider), Subject: p.Subject, UserID: userID, Login: p.Login,
+				Provider: string(p.Provider), Subject: p.Subject, UserID: userID, Login: p.Login, LinkedAt: timestamp(now),
 			})
 		}
 	case err != nil:
@@ -208,6 +223,143 @@ func (s *Service) SignOut(ctx context.Context, token string) error {
 		return fmt.Errorf("identity: sign out: %w", err)
 	}
 	return nil
+}
+
+// Identity is one provider account linked to a user.
+type Identity struct {
+	Provider Provider
+	// Login is the account's current sign-in name, for display only.
+	Login    string
+	LinkedAt time.Time
+	// Active is false once the account can no longer sign in.
+	Active bool
+}
+
+func userUUID(userID string) (pgtype.UUID, error) {
+	var id pgtype.UUID
+	if err := id.Scan(userID); err != nil {
+		return id, fmt.Errorf("identity: malformed user ID: %w", err)
+	}
+	return id, nil
+}
+
+func complete(p Profile) bool {
+	return (p.Provider == Microsoft || p.Provider == GitHub) && p.Subject != "" && p.Login != "" && p.DisplayName != ""
+}
+
+// Identities lists the accounts linked to a user, oldest link first.
+func (s *Service) Identities(ctx context.Context, userID string) ([]Identity, error) {
+	id, err := userUUID(userID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := store.New(s.pool).ListIdentities(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("identity: list identities: %w", err)
+	}
+	out := make([]Identity, len(rows))
+	for i, row := range rows {
+		out[i] = Identity{Provider: Provider(row.Provider), Login: row.Login, LinkedAt: row.LinkedAt.Time, Active: row.Status == "active"}
+	}
+	return out, nil
+}
+
+// Link adds a verified provider account to a user who is already signed in.
+// This is the only way two accounts come to share a user: nothing is ever
+// matched by e-mail, name or login (spec §4). Linking the account the user
+// already holds only refreshes its login.
+func (s *Service) Link(ctx context.Context, userID string, p Profile) error {
+	if !complete(p) {
+		return fmt.Errorf("identity: incomplete profile from provider %q", p.Provider)
+	}
+	id, err := userUUID(userID)
+	if err != nil {
+		return err
+	}
+	return s.inTx(ctx, "link", func(q *store.Queries) error {
+		if _, err := q.LockUser(ctx, id); err != nil {
+			return err
+		}
+		found, err := q.GetIdentity(ctx, store.GetIdentityParams{Provider: string(p.Provider), Subject: p.Subject})
+		switch {
+		case err == nil && found.UserID != id:
+			return ErrIdentityTaken
+		case err == nil:
+			return q.SetIdentityLogin(ctx, store.SetIdentityLoginParams{Provider: string(p.Provider), Subject: p.Subject, Login: p.Login})
+		case !errors.Is(err, pgx.ErrNoRows):
+			return err
+		}
+		held, err := q.ListIdentities(ctx, id)
+		if err != nil {
+			return err
+		}
+		for _, h := range held {
+			if h.Provider == string(p.Provider) {
+				return ErrProviderLinked
+			}
+		}
+		return q.CreateIdentity(ctx, store.CreateIdentityParams{
+			Provider: string(p.Provider), Subject: p.Subject, UserID: id, Login: p.Login, LinkedAt: timestamp(s.now()),
+		})
+	})
+}
+
+// Unlink removes a user's account of one provider and ends the sessions that
+// signed in with it. It refuses when no other valid account would remain
+// (spec §4), so nobody can lock themselves out.
+func (s *Service) Unlink(ctx context.Context, userID string, provider Provider) error {
+	id, err := userUUID(userID)
+	if err != nil {
+		return err
+	}
+	return s.inTx(ctx, "unlink", func(q *store.Queries) error {
+		if _, err := q.LockUser(ctx, id); err != nil {
+			return err
+		}
+		held, err := q.ListIdentities(ctx, id)
+		if err != nil {
+			return err
+		}
+		linked, another := false, false
+		for _, h := range held {
+			switch {
+			case h.Provider == string(provider):
+				linked = true
+			case h.Status == "active":
+				another = true
+			}
+		}
+		switch {
+		case !linked:
+			return ErrNotLinked
+		case !another:
+			return ErrLastIdentity
+		}
+		if err := q.DeleteIdentity(ctx, store.DeleteIdentityParams{UserID: id, Provider: string(provider)}); err != nil {
+			return err
+		}
+		_, err = q.DeleteSessionsByProvider(ctx, store.DeleteSessionsByProviderParams{UserID: id, AuthProvider: string(provider)})
+		return err
+	})
+}
+
+// inTx runs fn in one transaction. The refusals above pass through as they
+// are; anything else is wrapped with what was being done.
+func (s *Service) inTx(ctx context.Context, doing string, fn func(q *store.Queries) error) error {
+	tx, err := s.pool.Begin(ctx)
+	if err == nil {
+		defer func() { _ = tx.Rollback(ctx) }() // a no-op after Commit
+		if err = fn(store.New(tx)); err == nil {
+			err = tx.Commit(ctx)
+		}
+	}
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ErrIdentityTaken), errors.Is(err, ErrProviderLinked), errors.Is(err, ErrNotLinked), errors.Is(err, ErrLastIdentity):
+		return err
+	}
+	return fmt.Errorf("identity: %s: %w", doing, err)
 }
 
 // SessionInfo is one of a person's sessions as their Profile page lists it.

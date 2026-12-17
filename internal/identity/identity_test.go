@@ -348,3 +348,143 @@ func TestSignOutOthersKeepsThisSessionAndOtherPeople(t *testing.T) {
 		t.Errorf("unknown token: ended %d, %v", n, err)
 	}
 }
+
+var aliceGitHub = Profile{Provider: GitHub, Subject: "1001", Login: "alice-adams", DisplayName: "Alice Adams"}
+
+// userOf returns the user a session token belongs to.
+func (f *fixture) userOf(t *testing.T, token string) string {
+	t.Helper()
+	session, err := f.Session(context.Background(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return session.UserID
+}
+
+func TestLinkAddsASecondAccountThatSignsInAsTheSamePerson(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	user := f.userOf(t, f.signIn(t, alice))
+	f.now = f.now.Add(time.Minute)
+
+	if err := f.Link(ctx, user, aliceGitHub); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.userOf(t, f.signIn(t, aliceGitHub)); got != user {
+		t.Errorf("signing in with the linked account gave user %s, want %s", got, user)
+	}
+	if f.count(t, "users") != 1 {
+		t.Errorf("users = %d, want 1", f.count(t, "users"))
+	}
+	got, err := f.Identities(ctx, user)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("Identities = %+v, %v", got, err)
+	}
+	if got[0].Provider != Microsoft || got[0].Login != "alice@firm.example" || !got[0].Active ||
+		got[1].Provider != GitHub || got[1].Login != "alice-adams" || !got[1].LinkedAt.Equal(start.Add(time.Minute)) {
+		t.Errorf("identities = %+v", got)
+	}
+	// Linking the same account again only refreshes its login.
+	renamed := aliceGitHub
+	renamed.Login = "alice-a"
+	if err := f.Link(ctx, user, renamed); err != nil {
+		t.Fatalf("linking again: %v", err)
+	}
+	if got, _ := f.Identities(ctx, user); len(got) != 2 || got[1].Login != "alice-a" {
+		t.Errorf("after linking again: %+v", got)
+	}
+}
+
+func TestLinkRefusesAnAccountThatBelongsToSomeoneElse(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	user := f.userOf(t, f.signIn(t, alice))
+	bobsUser := f.userOf(t, f.signIn(t, bob)) // bob signs in with GitHub
+
+	if err := f.Link(ctx, user, bob); !errors.Is(err, ErrIdentityTaken) {
+		t.Errorf("err = %v, want ErrIdentityTaken", err)
+	}
+	if got := f.userOf(t, f.signIn(t, bob)); got != bobsUser {
+		t.Error("bob's account moved to another user")
+	}
+}
+
+func TestLinkRefusesASecondAccountOfTheSameProvider(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	user := f.userOf(t, f.signIn(t, alice))
+	other := Profile{Provider: Microsoft, Subject: "oid-other", Login: "alice2@firm.example", DisplayName: "Alice Two"}
+
+	if err := f.Link(ctx, user, other); !errors.Is(err, ErrProviderLinked) {
+		t.Errorf("err = %v, want ErrProviderLinked", err)
+	}
+	if got, _ := f.Identities(ctx, user); len(got) != 1 {
+		t.Errorf("identities = %+v, want only the first", got)
+	}
+}
+
+func TestLinkRejectsAnIncompleteProfileAndAnUnknownUser(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	user := f.userOf(t, f.signIn(t, alice))
+	if err := f.Link(ctx, user, Profile{Provider: GitHub, Login: "x", DisplayName: "X"}); err == nil {
+		t.Error("a profile without a subject was linked")
+	}
+	if err := f.Link(ctx, "00000000-0000-0000-0000-000000000000", aliceGitHub); err == nil {
+		t.Error("an account was linked to a user that does not exist")
+	}
+	if err := f.Link(ctx, "not-a-uuid", aliceGitHub); err == nil {
+		t.Error("an account was linked to a malformed user ID")
+	}
+}
+
+func TestUnlinkRemovesTheAccountAndEndsItsSessions(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	microsoft := f.signIn(t, alice)
+	user := f.userOf(t, microsoft)
+	if err := f.Link(ctx, user, aliceGitHub); err != nil {
+		t.Fatal(err)
+	}
+	github := f.signIn(t, aliceGitHub)
+
+	if err := f.Unlink(ctx, user, GitHub); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Session(ctx, github); !errors.Is(err, ErrNoSession) {
+		t.Errorf("the session signed in with the unlinked account still works: %v", err)
+	}
+	if _, err := f.Session(ctx, microsoft); err != nil {
+		t.Errorf("the other session was ended: %v", err)
+	}
+	// The account is free again: signing in with it makes a new person.
+	if got := f.userOf(t, f.signIn(t, aliceGitHub)); got == user {
+		t.Error("the unlinked account still signs in as the same person")
+	}
+}
+
+func TestUnlinkKeepsTheLastValidAccount(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	user := f.userOf(t, f.signIn(t, alice))
+
+	if err := f.Unlink(ctx, user, Microsoft); !errors.Is(err, ErrLastIdentity) {
+		t.Errorf("only account: err = %v, want ErrLastIdentity", err)
+	}
+	if err := f.Unlink(ctx, user, GitHub); !errors.Is(err, ErrNotLinked) {
+		t.Errorf("not linked: err = %v, want ErrNotLinked", err)
+	}
+	// A disabled account does not count as one that remains.
+	if err := f.Link(ctx, user, aliceGitHub); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, "UPDATE identities SET status = 'disabled' WHERE provider = 'github'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Unlink(ctx, user, Microsoft); !errors.Is(err, ErrLastIdentity) {
+		t.Errorf("other account disabled: err = %v, want ErrLastIdentity", err)
+	}
+	if err := f.Unlink(ctx, user, GitHub); err != nil {
+		t.Errorf("unlinking the disabled account: %v", err)
+	}
+}

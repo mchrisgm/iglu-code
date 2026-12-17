@@ -13,8 +13,8 @@ import (
 )
 
 const createIdentity = `-- name: CreateIdentity :exec
-INSERT INTO identities (provider, subject, user_id, login)
-VALUES ($1, $2, $3, $4)
+INSERT INTO identities (provider, subject, user_id, login, linked_at)
+VALUES ($1, $2, $3, $4, $5)
 `
 
 type CreateIdentityParams struct {
@@ -22,6 +22,7 @@ type CreateIdentityParams struct {
 	Subject  string
 	UserID   pgtype.UUID
 	Login    string
+	LinkedAt pgtype.Timestamptz
 }
 
 func (q *Queries) CreateIdentity(ctx context.Context, arg CreateIdentityParams) error {
@@ -30,6 +31,7 @@ func (q *Queries) CreateIdentity(ctx context.Context, arg CreateIdentityParams) 
 		arg.Subject,
 		arg.UserID,
 		arg.Login,
+		arg.LinkedAt,
 	)
 	return err
 }
@@ -98,6 +100,20 @@ func (q *Queries) DeleteExpiredSessions(ctx context.Context, arg DeleteExpiredSe
 	return result.RowsAffected(), nil
 }
 
+const deleteIdentity = `-- name: DeleteIdentity :exec
+DELETE FROM identities WHERE user_id = $1 AND provider = $2
+`
+
+type DeleteIdentityParams struct {
+	UserID   pgtype.UUID
+	Provider string
+}
+
+func (q *Queries) DeleteIdentity(ctx context.Context, arg DeleteIdentityParams) error {
+	_, err := q.db.Exec(ctx, deleteIdentity, arg.UserID, arg.Provider)
+	return err
+}
+
 const deleteOtherSessions = `-- name: DeleteOtherSessions :execrows
 DELETE FROM sessions s
 WHERE s.user_id = (SELECT c.user_id FROM sessions c WHERE c.id_hash = $1)
@@ -120,6 +136,24 @@ DELETE FROM sessions WHERE id_hash = $1
 func (q *Queries) DeleteSession(ctx context.Context, idHash []byte) error {
 	_, err := q.db.Exec(ctx, deleteSession, idHash)
 	return err
+}
+
+const deleteSessionsByProvider = `-- name: DeleteSessionsByProvider :execrows
+DELETE FROM sessions WHERE user_id = $1 AND auth_provider = $2
+`
+
+type DeleteSessionsByProviderParams struct {
+	UserID       pgtype.UUID
+	AuthProvider string
+}
+
+// Sessions signed in with an account end when that account is unlinked.
+func (q *Queries) DeleteSessionsByProvider(ctx context.Context, arg DeleteSessionsByProviderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteSessionsByProvider, arg.UserID, arg.AuthProvider)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getIdentity = `-- name: GetIdentity :one
@@ -182,6 +216,48 @@ func (q *Queries) GetSession(ctx context.Context, idHash []byte) (GetSessionRow,
 	return i, err
 }
 
+const listIdentities = `-- name: ListIdentities :many
+SELECT provider, subject, login, status, linked_at
+FROM identities
+WHERE user_id = $1
+ORDER BY linked_at, provider
+`
+
+type ListIdentitiesRow struct {
+	Provider string
+	Subject  string
+	Login    string
+	Status   string
+	LinkedAt pgtype.Timestamptz
+}
+
+// A user's provider accounts, oldest link first.
+func (q *Queries) ListIdentities(ctx context.Context, userID pgtype.UUID) ([]ListIdentitiesRow, error) {
+	rows, err := q.db.Query(ctx, listIdentities, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListIdentitiesRow
+	for rows.Next() {
+		var i ListIdentitiesRow
+		if err := rows.Scan(
+			&i.Provider,
+			&i.Subject,
+			&i.Login,
+			&i.Status,
+			&i.LinkedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSessions = `-- name: ListSessions :many
 SELECT s.auth_provider, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at,
        (s.id_hash = $1::bytea)::boolean AS current
@@ -241,6 +317,19 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]L
 	return items, nil
 }
 
+const lockUser = `-- name: LockUser :one
+SELECT id FROM users WHERE id = $1 FOR UPDATE
+`
+
+// Linking and unlinking take this lock first, so each decides on a set of
+// accounts no other request is changing.
+func (q *Queries) LockUser(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockUser, id)
+	var id_2 pgtype.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const recordLogin = `-- name: RecordLogin :exec
 WITH renamed AS (
     UPDATE identities SET login = $5
@@ -273,6 +362,21 @@ func (q *Queries) RecordLogin(ctx context.Context, arg RecordLoginParams) error 
 		arg.Provider,
 		arg.Subject,
 	)
+	return err
+}
+
+const setIdentityLogin = `-- name: SetIdentityLogin :exec
+UPDATE identities SET login = $3 WHERE provider = $1 AND subject = $2
+`
+
+type SetIdentityLoginParams struct {
+	Provider string
+	Subject  string
+	Login    string
+}
+
+func (q *Queries) SetIdentityLogin(ctx context.Context, arg SetIdentityLoginParams) error {
+	_, err := q.db.Exec(ctx, setIdentityLogin, arg.Provider, arg.Subject, arg.Login)
 	return err
 }
 
