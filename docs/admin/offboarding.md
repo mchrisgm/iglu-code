@@ -44,6 +44,9 @@ is done through the API, signed in with Microsoft, shortly after signing in:
 | `POST /api/admin/users/{id}/reinstate` | Lets them sign in again. |
 | `POST /api/admin/users/{id}/signout` | Ends all their sessions. They can sign in again. |
 
+`GET /api/admin/users?q=name` finds the person's `id`; add `status=suspended` to see
+who is suspended, and by whom (`person` or `provider`).
+
 - A role limited to some cost centres reaches only people in those cost centres.
 - You cannot suspend yourself.
 - Suspending one of the last admins is refused: Iglu keeps `admins.min_admins` people

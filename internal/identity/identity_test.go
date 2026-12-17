@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"slices"
 	"testing"
 	"time"
 
@@ -552,5 +553,65 @@ func TestAnAdminCountsSomeonesLiveSessionsAndSignsThemOutEverywhere(t *testing.T
 		if found, err := f.SignOutEverywhere(ctx, unknown); err != nil || found {
 			t.Errorf("SignOutEverywhere(%q) = %v, %v; want not found", unknown, found, err)
 		}
+	}
+}
+
+func TestUsersListsPeopleForTheAdminArea(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	a := f.userOf(t, f.signIn(t, alice))
+	f.now = f.now.Add(time.Minute) // accounts are listed oldest link first
+	if err := f.Link(ctx, a, aliceGitHub); err != nil {
+		t.Fatal(err)
+	}
+	m := f.userOf(t, f.signIn(t, maya))
+	if _, err := f.pool.Exec(ctx, "UPDATE users SET cost_centre = 'CC-100', department = 'Research', job_title = 'Analyst', status = 'suspended', suspended_reason = 'manual' WHERE id = $1::uuid", m); err != nil {
+		t.Fatal(err)
+	}
+	list := func(filter UserFilter, want ...string) []ListedUser {
+		t.Helper()
+		got, more, err := f.Users(ctx, filter)
+		ids := make([]string, len(got))
+		for i, u := range got {
+			ids[i] = u.ID
+		}
+		if err != nil || more || !slices.Equal(ids, want) {
+			t.Fatalf("Users(%+v) = %v, more %v, %v; want %v", filter, ids, more, err, want)
+		}
+		return got
+	}
+
+	got := list(UserFilter{Everywhere: true}, a, m) // by name
+	if u := got[0]; u.Name != "Alice Adams" || u.Status != "active" || u.SuspendedBy != "" || u.CostCentre != "" || u.LastLoginAt == nil || !u.LastLoginAt.Equal(start) ||
+		len(u.Accounts) != 2 || u.Accounts[0] != (Identity{Provider: Microsoft, Login: "alice@firm.example", LinkedAt: u.Accounts[0].LinkedAt, Active: true}) || u.Accounts[1].Provider != GitHub {
+		t.Errorf("Alice = %+v", u)
+	}
+	if u := got[1]; u.Status != "suspended" || u.SuspendedBy != "manual" || u.CostCentre != "CC-100" || u.Department != "Research" || u.JobTitle != "Analyst" || len(u.Accounts) != 1 {
+		t.Errorf("Maya = %+v", u)
+	}
+
+	list(UserFilter{Everywhere: true, Query: " MAYA "}, m)          // by name, whatever its case
+	list(UserFilter{Everywhere: true, Query: aliceGitHub.Login}, a) // by the sign-in name of any account
+	list(UserFilter{Everywhere: true, Query: "%"})                  // nothing in it is a wildcard
+	list(UserFilter{Everywhere: true, Status: "suspended"}, m)
+	list(UserFilter{Everywhere: true, Status: "active"}, a)
+	list(UserFilter{CostCentres: []string{"CC-100", "CC-200"}}, m) // only those cost centres
+	list(UserFilter{})                                             // nowhere
+
+	// Fifty at a time, and it says when there are more.
+	if _, err := f.pool.Exec(ctx, "INSERT INTO users (display_name) SELECT 'Zed ' || n FROM generate_series(1, 48) n"); err != nil {
+		t.Fatal(err)
+	}
+	if got, more, err := f.Users(ctx, UserFilter{Everywhere: true}); err != nil || len(got) != 50 || more {
+		t.Errorf("Users with 50 people = %d, more %v, %v", len(got), more, err)
+	}
+	if _, err := f.pool.Exec(ctx, "INSERT INTO users (display_name) VALUES ('Zed 49')"); err != nil {
+		t.Fatal(err)
+	}
+	if got, more, err := f.Users(ctx, UserFilter{Everywhere: true}); err != nil || len(got) != 50 || !more || got[0].ID != a {
+		t.Errorf("Users with 51 people = %d, more %v, %v", len(got), more, err)
+	}
+	if got, more, err := f.Users(ctx, UserFilter{Everywhere: true, Query: "zed"}); err != nil || len(got) != 49 || more {
+		t.Errorf("Users with 49 matches = %d, more %v, %v", len(got), more, err)
 	}
 }

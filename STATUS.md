@@ -8,7 +8,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 ## Open pull requests
 
-- `feat/p0-4-suspend-by-hand`: suspend, reinstate and sign out by hand; roles limited to cost centres reach their own people (§4).
+- `feat/p0-4-users-list`: `GET /api/admin/users`, the list of people for the admin area (§28).
 
 ## Merged pull requests
 
@@ -66,6 +66,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#58](https://github.com/mchrisgm/iglu-code/pull/58) Your own permissions: `GET /api/me/permissions` and **What you can do** on Profile (§4.1).
 - [#60](https://github.com/mchrisgm/iglu-code/pull/60) The admin directory and signing a person out everywhere (§4.1).
 - [#61](https://github.com/mchrisgm/iglu-code/pull/61) Check access: "can this person do this, and why?" (§4.1).
+- [#62](https://github.com/mchrisgm/iglu-code/pull/62) Suspend, reinstate and sign out by hand; roles limited to cost centres reach their own people (§4).
 
 ## P0 order of work
 
@@ -97,8 +98,9 @@ One feature is one branch and one pull request. Dependencies first.
 | 9f3b | Token refresh task every 15 minutes, GitHub membership on refresh; refused accounts disabled, users suspended, verified sign-in readmits | §4 | merged (#25) |
 | 9f4a | External groups: Entra security groups and GitHub teams, stored per account, refreshed at sign-in and every 15 minutes | §4 | merged (#26) |
 | 9f4b | Graph profile attributes: department, job title, cost centre, manager | §4 | merged (#28) |
-| 9f5a | Suspension by hand: `POST /api/admin/users/{id}/suspend`, `/reinstate`, `/signout`; `MIN_ADMINS` on suspension; the admin gate honours a role limited to some cost centres for routes about a person (D-063) | §4, §4.1 | in review |
-| 9f5b | Users screen: `GET /api/admin/users`, suspend, reinstate and sign out from the admin area | §4, §28 | |
+| 9f5a | Suspension by hand: `POST /api/admin/users/{id}/suspend`, `/reinstate`, `/signout`; `MIN_ADMINS` on suspension; the admin gate honours a role limited to some cost centres for routes about a person (D-063) | §4, §4.1 | merged (#62) |
+| 9f5b1 | Users list API: `GET /api/admin/users` with search and status, 50 at a time; a role limited to some cost centres lists only its people (D-064) | §4, §28 | in review |
+| 9f5b2 | Users screen: the list, suspend, reinstate and sign out from the admin area | §4, §29 | |
 | 10a | Permission catalogue, built-in roles, inheritance rules (cycles, depth, effective permissions), permissions reference | §4.1 | merged (#29) |
 | 10b1 | Stored roles: `roles` and `role_parents`, built-in roles written at start | §4.1, §27 | merged (#30) |
 | 10b2 | Assignments (user and Entra group), scope, expiry, effective permissions per user, `authorize` with explanations | §4.1 | merged (#31) |
