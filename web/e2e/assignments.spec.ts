@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, overflow, scan, settled, signInAs, test } from './helpers'
+import { choose, expect, openAssignments, overflow, scan, settled, signInAs, test } from './helpers'
 
 const shot = async (page: Page, name: string, project: string) => {
   if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/${name}-${project}.png`, fullPage: true })
@@ -13,31 +13,6 @@ const dayFromNow = (days: number) => {
   const d = new Date()
   d.setDate(d.getDate() + days)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
-/** Signs the person in once so Iglu knows them, then signs Carol (admin) in and opens Assignments without anything an earlier run left. */
-async function openAssignments(page: Page, person: string) {
-  await signInAs(page, 'Microsoft', person)
-  await page.getByRole('button', { name: 'Sign out' }).click()
-  await signInAs(page, 'Microsoft', 'Carol Clark')
-  await page.getByRole('link', { name: 'Admin', exact: true }).click()
-  await page.getByRole('link', { name: 'Assignments' }).click()
-  await expect(page.getByRole('list', { name: 'Assignments' })).toBeVisible()
-  const left = page.getByRole('button', { name: new RegExp(`^Remove \\w+ from ${person}$`) })
-  while ((await left.count()) > 0) {
-    await left.first().click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Remove role' }).click()
-    await expect(page.getByText(`removed from ${person}.`)).toBeVisible()
-  }
-}
-
-async function choose(page: Page, role: string, person: string) {
-  await page.getByRole('link', { name: 'Give a role' }).click()
-  await expect(page.getByRole('heading', { name: 'Give a role', level: 1 })).toBeVisible()
-  await page.getByRole('combobox', { name: 'Role' }).selectOption({ label: role })
-  await page.getByRole('searchbox', { name: 'Person' }).fill(person.split(' ')[0].toLowerCase())
-  await page.getByRole('button', { name: `Choose ${person}` }).click()
-  await expect(page.locator('[data-tour="assignment-person"]')).toContainText(person)
 }
 
 test('an admin gives a role for some cost centres until a date, sees it end soon, and removes it', async ({ page }, testInfo) => {

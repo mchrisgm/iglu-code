@@ -238,6 +238,12 @@ func run(ctx context.Context) error {
 	} else if differs {
 		slog.Warn("ROLE_MAP no longer matches the role assignments stored in Iglu. The stored ones count: ROLE_MAP is read only at the first start. Remove it from the environment, or change the assignments in Iglu.")
 	}
+	if cfg.mock {
+		// The demo's just-in-time role: Maya, on call, can activate security.
+		if err := roles.GiveEligibleOnce(ctx, pool, "mock_on_call", "security", mock.OnCallGroup); err != nil {
+			return err
+		}
+	}
 	config := settings.New(pool)
 	if problems := config.Seed(ctx, os.Getenv); len(problems) > 0 {
 		return fmt.Errorf("configuration problems: %s", strings.Join(problems, "; "))

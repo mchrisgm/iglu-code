@@ -34,3 +34,10 @@ export function ignoredWhenScoped(role: Role | undefined, categories: Permission
 /** Who an assignment is for, in words. A group has no name here, only its Entra object ID. */
 export const who = (a: Pick<RoleAssignment, 'principal_type' | 'principal_id' | 'principal_name'>): string =>
   a.principal_type === 'user' ? a.principal_name : `Entra group ${a.principal_id}`
+
+/** What a role gives that the giver does not hold: a hint, since the server decides. */
+export function missingToGive(role: Role | undefined, held: string[], scoped: boolean, categories: PermissionCategory[]): string[] {
+  // A scoped assignment does not give these, so they are not asked of the giver.
+  const skipped = scoped ? ignoredWhenScoped(role, categories) : []
+  return (role?.effective ?? []).map((e) => e.permission).filter((p) => !held.includes(p) && !skipped.includes(p))
+}

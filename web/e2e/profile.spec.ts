@@ -108,4 +108,5 @@ test('a GitHub session is not offered the role check, since roles count only wit
   await page.goto('/profile')
   await expect(page.getByRole('heading', { name: 'Profile', level: 1 })).toBeVisible()
   await expect(page.getByRole('button', { name: 'I just activated a role' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Roles you can activate' })).toHaveCount(0)
 })

@@ -41,3 +41,16 @@ export function profileNotice(params: URLSearchParams): { tone: 'ok' | 'error'; 
 
 /** Whether the page was loaded again after "I just activated a role" checked the groups. */
 export const groupsRefreshed = (params: URLSearchParams): boolean => params.get('groups') === 'refreshed'
+
+export const hours = (n: number): string => (plural.select(n) === 'one' ? '1 hour' : `${n} hours`)
+
+/** Whether the page was loaded again after an eligible role was activated. */
+export const roleActivated = (params: URLSearchParams): boolean => params.get('role') === 'activated'
+
+/** An activation being asked for; kept across a sign-in for step-up. */
+export type Activation = { assignmentId: string; reason: string; hours: number }
+
+export const isActivation = (value: unknown): value is Activation => {
+  const a = value as Partial<Activation> | null
+  return typeof a?.assignmentId === 'string' && typeof a.reason === 'string' && typeof a.hours === 'number'
+}

@@ -250,6 +250,30 @@ time. The audit log and a notice to admins follow with those features.
 If your roles come through Entra groups, Entra PIM does the same job on the
 Microsoft side; see [Roles through Entra PIM groups](#roles-through-entra-pim-groups).
 
+### In Iglu
+
+When you [give a role](#giving-and-removing-roles-in-iglu), tick **Only when
+activated**. You can set the longest activation in hours, or leave it empty for the
+longest time Admin Settings allow. The assignments list marks the role **Only when
+activated**.
+
+![Giving a just-in-time role](../screenshots/give-eligible-role-desktop.png)
+
+The person finds it on their **Profile** under **Roles you can activate**, in a
+session signed in with Microsoft. **Activate** asks for a reason and for how long.
+If their sign-in is more than a few minutes old, Iglu asks them to sign in again
+first and keeps what they typed.
+
+![Activating a role](../screenshots/activate-role-desktop.png)
+
+The page then shows the role as **Active** with the time it ends, and what the role
+allows is available at once.
+
+![An active role on Profile](../screenshots/profile-role-active-desktop.png)
+
+In mock mode (`make demo`), Maya Moore is on call and can activate the `security`
+role.
+
 ## Reading roles in Iglu
 
 Anyone who holds a role sees **Admin** in the top bar. It opens **Roles & admins**,
@@ -294,7 +318,8 @@ To give a role:
    group** and paste its Object ID from Microsoft Entra.
 3. Leave the role for the whole organisation, or tick **Limit to cost centres** and
    list them. Iglu names the permissions that then do not count.
-4. Optionally set an end date (the role stops at the end of that day) and a reason.
+4. Optionally tick **Only when activated** for a [just-in-time role](#just-in-time-roles).
+5. Optionally set an end date (the role stops at the end of that day) and a reason.
 
 ![Giving a role](../screenshots/give-role-desktop.png)
 
@@ -304,6 +329,5 @@ refuses.
 
 ## Not yet available
 
-Roles for an Iglu group and expiry notices arrive with later releases. Just-in-time
-roles work through the API; the screens for them come next.
+Roles for an Iglu group and expiry notices arrive with later releases.
 See [STATUS.md](../../STATUS.md).

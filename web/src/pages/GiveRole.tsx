@@ -2,23 +2,36 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Me, type PermissionCategory, type Person, type Role, type RoleAssignment } from '../api/client'
 import { Button, Checkbox, ErrorState, Select, Skeleton, TextField } from '../components'
-import { costCentres, endOfDay, ignoredWhenScoped, who } from './assignmentView'
+import { costCentres, endOfDay, ignoredWhenScoped, missingToGive, who } from './assignmentView'
 import { stepUp } from './roleDraft'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 
-type Draft = { roleId: string; kind: 'user' | 'entra_group'; person?: Person; groupId: string; scoped: boolean; centres: string; ends: string; reason: string }
+type Draft = {
+  roleId: string
+  kind: 'user' | 'entra_group'
+  person?: Person
+  groupId: string
+  scoped: boolean
+  centres: string
+  ends: string
+  reason: string
+  /** Just-in-time: off until its holder activates it, for at most `hours` (empty: the limit set by the admins). */
+  eligible: boolean
+  hours: string
+}
 
-const empty: Draft = { roleId: '', kind: 'user', groupId: '', scoped: false, centres: '', ends: '', reason: '' }
+const empty: Draft = { roleId: '', kind: 'user', groupId: '', scoped: false, centres: '', ends: '', reason: '', eligible: false, hours: '' }
 
 const isDraft = (value: unknown): value is Draft => {
   const d = value as Partial<Draft> | null
   const person = d?.person as Partial<Person> | undefined
   return (
-    [d?.roleId, d?.groupId, d?.centres, d?.ends, d?.reason].every((v) => typeof v === 'string') &&
+    [d?.roleId, d?.groupId, d?.centres, d?.ends, d?.reason, d?.hours].every((v) => typeof v === 'string') &&
     (d?.kind === 'user' || d?.kind === 'entra_group') &&
     typeof d.scoped === 'boolean' &&
+    typeof d.eligible === 'boolean' &&
     (person === undefined || [person.id, person.name, person.login].every((v) => typeof v === 'string'))
   )
 }
@@ -80,9 +93,11 @@ function Form({ roles, categories }: { roles: Role[]; categories: PermissionCate
   const centres = costCentres(draft.centres)
   const ignored = draft.scoped ? ignoredWhenScoped(role, categories) : []
   // A hint only: the server decides, for the scope asked for.
-  const unheld = (role?.effective ?? []).map((e) => e.permission).filter((p) => !me.permissions.includes(p))
+  const unheld = missingToGive(role, me.permissions, draft.scoped, categories)
   const principal = draft.kind === 'user' ? draft.person?.id : draft.groupId.trim()
-  const complete = role && principal && (!draft.scoped || centres.length > 0)
+  const typedHours = draft.eligible ? draft.hours.trim() : ''
+  const hoursOK = typedHours === '' || (/^\d{1,2}$/.test(typedHours) && Number(typedHours) >= 1 && Number(typedHours) <= 24)
+  const complete = role && principal && (!draft.scoped || centres.length > 0) && hoursOK
 
   const give = (event: FormEvent) => {
     event.preventDefault()
@@ -97,6 +112,8 @@ function Form({ roles, categories }: { roles: Role[]; categories: PermissionCate
       scope: draft.scoped ? { type: 'cost_centres', values: centres } : { type: 'global' },
       expires_at: endOfDay(draft.ends),
       reason: draft.reason.trim() || undefined,
+      eligible: draft.eligible || undefined,
+      max_activation_hours: typedHours ? Number(typedHours) : undefined,
     }).then(
       (made) => navigate('/admin/assignments', { state: { notice: `${made.role.name} given to ${who(made)}.` } }),
       (error: unknown) => {
@@ -200,6 +217,25 @@ function Form({ roles, categories }: { roles: Role[]; categories: PermissionCate
               Limited to cost centres, {role?.name} does not give {ignored.join(', ')}. {ignored.length === 1 ? 'That permission counts' : 'Those permissions count'} only for the whole
               organisation.
             </p>
+          )}
+          <Checkbox
+            label="Only when activated"
+            note="Just-in-time: the role is off until they activate it from their Profile, with a reason, for a few hours at a time."
+            checked={draft.eligible}
+            onChange={(e) => set({ eligible: e.target.checked })}
+            data-tour="assignment-eligible"
+          />
+          {draft.eligible && (
+            <TextField
+              label="Longest activation, in hours"
+              help="Optional. Leave it empty for the longest time Admin Settings allow."
+              error={asked && !hoursOK ? 'Enter a whole number of hours from 1 to 24, or leave it empty.' : undefined}
+              value={draft.hours}
+              onChange={(e) => set({ hours: e.target.value })}
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={2}
+            />
           )}
           <TextField
             label="End date"

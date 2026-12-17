@@ -1276,3 +1276,36 @@ and the two REST calls. A real sign-in needs a GitHub App.
 - `deref` in `internal/api` became generic, and the step-up refusal is one value
   shared by the admin gate and this route.
 
+## D-059: Eligible roles in the dashboard and the mock cast (§4.1, §30)
+
+- **Wording.** The spec's "eligible" is shown as **Only when activated** on the
+  give form and in the assignments list, and as **Roles you can activate** on
+  Profile: words that say what happens, for people who do not know the PIM term.
+- **Where it shows.** The Profile section appears only for someone who has at
+  least one eligible role, in a session signed in with Microsoft; most people
+  have none and see nothing new. A list that fails to load shows an error with a
+  retry. The spec's permission tree on Profile is row 10f.
+- **Activating** opens a dialog for the reason (required) and the time (1 hour
+  to the role's limit, the limit chosen first). After it the page loads again in
+  full, as after the groups check (D-057), so the top bar and admin screens
+  follow the new permissions.
+- **Step-up** uses the way back of D-053: the dialog's contents are kept in the
+  tab for 10 minutes and the dialog opens again after the sign-in; the person
+  presses Activate again.
+- **The longest activation on the give form** is a free field from 1 to 24,
+  empty for the setting's value. The form cannot read settings yet (row 7), so
+  it does not show the current limit; the server refuses a number above it in
+  words.
+- **The give form's "you do not hold" hint** now leaves out permissions a
+  scoped assignment would not give, as the server does.
+- **Mock cast.** The spec gives `maya` "an eligible `security` assignment".
+  People exist in Iglu only once they have signed in, so the demo gives the role
+  to a mock Entra group for the on-call rota (`mock.OnCallGroup`) that only
+  Maya's account holds. It is given once per database
+  (`roles.GiveEligibleOnce`, marked in `first_start_imports`), so an admin who
+  removes it in the demo does not get it back at the next start. Her custom
+  `team_lead` role needs Iglu groups (row 11).
+- The browser tests' clean-up helper waited for a removal by its notice, which
+  an earlier removal was still showing; with several leftovers it raced. It now
+  waits for the row to go.
+

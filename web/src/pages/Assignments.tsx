@@ -3,6 +3,7 @@ import { Link, useLocation, useOutletContext } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Me, type RoleAssignment } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
 import { expiry, scopeText, who } from './assignmentView'
+import { hours } from './profileCopy'
 import { RolesTabs } from './Roles'
 import './shell.css'
 import { StepUp } from './StepUp'
@@ -67,7 +68,7 @@ export function Assignments() {
                   <div className="rows__meta">
                     <span>{scopeText(a.scope)}</span>
                     {!(a.status === 'active' && ends.warn) && <span>{ends.text}</span>}
-                    {a.eligible && <span>Eligible, not yet activated</span>}
+                    {a.eligible && <span>Only when activated{a.max_activation_hours ? `, for up to ${hours(a.max_activation_hours)} at a time` : ''}</span>}
                     {a.status === 'inactive' && <span>The account does not match the admin account rule</span>}
                   </div>
                   {a.reason && <p className="rows__source">{a.reason}</p>}

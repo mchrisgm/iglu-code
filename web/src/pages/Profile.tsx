@@ -1,9 +1,35 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import { useNavigate, useOutletContext, useSearchParams } from 'react-router'
-import { ApiError, deleteJSON, getJSON, post, postJSON, type AuthProviders, type Identity, type Me, type ProviderID, type SessionInfo } from '../api/client'
-import { Button, Dialog, ErrorState, Skeleton, StatusBadge } from '../components'
-import { endedMessage, groupsRefreshed, linkReason, profileNotice, providerName } from './profileCopy'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router'
+import {
+  ApiError,
+  deleteJSON,
+  getJSON,
+  post,
+  postJSON,
+  sendJSON,
+  type AuthProviders,
+  type EligibleRole,
+  type Identity,
+  type Me,
+  type ProviderID,
+  type SessionInfo,
+} from '../api/client'
+import { Button, Dialog, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { scopeText } from './assignmentView'
+import {
+  endedMessage,
+  groupsRefreshed,
+  hours,
+  isActivation,
+  linkReason,
+  profileNotice,
+  providerName,
+  roleActivated,
+  type Activation,
+} from './profileCopy'
+import { stepUp } from './roleDraft'
 import './shell.css'
+import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 import { describeUserAgent } from './userAgent'
 
@@ -19,11 +45,11 @@ export function Profile() {
   const me = useOutletContext<Me>()
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  // Linking, unlinking and the groups check load this page again with a result code in the address.
-  const [result] = useState(() => ({ notice: profileNotice(params), refreshed: groupsRefreshed(params) }))
+  // Linking, unlinking, the groups check and activating a role load this page again with a result code in the address.
+  const [result] = useState(() => ({ notice: profileNotice(params), refreshed: groupsRefreshed(params), activated: roleActivated(params) }))
   useEffect(() => {
     // The result has been read; a reload or a shared link should not repeat it.
-    if (result.notice || result.refreshed) navigate('/profile', { replace: true })
+    if (result.notice || result.refreshed || result.activated) navigate('/profile', { replace: true })
   }, [result, navigate])
   return (
     <main className="page">
@@ -44,6 +70,7 @@ export function Profile() {
         </dl>
         {me.auth_provider === 'microsoft' && <RefreshGroups done={result.refreshed} />}
       </section>
+      {me.auth_provider === 'microsoft' && <EligibleRoles activated={result.activated} />}
       <Accounts me={me} notice={result.notice} />
       <Sessions />
     </main>
@@ -102,6 +129,163 @@ function RefreshGroups({ done }: { done: boolean }) {
         </p>
       )}
     </>
+  )
+}
+
+const timeOnly = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
+
+/** A time today as the time alone; any other day with its date. */
+function Until({ at }: { at: string }) {
+  const when = new Date(at)
+  const today = when.toDateString() === new Date().toDateString()
+  return <time dateTime={at}>{(today ? timeOnly : dateTime).format(when)}</time>
+}
+
+/**
+ * Roles you can activate (spec §4.1, eligible assignments): just-in-time
+ * roles that are off until you need them. Most people have none, so the
+ * section appears only for someone who does. Roles count only in a
+ * Microsoft session, so only such a session asks.
+ */
+function EligibleRoles({ activated }: { activated: boolean }) {
+  const { pathname } = useLocation()
+  const list = useLoad(() => getJSON<{ roles: EligibleRole[] }>('/api/me/role-activations'))
+  // An activation kept across a sign-in for step-up comes back once.
+  const [asking, setAsking] = useState<Activation | undefined>(() => {
+    const kept = stepUp.take(sessionStorage, pathname)
+    return isActivation(kept) ? kept : undefined
+  })
+  const [restored] = useState(asking !== undefined)
+
+  if (list.status === 'loading') return null
+  if (list.status === 'error') {
+    // The Shell sends a signed-out person to sign in.
+    if (list.error.status === 401) return null
+    return (
+      <section aria-labelledby="eligible-heading">
+        <h2 id="eligible-heading">Roles you can activate</h2>
+        <ErrorState title="Can’t load the roles you can activate" onRetry={list.retry}>
+          Check your connection and try again.
+        </ErrorState>
+      </section>
+    )
+  }
+  const roles = list.data.roles
+  if (roles.length === 0) return null
+  const role = asking && roles.find((r) => r.assignment_id === asking.assignmentId && !r.active_until)
+  return (
+    <section aria-labelledby="eligible-heading" data-tour="profile-eligible-roles">
+      <h2 id="eligible-heading">Roles you can activate</h2>
+      <p className="page__hint">Roles you hold just in time. Activate one when you need it. It ends by itself.</p>
+      {activated && (
+        <p className="notice" role="status">
+          The role is active. What it lets you do is available now.
+        </p>
+      )}
+      <ul className="rows" aria-labelledby="eligible-heading">
+        {roles.map((r) => (
+          <li key={r.assignment_id} className="rows__split">
+            <div>
+              <div className="rows__title">
+                <code>{r.role.name}</code>
+                {r.active_until && <StatusBadge tone="running">Active</StatusBadge>}
+              </div>
+              <div className="rows__meta">
+                <span>{scopeText(r.scope)}</span>
+                {r.active_until ? (
+                  <span>
+                    Active until <Until at={r.active_until} />
+                  </span>
+                ) : (
+                  <span>Up to {hours(r.max_hours)} at a time</span>
+                )}
+              </div>
+            </div>
+            {!r.active_until && (
+              <Button aria-label={`Activate ${r.role.name}`} onClick={() => setAsking({ assignmentId: r.assignment_id, reason: '', hours: r.max_hours })}>
+                Activate
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {asking && role && <Activate key={role.assignment_id} role={role} start={asking} restored={restored} onClose={() => setAsking(undefined)} />}
+    </section>
+  )
+}
+
+/** Activating asks why and for how long (spec §4.1: "with a reason"). */
+function Activate({ role, start, restored, onClose }: { role: EligibleRole; start: Activation; restored: boolean; onClose: () => void }) {
+  const formId = useId()
+  const [draft, setDraft] = useState<Activation>({ ...start, hours: Math.min(Math.max(start.hours, 1), role.max_hours) })
+  const [asked, setAsked] = useState(false) // Activate was pressed: say what is missing
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState<string>()
+  const [askSignIn, setAskSignIn] = useState(false)
+  const reason = draft.reason.trim()
+
+  const activate = (event: FormEvent) => {
+    event.preventDefault()
+    setAsked(true)
+    setFailed(undefined)
+    if (!reason) return
+    setBusy(true)
+    sendJSON<EligibleRole>('POST', '/api/me/role-activations', { assignment_id: role.assignment_id, reason, hours: draft.hours }).then(
+      // A full load: the top bar and every page read what you may do.
+      () => window.location.assign('/profile?role=activated'),
+      (error: unknown) => {
+        setBusy(false)
+        const { code, detail } = error instanceof ApiError ? error : new ApiError(0)
+        if (code === 'step_up_required') setAskSignIn(true)
+        else setFailed(detail || 'Unable to activate the role. Check your connection and try again.')
+      },
+    )
+  }
+
+  if (askSignIn) return <StepUp open onClose={onClose} draft={draft} />
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Activate ${role.role.name}?`}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" form={formId} variant="primary" loading={busy} data-tour="activate-role-confirm">
+            Activate role
+          </Button>
+        </>
+      }
+    >
+      {restored && (
+        <p className="notice" role="status">
+          You’re signed in again. Activate the role to finish.
+        </p>
+      )}
+      <form id={formId} className="page__form" onSubmit={activate} noValidate>
+        <TextField
+          label="Reason"
+          help="Why you need the role now. It is kept with the activation."
+          error={asked && !reason ? 'Enter a reason.' : undefined}
+          value={draft.reason}
+          onChange={(e) => setDraft((d) => ({ ...d, reason: e.target.value }))}
+          maxLength={500}
+          required
+        />
+        <Select label="For how long" help="The role ends by itself after this time." value={draft.hours} onChange={(e) => setDraft((d) => ({ ...d, hours: Number(e.target.value) }))}>
+          {Array.from({ length: role.max_hours }, (_, i) => i + 1).map((n) => (
+            <option key={n} value={n}>
+              {hours(n)}
+            </option>
+          ))}
+        </Select>
+      </form>
+      {failed && (
+        <p className="notice notice--error" role="alert">
+          {failed}
+        </p>
+      )}
+    </Dialog>
   )
 }
 
