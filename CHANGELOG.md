@@ -30,6 +30,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
   `POST /auth/logout` and `GET /api/me`, with a hardened session cookie. In mock mode
   both providers are simulated with a fixed cast of demo people. The real Microsoft
   and GitHub sign-in follow.
+- `IGLU_ENC_KEYS` is now required outside mock mode: the keys that will encrypt stored
+  sign-in tokens (AES-256-GCM). The server refuses to start with a missing or malformed
+  value.
 - The sign-in page, and the frame of the signed-in app with your name and **Sign out**.
   In mock mode (`make demo`) a picker lets you sign in as any of the demo people.
 - Requests that change something are refused unless they come from Iglu's own pages
