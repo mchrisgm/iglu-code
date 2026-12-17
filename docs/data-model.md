@@ -99,6 +99,38 @@ SHA-256, so a copy of the table cannot be used to sign in.
 
 Indexes on `user_id` and `expires_at`.
 
+## Roles
+
+Created by migration `00008` (spec §4.1). Permissions are a catalogue in code
+([permissions reference](permissions-reference.md)), not a table.
+
+### `roles`
+
+One row per role. The built-in roles are written from code each time the server starts:
+a built-in role changed here is put back.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key, generated. |
+| `name` | `text` | no | Unique. A custom role cannot have a built-in role's name. |
+| `description` | `text` | no | Defaults to empty. |
+| `permissions_json` | `jsonb` | no | The role's own permissions: an array of catalogue names (a check constraint requires an array). Inherited permissions are not repeated here. |
+| `is_builtin` | `boolean` | no | Built-in roles ship with Iglu and cannot be changed or deleted. |
+| `version` | `integer` | no | Starts at 1 and goes up by one with every change. |
+
+### `role_parents`
+
+One row per "this role inherits from that role". A role may have several parents.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `role_id` | `uuid` | no | The role that inherits. Foreign key to `roles`, deleted with it. |
+| `parent_role_id` | `uuid` | no | The role inherited from. Foreign key to `roles`; a role that others inherit from cannot be deleted. |
+
+Primary key `(role_id, parent_role_id)`. A role is never its own parent (a check
+constraint); longer cycles and chains deeper than 6 are refused by the server before
+it saves. Index on `parent_role_id`.
+
 ## Internal
 
 ### `goose_db_version`

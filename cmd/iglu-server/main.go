@@ -25,6 +25,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/webui"
@@ -204,6 +205,9 @@ func run(ctx context.Context) error {
 	}
 	defer pool.Close()
 	if err := store.Prepare(ctx, pool); err != nil {
+		return err
+	}
+	if err := roles.Sync(ctx, pool); err != nil {
 		return err
 	}
 	config := settings.New(pool)

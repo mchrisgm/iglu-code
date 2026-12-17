@@ -28,6 +28,20 @@ type Identity struct {
 	TokenCheckedAt pgtype.Timestamptz
 }
 
+type Role struct {
+	ID              pgtype.UUID
+	Name            string
+	Description     string
+	PermissionsJson []byte
+	IsBuiltin       bool
+	Version         int32
+}
+
+type RoleParent struct {
+	RoleID       pgtype.UUID
+	ParentRoleID pgtype.UUID
+}
+
 type Session struct {
 	IDHash       []byte
 	UserID       pgtype.UUID
