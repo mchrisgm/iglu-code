@@ -128,6 +128,22 @@ Session idle timeout. How long a session may go unused before it ends. Applies t
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `identity.step_up_window`
+
+Step-up window. How long after signing in an admin can change things. After that, Iglu asks them to sign in again before the change goes through. Reading is not affected.
+
+| | |
+|---|---|
+| Type | duration, min 60, max 3600 |
+| Default | `"10m"` |
+| Subcategory | Sessions |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Admins & roles
 
 ### `admins.admin_upn_pattern`

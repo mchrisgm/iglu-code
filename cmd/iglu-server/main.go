@@ -329,6 +329,7 @@ func run(ctx context.Context) error {
 		UI:             webui.Files(),
 		Identity:       sessions,
 		Roles:          access,
+		StepUpWindow:   func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
 		Providers:      providers,
 		AllowedProviders: func() []identity.Provider {
 			var allowed []identity.Provider
@@ -346,20 +347,22 @@ func run(ctx context.Context) error {
 // cannot be read its built-in default applies, which is the strict side: an
 // unreadable value must never make sessions last longer.
 func sessionTimeouts(config *settings.Service) (lifetime, idle time.Duration) {
-	read := func(key string, fallback time.Duration) time.Duration {
-		var text string
-		if err := config.Decode(key, &text); err != nil {
-			slog.Error("cannot read a session setting; using the default", "key", key, "error", err.Error())
-			return fallback
+	return durationSetting(config, "identity.session_lifetime", 8*time.Hour), durationSetting(config, "identity.session_idle_timeout", 30*time.Minute)
+}
+
+// durationSetting reads a duration setting, or fallback (its built-in
+// default) if it cannot be read.
+func durationSetting(config *settings.Service, key string, fallback time.Duration) time.Duration {
+	var text string
+	err := config.Decode(key, &text)
+	if err == nil {
+		var d time.Duration
+		if d, err = time.ParseDuration(text); err == nil {
+			return d
 		}
-		d, err := time.ParseDuration(text)
-		if err != nil {
-			slog.Error("cannot read a session setting; using the default", "key", key, "error", err.Error())
-			return fallback
-		}
-		return d
 	}
-	return read("identity.session_lifetime", 8*time.Hour), read("identity.session_idle_timeout", 30*time.Minute)
+	slog.Error("cannot read a setting; using the default", "key", key, "error", err.Error())
+	return fallback
 }
 
 // adminSessionLifetime reads admins.admin_session_hours. If it cannot be

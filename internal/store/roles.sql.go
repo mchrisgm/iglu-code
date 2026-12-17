@@ -106,6 +106,23 @@ func (q *Queries) AssignmentsForUser(ctx context.Context, arg AssignmentsForUser
 	return items, nil
 }
 
+const createRole = `-- name: CreateRole :one
+INSERT INTO roles (name, description, permissions_json) VALUES ($1, $2, $3) RETURNING id
+`
+
+type CreateRoleParams struct {
+	Name            string
+	Description     string
+	PermissionsJson []byte
+}
+
+func (q *Queries) CreateRole(ctx context.Context, arg CreateRoleParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, createRole, arg.Name, arg.Description, arg.PermissionsJson)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const deleteRoleParents = `-- name: DeleteRoleParents :exec
 DELETE FROM role_parents WHERE role_id = $1
 `

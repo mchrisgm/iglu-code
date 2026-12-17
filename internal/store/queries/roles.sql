@@ -69,3 +69,6 @@ SELECT i.login
 FROM identities i
 JOIN users u ON u.id = i.user_id AND u.status = 'active'
 WHERE i.user_id = $1 AND i.provider = 'microsoft' AND i.status = 'active';
+
+-- name: CreateRole :one
+INSERT INTO roles (name, description, permissions_json) VALUES ($1, $2, $3) RETURNING id;

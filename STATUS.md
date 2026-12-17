@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 10d2: creating, changing and deleting custom roles, with step-up enforced (§4, §4.1). The Admin Settings area (row 7) needs roles first, so it follows row 10
+**Next task:** row 10d2b: changing and deleting custom roles (§4.1). The Admin Settings area (row 7) needs roles first, so it follows row 10
 
 ## Open pull requests
 
-- `feat/p0-4.1-roles-read-api`: the admin gate, `GET /api/admin/roles`, `/roles/{id}` and `/permissions` (§4.1).
+- `feat/p0-4.1-create-role`: step-up enforced on admin changes, `identity.step_up_window`, `POST /api/admin/roles` (§4, §4.1).
 
 ## Merged pull requests
 
@@ -47,6 +47,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#36](https://github.com/mchrisgm/iglu-code/pull/36) The admin account rule `ADMIN_UPN_PATTERN` (§4.1).
 - [#37](https://github.com/mchrisgm/iglu-code/pull/37) Admin session limits and the "Admin mode" bar (§4.1).
 - [#39](https://github.com/mchrisgm/iglu-code/pull/39) Sessions record the last authentication; `fresh=true` sign-in; re-sign-in replaces the session (§4).
+- [#40](https://github.com/mchrisgm/iglu-code/pull/40) The admin gate, `GET /api/admin/roles`, `/roles/{id}` and `/permissions` (§4.1).
 
 ## P0 order of work
 
@@ -87,8 +88,9 @@ One feature is one branch and one pull request. Dependencies first.
 | 10c1 | Admin account rule `ADMIN_UPN_PATTERN`: roles of non-matching accounts are inactive | §4.1 | merged (#36) |
 | 10c2 | Admin sessions (`ADMIN_SESSION_HOURS`, 15-minute idle), "Admin mode" bar | §4.1 | merged (#37) |
 | 10c3 | Step-up groundwork: sessions record when the person last authenticated (`auth_time`), `fresh=true` sign-in sends `prompt=login`, re-sign-in replaces the session | §4 | merged (#39) |
-| 10d1 | Admin gate (each `/api/admin` operation names its permission, closed by default), `GET /api/admin/roles`, `/roles/{id}`, `/permissions` | §4.1 | in review |
-| 10d2 | Custom roles: create, change, delete; cycle and depth refusals; anti-escalation; step-up enforced on changes (10-minute window setting, `step_up_required` answer) | §4, §4.1 | |
+| 10d1 | Admin gate (each `/api/admin` operation names its permission, closed by default), `GET /api/admin/roles`, `/roles/{id}`, `/permissions` | §4.1 | merged (#40) |
+| 10d2a | Step-up enforced on admin changes (`identity.step_up_window`, the `step_up_required` answer); `POST /api/admin/roles` with cycle and depth refusals and anti-escalation | §4, §4.1 | in review |
+| 10d2b | Custom roles: change and delete | §4.1 | |
 | 10d3 | Role assignments API: list, create, remove; anti-escalation and no self-benefit; `admin` never scoped; `MIN_ADMINS`; refusing accounts off the admin account rule ([#35](https://github.com/mchrisgm/iglu-code/issues/35)) | §4.1 | |
 | 10d4 | Roles & admins screens: roles list, role editor with graph and impact preview, assignments, the step-up prompt with a way back, expiry warnings, the `ROLE_MAP` banner | §4.1 | |
 | 10e | Eligible assignments (just-in-time activation), "I just activated a role" refresh | §4.1 | |
@@ -131,7 +133,8 @@ for each feature lands in that feature's PR (§30).
   with each feature, `make demo-fresh` with the setup wizard.
 
 - Sign-in (D-024): conditional access pages, break-glass, step-up, bootstrap admins and
-  pre-provisioned users arrive with rows 9d to 9f and row 10.
+  pre-provisioned users arrive with rows 9d to 9f and row 10. Step-up before linking an
+  identity, an extra the spec does not ask for, is [#41](https://github.com/mchrisgm/iglu-code/issues/41).
 
 - Linking (D-032): the admin "merge users" tool arrives with the admin area (after
   row 10); linking and unlinking are logged and become audit events with the audit

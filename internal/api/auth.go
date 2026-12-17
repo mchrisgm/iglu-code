@@ -86,7 +86,7 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 				return nil, nil
 			}
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/admin/") && !s.admit(ctx, w, operation) {
+		if strings.HasPrefix(r.URL.Path, "/api/admin/") && !s.admit(ctx, w, r, operation) {
 			return nil, nil
 		}
 		return next(ctx, w, r, request)

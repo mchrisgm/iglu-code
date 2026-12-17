@@ -966,3 +966,40 @@ and the two REST calls. A real sign-in needs a GitHub App.
   the per-session cache is due before the admin screens make it matter.
 - **Slicing of row 10d:** 10d1 read routes and the gate; 10d2 custom role changes with
   step-up; 10d3 assignments; 10d4 screens.
+
+## D-047: Step-up is enforced on admin changes; creating custom roles (§4, §4.1)
+
+- **Where.** The admin gate (D-046) checks it for every `/api/admin` request that is
+  not a GET or HEAD, after the permission check. So a new admin route that changes
+  something has step-up without asking for it, and someone who may not make the
+  change is told that, not sent to sign in again for nothing.
+- **Reads are exempt.** This is the reading recorded in D-045: the spec says "every
+  admin-class action", and looking at a list is not an action. The 15-minute idle
+  limit of admin sessions (D-044) covers the unattended screen for reads.
+- **The answer** is 403 `step_up_required` with `details.sign_in`, the path that
+  starts a fresh Microsoft sign-in (`/auth/login/microsoft?fresh=true`). The request
+  is not replayed for the person: the screens (row 10d4) keep what was typed and
+  offer the sign-in.
+- **The window** is the setting `identity.step_up_window`, 10 minutes by default,
+  1 minute to 1 hour. The spec names a "step-up window" setting (§5.7 category 2)
+  and gives 10 minutes; the bounds are ours.
+- **No sign-in time, no changes.** A session whose provider did not say when the
+  person authenticated (Entra without the optional `auth_time` claim) counts as older
+  than any window. Fail closed: such an installation can read but not change until
+  the claim is enabled, and the guide says so.
+- **Creating a role.** `POST /api/admin/roles` takes a name (lower-case letters,
+  digits and underscores, 2 to 63 characters, a rule of ours so names are safe in
+  logs, URLs and `ROLE_MAP`-style lists), a description of at most 500 characters,
+  permissions from the catalogue and parent role ids. Refusals: 422 `invalid`, 409
+  `conflict` for a taken name, 403 `forbidden` for anti-escalation.
+- **Anti-escalation** counts everything the new role would give, inherited
+  permissions included, against what the creator holds globally. A role has no scope
+  of its own, so a permission held only for one group does not count.
+- **One role change at a time.** Creation takes the same advisory lock as the
+  built-in role sync, so the name, cycle and depth checks see the roles they will
+  join.
+- **Record.** The change is written to the server log with who made it. It becomes
+  an audit event with the audit log (§21).
+- **Slicing.** Row 10d2 became 10d2a (this) and 10d2b (change and delete).
+- **Not in the spec, noted:** step-up before linking an identity (D-032) is
+  [#41](https://github.com/mchrisgm/iglu-code/issues/41).

@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -152,3 +154,116 @@ func (s *Service) Roles(ctx context.Context) ([]Listed, error) {
 	})
 	return out, nil
 }
+
+// Draft is a custom role someone wants to create.
+type Draft struct {
+	Name        string
+	Description string
+	Permissions []Permission
+	// Parents are the ids of the roles it inherits from.
+	Parents []string
+}
+
+// Problem is a refusal the person can act on. Code is "invalid" (the draft
+// breaks a rule), "conflict" (the name is taken) or "escalation" (it would
+// give what the person does not hold). Message is for showing.
+type Problem struct{ Code, Message string }
+
+func (p *Problem) Error() string { return "roles: " + p.Code + ": " + p.Message }
+
+// Create stores a custom role on behalf of someone who holds actor.
+func (s *Service) Create(ctx context.Context, actor Permissions, d Draft) (Listed, error) {
+	invalid := func(message string) (Listed, error) { return Listed{}, &Problem{"invalid", message} }
+	d.Name = strings.TrimSpace(d.Name)
+	switch {
+	case !roleName.MatchString(d.Name):
+		return invalid("A role's name is 2 to 63 lower-case letters, digits and underscores, and starts with a letter.")
+	case utf8.RuneCountInString(d.Description) > 500:
+		return invalid("A role's description is at most 500 characters.")
+	}
+	// Never nil: the column holds a JSON array, and nil would store null.
+	own := slices.Compact(append([]Permission{}, slices.Sorted(slices.Values(d.Permissions))...))
+	for _, p := range own {
+		if _, ok := Lookup(p); !ok {
+			return invalid(fmt.Sprintf("There is no permission %q.", p))
+		}
+	}
+	var parents []string
+	var parentIDs []pgtype.UUID
+	for _, parent := range slices.Compact(slices.Sorted(slices.Values(d.Parents))) {
+		var id pgtype.UUID
+		if err := id.Scan(parent); err != nil {
+			return invalid("A role can only inherit from a role that exists.")
+		}
+		parents, parentIDs = append(parents, id.String()), append(parentIDs, id)
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Listed{}, fmt.Errorf("roles: create: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // a no-op after Commit
+	// One role change at a time, so the checks below see what they will join.
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", syncLock); err != nil {
+		return Listed{}, fmt.Errorf("roles: create: %w", err)
+	}
+	q := store.New(tx)
+	set, err := Load(ctx, q)
+	if err != nil {
+		return Listed{}, err
+	}
+	for _, r := range set {
+		if r.Name == d.Name {
+			return Listed{}, &Problem{"conflict", fmt.Sprintf("A role named %q already exists.", d.Name)}
+		}
+	}
+	for _, parent := range parents {
+		if _, ok := set[parent]; !ok {
+			return invalid("A role can only inherit from a role that exists.")
+		}
+	}
+	const draft = "" // no stored role has this key
+	set[draft] = Role{Name: d.Name, Permissions: own, Parents: parents}
+	if err := set.Validate(); err != nil {
+		return invalid(strings.TrimPrefix(err.Error(), "roles: ") + ".")
+	}
+	// Nobody can give what they do not hold (spec §4.1, anti-escalation). A
+	// role has no scope of its own, so holding means holding globally.
+	var missing []string
+	for permission := range set.Effective(draft) {
+		if !actor.Authorize(permission, Resource{}).Allowed {
+			missing = append(missing, string(permission))
+		}
+	}
+	if len(missing) > 0 {
+		slices.Sort(missing)
+		return Listed{}, &Problem{"escalation", "Denied: a role can give only what you hold yourself for the whole organisation. You do not hold: " + strings.Join(missing, ", ") + "."}
+	}
+
+	permissions, err := json.Marshal(own)
+	if err != nil {
+		return Listed{}, fmt.Errorf("roles: create: %w", err)
+	}
+	id, err := q.CreateRole(ctx, store.CreateRoleParams{Name: d.Name, Description: d.Description, PermissionsJson: permissions})
+	if err == nil {
+		err = q.AddRoleParents(ctx, store.AddRoleParentsParams{RoleID: id, ParentIds: parentIDs})
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		return Listed{}, fmt.Errorf("roles: create: %w", err)
+	}
+	listed, err := s.Roles(ctx)
+	if err != nil {
+		return Listed{}, err
+	}
+	for _, l := range listed {
+		if l.ID == id.String() {
+			return l, nil
+		}
+	}
+	return Listed{}, errors.New("roles: create: the new role is gone") // deleted in the same instant
+}
+
+var roleName = regexp.MustCompile(`^[a-z][a-z0-9_]{1,62}$`)

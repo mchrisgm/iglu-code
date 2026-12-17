@@ -212,7 +212,16 @@ export interface paths {
          */
         get: operations["listRoles"];
         put?: never;
-        post?: never;
+        /**
+         * Create a custom role.
+         * @description Needs `roles.manage` and a sign-in from the last few minutes
+         *     (`identity.step_up_window`); without one the answer is 403
+         *     `step_up_required`, whose `details.sign_in` is where to send the
+         *     browser. Nobody can give what they do not hold: the role may carry
+         *     only permissions, its own or inherited, that the caller holds
+         *     globally.
+         */
+        post: operations["createRole"];
         delete?: never;
         options?: never;
         head?: never;
@@ -355,6 +364,15 @@ export interface components {
             parents: components["schemas"]["RoleRef"][];
             /** @description Everything the role gives, its own and inherited, sorted by permission. */
             effective: components["schemas"]["EffectivePermission"][];
+        };
+        RoleDraft: {
+            /** @description Lower-case letters, digits and underscores, starting with a letter; 2 to 63 characters. */
+            name: string;
+            description?: string;
+            /** @description The role's own permissions, from the catalogue. */
+            permissions?: string[];
+            /** @description The ids of the roles it inherits from. */
+            parents?: string[];
         };
         EffectivePermission: {
             permission: string;
@@ -722,6 +740,34 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    createRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleDraft"];
+            };
+        };
+        responses: {
+            /** @description The new role. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Role"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     getRole: {
