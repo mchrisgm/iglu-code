@@ -1,5 +1,5 @@
 -- name: GetIdentity :one
-SELECT i.user_id, i.status AS identity_status, u.status AS user_status
+SELECT i.user_id, i.status AS identity_status, u.status AS user_status, u.suspended_reason
 FROM identities i
 JOIN users u ON u.id = i.user_id
 WHERE i.provider = $1 AND i.subject = $2;
@@ -97,3 +97,37 @@ FROM identities
 WHERE refresh_token IS NOT NULL
 ORDER BY provider, subject
 FOR UPDATE;
+
+-- name: NextDueToken :one
+-- One active account of an active user whose provider has not been asked
+-- since due_before, longest wait first. The account and its user stay locked
+-- until the transaction ends; rows another server is working on are skipped,
+-- so two servers never spend the same refresh token.
+SELECT i.provider, i.subject, i.user_id, i.login, i.refresh_token
+FROM identities i
+JOIN users u ON u.id = i.user_id
+WHERE i.refresh_token IS NOT NULL AND i.status = 'active' AND u.status = 'active'
+  AND (i.token_checked_at IS NULL OR i.token_checked_at <= sqlc.arg(due_before)::timestamptz)
+ORDER BY i.token_checked_at NULLS FIRST
+LIMIT 1
+FOR UPDATE OF u, i SKIP LOCKED;
+
+-- name: MarkTokenChecked :exec
+UPDATE identities SET token_checked_at = $3 WHERE provider = $1 AND subject = $2;
+
+-- name: DisableIdentity :exec
+-- The provider no longer vouches for the account, so its token is useless.
+UPDATE identities SET status = 'disabled', refresh_token = NULL, token_checked_at = $3
+WHERE provider = $1 AND subject = $2;
+
+-- name: EnableIdentity :exec
+UPDATE identities SET status = 'active' WHERE provider = $1 AND subject = $2;
+
+-- name: SuspendUser :exec
+UPDATE users SET status = 'suspended', suspended_reason = $2 WHERE id = $1 AND status = 'active';
+
+-- name: ReinstateUser :exec
+UPDATE users SET status = 'active', suspended_reason = NULL WHERE id = $1;
+
+-- name: DeleteUserSessions :execrows
+DELETE FROM sessions WHERE user_id = $1;

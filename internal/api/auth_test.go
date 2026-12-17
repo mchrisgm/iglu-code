@@ -232,7 +232,7 @@ func TestCallbackRefusesWithoutTheMatchingState(t *testing.T) {
 func TestCallbackTellsASuspendedPersonTheyHaveNoAccess(t *testing.T) {
 	s, pool := authServer(t)
 	signIn(t, s, "microsoft", "alice")
-	if _, err := pool.Exec(context.Background(), "UPDATE users SET status = 'suspended'"); err != nil {
+	if _, err := pool.Exec(context.Background(), "UPDATE users SET status = 'suspended', suspended_reason = 'manual'"); err != nil {
 		t.Fatal(err)
 	}
 	start := call(s, http.MethodGet, "/auth/login/microsoft")

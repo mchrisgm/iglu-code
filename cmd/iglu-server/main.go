@@ -40,6 +40,10 @@ const settingsReload = 5 * time.Second
 // sessionSweep is how often ended sessions are deleted from the database.
 const sessionSweep = 15 * time.Minute
 
+// tokenRefresh is how often each account's provider is asked whether it
+// still vouches for the account (spec §4, "Offboarding and suspension").
+const tokenRefresh = 15 * time.Minute
+
 // baseOrigin checks that raw is a bare origin (scheme and host only) and
 // returns it without a trailing slash. Plain HTTP is refused unless allowed.
 func baseOrigin(raw string, allowHTTP bool) (string, error) {
@@ -248,6 +252,26 @@ func run(ctx context.Context) error {
 			slog.Warn("GitHub sign-in is off: its configuration is incomplete", "missing", strings.Join(missing, ", "))
 		}
 	}
+
+	// Every provider that signs people in also checks on them afterwards.
+	refreshers := map[identity.Provider]identity.Refresher{}
+	for name, provider := range providers {
+		if r, ok := provider.(identity.Refresher); ok {
+			refreshers[name] = r
+		}
+	}
+	refreshCtx, stopRefresh := context.WithCancel(ctx)
+	refreshed := make(chan struct{})
+	go func() {
+		defer close(refreshed)
+		sessions.RunRefresh(refreshCtx, refreshers, tokenRefresh)
+	}()
+	// However the server stops, an account being checked is finished first,
+	// or the new token its provider just issued would be lost.
+	defer func() {
+		stopRefresh()
+		<-refreshed
+	}()
 
 	// Spec §2 puts the main origin on the LAN, behind the firm's TLS reverse proxy.
 	ln, err := net.Listen("tcp", mainAddr) //nolint:gosec // G102: see above

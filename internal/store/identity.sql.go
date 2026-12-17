@@ -156,8 +156,51 @@ func (q *Queries) DeleteSessionsByProvider(ctx context.Context, arg DeleteSessio
 	return result.RowsAffected(), nil
 }
 
+const deleteUserSessions = `-- name: DeleteUserSessions :execrows
+DELETE FROM sessions WHERE user_id = $1
+`
+
+func (q *Queries) DeleteUserSessions(ctx context.Context, userID pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUserSessions, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const disableIdentity = `-- name: DisableIdentity :exec
+UPDATE identities SET status = 'disabled', refresh_token = NULL, token_checked_at = $3
+WHERE provider = $1 AND subject = $2
+`
+
+type DisableIdentityParams struct {
+	Provider       string
+	Subject        string
+	TokenCheckedAt pgtype.Timestamptz
+}
+
+// The provider no longer vouches for the account, so its token is useless.
+func (q *Queries) DisableIdentity(ctx context.Context, arg DisableIdentityParams) error {
+	_, err := q.db.Exec(ctx, disableIdentity, arg.Provider, arg.Subject, arg.TokenCheckedAt)
+	return err
+}
+
+const enableIdentity = `-- name: EnableIdentity :exec
+UPDATE identities SET status = 'active' WHERE provider = $1 AND subject = $2
+`
+
+type EnableIdentityParams struct {
+	Provider string
+	Subject  string
+}
+
+func (q *Queries) EnableIdentity(ctx context.Context, arg EnableIdentityParams) error {
+	_, err := q.db.Exec(ctx, enableIdentity, arg.Provider, arg.Subject)
+	return err
+}
+
 const getIdentity = `-- name: GetIdentity :one
-SELECT i.user_id, i.status AS identity_status, u.status AS user_status
+SELECT i.user_id, i.status AS identity_status, u.status AS user_status, u.suspended_reason
 FROM identities i
 JOIN users u ON u.id = i.user_id
 WHERE i.provider = $1 AND i.subject = $2
@@ -169,15 +212,21 @@ type GetIdentityParams struct {
 }
 
 type GetIdentityRow struct {
-	UserID         pgtype.UUID
-	IdentityStatus string
-	UserStatus     string
+	UserID          pgtype.UUID
+	IdentityStatus  string
+	UserStatus      string
+	SuspendedReason pgtype.Text
 }
 
 func (q *Queries) GetIdentity(ctx context.Context, arg GetIdentityParams) (GetIdentityRow, error) {
 	row := q.db.QueryRow(ctx, getIdentity, arg.Provider, arg.Subject)
 	var i GetIdentityRow
-	err := row.Scan(&i.UserID, &i.IdentityStatus, &i.UserStatus)
+	err := row.Scan(
+		&i.UserID,
+		&i.IdentityStatus,
+		&i.UserStatus,
+		&i.SuspendedReason,
+	)
 	return i, err
 }
 
@@ -366,6 +415,57 @@ func (q *Queries) LockUser(ctx context.Context, id pgtype.UUID) (pgtype.UUID, er
 	return id_2, err
 }
 
+const markTokenChecked = `-- name: MarkTokenChecked :exec
+UPDATE identities SET token_checked_at = $3 WHERE provider = $1 AND subject = $2
+`
+
+type MarkTokenCheckedParams struct {
+	Provider       string
+	Subject        string
+	TokenCheckedAt pgtype.Timestamptz
+}
+
+func (q *Queries) MarkTokenChecked(ctx context.Context, arg MarkTokenCheckedParams) error {
+	_, err := q.db.Exec(ctx, markTokenChecked, arg.Provider, arg.Subject, arg.TokenCheckedAt)
+	return err
+}
+
+const nextDueToken = `-- name: NextDueToken :one
+SELECT i.provider, i.subject, i.user_id, i.login, i.refresh_token
+FROM identities i
+JOIN users u ON u.id = i.user_id
+WHERE i.refresh_token IS NOT NULL AND i.status = 'active' AND u.status = 'active'
+  AND (i.token_checked_at IS NULL OR i.token_checked_at <= $1::timestamptz)
+ORDER BY i.token_checked_at NULLS FIRST
+LIMIT 1
+FOR UPDATE OF u, i SKIP LOCKED
+`
+
+type NextDueTokenRow struct {
+	Provider     string
+	Subject      string
+	UserID       pgtype.UUID
+	Login        string
+	RefreshToken []byte
+}
+
+// One active account of an active user whose provider has not been asked
+// since due_before, longest wait first. The account and its user stay locked
+// until the transaction ends; rows another server is working on are skipped,
+// so two servers never spend the same refresh token.
+func (q *Queries) NextDueToken(ctx context.Context, dueBefore pgtype.Timestamptz) (NextDueTokenRow, error) {
+	row := q.db.QueryRow(ctx, nextDueToken, dueBefore)
+	var i NextDueTokenRow
+	err := row.Scan(
+		&i.Provider,
+		&i.Subject,
+		&i.UserID,
+		&i.Login,
+		&i.RefreshToken,
+	)
+	return i, err
+}
+
 const recordLogin = `-- name: RecordLogin :exec
 WITH renamed AS (
     UPDATE identities SET login = $5
@@ -401,6 +501,15 @@ func (q *Queries) RecordLogin(ctx context.Context, arg RecordLoginParams) error 
 	return err
 }
 
+const reinstateUser = `-- name: ReinstateUser :exec
+UPDATE users SET status = 'active', suspended_reason = NULL WHERE id = $1
+`
+
+func (q *Queries) ReinstateUser(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, reinstateUser, id)
+	return err
+}
+
 const setIdentityLogin = `-- name: SetIdentityLogin :exec
 UPDATE identities SET login = $3 WHERE provider = $1 AND subject = $2
 `
@@ -428,6 +537,20 @@ type SetRefreshTokenParams struct {
 
 func (q *Queries) SetRefreshToken(ctx context.Context, arg SetRefreshTokenParams) error {
 	_, err := q.db.Exec(ctx, setRefreshToken, arg.Provider, arg.Subject, arg.RefreshToken)
+	return err
+}
+
+const suspendUser = `-- name: SuspendUser :exec
+UPDATE users SET status = 'suspended', suspended_reason = $2 WHERE id = $1 AND status = 'active'
+`
+
+type SuspendUserParams struct {
+	ID              pgtype.UUID
+	SuspendedReason pgtype.Text
+}
+
+func (q *Queries) SuspendUser(ctx context.Context, arg SuspendUserParams) error {
+	_, err := q.db.Exec(ctx, suspendUser, arg.ID, arg.SuspendedReason)
 	return err
 }
 

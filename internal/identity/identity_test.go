@@ -120,22 +120,18 @@ func TestSignInNeverLinksAccountsByEmail(t *testing.T) {
 	}
 }
 
-func TestSignInRefusesASuspendedUserAndADisabledIdentity(t *testing.T) {
+func TestSignInRefusesAUserSuspendedByHand(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	f.signIn(t, alice)
-
-	if _, err := f.pool.Exec(ctx, "UPDATE identities SET status = 'disabled'"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.SignIn(ctx, alice, laptop); !errors.Is(err, ErrDenied) {
-		t.Errorf("disabled identity: err = %v, want ErrDenied", err)
-	}
-	if _, err := f.pool.Exec(ctx, "UPDATE identities SET status = 'active'; UPDATE users SET status = 'suspended'"); err != nil {
+	if _, err := f.pool.Exec(ctx, "UPDATE users SET status = 'suspended', suspended_reason = 'manual'"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.SignIn(ctx, alice, laptop); !errors.Is(err, ErrDenied) {
 		t.Errorf("suspended user: err = %v, want ErrDenied", err)
+	}
+	if n := f.count(t, "sessions"); n != 1 {
+		t.Errorf("%d sessions, want only the one from before the suspension", n)
 	}
 }
 
@@ -220,7 +216,7 @@ func TestSuspendingAUserEndsTheirSessions(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	token := f.signIn(t, alice)
-	if _, err := f.pool.Exec(ctx, "UPDATE users SET status = 'suspended'"); err != nil {
+	if _, err := f.pool.Exec(ctx, "UPDATE users SET status = 'suspended', suspended_reason = 'manual'"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.Session(ctx, token); !errors.Is(err, ErrNoSession) {

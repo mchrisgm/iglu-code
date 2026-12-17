@@ -33,7 +33,8 @@ const (
 )
 
 // ErrDenied means the provider vouched for the person but Iglu does not let
-// them in: the user is suspended or this identity is disabled.
+// them in: a person suspended the user, or Microsoft no longer vouches for
+// them and they came in with GitHub.
 var ErrDenied = errors.New("identity: sign-in denied")
 
 // Linking and unlinking refuse with one of these.
@@ -174,10 +175,14 @@ func (s *Service) SignIn(ctx context.Context, p Profile, c Client) (string, erro
 			})
 		}
 	case err != nil:
-	case found.IdentityStatus != "active" || found.UserStatus != "active":
-		return "", ErrDenied
 	default:
 		userID = found.UserID
+		if err := readmit(ctx, q, p, found); err != nil {
+			if errors.Is(err, ErrDenied) {
+				return "", ErrDenied
+			}
+			return "", fmt.Errorf("identity: sign in: %w", err)
+		}
 		err = q.RecordLogin(ctx, store.RecordLoginParams{
 			Login: p.Login, Provider: string(p.Provider), Subject: p.Subject,
 			DisplayName: p.DisplayName, Email: email, At: timestamp(now), UserID: userID,
@@ -312,6 +317,10 @@ func (s *Service) Link(ctx context.Context, userID string, p Profile) error {
 			return ErrIdentityTaken
 		case err == nil:
 			if err := q.SetIdentityLogin(ctx, store.SetIdentityLoginParams{Provider: string(p.Provider), Subject: p.Subject, Login: p.Login}); err != nil {
+				return err
+			}
+			// The provider has just verified the account again.
+			if err := q.EnableIdentity(ctx, store.EnableIdentityParams{Provider: string(p.Provider), Subject: p.Subject}); err != nil {
 				return err
 			}
 			return s.keepToken(ctx, q, p)

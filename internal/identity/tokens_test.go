@@ -85,8 +85,7 @@ func TestLinkStoresTheRefreshToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	octo := Profile{Provider: GitHub, Subject: "1001", Login: "alice-gh", DisplayName: "Alice Adams", RefreshToken: "ghr_one"}
-	if err := f.Link(context.Background(), session.UserID, octo); err != nil {
+	if err := f.Link(context.Background(), session.UserID, withToken(octo, "ghr_one")); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.storedToken(t, octo); got != "ghr_one" {
