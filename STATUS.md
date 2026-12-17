@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 10b: stored roles and assignments, effective permissions per user, `authorize` (§4.1). The Admin Settings area (row 7) needs roles first, so it follows row 10
+**Next task:** row 10b2: role assignments, effective permissions per user, `authorize` (§4.1). The Admin Settings area (row 7) needs roles first, so it follows row 10
 
 ## Open pull requests
 
-- `feat/p0-4.1-permissions-and-roles`: permission catalogue, built-in roles and inheritance rules (§4.1).
+- `feat/p0-4.1-stored-roles`: roles and their parents stored, built-in roles written at start (§4.1).
 
 ## Merged pull requests
 
@@ -38,6 +38,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#25](https://github.com/mchrisgm/iglu-code/pull/25) The 15-minute token refresh; refused accounts disabled, users suspended, verified sign-in readmits (§4).
 - [#26](https://github.com/mchrisgm/iglu-code/pull/26) Entra groups and GitHub teams stored per account (§4).
 - [#28](https://github.com/mchrisgm/iglu-code/pull/28) Department, job title, cost centre and manager from Microsoft Graph (§4).
+- [#29](https://github.com/mchrisgm/iglu-code/pull/29) Permission catalogue, built-in roles and inheritance rules (§4.1).
 
 ## P0 order of work
 
@@ -70,8 +71,9 @@ One feature is one branch and one pull request. Dependencies first.
 | 9f4a | External groups: Entra security groups and GitHub teams, stored per account, refreshed at sign-in and every 15 minutes | §4 | merged (#26) |
 | 9f4b | Graph profile attributes: department, job title, cost centre, manager | §4 | merged (#28) |
 | 9f5 | Rest of suspension: by hand (helpdesk), "sign out everywhere"; needs roles (row 10) | §4 | |
-| 10a | Permission catalogue, built-in roles, inheritance rules (cycles, depth, effective permissions), permissions reference | §4.1 | in review |
-| 10b | Stored roles and assignments (user and Entra group), effective permissions per user, `authorize` with explanations, `IGLU_BOOTSTRAP_ADMIN_UPNS`, `ROLE_MAP` import | §4.1 | |
+| 10a | Permission catalogue, built-in roles, inheritance rules (cycles, depth, effective permissions), permissions reference | §4.1 | merged (#29) |
+| 10b1 | Stored roles: `roles` and `role_parents`, built-in roles written at start | §4.1, §27 | in review |
+| 10b2 | Assignments (user and Entra group), effective permissions per user, `authorize` with explanations, `IGLU_BOOTSTRAP_ADMIN_UPNS`, `ROLE_MAP` import | §4.1 | |
 | 10c | Admin sessions (`ADMIN_SESSION_HOURS`, 15-minute idle), step-up, `ADMIN_UPN_PATTERN`, "Admin mode" bar | §4, §4.1 | |
 | 10d | Roles and assignments API and screens: role editor, anti-escalation, `MIN_ADMINS`, expiry warnings | §4.1 | |
 | 10e | Eligible assignments (just-in-time activation), "I just activated a role" refresh | §4.1 | |

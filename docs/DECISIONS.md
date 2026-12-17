@@ -772,3 +772,22 @@ and the two REST calls. A real sign-in needs a GitHub App.
   the built-in roles (by name) and stored ones (by id).
 - **`docs/permissions-reference.md` is generated** from the code, like the settings
   reference, and checked by a test.
+
+## D-039: Stored roles (§4.1)
+
+- **Tables as the spec names them:** `roles(id, name, description, permissions_json,
+  is_builtin, version)` and `role_parents(role_id, parent_role_id)`.
+- **Code is the truth for built-in roles.** `roles.Sync` runs at every server start,
+  in one transaction under an advisory lock (several servers may start together). It
+  writes each built-in role and its parents, so a built-in role edited in the
+  database is put back, and its `version` goes up when its description or
+  permissions changed. Custom roles are untouched.
+- **A custom role with a built-in role's name stops the server** with a message that
+  names it. Taking the role over would hand its holders the built-in role's
+  permissions; ignoring it would leave the built-in role missing. The role editor
+  will refuse such names, so this can only happen when a later release adds a
+  built-in role with a name already in use.
+- **Deleting a parent is refused by the database** (`ON DELETE RESTRICT`): removing
+  it silently would take permissions away from every role that inherits from it.
+- **`roles.Load` returns the stored set keyed by id**, for `Set.Validate` and
+  `Set.Effective`.
