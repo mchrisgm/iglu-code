@@ -15,6 +15,8 @@ export class ApiError extends Error {
     readonly detail = '',
     /** The server's stable code for the failure, such as `conflict`. */
     readonly code = '',
+    /** What the server adds for this code, such as the reason by field. */
+    readonly details: Record<string, unknown> = {},
   ) {
     super(`request failed with status ${status}`)
   }
@@ -26,8 +28,13 @@ async function call(path: string, init?: RequestInit): Promise<Response> {
   })
   if (!res.ok) {
     // Errors carry a code and text a person can read (api/openapi.yaml, Error); a proxy's error page does not.
-    const body = ((await res.json().catch(() => undefined)) ?? {}) as { error?: unknown; message?: unknown }
-    throw new ApiError(res.status, typeof body.message === 'string' ? body.message : '', typeof body.error === 'string' ? body.error : '')
+    const body = ((await res.json().catch(() => undefined)) ?? {}) as { error?: unknown; message?: unknown; details?: unknown }
+    throw new ApiError(
+      res.status,
+      typeof body.message === 'string' ? body.message : '',
+      typeof body.error === 'string' ? body.error : '',
+      body.details && typeof body.details === 'object' ? (body.details as Record<string, unknown>) : {},
+    )
   }
   return res
 }

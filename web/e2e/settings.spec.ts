@@ -24,6 +24,8 @@ test('an auditor browses, searches and filters the settings', async ({ page }, t
   await expect(providers).toContainText('microsoft, github')
   await expect(providers).toContainText('Two-person approval')
   await expect(list.getByRole('listitem').filter({ hasText: 'GitHub organisations' })).toContainText('None')
+  // Reading is all an auditor may do here.
+  await expect(page.getByRole('button', { name: /^Change / })).toHaveCount(0)
   // One way to change category at a time: the list of links, or on a phone the single choice.
   const nav = page.getByRole('navigation', { name: 'Setting categories' })
   if (project === 'desktop') {
@@ -80,4 +82,165 @@ test('someone who may not see the platform has no Settings link, and the page sa
   await expect(page.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0)
   await page.goto('/admin/settings')
   await expect(page.getByText('You don’t have access to the settings')).toBeVisible()
+})
+
+// Both projects share one database, so each changes a setting the other, and every other test, leaves alone.
+const mine: Record<string, string> = { desktop: 'Microsoft tenant ID', 'phone-360': 'Microsoft application (client) ID' }
+const made: Record<string, string> = { desktop: '11111111-1111-4111-8111-111111111111', 'phone-360': '22222222-2222-4222-8222-222222222222' }
+
+test('an admin changes a setting, reviews it, saves it and resets it', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const label = mine[project]
+  const value = made[project]
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/settings/identity_sessions')
+  const list = page.getByRole('list', { name: 'Settings' })
+  const row = list.getByRole('listitem').filter({ hasText: label })
+  const edit = page.getByRole('dialog', { name: label })
+  const unsaved = page.getByRole('region', { name: 'Unsaved changes' })
+  const save = async (n: string) => {
+    await unsaved.getByRole('button', { name: 'Review changes' }).click()
+    await page.getByRole('dialog', { name: /^Review / }).getByRole('button', { name: `Save ${n}` }).click()
+  }
+  await expect(row).toBeVisible()
+  // An earlier run that stopped half way may have left the value changed.
+  if (await row.getByText('Changed', { exact: true }).isVisible()) {
+    await row.getByRole('button', { name: `Change ${label}` }).click()
+    await edit.getByRole('button', { name: 'Reset to default' }).click()
+    await save('1 change')
+    await expect(row.getByText('Changed', { exact: true })).toHaveCount(0)
+  }
+
+  // A number is checked as it is entered, and entering the value in force leaves nothing to save.
+  await pick(page, project, 'Admins & roles')
+  await page.getByRole('button', { name: 'Change Minimum number of admins' }).click()
+  const admins = page.getByRole('dialog', { name: 'Minimum number of admins' })
+  const box = admins.getByRole('textbox', { name: 'Minimum number of admins' })
+  const inForce = await box.inputValue()
+  await expect(admins).toContainText('A whole number from 1 to 20.')
+  await box.fill('0')
+  await admins.getByRole('button', { name: 'Add to changes' }).click()
+  await expect(admins).toContainText('Enter a whole number from 1 to 20.')
+  await expect(box).toHaveAttribute('aria-invalid', 'true')
+  await box.fill(inForce)
+  await admins.getByRole('button', { name: 'Add to changes' }).click()
+  await expect(admins).toHaveCount(0)
+  await expect(unsaved).toHaveCount(0)
+
+  // What the server refuses is explained, and nothing is changed.
+  await page.getByRole('button', { name: 'Change Admin account rule' }).click()
+  const rule = page.getByRole('dialog', { name: 'Admin account rule' })
+  await rule.getByRole('textbox', { name: 'Admin account rule' }).fill('^nobody$')
+  await rule.getByRole('button', { name: 'Add to changes' }).click()
+  await expect(unsaved).toContainText('1 unsaved change')
+  const ruleRow = list.getByRole('listitem').filter({ has: page.getByText('Admin account rule', { exact: true }) })
+  await expect(ruleRow).toContainText('^nobody$')
+  await expect(ruleRow).toContainText('Not saved')
+  await unsaved.getByRole('button', { name: 'Review changes' }).click()
+  const review = page.getByRole('dialog', { name: 'Review 1 change' })
+  await expect(review).toContainText('Admin account rule')
+  await expect(review).toContainText('^nobody$')
+  await review.getByRole('button', { name: 'Save 1 change' }).click()
+  await expect(review.getByRole('alert')).toContainText('does not match your own account, carol@firm.example')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  if (process.env.IGLU_SCREENSHOTS === '1') {
+    await page.screenshot({ path: `../docs/screenshots/settings-review-${project}.png` })
+  }
+  await review.getByRole('button', { name: 'Keep editing' }).click()
+  await unsaved.getByRole('button', { name: 'Discard' }).click()
+  await expect(unsaved).toHaveCount(0)
+  await expect(ruleRow).not.toContainText('^nobody$')
+
+  // A change that is saved shows at once, with who made it.
+  await pick(page, project, 'Identity & sessions')
+  await row.getByRole('button', { name: `Change ${label}` }).click()
+  await expect(edit.getByRole('button', { name: 'Reset to default' })).toHaveCount(0)
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  if (process.env.IGLU_SCREENSHOTS === '1') {
+    await page.screenshot({ path: `../docs/screenshots/settings-change-${project}.png` })
+  }
+  // The server judges formats; its reason is shown beside the change it refused.
+  await edit.getByRole('textbox', { name: label }).fill('not an id')
+  await edit.getByRole('button', { name: 'Add to changes' }).click()
+  await unsaved.getByRole('button', { name: 'Review changes' }).click()
+  await page.getByRole('dialog', { name: 'Review 1 change' }).getByRole('button', { name: 'Save 1 change' }).click()
+  await expect(page.getByRole('dialog', { name: 'Review 1 change' }).getByRole('listitem')).toContainText('This value was refused: must match')
+  await expect(page.getByRole('dialog', { name: 'Review 1 change' }).getByRole('alert')).toHaveText('Some of these changes cannot be made. Nothing was changed.')
+  await page.getByRole('dialog', { name: 'Review 1 change' }).getByRole('button', { name: 'Keep editing' }).click()
+  await row.getByRole('button', { name: `Undo the change to ${label}` }).click()
+  await row.getByRole('button', { name: `Change ${label}` }).click()
+  await edit.getByRole('textbox', { name: label }).fill(`  ${value}  `)
+  await edit.getByRole('button', { name: 'Add to changes' }).click()
+  await expect(row).toContainText(value)
+  // A change that is not saved yet can be changed again.
+  await row.getByRole('button', { name: `Change ${label}` }).click()
+  await expect(edit.getByRole('textbox', { name: label })).toHaveValue(value)
+  await edit.getByRole('button', { name: 'Cancel' }).click()
+  await expect(row).toContainText('Not saved')
+  await settled(page)
+  expect(await overflow(page)).toBe(0)
+  if (process.env.IGLU_SCREENSHOTS === '1') {
+    await page.screenshot({ path: `../docs/screenshots/settings-unsaved-${project}.png`, fullPage: true })
+  }
+  await row.getByRole('button', { name: `Undo the change to ${label}` }).click()
+  await expect(unsaved).toHaveCount(0)
+  await row.getByRole('button', { name: `Change ${label}` }).click()
+  await edit.getByRole('textbox', { name: label }).fill(value)
+  await edit.getByRole('button', { name: 'Add to changes' }).click()
+  await save('1 change')
+  await expect(page.getByRole('status').filter({ hasText: 'changed' })).toHaveText('1 setting changed. It is in force now.')
+  await expect(unsaved).toHaveCount(0)
+  await expect(row.getByText('Changed', { exact: true })).toBeVisible()
+  await expect(row).toContainText(value)
+  await expect(row).toContainText('Not set')
+  await expect(row).toContainText('Changed by Carol Clark')
+  await expect(row).not.toContainText('Not saved')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+
+  // Back to the default, which the review names.
+  await row.getByRole('button', { name: `Change ${label}` }).click()
+  await edit.getByRole('button', { name: 'Reset to default' }).click()
+  await expect(row).toContainText('Not saved')
+  await unsaved.getByRole('button', { name: 'Review changes' }).click()
+  await expect(page.getByRole('dialog', { name: 'Review 1 change' })).toContainText('Not set (the default)')
+  await expect(page.getByRole('dialog', { name: 'Review 1 change' })).toContainText(value)
+  await page.getByRole('dialog', { name: 'Review 1 change' }).getByRole('button', { name: 'Save 1 change' }).click()
+  await expect(row.getByText('Changed', { exact: true })).toHaveCount(0)
+  await expect(row).not.toContainText(value)
+})
+
+test('an old sign-in is renewed and the unsaved changes come back', async ({ page }) => {
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/settings/admins_roles')
+  await page.getByRole('button', { name: 'Change Admin account rule' }).click()
+  const rule = page.getByRole('dialog', { name: 'Admin account rule' })
+  // Never saved: the server would refuse this rule, and the test discards it.
+  await rule.getByRole('textbox', { name: 'Admin account rule' }).fill('^nobody$')
+  await rule.getByRole('button', { name: 'Add to changes' }).click()
+  const unsaved = page.getByRole('region', { name: 'Unsaved changes' })
+
+  // The mock always signs in fresh, so the server's refusal of an old sign-in is played once.
+  await page.route('**/api/admin/settings', (route) =>
+    route.request().method() === 'PATCH'
+      ? route.fulfill({ status: 403, json: { error: 'step_up_required', message: "Sign in again to confirm it's you, then try again.", details: { sign_in: '/auth/login/microsoft?fresh=true' } } })
+      : route.fallback(),
+  )
+  await unsaved.getByRole('button', { name: 'Review changes' }).click()
+  await page.getByRole('dialog', { name: 'Review 1 change' }).getByRole('button', { name: 'Save 1 change' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Sign in again to continue' })
+  await expect(dialog).toContainText('Your changes are kept')
+  await page.unroute('**/api/admin/settings')
+
+  await dialog.getByRole('link', { name: 'Sign in again' }).click()
+  await page.getByRole('link', { name: 'Carol Clark' }).click()
+  await expect(page).toHaveURL(/\/admin\/settings\/admins_roles$/)
+  await expect(page.getByRole('status').filter({ hasText: 'signed in again' })).toContainText('Your changes are back')
+  await expect(unsaved).toContainText('1 unsaved change')
+  await expect(page.getByRole('list', { name: 'Settings' })).toContainText('^nobody$')
+  await unsaved.getByRole('button', { name: 'Discard' }).click()
+  await expect(unsaved).toHaveCount(0)
 })

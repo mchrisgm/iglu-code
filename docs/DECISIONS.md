@@ -1553,3 +1553,30 @@ and the two REST calls. A real sign-in needs a GitHub App.
   and history wait for policies and §13.2; catalogue links and "Export this
   category" for the catalogues and §13.4.
 
+## D-069: Changing settings on the Settings screen (§5.7, §29)
+
+- **Changes are collected, reviewed, then saved in one request.** Someone with
+  `settings.manage` gets a Change button on each setting. It opens that
+  setting's control in a dialog; "Add to changes" puts the change in a list
+  that stays in the browser. A bar at the bottom counts the unsaved changes and
+  offers Discard and Review changes. The review lists each change as From and
+  To, and Save sends them all in one `PATCH`, so they apply together or not at
+  all (D-067).
+- **The control follows the type:** a checkbox for on and off, a choice for one
+  of several, checkboxes for a list of allowed values, a text box for the rest.
+- **Numbers are judged in the browser** (whole, within the limits) as they are
+  added. Every other rule is the server's: what it refuses is shown in the
+  review beside the change it refused, and nothing is saved.
+- **Entering the value in force is not a change**, and entering the default for
+  a changed setting becomes a reset. "Reset to default" is offered only for a
+  setting that has been changed.
+- **A change that is not saved yet** shows on its row as "New value … Not
+  saved", with Undo, and can be changed again.
+- **When the server asks for a fresh sign-in**, the unsaved changes are kept
+  the same way as a role draft (D-053) and come back once, for the person to
+  review and save.
+- **A sensitive setting is typed blind**: its value in force is never sent to
+  the browser, so the box starts empty and says so. None exists yet.
+- **No warning for leaving with unsaved changes** in this slice; the list is
+  lost on leaving the page (issue #68).
+
