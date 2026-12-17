@@ -105,7 +105,11 @@ An admin (`settings.manage`) changes values with `PATCH /api/admin/settings`,
 for example `{"changes":[{"key":"admins.min_admins","value":3}]}`; send
 `"reset":true` instead of a value to go back to the default. Several changes are
 checked together and stored together or not at all, and they are in force at
-once. The Settings screens are not built yet (see [STATUS.md](STATUS.md)).
+once.
+
+In the dashboard, **Admin → Settings** lists every setting by category with the
+value in force, and finds one by name, key or description. Changing values there
+is not built yet (see [STATUS.md](STATUS.md)); use the API until it is.
 
 ## Roles and permissions
 
