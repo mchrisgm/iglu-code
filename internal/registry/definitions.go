@@ -30,6 +30,8 @@ var definitions = []Definition{
 		Restart:     RestartNone,
 		FourEyes:    &yes, // a wrong value lets clients forge their address
 		Since:       "0.1.0",
+		// Iglu sits behind the firm's reverse proxy from its first start (spec §2).
+		EnvSeed: "TRUSTED_PROXY_CIDRS",
 	},
 	{
 		Key:         "identity.login_providers",

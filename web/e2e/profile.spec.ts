@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test'
-import { overflow, scan, settled, signInAs } from './helpers'
+import { clientAddress, expect, overflow, scan, settled, signInAs, test } from './helpers'
 
 const iPhone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1'
 
@@ -26,7 +25,11 @@ test('profile lists your sessions and signs out the others', async ({ page, brow
   await expect(sessions).toHaveCount(1)
 
   // A second browser signs in as the same person.
-  const phone = await browser.newContext({ userAgent: iPhone, baseURL: testInfo.project.use.baseURL })
+  const phone = await browser.newContext({
+    userAgent: iPhone,
+    baseURL: testInfo.project.use.baseURL,
+    extraHTTPHeaders: { 'X-Forwarded-For': clientAddress(`phone of ${testInfo.testId}`) },
+  })
   const phonePage = await phone.newPage()
   await signInAs(phonePage, 'Microsoft', person)
   await expect(phonePage.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
@@ -63,7 +66,7 @@ test('profile lists your sessions and signs out the others', async ({ page, brow
   await page.route('**/api/me/sessions', (route) => route.abort())
   await page.reload()
   await expect(page.getByRole('alert')).toContainText('Can’t load your sessions')
-  await expect(page.getByRole('heading', { name: 'Account' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
   await settled(page)
   expect((await scan(page)).violations).toEqual([])
   if (process.env.IGLU_SCREENSHOTS === '1') {

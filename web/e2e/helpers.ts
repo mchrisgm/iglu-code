@@ -1,5 +1,26 @@
+import { createHash } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
-import { expect, type Page } from '@playwright/test'
+import { expect, test as base, type Page } from '@playwright/test'
+
+/** A stable made-up client address for a name, in 10.0.0.0/8. */
+export function clientAddress(name: string): string {
+  const [a, b, c] = createHash('sha256').update(name).digest()
+  return `10.${a}.${b}.${c}`
+}
+
+/**
+ * `test` with every browser arriving from its own client address, the way
+ * separate people would through the firm's reverse proxy. The server limits
+ * requests and sign-ins per client; without this the whole suite would share
+ * one allowance.
+ */
+export const test = base.extend({
+  extraHTTPHeaders: async ({}, use, testInfo) => {
+    await use({ 'X-Forwarded-For': clientAddress(testInfo.testId) })
+  },
+})
+
+export { expect }
 
 export const scan = (page: Page) => new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
 export const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
