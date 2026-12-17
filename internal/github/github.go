@@ -78,11 +78,14 @@ func New(cfg Config) *Provider {
 
 // AuthURL implements identity.Authenticator. The login secret is the PKCE
 // verifier; only its SHA-256 challenge goes into the address. A GitHub App
-// takes no scopes: its permissions are set on the app itself.
+// takes no scopes, its permissions are set on the app itself; offline_access
+// is the one exception GitHub documents, and makes the tokens expire and come
+// with a refresh token even if the app is set up otherwise.
 func (p *Provider) AuthURL(state, secret string) string {
 	return p.oauth.AuthCodeURL(state, oauth2.S256ChallengeOption(secret),
 		// Iglu is for people the firm already added to its organisation.
-		oauth2.SetAuthURLParam("allow_signup", "false"))
+		oauth2.SetAuthURLParam("allow_signup", "false"),
+		oauth2.SetAuthURLParam("scope", "offline_access"))
 }
 
 // Exchange implements identity.Authenticator: it redeems the code, reads who
@@ -124,10 +127,11 @@ func (p *Provider) Exchange(ctx context.Context, code, secret string) (identity.
 		Provider: identity.GitHub,
 		// The numeric ID never changes. The login can be renamed, and then
 		// taken by someone else, so it must never identify anyone (spec §4).
-		Subject:     strconv.FormatInt(user.ID, 10),
-		Login:       user.Login,
-		DisplayName: name,
-		Email:       user.Email,
+		Subject:      strconv.FormatInt(user.ID, 10),
+		Login:        user.Login,
+		DisplayName:  name,
+		Email:        user.Email,
+		RefreshToken: token.RefreshToken,
 	}, nil
 }
 

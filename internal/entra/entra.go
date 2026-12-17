@@ -66,7 +66,11 @@ func New(cfg Config) *Provider {
 				TokenURL:  base + "/oauth2/v2.0/token",
 				AuthStyle: oauth2.AuthStyleInParams,
 			},
-			Scopes: []string{oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeEmail},
+			// offline_access brings the refresh token Iglu keeps (sealed) to
+			// check the account later; User.Read is for the Graph profile.
+			// shortcut: the Azure DevOps scope of spec §4 is not asked for
+			// yet; add it with repo access, where incremental consent adds it.
+			Scopes: []string{oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeEmail, oidc.ScopeOfflineAccess, "User.Read"},
 		},
 		client: &http.Client{Timeout: 10 * time.Second},
 	}
@@ -128,10 +132,11 @@ func (p *Provider) Exchange(ctx context.Context, code, secret string) (identity.
 		Provider: identity.Microsoft,
 		// oid is the immutable account ID. Names and addresses change and
 		// must never identify anyone (spec §4).
-		Subject:     claims.ObjectID,
-		Login:       claims.Username,
-		DisplayName: claims.Name,
-		Email:       claims.Email,
+		Subject:      claims.ObjectID,
+		Login:        claims.Username,
+		DisplayName:  claims.Name,
+		Email:        claims.Email,
+		RefreshToken: token.RefreshToken,
 	}, nil
 }
 

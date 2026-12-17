@@ -67,7 +67,7 @@ func newFake(t *testing.T) *fakeEntra {
 			_, _ = w.Write([]byte(`{"error":"invalid_grant","error_description":"AADSTS70008: expired"}`))
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at", "token_type": "Bearer", "expires_in": 3600, "id_token": f.sign(t)})
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at", "refresh_token": "rt-alice", "token_type": "Bearer", "expires_in": 3600, "id_token": f.sign(t)})
 	})
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if f.down.Load() {
@@ -145,7 +145,7 @@ func TestAuthURLCarriesStatePKCEAndNonceButNotTheSecret(t *testing.T) {
 		"code_challenge_method": "S256",
 		"code_challenge":        base64.RawURLEncoding.EncodeToString(challenge[:]),
 		"nonce":                 nonce(secret),
-		"scope":                 "openid profile email",
+		"scope":                 "openid profile email offline_access User.Read",
 	} {
 		if q.Get(key) != want {
 			t.Errorf("%s = %q, want %q", key, q.Get(key), want)
@@ -166,11 +166,12 @@ func TestExchangeReturnsTheVerifiedProfile(t *testing.T) {
 		t.Fatalf("Exchange: %v", err)
 	}
 	want := identity.Profile{
-		Provider:    identity.Microsoft,
-		Subject:     "11111111-2222-3333-4444-555555555555", // oid, never sub or e-mail (spec §4)
-		Login:       "alice@firm.example",
-		DisplayName: "Alice Adams",
-		Email:       "alice.adams@firm.example",
+		Provider:     identity.Microsoft,
+		Subject:      "11111111-2222-3333-4444-555555555555", // oid, never sub or e-mail (spec §4)
+		Login:        "alice@firm.example",
+		DisplayName:  "Alice Adams",
+		Email:        "alice.adams@firm.example",
+		RefreshToken: "rt-alice",
 	}
 	if got != want {
 		t.Errorf("profile = %+v\nwant      %+v", got, want)
