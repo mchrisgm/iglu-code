@@ -1,0 +1,215 @@
+package registry
+
+import (
+	"encoding/json"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+var keyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$`)
+
+// TestEveryDefinitionIsComplete is the spec §32 registry test: every key has a
+// category, type, default and validator, and the rest of its declaration.
+func TestEveryDefinitionIsComplete(t *testing.T) {
+	defs := All()
+	if len(defs) == 0 {
+		t.Fatal("the registry is empty; this test would pass on nothing")
+	}
+	seen := map[string]bool{}
+	for _, d := range defs {
+		t.Run(d.Key, func(t *testing.T) {
+			if !keyPattern.MatchString(d.Key) {
+				t.Errorf("key %q is not lower-case dotted", d.Key)
+			}
+			if seen[d.Key] {
+				t.Errorf("key %q is defined twice", d.Key)
+			}
+			seen[d.Key] = true
+			if d.Label == "" || d.Help == "" {
+				t.Error("label and help text are required")
+			}
+			if _, ok := CategoryByID(d.Category); !ok {
+				t.Errorf("unknown category %q", d.Category)
+			}
+			if d.Subcategory == "" {
+				t.Error("subcategory is required")
+			}
+			if len(d.Scopes) == 0 {
+				t.Error("at least one scope is required")
+			}
+			if slices.Contains(d.Scopes, ScopePolicy) && d.Merge == "" {
+				t.Error("a policy-scoped setting needs a merge rule")
+			}
+			if d.Control != ControlHard && d.Control != ControlAdvisory {
+				t.Errorf("control = %q, want hard or advisory", d.Control)
+			}
+			if d.Restart != RestartNone && d.Restart != RestartIgloo && d.Restart != RestartServer {
+				t.Errorf("restart = %q", d.Restart)
+			}
+			if d.Since == "" {
+				t.Error("since_version is required")
+			}
+			// The default must pass the setting's own validator, which also
+			// proves the type has one.
+			raw, err := json.Marshal(d.Default)
+			if err != nil {
+				t.Fatalf("default is not JSON: %v", err)
+			}
+			if err := d.Validate(raw); err != nil {
+				t.Errorf("default %s fails validation: %v", raw, err)
+			}
+		})
+	}
+}
+
+func TestLookup(t *testing.T) {
+	if d, ok := Lookup("system.auto_migrate"); !ok || d.Type != TypeBool {
+		t.Errorf("Lookup(system.auto_migrate) = %+v, %v", d, ok)
+	}
+	if _, ok := Lookup("no.such.key"); ok {
+		t.Error("Lookup found a key that does not exist")
+	}
+}
+
+func TestCategoriesAreTheSpecsTwentySevenInOrder(t *testing.T) {
+	cats := Categories()
+	if len(cats) != 27 {
+		t.Fatalf("got %d categories, want 27", len(cats))
+	}
+	if cats[0].Name != "General" || cats[26].Name != "System" {
+		t.Errorf("first = %q, last = %q", cats[0].Name, cats[26].Name)
+	}
+	ids := map[string]bool{}
+	for i, c := range cats {
+		if c.Order != i+1 {
+			t.Errorf("%s has order %d at position %d", c.ID, c.Order, i+1)
+		}
+		if ids[c.ID] {
+			t.Errorf("category id %q repeats", c.ID)
+		}
+		ids[c.ID] = true
+	}
+}
+
+func TestFourEyesDefaultsOnForTheSensitiveCategories(t *testing.T) {
+	on := []string{"admins_roles", "network_egress", "data_access", "security_monitoring", "identity_sessions"}
+	for _, c := range Categories() {
+		d := Definition{Category: c.ID}
+		if got, want := d.RequiresFourEyes(), slices.Contains(on, c.ID); got != want {
+			t.Errorf("category %s: RequiresFourEyes = %v, want %v", c.ID, got, want)
+		}
+	}
+	no, yes := false, true
+	if (Definition{Category: "network_egress", FourEyes: &no}).RequiresFourEyes() {
+		t.Error("an explicit false did not override the category default")
+	}
+	if !(Definition{Category: "general", FourEyes: &yes}).RequiresFourEyes() {
+		t.Error("an explicit true did not override the category default")
+	}
+}
+
+func num(v float64) *float64 { return &v }
+
+func TestValidate(t *testing.T) {
+	cases := []struct {
+		name    string
+		def     Definition
+		accepts []string
+		rejects []string
+	}{
+		{"bool", Definition{Type: TypeBool},
+			[]string{`true`, `false`},
+			[]string{`"true"`, `1`, `null`, ``, `{`}},
+		{"int", Definition{Type: TypeInt, Min: num(1), Max: num(10)},
+			[]string{`1`, `10`, `5`},
+			[]string{`0`, `11`, `2.5`, `"5"`, `null`, `1e400`}},
+		{"number", Definition{Type: TypeNumber, Min: num(0.5), Max: num(4)},
+			[]string{`0.5`, `4`, `2.25`},
+			[]string{`0.49`, `4.01`, `"1"`, `null`}},
+		{"duration", Definition{Type: TypeDuration, Min: num(60), Max: num(3600)},
+			[]string{`"1m"`, `"1h"`, `"90s"`},
+			[]string{`"59s"`, `"61m"`, `"soon"`, `60`, `"-5m"`}},
+		{"enum", Definition{Type: TypeEnum, Allowed: []string{"off", "warn", "enforce"}},
+			[]string{`"off"`, `"enforce"`},
+			[]string{`"Off"`, `"block"`, `1`, `null`}},
+		{"string with pattern", Definition{Type: TypeString, Pattern: `^[a-z]{2,8}$`},
+			[]string{`"iglu"`},
+			[]string{`"I"`, `"toolongvalue"`, `5`, `null`}},
+		{"string without pattern", Definition{Type: TypeString},
+			[]string{`""`, `"anything"`},
+			[]string{`5`, `null`}},
+		{"regex", Definition{Type: TypeRegex},
+			[]string{`"^adm-.+$"`},
+			[]string{`"(unclosed"`, `5`}},
+		{"cidr", Definition{Type: TypeCIDR},
+			[]string{`"10.0.0.0/8"`, `"fd00::/8"`},
+			[]string{`"10.0.0.1"`, `"10.0.0.0/33"`, `"example.com"`}},
+		{"domain", Definition{Type: TypeDomain},
+			[]string{`"example.com"`, `"a.b-c.example"`, `"*.example.com"`},
+			[]string{`"http://example.com"`, `"exa mple.com"`, `"10.0.0.1"`, `"-bad.example"`, `"example.com/path"`, `""`, `"*.*.example.com"`}},
+		{"list of cidr", Definition{Type: TypeList, Elem: TypeCIDR},
+			[]string{`[]`, `["10.0.0.0/8","192.168.0.0/16"]`},
+			[]string{`["10.0.0.0/8","nope"]`, `"10.0.0.0/8"`, `null`, `[1]`}},
+		{"list of enum", Definition{Type: TypeList, Elem: TypeEnum, Allowed: []string{"a", "b"}},
+			[]string{`["a","b"]`},
+			[]string{`["c"]`}},
+		{"unknown type fails closed", Definition{Type: Type("mystery")},
+			nil,
+			[]string{`true`, `"x"`, `1`}},
+		{"type without a validator yet fails closed", Definition{Type: TypeCron},
+			nil,
+			[]string{`"* * * * *"`}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			for _, raw := range c.accepts {
+				if err := c.def.Validate(json.RawMessage(raw)); err != nil {
+					t.Errorf("Validate(%s) = %v, want accepted", raw, err)
+				}
+			}
+			for _, raw := range c.rejects {
+				if err := c.def.Validate(json.RawMessage(raw)); err == nil {
+					t.Errorf("Validate(%s) accepted, want rejected", raw)
+				}
+			}
+		})
+	}
+}
+
+func TestValidationErrorsNeverEchoASensitiveValue(t *testing.T) {
+	d := Definition{Key: "x.token", Type: TypeString, Pattern: `^tok_[a-z]+$`, Sensitive: true}
+	err := d.Validate(json.RawMessage(`"hunter2-secret"`))
+	if err == nil {
+		t.Fatal("want a validation error")
+	}
+	if strings.Contains(err.Error(), "hunter2") {
+		t.Errorf("error echoes the sensitive value: %v", err)
+	}
+}
+
+// TestSettingsReferenceIsCurrent fails when docs/settings-reference.md no
+// longer matches the registry. `make generate` rewrites it.
+func TestSettingsReferenceIsCurrent(t *testing.T) {
+	onDisk, err := os.ReadFile("../../docs/settings-reference.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(onDisk) != Reference() {
+		t.Error("docs/settings-reference.md is out of date; run `make generate`")
+	}
+}
+
+func TestReferenceListsEverySettingUnderItsCategory(t *testing.T) {
+	ref := Reference()
+	for _, d := range All() {
+		if !strings.Contains(ref, "`"+d.Key+"`") {
+			t.Errorf("reference lacks %s", d.Key)
+		}
+	}
+	if !strings.Contains(ref, "## System") {
+		t.Error("reference lacks the System category heading")
+	}
+}

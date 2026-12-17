@@ -1,0 +1,198 @@
+// Package registry is the one typed list of everything configurable in Iglu:
+// global settings and policy fields alike (spec §5.7). Definitions live here in
+// code; only values are stored. The reference docs, and later the admin forms'
+// types, are generated from this package so they cannot drift.
+package registry
+
+//go:generate go run ./gen ../../docs/settings-reference.md
+
+// Type is the kind of value a setting holds.
+type Type string
+
+// The value types a setting can have (spec §5.7). Cron, naming-template,
+// secret-reference and object values get their validators with the first
+// setting that uses them; until then Validate rejects them.
+const (
+	TypeBool           Type = "bool"
+	TypeInt            Type = "int"
+	TypeNumber         Type = "number"
+	TypeDuration       Type = "duration"
+	TypeEnum           Type = "enum"
+	TypeList           Type = "list"
+	TypeObject         Type = "object"
+	TypeString         Type = "string"
+	TypeRegex          Type = "regex"
+	TypeCIDR           Type = "cidr"
+	TypeDomain         Type = "domain"
+	TypeCron           Type = "cron"
+	TypeNamingTemplate Type = "naming_template"
+	TypeSecretRef      Type = "secret_ref"
+)
+
+// Scope is a level at which a setting can be given a value.
+type Scope string
+
+// The scopes of spec §5.7.
+const (
+	ScopeGlobal       Scope = "global"
+	ScopePolicy       Scope = "policy"
+	ScopeUserOverride Scope = "user_override"
+	ScopeIgloo        Scope = "igloo"
+)
+
+// Merge is how values from several policies combine (spec §5.3).
+type Merge string
+
+// The merge rules of spec §5.7.
+const (
+	MergeOr              Merge = "or"
+	MergeAnd             Merge = "and"
+	MergeMax             Merge = "max"
+	MergeMin             Merge = "min"
+	MergeUnion           Merge = "union"
+	MergeIntersect       Merge = "intersect"
+	MergeMostPermissive  Merge = "most_permissive"
+	MergeLeastPermissive Merge = "least_permissive"
+	MergeStrictest       Merge = "strictest"
+)
+
+// Control says whether a setting is enforced outside the user's reach (hard)
+// or is best-effort because the user controls their own container (advisory).
+// The risk team's hard-versus-soft table is generated from it (spec §5.6).
+type Control string
+
+// The control levels of spec §5.6.
+const (
+	ControlHard     Control = "hard"
+	ControlAdvisory Control = "advisory"
+)
+
+// Restart says what must restart before a changed value takes effect.
+type Restart string
+
+// The restart requirements of spec §5.7.
+const (
+	RestartNone   Restart = "none"
+	RestartIgloo  Restart = "igloo"
+	RestartServer Restart = "server"
+)
+
+// Definition declares one setting (spec §5.7, "Setting definitions").
+type Definition struct {
+	// Identity.
+	Key      string // for example "igloos.max_running"
+	Label    string
+	Help     string
+	DocsLink string
+
+	// Value. Default is the Go value that marshals to the default JSON. Min and
+	// Max bound int and number values, and duration values in seconds. Pattern
+	// constrains string values; Allowed lists enum values; Elem is the element
+	// type of a list.
+	Type    Type
+	Default any
+	Min     *float64
+	Max     *float64
+	Pattern string
+	Allowed []string
+	Elem    Type
+	Unit    string
+
+	// Placement in the dashboard.
+	Category    string // a Category ID
+	Subcategory string
+
+	Scopes []Scope
+	Merge  Merge // required when Scopes includes ScopePolicy
+
+	// Flags.
+	Control   Control
+	Restart   Restart
+	Sensitive bool  // masked in the UI, in exports and in validation errors
+	FourEyes  *bool // nil means the category default; see RequiresFourEyes
+	Since     string
+}
+
+// RequiresFourEyes reports whether changing the setting needs a second
+// approver (spec §13.1). Unless the definition says otherwise, it does for the
+// categories the spec names.
+func (d Definition) RequiresFourEyes() bool {
+	if d.FourEyes != nil {
+		return *d.FourEyes
+	}
+	switch d.Category {
+	case "admins_roles", "network_egress", "data_access", "security_monitoring", "identity_sessions":
+		return true
+	}
+	return false
+}
+
+// Category is one section of Admin → Settings.
+type Category struct {
+	ID    string
+	Order int // position in the left-hand navigation, from 1
+	Name  string
+}
+
+// categoryNames are the spec's 27 categories, in dashboard order.
+var categoryNames = [...][2]string{
+	{"general", "General"},
+	{"identity_sessions", "Identity & sessions"},
+	{"admins_roles", "Admins & roles"},
+	{"igloos_resources", "Igloos & resources"},
+	{"templates", "Templates"},
+	{"capacity_queue", "Capacity & queue"},
+	{"saving_archive", "Saving & archive"},
+	{"network_egress", "Network & egress"},
+	{"data_access", "Data access"},
+	{"packages", "Packages"},
+	{"projects_repositories", "Projects & repositories"},
+	{"source_control", "Source control"},
+	{"ai_assistants", "AI assistants"},
+	{"files_downloads", "Files & downloads"},
+	{"hosting_web_names", "Hosting & web names"},
+	{"jobs", "Jobs"},
+	{"security_monitoring", "Security & monitoring"},
+	{"usage_billing", "Usage & billing"},
+	{"audit_retention", "Audit & retention"},
+	{"notifications", "Notifications"},
+	{"encryption_storage", "Encryption & storage"},
+	{"config_export_import", "Configuration export & import"},
+	{"cluster_backup_dr", "Cluster, backup & DR"},
+	{"integrations", "Integrations"},
+	{"privacy_records", "Privacy & records"},
+	{"languages_tools_quality", "Languages, tools & code quality"},
+	{"system", "System"},
+}
+
+// Categories returns every category in dashboard order.
+func Categories() []Category {
+	out := make([]Category, len(categoryNames))
+	for i, c := range categoryNames {
+		out[i] = Category{ID: c[0], Order: i + 1, Name: c[1]}
+	}
+	return out
+}
+
+// CategoryByID finds a category.
+func CategoryByID(id string) (Category, bool) {
+	for i, c := range categoryNames {
+		if c[0] == id {
+			return Category{ID: c[0], Order: i + 1, Name: c[1]}, true
+		}
+	}
+	return Category{}, false
+}
+
+// All returns every definition, in declaration order.
+func All() []Definition { return definitions }
+
+// Lookup finds a definition by key.
+func Lookup(key string) (Definition, bool) {
+	for _, d := range definitions {
+		if d.Key == key {
+			return d, true
+		}
+	}
+	return Definition{}, false
+}

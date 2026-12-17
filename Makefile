@@ -22,7 +22,7 @@ generate: ## Regenerate code (sqlc); the result is committed
 	GOTOOLCHAIN=$$(go env GOVERSION) go generate ./...
 
 lint: generate ## golangci-lint (with gosec and gofmt); generated code must be current
-	@git diff --exit-code -- '*.gen.go' '*.sql.go' internal/store/db.go internal/store/models.go || \
+	@git diff --exit-code -- '*.gen.go' '*.sql.go' internal/store/db.go internal/store/models.go docs/settings-reference.md || \
 		{ echo "generated code is out of date: commit the result of 'make generate'"; exit 1; }
 	@golangci-lint version 2>/dev/null | grep -q "version $(GOLANGCI_LINT_VERSION) " || \
 		{ echo "golangci-lint $(GOLANGCI_LINT_VERSION) is required: https://golangci-lint.run/docs/welcome/install/"; exit 1; }

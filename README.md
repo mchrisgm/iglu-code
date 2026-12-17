@@ -17,7 +17,7 @@ with Compose for the development Postgres.
 ```sh
 make lint test audit   # what CI runs; `test` starts Postgres for you
 make build             # static binaries in ./bin
-make generate          # after editing api/openapi.yaml, migrations/ or internal/store/queries/
+make generate          # after editing api/openapi.yaml, the registry, migrations/ or queries/
 make db-down           # stop Postgres and discard its data
 ```
 
@@ -51,6 +51,12 @@ it, run `make generate`; a test fails if the code and that file disagree.
 See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
 Report vulnerabilities privately, as [SECURITY.md](SECURITY.md) describes. Changes are
 listed in [CHANGELOG.md](CHANGELOG.md).
+
+## Settings
+
+Everything configurable is declared in one registry, `internal/registry`. The
+generated [settings reference](docs/settings-reference.md) lists every setting with
+its type, default and flags.
 
 ## Decisions
 

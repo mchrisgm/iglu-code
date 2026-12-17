@@ -4,14 +4,16 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 4b below: client IP and rate limits (§31)
+**Next task:** row 5b below: stored setting values, environment seeds and the settings API (§5.7)
 
 ## Open pull requests
 
 - [#7](https://github.com/mchrisgm/iglu-code/pull/7) `feat/p0-28-api-health`: `api/openapi.yaml`,
   generated strict server, error shape, route check, `/healthz` and `/readyz` (§3, §19.1, §28).
-- `feat/p0-31-http-middleware`: request IDs, access log, panic recovery, security headers,
-  body limit (§3, §31). Stacked on #7.
+- [#8](https://github.com/mchrisgm/iglu-code/pull/8) `feat/p0-31-http-middleware`: request IDs,
+  access log, panic recovery, security headers, body limit (§3, §31). Stacked on #7.
+- `feat/p0-5.7-settings-registry`: the registry's definition type, categories, validation and
+  generated `docs/settings-reference.md` (§5.7). Stacked on #8.
 
 ## Merged pull requests
 
@@ -34,8 +36,9 @@ One feature is one branch and one pull request. Dependencies first.
 | 2 | Postgres, migrations, `store` (sqlc, goose); job tables arrive per domain (D-008) | §3, §27 | merged (#6) |
 | 3 | API foundations: OpenAPI, generated server, error shape, route check, health endpoints | §3, §19.1, §28 | in review |
 | 4 | HTTP middleware: request ID, logging, recovery, security headers, size limits | §3, §31 | in review |
-| 4b | Client IP behind trusted proxies, rate limits | §31 | next |
-| 5 | Settings registry and code generation | §5.7, §3 | |
+| 5 | Settings registry: definitions, validation, generated reference | §5.7, §3 | in review |
+| 5b | Setting values: storage, environment seeds, settings API | §5.7 | next |
+| 4b | Client IP behind trusted proxies, rate limits (needs `system.trusted_proxy_cidrs` from 5b) | §31 | |
 | 6 | Design system: tokens and core components (first UI PR) | §29 | |
 | 7 | Admin Settings area | §5.7 | |
 | 8 | Mock mode foundations and `make demo` | §30 | |

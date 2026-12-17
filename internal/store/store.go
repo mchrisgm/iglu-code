@@ -15,13 +15,14 @@ import (
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/lock"
 
+	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/migrations"
 )
 
 //go:generate go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate -f ../../sqlc.yaml
 
-// autoMigrateKey is the setting that lets operators apply migrations themselves
-// (spec §27). It moves into the settings registry when that lands.
+// autoMigrateKey is the registry setting that lets operators apply migrations
+// themselves (spec §27).
 const autoMigrateKey = "system.auto_migrate"
 
 // Open connects a pool to the database at databaseURL and checks that it
@@ -133,6 +134,13 @@ func autoMigrate(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
 	}
 	if err != nil {
 		return false, fmt.Errorf("store: read %s: %w", autoMigrateKey, err)
+	}
+	def, ok := registry.Lookup(autoMigrateKey)
+	if !ok {
+		return false, fmt.Errorf("store: %s is missing from the settings registry", autoMigrateKey)
+	}
+	if err := def.Validate(row.ValueJson); err != nil {
+		return false, fmt.Errorf("store: %s %w", autoMigrateKey, err)
 	}
 	var auto bool
 	if err := json.Unmarshal(row.ValueJson, &auto); err != nil {
