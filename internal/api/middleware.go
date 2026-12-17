@@ -1,0 +1,162 @@
+package api
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"log/slog"
+	"net/http"
+	"runtime/debug"
+	"time"
+)
+
+// maxBodyBytes is the default request body limit (spec §31: 1 MB JSON). Routes
+// that stream more, such as download staging, set their own explicit limit.
+const maxBodyBytes = 1 << 20
+
+// contentSecurityPolicy allows only same-origin resources and no inline or
+// evaluated script (spec §31). Workspaces and hosted sites are other origins
+// and open in their own tabs, so nothing here needs to frame or load them.
+const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; " +
+	"img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; " +
+	"base-uri 'self'; form-action 'self'; object-src 'none'"
+
+// chain wraps next in the standard middleware, outermost first: the request ID
+// exists before anything logs, the access log sees the final status, and
+// recovery sits inside it so a panic is logged as the 500 it becomes.
+func chain(next http.Handler) http.Handler {
+	return withRequestID(withAccessLog(withRecovery(withSecurityHeaders(withBodyLimit(next)))))
+}
+
+type requestIDKey struct{}
+
+// RequestID returns the ID of the request ctx belongs to, or "" outside a
+// request. Calls to agents pass it on, so one ID follows the work (spec §3).
+func RequestID(ctx context.Context) string {
+	id, _ := ctx.Value(requestIDKey{}).(string)
+	return id
+}
+
+// withRequestID gives every request a fresh random ID, in the context and in
+// the X-Request-ID response header. A client-supplied ID is never used: it
+// would let a caller write arbitrary text into every log line.
+func withRequestID(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw := make([]byte, 16)
+		_, _ = rand.Read(raw) // never fails (crypto/rand)
+		id := hex.EncodeToString(raw)
+		w.Header().Set("X-Request-ID", id)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestIDKey{}, id)))
+	})
+}
+
+// NewLogHandler wraps h so that every record logged with a request's context
+// carries its request_id (spec §3). Under a logger made with WithGroup the ID
+// nests in that group, as slog does with every per-record attribute.
+func NewLogHandler(h slog.Handler) slog.Handler { return logHandler{h} }
+
+type logHandler struct{ slog.Handler }
+
+func (h logHandler) Handle(ctx context.Context, rec slog.Record) error {
+	if id := RequestID(ctx); id != "" {
+		rec.AddAttrs(slog.String("request_id", id))
+	}
+	return h.Handler.Handle(ctx, rec)
+}
+
+func (h logHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return logHandler{h.Handler.WithAttrs(attrs)}
+}
+
+func (h logHandler) WithGroup(name string) slog.Handler {
+	return logHandler{h.Handler.WithGroup(name)}
+}
+
+// statusWriter remembers the status code for the access log.
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(status int) {
+	if w.status == 0 {
+		w.status = status
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+// Unwrap lets http.ResponseController reach the real writer (flush, hijack).
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// withAccessLog logs one line per request. It records the path but never the
+// query string, which carries OAuth codes and tickets (spec §31).
+func withAccessLog(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w}
+		defer func() {
+			status := sw.status
+			if status == 0 {
+				status = http.StatusOK
+			}
+			slog.InfoContext(r.Context(), "request",
+				"method", r.Method,
+				"path", r.URL.Path,
+				"status", status,
+				"duration_ms", time.Since(start).Milliseconds(),
+			)
+		}()
+		next.ServeHTTP(sw, r)
+	})
+}
+
+// withRecovery turns a handler panic into a generic 500, so one bad request
+// never takes the server down (spec §33). The panic value and stack go to the
+// log only.
+func withRecovery(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			p := recover()
+			if p == nil {
+				return
+			}
+			if p == http.ErrAbortHandler { //nolint:errorlint // sentinel identity, as net/http compares it
+				panic(p) // a deliberate connection drop; net/http handles it
+			}
+			slog.ErrorContext(r.Context(), "handler panicked", "panic", p, "stack", string(debug.Stack()))
+			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// withSecurityHeaders sets the main origin's security headers on every
+// response (spec §31).
+func withSecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", contentSecurityPolicy)
+		h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY") // for browsers that predate frame-ancestors
+		next.ServeHTTP(w, r)
+	})
+}
+
+// withBodyLimit caps request bodies at maxBodyBytes. Reading past the limit
+// fails with *http.MaxBytesError and closes the connection.
+func withBodyLimit(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+		next.ServeHTTP(w, r)
+	})
+}

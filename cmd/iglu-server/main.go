@@ -40,7 +40,7 @@ func loadConfig(getenv func(string) string) (config, []string) {
 }
 
 func main() {
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	slog.SetDefault(slog.New(api.NewLogHandler(slog.NewJSONHandler(os.Stdout, nil))))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
