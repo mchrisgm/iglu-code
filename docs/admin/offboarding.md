@@ -29,8 +29,32 @@ Two exceptions:
 
 - A user whose Microsoft account is still refused stays suspended, even if they sign
   in with GitHub. Microsoft has the last word on whether someone is at the firm.
-- A user suspended by a person (helpdesk, in a later release) stays suspended until a
-  person reinstates them.
+- A user suspended by a person stays suspended until a person reinstates them
+  ([Suspending by hand](#suspending-by-hand)).
+
+## Suspending by hand
+
+Someone with `users.suspend` (the `helpdesk` role and those that inherit it) can keep
+a person out without waiting for Entra or GitHub. Until the Users screen arrives this
+is done through the API, signed in with Microsoft, shortly after signing in:
+
+| Request | What it does |
+|---|---|
+| `POST /api/admin/users/{id}/suspend` | Ends all the person's sessions and refuses their sign-ins. |
+| `POST /api/admin/users/{id}/reinstate` | Lets them sign in again. |
+| `POST /api/admin/users/{id}/signout` | Ends all their sessions. They can sign in again. |
+
+- A role limited to some cost centres reaches only people in those cost centres.
+- You cannot suspend yourself.
+- Suspending one of the last admins is refused: Iglu keeps `admins.min_admins` people
+  with the admin role ([Roles](roles.md#the-minimum-number-of-admins)).
+- Suspending someone a provider already suspended keeps them out even when the
+  provider vouches for them again.
+- Someone only a provider suspended cannot be reinstated by hand. They come back by
+  signing in.
+
+Each one is in Iglu's log with who did it; they become audit events with the audit
+log.
 
 ## Good to know
 
@@ -47,5 +71,5 @@ Two exceptions:
 ## Not yet available
 
 Stopping a suspended person's igloos, cancelling their jobs, deleting their igloos
-after `SUSPENDED_DELETE_DAYS`, and suspending or reinstating by hand arrive with those
+after `SUSPENDED_DELETE_DAYS`, and a screen for suspending by hand arrive with those
 features. See [STATUS.md](../../STATUS.md).

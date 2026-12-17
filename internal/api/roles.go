@@ -36,6 +36,9 @@ var adminOperations = map[string]roles.Permission{
 	"ListAdmins": "roles.read",
 	// Signing someone out everywhere is part of what users.suspend allows.
 	"RevokeAdminSessions": "users.suspend",
+	"SignOutUser":         "users.suspend",
+	"SuspendUser":         "users.suspend",
+	"ReinstateUser":       "users.suspend",
 	"CheckAccess":         "roles.read",
 }
 
@@ -59,7 +62,17 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 		WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
 		return false
 	}
-	if decision := held.Authorize(permission, roles.Resource{}); !decision.Allowed {
+	// An operation on a person ({user} in its path) is about their part of
+	// the organisation, so a role limited to that part is enough for it.
+	var on roles.Resource
+	if target := r.PathValue("user"); target != "" {
+		if on, err = s.roles.ResourceOf(ctx, target); err != nil {
+			slog.ErrorContext(ctx, "permission check failed", "error", err.Error())
+			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
+			return false
+		}
+	}
+	if decision := held.Authorize(permission, on); !decision.Allowed {
 		WriteError(w, http.StatusForbidden, "forbidden", decision.Why, nil)
 		return false
 	}
@@ -193,6 +206,8 @@ func (r refused) write(w http.ResponseWriter) error {
 
 func (r refused) VisitCreateRoleResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r refused) VisitCheckAccessResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r refused) VisitSuspendUserResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r refused) VisitReinstateUserResponse(w http.ResponseWriter) error  { return r.write(w) }
 func (r refused) VisitActivateMyRoleResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitChangeRoleResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r refused) VisitDeleteRoleResponse(w http.ResponseWriter) error     { return r.write(w) }

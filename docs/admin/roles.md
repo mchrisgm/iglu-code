@@ -365,7 +365,8 @@ who is in a group when they sign in.
 With `users.suspend` you see **Sign out everywhere** beside each person but yourself.
 It ends every session of theirs at once, on every device, whatever they signed in
 with. It takes nothing else away: they keep their roles and can sign in again. To
-stop that, remove their roles on the Assignments tab.
+stop that, remove their roles on the Assignments tab, or suspend them
+([Offboarding](offboarding.md#suspending-by-hand)).
 
 ## Check access
 

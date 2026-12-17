@@ -283,40 +283,11 @@ func (s *Service) Unassign(ctx context.Context, actorID, id string) error {
 		return &Problem{"escalation", "Denied: you cannot change your own assignment, or one of a group you belong to. Ask another admin."}
 	}
 
-	set, err := Load(ctx, q)
-	if err != nil {
-		return err
-	}
-	// Whoever holds admin, or a role that inherits all of it, is an admin.
-	var adminRoles []pgtype.UUID
-	for roleKey := range set {
-		// Role names are unique, so a permission that comes from "admin"
-		// comes from the built-in role, held directly or inherited.
-		if slices.Contains(set.Effective(roleKey)["roles.manage"], "admin") {
-			var roleID pgtype.UUID
-			if err := roleID.Scan(roleKey); err != nil {
-				return fmt.Errorf("roles: unassign: %w", err)
-			}
-			adminRoles = append(adminRoles, roleID)
-		}
-	}
 	admins := func(without pgtype.UUID) (int, error) {
-		rows, err := q.RoleHolders(ctx, store.RoleHoldersParams{RoleIds: adminRoles, Without: without, At: pgtype.Timestamptz{Time: s.now(), Valid: true}})
-		if err != nil {
-			return 0, fmt.Errorf("roles: unassign: %w", err)
-		}
-		people := map[pgtype.UUID]bool{}
-		for _, r := range rows {
-			if s.matchesAccountRule(ctx, r.Login) {
-				people[r.ID] = true
-			}
-		}
-		return len(people), nil
+		people, err := s.admins(ctx, q, without)
+		return len(people), err
 	}
-	minimum := 2
-	if s.MinAdmins != nil {
-		minimum = s.MinAdmins()
-	}
+	minimum := s.minAdmins()
 	after, err := admins(key)
 	if err != nil {
 		return err
@@ -339,4 +310,45 @@ func (s *Service) Unassign(ctx context.Context, actorID, id string) error {
 		return fmt.Errorf("roles: unassign: %w", err)
 	}
 	return nil
+}
+
+// admins is everyone who can use the full admin role right now, as they
+// would be without the assignment without (null: with every assignment).
+func (s *Service) admins(ctx context.Context, q *store.Queries, without pgtype.UUID) (map[pgtype.UUID]bool, error) {
+	set, err := Load(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	// Whoever holds admin, or a role that inherits all of it, is an admin.
+	var adminRoles []pgtype.UUID
+	for roleKey := range set {
+		// Role names are unique, so a permission that comes from "admin"
+		// comes from the built-in role, held directly or inherited.
+		if slices.Contains(set.Effective(roleKey)["roles.manage"], "admin") {
+			var roleID pgtype.UUID
+			if err := roleID.Scan(roleKey); err != nil {
+				return nil, fmt.Errorf("roles: admins: %w", err)
+			}
+			adminRoles = append(adminRoles, roleID)
+		}
+	}
+	rows, err := q.RoleHolders(ctx, store.RoleHoldersParams{RoleIds: adminRoles, Without: without, At: pgtype.Timestamptz{Time: s.now(), Valid: true}})
+	if err != nil {
+		return nil, fmt.Errorf("roles: admins: %w", err)
+	}
+	people := map[pgtype.UUID]bool{}
+	for _, r := range rows {
+		if s.matchesAccountRule(ctx, r.Login) {
+			people[r.ID] = true
+		}
+	}
+	return people, nil
+}
+
+// minAdmins is MIN_ADMINS: how many people must hold the admin role.
+func (s *Service) minAdmins() int {
+	if s.MinAdmins != nil {
+		return s.MinAdmins()
+	}
+	return 2
 }

@@ -1397,3 +1397,35 @@ and the two REST calls. A real sign-in needs a GitHub App.
   also holds `users.read`.
 - **Every query is to be audited** (spec). A log line stands in until the audit
   log exists (issue #59).
+
+## D-063: Suspending by hand (§4)
+
+- **Three routes**, as spec §28 names them: `POST /api/admin/users/{id}/suspend`,
+  `/reinstate` and `/signout`, each needing `users.suspend` and a recent sign-in.
+  `/signout` does what `POST /api/admin/admins/{user}/revoke-sessions` does; the
+  spec lists both, so both exist.
+- **Scope, at last.** The admin gate asked for every permission for the whole
+  organisation (D-061). For a route with a person in its path it now asks for
+  the permission in that person's cost centre, so a `helpdesk` role limited to
+  some cost centres reaches its own people and nobody else. An id that names
+  nobody belongs to no cost centre: a limited role is refused (403) without
+  learning whether the person exists, and a role for the whole organisation
+  gets 404. This covers `revoke-sessions` too.
+- **Not yourself.** The spec is silent; an admin who locks themselves out by
+  mistake needs someone else to undo it, so it is refused (409).
+- **`MIN_ADMINS`.** Suspending someone who can use the admin role is refused
+  when it would leave fewer than `admins.min_admins` (spec §4.1), counted as
+  for removing an assignment (D-050), under the same lock.
+- **No check of what the person holds.** A helpdesk person can suspend an admin
+  or a security officer, as the spec's permission says; `MIN_ADMINS` and the
+  emergency list are the safety net. The emergency list is not protected from
+  suspension: a suspended person on it cannot sign in. Reinstating needs any
+  other holder of `users.suspend`.
+- **By hand outranks the provider.** Suspending someone a provider already
+  suspended marks them as suspended by a person, so the provider vouching
+  again does not readmit them (D-035). The reverse is refused: someone only a
+  provider suspended is not reinstated by hand (409), because their next
+  verified sign-in does that and nothing else would be true.
+- **No reason field** yet. It belongs on the audit event (issue #59); a log
+  line stands in.
+- Suspension still only ends sessions and refuses sign-ins (D-035).

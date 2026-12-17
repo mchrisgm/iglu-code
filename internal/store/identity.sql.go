@@ -636,6 +636,18 @@ func (q *Queries) ReinstateUser(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const reinstateUserByHand = `-- name: ReinstateUserByHand :execrows
+UPDATE users SET status = 'active', suspended_reason = NULL WHERE id = $1 AND suspended_reason = 'manual'
+`
+
+func (q *Queries) ReinstateUserByHand(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, reinstateUserByHand, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setDirectory = `-- name: SetDirectory :exec
 UPDATE users u
 SET department = NULLIF($1::text, ''),
@@ -714,6 +726,20 @@ type SuspendUserParams struct {
 func (q *Queries) SuspendUser(ctx context.Context, arg SuspendUserParams) error {
 	_, err := q.db.Exec(ctx, suspendUser, arg.ID, arg.SuspendedReason)
 	return err
+}
+
+const suspendUserByHand = `-- name: SuspendUserByHand :execrows
+UPDATE users SET status = 'suspended', suspended_reason = 'manual' WHERE id = $1
+`
+
+// Also for someone a provider suspended: by hand outranks it, so a provider
+// vouching again does not let them back in.
+func (q *Queries) SuspendUserByHand(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, suspendUserByHand, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const tokenOfUser = `-- name: TokenOfUser :one

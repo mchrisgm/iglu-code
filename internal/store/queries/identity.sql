@@ -137,6 +137,14 @@ UPDATE identities SET status = 'active' WHERE provider = $1 AND subject = $2;
 -- name: SuspendUser :exec
 UPDATE users SET status = 'suspended', suspended_reason = $2 WHERE id = $1 AND status = 'active';
 
+-- name: SuspendUserByHand :execrows
+-- Also for someone a provider suspended: by hand outranks it, so a provider
+-- vouching again does not let them back in.
+UPDATE users SET status = 'suspended', suspended_reason = 'manual' WHERE id = $1;
+
+-- name: ReinstateUserByHand :execrows
+UPDATE users SET status = 'active', suspended_reason = NULL WHERE id = $1 AND suspended_reason = 'manual';
+
 -- name: ReinstateUser :exec
 UPDATE users SET status = 'active', suspended_reason = NULL WHERE id = $1;
 

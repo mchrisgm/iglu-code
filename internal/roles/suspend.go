@@ -1,0 +1,101 @@
+package roles
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+var errNoPerson = &Problem{"not_found", "There is no such person."}
+
+// Suspend suspends a person by hand on behalf of actorID and ends their
+// sessions (spec §4). It refuses to take away one of the last admins.
+// shortcut: suspension only keeps them out; their jobs, shares and igloos
+// are dealt with when those features exist (D-035).
+func (s *Service) Suspend(ctx context.Context, actorID, userID string) error {
+	var id pgtype.UUID
+	if id.Scan(userID) != nil {
+		return errNoPerson
+	}
+	if actorID == userID {
+		return &Problem{"conflict", "You cannot suspend yourself. Ask another admin."}
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("roles: suspend: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // a no-op after Commit
+	// One at a time, so two changes cannot each leave "enough" admins.
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", syncLock); err != nil {
+		return fmt.Errorf("roles: suspend: %w", err)
+	}
+	q := store.New(tx)
+	admins, err := s.admins(ctx, q, pgtype.UUID{})
+	if err != nil {
+		return err
+	}
+	if minimum := s.minAdmins(); admins[id] && len(admins)-1 < minimum {
+		return &Problem{"min_admins", fmt.Sprintf("Iglu needs at least %d people with the admin role (MIN_ADMINS), and this would leave %d. Give the admin role to someone else first.", minimum, len(admins)-1)}
+	}
+	found, err := q.SuspendUserByHand(ctx, id)
+	if err == nil && found == 0 {
+		return errNoPerson
+	}
+	if err == nil {
+		_, err = q.DeleteUserSessions(ctx, id)
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		return fmt.Errorf("roles: suspend: %w", err)
+	}
+	return nil
+}
+
+// Reinstate lets a person suspended by hand back in (spec §4). Someone a
+// sign-in provider stopped vouching for comes back by signing in.
+func (s *Service) Reinstate(ctx context.Context, userID string) error {
+	var id pgtype.UUID
+	if id.Scan(userID) != nil {
+		return errNoPerson
+	}
+	q := store.New(s.pool)
+	changed, err := q.ReinstateUserByHand(ctx, id)
+	if err != nil {
+		return fmt.Errorf("roles: reinstate: %w", err)
+	}
+	if changed > 0 {
+		return nil
+	}
+	person, err := q.PersonForAccess(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errNoPerson
+	}
+	if err != nil {
+		return fmt.Errorf("roles: reinstate: %w", err)
+	}
+	if person.Status != "active" {
+		return &Problem{"conflict", "Their sign-in provider stopped vouching for them, so Iglu suspended them. They come back when they can sign in with it again."}
+	}
+	return nil
+}
+
+// ResourceOf is the part of the organisation a person belongs to, for a
+// permission check on something done to them. Nobody belongs to no part.
+func (s *Service) ResourceOf(ctx context.Context, userID string) (Resource, error) {
+	var id pgtype.UUID
+	if id.Scan(userID) != nil {
+		return Resource{}, nil
+	}
+	person, err := store.New(s.pool).PersonForAccess(ctx, id)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return Resource{}, fmt.Errorf("roles: resource of a person: %w", err)
+	}
+	return Resource{CostCentre: person.CostCentre}, nil
+}

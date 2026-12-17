@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** sign-in row 9f5, then the Admin Settings area (row 7). The Admin Settings area (row 7) needs roles first, so it follows row 10
+**Next task:** the Users screen (row 9f5b), then the Admin Settings area (row 7). The Admin Settings area (row 7) needs roles first, so it follows row 10
 
 ## Open pull requests
 
-- `feat/p0-4.1-check-access`: Check access, "can this person do this, and why?" (§4.1).
+- `feat/p0-4-suspend-by-hand`: suspend, reinstate and sign out by hand; roles limited to cost centres reach their own people (§4).
 
 ## Merged pull requests
 
@@ -65,6 +65,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#57](https://github.com/mchrisgm/iglu-code/pull/57) Eligible (just-in-time) roles in the dashboard and in the mock cast (§4.1, §30).
 - [#58](https://github.com/mchrisgm/iglu-code/pull/58) Your own permissions: `GET /api/me/permissions` and **What you can do** on Profile (§4.1).
 - [#60](https://github.com/mchrisgm/iglu-code/pull/60) The admin directory and signing a person out everywhere (§4.1).
+- [#61](https://github.com/mchrisgm/iglu-code/pull/61) Check access: "can this person do this, and why?" (§4.1).
 
 ## P0 order of work
 
@@ -96,7 +97,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 9f3b | Token refresh task every 15 minutes, GitHub membership on refresh; refused accounts disabled, users suspended, verified sign-in readmits | §4 | merged (#25) |
 | 9f4a | External groups: Entra security groups and GitHub teams, stored per account, refreshed at sign-in and every 15 minutes | §4 | merged (#26) |
 | 9f4b | Graph profile attributes: department, job title, cost centre, manager | §4 | merged (#28) |
-| 9f5 | Rest of suspension: by hand (helpdesk), "sign out everywhere"; needs roles (row 10) | §4 | |
+| 9f5a | Suspension by hand: `POST /api/admin/users/{id}/suspend`, `/reinstate`, `/signout`; `MIN_ADMINS` on suspension; the admin gate honours a role limited to some cost centres for routes about a person (D-063) | §4, §4.1 | in review |
+| 9f5b | Users screen: `GET /api/admin/users`, suspend, reinstate and sign out from the admin area | §4, §28 | |
 | 10a | Permission catalogue, built-in roles, inheritance rules (cycles, depth, effective permissions), permissions reference | §4.1 | merged (#29) |
 | 10b1 | Stored roles: `roles` and `role_parents`, built-in roles written at start | §4.1, §27 | merged (#30) |
 | 10b2 | Assignments (user and Entra group), scope, expiry, effective permissions per user, `authorize` with explanations | §4.1 | merged (#31) |
@@ -121,7 +123,7 @@ One feature is one branch and one pull request. Dependencies first.
 | 10e3 | Eligible assignments in the dashboard: **Only when activated** when giving a role, **Roles you can activate** on Profile with step-up, and the mock cast's eligible `security` role for `maya` through an on-call Entra group (§30) | §4.1 | merged (#57) |
 | 10f1 | Your own permissions: `GET /api/me/permissions` with how each one is held, and **What you can do** on Profile as a tree (D-060) | §4.1 | merged (#58) |
 | 10f2 | Admin directory: `GET /api/admin/admins`, `POST /api/admin/admins/{user}/revoke-sessions` and the **Admins** tab (D-061). "Last admin action" and the audit event for a revocation need the audit log (row 12): [#59](https://github.com/mchrisgm/iglu-code/issues/59) | §4.1 | merged (#60) |
-| 10f3 | "Check access": `POST /api/admin/check-access` and the **Check access** tab (D-062). The audit event for a query needs the audit log (row 12): [#59](https://github.com/mchrisgm/iglu-code/issues/59) | §4.1 | in review |
+| 10f3 | "Check access": `POST /api/admin/check-access` and the **Check access** tab (D-062). The audit event for a query needs the audit log (row 12): [#59](https://github.com/mchrisgm/iglu-code/issues/59) | §4.1 | merged (#61) |
 | 11 | Groups with nesting, policies, entitlements | §5 | |
 | 12 | Audit log | §21 | |
 | 13 | In-app notifications | §22 | |

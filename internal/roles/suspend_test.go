@@ -1,0 +1,116 @@
+package roles
+
+import (
+	"context"
+	"testing"
+)
+
+// standing reads a person's status and why they are suspended ("" when not).
+func (f *authFixture) standing(t *testing.T, user string) (status, reason string) {
+	t.Helper()
+	if err := f.pool.QueryRow(context.Background(), "SELECT status, coalesce(suspended_reason, '') FROM users WHERE id = $1::uuid", user).Scan(&status, &reason); err != nil {
+		t.Fatal(err)
+	}
+	return status, reason
+}
+
+func TestSuspendAndReinstateByHand(t *testing.T) {
+	f := newAuthFixture(t)
+	ctx := context.Background()
+	carol, _ := f.admin(t, "carol")
+	jane, dave := f.user(t, "jane"), f.user(t, "dave")
+	for i, who := range []string{jane, dave} {
+		exec(t, f.pool, `INSERT INTO sessions (id_hash, user_id, auth_provider, user_agent, created_at, last_seen_at, expires_at)
+			VALUES ($1, $2::uuid, 'microsoft', '', now(), now(), now() + interval '1 hour')`, []byte{byte(i)}, who)
+	}
+
+	for range 2 { // a second time changes nothing
+		if err := f.Suspend(ctx, carol, jane); err != nil {
+			t.Fatalf("Suspend: %v", err)
+		}
+		if status, reason := f.standing(t, jane); status != "suspended" || reason != "manual" {
+			t.Fatalf("jane is %s (%s), want suspended by hand", status, reason)
+		}
+	}
+	// Her sessions end; nobody else's do.
+	var left string
+	if err := f.pool.QueryRow(ctx, "SELECT string_agg(user_id::text, ',') FROM sessions").Scan(&left); err != nil || left != dave {
+		t.Errorf("sessions left belong to %q, %v; want only dave's", left, err)
+	}
+
+	for range 2 {
+		if err := f.Reinstate(ctx, jane); err != nil {
+			t.Fatalf("Reinstate: %v", err)
+		}
+		if status, reason := f.standing(t, jane); status != "active" || reason != "" {
+			t.Fatalf("jane is %s (%s), want active", status, reason)
+		}
+	}
+
+	// Someone a provider stopped vouching for comes back by signing in, not
+	// by hand; suspending them by hand keeps them out when the provider
+	// vouches again.
+	exec(t, f.pool, "UPDATE users SET status = 'suspended', suspended_reason = 'provider' WHERE id = $1::uuid", dave)
+	wantProblem(t, "reinstating someone a provider refused", f.Reinstate(ctx, dave), "conflict", "sign in")
+	if status, reason := f.standing(t, dave); status != "suspended" || reason != "provider" {
+		t.Errorf("dave is %s (%s), want still suspended by the provider", status, reason)
+	}
+	if err := f.Suspend(ctx, carol, dave); err != nil {
+		t.Fatalf("Suspend after the provider: %v", err)
+	}
+	if _, reason := f.standing(t, dave); reason != "manual" {
+		t.Errorf("dave's reason = %q, want manual", reason)
+	}
+
+	const nobody = "7b0c7a52-93f4-4d53-8b0c-4e2f6d1a9c11"
+	wantProblem(t, "suspending yourself", f.Suspend(ctx, carol, carol), "conflict", "yourself")
+	if status, _ := f.standing(t, carol); status != "active" {
+		t.Errorf("carol is %s after suspending herself", status)
+	}
+	for _, id := range []string{nobody, "jane"} {
+		wantProblem(t, "suspending "+id, f.Suspend(ctx, carol, id), "not_found", "no such person")
+		wantProblem(t, "reinstating "+id, f.Reinstate(ctx, id), "not_found", "no such person")
+	}
+}
+
+func TestSuspendKeepsTheMinimumNumberOfAdmins(t *testing.T) {
+	f := newAuthFixture(t)
+	ctx := context.Background()
+	carol, _ := f.admin(t, "carol")
+	lucy, _ := f.admin(t, "lucy")
+	dave, _ := f.admin(t, "dave")
+	jane := f.user(t, "jane")
+
+	// Three admins, two needed.
+	if err := f.Suspend(ctx, carol, dave); err != nil {
+		t.Fatalf("the third of three admins: %v", err)
+	}
+	wantProblem(t, "the second of two admins", f.Suspend(ctx, carol, lucy), "min_admins", "at least 2 people")
+	if status, _ := f.standing(t, lucy); status != "active" {
+		t.Errorf("lucy is %s after the refusal", status)
+	}
+	// Someone who is not an admin can always be suspended.
+	if err := f.Suspend(ctx, carol, jane); err != nil {
+		t.Errorf("someone with no role: %v", err)
+	}
+	f.MinAdmins = func() int { return 1 }
+	if err := f.Suspend(ctx, carol, lucy); err != nil {
+		t.Errorf("the second of two when one is needed: %v", err)
+	}
+}
+
+func TestResourceOfIsThePersonsCostCentre(t *testing.T) {
+	f := newAuthFixture(t)
+	ctx := context.Background()
+	jane := f.user(t, "jane")
+	exec(t, f.pool, "UPDATE users SET cost_centre = 'CC-100' WHERE id = $1::uuid", jane)
+	if got, err := f.ResourceOf(ctx, jane); err != nil || got.CostCentre != "CC-100" {
+		t.Errorf("ResourceOf(jane) = %+v, %v", got, err)
+	}
+	// Nobody is no part of the organisation, so only a role for all of it covers them.
+	for _, id := range []string{"7b0c7a52-93f4-4d53-8b0c-4e2f6d1a9c11", "x"} {
+		if got, err := f.ResourceOf(ctx, id); err != nil || got.CostCentre != "" {
+			t.Errorf("ResourceOf(%s) = %+v, %v", id, got, err)
+		}
+	}
+}
