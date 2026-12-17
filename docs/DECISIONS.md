@@ -867,3 +867,24 @@ and the two REST calls. A real sign-in needs a GitHub App.
   so this trusts nobody new; the admin guide says to remove the list after setup.
 - **Not validated as an address.** Entries are trimmed and empty ones dropped; a
   mistyped entry simply matches nobody.
+
+## D-043: The admin account rule, `ADMIN_UPN_PATTERN` (§4.1)
+
+- **Setting.** `admins.admin_upn_pattern` in "Admins & roles", a regular expression,
+  empty by default, seeded once by `ADMIN_UPN_PATTERN`. It takes effect at once.
+- **What it switches off.** With a rule set, the stored assignments of a person whose
+  active Microsoft sign-in name does not match count for nothing, whether assigned to
+  them or to an Entra group. Every catalogue permission is admin-class (D-040), so
+  that is every role. The assignments stay stored; a check answers "inactive: account
+  does not match the admin account rule". Refusing such an assignment at creation and
+  showing "inactive" in the list arrive with the assignments API and screens (row 10d).
+- **Letter case is ignored**, because UPNs are not case-sensitive and the stored login
+  keeps whatever case the tenant sends.
+- **A rule that cannot be read matches nobody** and logs an error: the strict side.
+- **The emergency admin list is not subject to the rule.** A rule that matches nobody
+  would otherwise lock every admin out with no way back but editing the database.
+  The list is set by whoever controls the server's environment, is logged at every
+  use, and gives only what it always gave, so the rule loses nothing to it.
+- **Mock mode sets no rule.** The cast's admins other than Lucy use everyday accounts,
+  so a default rule would take their roles away. Lucy's `adm-lucy` account is there
+  to try the rule: set it to `^adm-` in a demo and only she keeps her roles.

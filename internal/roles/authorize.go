@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -24,6 +25,12 @@ type Service struct {
 	// bootstrap is the emergency admin list: Microsoft sign-in names, in
 	// lower case.
 	bootstrap []string
+
+	// AccountRule reads the admin account rule, ADMIN_UPN_PATTERN (spec
+	// §4.1): a regular expression that a Microsoft sign-in name must match,
+	// whatever its letter case, for the roles of that account to count. An
+	// empty rule lets every account through. Nil means no rule.
+	AccountRule func() (string, error)
 }
 
 // New returns a Service. bootstrapAdmins is IGLU_BOOTSTRAP_ADMIN_UPNS, the
@@ -117,6 +124,9 @@ type Permissions struct {
 	// microsoft is false for a session signed in with another provider, in
 	// which no role counts.
 	microsoft bool
+	// offRule is true when the person has assignments that the admin
+	// account rule switched off.
+	offRule bool
 }
 
 // Names lists the permissions held, for any part of the organisation,
@@ -139,6 +149,8 @@ func (p Permissions) Names() []string {
 // user's own or belongs to an Entra group their active Microsoft account
 // holds. microsoft says whether the session signed in with Microsoft; roles
 // count in no other session.
+// With an admin account rule set, the stored
+// assignments of an account that does not match it count for nothing.
 //
 // shortcut: this reads the roles and the user's assignments on every call,
 // so a change counts at once and there is no cache to invalidate; add the
@@ -157,9 +169,17 @@ func (s *Service) Effective(ctx context.Context, userID string, microsoft bool) 
 	if err != nil {
 		return held, fmt.Errorf("roles: effective permissions: %w", err)
 	}
-	listed, err := s.onBootstrapList(ctx, q, id)
-	if err != nil {
-		return held, err
+	var login string // the Microsoft sign-in name, read only when it matters
+	if len(s.bootstrap) > 0 || len(assignments) > 0 && s.AccountRule != nil {
+		if login, err = q.MicrosoftLogin(ctx, id); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return held, fmt.Errorf("roles: effective permissions: %w", err)
+		}
+	}
+	listed := login != "" && slices.Contains(s.bootstrap, strings.ToLower(login))
+	// The emergency list is how an admin gets back in after a rule that
+	// matches nobody, so the rule switches off stored assignments only.
+	if len(assignments) > 0 && !s.matchesAccountRule(ctx, login) {
+		assignments, held.offRule = nil, true
 	}
 	if len(assignments) == 0 && !listed {
 		return held, nil
@@ -202,20 +222,26 @@ func (s *Service) Effective(ctx context.Context, userID string, microsoft bool) 
 	return held, nil
 }
 
-// onBootstrapList says whether the user's active Microsoft account is on the
-// emergency admin list.
-func (s *Service) onBootstrapList(ctx context.Context, q *store.Queries, user pgtype.UUID) (bool, error) {
-	if len(s.bootstrap) == 0 {
-		return false, nil
+// matchesAccountRule says whether roles count for the account with this
+// Microsoft sign-in name. A rule that cannot be read or is not a regular
+// expression matches nobody, which is the strict side.
+func (s *Service) matchesAccountRule(ctx context.Context, login string) bool {
+	if s.AccountRule == nil {
+		return true
 	}
-	login, err := q.MicrosoftLogin(ctx, user)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
+	pattern, err := s.AccountRule()
+	if err == nil && pattern == "" {
+		return true
+	}
+	var rule *regexp.Regexp
+	if err == nil {
+		rule, err = regexp.Compile("(?i:" + pattern + ")") // sign-in names ignore letter case
 	}
 	if err != nil {
-		return false, fmt.Errorf("roles: effective permissions: %w", err)
+		slog.ErrorContext(ctx, "cannot read the admin account rule (ADMIN_UPN_PATTERN); no stored role counts until it is fixed", "error", err.Error())
+		return false
 	}
-	return slices.Contains(s.bootstrap, strings.ToLower(login)), nil
+	return rule.MatchString(login)
 }
 
 // Resource is what an action touches, described by where it sits in the
@@ -264,6 +290,9 @@ func (p Permissions) Authorize(permission Permission, on Resource) Decision {
 			to = "through the emergency admin list (IGLU_BOOTSTRAP_ADMIN_UPNS)"
 		}
 		return Decision{Allowed: true, Why: fmt.Sprintf("Allowed: %s %s, %s, scope %s.", permission, via, to, g.Scope)}
+	}
+	if p.offRule {
+		return Decision{Why: "Denied: the roles assigned to this account are inactive: account does not match the admin account rule (ADMIN_UPN_PATTERN)."}
 	}
 	if len(outside) > 0 {
 		return Decision{Why: fmt.Sprintf("Denied: %s is held only for %s, and this is outside them.", permission, strings.Join(outside, "; "))}

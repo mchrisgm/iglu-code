@@ -79,9 +79,32 @@ GitHub teams never give a role.
 
 A person can see what their session holds: `GET /api/me` lists it under `permissions`.
 
+## Separate admin accounts
+
+Many firms give admins a second, privileged account (`adm-lucy@firm.com`) and keep the
+everyday one for ordinary work. The **admin account rule** makes Iglu hold to that.
+Set `admins.admin_upn_pattern` to a regular expression, or seed it at the first start:
+
+```
+ADMIN_UPN_PATTERN=^adm-.*@firm\.com$
+```
+
+Roles then count only for a Microsoft account whose sign-in name matches the rule.
+Letter case is ignored. Roles assigned to any other account stay where they are but
+are inactive, and a check for that account answers:
+
+```
+Denied: the roles assigned to this account are inactive: account does not match the admin account rule (ADMIN_UPN_PATTERN).
+```
+
+Every Iglu permission is an admin permission, so the rule covers every role,
+`auditor` and `helpdesk` included. Check that the rule matches your own admin account
+before you set it. If it matches nobody, use the emergency admin list above to get
+back in: the list works whatever the rule says. An empty rule, the default, lets
+roles count for every account.
+
 ## Not yet available
 
 Changing roles and assignments in the dashboard, roles for one part of the
-organisation, temporary and just-in-time roles and the admin account rule arrive with
-later releases.
+organisation, and temporary and just-in-time roles arrive with later releases.
 See [STATUS.md](../../STATUS.md).

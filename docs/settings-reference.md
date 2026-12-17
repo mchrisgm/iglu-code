@@ -128,6 +128,25 @@ Session idle timeout. How long a session may go unused before it ends. Applies t
 | Sensitive | no |
 | Since | 0.1.0 |
 
+## Admins & roles
+
+### `admins.admin_upn_pattern`
+
+Admin account rule. A regular expression, such as ^adm-.*@firm\.com$. When set, roles count only for a Microsoft account whose sign-in name (UPN) matches it, whatever its letter case, so admins use a separate privileged account for administration. Roles assigned to other accounts stay in place but are inactive. Leave empty to let roles count for every account.
+
+| | |
+|---|---|
+| Type | regex |
+| Default | `""` |
+| Subcategory | Admin accounts |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `ADMIN_UPN_PATTERN` environment variable |
+
 ## System
 
 ### `system.auto_migrate`
