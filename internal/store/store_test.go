@@ -1,0 +1,171 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"strings"
+	"sync"
+	"testing"
+	"testing/fstest"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/store/storetest"
+	"github.com/mchrisgm/iglu-code/migrations"
+)
+
+func openTestPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool, err := Open(context.Background(), storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+// withExtraMigration returns the real migrations plus one that a newer release
+// might add, so tests can leave a database "behind".
+func withExtraMigration(t *testing.T) fs.FS {
+	t.Helper()
+	out := fstest.MapFS{
+		"99999_newer.sql": {Data: []byte("-- +goose Up\nCREATE TABLE newer (id int);\n")},
+	}
+	entries, err := fs.ReadDir(migrations.FS, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		data, err := fs.ReadFile(migrations.FS, e.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[e.Name()] = &fstest.MapFile{Data: data}
+	}
+	return out
+}
+
+func tableExists(t *testing.T, pool *pgxpool.Pool, name string) bool {
+	t.Helper()
+	var exists bool
+	if err := pool.QueryRow(context.Background(), "SELECT to_regclass($1) IS NOT NULL", name).Scan(&exists); err != nil {
+		t.Fatal(err)
+	}
+	return exists
+}
+
+func TestPrepareMigratesAFreshDatabase(t *testing.T) {
+	pool := openTestPool(t)
+	ctx := context.Background()
+
+	if err := Prepare(ctx, pool); err != nil {
+		t.Fatalf("Prepare: %v", err)
+	}
+	if !tableExists(t, pool, "settings") {
+		t.Fatal("settings table missing after Prepare")
+	}
+	// The generated queries run against the migrated schema.
+	if _, err := New(pool).GetSetting(ctx, "no.such.key"); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("GetSetting(missing) error = %v, want pgx.ErrNoRows", err)
+	}
+}
+
+func TestPrepareTwiceIsANoOp(t *testing.T) {
+	pool := openTestPool(t)
+	for i := range 2 {
+		if err := Prepare(context.Background(), pool); err != nil {
+			t.Fatalf("Prepare #%d: %v", i+1, err)
+		}
+	}
+}
+
+func TestConcurrentPreparesAllSucceed(t *testing.T) {
+	// Two server instances starting together must not race (spec §15.4: migrations
+	// take an advisory lock).
+	pool := openTestPool(t)
+	var wg sync.WaitGroup
+	errs := make([]error, 4)
+	for i := range errs {
+		wg.Go(func() { errs[i] = Prepare(context.Background(), pool) })
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Errorf("Prepare #%d: %v", i+1, err)
+		}
+	}
+}
+
+func TestPrepareAppliesNewMigrationsByDefault(t *testing.T) {
+	pool := openTestPool(t)
+	ctx := context.Background()
+	if err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if err := prepare(ctx, pool, withExtraMigration(t)); err != nil {
+		t.Fatalf("prepare with a newer migration: %v", err)
+	}
+	if !tableExists(t, pool, "newer") {
+		t.Error("newer migration was not applied although system.auto_migrate defaults to on")
+	}
+}
+
+func TestPrepareRefusesToRunBehindWhenAutoMigrateIsOff(t *testing.T) {
+	pool := openTestPool(t)
+	ctx := context.Background()
+	if err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('system.auto_migrate', 'false')`); err != nil {
+		t.Fatal(err)
+	}
+
+	err := prepare(ctx, pool, withExtraMigration(t))
+	if err == nil || !strings.Contains(err.Error(), "system.auto_migrate") {
+		t.Fatalf("prepare error = %v, want one naming system.auto_migrate", err)
+	}
+	if tableExists(t, pool, "newer") {
+		t.Error("migration was applied although system.auto_migrate is off")
+	}
+	// Up to date and off is fine: nothing is pending.
+	if err := Prepare(ctx, pool); err != nil {
+		t.Errorf("Prepare with nothing pending and auto_migrate off: %v", err)
+	}
+}
+
+func TestPrepareFailsClosedOnAMalformedAutoMigrateValue(t *testing.T) {
+	pool := openTestPool(t)
+	ctx := context.Background()
+	if err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('system.auto_migrate', '"yes"')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := prepare(ctx, pool, withExtraMigration(t)); err == nil {
+		t.Fatal("prepare accepted a non-boolean system.auto_migrate")
+	}
+	if tableExists(t, pool, "newer") {
+		t.Error("migration was applied on a malformed setting")
+	}
+}
+
+func TestOpenErrorNeverContainsThePassword(t *testing.T) {
+	// Port 1 refuses connections; the error is logged at startup (spec §31).
+	_, err := Open(context.Background(), "postgres://iglu:s3cr3t-pw@127.0.0.1:1/iglu?sslmode=disable&connect_timeout=2")
+	if err == nil {
+		t.Fatal("Open succeeded against a closed port")
+	}
+	if strings.Contains(err.Error(), "s3cr3t-pw") {
+		t.Errorf("error leaks the password: %v", err)
+	}
+	_, err = Open(context.Background(), "postgres://iglu:s3cr3t-pw@127.0.0.1:notaport/iglu")
+	if err == nil {
+		t.Fatal("Open accepted a malformed URL")
+	}
+	if strings.Contains(err.Error(), "s3cr3t-pw") {
+		t.Errorf("parse error leaks the password: %v", err)
+	}
+}

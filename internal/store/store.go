@@ -1,0 +1,112 @@
+// Package store is Iglu's Postgres access layer: the connection pool, startup
+// migrations, and the typed queries that sqlc generates from queries/*.sql.
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+	"github.com/pressly/goose/v3/lock"
+
+	"github.com/mchrisgm/iglu-code/migrations"
+)
+
+//go:generate go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate -f ../../sqlc.yaml
+
+// autoMigrateKey is the setting that lets operators apply migrations themselves
+// (spec §27). It moves into the settings registry when that lands.
+const autoMigrateKey = "system.auto_migrate"
+
+// Open connects a pool to the database at databaseURL and checks that it
+// answers. Errors never include the URL, which holds the password.
+func Open(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
+	cfg, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		// pgx redacts the password in its message, but not every malformed URL is
+		// recognised as holding one, so the cause is deliberately dropped.
+		return nil, errors.New("store: the database URL is not valid")
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("store: create pool: %w", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("store: connect to database: %w", err)
+	}
+	return pool, nil
+}
+
+// Prepare brings the schema up to date with the migrations embedded in this
+// binary. If the system.auto_migrate setting is off it applies nothing, and
+// returns an error when the schema is behind. It is safe to call from several
+// server instances at once.
+func Prepare(ctx context.Context, pool *pgxpool.Pool) error {
+	return prepare(ctx, pool, migrations.FS)
+}
+
+func prepare(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) error {
+	db := stdlib.OpenDBFromPool(pool)
+	defer func() { _ = db.Close() }() // does not close the pool
+
+	// Spec §15.4: migrations take a Postgres advisory lock.
+	locker, err := lock.NewPostgresSessionLocker()
+	if err != nil {
+		return fmt.Errorf("store: migration lock: %w", err)
+	}
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, fsys, goose.WithSessionLocker(locker))
+	if err != nil {
+		return fmt.Errorf("store: load migrations: %w", err)
+	}
+
+	auto, err := autoMigrate(ctx, pool)
+	if err != nil {
+		return err
+	}
+	if !auto {
+		pending, err := provider.HasPending(ctx)
+		if err != nil {
+			return fmt.Errorf("store: check migrations: %w", err)
+		}
+		if pending {
+			return fmt.Errorf("store: the database schema is behind this version and %s is off; apply the migrations or turn the setting on", autoMigrateKey)
+		}
+		return nil
+	}
+	if _, err := provider.Up(ctx); err != nil {
+		return fmt.Errorf("store: apply migrations: %w", err)
+	}
+	return nil
+}
+
+// autoMigrate reads system.auto_migrate, which defaults to on. A database with
+// no settings table is new, so the default applies. A value that is not a JSON
+// boolean is an error: Iglu fails closed instead of guessing.
+func autoMigrate(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
+	var hasSettings bool
+	if err := pool.QueryRow(ctx, "SELECT to_regclass('settings') IS NOT NULL").Scan(&hasSettings); err != nil {
+		return false, fmt.Errorf("store: look for the settings table: %w", err)
+	}
+	if !hasSettings {
+		return true, nil
+	}
+	row, err := New(pool).GetSetting(ctx, autoMigrateKey)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("store: read %s: %w", autoMigrateKey, err)
+	}
+	var auto bool
+	if err := json.Unmarshal(row.ValueJson, &auto); err != nil {
+		return false, fmt.Errorf("store: %s must be true or false", autoMigrateKey)
+	}
+	return auto, nil
+}
