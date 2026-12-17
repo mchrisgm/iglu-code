@@ -165,3 +165,42 @@ func TestMicrosoftSignInNeedsAllThreeValues(t *testing.T) {
 		t.Errorf("no secret: missing = %q", missing)
 	}
 }
+
+func TestGitHubSignInNeedsAllThreeValues(t *testing.T) {
+	orgs := []string{"firm", "firm-ds"}
+
+	got, missing := githubConfig("Iv23liAbC", "s3cret", orgs, "https://iglu.firm.example")
+	if len(missing) != 0 || got.ClientID != "Iv23liAbC" || got.ClientSecret != "s3cret" || len(got.Orgs) != 2 ||
+		got.RedirectURL != "https://iglu.firm.example/auth/callback/github" || got.WebURL != "" || got.APIURL != "" {
+		t.Errorf("complete: %+v, missing %q", got, missing)
+	}
+	// Nothing set is "off", not a mistake.
+	if _, missing := githubConfig("", "", nil, "https://iglu.firm.example"); len(missing) != 3 {
+		t.Errorf("nothing set: missing = %q, want all three", missing)
+	}
+	_, missing = githubConfig("", "s3cret", orgs, "https://iglu.firm.example")
+	if len(missing) != 1 || !strings.Contains(missing[0], "identity.github_client_id") {
+		t.Errorf("no client ID: missing = %q", missing)
+	}
+	_, missing = githubConfig("Iv23liAbC", "", orgs, "https://iglu.firm.example")
+	if len(missing) != 1 || !strings.Contains(missing[0], "IGLU_GITHUB_CLIENT_SECRET") {
+		t.Errorf("no secret: missing = %q", missing)
+	}
+	// Without an organisation everyone would be refused, so it counts as missing.
+	_, missing = githubConfig("Iv23liAbC", "s3cret", nil, "https://iglu.firm.example")
+	if len(missing) != 1 || !strings.Contains(missing[0], "identity.github_orgs") {
+		t.Errorf("no orgs: missing = %q", missing)
+	}
+}
+
+func TestLoadConfigReadsTheProviderSecrets(t *testing.T) {
+	cfg, problems := loadConfig(func(k string) string {
+		return map[string]string{
+			"IGLU_MOCK": "1", "IGLU_DATABASE_URL": "postgres://x",
+			"IGLU_ENTRA_CLIENT_SECRET": "entra-secret", "IGLU_GITHUB_CLIENT_SECRET": "github-secret",
+		}[k]
+	})
+	if len(problems) != 0 || cfg.entraClientSecret != "entra-secret" || cfg.githubClientSecret != "github-secret" {
+		t.Errorf("secrets not read: problems = %q", problems)
+	}
+}
