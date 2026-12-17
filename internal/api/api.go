@@ -38,8 +38,11 @@ type Config struct {
 	// Identity signs people in and checks sessions. Nil means nobody can sign
 	// in and every request is anonymous.
 	Identity *identity.Service
-	// Providers are the enabled sign-in providers (spec §4).
+	// Providers are the configured sign-in providers (spec §4).
 	Providers map[identity.Provider]identity.Authenticator
+	// AllowedProviders returns the providers the identity.login_providers
+	// setting allows right now. Nil allows every configured provider.
+	AllowedProviders func() []identity.Provider
 	// Mock is true when every external system is simulated (spec §30).
 	Mock bool
 }
@@ -52,6 +55,7 @@ type Server struct {
 	ui             fs.FS
 	identity       *identity.Service
 	providers      map[identity.Provider]identity.Authenticator
+	allowed        func() []identity.Provider
 	mock           bool
 	loginLimiter   *rateLimiter
 	mux            *http.ServeMux
@@ -68,6 +72,7 @@ func New(cfg Config) *Server {
 		ui:             cfg.UI,
 		identity:       cfg.Identity,
 		providers:      cfg.Providers,
+		allowed:        cfg.AllowedProviders,
 		mock:           cfg.Mock,
 		loginLimiter:   newRateLimiter(loginRatePerMinute),
 		mux:            http.NewServeMux(),
