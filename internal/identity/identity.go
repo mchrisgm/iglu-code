@@ -78,6 +78,8 @@ type Profile struct {
 	RefreshToken string
 	// Groups is every group the account holds at the provider right now.
 	Groups []ExternalGroup
+	// Directory is nil when the provider has no directory.
+	Directory *Directory
 }
 
 // ExternalGroup is a group an account holds at its provider: an Entra
@@ -128,6 +130,9 @@ type Refreshed struct {
 	RefreshToken string
 	// Groups is every group the account holds; meaningful without an error.
 	Groups []ExternalGroup
+	// Directory is nil when the provider has no directory; meaningful
+	// without an error.
+	Directory *Directory
 }
 
 // Client is where a session was started from, shown on the Profile page.

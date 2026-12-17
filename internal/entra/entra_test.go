@@ -1,6 +1,7 @@
 package entra
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
@@ -33,18 +34,24 @@ const (
 // the token endpoint, signing whatever claims the test asks for.
 type fakeEntra struct {
 	*httptest.Server
-	key         *rsa.PrivateKey
-	signWith    *rsa.PrivateKey // defaults to key
-	claims      map[string]any
-	tokenForm   url.Values // the last token request
-	tokenFail   bool
-	groups      string // what Graph answers for getMemberObjects
-	graphStatus int    // a status other than 200 from Graph
-	graphBody   string // the last body sent to Graph
-	graphAuth   string // and its Authorization header
-	nextRefresh string // the refresh token a refresh answers with; may be empty
-	tokenErr    string // the OAuth error the token endpoint answers; default invalid_grant
-	down        atomic.Bool
+	key           *rsa.PrivateKey
+	signWith      *rsa.PrivateKey // defaults to key
+	claims        map[string]any
+	tokenForm     url.Values // the last token request
+	tokenFail     bool
+	groups        string // what Graph answers for getMemberObjects
+	graphStatus   int    // a status other than 200 from Graph
+	graphBody     string // the last body sent to Graph
+	graphAuth     string // and its Authorization header
+	me            string // what Graph answers for /me; {} when empty
+	meStatus      int    // a status other than 200 for /me
+	meQuery       string // the last query sent to /me
+	meAuth        string // and its Authorization header
+	manager       string // what Graph answers for /me/manager; 404 when empty
+	managerStatus int    // a status other than 200 or 404 for /me/manager
+	nextRefresh   string // the refresh token a refresh answers with; may be empty
+	tokenErr      string // the OAuth error the token endpoint answers; default invalid_grant
+	down          atomic.Bool
 }
 
 func newFake(t *testing.T) *fakeEntra {
@@ -95,6 +102,26 @@ func newFake(t *testing.T) *fakeEntra {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(f.groups))
+	})
+	mux.HandleFunc("GET /graph/v1.0/me", func(w http.ResponseWriter, r *http.Request) {
+		f.meQuery, f.meAuth = r.URL.RawQuery, r.Header.Get("Authorization")
+		if f.meStatus != 0 {
+			http.Error(w, `{"error":{"code":"no"}}`, f.meStatus)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(cmp.Or(f.me, "{}")))
+	})
+	mux.HandleFunc("GET /graph/v1.0/me/manager", func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case f.managerStatus != 0:
+			http.Error(w, `{"error":{"code":"no"}}`, f.managerStatus)
+		case f.manager == "" || r.URL.RawQuery != "$select=id":
+			http.Error(w, `{"error":{"code":"Request_ResourceNotFound"}}`, http.StatusNotFound)
+		default:
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(f.manager))
+		}
 	})
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if f.down.Load() {
@@ -201,6 +228,7 @@ func TestExchangeReturnsTheVerifiedProfile(t *testing.T) {
 		Email:        "alice.adams@firm.example",
 		RefreshToken: "rt-alice",
 		Groups:       []identity.ExternalGroup{},
+		Directory:    &identity.Directory{},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("profile = %+v\nwant      %+v", got, want)
@@ -353,6 +381,79 @@ func TestRefreshReturnsTheGroupsAndKeepsTheTokenWhenTheyCannotBeRead(t *testing.
 		t.Errorf("Graph was asked with %q, want the refreshed access token", f.graphAuth)
 	}
 	f.graphStatus = http.StatusServiceUnavailable
+	got, err = f.provider().Refresh(context.Background(), "rt-alice")
+	if err == nil || errors.Is(err, identity.ErrRevoked) || got.RefreshToken != "rt-alice-2" {
+		t.Fatalf("Refresh = %+v, %v; want the new token beside a failure that is not ErrRevoked", got, err)
+	}
+}
+
+const (
+	meResearch  = `{"@odata.context":"x","department":"Research","jobTitle":"Developer","employeeOrgData":{"division":"Markets","costCenter":"CC-100"}}`
+	managerMaya = `{"@odata.type":"#microsoft.graph.user","id":"oid-maya"}`
+)
+
+func TestExchangeReadsTheDirectoryAttributesFromGraph(t *testing.T) {
+	f := newFake(t)
+	f.me, f.manager = meResearch, managerMaya
+	got, err := f.provider().Exchange(context.Background(), "the-code", secret)
+	if err != nil {
+		t.Fatalf("Exchange: %v", err)
+	}
+	want := identity.Directory{Department: "Research", JobTitle: "Developer", CostCentre: "CC-100", ManagerSubject: "oid-maya"}
+	if got.Directory == nil || *got.Directory != want {
+		t.Errorf("directory = %+v, want %+v", got.Directory, want)
+	}
+	// Graph leaves these three out unless they are asked for by name.
+	if f.meQuery != "$select=department,jobTitle,employeeOrgData" || f.meAuth != "Bearer at" {
+		t.Errorf("Graph was asked %q with %q", f.meQuery, f.meAuth)
+	}
+}
+
+func TestExchangeAcceptsAPersonTheDirectorySaysLittleAbout(t *testing.T) {
+	for name, status := range map[string]int{
+		"no manager assigned":                 0, // the fake answers 404
+		"the tenant keeps the manager secret": http.StatusForbidden,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.me, f.managerStatus = `{"department":null,"jobTitle":"Analyst","employeeOrgData":null}`, status
+			got, err := f.provider().Exchange(context.Background(), "the-code", secret)
+			if err != nil {
+				t.Fatalf("Exchange: %v", err)
+			}
+			if got.Directory == nil || *got.Directory != (identity.Directory{JobTitle: "Analyst"}) {
+				t.Errorf("directory = %+v, want only the job title", got.Directory)
+			}
+		})
+	}
+}
+
+func TestExchangeFailsWhenTheDirectoryCannotBeRead(t *testing.T) {
+	for name, breakIt := range map[string]func(*fakeEntra){
+		"profile": func(f *fakeEntra) { f.meStatus = http.StatusServiceUnavailable },
+		"manager": func(f *fakeEntra) { f.managerStatus = http.StatusServiceUnavailable },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			breakIt(f)
+			if _, err := f.provider().Exchange(context.Background(), "the-code", secret); err == nil {
+				t.Fatal("a sign-in without its directory attributes was accepted")
+			}
+		})
+	}
+}
+
+func TestRefreshReturnsTheDirectoryAndKeepsTheTokenWhenItCannotBeRead(t *testing.T) {
+	f := newFake(t)
+	f.nextRefresh, f.me, f.manager = "rt-alice-2", meResearch, managerMaya
+	got, err := f.provider().Refresh(context.Background(), "rt-alice")
+	if err != nil || got.Directory == nil || got.Directory.CostCentre != "CC-100" || got.Directory.ManagerSubject != "oid-maya" {
+		t.Fatalf("Refresh = %+v (%+v), %v; want the directory attributes", got, got.Directory, err)
+	}
+	if f.meAuth != "Bearer at2" {
+		t.Errorf("Graph was asked with %q, want the refreshed access token", f.meAuth)
+	}
+	f.meStatus = http.StatusServiceUnavailable
 	got, err = f.provider().Refresh(context.Background(), "rt-alice")
 	if err == nil || errors.Is(err, identity.ErrRevoked) || got.RefreshToken != "rt-alice-2" {
 		t.Fatalf("Refresh = %+v, %v; want the new token beside a failure that is not ErrRevoked", got, err)

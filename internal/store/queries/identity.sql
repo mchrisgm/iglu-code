@@ -139,3 +139,17 @@ DELETE FROM external_groups WHERE provider = $1 AND subject = $2;
 -- ids and names are parallel arrays.
 INSERT INTO external_groups (provider, subject, group_id, name)
 SELECT sqlc.arg(provider), sqlc.arg(subject), unnest(sqlc.arg(ids)::text[]), unnest(sqlc.arg(names)::text[]);
+
+-- name: SetDirectory :exec
+-- The manager is whoever holds the manager's account of the same provider;
+-- NULL while nobody does, and nobody is their own manager.
+UPDATE users u
+SET department = NULLIF(@department::text, ''),
+    job_title = NULLIF(@job_title::text, ''),
+    cost_centre = NULLIF(@cost_centre::text, ''),
+    manager_user_id = (
+        SELECT m.user_id FROM identities m
+        WHERE m.provider = @provider AND m.subject = @manager_subject::text AND m.user_id <> u.id
+    )
+FROM identities i
+WHERE i.provider = @provider AND i.subject = @subject AND u.id = i.user_id;
