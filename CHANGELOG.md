@@ -53,6 +53,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
   about each account. A disabled or removed Entra account suspends the person; a lost
   GitHub organisation membership disables their GitHub account. See
   [When someone leaves](docs/admin/offboarding.md).
+- Iglu reads each person's Entra security groups and GitHub teams at sign-in and every
+  15 minutes. They grant nothing yet; linking Iglu groups to them comes later.
 - `TRUSTED_PROXY_CIDRS` sets the trusted reverse proxies on first start, so client
   addresses are right from the first request behind a proxy.
 - `IGLU_BASE_URL` is now required outside mock mode and must be HTTPS

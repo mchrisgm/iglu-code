@@ -12,6 +12,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addExternalGroups = `-- name: AddExternalGroups :exec
+INSERT INTO external_groups (provider, subject, group_id, name)
+SELECT $1, $2, unnest($3::text[]), unnest($4::text[])
+`
+
+type AddExternalGroupsParams struct {
+	Provider string
+	Subject  string
+	Ids      []string
+	Names    []string
+}
+
+// ids and names are parallel arrays.
+func (q *Queries) AddExternalGroups(ctx context.Context, arg AddExternalGroupsParams) error {
+	_, err := q.db.Exec(ctx, addExternalGroups,
+		arg.Provider,
+		arg.Subject,
+		arg.Ids,
+		arg.Names,
+	)
+	return err
+}
+
 const createIdentity = `-- name: CreateIdentity :exec
 INSERT INTO identities (provider, subject, user_id, login, linked_at)
 VALUES ($1, $2, $3, $4, $5)
@@ -98,6 +121,20 @@ func (q *Queries) DeleteExpiredSessions(ctx context.Context, arg DeleteExpiredSe
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteExternalGroups = `-- name: DeleteExternalGroups :exec
+DELETE FROM external_groups WHERE provider = $1 AND subject = $2
+`
+
+type DeleteExternalGroupsParams struct {
+	Provider string
+	Subject  string
+}
+
+func (q *Queries) DeleteExternalGroups(ctx context.Context, arg DeleteExternalGroupsParams) error {
+	_, err := q.db.Exec(ctx, deleteExternalGroups, arg.Provider, arg.Subject)
+	return err
 }
 
 const deleteIdentity = `-- name: DeleteIdentity :exec

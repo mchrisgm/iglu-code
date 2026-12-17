@@ -6,9 +6,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -30,6 +33,8 @@ type fakeGitHub struct {
 	memberships map[string]string // org (lower case) -> membership state
 	orgStatus   map[string]int    // org -> a status other than 200/404
 	asked       []string          // the API paths asked, in order
+	teams       []string          // each page GET /user/teams answers, in order
+	teamsStatus int               // a status other than 200 for /user/teams
 }
 
 func newFake(t *testing.T) *fakeGitHub {
@@ -72,6 +77,18 @@ func newFake(t *testing.T) *fakeGitHub {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"state": state, "role": "member"})
+	}))
+	mux.HandleFunc("GET /api/user/teams", api(func(w http.ResponseWriter, r *http.Request) {
+		if f.teamsStatus != 0 {
+			http.Error(w, `{"message":"no"}`, f.teamsStatus)
+			return
+		}
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		if r.URL.Query().Get("per_page") != "100" || page < 1 || page > len(f.teams) {
+			_, _ = w.Write([]byte(`[]`))
+			return
+		}
+		_, _ = w.Write([]byte(f.teams[page-1]))
 	}))
 	f.Server = httptest.NewServer(mux)
 	t.Cleanup(f.Close)
@@ -134,8 +151,8 @@ func TestExchangeIdentifiesAnActiveMemberByNumericID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := identity.Profile{Provider: identity.GitHub, Subject: "583231", Login: "hugo", DisplayName: "Hugo Contractor", Email: "hugo@contractor.example", RefreshToken: "ghr_user"}
-	if got != want {
+	want := identity.Profile{Provider: identity.GitHub, Subject: "583231", Login: "hugo", DisplayName: "Hugo Contractor", Email: "hugo@contractor.example", RefreshToken: "ghr_user", Groups: []identity.ExternalGroup{}}
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("profile = %+v, want %+v", got, want)
 	}
 	for key, want := range map[string]string{
@@ -169,7 +186,7 @@ func TestExchangeAcceptsActiveMembershipOfAnyAllowedOrg(t *testing.T) {
 	if _, err := f.provider("firm", "Firm-DS").Exchange(context.Background(), "c", secret); err != nil {
 		t.Fatalf("member of the second org: %v", err)
 	}
-	if want := []string{"/api/user", "/api/user/memberships/orgs/firm", "/api/user/memberships/orgs/Firm-DS"}; strings.Join(f.asked, " ") != strings.Join(want, " ") {
+	if want := []string{"/api/user", "/api/user/memberships/orgs/firm", "/api/user/memberships/orgs/Firm-DS", "/api/user/teams"}; strings.Join(f.asked, " ") != strings.Join(want, " ") {
 		t.Errorf("asked %q, want %q", f.asked, want)
 	}
 }
@@ -229,16 +246,16 @@ func TestRefreshChecksMembershipAndReturnsTheNewToken(t *testing.T) {
 	f := newFake(t)
 	f.tokenBody = `{"access_token":"ghu_user","expires_in":28800,"refresh_token":"ghr_next","refresh_token_expires_in":15897600,"token_type":"bearer"}`
 	got, err := f.provider("firm").Refresh(context.Background(), "ghr_user")
-	if err != nil || got != "ghr_next" {
-		t.Fatalf("Refresh = %q, %v; want ghr_next", got, err)
+	if err != nil || got.RefreshToken != "ghr_next" {
+		t.Fatalf("Refresh = %+v, %v; want ghr_next", got, err)
 	}
 	for key, want := range map[string]string{"grant_type": "refresh_token", "refresh_token": "ghr_user", "client_id": clientID, "client_secret": "app-secret"} {
 		if got := f.tokenForm.Get(key); got != want {
 			t.Errorf("token request %s = %q, want %q", key, got, want)
 		}
 	}
-	if len(f.asked) != 1 || f.asked[0] != "/api/user/memberships/orgs/firm" {
-		t.Errorf("asked %q, want only the membership", f.asked)
+	if want := "/api/user/memberships/orgs/firm /api/user/teams"; strings.Join(f.asked, " ") != want {
+		t.Errorf("asked %q, want %q", f.asked, want)
 	}
 }
 
@@ -251,8 +268,8 @@ func TestRefreshReportsALostMembershipButStillReturnsTheNewToken(t *testing.T) {
 		t.Fatalf("err = %v, want ErrRevoked", err)
 	}
 	// GitHub has already retired the old token, so the new one must not be lost.
-	if got != "ghr_next" {
-		t.Errorf("token = %q, want ghr_next", got)
+	if got.RefreshToken != "ghr_next" {
+		t.Errorf("token = %q, want ghr_next", got.RefreshToken)
 	}
 }
 
@@ -261,16 +278,16 @@ func TestRefreshKeepsTheNewTokenWhenMembershipCannotBeAsked(t *testing.T) {
 	f.tokenBody = `{"access_token":"ghu_user","refresh_token":"ghr_next","token_type":"bearer"}`
 	f.orgStatus["firm"] = http.StatusInternalServerError
 	got, err := f.provider("firm").Refresh(context.Background(), "ghr_user")
-	if err == nil || errors.Is(err, identity.ErrRevoked) || got != "ghr_next" {
-		t.Fatalf("Refresh = %q, %v; want ghr_next and a failure that is not ErrRevoked", got, err)
+	if err == nil || errors.Is(err, identity.ErrRevoked) || got.RefreshToken != "ghr_next" {
+		t.Fatalf("Refresh = %+v, %v; want ghr_next and a failure that is not ErrRevoked", got, err)
 	}
 }
 
 func TestRefreshReportsADeadTokenButNotAWrongClientSecret(t *testing.T) {
 	f := newFake(t)
 	f.tokenBody = `{"error":"bad_refresh_token","error_description":"The refresh token passed is incorrect or expired."}`
-	if got, err := f.provider("firm").Refresh(context.Background(), "ghr_user"); !errors.Is(err, identity.ErrRevoked) || got != "" {
-		t.Fatalf("dead token: Refresh = %q, %v; want ErrRevoked", got, err)
+	if got, err := f.provider("firm").Refresh(context.Background(), "ghr_user"); !errors.Is(err, identity.ErrRevoked) || got.RefreshToken != "" {
+		t.Fatalf("dead token: Refresh = %+v, %v; want ErrRevoked", got, err)
 	}
 	f.tokenBody = `{"error":"incorrect_client_credentials","error_description":"The client_id and/or client_secret passed are incorrect."}`
 	if _, err := f.provider("firm").Refresh(context.Background(), "ghr_user"); err == nil || errors.Is(err, identity.ErrRevoked) {
@@ -278,5 +295,56 @@ func TestRefreshReportsADeadTokenButNotAWrongClientSecret(t *testing.T) {
 	}
 	if len(f.asked) != 0 {
 		t.Errorf("asked %q after a refused refresh", f.asked)
+	}
+}
+
+// A full page of 100 teams in another organisation, so the second page is asked for.
+func otherOrgPage() string {
+	teams := make([]string, 100)
+	for i := range teams {
+		teams[i] = fmt.Sprintf(`{"id":%d,"slug":"t%d","name":"T","organization":{"login":"elsewhere"}}`, 9000+i, i)
+	}
+	return "[" + strings.Join(teams, ",") + "]"
+}
+
+func TestExchangeReadsTheTeamsInAllowedOrganisationsOnly(t *testing.T) {
+	f := newFake(t)
+	f.teams = []string{
+		otherOrgPage(),
+		`[{"id":11,"slug":"quant-devs","name":"Quant Devs","organization":{"login":"Firm"}},
+		  {"id":12,"slug":"platform","name":"Platform","organization":{"login":"firm-ds"}},
+		  {"id":11,"slug":"quant-devs","name":"Quant Devs","organization":{"login":"Firm"}}]`,
+	}
+	got, err := f.provider("firm", "Firm-DS").Exchange(context.Background(), "c", secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []identity.ExternalGroup{{ID: "11", Name: "Firm/quant-devs"}, {ID: "12", Name: "firm-ds/platform"}}
+	if !reflect.DeepEqual(got.Groups, want) {
+		t.Errorf("groups = %+v, want %+v", got.Groups, want)
+	}
+}
+
+func TestExchangeFailsWhenTeamsCannotBeRead(t *testing.T) {
+	f := newFake(t)
+	f.teamsStatus = http.StatusInternalServerError
+	_, err := f.provider("firm").Exchange(context.Background(), "c", secret)
+	if err == nil || errors.Is(err, identity.ErrDenied) {
+		t.Fatalf("err = %v, want a failure that is not a refusal", err)
+	}
+}
+
+func TestRefreshReturnsTheTeamsAndKeepsTheTokenWhenTheyCannotBeRead(t *testing.T) {
+	f := newFake(t)
+	f.tokenBody = `{"access_token":"ghu_user","refresh_token":"ghr_next","token_type":"bearer"}`
+	f.teams = []string{`[{"id":11,"slug":"quant-devs","name":"Quant Devs","organization":{"login":"firm"}}]`}
+	got, err := f.provider("firm").Refresh(context.Background(), "ghr_user")
+	if err != nil || got.RefreshToken != "ghr_next" || len(got.Groups) != 1 || got.Groups[0].ID != "11" {
+		t.Fatalf("Refresh = %+v, %v; want ghr_next and team 11", got, err)
+	}
+	f.teamsStatus = http.StatusBadGateway
+	got, err = f.provider("firm").Refresh(context.Background(), "ghr_user")
+	if err == nil || errors.Is(err, identity.ErrRevoked) || got.RefreshToken != "ghr_next" {
+		t.Fatalf("Refresh = %+v, %v; want ghr_next beside a failure that is not ErrRevoked", got, err)
 	}
 }

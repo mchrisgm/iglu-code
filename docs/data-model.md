@@ -60,6 +60,23 @@ Primary key `(provider, subject)`, so an account belongs to one user only. Uniqu
 on `(user_id, provider)`, so a user has at most one account of each provider. Index on
 `user_id`.
 
+### `external_groups`
+
+Created by migration `00006`. The groups each account holds at its provider: Entra
+security groups (nested ones included) and GitHub teams in the allowed organisations.
+An account's rows are replaced whole at each sign-in and each token refresh, and
+deleted when the account is disabled or unlinked.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `provider` | `text` | no | With `subject`, a foreign key to `identities`, deleted with the account. |
+| `subject` | `text` | no | |
+| `group_id` | `text` | no | The provider's permanent id: the Entra group's object id or the numeric GitHub team id. |
+| `name` | `text` | no | For display: `organisation/team-slug` for GitHub. Empty for Microsoft, which gives ids only. |
+
+Indexes: the primary key on `(provider, subject, group_id)`; `(provider, group_id)`
+for "who holds this group?".
+
 ### `sessions`
 
 Server-side sessions. The cookie holds a random token; this table holds only its

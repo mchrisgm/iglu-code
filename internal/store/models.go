@@ -10,6 +10,13 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type ExternalGroup struct {
+	Provider string
+	Subject  string
+	GroupID  string
+	Name     string
+}
+
 type Identity struct {
 	Provider       string
 	Subject        string

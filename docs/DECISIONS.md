@@ -688,3 +688,29 @@ and the two REST calls. A real sign-in needs a GitHub App.
   token no configured key opens. Users suspended by a person are not checked.
 - **Mock mode:** nobody in the mock directory leaves, so the task runs and keeps
   everyone. The refusal paths are covered by tests with fake providers.
+
+## D-036: External groups (§4)
+
+- **Sources (verified against the providers' documentation).** Microsoft:
+  `POST /v1.0/me/getMemberObjects` with `securityEnabledOnly: true`, which is
+  transitive and needs only the delegated `User.Read` already asked for. It returns
+  object ids alone, so no names are stored for Entra groups; the admin screen that
+  links groups can look names up. GitHub: `GET /user/teams` (100 a page, at most 20
+  pages, marked `shortcut:`), kept only for organisations in `identity.github_orgs`,
+  stored by numeric team id with `organisation/slug` for display.
+- **The list is the whole truth.** `external_groups(provider, subject, group_id,
+  name)` is replaced whole for an account at every sign-in, link and successful
+  refresh. Ids identify; names are display only (a team can be renamed).
+- **Failing safely in both directions.** A sign-in whose groups cannot be read fails
+  ("Sign-in didn't complete"): signing someone in with an empty list would strip
+  access that group links grant, and with a stale list could keep access they lost.
+  A refresh that fails keeps the stored list until the provider answers, because an
+  outage must not look like leaving every group; the token it rotated is still kept.
+  A disabled account's groups are deleted with its token.
+- **`identity.Refresher` now returns `Refreshed{RefreshToken, Groups}`**, one trip
+  to the provider for both.
+- **Mock mode:** every mock Microsoft account holds one Entra group and every mock
+  GitHub account one team; the seed groups of §30 attach when group links exist.
+- **Not here:** the Graph profile attributes (`department`, `jobTitle`, cost centre,
+  manager) are row 9f4b; the on-demand "I just activated a role" refresh (§4.1)
+  arrives with roles (row 10).

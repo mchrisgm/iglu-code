@@ -131,3 +131,11 @@ UPDATE users SET status = 'active', suspended_reason = NULL WHERE id = $1;
 
 -- name: DeleteUserSessions :execrows
 DELETE FROM sessions WHERE user_id = $1;
+
+-- name: DeleteExternalGroups :exec
+DELETE FROM external_groups WHERE provider = $1 AND subject = $2;
+
+-- name: AddExternalGroups :exec
+-- ids and names are parallel arrays.
+INSERT INTO external_groups (provider, subject, group_id, name)
+SELECT sqlc.arg(provider), sqlc.arg(subject), unnest(sqlc.arg(ids)::text[]), unnest(sqlc.arg(names)::text[]);

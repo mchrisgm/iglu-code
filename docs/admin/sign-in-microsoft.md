@@ -61,6 +61,12 @@ sign-in, and names your tenant. People are identified by their immutable object 
 (`oid`), never by e-mail address or name, so a renamed account stays the same person
 and a reused address does not become them.
 
+At every sign-in, and every 15 minutes after, Iglu asks Microsoft Graph for the
+person's **security groups**, nested ones included (`POST /me/getMemberObjects`, which
+`User.Read` allows), and keeps their object IDs with the account. Asking Graph avoids
+the limit on how many groups a token can carry. If Graph cannot be asked, the sign-in
+fails with "Sign-in didn't complete. Try again."
+
 Every 15 minutes Iglu asks Microsoft whether each account is still good, and suspends
 a person whose account was disabled or removed; see
 [When someone leaves](offboarding.md).
@@ -82,6 +88,7 @@ as a `sign-in refused` warning with the request ID. Common causes:
 | Log reason | Likely cause |
 |---|---|
 | `entra: discovery: …` | Iglu cannot reach `login.microsoftonline.com`. Check outbound access and proxies. |
+| `entra: groups: status …` | Microsoft Graph refused to list the person's groups. Check that the `User.Read` permission is granted. |
 | `entra: redeem code: …` | Wrong or expired client secret, or the redirect URI does not match the registration. |
 | `the id token is from another tenant` | The tenant ID setting is not your tenant. |
 | `state does not match` | The person took more than ten minutes, or opened an old link. They should start again. |

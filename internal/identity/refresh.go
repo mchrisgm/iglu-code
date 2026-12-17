@@ -92,7 +92,8 @@ func (s *Service) refreshNext(ctx context.Context, providers map[Provider]Refres
 		}
 
 		did.Checked++
-		next, refreshErr := refresher.Refresh(ctx, string(token))
+		got, refreshErr := refresher.Refresh(ctx, string(token))
+		next := got.RefreshToken
 		if errors.Is(refreshErr, ErrRevoked) {
 			did.Revoked++
 			suspended, err := revoke(ctx, q, row, now)
@@ -108,6 +109,10 @@ func (s *Service) refreshNext(ctx context.Context, providers map[Provider]Refres
 			did.Failed++
 			slog.WarnContext(ctx, "could not ask the provider about an account; trying again next interval",
 				"provider", row.Provider, "user_id", row.UserID.String(), "error", refreshErr.Error())
+		} else if err := setGroups(ctx, q, provider, row.Subject, got.Groups); err != nil {
+			// Only a full answer replaces the groups: an outage must not
+			// look like leaving every one of them.
+			return err
 		}
 		if next != "" && next != string(token) {
 			sealed, err := s.keys.Seal([]byte(next), bound)
@@ -139,6 +144,10 @@ func revoke(ctx context.Context, q *store.Queries, row store.NextDueTokenRow, no
 		return false, err
 	}
 	if _, err := q.DeleteSessionsByProvider(ctx, store.DeleteSessionsByProviderParams{UserID: row.UserID, AuthProvider: row.Provider}); err != nil {
+		return false, err
+	}
+	// A disabled account holds no groups (spec §4: "and its teams").
+	if err := q.DeleteExternalGroups(ctx, store.DeleteExternalGroupsParams{Provider: row.Provider, Subject: row.Subject}); err != nil {
 		return false, err
 	}
 	suspended = Provider(row.Provider) == Microsoft

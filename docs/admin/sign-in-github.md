@@ -67,6 +67,12 @@ organisation blocks the app is refused and sees "Your account doesn't have acces
 Iglu. Contact IT if you need it." The refusal is in Iglu's log as a `sign-in refused`
 warning with their GitHub login and numeric ID.
 
+At every sign-in, and every 15 minutes after, Iglu also reads the person's **teams**
+in the listed organisations (teams elsewhere are ignored) and keeps them with the
+account, by team ID. If the teams cannot be read, the sign-in fails with "Sign-in
+didn't complete. Try again."; between sign-ins the last list is kept until GitHub
+answers again.
+
 People are identified by their numeric GitHub user ID, never by login name: a renamed
 account stays the same person, and a login someone else takes over does not become
 them.
@@ -83,10 +89,11 @@ didn't complete. Try again." A GitHub outage is never treated as a refusal.
 |---|---|
 | `github: redeem code: …` | Wrong client secret or client ID, or the callback URL does not match the app's. |
 | `… is not an active member of an allowed organisation` | The person is not an active member, or the app is not installed on that organisation, or it lacks **Members: Read-only**. |
+| `github: teams: status …` | GitHub would not list the person's teams. Check that the app is installed on the organisation with **Members: Read-only**, then [githubstatus.com](https://www.githubstatus.com). |
 | `github: membership of "…": status …` | GitHub returned an unexpected error. Try again; check [githubstatus.com](https://www.githubstatus.com). |
 | `state does not match` | The person took more than ten minutes, or opened an old link. They should start again. |
 
 ## Not yet available
 
-Reading teams, repository access and GitHub Enterprise Server addresses arrive with
-later releases. See [STATUS.md](../../STATUS.md).
+Repository access and GitHub Enterprise Server addresses arrive with later releases.
+Teams are stored but grant nothing until groups can be linked to them. See [STATUS.md](../../STATUS.md).

@@ -8,9 +8,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -36,6 +38,10 @@ type fakeEntra struct {
 	claims      map[string]any
 	tokenForm   url.Values // the last token request
 	tokenFail   bool
+	groups      string // what Graph answers for getMemberObjects
+	graphStatus int    // a status other than 200 from Graph
+	graphBody   string // the last body sent to Graph
+	graphAuth   string // and its Authorization header
 	nextRefresh string // the refresh token a refresh answers with; may be empty
 	tokenErr    string // the OAuth error the token endpoint answers; default invalid_grant
 	down        atomic.Bool
@@ -47,7 +53,7 @@ func newFake(t *testing.T) *fakeEntra {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fakeEntra{key: key}
+	f := &fakeEntra{key: key, groups: `{"value":[]}`}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /"+tenant+"/v2.0/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
@@ -79,6 +85,16 @@ func newFake(t *testing.T) *fakeEntra {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at", "refresh_token": "rt-alice", "token_type": "Bearer", "expires_in": 3600, "id_token": f.sign(t)})
+	})
+	mux.HandleFunc("POST /graph/v1.0/me/getMemberObjects", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		f.graphBody, f.graphAuth = string(body), r.Header.Get("Authorization")
+		if f.graphStatus != 0 {
+			http.Error(w, `{"error":{"code":"no"}}`, f.graphStatus)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(f.groups))
 	})
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if f.down.Load() {
@@ -129,6 +145,7 @@ func (f *fakeEntra) sign(t *testing.T) string {
 func (f *fakeEntra) provider() *Provider {
 	return New(Config{
 		Authority:    f.URL,
+		GraphURL:     f.URL + "/graph",
 		TenantID:     tenant,
 		ClientID:     clientID,
 		ClientSecret: "s3cret",
@@ -183,8 +200,9 @@ func TestExchangeReturnsTheVerifiedProfile(t *testing.T) {
 		DisplayName:  "Alice Adams",
 		Email:        "alice.adams@firm.example",
 		RefreshToken: "rt-alice",
+		Groups:       []identity.ExternalGroup{},
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("profile = %+v\nwant      %+v", got, want)
 	}
 	for key, want := range map[string]string{
@@ -263,8 +281,8 @@ func TestRefreshReturnsTheTokenToKeep(t *testing.T) {
 	f := newFake(t)
 	f.nextRefresh = "rt-alice-2"
 	got, err := f.provider().Refresh(context.Background(), "rt-alice")
-	if err != nil || got != "rt-alice-2" {
-		t.Fatalf("Refresh = %q, %v; want rt-alice-2", got, err)
+	if err != nil || got.RefreshToken != "rt-alice-2" {
+		t.Fatalf("Refresh = %+v, %v; want rt-alice-2", got, err)
 	}
 	for key, want := range map[string]string{"grant_type": "refresh_token", "refresh_token": "rt-alice", "client_id": clientID, "client_secret": "s3cret"} {
 		if f.tokenForm.Get(key) != want {
@@ -273,8 +291,8 @@ func TestRefreshReturnsTheTokenToKeep(t *testing.T) {
 	}
 	// Microsoft may answer without a new refresh token: the old one stays.
 	f.nextRefresh = ""
-	if got, err := f.provider().Refresh(context.Background(), "rt-alice"); err != nil || got != "rt-alice" {
-		t.Fatalf("Refresh with no new token = %q, %v; want rt-alice", got, err)
+	if got, err := f.provider().Refresh(context.Background(), "rt-alice"); err != nil || got.RefreshToken != "rt-alice" {
+		t.Fatalf("Refresh with no new token = %+v, %v; want rt-alice", got, err)
 	}
 }
 
@@ -296,5 +314,47 @@ func TestRefreshReportsARevokedAccountOnInvalidGrantOnly(t *testing.T) {
 	f.down.Store(true)
 	if _, err := f.provider().Refresh(context.Background(), "rt-alice"); err == nil || errors.Is(err, identity.ErrRevoked) {
 		t.Errorf("outage: err = %v, want a failure that is not ErrRevoked", err)
+	}
+}
+
+func TestExchangeReadsTheSecurityGroupsFromGraph(t *testing.T) {
+	f := newFake(t)
+	f.groups = `{"value":["aaaaaaaa-0000-0000-0000-000000000001","aaaaaaaa-0000-0000-0000-000000000002","","aaaaaaaa-0000-0000-0000-000000000001"]}`
+	got, err := f.provider().Exchange(context.Background(), "the-code", secret)
+	if err != nil {
+		t.Fatalf("Exchange: %v", err)
+	}
+	want := []identity.ExternalGroup{{ID: "aaaaaaaa-0000-0000-0000-000000000001"}, {ID: "aaaaaaaa-0000-0000-0000-000000000002"}}
+	if !reflect.DeepEqual(got.Groups, want) {
+		t.Errorf("groups = %+v, want %+v", got.Groups, want)
+	}
+	if f.graphAuth != "Bearer at" || !strings.Contains(f.graphBody, `"securityEnabledOnly":true`) {
+		t.Errorf("Graph was asked with %q and %s", f.graphAuth, f.graphBody)
+	}
+}
+
+func TestExchangeFailsWhenGroupsCannotBeRead(t *testing.T) {
+	f := newFake(t)
+	f.graphStatus = http.StatusForbidden
+	if _, err := f.provider().Exchange(context.Background(), "the-code", secret); err == nil {
+		t.Fatal("a sign-in without its groups was accepted")
+	}
+}
+
+func TestRefreshReturnsTheGroupsAndKeepsTheTokenWhenTheyCannotBeRead(t *testing.T) {
+	f := newFake(t)
+	f.nextRefresh = "rt-alice-2"
+	f.groups = `{"value":["aaaaaaaa-0000-0000-0000-000000000009"]}`
+	got, err := f.provider().Refresh(context.Background(), "rt-alice")
+	if err != nil || len(got.Groups) != 1 || got.Groups[0].ID != "aaaaaaaa-0000-0000-0000-000000000009" {
+		t.Fatalf("Refresh = %+v, %v; want one group", got, err)
+	}
+	if f.graphAuth != "Bearer at2" {
+		t.Errorf("Graph was asked with %q, want the refreshed access token", f.graphAuth)
+	}
+	f.graphStatus = http.StatusServiceUnavailable
+	got, err = f.provider().Refresh(context.Background(), "rt-alice")
+	if err == nil || errors.Is(err, identity.ErrRevoked) || got.RefreshToken != "rt-alice-2" {
+		t.Fatalf("Refresh = %+v, %v; want the new token beside a failure that is not ErrRevoked", got, err)
 	}
 }

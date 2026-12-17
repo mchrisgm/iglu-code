@@ -3,6 +3,7 @@ package mock
 import (
 	"context"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -73,7 +74,11 @@ func TestPeopleCoversTheSeedUsersOfTheSpec(t *testing.T) {
 
 func TestIdPRefreshKeepsEveryoneSignedIn(t *testing.T) {
 	got, err := IdP(identity.GitHub).Refresh(context.Background(), "mock-refresh-hugo")
-	if err != nil || got != "mock-refresh-hugo" {
-		t.Errorf("Refresh = %q, %v; want the same token", got, err)
+	if err != nil || got.RefreshToken != "mock-refresh-hugo" || len(got.Groups) == 0 {
+		t.Errorf("Refresh = %+v, %v; want the same token and the provider's groups", got, err)
+	}
+	signedIn, _ := IdP(identity.GitHub).Exchange(context.Background(), "hugo", "")
+	if !reflect.DeepEqual(signedIn.Groups, got.Groups) {
+		t.Errorf("groups at sign-in %+v, at refresh %+v", signedIn.Groups, got.Groups)
 	}
 }
