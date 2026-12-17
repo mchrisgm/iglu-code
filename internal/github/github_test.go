@@ -1,0 +1,225 @@
+package github
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/identity"
+)
+
+const (
+	clientID = "Iv23liAbCdEfGhIjKlMn"
+	secret   = "login-secret-from-the-cookie-0123456789abcdefghi" //nolint:gosec // G101: a made-up value for tests
+)
+
+// fakeGitHub stands in for github.com and api.github.com: the token endpoint,
+// the signed-in user and their organisation memberships.
+type fakeGitHub struct {
+	*httptest.Server
+	tokenForm   url.Values        // the last token request
+	tokenBody   string            // what the token endpoint answers
+	user        string            // what GET /user answers
+	memberships map[string]string // org (lower case) -> membership state
+	orgStatus   map[string]int    // org -> a status other than 200/404
+	asked       []string          // the API paths asked, in order
+}
+
+func newFake(t *testing.T) *fakeGitHub {
+	t.Helper()
+	f := &fakeGitHub{
+		tokenBody:   `{"access_token":"ghu_user","token_type":"bearer","scope":""}`,
+		user:        `{"id":583231,"login":"hugo","name":"Hugo Contractor","email":"hugo@contractor.example"}`,
+		memberships: map[string]string{"firm": "active"},
+		orgStatus:   map[string]int{},
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /login/oauth/access_token", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.tokenForm = r.PostForm
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(f.tokenBody)) // GitHub answers 200 even for a refused code
+	})
+	api := func(handler http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			f.asked = append(f.asked, r.URL.EscapedPath())
+			if r.Header.Get("Authorization") != "Bearer ghu_user" || r.Header.Get("X-GitHub-Api-Version") == "" {
+				http.Error(w, `{"message":"Bad credentials"}`, http.StatusUnauthorized)
+				return
+			}
+			handler(w, r)
+		}
+	}
+	mux.HandleFunc("GET /api/user", api(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(f.user))
+	}))
+	mux.HandleFunc("GET /api/user/memberships/orgs/{org}", api(func(w http.ResponseWriter, r *http.Request) {
+		org := strings.ToLower(r.PathValue("org"))
+		if status, ok := f.orgStatus[org]; ok {
+			http.Error(w, `{"message":"no"}`, status)
+			return
+		}
+		state, ok := f.memberships[org]
+		if !ok {
+			http.Error(w, `{"message":"Not Found"}`, http.StatusNotFound)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"state": state, "role": "member"})
+	}))
+	f.Server = httptest.NewServer(mux)
+	t.Cleanup(f.Close)
+	return f
+}
+
+func (f *fakeGitHub) provider(orgs ...string) *Provider {
+	return New(Config{
+		WebURL:       f.URL,
+		APIURL:       f.URL + "/api",
+		ClientID:     clientID,
+		ClientSecret: "app-secret",
+		RedirectURL:  "https://iglu.firm.example/auth/callback/github",
+		Orgs:         orgs,
+	})
+}
+
+func TestAuthURLCarriesStateAndPKCEButNotTheSecret(t *testing.T) {
+	f := newFake(t)
+	raw := f.provider("firm").AuthURL("the-state", secret)
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := u.Scheme + "://" + u.Host + u.Path; got != f.URL+"/login/oauth/authorize" {
+		t.Errorf("authorize endpoint = %s", got)
+	}
+	challenge := sha256.Sum256([]byte(secret))
+	for key, want := range map[string]string{
+		"client_id":             clientID,
+		"redirect_uri":          "https://iglu.firm.example/auth/callback/github",
+		"state":                 "the-state",
+		"code_challenge_method": "S256",
+		"code_challenge":        base64.RawURLEncoding.EncodeToString(challenge[:]),
+		"allow_signup":          "false",
+	} {
+		if got := u.Query().Get(key); got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
+	}
+	if strings.Contains(raw, secret) {
+		t.Error("the login secret is in the address")
+	}
+}
+
+func TestDefaultsPointAtGitHub(t *testing.T) {
+	p := New(Config{ClientID: clientID})
+	if got := p.AuthURL("s", secret); !strings.HasPrefix(got, "https://github.com/login/oauth/authorize?") {
+		t.Errorf("AuthURL = %s", got)
+	}
+	if p.api != "https://api.github.com" {
+		t.Errorf("api = %s", p.api)
+	}
+}
+
+func TestExchangeIdentifiesAnActiveMemberByNumericID(t *testing.T) {
+	f := newFake(t)
+	got, err := f.provider("firm").Exchange(context.Background(), "the-code", secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := identity.Profile{Provider: identity.GitHub, Subject: "583231", Login: "hugo", DisplayName: "Hugo Contractor", Email: "hugo@contractor.example"}
+	if got != want {
+		t.Errorf("profile = %+v, want %+v", got, want)
+	}
+	for key, want := range map[string]string{
+		"code":          "the-code",
+		"code_verifier": secret,
+		"client_id":     clientID,
+		"client_secret": "app-secret",
+		"redirect_uri":  "https://iglu.firm.example/auth/callback/github",
+	} {
+		if got := f.tokenForm.Get(key); got != want {
+			t.Errorf("token request %s = %q, want %q", key, got, want)
+		}
+	}
+}
+
+func TestExchangeFallsBackToTheLoginWhenThereIsNoName(t *testing.T) {
+	f := newFake(t)
+	f.user = `{"id":7,"login":"hugo","name":null,"email":null}`
+	got, err := f.provider("firm").Exchange(context.Background(), "c", secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.DisplayName != "hugo" || got.Email != "" || got.Subject != "7" {
+		t.Errorf("profile = %+v", got)
+	}
+}
+
+func TestExchangeAcceptsActiveMembershipOfAnyAllowedOrg(t *testing.T) {
+	f := newFake(t)
+	f.memberships = map[string]string{"firm-ds": "active"}
+	if _, err := f.provider("firm", "Firm-DS").Exchange(context.Background(), "c", secret); err != nil {
+		t.Fatalf("member of the second org: %v", err)
+	}
+	if want := []string{"/api/user", "/api/user/memberships/orgs/firm", "/api/user/memberships/orgs/Firm-DS"}; strings.Join(f.asked, " ") != strings.Join(want, " ") {
+		t.Errorf("asked %q, want %q", f.asked, want)
+	}
+}
+
+func TestExchangeDeniesPeopleWhoAreNotActiveMembers(t *testing.T) {
+	for name, set := range map[string]func(f *fakeGitHub) []string{
+		"not a member":      func(f *fakeGitHub) []string { f.memberships = nil; return []string{"firm"} },
+		"invited only":      func(f *fakeGitHub) []string { f.memberships["firm"] = "pending"; return []string{"firm"} },
+		"app blocked":       func(f *fakeGitHub) []string { f.orgStatus["firm"] = http.StatusForbidden; return []string{"firm"} },
+		"no orgs set":       func(*fakeGitHub) []string { return nil },
+		"another org":       func(*fakeGitHub) []string { return []string{"elsewhere"} },
+		"unknown state":     func(f *fakeGitHub) []string { f.memberships["firm"] = ""; return []string{"firm"} },
+		"capitalised state": func(f *fakeGitHub) []string { f.memberships["firm"] = "Active"; return []string{"firm"} },
+	} {
+		f := newFake(t)
+		orgs := set(f)
+		_, err := f.provider(orgs...).Exchange(context.Background(), "c", secret)
+		if !errors.Is(err, identity.ErrDenied) {
+			t.Errorf("%s: err = %v, want identity.ErrDenied", name, err)
+		}
+	}
+}
+
+func TestExchangeFailsWithoutDenyingWhenGitHubIsBroken(t *testing.T) {
+	for name, set := range map[string]func(f *fakeGitHub){
+		"refused code":       func(f *fakeGitHub) { f.tokenBody = `{"error":"bad_verification_code","error_description":"expired"}` },
+		"no token":           func(f *fakeGitHub) { f.tokenBody = `{}` },
+		"membership outage":  func(f *fakeGitHub) { f.orgStatus["firm"] = http.StatusBadGateway },
+		"user without an id": func(f *fakeGitHub) { f.user = `{"login":"hugo"}` },
+		"user without login": func(f *fakeGitHub) { f.user = `{"id":9}` },
+		"user is not JSON":   func(f *fakeGitHub) { f.user = `<html>` },
+	} {
+		f := newFake(t)
+		set(f)
+		_, err := f.provider("firm").Exchange(context.Background(), "c", secret)
+		if err == nil || errors.Is(err, identity.ErrDenied) {
+			t.Errorf("%s: err = %v, want a failure that is not a denial", name, err)
+		}
+		if err != nil && (strings.Contains(err.Error(), "ghu_user") || strings.Contains(err.Error(), "app-secret")) {
+			t.Errorf("%s: the error carries a credential: %v", name, err)
+		}
+	}
+}
+
+func TestOrgNamesCannotReachAnotherPath(t *testing.T) {
+	f := newFake(t)
+	_, err := f.provider("../../user").Exchange(context.Background(), "c", secret)
+	if !errors.Is(err, identity.ErrDenied) {
+		t.Errorf("err = %v, want identity.ErrDenied", err)
+	}
+	if len(f.asked) != 2 || f.asked[1] != "/api/user/memberships/orgs/..%2F..%2Fuser" {
+		t.Errorf("asked %q", f.asked)
+	}
+}

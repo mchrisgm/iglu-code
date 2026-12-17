@@ -1,0 +1,85 @@
+# Sign in with GitHub
+
+How to let people sign in to Iglu with GitHub. Iglu signs people in through your
+firm's **GitHub App** (the same app it will later use to reach repositories), and lets
+in only active members of the GitHub organisations you list.
+
+## What you need
+
+- The address people will open Iglu at, over HTTPS, for example
+  `https://iglu.firm.example`.
+- Owner access to the firm's GitHub organisation, to register and install an app.
+
+Your organisation should **require two-factor authentication** and, where you have it,
+**SAML single sign-on**. Iglu relies on GitHub for both; it cannot add them itself.
+
+## 1. Register the GitHub App
+
+Follow GitHub's guide to
+[register a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)
+under your organisation, with these choices:
+
+| Choice | Value |
+|---|---|
+| Callback URL | `https://<your Iglu address>/auth/callback/github` |
+| Organisation permissions | **Members: Read-only** |
+| Where can this app be installed? | Only on this account |
+
+Then generate a **client secret**, note the **Client ID** (not the App ID), and
+**install the app** on each organisation whose members may sign in. Iglu asks GitHub
+about a person's membership as that person, and GitHub answers only for organisations
+the app is installed on.
+
+## 2. Configure Iglu
+
+Set these where Iglu's environment is defined, then start (or restart) Iglu:
+
+| Variable | Value |
+|---|---|
+| `IGLU_BASE_URL` | The address people open Iglu at. It must match the callback URL above. |
+| `IGLU_GITHUB_CLIENT_SECRET` | The client secret. It stays in the environment and is never stored in the database or shown. |
+| `GITHUB_CLIENT_ID` | The app's client ID. |
+| `GITHUB_ORGS` | Your organisations, comma-separated, for example `firm,firm-ds`. |
+
+`GITHUB_CLIENT_ID` and `GITHUB_ORGS` set the `identity.github_client_id` and
+`identity.github_orgs` settings on first start only. After that the stored settings
+win; changing them needs a restart.
+
+On start, the log says one of:
+
+- `GitHub sign-in is on`, with the organisations and the callback URL Iglu will use;
+- `GitHub sign-in is off: its configuration is incomplete`, naming what is missing;
+- `GitHub sign-in is off: it is not configured`.
+
+The sign-in page shows **Sign in with GitHub** only when it is on and
+`identity.login_providers` includes `github`.
+
+## What Iglu checks
+
+At every sign-in Iglu asks GitHub whether the person is an **active** member of one of
+the listed organisations. Someone who is not a member, has only been invited, or whose
+organisation blocks the app is refused and sees "Your account doesn't have access to
+Iglu. Contact IT if you need it." The refusal is in Iglu's log as a `sign-in refused`
+warning with their GitHub login and numeric ID.
+
+People are identified by their numeric GitHub user ID, never by login name: a renamed
+account stays the same person, and a login someone else takes over does not become
+them.
+
+If GitHub cannot be reached or answers with an error, the sign-in fails with "Sign-in
+didn't complete. Try again." A GitHub outage is never treated as a refusal.
+
+## When sign-in fails
+
+| Log reason | Likely cause |
+|---|---|
+| `github: redeem code: …` | Wrong client secret or client ID, or the callback URL does not match the app's. |
+| `… is not an active member of an allowed organisation` | The person is not an active member, or the app is not installed on that organisation, or it lacks **Members: Read-only**. |
+| `github: membership of "…": status …` | GitHub returned an unexpected error. Try again; check [githubstatus.com](https://www.githubstatus.com). |
+| `state does not match` | The person took more than ten minutes, or opened an old link. They should start again. |
+
+## Not yet available
+
+Membership is checked at sign-in only. Checking it again while a session lasts,
+reading teams, repository access and GitHub Enterprise Server addresses arrive with
+later releases. See [STATUS.md](../../STATUS.md).

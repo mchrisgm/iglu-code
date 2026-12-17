@@ -1,0 +1,180 @@
+// Package github signs people in with GitHub through the firm's GitHub App
+// (its user authorisation flow), and lets in only active members of the
+// firm's organisations (spec §4).
+package github
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"time"
+
+	"golang.org/x/oauth2"
+
+	"github.com/mchrisgm/iglu-code/internal/identity"
+)
+
+const (
+	// DefaultWebURL is where github.com signs people in.
+	DefaultWebURL = "https://github.com"
+	// DefaultAPIURL is github.com's REST API.
+	DefaultAPIURL = "https://api.github.com"
+
+	// apiVersion is the REST API version these calls were checked against.
+	apiVersion = "2026-03-10"
+)
+
+// Config is the GitHub App Iglu signs in through.
+type Config struct {
+	// WebURL and APIURL are GitHub's addresses; empty means github.com.
+	WebURL, APIURL string
+	ClientID       string
+	ClientSecret   string
+	// RedirectURL is Iglu's callback, registered on the GitHub App.
+	RedirectURL string
+	// Orgs are the firm's organisations. Only an active member of at least
+	// one may sign in; with none set, nobody can.
+	Orgs []string
+}
+
+// Provider is the GitHub sign-in provider. It implements
+// identity.Authenticator.
+type Provider struct {
+	api    string
+	orgs   []string
+	oauth  oauth2.Config
+	client *http.Client
+}
+
+// New returns a provider. It does not contact GitHub until a sign-in.
+func New(cfg Config) *Provider {
+	web, api := cfg.WebURL, cfg.APIURL
+	if web == "" {
+		web = DefaultWebURL
+	}
+	if api == "" {
+		api = DefaultAPIURL
+	}
+	return &Provider{
+		api:  api,
+		orgs: cfg.Orgs,
+		oauth: oauth2.Config{
+			ClientID:     cfg.ClientID,
+			ClientSecret: cfg.ClientSecret,
+			RedirectURL:  cfg.RedirectURL,
+			Endpoint: oauth2.Endpoint{
+				AuthURL:   web + "/login/oauth/authorize",
+				TokenURL:  web + "/login/oauth/access_token",
+				AuthStyle: oauth2.AuthStyleInParams,
+			},
+		},
+		client: &http.Client{Timeout: 10 * time.Second},
+	}
+}
+
+// AuthURL implements identity.Authenticator. The login secret is the PKCE
+// verifier; only its SHA-256 challenge goes into the address. A GitHub App
+// takes no scopes: its permissions are set on the app itself.
+func (p *Provider) AuthURL(state, secret string) string {
+	return p.oauth.AuthCodeURL(state, oauth2.S256ChallengeOption(secret),
+		// Iglu is for people the firm already added to its organisation.
+		oauth2.SetAuthURLParam("allow_signup", "false"))
+}
+
+// Exchange implements identity.Authenticator: it redeems the code, reads who
+// the person is, and checks that they are an active member of one of the
+// firm's organisations. A person who is not gets identity.ErrDenied; any
+// other error means GitHub could not be asked, which is not a refusal.
+func (p *Provider) Exchange(ctx context.Context, code, secret string) (identity.Profile, error) {
+	ctx = context.WithValue(ctx, oauth2.HTTPClient, p.client)
+	token, err := p.oauth.Exchange(ctx, code, oauth2.VerifierOption(secret))
+	if err != nil {
+		return identity.Profile{}, fmt.Errorf("github: redeem code: %w", err)
+	}
+
+	var user struct {
+		ID    int64  `json:"id"`
+		Login string `json:"login"`
+		Name  string `json:"name"`
+		Email string `json:"email"`
+	}
+	if status, err := p.get(ctx, token.AccessToken, "/user", &user); err != nil {
+		return identity.Profile{}, err
+	} else if status != http.StatusOK || user.ID <= 0 || user.Login == "" {
+		return identity.Profile{}, fmt.Errorf("github: reading the user: status %d or an incomplete answer", status)
+	}
+
+	member, err := p.activeMember(ctx, token.AccessToken)
+	if err != nil {
+		return identity.Profile{}, err
+	}
+	if !member {
+		return identity.Profile{}, fmt.Errorf("github: %s (id %d) is not an active member of an allowed organisation: %w", user.Login, user.ID, identity.ErrDenied)
+	}
+
+	name := user.Name
+	if name == "" {
+		name = user.Login
+	}
+	return identity.Profile{
+		Provider: identity.GitHub,
+		// The numeric ID never changes. The login can be renamed, and then
+		// taken by someone else, so it must never identify anyone (spec §4).
+		Subject:     strconv.FormatInt(user.ID, 10),
+		Login:       user.Login,
+		DisplayName: name,
+		Email:       user.Email,
+	}, nil
+}
+
+// activeMember asks GitHub, as the person, about their membership of each
+// allowed organisation in turn. 404 means not a member and 403 means the
+// organisation blocks the app; both are a "no" for that organisation.
+func (p *Provider) activeMember(ctx context.Context, token string) (bool, error) {
+	for _, org := range p.orgs {
+		var membership struct {
+			State string `json:"state"`
+		}
+		status, err := p.get(ctx, token, "/user/memberships/orgs/"+url.PathEscape(org), &membership)
+		switch {
+		case err != nil:
+			return false, err
+		case status == http.StatusOK && membership.State == "active":
+			return true, nil
+		case status == http.StatusOK, status == http.StatusNotFound, status == http.StatusForbidden:
+			// Invited but not joined, not a member, or blocked.
+		default:
+			return false, fmt.Errorf("github: membership of %q: status %d", org, status)
+		}
+	}
+	return false, nil
+}
+
+// get reads one JSON answer from the REST API as the signed-in person. A
+// status other than 200 is returned without decoding.
+func (p *Provider) get(ctx context.Context, token, path string, into any) (int, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.api+path, nil)
+	if err != nil {
+		return 0, fmt.Errorf("github: %s: %w", path, err)
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("X-GitHub-Api-Version", apiVersion)
+	res, err := p.client.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("github: %s: %w", path, err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusOK {
+		return res.StatusCode, nil
+	}
+	// 1 MiB is far more than either answer needs.
+	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(into); err != nil {
+		return 0, fmt.Errorf("github: %s: reading the answer: %w", path, err)
+	}
+	return http.StatusOK, nil
+}

@@ -208,6 +208,11 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 	}
 
 	profile, err := provider.Exchange(ctx, code, sent.Value)
+	if errors.Is(err, identity.ErrDenied) {
+		// The provider's own rule keeps this person out (GitHub: not an
+		// active member of one of the firm's organisations).
+		return fail("access_denied", "refused by the provider: "+err.Error())
+	}
 	if err != nil {
 		return fail("sign_in_failed", "code exchange failed: "+err.Error())
 	}

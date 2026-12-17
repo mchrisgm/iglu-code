@@ -21,6 +21,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/entra"
+	"github.com/mchrisgm/iglu-code/internal/github"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
@@ -75,6 +76,30 @@ func entraConfig(tenant, client, secret, baseURL string) (entra.Config, []string
 	}, missing
 }
 
+// githubConfig assembles the GitHub sign-in configuration and names what is
+// still missing. Client ID and organisations are settings; the secret is
+// bootstrap.
+// shortcut: signs in at github.com only; add settings for the web and API
+// addresses when a firm needs GitHub Enterprise Server.
+func githubConfig(client, secret string, orgs []string, baseURL string) (github.Config, []string) {
+	var missing []string
+	if client == "" {
+		missing = append(missing, "the identity.github_client_id setting")
+	}
+	if secret == "" {
+		missing = append(missing, "IGLU_GITHUB_CLIENT_SECRET in the environment")
+	}
+	if len(orgs) == 0 {
+		missing = append(missing, "the identity.github_orgs setting")
+	}
+	return github.Config{
+		ClientID:     client,
+		ClientSecret: secret,
+		RedirectURL:  baseURL + "/auth/callback/github",
+		Orgs:         orgs,
+	}, missing
+}
+
 // config is the bootstrap configuration: the values Iglu needs before it can
 // read its database (spec §5.7, "What stays outside the dashboard").
 type config struct {
@@ -91,6 +116,9 @@ type config struct {
 	// entraClientSecret is the Microsoft app registration's secret (spec §5.7:
 	// a master secret, so it stays in the environment).
 	entraClientSecret string
+	// githubClientSecret is the GitHub App's client secret, kept in the
+	// environment for the same reason.
+	githubClientSecret string
 }
 
 // loadConfig reads the bootstrap configuration and returns every problem with
@@ -110,6 +138,7 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	}
 	cfg.insecureDev = getenv("IGLU_ALLOW_INSECURE_DEV") == "1"
 	cfg.entraClientSecret = getenv("IGLU_ENTRA_CLIENT_SECRET")
+	cfg.githubClientSecret = getenv("IGLU_GITHUB_CLIENT_SECRET")
 	switch raw := getenv("IGLU_BASE_URL"); {
 	case raw != "":
 		origin, err := baseOrigin(raw, cfg.mock || cfg.insecureDev)
@@ -185,15 +214,19 @@ func run(ctx context.Context) error {
 	sessions := identity.New(pool, func() (time.Duration, time.Duration) { return sessionTimeouts(config) })
 	go sessions.Run(ctx, sessionSweep)
 
-	// The real providers arrive with their own slices; until then only mock
-	// mode can sign anyone in.
+	// Mock mode signs in its own cast; otherwise each provider is on once
+	// its configuration is complete.
 	providers := map[identity.Provider]identity.Authenticator{}
 	if cfg.mock {
 		providers[identity.Microsoft] = mock.IdP(identity.Microsoft)
 		providers[identity.GitHub] = mock.IdP(identity.GitHub)
 	} else {
-		var tenant, client string
-		if err := errors.Join(config.Decode("identity.entra_tenant_id", &tenant), config.Decode("identity.entra_client_id", &client)); err != nil {
+		var tenant, client, githubClient string
+		var githubOrgs []string
+		if err := errors.Join(
+			config.Decode("identity.entra_tenant_id", &tenant), config.Decode("identity.entra_client_id", &client),
+			config.Decode("identity.github_client_id", &githubClient), config.Decode("identity.github_orgs", &githubOrgs),
+		); err != nil {
 			return err
 		}
 		switch entraCfg, missing := entraConfig(tenant, client, cfg.entraClientSecret, cfg.baseURL); len(missing) {
@@ -204,6 +237,15 @@ func run(ctx context.Context) error {
 			slog.Info("Microsoft sign-in is off: it is not configured")
 		default:
 			slog.Warn("Microsoft sign-in is off: its configuration is incomplete", "missing", strings.Join(missing, ", "))
+		}
+		switch githubCfg, missing := githubConfig(githubClient, cfg.githubClientSecret, githubOrgs, cfg.baseURL); len(missing) {
+		case 0:
+			providers[identity.GitHub] = github.New(githubCfg)
+			slog.Info("GitHub sign-in is on", "orgs", strings.Join(githubOrgs, ", "), "redirect_uri", githubCfg.RedirectURL)
+		case 3:
+			slog.Info("GitHub sign-in is off: it is not configured")
+		default:
+			slog.Warn("GitHub sign-in is off: its configuration is incomplete", "missing", strings.Join(missing, ", "))
 		}
 	}
 

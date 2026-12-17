@@ -500,3 +500,47 @@ discovery, keys and the token endpoint. A real sign-in needs an app registration
   as `ref` when the description has one shaped like a UUID. The description itself is
   never shown or put in an address, and the check runs only after the state check, so
   a forged link cannot show the page. The page validates the reference's shape again.
+
+## D-030: GitHub sign-in (§4)
+
+Checked against GitHub's documentation on 2026-12-17:
+[generating a user access token for a GitHub App](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app),
+[organisation members](https://docs.github.com/en/rest/orgs/members#get-an-organization-membership-for-the-authenticated-user)
+and
+[permissions required for GitHub Apps](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps).
+**Not yet tried against github.com**: the tests use a stand-in for the token endpoint
+and the two REST calls. A real sign-in needs a GitHub App.
+
+- **Flow.** The GitHub App's web application flow: `/login/oauth/authorize`, then
+  `POST /login/oauth/access_token`, with PKCE (S256), which GitHub documents for
+  GitHub Apps. The login secret is the PKCE verifier and the `state` is its hash, as
+  for Microsoft (D-029). `allow_signup=false` keeps GitHub from offering to create an
+  account. `golang.org/x/oauth2` redeems the code; it also treats GitHub's "200 with
+  an `error` field" answer as a failure.
+- **Who the person is.** `GET /user` with the user access token. The subject is the
+  numeric `id`; the login is kept for display. The display name falls back to the
+  login, because a GitHub profile name is optional.
+- **Membership.** `GET /user/memberships/orgs/{org}` for each organisation in
+  `identity.github_orgs`, in order, until one answers `state: active`. 404 (not a
+  member), 403 (the organisation blocks the app) and `pending` mean "no" for that
+  organisation. Any other answer fails the sign-in without calling it a refusal, so
+  a GitHub outage never tells people they have no access. With no organisation
+  listed the provider stays off. GitHub's permissions page lists this call under the
+  organisation permission **Members: read** for user access tokens, so the admin
+  guide asks for that permission and for the app to be installed on each
+  organisation.
+- **Refusals.** A provider can now refuse a person itself: `Exchange` returns an error
+  wrapping `identity.ErrDenied`, and the callback sends the browser to
+  `/sign-in?error=access_denied`, the same page a suspended person sees. The log
+  line carries the GitHub login and ID. It becomes an audit event with the audit log
+  (§21).
+- **Configuration.** `identity.github_client_id` (seed `GITHUB_CLIENT_ID`) and
+  `identity.github_orgs` (seed `GITHUB_ORGS`) are settings; the client secret is
+  `IGLU_GITHUB_CLIENT_SECRET`, bootstrap like the Entra secret (§5.7 names the App's
+  private key; the client secret is the same kind of master secret). The provider is
+  built at startup, so both settings are marked "restart needed".
+- **Not in this slice.** The token is used for the two calls and then dropped.
+  Storing it, asking for an expiring token with a refresh token, the membership check
+  on every refresh, teams (`GET /user/teams`) and repository access arrive with row
+  9f and the repository work. `shortcut:` the addresses are github.com's; GitHub
+  Enterprise Server needs two more settings when a firm asks for it.
