@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 9f: linking accounts, the session list, stored tokens and what follows from them (§4). The Admin Settings area (row 7) needs roles first, so it follows row 10
+**Next task:** row 9f2: linking accounts from the Profile page (§4). The Admin Settings area (row 7) needs roles first, so it follows row 10
 
 ## Open pull requests
 
-- `feat/p0-4-github-sign-in`: GitHub sign-in through the GitHub App, organisation membership (§4).
+- `feat/p0-4-profile-sessions`: the Profile page with your sessions and "Sign out other sessions" (§4).
 
 ## Merged pull requests
 
@@ -31,6 +31,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#18](https://github.com/mchrisgm/iglu-code/pull/18) Encryption keyring for stored secrets and `IGLU_ENC_KEYS` (§3).
 - [#19](https://github.com/mchrisgm/iglu-code/pull/19) First-start setting values from the environment, and the `identity.login_providers` setting (§5.7, §4).
 - [#20](https://github.com/mchrisgm/iglu-code/pull/20) Microsoft sign-in, the conditional access page and `IGLU_BASE_URL` (§4, §31).
+- [#21](https://github.com/mchrisgm/iglu-code/pull/21) GitHub sign-in through the GitHub App, organisation membership (§4).
 
 ## P0 order of work
 
@@ -55,8 +56,12 @@ One feature is one branch and one pull request. Dependencies first.
 | 9d | Encryption keyring for stored secrets (`IGLU_ENC_KEYS`) | §3 | merged (#18) |
 | 9d1 | First-start setting values from the environment; `LOGIN_PROVIDERS` | §5.7, §4 | merged (#19) |
 | 9d2 | Microsoft sign-in (Entra OIDC, PKCE, nonce), conditional access page, `IGLU_BASE_URL` | §4, §31 | merged (#20) |
-| 9e | GitHub sign-in (GitHub App), organisation membership | §4 | in review |
-| 9f | Linking accounts, session list, external groups, stored tokens (keyring, `iglu-admin rotate-keys`), Graph attributes, token refresh and suspension | §4, §3 | |
+| 9e | GitHub sign-in (GitHub App), organisation membership | §4 | merged (#21) |
+| 9f1 | Profile page: your sessions, "Sign out other sessions" | §4 | in review |
+| 9f2 | Linking and unlinking accounts from Profile; identities on `/api/me` | §4 | |
+| 9f3 | Stored provider tokens (keyring), `iglu-admin rotate-keys`, token refresh, GitHub membership on refresh | §4, §3 | |
+| 9f4 | External groups (Entra groups, GitHub teams), Graph attributes | §4 | |
+| 9f5 | Offboarding and suspension task | §4 | |
 | 10 | Admin accounts, roles, permissions, role inheritance | §4.1 | |
 | 11 | Groups with nesting, policies, entitlements | §5 | |
 | 12 | Audit log | §21 | |

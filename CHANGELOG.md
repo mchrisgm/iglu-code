@@ -39,6 +39,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Sign in with GitHub, through the firm's GitHub App. Only active members of the
   organisations in `identity.github_orgs` get in, checked at every sign-in. See
   [Sign in with GitHub](docs/admin/sign-in-github.md).
+- A Profile page (select your name in the top bar): your account, each browser where
+  you are signed in, and **Sign out other sessions**.
 - `IGLU_BASE_URL` is now required outside mock mode and must be HTTPS
   (`IGLU_ALLOW_INSECURE_DEV=1` allows HTTP for local development).
 - The `identity.login_providers` setting chooses which sign-in providers are offered.

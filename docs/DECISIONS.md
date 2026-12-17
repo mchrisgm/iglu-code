@@ -544,3 +544,30 @@ and the two REST calls. A real sign-in needs a GitHub App.
   on every refresh, teams (`GET /user/teams`) and repository access arrive with row
   9f and the repository work. `shortcut:` the addresses are github.com's; GitHub
   Enterprise Server needs two more settings when a firm asks for it.
+
+## D-031: Sessions on the Profile page (§4)
+
+- **Routes.** `GET /api/me/sessions` lists the person's live sessions and
+  `DELETE /api/me/sessions` ends all but the one asking, as §27 names them. The
+  DELETE answers `{ended: n}` so the page can say what happened.
+- **No session IDs leave the server.** The table's key is the hash of the cookie
+  value; publishing it, or adding a second ID, buys nothing while the only action is
+  "sign out the others". The list marks the asking session with `current`. Ending one
+  chosen session can add an ID when a screen needs it.
+- **Whose sessions.** Both queries find the person through the asking session's own
+  row, so there is no user ID parameter to get wrong.
+- **Ended sessions are not listed.** The list applies the same lifetime and idle rules
+  as the session check, so a session the sweeper has not deleted yet does not show.
+- **`shortcut:` the newest 100 only, no paging.** A person cannot hold more than a
+  few hundred live sessions (login rate limit, lifetime), and the sign-out ends all
+  of them whatever is listed. Cursor paging (§3) still arrives with the first
+  unbounded list.
+- **Browser names.** The page names the browser and system from fixed word lists
+  ("Firefox on Windows"); the raw User-Agent is never rendered. The API returns it
+  as sent, documented as text only.
+- **No confirmation step** before signing out other sessions: nothing is lost, the
+  other browsers only have to sign in again, and the result is stated afterwards.
+- **Shared page pieces.** The section rule moved from the design-system page to the
+  shell stylesheet, with `facts` (label and value pairs) and `rows` (like things on
+  one surface) beside it. The logo can now be decorative where the name is next to
+  it, so the top-bar home link is not announced as "Iglu Iglu".

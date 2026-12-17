@@ -98,6 +98,21 @@ func (q *Queries) DeleteExpiredSessions(ctx context.Context, arg DeleteExpiredSe
 	return result.RowsAffected(), nil
 }
 
+const deleteOtherSessions = `-- name: DeleteOtherSessions :execrows
+DELETE FROM sessions s
+WHERE s.user_id = (SELECT c.user_id FROM sessions c WHERE c.id_hash = $1)
+  AND s.id_hash <> $1
+`
+
+// Ends every session of the person who holds session $1, except that one.
+func (q *Queries) DeleteOtherSessions(ctx context.Context, idHash []byte) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOtherSessions, idHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteSession = `-- name: DeleteSession :exec
 DELETE FROM sessions WHERE id_hash = $1
 `
@@ -165,6 +180,65 @@ func (q *Queries) GetSession(ctx context.Context, idHash []byte) (GetSessionRow,
 		&i.UserStatus,
 	)
 	return i, err
+}
+
+const listSessions = `-- name: ListSessions :many
+SELECT s.auth_provider, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at,
+       (s.id_hash = $1::bytea)::boolean AS current
+FROM sessions s
+WHERE s.user_id = (SELECT c.user_id FROM sessions c WHERE c.id_hash = $1::bytea)
+  AND s.expires_at > $2::timestamptz
+  AND s.last_seen_at >= $3::timestamptz
+ORDER BY current DESC, s.last_seen_at DESC
+LIMIT 100
+`
+
+type ListSessionsParams struct {
+	Current   []byte
+	Now       pgtype.Timestamptz
+	IdleSince pgtype.Timestamptz
+}
+
+type ListSessionsRow struct {
+	AuthProvider string
+	Ip           *netip.Addr
+	UserAgent    string
+	CreatedAt    pgtype.Timestamptz
+	LastSeenAt   pgtype.Timestamptz
+	ExpiresAt    pgtype.Timestamptz
+	Current      bool
+}
+
+// The live sessions of the person who holds session $1, that one first.
+// shortcut: newest 100 only, no paging; a person can open at most a few
+// hundred sessions within one lifetime, and "sign out other sessions" ends
+// them all whatever is listed.
+func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]ListSessionsRow, error) {
+	rows, err := q.db.Query(ctx, listSessions, arg.Current, arg.Now, arg.IdleSince)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSessionsRow
+	for rows.Next() {
+		var i ListSessionsRow
+		if err := rows.Scan(
+			&i.AuthProvider,
+			&i.Ip,
+			&i.UserAgent,
+			&i.CreatedAt,
+			&i.LastSeenAt,
+			&i.ExpiresAt,
+			&i.Current,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const recordLogin = `-- name: RecordLogin :exec

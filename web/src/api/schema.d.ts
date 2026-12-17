@@ -131,6 +131,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in person's live sessions.
+         * @description This session first, then the most recently active. At most the 100 newest are listed.
+         */
+        get: operations["listMySessions"];
+        put?: never;
+        post?: never;
+        /** Sign out the person's other sessions. This one stays. */
+        delete: operations["endMyOtherSessions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mock/people": {
         parameters: {
             query?: never;
@@ -172,6 +193,27 @@ export interface components {
             display_name: string;
             email?: string;
             auth_provider: components["schemas"]["ProviderID"];
+        };
+        SessionInfo: {
+            auth_provider: components["schemas"]["ProviderID"];
+            /** @description The address the session was signed in from, when known. */
+            ip?: string;
+            /** @description The browser's User-Agent at sign-in, as sent. Display it as text only. */
+            user_agent: string;
+            /** Format: date-time */
+            signed_in_at: string;
+            /**
+             * Format: date-time
+             * @description Updated about once a minute while the session is used.
+             */
+            last_active_at: string;
+            /**
+             * Format: date-time
+             * @description When the session ends however active it is.
+             */
+            expires_at: string;
+            /** @description True for the session that made this request. */
+            current: boolean;
         };
         MockPerson: {
             /** @description Pass as `code` to the callback to sign in as this person. */
@@ -383,6 +425,53 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    listMySessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sessions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sessions: components["schemas"]["SessionInfo"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    endMyOtherSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many sessions were ended. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ended: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     listMockPeople: {

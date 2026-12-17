@@ -43,3 +43,23 @@ DELETE FROM sessions WHERE id_hash = $1;
 
 -- name: DeleteExpiredSessions :execrows
 DELETE FROM sessions WHERE expires_at < $1 OR last_seen_at < $2;
+
+-- name: ListSessions :many
+-- The live sessions of the person who holds session $1, that one first.
+-- shortcut: newest 100 only, no paging; a person can open at most a few
+-- hundred sessions within one lifetime, and "sign out other sessions" ends
+-- them all whatever is listed.
+SELECT s.auth_provider, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at,
+       (s.id_hash = sqlc.arg(current)::bytea)::boolean AS current
+FROM sessions s
+WHERE s.user_id = (SELECT c.user_id FROM sessions c WHERE c.id_hash = sqlc.arg(current)::bytea)
+  AND s.expires_at > sqlc.arg(now)::timestamptz
+  AND s.last_seen_at >= sqlc.arg(idle_since)::timestamptz
+ORDER BY current DESC, s.last_seen_at DESC
+LIMIT 100;
+
+-- name: DeleteOtherSessions :execrows
+-- Ends every session of the person who holds session $1, except that one.
+DELETE FROM sessions s
+WHERE s.user_id = (SELECT c.user_id FROM sessions c WHERE c.id_hash = $1)
+  AND s.id_hash <> $1;

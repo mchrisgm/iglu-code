@@ -8,6 +8,15 @@
   color: var(--color-brand);
 }
 
+.topbar__home {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-control);
+  color: inherit;
+  text-decoration: none;
+}
+
 .topbar__name {
   color: var(--color-text-on-inverse);
   font-size: var(--text-lg);
@@ -34,6 +43,8 @@
 
 .topbar__person {
   overflow: hidden;
+  border-radius: var(--radius-control);
+  color: inherit;
   font-size: var(--text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -55,4 +66,91 @@
   padding: var(--space-2) var(--space-4);
   background: var(--color-danger-subtle);
   color: var(--color-danger-subtle-text);
+}
+
+/* A titled block of a page, set off from the one above by a hairline. */
+.page > section {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border);
+}
+
+.page__section-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.page__hint {
+  color: var(--color-text-secondary);
+}
+
+/* Label and value pairs. */
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+.facts dt {
+  color: var(--color-text-secondary);
+}
+
+.facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Rows of like things on one surface, divided by hairlines. */
+.rows {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+  list-style: none;
+}
+
+.rows > li {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+}
+
+.rows > li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.rows__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--weight-medium);
+}
+
+.rows__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.notice {
+  color: var(--color-text-secondary);
+}
+
+.notice--error {
+  color: var(--color-danger-text);
 }

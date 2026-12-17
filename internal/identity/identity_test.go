@@ -278,3 +278,73 @@ func stdBase64(token string) string {
 	}
 	return string(out)
 }
+
+var bob = Profile{Provider: GitHub, Subject: "4242", Login: "bob", DisplayName: "Bob Brown"}
+
+func TestSessionsListsOnlyThePersonsLiveSessionsCurrentFirst(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	old := f.signIn(t, alice) // goes idle below
+	f.now = f.now.Add(20 * time.Minute)
+	phone, err := f.SignIn(ctx, alice, Client{IP: netip.MustParseAddr("10.9.9.9"), UserAgent: "Safari on iPhone"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.signIn(t, bob) // someone else's
+	f.now = f.now.Add(5 * time.Minute)
+	current := f.signIn(t, alice)
+	f.now = f.now.Add(10 * time.Minute) // `old` was last seen 35 minutes ago: over the idle timeout
+
+	got, err := f.Sessions(ctx, current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("sessions = %+v, want the current one and the phone", got)
+	}
+	if !got[0].Current || got[0].Client != laptop || got[0].AuthProvider != Microsoft ||
+		!got[0].SignedInAt.Equal(start.Add(25*time.Minute)) || !got[0].ExpiresAt.Equal(start.Add(25*time.Minute+lifetime)) {
+		t.Errorf("first = %+v, want the current session", got[0])
+	}
+	if got[1].Current || got[1].Client.UserAgent != "Safari on iPhone" || got[1].Client.IP.String() != "10.9.9.9" ||
+		!got[1].LastActiveAt.Equal(start.Add(20*time.Minute)) {
+		t.Errorf("second = %+v, want the phone", got[1])
+	}
+	_, _ = old, phone
+}
+
+func TestSessionsOfAnUnknownTokenIsEmpty(t *testing.T) {
+	f := newFixture(t)
+	f.signIn(t, alice)
+	got, err := f.Sessions(context.Background(), "no-such-token")
+	if err != nil || len(got) != 0 {
+		t.Errorf("Sessions = %+v, %v; want none", got, err)
+	}
+}
+
+func TestSignOutOthersKeepsThisSessionAndOtherPeople(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	other1, other2 := f.signIn(t, alice), f.signIn(t, alice)
+	bobs := f.signIn(t, bob)
+	current := f.signIn(t, alice)
+
+	n, err := f.SignOutOthers(ctx, current)
+	if err != nil || n != 2 {
+		t.Fatalf("SignOutOthers = %d, %v; want 2", n, err)
+	}
+	for name, token := range map[string]string{"other 1": other1, "other 2": other2} {
+		if _, err := f.Session(ctx, token); !errors.Is(err, ErrNoSession) {
+			t.Errorf("%s still works: %v", name, err)
+		}
+	}
+	for name, token := range map[string]string{"current": current, "bob's": bobs} {
+		if _, err := f.Session(ctx, token); err != nil {
+			t.Errorf("%s was ended: %v", name, err)
+		}
+	}
+	// An unknown token ends nothing.
+	if n, err := f.SignOutOthers(ctx, "no-such-token"); err != nil || n != 0 || f.count(t, "sessions") != 2 {
+		t.Errorf("unknown token: ended %d, %v", n, err)
+	}
+}

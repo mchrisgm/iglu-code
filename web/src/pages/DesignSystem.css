@@ -1,12 +1,4 @@
 /* Layout for the design system reference page. */
-.page > section {
-  display: grid;
-  gap: var(--space-3);
-  margin-top: var(--space-5);
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--color-border);
-}
-
 .row {
   display: flex;
   flex-wrap: wrap;
