@@ -185,3 +185,37 @@ ORDER BY r.name, a.created_at, a.id;
 -- name: CreateActivation :exec
 INSERT INTO role_activations (assignment_id, user_id, reason, activated_at, expires_at)
 VALUES ($1, $2, $3, $4, $5);
+
+-- name: ListRoleHolders :many
+-- Every way an active person with an active Microsoft account holds a role
+-- that has not ended, by the person's name: their own assignments and those
+-- of Entra groups the account is in. An eligible one comes with the end of
+-- the person's running activation, if there is one.
+-- shortcut: no paging; a firm has tens of admins. Page it past some 5,000 rows.
+SELECT u.id AS user_id, u.display_name, i.login, a.id, a.role_id, a.principal_type, a.principal_id,
+       a.scope_json, a.expires_at, a.eligible,
+       ARRAY(SELECT p.provider FROM identities p WHERE p.user_id = u.id AND p.status = 'active' ORDER BY p.provider)::text[] AS providers,
+       (SELECT max(x.expires_at) FROM role_activations x
+        WHERE x.assignment_id = a.id AND x.user_id = u.id AND x.activated_at <= @at AND x.expires_at > @at)::timestamptz AS active_until
+FROM role_assignments a
+JOIN users u ON u.status = 'active'
+JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+WHERE (a.expires_at IS NULL OR a.expires_at > @at)
+  AND (
+    (a.principal_type = 'user' AND a.principal_id = u.id::text)
+    OR (a.principal_type = 'entra_group' AND EXISTS (
+        SELECT 1 FROM external_groups g
+        WHERE g.provider = i.provider AND g.subject = i.subject AND g.group_id = a.principal_id
+    ))
+  )
+ORDER BY u.display_name, u.id, a.created_at, a.id;
+
+-- name: ListPeopleByLogin :many
+-- The active people whose active Microsoft account has one of the sign-in
+-- names, given in lower case.
+SELECT u.id, u.display_name, i.login,
+       ARRAY(SELECT p.provider FROM identities p WHERE p.user_id = u.id AND p.status = 'active' ORDER BY p.provider)::text[] AS providers
+FROM users u
+JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+WHERE u.status = 'active' AND lower(i.login) = ANY(@logins::text[])
+ORDER BY u.display_name, u.id;

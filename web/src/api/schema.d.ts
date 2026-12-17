@@ -476,6 +476,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/admins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The admin directory: everyone who holds a role, and how.
+         * @description Needs `roles.read`. Lists people who have signed in with Microsoft
+         *     and hold a role themselves, through an Entra group or from the
+         *     emergency admin list, by name. A just-in-time role is listed whether
+         *     or not it is active.
+         */
+        get: operations["listAdmins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/admins/{user}/revoke-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign a person out everywhere.
+         * @description Needs `users.suspend` and a recent sign-in. Ends every session of the
+         *     person, whatever they signed in with. They can sign in again; to stop
+         *     that, take their roles away or suspend them.
+         */
+        post: operations["revokeAdminSessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/permissions": {
         parameters: {
             query?: never;
@@ -624,6 +669,46 @@ export interface components {
             eligible?: boolean;
             /** @description Only with `eligible`: how long one activation can last. At most, and when left out, the `admins.activation_max_hours` setting. */
             max_activation_hours?: number;
+        };
+        Admin: {
+            /** Format: uuid */
+            user_id: string;
+            name: string;
+            /** @description The sign-in name of their Microsoft account. */
+            login: string;
+            /** @description The providers they can sign in with. */
+            providers: components["schemas"]["ProviderID"][];
+            roles: components["schemas"]["AdminRole"][];
+            /** @description Their live sessions signed in with Microsoft, the only ones roles count in. */
+            admin_sessions: number;
+            /**
+             * Format: date-time
+             * @description When one of those sessions was last used. Left out when there is none.
+             */
+            last_active_at?: string;
+        };
+        AdminRole: {
+            /**
+             * Format: uuid
+             * @description Left out for the emergency admin list.
+             */
+            assignment_id?: string;
+            role: components["schemas"]["RoleRef"];
+            /** @description The roles this one inherits from, however far up. */
+            inherits: string[];
+            /** @description `user` (given to the person), `entra_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS. */
+            principal_type: string;
+            /** @description The Entra group's object ID. Only for a group. */
+            principal_id?: string;
+            scope: components["schemas"]["AssignmentScope"];
+            /** Format: date-time */
+            expires_at?: string;
+            /** @description Just-in-time. It counts only while `active_until` is set. */
+            eligible: boolean;
+            /** Format: date-time */
+            active_until?: string;
+            /** @description False when the admin account rule switches the role off for this account. */
+            in_effect: boolean;
         };
         MyPermissions: {
             categories: components["schemas"]["HeldCategory"][];
@@ -1456,6 +1541,53 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listAdmins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The admins. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        admins: components["schemas"]["Admin"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    revokeAdminSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person is signed out everywhere. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listPermissions: {

@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import type { PermissionCategory, Role } from '../api/client'
-import { costCentres, endOfDay, expiry, ignoredWhenScoped, missingToGive, scopeText, who } from './assignmentView'
+import type { AdminRole } from '../api/client'
+import { adminSessions, costCentres, endOfDay, expiry, heldThrough, ignoredWhenScoped, missingToGive, scopeText, who } from './assignmentView'
 
 const now = new Date(2026, 11, 17, 15, 30) // 17 December 2026, mid-afternoon, local time
 const on = (day: number, hour = 12) => new Date(2026, 11, day, hour).toISOString()
@@ -71,4 +72,17 @@ test('names what the giver lacks, leaving out what a scoped assignment would not
   expect(missingToGive(role, ['ops.live.view'], true, categories)).toEqual(['audit.read'])
   expect(missingToGive(role, ['ops.live.view', 'audit.read'], true, categories)).toEqual([])
   expect(missingToGive(undefined, [], false, categories)).toEqual([])
+})
+
+test('says how an admin came to hold a role', () => {
+  const role: AdminRole = { role: { id: 'r1', name: 'admin' }, inherits: [], principal_type: 'user', scope: { type: 'global' }, eligible: false, in_effect: true }
+  expect(heldThrough(role)).toBe('Given directly')
+  expect(heldThrough({ ...role, principal_type: 'entra_group', principal_id: 'g-1' })).toBe('Through Entra group g-1')
+  expect(heldThrough({ ...role, principal_type: 'emergency_list' })).toBe('From the emergency admin list')
+})
+
+test('counts admin sessions in words', () => {
+  expect(adminSessions(0)).toBe('No admin session')
+  expect(adminSessions(1)).toBe('1 admin session')
+  expect(adminSessions(3)).toBe('3 admin sessions')
 })

@@ -628,3 +628,65 @@ func hash(token string) []byte {
 func timestamp(t time.Time) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: t, Valid: true}
 }
+
+// Live is how many live sessions a person has and when one was last used.
+type Live struct {
+	Count        int
+	LastActiveAt time.Time
+}
+
+// LiveSessions counts, for each of the people, their live sessions signed in
+// with the provider. Someone with none is not in the answer.
+func (s *Service) LiveSessions(ctx context.Context, provider Provider, userIDs []string) (map[string]Live, error) {
+	ids := make([]pgtype.UUID, len(userIDs))
+	for i, id := range userIDs {
+		if err := ids[i].Scan(id); err != nil {
+			return nil, fmt.Errorf("identity: live sessions: %w", err)
+		}
+	}
+	now := s.now()
+	_, idle := s.timeouts()
+	rows, err := store.New(s.pool).ListProviderSessions(ctx, store.ListProviderSessionsParams{
+		Provider: string(provider), UserIds: ids, Now: timestamp(now), IdleSince: timestamp(now.Add(-idle)),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("identity: live sessions: %w", err)
+	}
+	out := map[string]Live{}
+	ended := s.endedCheck()
+	for _, row := range rows {
+		// As in Sessions: this person's limits may be tighter than the general ones.
+		_, gone, err := ended(ctx, row.UserID.String(), row.AuthProvider, row.CreatedAt.Time, row.LastSeenAt.Time, row.ExpiresAt.Time)
+		if err != nil {
+			return nil, err
+		}
+		if gone {
+			continue
+		}
+		live := out[row.UserID.String()]
+		live.Count++
+		if row.LastSeenAt.Time.After(live.LastActiveAt) {
+			live.LastActiveAt = row.LastSeenAt.Time
+		}
+		out[row.UserID.String()] = live
+	}
+	return out, nil
+}
+
+// SignOutEverywhere ends every session of a person, and says whether there
+// is such a person.
+func (s *Service) SignOutEverywhere(ctx context.Context, userID string) (bool, error) {
+	var id pgtype.UUID
+	if err := id.Scan(userID); err != nil {
+		return false, nil // not an id, so nobody
+	}
+	q := store.New(s.pool)
+	found, err := q.UserExists(ctx, id)
+	if err != nil || !found {
+		return false, err
+	}
+	if _, err := q.DeleteUserSessions(ctx, id); err != nil {
+		return false, fmt.Errorf("identity: sign out everywhere: %w", err)
+	}
+	return true, nil
+}

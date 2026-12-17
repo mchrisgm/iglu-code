@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 10f2: the admin directory with session revocation, then row 10f3, Check access (§4.1). The Admin Settings area (row 7) needs roles first, so it follows row 10
+**Next task:** row 10f3: Check access (§4.1), then sign-in row 9f5. The Admin Settings area (row 7) needs roles first, so it follows row 10
 
 ## Open pull requests
 
-- `feat/p0-4.1-my-permissions`: `GET /api/me/permissions` and the permission tree on Profile (§4.1).
+- `feat/p0-4.1-admin-directory`: the admin directory and signing a person out everywhere (§4.1).
 
 ## Merged pull requests
 
@@ -63,6 +63,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#55](https://github.com/mchrisgm/iglu-code/pull/55) Eligible (just-in-time) assignments and their activation in the API (§4.1).
 - [#56](https://github.com/mchrisgm/iglu-code/pull/56) "Sign out other sessions" counts only sessions that were still live (§4).
 - [#57](https://github.com/mchrisgm/iglu-code/pull/57) Eligible (just-in-time) roles in the dashboard and in the mock cast (§4.1, §30).
+- [#58](https://github.com/mchrisgm/iglu-code/pull/58) Your own permissions: `GET /api/me/permissions` and **What you can do** on Profile (§4.1).
 
 ## P0 order of work
 
@@ -117,8 +118,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 10e1 | "I just activated a role": `POST /api/me/groups/refresh` asks the provider for the session's account now, and the Profile button for it (Entra PIM) | §4.1 | merged (#53) |
 | 10e2 | Eligible assignments in the API: `eligible` and `max_activation_hours` when giving a role, `role_activations`, `GET`/`POST /api/me/role-activations`, counted only while activated, the `admins.activation_max_hours` setting. An activation is logged; telling admins needs notifications (row 13) and auditing it needs the audit log (row 12): [#54](https://github.com/mchrisgm/iglu-code/issues/54) | §4.1 | merged (#55) |
 | 10e3 | Eligible assignments in the dashboard: **Only when activated** when giving a role, **Roles you can activate** on Profile with step-up, and the mock cast's eligible `security` role for `maya` through an on-call Entra group (§30) | §4.1 | merged (#57) |
-| 10f1 | Your own permissions: `GET /api/me/permissions` with how each one is held, and **What you can do** on Profile as a tree (D-060) | §4.1 | in review |
-| 10f2 | Admin directory: `GET /api/admin/admins`, `POST /api/admin/admins/{user}/revoke-sessions` and the screen | §4.1 | |
+| 10f1 | Your own permissions: `GET /api/me/permissions` with how each one is held, and **What you can do** on Profile as a tree (D-060) | §4.1 | merged (#58) |
+| 10f2 | Admin directory: `GET /api/admin/admins`, `POST /api/admin/admins/{user}/revoke-sessions` and the **Admins** tab (D-061). "Last admin action" and the audit event for a revocation need the audit log (row 12): [#59](https://github.com/mchrisgm/iglu-code/issues/59) | §4.1 | in review |
 | 10f3 | "Check access": `POST /api/admin/check-access` and the screen | §4.1 | |
 | 11 | Groups with nesting, policies, entitlements | §5 | |
 | 12 | Audit log | §21 | |

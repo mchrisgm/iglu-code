@@ -128,6 +128,52 @@ func (e RoleAssignmentStatus) Valid() bool {
 	}
 }
 
+// Admin defines model for Admin.
+type Admin struct {
+	// AdminSessions Their live sessions signed in with Microsoft, the only ones roles count in.
+	AdminSessions int `json:"admin_sessions"`
+
+	// LastActiveAt When one of those sessions was last used. Left out when there is none.
+	LastActiveAt *time.Time `json:"last_active_at,omitempty"`
+
+	// Login The sign-in name of their Microsoft account.
+	Login string `json:"login"`
+	Name  string `json:"name"`
+
+	// Providers The providers they can sign in with.
+	Providers []ProviderID       `json:"providers"`
+	Roles     []AdminRole        `json:"roles"`
+	UserId    openapi_types.UUID `json:"user_id"`
+}
+
+// AdminRole defines model for AdminRole.
+type AdminRole struct {
+	ActiveUntil *time.Time `json:"active_until,omitempty"`
+
+	// AssignmentId Left out for the emergency admin list.
+	AssignmentId *openapi_types.UUID `json:"assignment_id,omitempty"`
+
+	// Eligible Just-in-time. It counts only while `active_until` is set.
+	Eligible  bool       `json:"eligible"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// InEffect False when the admin account rule switches the role off for this account.
+	InEffect bool `json:"in_effect"`
+
+	// Inherits The roles this one inherits from, however far up.
+	Inherits []string `json:"inherits"`
+
+	// PrincipalId The Entra group's object ID. Only for a group.
+	PrincipalId *string `json:"principal_id,omitempty"`
+
+	// PrincipalType `user` (given to the person), `entra_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS.
+	PrincipalType string  `json:"principal_type"`
+	Role          RoleRef `json:"role"`
+
+	// Scope The part of the organisation an assignment covers.
+	Scope AssignmentScope `json:"scope"`
+}
+
 // AssignmentScope The part of the organisation an assignment covers.
 type AssignmentScope struct {
 	Type AssignmentScopeType `json:"type"`
@@ -524,6 +570,12 @@ type ActivateMyRoleJSONRequestBody ActivateMyRoleJSONBody
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// ListAdmins The admin directory: everyone who holds a role, and how.
+	// (GET /api/admin/admins)
+	ListAdmins(w http.ResponseWriter, r *http.Request)
+	// RevokeAdminSessions Sign a person out everywhere.
+	// (POST /api/admin/admins/{user}/revoke-sessions)
+	RevokeAdminSessions(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(w http.ResponseWriter, r *http.Request)
@@ -618,6 +670,46 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ListAdmins operation middleware
+func (siw *ServerInterfaceWrapper) ListAdmins(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAdmins(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeAdminSessions operation middleware
+func (siw *ServerInterfaceWrapper) RevokeAdminSessions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user" -------------
+	var user openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeAdminSessions(w, r, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // ListPermissions operation middleware
 func (siw *ServerInterfaceWrapper) ListPermissions(w http.ResponseWriter, r *http.Request) {
@@ -1403,6 +1495,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/role-map", wrapper.GetRoleMapStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/role-assignments/people", wrapper.FindPeopleForRoles)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/role-assignments/{id}", wrapper.DeleteRoleAssignment)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/admins", wrapper.ListAdmins)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/admins/{user}/revoke-sessions", wrapper.RevokeAdminSessions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/permissions", wrapper.ListPermissions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/people", wrapper.ListMockPeople)
 
@@ -1410,6 +1504,115 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 }
 
 type ErrorJSONResponse Error
+
+type ListAdminsRequestObject struct {
+}
+
+type ListAdminsResponseObject interface {
+	VisitListAdminsResponse(w http.ResponseWriter) error
+}
+
+type ListAdmins200JSONResponse struct {
+	Admins []Admin `json:"admins"`
+}
+
+func (response ListAdmins200JSONResponse) VisitListAdminsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdmins401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListAdmins401JSONResponse) VisitListAdminsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdmins403JSONResponse Error
+
+func (response ListAdmins403JSONResponse) VisitListAdminsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeAdminSessionsRequestObject struct {
+	User openapi_types.UUID `json:"user"`
+}
+
+type RevokeAdminSessionsResponseObject interface {
+	VisitRevokeAdminSessionsResponse(w http.ResponseWriter) error
+}
+
+type RevokeAdminSessions204Response struct {
+}
+
+func (response RevokeAdminSessions204Response) VisitRevokeAdminSessionsResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeAdminSessions401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RevokeAdminSessions401JSONResponse) VisitRevokeAdminSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeAdminSessions403JSONResponse Error
+
+func (response RevokeAdminSessions403JSONResponse) VisitRevokeAdminSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeAdminSessions404JSONResponse Error
+
+func (response RevokeAdminSessions404JSONResponse) VisitRevokeAdminSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type ListPermissionsRequestObject struct {
 }
@@ -2958,6 +3161,12 @@ func (response GetReadyz503JSONResponse) VisitGetReadyzResponse(w http.ResponseW
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// ListAdmins The admin directory: everyone who holds a role, and how.
+	// (GET /api/admin/admins)
+	ListAdmins(ctx context.Context, request ListAdminsRequestObject) (ListAdminsResponseObject, error)
+	// RevokeAdminSessions Sign a person out everywhere.
+	// (POST /api/admin/admins/{user}/revoke-sessions)
+	RevokeAdminSessions(ctx context.Context, request RevokeAdminSessionsRequestObject) (RevokeAdminSessionsResponseObject, error)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(ctx context.Context, request ListPermissionsRequestObject) (ListPermissionsResponseObject, error)
@@ -3084,6 +3293,56 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// ListAdmins operation middleware
+func (sh *strictHandler) ListAdmins(w http.ResponseWriter, r *http.Request) {
+	var request ListAdminsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAdmins(ctx, request.(ListAdminsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAdmins")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAdminsResponseObject); ok {
+		if err := validResponse.VisitListAdminsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeAdminSessions operation middleware
+func (sh *strictHandler) RevokeAdminSessions(w http.ResponseWriter, r *http.Request, user openapi_types.UUID) {
+	var request RevokeAdminSessionsRequestObject
+
+	request.User = user
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeAdminSessions(ctx, request.(RevokeAdminSessionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeAdminSessions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeAdminSessionsResponseObject); ok {
+		if err := validResponse.VisitRevokeAdminSessionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // ListPermissions operation middleware

@@ -443,6 +443,122 @@ func (q *Queries) ListAssignments(ctx context.Context) ([]ListAssignmentsRow, er
 	return items, nil
 }
 
+const listPeopleByLogin = `-- name: ListPeopleByLogin :many
+SELECT u.id, u.display_name, i.login,
+       ARRAY(SELECT p.provider FROM identities p WHERE p.user_id = u.id AND p.status = 'active' ORDER BY p.provider)::text[] AS providers
+FROM users u
+JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+WHERE u.status = 'active' AND lower(i.login) = ANY($1::text[])
+ORDER BY u.display_name, u.id
+`
+
+type ListPeopleByLoginRow struct {
+	ID          pgtype.UUID
+	DisplayName string
+	Login       string
+	Providers   []string
+}
+
+// The active people whose active Microsoft account has one of the sign-in
+// names, given in lower case.
+func (q *Queries) ListPeopleByLogin(ctx context.Context, logins []string) ([]ListPeopleByLoginRow, error) {
+	rows, err := q.db.Query(ctx, listPeopleByLogin, logins)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPeopleByLoginRow
+	for rows.Next() {
+		var i ListPeopleByLoginRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DisplayName,
+			&i.Login,
+			&i.Providers,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRoleHolders = `-- name: ListRoleHolders :many
+SELECT u.id AS user_id, u.display_name, i.login, a.id, a.role_id, a.principal_type, a.principal_id,
+       a.scope_json, a.expires_at, a.eligible,
+       ARRAY(SELECT p.provider FROM identities p WHERE p.user_id = u.id AND p.status = 'active' ORDER BY p.provider)::text[] AS providers,
+       (SELECT max(x.expires_at) FROM role_activations x
+        WHERE x.assignment_id = a.id AND x.user_id = u.id AND x.activated_at <= $1 AND x.expires_at > $1)::timestamptz AS active_until
+FROM role_assignments a
+JOIN users u ON u.status = 'active'
+JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+WHERE (a.expires_at IS NULL OR a.expires_at > $1)
+  AND (
+    (a.principal_type = 'user' AND a.principal_id = u.id::text)
+    OR (a.principal_type = 'entra_group' AND EXISTS (
+        SELECT 1 FROM external_groups g
+        WHERE g.provider = i.provider AND g.subject = i.subject AND g.group_id = a.principal_id
+    ))
+  )
+ORDER BY u.display_name, u.id, a.created_at, a.id
+`
+
+type ListRoleHoldersRow struct {
+	UserID        pgtype.UUID
+	DisplayName   string
+	Login         string
+	ID            pgtype.UUID
+	RoleID        pgtype.UUID
+	PrincipalType string
+	PrincipalID   string
+	ScopeJson     []byte
+	ExpiresAt     pgtype.Timestamptz
+	Eligible      bool
+	Providers     []string
+	ActiveUntil   pgtype.Timestamptz
+}
+
+// Every way an active person with an active Microsoft account holds a role
+// that has not ended, by the person's name: their own assignments and those
+// of Entra groups the account is in. An eligible one comes with the end of
+// the person's running activation, if there is one.
+// shortcut: no paging; a firm has tens of admins. Page it past some 5,000 rows.
+func (q *Queries) ListRoleHolders(ctx context.Context, at pgtype.Timestamptz) ([]ListRoleHoldersRow, error) {
+	rows, err := q.db.Query(ctx, listRoleHolders, at)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRoleHoldersRow
+	for rows.Next() {
+		var i ListRoleHoldersRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.DisplayName,
+			&i.Login,
+			&i.ID,
+			&i.RoleID,
+			&i.PrincipalType,
+			&i.PrincipalID,
+			&i.ScopeJson,
+			&i.ExpiresAt,
+			&i.Eligible,
+			&i.Providers,
+			&i.ActiveUntil,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRoleParents = `-- name: ListRoleParents :many
 SELECT role_id, parent_role_id FROM role_parents ORDER BY role_id, parent_role_id
 `
