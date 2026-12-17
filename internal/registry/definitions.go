@@ -140,6 +140,20 @@ var definitions = []Definition{
 		Restart:     RestartNone,
 		Since:       "0.1.0",
 	},
+	{
+		Key:         "admins.admin_upn_pattern",
+		Label:       "Admin account rule",
+		Help:        "A regular expression, such as ^adm-.*@firm\\.com$. When set, roles count only for a Microsoft account whose sign-in name (UPN) matches it, whatever its letter case, so admins use a separate privileged account for administration. Roles assigned to other accounts stay in place but are inactive. Leave empty to let roles count for every account.",
+		Type:        TypeRegex,
+		Default:     "",
+		Category:    "admins_roles",
+		Subcategory: "Admin accounts",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		Since:       "0.1.0",
+		EnvSeed:     "ADMIN_UPN_PATTERN",
+	},
 }
 
 var yes = true

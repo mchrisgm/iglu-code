@@ -247,6 +247,10 @@ func run(ctx context.Context) error {
 	}
 	go config.Run(ctx, settingsReload)
 
+	access := roles.New(pool, cfg.bootstrapAdmins...)
+	access.AccountRule = func() (pattern string, err error) {
+		return pattern, config.Decode("admins.admin_upn_pattern", &pattern)
+	}
 	sessions := identity.New(pool, cfg.keys, func() (time.Duration, time.Duration) { return sessionTimeouts(config) })
 	go sessions.Run(ctx, sessionSweep)
 
@@ -319,7 +323,7 @@ func run(ctx context.Context) error {
 		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
 		UI:             webui.Files(),
 		Identity:       sessions,
-		Roles:          roles.New(pool, cfg.bootstrapAdmins...),
+		Roles:          access,
 		Providers:      providers,
 		AllowedProviders: func() []identity.Provider {
 			var allowed []identity.Provider
