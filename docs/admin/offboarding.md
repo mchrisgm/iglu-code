@@ -1,0 +1,51 @@
+# When someone leaves
+
+Iglu notices a leaver by itself. You remove the person where you always do, in Entra
+or in your GitHub organisation, and Iglu follows within about 15 minutes.
+
+## What Iglu does
+
+Every 15 minutes Iglu asks each account's provider, with the refresh token from the
+person's last sign-in, whether it still vouches for the account.
+
+| What changed at the provider | What Iglu does |
+|---|---|
+| The Entra account is disabled or deleted, or its sign-in sessions are revoked (Microsoft answers `invalid_grant`) | Disables the Microsoft account in Iglu, **suspends the user** and ends all their sessions, even if they also have a GitHub account. |
+| The person is no longer an active member of any organisation in `identity.github_orgs`, or withdrew the GitHub App's access | Disables the GitHub account in Iglu and ends the sessions that signed in with it. If it was their only valid account, the user is suspended. |
+| The provider cannot be reached, or answers with an error | Nothing. Iglu tries again 15 minutes later. An outage never suspends anyone. |
+
+A suspended user has no sessions and cannot sign in. Each change is in Iglu's log as
+`account disabled: its provider no longer vouches for it`, with the provider, the
+login, the user ID and whether the user was suspended.
+
+## Coming back
+
+The provider decides. When a person can sign in at Microsoft or GitHub again (the
+account was re-enabled, they rejoined the organisation, or they only had their
+password reset), their next sign-in to Iglu turns the account back on and lifts the
+suspension. Nobody has to do anything in Iglu.
+
+Two exceptions:
+
+- A user whose Microsoft account is still refused stays suspended, even if they sign
+  in with GitHub. Microsoft has the last word on whether someone is at the firm.
+- A user suspended by a person (helpdesk, in a later release) stays suspended until a
+  person reinstates them.
+
+## Good to know
+
+- Resetting someone's password or revoking their sessions in Entra also makes
+  Microsoft answer `invalid_grant`. Iglu suspends them until they next sign in, which
+  takes them a few seconds.
+- A person who signed in before this release has no stored token and is not checked
+  until they sign in again.
+- If a token cannot be read because its encryption key was removed
+  ([Encryption keys](encryption-keys.md)), the account is skipped, not disabled. The
+  log line `token refresh` counts these as `skipped`.
+- With several Iglu servers, each account is checked by one of them at a time.
+
+## Not yet available
+
+Stopping a suspended person's igloos, cancelling their jobs, deleting their igloos
+after `SUSPENDED_DELETE_DAYS`, and suspending or reinstating by hand arrive with those
+features. See [STATUS.md](../../STATUS.md).

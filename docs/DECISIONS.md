@@ -648,3 +648,43 @@ and the two REST calls. A real sign-in needs a GitHub App.
   demo run cannot be opened; the next sign-in replaces it. Nothing reads it yet.
 - **Split.** Row 9f3 became 9f3a (this) and 9f3b: the 15-minute refresh task, with the
   GitHub membership check on every refresh.
+
+## D-035: The token refresh task and what a refusal does (§4)
+
+- **Shape.** Providers implement `identity.Refresher`: trade the stored refresh token
+  for a new one and report `ErrRevoked` when the provider no longer vouches for the
+  account. `Service.RefreshDue` takes one due account at a time
+  (`FOR UPDATE OF u, i SKIP LOCKED`), asks its provider, stores the new token and
+  the time. The server runs it every minute for accounts not asked for 15 minutes,
+  so each account is asked once an interval, the work is spread out, and several
+  servers never spend the same single-use GitHub token. A sign-in counts as a check.
+- **What counts as a refusal.** Microsoft: `invalid_grant` only, as the spec says
+  (verified in Microsoft's auth code flow reference). `invalid_client`,
+  `interaction_required` and outages are failures, retried next interval. GitHub:
+  the refresh succeeded but the person is not an active member of an allowed
+  organisation; or the token endpoint refused the refresh token. GitHub documents
+  no error code for a dead refresh token, so every refusal except the documented
+  `incorrect_client_credentials` counts (marked `shortcut:` in the code, to narrow
+  once seen against github.com). The other choice, matching one undocumented code,
+  would fail open: a leaver would stay signed in.
+- **What a refusal does.** The account is disabled, its token deleted and the
+  sessions that signed in with it ended. The user is suspended, and every session
+  ended, when Microsoft refused them (even with a valid GitHub account) or no valid
+  account remains. Cancelling jobs, save points, stopping igloos and
+  `SUSPENDED_DELETE_DAYS` arrive with those features.
+- **Coming back (a choice the spec leaves open).** The provider is the authority on
+  an account, so a sign-in the provider verifies makes a disabled account active
+  again, and lifts a suspension the providers caused, unless the user's Microsoft
+  account is still disabled. `users.suspended_reason` records `provider` or
+  `manual`; a suspension made by a person is never lifted by a sign-in. Without this,
+  everyone whose password was reset in Entra (which also yields `invalid_grant`)
+  would stay locked out until helpdesk tools exist. Linking an account the user
+  already holds re-enables it the same way.
+- **Nothing is lost at shutdown.** GitHub retires a refresh token the moment it is
+  used. An account being checked is finished and saved even if the server is told
+  to stop (bounded by one minute), and the server waits for it. `Refresh` returns the
+  new token even beside an error, so a failed membership call does not lose it.
+- **Skipped, not disabled:** an account whose provider is not configured, or whose
+  token no configured key opens. Users suspended by a person are not checked.
+- **Mock mode:** nobody in the mock directory leaves, so the task runs and keeps
+  everyone. The refusal paths are covered by tests with fake providers.
