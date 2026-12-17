@@ -58,7 +58,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Iglu reads each person's department, job title, cost centre and manager from
   Microsoft at sign-in and every 15 minutes. Nothing uses them yet.
 - The [permissions reference](docs/permissions-reference.md) lists every permission and
-  the built-in roles. Roles cannot be assigned yet.
+  the built-in roles.
+- `ROLE_MAP` gives built-in roles to Microsoft Entra groups at the first start
+  ([Roles and admins](docs/admin/roles.md)). `GET /api/me` lists the permissions the
+  session holds. In `make demo` the cast has its roles: sign in as Carol to be an admin.
 - `TRUSTED_PROXY_CIDRS` sets the trusted reverse proxies on first start, so client
   addresses are right from the first request behind a proxy.
 - `IGLU_BASE_URL` is now required outside mock mode and must be HTTPS

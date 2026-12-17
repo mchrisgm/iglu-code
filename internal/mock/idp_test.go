@@ -2,12 +2,15 @@ package mock
 
 import (
 	"context"
+	"maps"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
 func TestIdPSendsTheBrowserToThePickerWithTheState(t *testing.T) {
@@ -115,6 +118,52 @@ func TestIdPGivesMicrosoftAccountsAPlaceInTheFirm(t *testing.T) {
 	for _, p := range People(identity.GitHub) {
 		if profile, _ := IdP(identity.GitHub).Exchange(context.Background(), p.Code, ""); profile.Directory != nil {
 			t.Errorf("%s: GitHub gave a directory %+v", p.Code, profile.Directory)
+		}
+	}
+}
+
+func TestTheCastHoldsItsRolesThroughEntraGroups(t *testing.T) {
+	entries, err := roles.ParseRoleMap(RoleMap())
+	if err != nil {
+		t.Fatalf("the mock ROLE_MAP does not parse: %v", err)
+	}
+	groupOf := map[string]string{}
+	for _, e := range entries {
+		groupOf[e.Role] = e.GroupID
+	}
+	holds := func(code, group string) bool {
+		profile, err := IdP(identity.Microsoft).Exchange(context.Background(), code, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, _ := IdP(identity.Microsoft).Refresh(context.Background(), profile.RefreshToken)
+		if !reflect.DeepEqual(profile.Groups, again.Groups) {
+			t.Errorf("%s: groups at sign-in %+v, at refresh %+v", code, profile.Groups, again.Groups)
+		}
+		return slices.ContainsFunc(profile.Groups, func(g identity.ExternalGroup) bool { return g.ID == group })
+	}
+	// The cast of spec §30.
+	for code, role := range map[string]string{
+		"carol": "admin", "lucy": "admin", "erin": "auditor", "frank": "policy_admin", "fiona": "approver",
+		"gina": "command_auditor", "harry": "security", "ivan": "finance", "jane": "helpdesk",
+		"quinn": "compliance", "rita": "privacy_officer",
+	} {
+		if groupOf[role] == "" || !holds(code, groupOf[role]) {
+			t.Errorf("%s is not in the Entra group mapped to %s (%q)", code, role, groupOf[role])
+		}
+	}
+	for _, code := range []string{"alice", "bob", "dave", "nina"} {
+		for role, group := range groupOf {
+			if holds(code, group) {
+				t.Errorf("%s is in the group mapped to %s", code, role)
+			}
+		}
+	}
+	// GitHub accounts hold no Entra group.
+	hugo, _ := IdP(identity.GitHub).Exchange(context.Background(), "hugo", "")
+	for _, g := range hugo.Groups {
+		if slices.Contains(slices.Collect(maps.Values(groupOf)), g.ID) {
+			t.Errorf("hugo's GitHub account holds the mapped group %s", g.ID)
 		}
 	}
 }

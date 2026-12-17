@@ -26,6 +26,25 @@ func (q *Queries) AddRoleParents(ctx context.Context, arg AddRoleParentsParams) 
 	return err
 }
 
+const assignBuiltinRoleToEntraGroup = `-- name: AssignBuiltinRoleToEntraGroup :execrows
+INSERT INTO role_assignments (role_id, principal_type, principal_id, reason)
+SELECT id, 'entra_group', $1, $2 FROM roles WHERE name = $3 AND is_builtin
+`
+
+type AssignBuiltinRoleToEntraGroupParams struct {
+	GroupID string
+	Reason  string
+	Role    string
+}
+
+func (q *Queries) AssignBuiltinRoleToEntraGroup(ctx context.Context, arg AssignBuiltinRoleToEntraGroupParams) (int64, error) {
+	result, err := q.db.Exec(ctx, assignBuiltinRoleToEntraGroup, arg.GroupID, arg.Reason, arg.Role)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const assignmentsForUser = `-- name: AssignmentsForUser :many
 SELECT a.id, a.role_id, a.principal_type, a.principal_id, a.scope_json
 FROM role_assignments a
@@ -149,6 +168,54 @@ func (q *Queries) ListRoles(ctx context.Context) ([]Role, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const listStandingEntraGroupAssignments = `-- name: ListStandingEntraGroupAssignments :many
+SELECT r.name AS role, a.principal_id AS group_id
+FROM role_assignments a
+JOIN roles r ON r.id = a.role_id
+WHERE a.principal_type = 'entra_group' AND r.is_builtin AND NOT a.eligible
+  AND a.expires_at IS NULL AND a.scope_json ->> 'type' = 'global'
+`
+
+type ListStandingEntraGroupAssignmentsRow struct {
+	Role    string
+	GroupID string
+}
+
+// What ROLE_MAP can express: built-in roles held by Entra groups, for the
+// whole organisation, always on and with no end date.
+func (q *Queries) ListStandingEntraGroupAssignments(ctx context.Context) ([]ListStandingEntraGroupAssignmentsRow, error) {
+	rows, err := q.db.Query(ctx, listStandingEntraGroupAssignments)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListStandingEntraGroupAssignmentsRow
+	for rows.Next() {
+		var i ListStandingEntraGroupAssignmentsRow
+		if err := rows.Scan(&i.Role, &i.GroupID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markImported = `-- name: MarkImported :execrows
+INSERT INTO first_start_imports (name) VALUES ($1) ON CONFLICT (name) DO NOTHING
+`
+
+// One row the first time, none after.
+func (q *Queries) MarkImported(ctx context.Context, name string) (int64, error) {
+	result, err := q.db.Exec(ctx, markImported, name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const upsertBuiltinRole = `-- name: UpsertBuiltinRole :one

@@ -154,6 +154,16 @@ Indexes on `(principal_type, principal_id)` and on `role_id`.
 
 ## Internal
 
+### `first_start_imports`
+
+One row per environment value that Iglu imports once and never again (migration
+`00010`). So far only `role_map`, for `ROLE_MAP`.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `name` | `text` | no | Primary key. |
+| `imported_at` | `timestamptz` | no | Defaults to `now()`. |
+
 ### `goose_db_version`
 
 Created and maintained by goose to record which migrations have been applied. Iglu

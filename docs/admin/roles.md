@@ -1,0 +1,63 @@
+# Roles and admins
+
+Administering Iglu is built on **permissions**, grouped into **roles**. A role does
+nothing until someone holds it. This page covers giving the first roles; the
+[permissions reference](../permissions-reference.md) lists every permission and what
+each built-in role holds.
+
+## Give the first roles with `ROLE_MAP`
+
+Before anyone can manage roles in Iglu, someone has to be an admin. Set `ROLE_MAP` in
+the server's environment before the first start. It gives built-in roles to groups in
+Microsoft Entra:
+
+```
+ROLE_MAP=admin=0f1e2d3c-1111-4222-8333-444455556666,helpdesk=7c2a9b10-1111-4222-8333-444455556666
+```
+
+Each entry is `role=group`, separated by commas.
+
+- `role` is a built-in role: `viewer`, `auditor`, `command_auditor`, `helpdesk`,
+  `security`, `finance`, `policy_admin`, `approver`, `compliance`, `privacy_officer` or
+  `admin`.
+- `group` is the **object ID** of an Entra security group, from the group's overview
+  page in the Entra admin centre. A group's name does not work.
+- A role can go to several groups, and a group can hold several roles: repeat the entry.
+
+Iglu refuses to start if an entry cannot be read, and says which one.
+
+Give `admin` to at least two people, so that nobody is the only person who can fix a
+mistake. The `admin` role does not read the audit log or the commands people ran; give
+`auditor` or `command_auditor` to the people who should.
+
+### `ROLE_MAP` is read once
+
+Iglu imports `ROLE_MAP` at the first start that has it, and never again. After that,
+role assignments live in Iglu. If `ROLE_MAP` later says something different from what
+Iglu holds, Iglu keeps what it holds and logs this warning at every start:
+
+```
+ROLE_MAP no longer matches the role assignments stored in Iglu.
+```
+
+To stop the warning, remove `ROLE_MAP` from the environment.
+
+## Who a role reaches
+
+A role given to an Entra group reaches the people in it, nested groups included. Iglu
+reads each person's groups when they sign in and every 15 minutes
+([Sign in with Microsoft](sign-in-microsoft.md)), so adding someone to the group, or
+removing them, takes effect within 15 minutes or at their next sign-in.
+
+Roles count only in a session that **signed in with Microsoft**. A person who signs in
+with GitHub holds no role in that session, even if their Microsoft account has one.
+GitHub teams never give a role.
+
+A person can see what their session holds: `GET /api/me` lists it under `permissions`.
+
+## Not yet available
+
+Changing roles and assignments in the dashboard, roles for one part of the
+organisation, temporary and just-in-time roles, the emergency admin list
+(`IGLU_BOOTSTRAP_ADMIN_UPNS`) and the admin account rule arrive with later releases.
+See [STATUS.md](../../STATUS.md).

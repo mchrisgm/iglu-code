@@ -45,3 +45,20 @@ WHERE NOT a.eligible
     ))
   )
 ORDER BY a.created_at, a.id;
+
+-- name: MarkImported :execrows
+-- One row the first time, none after.
+INSERT INTO first_start_imports (name) VALUES ($1) ON CONFLICT (name) DO NOTHING;
+
+-- name: AssignBuiltinRoleToEntraGroup :execrows
+INSERT INTO role_assignments (role_id, principal_type, principal_id, reason)
+SELECT id, 'entra_group', @group_id, @reason FROM roles WHERE name = @role AND is_builtin;
+
+-- name: ListStandingEntraGroupAssignments :many
+-- What ROLE_MAP can express: built-in roles held by Entra groups, for the
+-- whole organisation, always on and with no end date.
+SELECT r.name AS role, a.principal_id AS group_id
+FROM role_assignments a
+JOIN roles r ON r.id = a.role_id
+WHERE a.principal_type = 'entra_group' AND r.is_builtin AND NOT a.eligible
+  AND a.expires_at IS NULL AND a.scope_json ->> 'type' = 'global';

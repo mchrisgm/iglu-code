@@ -99,6 +99,19 @@ type Permissions struct {
 	microsoft bool
 }
 
+// Names lists the permissions held, for any part of the organisation,
+// sorted and without repeats. It is for showing and hiding screens; whether
+// an action is allowed is Authorize's question.
+func (p Permissions) Names() []string {
+	names := []string{}
+	for _, g := range p.Grants { // sorted by permission
+		if name := string(g.Permission); len(names) == 0 || names[len(names)-1] != name {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
 // Effective returns what the user holds right now: the union, over their
 // assignments that count, of each assigned role's permissions and its
 // ancestors', tagged with the assignment's scope (spec §4.1). An assignment

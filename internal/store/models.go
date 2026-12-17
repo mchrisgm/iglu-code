@@ -17,6 +17,11 @@ type ExternalGroup struct {
 	Name     string
 }
 
+type FirstStartImport struct {
+	Name       string
+	ImportedAt pgtype.Timestamptz
+}
+
 type Identity struct {
 	Provider       string
 	Subject        string
