@@ -1,0 +1,88 @@
+openapi: 3.0.3
+info:
+  title: Iglu API
+  version: 0.1.0
+  description: |
+    The single source of truth for every HTTP route Iglu serves (spec §3, §28).
+    Server interfaces and frontend types are generated from this file, and a test
+    fails if a route exists in code but not here, or the reverse.
+
+    Conventions:
+    - Every error is `{"error": "<code>", "message": "<human text>", "details": {...}}`.
+    - List endpoints paginate with `?cursor=&limit=` (default 50, max 200).
+    - Times are UTC, in RFC 3339.
+  license:
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+servers:
+  - url: /
+paths:
+  /healthz:
+    get:
+      operationId: getHealthz
+      summary: Liveness. The process is up.
+      tags: [health]
+      security: []
+      responses:
+        "200":
+          description: The process is running.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /readyz:
+    get:
+      operationId: getReadyz
+      summary: Readiness. Every dependency Iglu needs is working.
+      tags: [health]
+      security: []
+      responses:
+        "200":
+          description: Every check passed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Readiness"
+        "503":
+          description: At least one check failed. The failing checks are named.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Readiness"
+components:
+  schemas:
+    Error:
+      type: object
+      description: The shape of every API error.
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          description: A stable, machine-readable code, for example `not_found`.
+        message:
+          type: string
+          description: Text a person can read.
+        details:
+          type: object
+          description: Extra, code-specific information.
+          additionalProperties: true
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+    Readiness:
+      type: object
+      required: [status, checks]
+      properties:
+        status:
+          type: string
+          enum: [ok, failing]
+        checks:
+          type: object
+          description: Each check by name, `ok` or `failing`. Causes are logged, not returned.
+          additionalProperties:
+            type: string
+            enum: [ok, failing]

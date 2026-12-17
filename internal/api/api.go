@@ -1,0 +1,149 @@
+// Package api is Iglu's HTTP API: the routes generated from api/openapi.yaml,
+// their handlers, and the shared error shape (spec §3, §28).
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+)
+
+//go:generate go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0 -config oapi-codegen.yaml ../../api/openapi.yaml
+
+// checkTimeout bounds one readiness check, so a hung dependency cannot hang
+// /readyz.
+const checkTimeout = 5 * time.Second
+
+// Check reports whether one dependency is working. It must honour ctx.
+type Check func(ctx context.Context) error
+
+// Server serves every route in api/openapi.yaml.
+type Server struct {
+	checks map[string]Check
+	mux    *http.ServeMux
+	routes []string // registered "METHOD /path" patterns, for the route check
+}
+
+// New builds the API server. checks are the readiness checks by name, as shown
+// by /readyz (spec §19.1).
+func New(checks map[string]Check) *Server {
+	s := &Server{checks: checks, mux: http.NewServeMux()}
+	strict := NewStrictHandlerWithOptions(s, nil, StrictHTTPServerOptions{
+		RequestErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, _ error) {
+			WriteError(w, http.StatusBadRequest, "bad_request", "The request could not be read.", nil)
+		},
+		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			slog.ErrorContext(r.Context(), "handler failed", "path", r.URL.Path, "error", err.Error())
+			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
+		},
+	})
+	HandlerWithOptions(strict, StdHTTPServerOptions{
+		BaseRouter: recorder{s},
+		ErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, _ error) {
+			WriteError(w, http.StatusBadRequest, "bad_request", "A request parameter is not valid.", nil)
+		},
+	})
+	s.mux.HandleFunc("/", s.fallback)
+	return s
+}
+
+// ServeHTTP implements http.Handler.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.mux.ServeHTTP(w, r)
+}
+
+// recorder registers generated routes on the server's mux and remembers them.
+type recorder struct{ s *Server }
+
+func (rec recorder) HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request)) {
+	rec.s.routes = append(rec.s.routes, pattern)
+	rec.s.mux.HandleFunc(pattern, handler)
+}
+
+func (rec recorder) ServeHTTP(w http.ResponseWriter, r *http.Request) { rec.s.ServeHTTP(w, r) }
+
+// fallback answers every request that matches no route, in the error shape.
+// The catch-all pattern hides ServeMux's own 405, so it is worked out here.
+func (s *Server) fallback(w http.ResponseWriter, r *http.Request) {
+	var allowed []string
+	for _, route := range s.routes {
+		method, _, _ := strings.Cut(route, " ")
+		probe := r.Clone(r.Context())
+		probe.Method = method
+		if _, pattern := s.mux.Handler(probe); pattern == route {
+			allowed = append(allowed, method)
+		}
+	}
+	if len(allowed) > 0 {
+		w.Header().Set("Allow", strings.Join(allowed, ", "))
+		WriteError(w, http.StatusMethodNotAllowed, "method_not_allowed", "This address does not accept that method.", nil)
+		return
+	}
+	WriteError(w, http.StatusNotFound, "not_found", "There is nothing at this address.", nil)
+}
+
+// WriteError writes an API error in the one shape every error uses:
+// {"error": code, "message": message, "details": details} (spec §3). The
+// message is shown to people; never put secrets or internal detail in it.
+func WriteError(w http.ResponseWriter, status int, code, message string, details map[string]any) {
+	body := Error{Error: code, Message: message}
+	if details != nil {
+		body.Details = &details
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body) // the client has gone; nothing to do
+}
+
+// GetHealthz implements liveness: the process is up (spec §19.1).
+func (s *Server) GetHealthz(context.Context, GetHealthzRequestObject) (GetHealthzResponseObject, error) {
+	return GetHealthz200JSONResponse{Status: HealthStatusOk}, nil
+}
+
+// GetReadyz runs every readiness check and names the failing ones with a 503
+// (spec §19.1). Causes go to the log, never to this unauthenticated response.
+func (s *Server) GetReadyz(ctx context.Context, _ GetReadyzRequestObject) (GetReadyzResponseObject, error) {
+	// Checks run together, so the response takes one timeout at worst, not one
+	// per failing dependency.
+	type outcome struct {
+		name string
+		err  error
+	}
+	outcomes := make(chan outcome, len(s.checks))
+	for name, check := range s.checks {
+		go func() { outcomes <- outcome{name, runCheck(ctx, check)} }()
+	}
+	result := Readiness{Status: ReadinessStatusOk, Checks: make(map[string]ReadinessChecks, len(s.checks))}
+	for range s.checks {
+		o := <-outcomes
+		if o.err != nil {
+			slog.WarnContext(ctx, "readiness check failing", "check", o.name, "error", o.err.Error())
+			result.Checks[o.name] = ReadinessChecksFailing
+			result.Status = ReadinessStatusFailing
+			continue
+		}
+		result.Checks[o.name] = ReadinessChecksOk
+	}
+	if result.Status == ReadinessStatusFailing {
+		return GetReadyz503JSONResponse(result), nil
+	}
+	return GetReadyz200JSONResponse(result), nil
+}
+
+// runCheck runs one check with a timeout and turns a panic into a failure, so
+// one broken check cannot take /readyz down.
+func runCheck(ctx context.Context, check Check) (err error) {
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("check panicked: %v", p)
+		}
+	}()
+	return check(ctx)
+}
