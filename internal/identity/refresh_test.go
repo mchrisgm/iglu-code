@@ -10,17 +10,18 @@ import (
 // fakeProvider answers Refresh as the test tells it to.
 type fakeProvider struct {
 	next   string
+	groups []ExternalGroup
 	err    error
 	got    []string // the refresh tokens it was given
 	during func()   // runs while the provider is being asked
 }
 
-func (p *fakeProvider) Refresh(_ context.Context, token string) (string, error) {
+func (p *fakeProvider) Refresh(_ context.Context, token string) (Refreshed, error) {
 	p.got = append(p.got, token)
 	if p.during != nil {
 		p.during()
 	}
-	return p.next, p.err
+	return Refreshed{RefreshToken: p.next, Groups: p.groups}, p.err
 }
 
 var (

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -120,11 +121,17 @@ func (p *Provider) Exchange(ctx context.Context, code, secret string) (identity.
 		return identity.Profile{}, fmt.Errorf("github: %s (id %d) is not an active member of an allowed organisation: %w", user.Login, user.ID, identity.ErrDenied)
 	}
 
+	teams, err := p.teams(ctx, token.AccessToken)
+	if err != nil {
+		return identity.Profile{}, err
+	}
+
 	name := user.Name
 	if name == "" {
 		name = user.Login
 	}
 	return identity.Profile{
+		Groups:   teams,
 		Provider: identity.GitHub,
 		// The numeric ID never changes. The login can be renamed, and then
 		// taken by someone else, so it must never identify anyone (spec §4).
@@ -140,7 +147,7 @@ func (p *Provider) Exchange(ctx context.Context, code, secret string) (identity.
 // tokens, then checks organisation membership again (spec §4: "checked on
 // every login and token refresh"). GitHub retires the old refresh token as
 // soon as it is used, so the new one is returned even beside an error.
-func (p *Provider) Refresh(ctx context.Context, refreshToken string) (string, error) {
+func (p *Provider) Refresh(ctx context.Context, refreshToken string) (identity.Refreshed, error) {
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, p.client)
 	token, err := p.oauth.TokenSource(ctx, &oauth2.Token{RefreshToken: refreshToken}).Token()
 	var refused *oauth2.RetrieveError
@@ -151,20 +158,72 @@ func (p *Provider) Refresh(ctx context.Context, refreshToken string) (string, er
 		// that is expired or withdrawn, so every refusal except the
 		// documented "wrong client secret" counts as one. Narrow this to the
 		// exact code once it has been seen against github.com.
-		return "", fmt.Errorf("github: refresh refused (%q): %w", refused.ErrorCode, identity.ErrRevoked)
+		return identity.Refreshed{}, fmt.Errorf("github: refresh refused (%q): %w", refused.ErrorCode, identity.ErrRevoked)
 	case errors.As(err, &refused):
-		return "", fmt.Errorf("github: refresh: status %d, error %q", refused.Response.StatusCode, refused.ErrorCode)
+		return identity.Refreshed{}, fmt.Errorf("github: refresh: status %d, error %q", refused.Response.StatusCode, refused.ErrorCode)
 	case err != nil:
-		return "", fmt.Errorf("github: refresh: %w", err)
+		return identity.Refreshed{}, fmt.Errorf("github: refresh: %w", err)
 	}
+	now := identity.Refreshed{RefreshToken: token.RefreshToken}
 	member, err := p.activeMember(ctx, token.AccessToken)
 	switch {
 	case err != nil:
-		return token.RefreshToken, err
+		return now, err
 	case !member:
-		return token.RefreshToken, fmt.Errorf("github: no longer an active member of an allowed organisation: %w", identity.ErrRevoked)
+		return now, fmt.Errorf("github: no longer an active member of an allowed organisation: %w", identity.ErrRevoked)
 	}
-	return token.RefreshToken, nil
+	now.Groups, err = p.teams(ctx, token.AccessToken)
+	return now, err
+}
+
+// teamPages bounds how many pages of 100 teams are read.
+// shortcut: a person in more than 2,000 teams fails to sign in instead of
+// getting a partial list; raise this if a firm ever hits it.
+const teamPages = 20
+
+// teams lists the person's teams in the allowed organisations, as external
+// groups (spec §4). Teams elsewhere are nobody's business here.
+func (p *Provider) teams(ctx context.Context, token string) ([]identity.ExternalGroup, error) {
+	groups := []identity.ExternalGroup{}
+	seen := map[int64]bool{}
+	for page := 1; page <= teamPages; page++ {
+		var teams []struct {
+			ID           int64  `json:"id"`
+			Slug         string `json:"slug"`
+			Organization struct {
+				Login string `json:"login"`
+			} `json:"organization"`
+		}
+		status, err := p.get(ctx, token, "/user/teams?per_page=100&page="+strconv.Itoa(page), &teams)
+		if err != nil {
+			return nil, err
+		}
+		if status != http.StatusOK {
+			return nil, fmt.Errorf("github: teams: status %d", status)
+		}
+		for _, team := range teams {
+			if team.ID <= 0 || seen[team.ID] || !p.allowed(team.Organization.Login) {
+				continue
+			}
+			seen[team.ID] = true
+			groups = append(groups, identity.ExternalGroup{ID: strconv.FormatInt(team.ID, 10), Name: team.Organization.Login + "/" + team.Slug})
+		}
+		if len(teams) < 100 {
+			return groups, nil
+		}
+	}
+	return nil, fmt.Errorf("github: teams: more than %d pages", teamPages)
+}
+
+// allowed reports whether org is one of the firm's organisations. GitHub
+// names are not case-sensitive.
+func (p *Provider) allowed(org string) bool {
+	for _, mine := range p.orgs {
+		if strings.EqualFold(mine, org) {
+			return true
+		}
+	}
+	return false
 }
 
 // activeMember asks GitHub, as the person, about their membership of each

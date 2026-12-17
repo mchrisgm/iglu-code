@@ -76,6 +76,20 @@ type Profile struct {
 	// a credential: stored sealed, never logged. Empty when the provider
 	// issued none.
 	RefreshToken string
+	// Groups is every group the account holds at the provider right now.
+	Groups []ExternalGroup
+}
+
+// ExternalGroup is a group an account holds at its provider: an Entra
+// security group or a GitHub team in one of the firm's organisations
+// (spec §4). They feed group links (§5.1).
+type ExternalGroup struct {
+	// ID is the provider's permanent id: the Entra group's object id or the
+	// numeric GitHub team id.
+	ID string
+	// Name is for display: "organisation/team-slug" for GitHub. Microsoft
+	// gives ids only, so it is empty there.
+	Name string
 }
 
 // Authenticator is one sign-in provider: it sends the browser away to sign in
@@ -100,11 +114,20 @@ var ErrRevoked = errors.New("identity: the provider no longer vouches for the ac
 // is away, with the refresh token from their last sign-in (spec §4,
 // "Offboarding and suspension").
 type Refresher interface {
-	// Refresh returns the refresh token to keep from now on. A provider may
-	// retire the old token the moment it is used, so next must be stored
-	// whenever it is not empty, even beside an error. The error wraps
-	// ErrRevoked when the provider no longer vouches for the account.
-	Refresh(ctx context.Context, refreshToken string) (next string, err error)
+	// Refresh returns the account as the provider sees it now. A provider
+	// may retire the old token the moment it is used, so the new
+	// RefreshToken must be stored whenever it is not empty, even beside an
+	// error. The error wraps ErrRevoked when the provider no longer vouches
+	// for the account.
+	Refresh(ctx context.Context, refreshToken string) (Refreshed, error)
+}
+
+// Refreshed is what a provider says about an account when asked again.
+type Refreshed struct {
+	// RefreshToken is the token to keep from now on.
+	RefreshToken string
+	// Groups is every group the account holds; meaningful without an error.
+	Groups []ExternalGroup
 }
 
 // Client is where a session was started from, shown on the Profile page.
@@ -189,7 +212,7 @@ func (s *Service) SignIn(ctx context.Context, p Profile, c Client) (string, erro
 		})
 	}
 	if err == nil {
-		err = s.keepToken(ctx, q, p)
+		err = s.remember(ctx, q, p)
 	}
 	if err != nil {
 		return "", fmt.Errorf("identity: sign in: %w", err)
@@ -323,7 +346,7 @@ func (s *Service) Link(ctx context.Context, userID string, p Profile) error {
 			if err := q.EnableIdentity(ctx, store.EnableIdentityParams{Provider: string(p.Provider), Subject: p.Subject}); err != nil {
 				return err
 			}
-			return s.keepToken(ctx, q, p)
+			return s.remember(ctx, q, p)
 		case !errors.Is(err, pgx.ErrNoRows):
 			return err
 		}
@@ -341,7 +364,7 @@ func (s *Service) Link(ctx context.Context, userID string, p Profile) error {
 		}); err != nil {
 			return err
 		}
-		return s.keepToken(ctx, q, p)
+		return s.remember(ctx, q, p)
 	})
 }
 

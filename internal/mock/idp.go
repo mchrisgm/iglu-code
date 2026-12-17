@@ -95,6 +95,7 @@ func (idp IdP) Exchange(_ context.Context, code, _ string) (identity.Profile, er
 			Provider: provider, Login: login, DisplayName: p.name, Email: p.microsoft,
 			// Not a credential for anything; it exercises sealed storage.
 			RefreshToken: "mock-refresh-" + p.code,
+			Groups:       idp.groups(),
 		}
 		if provider == identity.GitHub {
 			// GitHub's subject is the numeric user id (spec §4).
@@ -108,7 +109,17 @@ func (idp IdP) Exchange(_ context.Context, code, _ string) (identity.Profile, er
 }
 
 // Refresh implements identity.Refresher. Nobody in the mock directory ever
-// leaves, so every account stays good and keeps its token.
-func (idp IdP) Refresh(_ context.Context, refreshToken string) (string, error) {
-	return refreshToken, nil
+// leaves, so every account stays good and keeps its token and groups.
+func (idp IdP) Refresh(_ context.Context, refreshToken string) (identity.Refreshed, error) {
+	return identity.Refreshed{RefreshToken: refreshToken, Groups: idp.groups()}, nil
+}
+
+// groups is what every mock account holds at its provider: one Entra
+// security group, or one GitHub team. More arrive with the group links that
+// use them.
+func (idp IdP) groups() []identity.ExternalGroup {
+	if identity.Provider(idp) == identity.GitHub {
+		return []identity.ExternalGroup{{ID: "9001", Name: "firm/everyone"}}
+	}
+	return []identity.ExternalGroup{{ID: "00000000-0000-4000-8000-00000000a115", Name: ""}}
 }

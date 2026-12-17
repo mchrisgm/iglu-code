@@ -6,10 +6,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,6 +25,9 @@ import (
 // DefaultAuthority is Microsoft's public cloud sign-in host.
 const DefaultAuthority = "https://login.microsoftonline.com"
 
+// DefaultGraphURL is Microsoft Graph in the public cloud.
+const DefaultGraphURL = "https://graph.microsoft.com"
+
 // Config is the app registration Iglu signs in through.
 type Config struct {
 	// Authority is the sign-in host; empty means DefaultAuthority.
@@ -31,6 +37,8 @@ type Config struct {
 	ClientSecret string
 	// RedirectURL is Iglu's callback, registered on the app registration.
 	RedirectURL string
+	// GraphURL is Microsoft Graph; empty means DefaultGraphURL.
+	GraphURL string
 }
 
 // Provider is the Microsoft sign-in provider. It implements
@@ -38,6 +46,7 @@ type Config struct {
 type Provider struct {
 	tenant string
 	issuer string
+	graph  string
 	oauth  oauth2.Config
 	client *http.Client
 
@@ -53,7 +62,12 @@ func New(cfg Config) *Provider {
 		authority = DefaultAuthority
 	}
 	base := authority + "/" + cfg.TenantID
+	graph := cfg.GraphURL
+	if graph == "" {
+		graph = DefaultGraphURL
+	}
 	return &Provider{
+		graph:  graph,
 		tenant: cfg.TenantID,
 		issuer: base + "/v2.0",
 		oauth: oauth2.Config{
@@ -128,7 +142,12 @@ func (p *Provider) Exchange(ctx context.Context, code, secret string) (identity.
 	case claims.ObjectID == "":
 		return identity.Profile{}, errors.New("entra: the id token has no oid")
 	}
+	groups, err := p.groups(ctx, token.AccessToken)
+	if err != nil {
+		return identity.Profile{}, err
+	}
 	return identity.Profile{
+		Groups:   groups,
 		Provider: identity.Microsoft,
 		// oid is the immutable account ID. Names and addresses change and
 		// must never identify anyone (spec §4).
@@ -146,21 +165,59 @@ var stsCode = regexp.MustCompile(`^AADSTS\d+`)
 // Refresh implements identity.Refresher. Microsoft answers invalid_grant
 // when the account is disabled or removed or its sign-ins were revoked
 // (spec §4); only that is identity.ErrRevoked.
-func (p *Provider) Refresh(ctx context.Context, refreshToken string) (string, error) {
+func (p *Provider) Refresh(ctx context.Context, refreshToken string) (identity.Refreshed, error) {
 	ctx = oidc.ClientContext(ctx, p.client)
 	token, err := p.oauth.TokenSource(ctx, &oauth2.Token{RefreshToken: refreshToken}).Token()
 	var refused *oauth2.RetrieveError
 	switch {
 	case errors.As(err, &refused) && refused.ErrorCode == "invalid_grant":
 		// Only the error number is kept: the rest of the text is Microsoft's.
-		return "", fmt.Errorf("entra: refresh refused (invalid_grant %s): %w", stsCode.FindString(refused.ErrorDescription), identity.ErrRevoked)
+		return identity.Refreshed{}, fmt.Errorf("entra: refresh refused (invalid_grant %s): %w", stsCode.FindString(refused.ErrorDescription), identity.ErrRevoked)
 	case errors.As(err, &refused):
-		return "", fmt.Errorf("entra: refresh: status %d, error %q", refused.Response.StatusCode, refused.ErrorCode)
+		return identity.Refreshed{}, fmt.Errorf("entra: refresh: status %d, error %q", refused.Response.StatusCode, refused.ErrorCode)
 	case err != nil:
-		return "", fmt.Errorf("entra: refresh: %w", err)
+		return identity.Refreshed{}, fmt.Errorf("entra: refresh: %w", err)
 	}
 	// With no new refresh token in the answer, the old one stays valid.
-	return token.RefreshToken, nil
+	groups, err := p.groups(ctx, token.AccessToken)
+	return identity.Refreshed{RefreshToken: token.RefreshToken, Groups: groups}, err
+}
+
+// groups asks Microsoft Graph, as the person, for every security group they
+// are in, nested ones included. Asking Graph and not the ID token avoids the
+// limit on groups a token can carry (spec §4). The access token is for Graph
+// because User.Read is the only resource scope Iglu asks for.
+func (p *Provider) groups(ctx context.Context, accessToken string) ([]identity.ExternalGroup, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.graph+"/v1.0/me/getMemberObjects", strings.NewReader(`{"securityEnabledOnly":true}`))
+	if err != nil {
+		return nil, fmt.Errorf("entra: groups: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := p.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("entra: groups: %w", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("entra: groups: status %d", res.StatusCode)
+	}
+	var answer struct {
+		Value []string `json:"value"`
+	}
+	// An id is 36 characters, so 4 MiB holds about a hundred thousand.
+	if err := json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&answer); err != nil {
+		return nil, fmt.Errorf("entra: groups: reading the answer: %w", err)
+	}
+	groups := make([]identity.ExternalGroup, 0, len(answer.Value))
+	seen := map[string]bool{}
+	for _, id := range answer.Value {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			groups = append(groups, identity.ExternalGroup{ID: id})
+		}
+	}
+	return groups, nil
 }
 
 // idTokenVerifier reads the tenant's discovery document on first use, which
