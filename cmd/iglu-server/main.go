@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"strings"
@@ -16,11 +17,16 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/api"
+	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 // mainAddr is the main origin's listener (spec §2, "Listeners and ports").
 const mainAddr = ":8787"
+
+// settingsReload is how soon a setting changed through another server instance
+// takes effect here.
+const settingsReload = 5 * time.Second
 
 // config is the bootstrap configuration: the values Iglu needs before it can
 // read its database (spec §5.7, "What stays outside the dashboard").
@@ -64,6 +70,11 @@ func run(ctx context.Context) error {
 	if err := store.Prepare(ctx, pool); err != nil {
 		return err
 	}
+	config := settings.New(pool)
+	if err := config.Load(ctx); err != nil {
+		return err
+	}
+	go config.Run(ctx, settingsReload)
 
 	// Spec §2 puts the main origin on the LAN, behind the firm's TLS reverse proxy.
 	ln, err := net.Listen("tcp", mainAddr) //nolint:gosec // G102: see above
@@ -71,10 +82,24 @@ func run(ctx context.Context) error {
 		return err
 	}
 	slog.Info("listening", "addr", ln.Addr().String())
-	return serve(ctx, ln, api.New(map[string]api.Check{
-		"database":   pool.Ping,
-		"migrations": func(ctx context.Context) error { return store.CheckMigrations(ctx, pool) },
+	return serve(ctx, ln, api.New(api.Config{
+		Checks: map[string]api.Check{
+			"database":   pool.Ping,
+			"migrations": func(ctx context.Context) error { return store.CheckMigrations(ctx, pool) },
+		},
+		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
 	}))
+}
+
+// trustedProxies reads system.trusted_proxy_cidrs. If it cannot be read, no
+// proxy is trusted: Iglu then uses the peer address, which cannot be forged.
+func trustedProxies(config *settings.Service) []netip.Prefix {
+	var cidrs []netip.Prefix
+	if err := config.Decode("system.trusted_proxy_cidrs", &cidrs); err != nil {
+		slog.Error("cannot read the trusted proxies; trusting none", "error", err.Error())
+		return nil
+	}
+	return cidrs
 }
 
 // serve runs the main-origin HTTP server on ln until ctx is cancelled, then
