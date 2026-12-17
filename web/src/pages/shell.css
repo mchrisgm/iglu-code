@@ -98,8 +98,15 @@
   color: var(--color-danger-subtle-text);
 }
 
+/* A page that is one form lays its sections out as the page does. */
+.page__form {
+  display: grid;
+  gap: var(--space-3);
+}
+
 /* A titled block of a page, set off from the one above by a hairline. */
-.page > section {
+.page > section,
+.page__form > section {
   display: grid;
   gap: var(--space-3);
   margin-top: var(--space-5);
@@ -209,4 +216,69 @@
 .rows__source {
   color: var(--color-text-secondary);
   font-size: var(--text-sm);
+}
+
+.page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* A set of checkboxes on one surface. */
+.checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-3) var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+.checks > legend {
+  padding: 0 var(--space-1);
+  font-weight: var(--weight-semibold);
+}
+
+/* The inheritance graph: scrolls sideways inside its frame when it is wider than the page. */
+.graph {
+  overflow-x: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-subtle);
+}
+
+.graph svg {
+  display: block;
+  margin: 0 auto;
+}
+
+.graph__edge {
+  stroke: var(--color-border-control);
+  stroke-width: 1.5;
+}
+
+.graph__node rect {
+  fill: var(--color-bg-surface);
+  stroke: var(--color-border-control);
+}
+
+.graph__node text {
+  fill: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.graph__node--self rect {
+  fill: var(--color-accent-subtle);
+  stroke: var(--color-accent-text);
+  stroke-width: 1.5;
+}
+
+.graph__node--self text {
+  fill: var(--color-accent-subtle-text);
+  font-weight: var(--weight-semibold);
 }

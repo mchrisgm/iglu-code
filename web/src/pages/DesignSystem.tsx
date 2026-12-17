@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import './shell.css'
 import './DesignSystem.css'
-import { Button, Card, Dialog, EmptyState, ErrorState, Logo, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, Card, Checkbox, Dialog, EmptyState, ErrorState, Logo, Skeleton, StatusBadge, TextField } from '../components'
 
 const swatches = [
   ['Page', '--color-bg-page'],
@@ -118,6 +118,14 @@ export function DesignSystem() {
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
+          </div>
+        </section>
+
+        <section aria-labelledby="checkbox">
+          <h2 id="checkbox">Checkbox</h2>
+          <div className="sample">
+            <Checkbox label="Stop after 2 h idle" note="Saves cost. Your work is kept." defaultChecked />
+            <Checkbox label="Use a GPU" note="Your group’s policy does not include GPUs." disabled />
           </div>
         </section>
 

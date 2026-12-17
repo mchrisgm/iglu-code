@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useOutletContext } from 'react-router'
 import { getJSON, post, type Me } from '../api/client'
 import { Button, EmptyState, ErrorState, Logo, Skeleton } from '../components'
+import { returnPath } from './roleDraft'
 import './shell.css'
 import { useLoad } from './useLoad'
 
@@ -17,6 +18,13 @@ export function Shell() {
   useEffect(() => {
     if (signedOut) navigate('/sign-in', { replace: true })
   }, [signedOut, navigate])
+
+  // After signing in again for a change (step-up), go back to where it was asked for.
+  const ready = me.status === 'ready'
+  useEffect(() => {
+    const back = ready && returnPath(sessionStorage)
+    if (back) navigate(back, { replace: true })
+  }, [ready, navigate])
 
   const signOut = () =>
     post('/auth/logout').then(

@@ -195,6 +195,37 @@
   color: var(--color-danger-text);
 }
 
+/* Checkbox: the label names it, the note describes it. */
+.check {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 0 var(--space-2);
+  min-height: 1.5rem;
+}
+
+.check__box {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0.1875rem 0 0;
+  accent-color: var(--color-accent-solid);
+}
+
+.check__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.check__note {
+  grid-column: 2;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.check__box:disabled + .check__label {
+  color: var(--color-text-secondary);
+}
+
 /* Dialog: the one authored motion, a short settle into place. */
 .dialog {
   width: min(32rem, calc(100vw - 2 * var(--space-4)));
