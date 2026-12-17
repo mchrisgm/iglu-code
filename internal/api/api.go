@@ -42,6 +42,10 @@ type Config struct {
 	// Roles answers what a session may do (spec §4.1). Nil means nobody
 	// holds any permission.
 	Roles *roles.Service
+	// StepUpWindow returns the identity.step_up_window setting: how long
+	// after a sign-in an admin may still change things (spec §4). Nil means
+	// 10 minutes.
+	StepUpWindow func() time.Duration
 	// Providers are the configured sign-in providers (spec §4).
 	Providers map[identity.Provider]identity.Authenticator
 	// AllowedProviders returns the providers the identity.login_providers
@@ -58,6 +62,7 @@ type Server struct {
 	limiter        *rateLimiter
 	ui             fs.FS
 	identity       *identity.Service
+	stepUpWindow   func() time.Duration
 	roles          *roles.Service
 	providers      map[identity.Provider]identity.Authenticator
 	allowed        func() []identity.Provider
@@ -70,6 +75,9 @@ type Server struct {
 
 // New builds the API server.
 func New(cfg Config) *Server {
+	if cfg.StepUpWindow == nil {
+		cfg.StepUpWindow = func() time.Duration { return 10 * time.Minute }
+	}
 	s := &Server{
 		checks:         cfg.Checks,
 		trustedProxies: cfg.TrustedProxies,
@@ -77,6 +85,7 @@ func New(cfg Config) *Server {
 		ui:             cfg.UI,
 		identity:       cfg.Identity,
 		roles:          cfg.Roles,
+		stepUpWindow:   cfg.StepUpWindow,
 		providers:      cfg.Providers,
 		allowed:        cfg.AllowedProviders,
 		mock:           cfg.Mock,

@@ -296,6 +296,38 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+    post:
+      operationId: createRole
+      summary: Create a custom role.
+      description: |
+        Needs `roles.manage` and a sign-in from the last few minutes
+        (`identity.step_up_window`); without one the answer is 403
+        `step_up_required`, whose `details.sign_in` is where to send the
+        browser. Nobody can give what they do not hold: the role may carry
+        only permissions, its own or inherited, that the caller holds
+        globally.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleDraft"
+      responses:
+        "201":
+          description: The new role.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Role"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/roles/{id}:
     get:
       operationId: getRole
@@ -520,6 +552,27 @@ components:
           description: Everything the role gives, its own and inherited, sorted by permission.
           items:
             $ref: "#/components/schemas/EffectivePermission"
+    RoleDraft:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: Lower-case letters, digits and underscores, starting with a letter; 2 to 63 characters.
+        description:
+          type: string
+          maxLength: 500
+        permissions:
+          type: array
+          description: The role's own permissions, from the catalogue.
+          items:
+            type: string
+        parents:
+          type: array
+          description: The ids of the roles it inherits from.
+          items:
+            type: string
+            format: uuid
     EffectivePermission:
       type: object
       required: [permission, from]

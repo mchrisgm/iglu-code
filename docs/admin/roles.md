@@ -120,8 +120,29 @@ While a session holds a role, every page shows an **Admin mode** bar under the t
 bar. A session signed in with GitHub never holds a role, so it is never an admin
 session.
 
+## Changes need a recent sign-in
+
+Reading is open for the whole admin session. Changing something is not: Iglu makes
+the change only if the person signed in with Microsoft within the last 10 minutes.
+After that it answers `step_up_required`, and the person signs in again (Microsoft
+asks for their credentials, whatever session it still has) and repeats the change.
+Set the window with `identity.step_up_window`, from 1 minute to 1 hour.
+
+Iglu reads the time of the sign-in from the `auth_time` claim. If the Entra app
+registration does not send it, no admin change goes through. See
+[Sign in with Microsoft](sign-in-microsoft.md).
+
+## Custom roles
+
+`POST /api/admin/roles` creates a role of your own from permissions in the
+[permissions reference](../permissions-reference.md) and the roles it inherits from.
+It needs `roles.manage`. Iglu refuses a role whose name is taken, one that would
+make a cycle or a chain of more than 6 roles, and one that gives anything its
+creator does not hold for the whole organisation. A role's name is 2 to 63
+lower-case letters, digits and underscores.
+
 ## Not yet available
 
-Changing roles and assignments in the dashboard, roles for one part of the
-organisation, and temporary and just-in-time roles arrive with later releases.
+Changing and deleting roles, assigning them in the dashboard, roles for one part of
+the organisation, and temporary and just-in-time roles arrive with later releases.
 See [STATUS.md](../../STATUS.md).
