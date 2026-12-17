@@ -37,6 +37,21 @@ type Role struct {
 	Version         int32
 }
 
+type RoleAssignment struct {
+	ID                 pgtype.UUID
+	RoleID             pgtype.UUID
+	PrincipalType      string
+	PrincipalID        string
+	ScopeJson          []byte
+	Eligible           bool
+	MaxActivationHours int32
+	ExpiresAt          pgtype.Timestamptz
+	Reason             string
+	CreatedBy          pgtype.UUID
+	ChangeRequestID    pgtype.UUID
+	CreatedAt          pgtype.Timestamptz
+}
+
 type RoleParent struct {
 	RoleID       pgtype.UUID
 	ParentRoleID pgtype.UUID

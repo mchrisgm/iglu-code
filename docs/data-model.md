@@ -131,6 +131,27 @@ Primary key `(role_id, parent_role_id)`. A role is never its own parent (a check
 constraint); longer cycles and chains deeper than 6 are refused by the server before
 it saves. Index on `parent_role_id`.
 
+### `role_assignments`
+
+One row per "this principal holds this role" (migration `00009`).
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key, generated. |
+| `role_id` | `uuid` | no | Foreign key to `roles`; a role that is assigned cannot be deleted. |
+| `principal_type` | `text` | no | `user`, `iglu_group` or `entra_group`. |
+| `principal_id` | `text` | no | The user id, the Iglu group id, or the Entra group's object id. |
+| `scope_json` | `jsonb` | no | `{"type":"global"}` (the default), `{"type":"groups","group_ids":[…],"include_descendants":true}` or `{"type":"cost_centres","values":[…]}`. A scope Iglu does not understand covers nothing. |
+| `eligible` | `boolean` | no | An eligible assignment counts only while its holder has activated it. |
+| `max_activation_hours` | `integer` | no | Defaults to 4. |
+| `expires_at` | `timestamptz` | yes | The assignment stops counting at this moment. |
+| `reason` | `text` | no | Defaults to empty. |
+| `created_by` | `uuid` | yes | Foreign key to `users`, set to null if that user is deleted. |
+| `change_request_id` | `uuid` | yes | Becomes a foreign key to `change_requests`. |
+| `created_at` | `timestamptz` | no | Defaults to `now()`. |
+
+Indexes on `(principal_type, principal_id)` and on `role_id`.
+
 ## Internal
 
 ### `goose_db_version`
