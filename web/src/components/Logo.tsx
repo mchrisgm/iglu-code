@@ -1,7 +1,10 @@
-/** The Iglu mark: an igloo drawn inline, coloured by the surrounding text colour. */
+/**
+ * The Iglu mark: an igloo drawn inline, coloured by the surrounding text
+ * colour. Pass an empty `title` where text beside it already says "Iglu".
+ */
 export function Logo({ size = 28, title = 'Iglu' }: { size?: number; title?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" role="img" aria-label={title} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+    <svg width={size} height={size} viewBox="0 0 32 32" {...(title ? { role: 'img', 'aria-label': title } : { 'aria-hidden': true })} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
       {/* dome */}
       <path d="M3 25a13 13 0 0 1 26 0z" />
       {/* snow blocks */}

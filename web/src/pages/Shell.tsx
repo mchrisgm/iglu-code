@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Outlet, useNavigate, useOutletContext } from 'react-router'
+import { Link, Outlet, useNavigate, useOutletContext } from 'react-router'
 import { getJSON, post, type Me } from '../api/client'
 import { Button, EmptyState, ErrorState, Logo, Skeleton } from '../components'
 import './shell.css'
@@ -27,11 +27,15 @@ export function Shell() {
   return (
     <>
       <header className="topbar">
-        <Logo />
-        <span className="topbar__name">Iglu</span>
+        <Link to="/" className="topbar__home" aria-label="Iglu, go to the dashboard">
+          <Logo title="" />
+          <span className="topbar__name">Iglu</span>
+        </Link>
         {me.status === 'ready' && (
           <div className="topbar__user" data-tour="user-menu">
-            <span className="topbar__person">{me.data.display_name}</span>
+            <Link to="/profile" className="topbar__person" data-tour="profile-link">
+              {me.data.display_name}
+            </Link>
             <Button variant="ghost" className="topbar__button" onClick={signOut} data-tour="sign-out-button">
               Sign out
             </Button>

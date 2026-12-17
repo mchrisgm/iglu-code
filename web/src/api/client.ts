@@ -4,6 +4,7 @@ export type AuthProviders = components['schemas']['AuthProviders']
 export type Me = components['schemas']['Me']
 export type MockPerson = components['schemas']['MockPerson']
 export type ProviderID = components['schemas']['ProviderID']
+export type SessionInfo = components['schemas']['SessionInfo']
 
 /** A failed API call. `status` is 0 when the server could not be reached. */
 export class ApiError extends Error {
@@ -26,3 +27,6 @@ export const getJSON = async <T>(path: string): Promise<T> => (await call(path))
 export const post = async (path: string): Promise<void> => {
   await call(path, { method: 'POST' })
 }
+
+/** Sends a DELETE and returns the JSON answer. The server checks its Origin. */
+export const deleteJSON = async <T>(path: string): Promise<T> => (await call(path, { method: 'DELETE' })).json()
