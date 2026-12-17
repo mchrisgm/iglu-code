@@ -76,3 +76,60 @@ empty root commit, so every file still arrives through a reviewed PR.
 The spec names no licence for Iglu itself. The owner chose Apache-2.0 on 2026-12-17. It
 matches almost every Go dependency the spec lists, and its explicit patent grant suits
 software that a regulated firm will run and modify.
+
+## D-008: Each domain owns its job table; there is no generic queue (§3, §27)
+
+The spec asks for "DB-backed job tables claimed with `SELECT … FOR UPDATE SKIP LOCKED`"
+and its data model names them per domain (`provision_queue`, `job_runs`, and so on).
+It lists no shared queue table, and `jobs` already means users' scheduled jobs (§23).
+So the store PR adds no queue. Each job table, and its claim query, arrives with the
+feature that owns it, starting with `provision_queue` (§12.2).
+
+## D-009: The initial migration creates only `settings` (§27)
+
+The spec wants an initial migration from the start, not the whole data model at once.
+Tables are created by the feature that first uses them, which keeps every migration
+reviewable beside its code. `settings` comes first because startup itself reads
+`system.auto_migrate` from it. Its `updated_by` and `change_request_id` columns become
+foreign keys in the migrations that create `users` and `change_requests`.
+
+## D-010: How `system.auto_migrate` behaves at startup (§3, §27)
+
+The spec gives the setting and its default (on) and nothing more. Chosen behaviour:
+
+- A database with no `settings` table is new, so migrations are applied.
+- On: pending migrations are applied under a Postgres advisory lock (§15.4), so two
+  instances starting together are safe.
+- Off and up to date: start normally.
+- Off and behind: refuse to start with a message naming the setting. Running new code
+  on an old schema would fail in less obvious ways later.
+- A value that is not a JSON boolean: refuse to start (fail closed).
+
+## D-011: Postgres 18, sqlc 1.31.1, pgx 5.13.0, goose 3.30.2 (§3)
+
+Versions checked on 2026-12-17 against the upstream release lists.
+
+- **Postgres 18** for development, tests and the compose file. 19.0 was released a
+  month ago; 18 is the newest major with a run of minor releases behind it, and it is
+  supported until late 2030. Revisit when 19 has matured.
+- **sqlc** is a build-time tool, pinned in the `go:generate` line and run with
+  `go run …@version` like `govulncheck` (D-003). Generated code is committed, so
+  building Iglu needs no generator, and `make lint` fails if it is out of date.
+- goose's API was read from its package documentation: `NewProvider` with an
+  `fs.FS`, and `lock.NewPostgresSessionLocker` for the advisory lock.
+
+## D-012: Tests use real Postgres and fail without it (§3)
+
+The spec wants one SQL dialect everywhere, tests included. `make test` starts the
+compose Postgres and each test creates and drops its own database, so tests are
+isolated and can run in parallel. A test that needs a database fails when none is
+configured. Skipping would let a missing database pass as green. `testcontainers-go`
+is not used: compose already covers local and CI, and it would add a large dependency
+tree for the same result.
+
+## D-013: Bootstrap configuration starts with `IGLU_DATABASE_URL` (§5.7)
+
+Startup validates the bootstrap environment and reports every problem at once. Only
+the database URL exists so far; each later bootstrap value (§5.7, "What stays outside
+the dashboard") joins `loadConfig` with the feature that reads it. The listener
+address is one of them, which will replace the constant from D-005.

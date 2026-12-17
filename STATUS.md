@@ -4,11 +4,12 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 2 below: Postgres, migrations and the `store` package (§3, §27)
+**Next task:** row 3 below: HTTP foundations (§3, §28, §31)
 
 ## Open pull requests
 
-None.
+- `feat/p0-27-postgres-store`: Postgres pool, embedded goose migrations run at startup,
+  sqlc-generated `store` package, real-Postgres test helper (§3, §27).
 
 ## Merged pull requests
 
@@ -24,8 +25,8 @@ One feature is one branch and one pull request. Dependencies first.
 | # | Slice | Spec | State |
 |---|---|---|---|
 | 1 | Stack skeleton, Makefile, CI, PR template | §3 | merged (#2) |
-| 2 | Postgres, migrations, `store` (sqlc, goose), job tables | §3, §27 | next |
-| 3 | HTTP foundations: middleware, error shape, pagination, OpenAPI route check | §3, §28, §31 | |
+| 2 | Postgres, migrations, `store` (sqlc, goose); job tables arrive per domain (D-008) | §3, §27 | in review |
+| 3 | HTTP foundations: middleware, error shape, pagination, OpenAPI route check | §3, §28, §31 | next |
 | 4 | Health endpoints | §19.1 | |
 | 5 | Settings registry and code generation | §5.7, §3 | |
 | 6 | Design system: tokens and core components (first UI PR) | §29 | |
@@ -54,7 +55,7 @@ for each feature lands in that feature's PR (§30).
 ## Known gaps
 
 - Gates that have nothing to check yet (Vitest, `npm audit`, Playwright, OpenAPI route
-  check, `data-tour` check, Postgres in CI, `make demo`):
+  check, `data-tour` check, `make demo`):
   [#1](https://github.com/mchrisgm/iglu-code/issues/1), decision D-004.
 
 ## Blockers

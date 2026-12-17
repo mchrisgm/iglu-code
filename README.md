@@ -10,13 +10,33 @@ what exists today and what comes next.
 
 ## Development
 
-You need Go (the version in `go.mod`; older Go toolchains fetch it automatically) and
-[golangci-lint](https://golangci-lint.run/docs/welcome/install/) 2.16.0.
+You need Go (the version in `go.mod`; older Go toolchains fetch it automatically),
+[golangci-lint](https://golangci-lint.run/docs/welcome/install/) 2.16.0, and Docker
+with Compose for the development Postgres.
 
 ```sh
-make lint test audit   # what CI runs
+make lint test audit   # what CI runs; `test` starts Postgres for you
 make build             # static binaries in ./bin
+make generate          # after editing migrations/ or internal/store/queries/
+make db-down           # stop Postgres and discard its data
 ```
+
+To run the server against the development database:
+
+```sh
+make db-up build
+IGLU_DATABASE_URL='postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable' ./bin/iglu-server
+```
+
+It applies its migrations on startup and listens on port 8787. The tables are
+described in [docs/data-model.md](docs/data-model.md).
+
+### Environment
+
+| Variable | Default | Description |
+|---|---|---|
+| `IGLU_DATABASE_URL` | none (required) | Postgres connection URL. Bootstrap only: it cannot be changed from the dashboard. |
+| `IGLU_TEST_DATABASE_URL` | the compose database | Tests only. A Postgres server on which the tests may create and drop databases. |
 
 ## Contributing
 
@@ -30,7 +50,7 @@ Recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Not implemented
 
-Everything beyond the server skeleton. The order of work is in [STATUS.md](STATUS.md).
+Everything beyond the server skeleton and its database layer. The order of work is in [STATUS.md](STATUS.md).
 
 ## Licence
 
