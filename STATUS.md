@@ -8,10 +8,8 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 ## Open pull requests
 
-- [#12](https://github.com/mchrisgm/iglu-code/pull/12) `feat/p0-29-design-system`: `web/` scaffold, design tokens with measured contrast, core
-  components, reference page, Vitest, Playwright and `npm audit` in the gate (§29).
-- `feat/p0-3-embedded-web`: the web build embedded in the server binary and served with
-  deep-link fallback and cache headers (§3). Stacked on #12.
+- [#13](https://github.com/mchrisgm/iglu-code/pull/13) `feat/p0-3-embedded-web`: the web build embedded in the server binary and served with
+  deep-link fallback and cache headers (§3).
 
 ## Merged pull requests
 
@@ -25,6 +23,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#9](https://github.com/mchrisgm/iglu-code/pull/9) Settings registry: definitions, categories, validation, generated reference (§5.7).
 - [#10](https://github.com/mchrisgm/iglu-code/pull/10) `internal/settings`: global values served from memory, validated writes, reload across instances (§5.7).
 - [#11](https://github.com/mchrisgm/iglu-code/pull/11) Client IP behind trusted proxies, `system.trusted_proxy_cidrs`, global per-client rate limit (§31).
+- [#12](https://github.com/mchrisgm/iglu-code/pull/12) Design system: `web/` scaffold, tokens with measured contrast, core components, Vitest, Playwright and `npm audit` in the gate (§29).
 
 ## P0 order of work
 
@@ -39,8 +38,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 5 | Settings registry: definitions, validation, generated reference | §5.7, §3 | merged (#9) |
 | 5b | Setting values: storage, validated writes, reload across instances | §5.7 | merged (#10) |
 | 4b | Client IP behind trusted proxies, global rate limit | §31 | merged (#11) |
-| 6 | Design system: tokens and core components (first UI PR) | §29 | in review (#12) |
-| 6b | Web app embedded in the server binary and served by it | §3 | in review |
+| 6 | Design system: tokens and core components (first UI PR) | §29 | merged (#12) |
+| 6b | Web app embedded in the server binary and served by it | §3 | in review (#13) |
 | 7 | Admin Settings area | §5.7 | |
 | 8 | Mock mode foundations and `make demo` | §30 | |
 | 9 | Microsoft and GitHub login | §4 | |
