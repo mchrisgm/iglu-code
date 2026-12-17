@@ -79,12 +79,12 @@ func (p person) login(provider identity.Provider) string {
 type IdP identity.Provider
 
 // AuthURL implements identity.Authenticator.
-func (idp IdP) AuthURL(state string) string {
+func (idp IdP) AuthURL(state, _ string) string {
 	return "/mock/sign-in?" + url.Values{"provider": {string(idp)}, "state": {state}}.Encode()
 }
 
 // Exchange implements identity.Authenticator.
-func (idp IdP) Exchange(_ context.Context, code string) (identity.Profile, error) {
+func (idp IdP) Exchange(_ context.Context, code, _ string) (identity.Profile, error) {
 	provider := identity.Provider(idp)
 	for i, p := range directory {
 		login := p.login(provider)

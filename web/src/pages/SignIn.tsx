@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router'
 import { getJSON, type AuthProviders } from '../api/client'
 import { ButtonLink, EmptyState, ErrorState, Icon, Logo, Skeleton } from '../components'
 import './sign-in.css'
-import { signInErrorMessage } from './signInErrors'
+import { policyReference, signInErrorMessage } from './signInErrors'
 import { useLoad } from './useLoad'
 
 /** The frame shared by the sign-in page and the mock person picker. */
@@ -23,6 +23,7 @@ export function SignInFrame({ children }: { children: ReactNode }) {
 export function SignIn() {
   const [params] = useSearchParams()
   const error = signInErrorMessage(params.get('error'))
+  const reference = params.get('error') === 'policy' ? policyReference(params.get('ref')) : undefined
   const providers = useLoad(() => getJSON<AuthProviders>('/auth/providers'))
 
   return (
@@ -31,7 +32,14 @@ export function SignIn() {
       {error && (
         <p className="signin__error" role="alert">
           <Icon name="alert" />
-          {error}
+          <span>
+            {error}
+            {reference && (
+              <span className="signin__reference">
+                Reference for IT: <code>{reference}</code>
+              </span>
+            )}
+          </span>
         </p>
       )}
       {providers.status === 'loading' && <Skeleton label="Loading sign-in options" lines={2} />}

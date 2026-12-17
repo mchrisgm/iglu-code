@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -121,13 +122,18 @@ func TestLoginStartRedirectsWithAStateBoundToACookie(t *testing.T) {
 		t.Errorf("Location = %q, want the mock picker with a long random state", loc)
 	}
 	c := cookie(rec, loginCookie)
-	if c == nil || c.Value != state {
-		t.Fatalf("login cookie = %+v, want the state", c)
+	if c == nil || len(c.Value) < 43 || stateOf(c) != state {
+		t.Fatalf("login cookie = %+v, want a secret the state is derived from", c)
+	}
+	// The cookie's secret also proves the code exchange (PKCE), so it must
+	// never appear in an address.
+	if strings.Contains(loc.String(), c.Value) {
+		t.Error("the login secret is in the redirect address")
 	}
 	if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.MaxAge != 600 || c.Domain != "" {
 		t.Errorf("login cookie attributes = %+v", c)
 	}
-	if again := call(s, http.MethodGet, "/auth/login/microsoft"); cookie(again, loginCookie).Value == state {
+	if again := call(s, http.MethodGet, "/auth/login/microsoft"); stateOf(cookie(again, loginCookie)) == state {
 		t.Error("two logins got the same state")
 	}
 }
@@ -182,7 +188,7 @@ func TestCallbackClearsTheStateCookie(t *testing.T) {
 	s, _ := authServer(t)
 	start := call(s, http.MethodGet, "/auth/login/github")
 	state := cookie(start, loginCookie)
-	done := call(s, http.MethodGet, "/auth/callback/github?code=hugo&state="+state.Value, state)
+	done := call(s, http.MethodGet, "/auth/callback/github?code=hugo&state="+stateOf(state), state)
 	if c := cookie(done, loginCookie); c == nil || c.MaxAge >= 0 {
 		t.Errorf("state cookie after the callback = %+v, want it deleted", c)
 	}
@@ -194,13 +200,13 @@ func TestCallbackRefusesWithoutTheMatchingState(t *testing.T) {
 	state := cookie(start, loginCookie)
 
 	for name, rec := range map[string]*httptest.ResponseRecorder{
-		"no cookie":        call(s, http.MethodGet, "/auth/callback/microsoft?code=alice&state="+state.Value),
+		"no cookie":        call(s, http.MethodGet, "/auth/callback/microsoft?code=alice&state="+stateOf(state)),
 		"wrong state":      call(s, http.MethodGet, "/auth/callback/microsoft?code=alice&state=forged", state),
 		"no state":         call(s, http.MethodGet, "/auth/callback/microsoft?code=alice", state),
-		"unknown code":     call(s, http.MethodGet, "/auth/callback/microsoft?code=mallory&state="+state.Value, state),
-		"provider error":   call(s, http.MethodGet, "/auth/callback/microsoft?error=access_denied&state="+state.Value, state),
-		"other provider":   call(s, http.MethodGet, "/auth/callback/github?code=mallory&state="+state.Value, state),
-		"no code at all":   call(s, http.MethodGet, "/auth/callback/microsoft?state="+state.Value, state),
+		"unknown code":     call(s, http.MethodGet, "/auth/callback/microsoft?code=mallory&state="+stateOf(state), state),
+		"provider error":   call(s, http.MethodGet, "/auth/callback/microsoft?error=access_denied&state="+stateOf(state), state),
+		"other provider":   call(s, http.MethodGet, "/auth/callback/github?code=mallory&state="+stateOf(state), state),
+		"no code at all":   call(s, http.MethodGet, "/auth/callback/microsoft?state="+stateOf(state), state),
 		"empty everything": call(s, http.MethodGet, "/auth/callback/microsoft"),
 	} {
 		if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/sign-in?error=sign_in_failed" {
@@ -223,7 +229,7 @@ func TestCallbackTellsASuspendedPersonTheyHaveNoAccess(t *testing.T) {
 	}
 	start := call(s, http.MethodGet, "/auth/login/microsoft")
 	state := cookie(start, loginCookie)
-	rec := call(s, http.MethodGet, "/auth/callback/microsoft?code=alice&state="+state.Value, state)
+	rec := call(s, http.MethodGet, "/auth/callback/microsoft?code=alice&state="+stateOf(state), state)
 	if rec.Header().Get("Location") != "/sign-in?error=access_denied" || cookie(rec, sessionCookie) != nil {
 		t.Errorf("suspended sign-in went to %q", rec.Header().Get("Location"))
 	}
@@ -336,11 +342,75 @@ func TestOnlyProvidersTheSettingAllowsAreOffered(t *testing.T) {
 	start := call(s, http.MethodGet, "/auth/login/github")
 	state := cookie(start, loginCookie)
 	allowed = nil
-	rec := call(s, http.MethodGet, "/auth/callback/github?code=hugo&state="+state.Value, state)
+	rec := call(s, http.MethodGet, "/auth/callback/github?code=hugo&state="+stateOf(state), state)
 	if loc := rec.Header().Get("Location"); loc != "/sign-in?error=sign_in_failed" {
 		t.Errorf("callback after the provider was turned off went to %q", loc)
 	}
 	if got := listed(); len(got) != 0 {
 		t.Errorf("providers = %q after the change, want none: the setting applies at once", got)
+	}
+}
+
+// stateOf is the state a browser holding login cookie c was sent away with.
+func stateOf(c *http.Cookie) string { return loginState(c.Value) }
+
+// secretRecorder is a provider that records what the API hands it.
+type secretRecorder struct{ authSecret, exchangeSecret string }
+
+func (r *secretRecorder) AuthURL(state, secret string) string {
+	r.authSecret = secret
+	return "https://idp.example/authorize?state=" + state
+}
+
+func (r *secretRecorder) Exchange(_ context.Context, _, secret string) (identity.Profile, error) {
+	r.exchangeSecret = secret
+	return identity.Profile{}, errors.New("stop here")
+}
+
+func TestTheProviderGetsTheSameLoginSecretAtBothEnds(t *testing.T) {
+	s, _ := authServer(t)
+	r := &secretRecorder{}
+	s.providers[identity.Microsoft] = r
+
+	start := call(s, http.MethodGet, "/auth/login/microsoft")
+	c := cookie(start, loginCookie)
+	call(s, http.MethodGet, "/auth/callback/microsoft?code=x&state="+stateOf(c), c)
+	if r.authSecret == "" || r.authSecret != c.Value || r.exchangeSecret != c.Value {
+		t.Errorf("secrets: at start %q, at exchange %q, cookie %q; want all equal", r.authSecret, r.exchangeSecret, c.Value)
+	}
+}
+
+func TestCallbackSendsAConditionalAccessRefusalToItsOwnPage(t *testing.T) {
+	const ref = "7e8f9a0b-1c2d-4e3f-8a9b-0c1d2e3f4a5b"
+	s, _ := authServer(t)
+	refuse := func(provider, description string) string {
+		start := call(s, http.MethodGet, "/auth/login/"+provider)
+		c := cookie(start, loginCookie)
+		rec := call(s, http.MethodGet, "/auth/callback/"+provider+"?error=access_denied&state="+stateOf(c)+
+			"&error_description="+url.QueryEscape(description), c)
+		return rec.Header().Get("Location")
+	}
+
+	if got := refuse("microsoft", "AADSTS53000: Device is not compliant. Correlation ID: "+ref+" Timestamp: now"); got != "/sign-in?error=policy&ref="+ref {
+		t.Errorf("device policy refusal went to %q", got)
+	}
+	if got := refuse("microsoft", "AADSTS53003: Blocked. Correlation ID: \"><script>"); got != "/sign-in?error=policy" {
+		t.Errorf("refusal with a forged reference went to %q", got)
+	}
+	if got := refuse("microsoft", "AADSTS65004: User declined to consent."); got != "/sign-in?error=sign_in_failed" {
+		t.Errorf("an ordinary refusal went to %q", got)
+	}
+	// Only Microsoft has conditional access; the same text from GitHub is nothing special.
+	if got := refuse("github", "AADSTS53000: Device is not compliant."); got != "/sign-in?error=sign_in_failed" {
+		t.Errorf("GitHub refusal went to %q", got)
+	}
+}
+
+func TestCallbackIgnoresAPolicyErrorWithoutTheBrowsersOwnState(t *testing.T) {
+	s, _ := authServer(t)
+	rec := call(s, http.MethodGet, "/auth/callback/microsoft?error=access_denied&state=forged&error_description="+
+		url.QueryEscape("AADSTS53000: Device is not compliant."))
+	if got := rec.Header().Get("Location"); got != "/sign-in?error=sign_in_failed" {
+		t.Errorf("a forged link reached the policy page: %q", got)
 	}
 }

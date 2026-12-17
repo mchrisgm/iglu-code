@@ -68,6 +68,24 @@ test('the error shown comes from a fixed list, never from the address', async ({
   await expect(page.getByRole('alert')).toHaveText('Sign-in didn’t complete. Try again.')
 })
 
+test('a policy refusal shows the firm wording and a reference for IT', async ({ page }, testInfo) => {
+  const ref = '7e8f9a0b-1c2d-4e3f-8a9b-0c1d2e3f4a5b'
+  await page.goto(`/sign-in?error=policy&ref=${ref}`)
+  await expect(page.getByRole('alert')).toContainText('doesn’t meet the firm’s access policy. Contact IT.')
+  await expect(page.getByRole('alert')).toContainText(`Reference for IT: ${ref}`)
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  if (process.env.IGLU_SCREENSHOTS === '1') {
+    await page.screenshot({ path: `../docs/screenshots/sign-in-policy-${testInfo.project.name}.png`, fullPage: true })
+  }
+
+  // A reference that is not shaped like one is dropped, not displayed.
+  await page.goto('/sign-in?error=policy&ref=call%200800%20123%20456')
+  await expect(page.getByRole('alert')).toContainText('Contact IT.')
+  await expect(page.getByRole('alert')).not.toContainText('0800')
+})
+
 test('sign-in shows an error state with a retry when the server is unreachable', async ({ page }) => {
   await page.route('**/auth/providers', (route) => route.abort())
   await page.goto('/sign-in')

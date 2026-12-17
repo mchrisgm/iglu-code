@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 9d2: Microsoft sign-in (Entra OIDC) (§4). The Admin Settings area (row 7) needs roles first, so it follows row 10
+**Next task:** row 9e: GitHub sign-in through the GitHub App (§4). The Admin Settings area (row 7) needs roles first, so it follows row 10
 
 ## Open pull requests
 
-- `feat/p0-5.7-env-seeds`: first-start setting values from the environment, and the `identity.login_providers` setting (§5.7, §4).
+- `feat/p0-4-microsoft-sign-in`: Microsoft sign-in (§4).
 
 ## Merged pull requests
 
@@ -29,6 +29,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#16](https://github.com/mchrisgm/iglu-code/pull/16) Sign-in routes, session cookie, Origin check, login rate limit and the mock identity provider (§4, §30, §31).
 - [#17](https://github.com/mchrisgm/iglu-code/pull/17) Sign-in page, mock person picker and the signed-in shell (§4, §29, §30).
 - [#18](https://github.com/mchrisgm/iglu-code/pull/18) Encryption keyring for stored secrets and `IGLU_ENC_KEYS` (§3).
+- [#19](https://github.com/mchrisgm/iglu-code/pull/19) First-start setting values from the environment, and the `identity.login_providers` setting (§5.7, §4).
 
 ## P0 order of work
 
@@ -51,10 +52,10 @@ One feature is one branch and one pull request. Dependencies first.
 | 9b | Sign-in routes, session cookie, Origin check, login rate limit, mock identity provider | §4, §30, §31 | merged (#16) |
 | 9c | Sign-in page and signed-in shell (routing, generated API types) | §4, §29 | merged (#17) |
 | 9d | Encryption keyring for stored secrets (`IGLU_ENC_KEYS`) | §3 | merged (#18) |
-| 9d1 | First-start setting values from the environment; `LOGIN_PROVIDERS` | §5.7, §4 | in review |
-| 9d2 | Microsoft sign-in (Entra OIDC), `iglu-admin rotate-keys` | §4, §3 | next |
+| 9d1 | First-start setting values from the environment; `LOGIN_PROVIDERS` | §5.7, §4 | merged (#19) |
+| 9d2 | Microsoft sign-in (Entra OIDC, PKCE, nonce), conditional access page, `IGLU_BASE_URL` | §4, §31 | in review |
 | 9e | GitHub sign-in (GitHub App), organisation membership | §4 | |
-| 9f | Linking accounts, session list, external groups, token refresh and suspension | §4 | |
+| 9f | Linking accounts, session list, external groups, stored tokens (keyring, `iglu-admin rotate-keys`), Graph attributes, token refresh and suspension | §4, §3 | |
 | 10 | Admin accounts, roles, permissions, role inheritance | §4.1 | |
 | 11 | Groups with nesting, policies, entitlements | §5 | |
 | 12 | Audit log | §21 | |
@@ -98,5 +99,7 @@ for each feature lands in that feature's PR (§30).
 
 ## Blockers
 
+- Microsoft sign-in has not been tried against a real Entra tenant (D-029). It needs an
+  app registration from the owner: see `docs/admin/sign-in-microsoft.md`.
 - Private vulnerability reporting must be switched on in the repository settings by the
   owner; `SECURITY.md` depends on it.

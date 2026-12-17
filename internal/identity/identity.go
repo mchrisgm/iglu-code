@@ -61,11 +61,13 @@ type Profile struct {
 // and turns what comes back into a verified profile.
 type Authenticator interface {
 	// AuthURL returns where to send the browser. The provider passes state
-	// back unchanged on the callback.
-	AuthURL(state string) string
+	// back unchanged on the callback. secret is random, known only to this
+	// browser's sign-in and never put in an address; a provider derives its
+	// PKCE verifier and nonce from it.
+	AuthURL(state, secret string) string
 	// Exchange verifies the code from the callback with the provider and
-	// returns who signed in.
-	Exchange(ctx context.Context, code string) (Profile, error)
+	// returns who signed in. secret is the one AuthURL was given.
+	Exchange(ctx context.Context, code, secret string) (Profile, error)
 }
 
 // Client is where a session was started from, shown on the Profile page.

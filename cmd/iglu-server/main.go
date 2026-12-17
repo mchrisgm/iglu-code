@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/api"
+	"github.com/mchrisgm/iglu-code/internal/entra"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
@@ -37,6 +39,42 @@ const settingsReload = 5 * time.Second
 // sessionSweep is how often ended sessions are deleted from the database.
 const sessionSweep = 15 * time.Minute
 
+// baseOrigin checks that raw is a bare origin (scheme and host only) and
+// returns it without a trailing slash. Plain HTTP is refused unless allowed.
+func baseOrigin(raw string, allowHTTP bool) (string, error) {
+	u, err := url.Parse(raw)
+	switch {
+	case err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http"):
+		return "", errors.New("must be an address such as https://iglu.firm.example")
+	case u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/"):
+		return "", errors.New("must be only the scheme and host, with no path, query or sign-in details")
+	case u.Scheme != "https" && !allowHTTP:
+		return "", errors.New("must be https; for local development only, set IGLU_ALLOW_INSECURE_DEV=1")
+	}
+	return u.Scheme + "://" + u.Host, nil
+}
+
+// entraConfig assembles the Microsoft sign-in configuration and names what is
+// still missing. Tenant and client ID are settings; the secret is bootstrap.
+func entraConfig(tenant, client, secret, baseURL string) (entra.Config, []string) {
+	var missing []string
+	if tenant == "" {
+		missing = append(missing, "the identity.entra_tenant_id setting")
+	}
+	if client == "" {
+		missing = append(missing, "the identity.entra_client_id setting")
+	}
+	if secret == "" {
+		missing = append(missing, "IGLU_ENTRA_CLIENT_SECRET in the environment")
+	}
+	return entra.Config{
+		TenantID:     tenant,
+		ClientID:     client,
+		ClientSecret: secret,
+		RedirectURL:  baseURL + "/auth/callback/microsoft",
+	}, missing
+}
+
 // config is the bootstrap configuration: the values Iglu needs before it can
 // read its database (spec §5.7, "What stays outside the dashboard").
 type config struct {
@@ -45,6 +83,14 @@ type config struct {
 	mock bool
 	// keys encrypts tokens and other secrets before they are stored (spec §3).
 	keys *keyring.Keyring
+	// baseURL is the main origin as browsers see it, with no trailing slash.
+	// Sign-in providers redirect back to addresses under it.
+	baseURL string
+	// insecureDev allows a plain-HTTP baseURL outside mock mode (spec §31).
+	insecureDev bool
+	// entraClientSecret is the Microsoft app registration's secret (spec §5.7:
+	// a master secret, so it stays in the environment).
+	entraClientSecret string
 }
 
 // loadConfig reads the bootstrap configuration and returns every problem with
@@ -61,6 +107,20 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		cfg.mock = true
 	default:
 		problems = append(problems, fmt.Sprintf("IGLU_MOCK is %q: use 1 for mock mode, or leave it unset", v))
+	}
+	cfg.insecureDev = getenv("IGLU_ALLOW_INSECURE_DEV") == "1"
+	cfg.entraClientSecret = getenv("IGLU_ENTRA_CLIENT_SECRET")
+	switch raw := getenv("IGLU_BASE_URL"); {
+	case raw != "":
+		origin, err := baseOrigin(raw, cfg.mock || cfg.insecureDev)
+		if err != nil {
+			problems = append(problems, "IGLU_BASE_URL: "+err.Error())
+		}
+		cfg.baseURL = origin
+	case cfg.mock:
+		cfg.baseURL = "http://localhost" + mainAddr
+	default:
+		problems = append(problems, "IGLU_BASE_URL is not set (the address people open Iglu at, such as https://iglu.firm.example)")
 	}
 	switch spec := getenv("IGLU_ENC_KEYS"); {
 	case spec != "":
@@ -101,6 +161,9 @@ func run(ctx context.Context) error {
 	if cfg.mock {
 		slog.Warn("mock mode: every external system is simulated. Never run this with real users or data.")
 	}
+	if cfg.insecureDev {
+		slog.Warn("IGLU_ALLOW_INSECURE_DEV is set: Iglu accepts a plain-HTTP address. Never run this with real users or data.")
+	}
 
 	pool, err := store.Open(ctx, cfg.databaseURL)
 	if err != nil {
@@ -128,6 +191,20 @@ func run(ctx context.Context) error {
 	if cfg.mock {
 		providers[identity.Microsoft] = mock.IdP(identity.Microsoft)
 		providers[identity.GitHub] = mock.IdP(identity.GitHub)
+	} else {
+		var tenant, client string
+		if err := errors.Join(config.Decode("identity.entra_tenant_id", &tenant), config.Decode("identity.entra_client_id", &client)); err != nil {
+			return err
+		}
+		switch entraCfg, missing := entraConfig(tenant, client, cfg.entraClientSecret, cfg.baseURL); len(missing) {
+		case 0:
+			providers[identity.Microsoft] = entra.New(entraCfg)
+			slog.Info("Microsoft sign-in is on", "tenant", tenant, "redirect_uri", entraCfg.RedirectURL)
+		case 3:
+			slog.Info("Microsoft sign-in is off: it is not configured")
+		default:
+			slog.Warn("Microsoft sign-in is off: its configuration is incomplete", "missing", strings.Join(missing, ", "))
+		}
 	}
 
 	// Spec §2 puts the main origin on the LAN, behind the firm's TLS reverse proxy.

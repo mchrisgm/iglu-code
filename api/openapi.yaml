@@ -113,6 +113,12 @@ paths:
           schema:
             type: string
             maxLength: 256
+        - name: error_description
+          in: query
+          description: The provider's explanation of `error`. Read only to recognise a conditional access refusal; never shown.
+          schema:
+            type: string
+            maxLength: 2048
       responses:
         "302":
           description: Signed in, or back to the sign-in page with an error code.

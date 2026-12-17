@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mchrisgm/iglu-code/internal/entra"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/mock"
 )
@@ -25,6 +27,8 @@ const (
 	// sibling host cannot set or read it.
 	sessionCookie = "__Host-iglu"
 	// loginCookie ties a sign-in in progress to the browser that started it.
+	// It holds a random secret; the state sent to the provider is derived
+	// from it (loginState), and so are the provider's PKCE verifier and nonce.
 	loginCookie = "__Host-iglu-login"
 	// loginTTL is how long someone has to finish signing in at the provider.
 	loginTTL = 600 // seconds
@@ -136,8 +140,16 @@ func (s *Server) GetAuthProviders(context.Context, GetAuthProvidersRequestObject
 	return GetAuthProviders200JSONResponse(out), nil
 }
 
-// StartLogin sends the browser to the provider with a fresh random state,
-// which it also keeps in a cookie for the callback to compare (spec §4).
+// loginState is the state parameter for a login secret. Only a browser
+// holding the secret's cookie can come back with a state that matches, and
+// seeing the state in an address does not reveal the secret.
+func loginState(secret string) string {
+	sum := sha256.Sum256([]byte("iglu login state:" + secret))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+// StartLogin sends the browser to the provider with a fresh random secret
+// in a cookie and the state derived from it in the address (spec §4).
 func (s *Server) StartLogin(ctx context.Context, request StartLoginRequestObject) (StartLoginResponseObject, error) {
 	provider, enabled := s.provider(identity.Provider(request.Provider))
 	if !enabled {
@@ -152,9 +164,9 @@ func (s *Server) StartLogin(ctx context.Context, request StartLoginRequestObject
 	if _, err := rand.Read(raw); err != nil {
 		return nil, err
 	}
-	state := base64.RawURLEncoding.EncodeToString(raw)
-	setCookie(ctx, loginCookie, state, loginTTL)
-	location := provider.AuthURL(state)
+	secret := base64.RawURLEncoding.EncodeToString(raw)
+	setCookie(ctx, loginCookie, secret, loginTTL)
+	location := provider.AuthURL(loginState(secret), secret)
 	return StartLogin302Response{Headers: StartLogin302ResponseHeaders{Location: &location}}, nil
 }
 
@@ -178,15 +190,24 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 	switch {
 	case !enabled || s.identity == nil:
 		return fail("sign_in_failed", "provider not enabled")
-	case sent == nil || sent.Value == "" || subtle.ConstantTimeCompare([]byte(sent.Value), []byte(state)) != 1:
+	case sent == nil || sent.Value == "" || subtle.ConstantTimeCompare([]byte(loginState(sent.Value)), []byte(state)) != 1:
 		return fail("sign_in_failed", "state does not match")
 	case request.Params.Error != nil:
+		// Checked after the state, so only the browser that started this
+		// sign-in can be shown the policy page.
+		if ref, policy := entra.PolicyError(deref(request.Params.ErrorDescription)); policy && request.Provider == ProviderID(identity.Microsoft) {
+			code := "policy"
+			if ref != "" {
+				code += "&ref=" + ref // a UUID by construction (entra.PolicyError)
+			}
+			return fail(code, "conditional access policy, correlation ID "+ref)
+		}
 		return fail("sign_in_failed", "provider returned an error")
 	case code == "":
 		return fail("sign_in_failed", "no code")
 	}
 
-	profile, err := provider.Exchange(ctx, code)
+	profile, err := provider.Exchange(ctx, code, sent.Value)
 	if err != nil {
 		return fail("sign_in_failed", "code exchange failed: "+err.Error())
 	}

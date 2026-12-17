@@ -452,3 +452,51 @@ because settings such as the trusted proxy list are read on every request.
   request: turning a provider off stops new sign-ins at once, including one already
   at the provider's page. Sessions that exist are not ended by this setting.
   If the setting cannot be read, no provider is offered.
+
+## D-029: Microsoft sign-in (§4, §31)
+
+Checked against Microsoft's documentation on 2026-12-17: the
+[authorisation code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow),
+the [ID token claims](https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference)
+and the [error codes](https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes).
+**Not yet tried against a real tenant**: the tests use a stand-in that serves
+discovery, keys and the token endpoint. A real sign-in needs an app registration.
+
+- **Libraries:** `coreos/go-oidc` verifies ID tokens (signature, issuer, audience,
+  expiry, cached keys refetched on an unknown key ID) and `golang.org/x/oauth2`
+  redeems the code. Both are widely used; token verification is not hand-written.
+- **One login secret per sign-in.** The login cookie holds 256 random bits that never
+  appear in an address. The `state` is a hash of it, the PKCE verifier is the secret
+  itself (only its SHA-256 challenge is sent), and the nonce is a second, differently
+  labelled hash. One cookie covers CSRF, code injection and token replay, and
+  `identity.Authenticator` passes the secret to the provider at both ends.
+- **Endpoints** are the documented single-tenant ones
+  (`/{tenant}/oauth2/v2.0/authorize` and `/token`). The signing keys come from the
+  tenant's discovery document, read on the first sign-in rather than at startup, so
+  Iglu starts while Microsoft is unreachable; a failed read is retried next time.
+  The library refuses a discovery document whose issuer is not
+  `https://login.microsoftonline.com/{tenant}/v2.0`.
+- **Checks beyond the library's:** the nonce must match this browser's sign-in, `tid`
+  must equal the configured tenant, and `oid` must be present. The subject is `oid`.
+  `email`, `name` and `preferred_username` are kept for display only, as Microsoft's
+  documentation requires.
+- **Scopes are `openid profile email` for now.** `offline_access`, `User.Read` and the
+  Azure DevOps scope are added when Iglu stores and uses tokens (row 9f and the
+  repository work); asking for consent to tokens Iglu would throw away is worse than
+  asking later, and the spec allows incremental consent.
+- **Configuration.** Tenant and client ID are settings (`identity.entra_tenant_id`,
+  `identity.entra_client_id`, seeded by `ENTRA_TENANT_ID` and `ENTRA_CLIENT_ID`); the
+  client secret is `IGLU_ENTRA_CLIENT_SECRET`, a name the spec leaves open. The
+  provider is built at startup, so both settings are marked "restart needed".
+  `shortcut:` a certificate credential and a Key Vault reference for the secret
+  (§5.7) are not supported yet; add them with the secrets work (§12.10).
+- **`IGLU_BASE_URL`** is required outside mock mode and must be a bare HTTPS origin;
+  `IGLU_ALLOW_INSECURE_DEV=1` allows HTTP and logs a warning at start (§31). The other
+  two start-up refusals of §31 (workspace domain, encrypted storage) arrive with
+  their features.
+- **Conditional access.** Microsoft reports a policy refusal on the callback as an
+  error whose description starts with an `AADSTS` code. Codes 50076, 50079, 50158 and
+  530xx send the browser to `/sign-in?error=policy`, with Microsoft's correlation ID
+  as `ref` when the description has one shaped like a UUID. The description itself is
+  never shown or put in an address, and the check runs only after the state check, so
+  a forged link cannot show the page. The page validates the reference's shape again.

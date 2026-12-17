@@ -10,7 +10,7 @@ import (
 )
 
 func TestIdPSendsTheBrowserToThePickerWithTheState(t *testing.T) {
-	u, err := url.Parse(IdP(identity.GitHub).AuthURL("st&ate"))
+	u, err := url.Parse(IdP(identity.GitHub).AuthURL("st&ate", ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,7 +20,7 @@ func TestIdPSendsTheBrowserToThePickerWithTheState(t *testing.T) {
 }
 
 func TestIdPExchangesAPersonsCodeForTheirProfile(t *testing.T) {
-	got, err := IdP(identity.Microsoft).Exchange(context.Background(), "alice")
+	got, err := IdP(identity.Microsoft).Exchange(context.Background(), "alice", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,13 +31,13 @@ func TestIdPExchangesAPersonsCodeForTheirProfile(t *testing.T) {
 
 func TestIdPKnowsEachPersonOnlyOnTheirProviders(t *testing.T) {
 	// hugo is the GitHub-only contractor of spec §30.
-	if _, err := IdP(identity.Microsoft).Exchange(context.Background(), "hugo"); err == nil {
+	if _, err := IdP(identity.Microsoft).Exchange(context.Background(), "hugo", ""); err == nil {
 		t.Error("hugo signed in with Microsoft")
 	}
-	if _, err := IdP(identity.GitHub).Exchange(context.Background(), "hugo"); err != nil {
+	if _, err := IdP(identity.GitHub).Exchange(context.Background(), "hugo", ""); err != nil {
 		t.Errorf("hugo could not sign in with GitHub: %v", err)
 	}
-	if _, err := IdP(identity.GitHub).Exchange(context.Background(), "nobody"); err == nil {
+	if _, err := IdP(identity.GitHub).Exchange(context.Background(), "nobody", ""); err == nil {
 		t.Error("an unknown code signed in")
 	}
 }
@@ -61,7 +61,7 @@ func TestPeopleCoversTheSeedUsersOfTheSpec(t *testing.T) {
 	subjects := map[string]string{}
 	for _, provider := range []identity.Provider{identity.Microsoft, identity.GitHub} {
 		for _, p := range People(provider) {
-			profile, _ := IdP(provider).Exchange(context.Background(), p.Code)
+			profile, _ := IdP(provider).Exchange(context.Background(), p.Code, "")
 			key := string(provider) + "/" + profile.Subject
 			if other, dup := subjects[key]; dup {
 				t.Errorf("%s and %s share the subject %s", other, p.Code, key)

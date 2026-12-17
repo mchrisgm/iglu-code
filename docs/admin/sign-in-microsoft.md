@@ -1,0 +1,85 @@
+# Sign in with Microsoft
+
+How to connect Iglu to your Microsoft Entra tenant so people sign in with their work
+accounts. Iglu uses OpenID Connect (authorisation code flow with PKCE) and accepts
+accounts from one tenant only.
+
+## What you need
+
+- The address people will open Iglu at, over HTTPS, for example
+  `https://iglu.firm.example`.
+- Permission to register an application in your Entra tenant.
+
+## 1. Register the application in Entra
+
+Follow Microsoft's guide to
+[register an application](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app)
+with these choices:
+
+| Choice | Value |
+|---|---|
+| Supported account types | Accounts in this organisational directory only (single tenant) |
+| Redirect URI, platform **Web** | `https://<your Iglu address>/auth/callback/microsoft` |
+| Client credential | A client secret. Note its expiry date; sign-in stops when it expires. |
+
+Iglu asks for the `openid`, `profile` and `email` permissions only. Note the
+**Directory (tenant) ID** and the **Application (client) ID** from the overview page.
+
+## 2. Configure Iglu
+
+Set these where Iglu's environment is defined, then start (or restart) Iglu:
+
+| Variable | Value |
+|---|---|
+| `IGLU_BASE_URL` | The address people open Iglu at. It must match the redirect URI above. |
+| `IGLU_ENTRA_CLIENT_SECRET` | The client secret. It stays in the environment and is never stored in the database or shown. |
+| `ENTRA_TENANT_ID` | The directory (tenant) ID. |
+| `ENTRA_CLIENT_ID` | The application (client) ID. |
+
+`ENTRA_TENANT_ID` and `ENTRA_CLIENT_ID` set the `identity.entra_tenant_id` and
+`identity.entra_client_id` settings on first start only. After that the stored
+settings win; changing them needs a restart.
+
+On start, the log says one of:
+
+- `Microsoft sign-in is on`, with the tenant and the redirect URI Iglu will use;
+- `Microsoft sign-in is off: its configuration is incomplete`, naming what is missing;
+- `Microsoft sign-in is off: it is not configured`.
+
+The sign-in page shows **Sign in with Microsoft** only when it is on and
+`identity.login_providers` includes `microsoft`.
+
+## What Iglu checks
+
+Each sign-in is accepted only if the ID token is signed by your tenant's keys, was
+issued for this application, has not expired, carries the nonce of this browser's
+sign-in, and names your tenant. People are identified by their immutable object ID
+(`oid`), never by e-mail address or name, so a renamed account stays the same person
+and a reused address does not become them.
+
+## Conditional access
+
+Iglu does not weaken your conditional access policies: Microsoft applies them before
+Iglu sees anything. When a policy refuses a sign-in (device not compliant, location,
+multi-factor authentication), the person sees "Your device or sign-in doesn't meet the
+firm's access policy. Contact IT." with a **reference for IT**. That reference is
+Microsoft's correlation ID: look it up in the Entra sign-in logs. Iglu logs it too, as
+a `sign-in refused` warning.
+
+## When sign-in fails
+
+The sign-in page says only that sign-in did not complete. The reason is in Iglu's log
+as a `sign-in refused` warning with the request ID. Common causes:
+
+| Log reason | Likely cause |
+|---|---|
+| `entra: discovery: …` | Iglu cannot reach `login.microsoftonline.com`. Check outbound access and proxies. |
+| `entra: redeem code: …` | Wrong or expired client secret, or the redirect URI does not match the registration. |
+| `the id token is from another tenant` | The tenant ID setting is not your tenant. |
+| `state does not match` | The person took more than ten minutes, or opened an old link. They should start again. |
+
+## Not yet available
+
+Reading department and manager from Microsoft Graph, Azure DevOps access, token
+refresh and automatic suspension arrive with later releases. See
+[STATUS.md](../../STATUS.md).

@@ -84,6 +84,13 @@
   margin-top: 0.2em;
 }
 
+.signin__reference {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
 .signin__mock {
   color: var(--color-text-secondary);
   font-size: var(--text-sm);

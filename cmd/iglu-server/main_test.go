@@ -46,13 +46,13 @@ const testKeys = "test:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
 func TestLoadConfigReportsEveryMissingValueAtOnce(t *testing.T) {
 	_, problems := loadConfig(func(string) string { return "" })
 	all := strings.Join(problems, "\n")
-	if len(problems) != 2 || !strings.Contains(all, "IGLU_DATABASE_URL") || !strings.Contains(all, "IGLU_ENC_KEYS") {
-		t.Errorf("problems = %q, want one each for IGLU_DATABASE_URL and IGLU_ENC_KEYS", problems)
+	if len(problems) != 3 || !strings.Contains(all, "IGLU_DATABASE_URL") || !strings.Contains(all, "IGLU_ENC_KEYS") || !strings.Contains(all, "IGLU_BASE_URL") {
+		t.Errorf("problems = %q, want one each for IGLU_DATABASE_URL, IGLU_ENC_KEYS and IGLU_BASE_URL", problems)
 	}
 }
 
 func TestLoadConfigRefusesBadEncryptionKeysWithoutRepeatingThem(t *testing.T) {
-	env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": "test:c2hvcnQ="}
+	env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": "test:c2hvcnQ=", "IGLU_BASE_URL": "https://iglu.firm.example"}
 	cfg, problems := loadConfig(func(k string) string { return env[k] })
 	if len(problems) != 1 || !strings.Contains(problems[0], "IGLU_ENC_KEYS") || cfg.keys != nil {
 		t.Fatalf("problems = %q, keys = %v; want one problem naming IGLU_ENC_KEYS", problems, cfg.keys)
@@ -78,7 +78,7 @@ func TestLoadConfigMakesAThrowawayKeyInMockModeOnly(t *testing.T) {
 }
 
 func TestLoadConfigAcceptsACompleteEnvironment(t *testing.T) {
-	env := map[string]string{"IGLU_DATABASE_URL": "postgres://iglu@db/iglu", "IGLU_ENC_KEYS": testKeys}
+	env := map[string]string{"IGLU_DATABASE_URL": "postgres://iglu@db/iglu", "IGLU_ENC_KEYS": testKeys, "IGLU_BASE_URL": "https://iglu.firm.example"}
 	cfg, problems := loadConfig(func(k string) string { return env[k] })
 	if len(problems) != 0 {
 		t.Fatalf("unexpected problems: %q", problems)
@@ -91,7 +91,7 @@ func TestLoadConfigAcceptsACompleteEnvironment(t *testing.T) {
 func TestLoadConfigReadsMockMode(t *testing.T) {
 	env := func(mock string) func(string) string {
 		return func(k string) string {
-			return map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys, "IGLU_MOCK": mock}[k]
+			return map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys, "IGLU_BASE_URL": "https://iglu.firm.example", "IGLU_MOCK": mock}[k]
 		}
 	}
 	for value, want := range map[string]bool{"": false, "0": false, "1": true} {
@@ -103,5 +103,65 @@ func TestLoadConfigReadsMockMode(t *testing.T) {
 	// A typo must not silently run against real systems, or silently mock them.
 	if _, problems := loadConfig(env("true")); len(problems) != 1 || !strings.Contains(problems[0], "IGLU_MOCK") {
 		t.Errorf("IGLU_MOCK=true: problems = %v, want one naming IGLU_MOCK", problems)
+	}
+}
+
+func TestLoadConfigChecksTheBaseURL(t *testing.T) {
+	load := func(extra map[string]string) (config, []string) {
+		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys}
+		for k, v := range extra {
+			env[k] = v
+		}
+		return loadConfig(func(k string) string { return env[k] })
+	}
+
+	cfg, problems := load(map[string]string{"IGLU_BASE_URL": "https://iglu.firm.example/"})
+	if len(problems) != 0 || cfg.baseURL != "https://iglu.firm.example" {
+		t.Errorf("https origin: baseURL = %q, problems = %q", cfg.baseURL, problems)
+	}
+	for name, value := range map[string]string{ //nolint:gosec // G101: a made-up address the loader must refuse
+		"plain http":   "http://iglu.firm.example",
+		"with a path":  "https://firm.example/iglu",
+		"with a query": "https://iglu.firm.example?x=1",
+		"with a login": "https://user:pw@iglu.firm.example",
+		"no scheme":    "iglu.firm.example",
+		"not a URL":    "https://%zz",
+	} {
+		if _, problems := load(map[string]string{"IGLU_BASE_URL": value}); len(problems) != 1 || !strings.Contains(problems[0], "IGLU_BASE_URL") {
+			t.Errorf("%s (%q): problems = %q, want one naming IGLU_BASE_URL", name, value, problems)
+		}
+	}
+
+	// Plain HTTP needs the loud opt-in of spec §31.
+	cfg, problems = load(map[string]string{"IGLU_BASE_URL": "http://localhost:8787", "IGLU_ALLOW_INSECURE_DEV": "1"})
+	if len(problems) != 0 || cfg.baseURL != "http://localhost:8787" || !cfg.insecureDev {
+		t.Errorf("insecure dev: baseURL = %q, insecureDev = %v, problems = %q", cfg.baseURL, cfg.insecureDev, problems)
+	}
+	// Mock mode needs no address: it is the demo on this machine.
+	cfg, problems = load(map[string]string{"IGLU_MOCK": "1"})
+	if len(problems) != 0 || cfg.baseURL != "http://localhost:8787" {
+		t.Errorf("mock mode: baseURL = %q, problems = %q", cfg.baseURL, problems)
+	}
+}
+
+func TestMicrosoftSignInNeedsAllThreeValues(t *testing.T) {
+	const tenant, client = "0f0f0f0f-1111-2222-3333-444444444444", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+
+	got, missing := entraConfig(tenant, client, "s3cret", "https://iglu.firm.example")
+	if len(missing) != 0 || got.TenantID != tenant || got.ClientID != client || got.ClientSecret != "s3cret" ||
+		got.RedirectURL != "https://iglu.firm.example/auth/callback/microsoft" {
+		t.Errorf("complete: %+v, missing %q", got, missing)
+	}
+	// Nothing set is "off", not a mistake.
+	if _, missing := entraConfig("", "", "", "https://iglu.firm.example"); len(missing) != 3 {
+		t.Errorf("nothing set: missing = %q, want all three", missing)
+	}
+	_, missing = entraConfig(tenant, "", "s3cret", "https://iglu.firm.example")
+	if len(missing) != 1 || !strings.Contains(missing[0], "identity.entra_client_id") {
+		t.Errorf("no client ID: missing = %q", missing)
+	}
+	_, missing = entraConfig(tenant, client, "", "https://iglu.firm.example")
+	if len(missing) != 1 || !strings.Contains(missing[0], "IGLU_ENTRA_CLIENT_SECRET") {
+		t.Errorf("no secret: missing = %q", missing)
 	}
 }

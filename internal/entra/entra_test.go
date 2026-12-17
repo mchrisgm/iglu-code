@@ -1,0 +1,248 @@
+package entra
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/go-jose/go-jose/v4"
+
+	"github.com/mchrisgm/iglu-code/internal/identity"
+)
+
+const (
+	tenant   = "0f0f0f0f-1111-2222-3333-444444444444"
+	clientID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+	secret   = "login-secret-from-the-cookie-0123456789abcdefghi" //nolint:gosec // G101: a made-up value for tests
+)
+
+// fakeEntra is a stand-in for login.microsoftonline.com: discovery, keys and
+// the token endpoint, signing whatever claims the test asks for.
+type fakeEntra struct {
+	*httptest.Server
+	key       *rsa.PrivateKey
+	signWith  *rsa.PrivateKey // defaults to key
+	claims    map[string]any
+	tokenForm url.Values // the last token request
+	tokenFail bool
+	down      atomic.Bool
+}
+
+func newFake(t *testing.T) *fakeEntra {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeEntra{key: key}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /"+tenant+"/v2.0/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"issuer":                                f.URL + "/" + tenant + "/v2.0",
+			"authorization_endpoint":                f.URL + "/" + tenant + "/oauth2/v2.0/authorize",
+			"token_endpoint":                        f.URL + "/" + tenant + "/oauth2/v2.0/token",
+			"jwks_uri":                              f.URL + "/keys",
+			"id_token_signing_alg_values_supported": []string{"RS256"},
+		})
+	})
+	mux.HandleFunc("GET /keys", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, KeyID: "k1", Algorithm: "RS256", Use: "sig"}}})
+	})
+	mux.HandleFunc("POST /"+tenant+"/oauth2/v2.0/token", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.tokenForm = r.PostForm
+		w.Header().Set("Content-Type", "application/json")
+		if f.tokenFail {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":"invalid_grant","error_description":"AADSTS70008: expired"}`))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at", "token_type": "Bearer", "expires_in": 3600, "id_token": f.sign(t)})
+	})
+	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if f.down.Load() {
+			http.Error(w, "down", http.StatusServiceUnavailable)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	}))
+	t.Cleanup(f.Close)
+	f.claims = map[string]any{
+		"iss":                f.URL + "/" + tenant + "/v2.0",
+		"aud":                clientID,
+		"exp":                time.Now().Add(time.Hour).Unix(),
+		"iat":                time.Now().Unix(),
+		"sub":                "pairwise-subject",
+		"tid":                tenant,
+		"oid":                "11111111-2222-3333-4444-555555555555",
+		"nonce":              nonce(secret),
+		"name":               "Alice Adams",
+		"preferred_username": "alice@firm.example",
+		"email":              "alice.adams@firm.example",
+	}
+	return f
+}
+
+func (f *fakeEntra) sign(t *testing.T) string {
+	t.Helper()
+	key := f.key
+	if f.signWith != nil {
+		key = f.signWith
+	}
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: key}, (&jose.SignerOptions{}).WithHeader("kid", "k1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := json.Marshal(f.claims)
+	jws, err := signer.Sign(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := jws.CompactSerialize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func (f *fakeEntra) provider() *Provider {
+	return New(Config{
+		Authority:    f.URL,
+		TenantID:     tenant,
+		ClientID:     clientID,
+		ClientSecret: "s3cret",
+		RedirectURL:  "https://iglu.firm.example/auth/callback/microsoft",
+	})
+}
+
+func TestAuthURLCarriesStatePKCEAndNonceButNotTheSecret(t *testing.T) {
+	f := newFake(t)
+	raw := f.provider().AuthURL("the-state", secret)
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := u.Scheme + "://" + u.Host + u.Path; got != f.URL+"/"+tenant+"/oauth2/v2.0/authorize" {
+		t.Errorf("authorize endpoint = %s", got)
+	}
+	q := u.Query()
+	challenge := sha256.Sum256([]byte(secret))
+	for key, want := range map[string]string{
+		"response_type":         "code",
+		"client_id":             clientID,
+		"redirect_uri":          "https://iglu.firm.example/auth/callback/microsoft",
+		"state":                 "the-state",
+		"code_challenge_method": "S256",
+		"code_challenge":        base64.RawURLEncoding.EncodeToString(challenge[:]),
+		"nonce":                 nonce(secret),
+		"scope":                 "openid profile email",
+	} {
+		if q.Get(key) != want {
+			t.Errorf("%s = %q, want %q", key, q.Get(key), want)
+		}
+	}
+	if strings.Contains(raw, secret) {
+		t.Error("the login secret is in the address")
+	}
+	if nonce(secret) == q.Get("code_challenge") {
+		t.Error("the nonce equals the PKCE challenge; they must be derived apart")
+	}
+}
+
+func TestExchangeReturnsTheVerifiedProfile(t *testing.T) {
+	f := newFake(t)
+	got, err := f.provider().Exchange(context.Background(), "the-code", secret)
+	if err != nil {
+		t.Fatalf("Exchange: %v", err)
+	}
+	want := identity.Profile{
+		Provider:    identity.Microsoft,
+		Subject:     "11111111-2222-3333-4444-555555555555", // oid, never sub or e-mail (spec §4)
+		Login:       "alice@firm.example",
+		DisplayName: "Alice Adams",
+		Email:       "alice.adams@firm.example",
+	}
+	if got != want {
+		t.Errorf("profile = %+v\nwant      %+v", got, want)
+	}
+	for key, want := range map[string]string{
+		"grant_type":    "authorization_code",
+		"code":          "the-code",
+		"code_verifier": secret,
+		"redirect_uri":  "https://iglu.firm.example/auth/callback/microsoft",
+	} {
+		if f.tokenForm.Get(key) != want {
+			t.Errorf("token request %s = %q, want %q", key, f.tokenForm.Get(key), want)
+		}
+	}
+}
+
+func TestExchangeRefusesTokensThatFailACheck(t *testing.T) {
+	other, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, spoil := range map[string]func(f *fakeEntra){
+		"nonce of another login":  func(f *fakeEntra) { f.claims["nonce"] = nonce("someone-else") },
+		"no nonce":                func(f *fakeEntra) { delete(f.claims, "nonce") },
+		"another tenant":          func(f *fakeEntra) { f.claims["tid"] = "99999999-0000-0000-0000-000000000000" },
+		"no tenant":               func(f *fakeEntra) { delete(f.claims, "tid") },
+		"another app's token":     func(f *fakeEntra) { f.claims["aud"] = "another-app" },
+		"another issuer":          func(f *fakeEntra) { f.claims["iss"] = "https://evil.example/" + tenant + "/v2.0" },
+		"expired":                 func(f *fakeEntra) { f.claims["exp"] = time.Now().Add(-time.Hour).Unix() },
+		"no oid":                  func(f *fakeEntra) { delete(f.claims, "oid") },
+		"signed with another key": func(f *fakeEntra) { f.signWith = other },
+		"token endpoint refuses":  func(f *fakeEntra) { f.tokenFail = true },
+	} {
+		f := newFake(t)
+		spoil(f)
+		if got, err := f.provider().Exchange(context.Background(), "the-code", secret); err == nil {
+			t.Errorf("%s: Exchange accepted it and returned %+v", name, got)
+		}
+	}
+}
+
+func TestExchangeRecoversAfterMicrosoftWasUnreachable(t *testing.T) {
+	f := newFake(t)
+	p := f.provider()
+	f.down.Store(true)
+	if _, err := p.Exchange(context.Background(), "the-code", secret); err == nil {
+		t.Fatal("Exchange succeeded while the provider was down")
+	}
+	f.down.Store(false)
+	if _, err := p.Exchange(context.Background(), "the-code", secret); err != nil {
+		t.Errorf("Exchange after recovery: %v", err)
+	}
+}
+
+func TestPolicyErrorRecognisesConditionalAccess(t *testing.T) {
+	const id = "7e8f9a0b-1c2d-4e3f-8a9b-0c1d2e3f4a5b"
+	for name, tc := range map[string]struct {
+		description string
+		policy      bool
+		ref         string
+	}{
+		"device not compliant":  {"AADSTS53000: Device is not in required device state: compliant. Trace ID: 1 Correlation ID: " + id + " Timestamp: 2026-12-17 13:00:00Z", true, id},
+		"blocked by policy":     {"AADSTS53003: Access has been blocked by Conditional Access policies. Correlation ID: " + id, true, id},
+		"MFA required":          {"AADSTS50076: Due to a configuration change made by your administrator, you must use multi-factor authentication. Correlation ID: " + id, true, id},
+		"no correlation id":     {"AADSTS53001: Device is not domain joined.", true, ""},
+		"forged correlation id": {"AADSTS53000: x Correlation ID: <script>alert(1)</script>", true, ""},
+		"user cancelled":        {"AADSTS65004: User declined to consent to access the app.", false, ""},
+		"no code at all":        {"something else", false, ""},
+	} {
+		ref, policy := PolicyError(tc.description)
+		if policy != tc.policy || ref != tc.ref {
+			t.Errorf("%s: PolicyError = %q, %v; want %q, %v", name, ref, policy, tc.ref, tc.policy)
+		}
+	}
+}
