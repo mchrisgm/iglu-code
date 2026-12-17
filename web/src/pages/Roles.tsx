@@ -1,5 +1,5 @@
 import { Fragment, useId, useState, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, NavLink, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Me, type PermissionCategory, type Role } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Skeleton } from '../components'
 import { permissionGroups, summary } from './roleView'
@@ -25,6 +25,20 @@ const allRoles = (
   </Link>
 )
 
+/** The two halves of Roles & admins: what a role gives, and who holds it. */
+export function RolesTabs() {
+  return (
+    <nav className="tabs" aria-label="Roles and admins" data-tour="roles-tabs">
+      <NavLink to="/admin/roles" end>
+        Roles
+      </NavLink>
+      <NavLink to="/admin/assignments" end>
+        Assignments
+      </NavLink>
+    </nav>
+  )
+}
+
 /** Admin → Roles & admins: every role and how much it gives (spec §4.1, §29). */
 export function Roles() {
   const roles = useLoad(() => getJSON<{ roles: Role[] }>('/api/admin/roles'))
@@ -41,6 +55,7 @@ export function Roles() {
           </Link>
         )}
       </div>
+      <RolesTabs />
       <p className="page__hint">A role is a set of permissions. Roles can inherit from other roles.</p>
       {notice && (
         <p className="notice" role="status">

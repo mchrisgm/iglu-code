@@ -1,0 +1,56 @@
+import { expect, test } from 'vitest'
+import type { PermissionCategory, Role } from '../api/client'
+import { costCentres, endOfDay, expiry, ignoredWhenScoped, scopeText, who } from './assignmentView'
+
+const now = new Date(2026, 11, 17, 15, 30) // 17 December 2026, mid-afternoon, local time
+const on = (day: number, hour = 12) => new Date(2026, 11, day, hour).toISOString()
+
+test('says when an assignment ends, and warns in the last week', () => {
+  expect(expiry(undefined, now)).toEqual({ text: 'No end date', warn: false })
+  expect(expiry(on(17, 23), now)).toEqual({ text: 'Ends today', warn: true })
+  expect(expiry(on(18, 1), now)).toEqual({ text: 'Ends tomorrow', warn: true })
+  expect(expiry(on(20), now)).toEqual({ text: 'Ends in 3 days', warn: true })
+  expect(expiry(on(24, 23), now)).toEqual({ text: 'Ends in 7 days', warn: true })
+  expect(expiry(on(25, 0), now).warn).toBe(false)
+  expect(expiry(on(25, 0), now).text).toMatch(/^Ends .*2026/)
+  expect(expiry(on(17, 9), now).text).toMatch(/^Ended .*2026/)
+  expect(expiry(on(10), now)).toEqual({ text: expiry(on(10), now).text, warn: false })
+})
+
+test('describes the part of the organisation an assignment covers', () => {
+  expect(scopeText({ type: 'global' })).toBe('Whole organisation')
+  expect(scopeText({ type: 'cost_centres', values: ['CC-100', 'CC-200'] })).toBe('Cost centres CC-100, CC-200')
+  expect(scopeText({ type: 'cost_centres', values: ['CC-100'] })).toBe('Cost centre CC-100')
+  expect(scopeText({ type: 'groups' })).toBe('Selected groups')
+})
+
+test('reads cost centres typed with commas, spaces or new lines, once each', () => {
+  expect(costCentres(' CC-100, CC-200\nCC-100  CC-300,, ')).toEqual(['CC-100', 'CC-200', 'CC-300'])
+  expect(costCentres('  ')).toEqual([])
+})
+
+test('an end date means the end of that day, here', () => {
+  expect(new Date(endOfDay('2026-12-20')!).getTime()).toBe(new Date(2026, 11, 20, 23, 59, 59).getTime())
+  expect(endOfDay('')).toBeUndefined()
+})
+
+test('names the permissions a scoped assignment of a role would not give', () => {
+  const categories: PermissionCategory[] = [
+    {
+      name: 'Operations',
+      permissions: [
+        { name: 'ops.freeze', description: '', scopeable: false },
+        { name: 'ops.live.view', description: '', scopeable: true },
+        { name: 'ops.emergency_stop', description: '', scopeable: false },
+      ],
+    },
+  ]
+  const role = { effective: [{ permission: 'ops.live.view', from: ['a'] }, { permission: 'ops.freeze', from: ['a'] }, { permission: 'old.thing', from: ['a'] }] } as Role
+  expect(ignoredWhenScoped(role, categories)).toEqual(['ops.freeze'])
+  expect(ignoredWhenScoped(undefined, categories)).toEqual([])
+})
+
+test('names who an assignment is for', () => {
+  expect(who({ principal_type: 'user', principal_id: 'u1', principal_name: 'Nina Nash' })).toBe('Nina Nash')
+  expect(who({ principal_type: 'entra_group', principal_id: 'g-1', principal_name: '' })).toBe('Entra group g-1')
+})

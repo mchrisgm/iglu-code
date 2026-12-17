@@ -1,0 +1,36 @@
+import type { AssignmentScope, PermissionCategory, Role, RoleAssignment } from '../api/client'
+
+const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+
+/** When an assignment ends, in words, and whether that is within a week (spec §4.1: expiry warnings). */
+export function expiry(expiresAt: string | undefined, now: Date): { text: string; warn: boolean } {
+  if (!expiresAt) return { text: 'No end date', warn: false }
+  const end = new Date(expiresAt)
+  if (end <= now) return { text: `Ended ${date.format(end)}`, warn: false }
+  const days = Math.round((day(end) - day(now)) / 86_400_000) // rounding absorbs a daylight-saving hour
+  if (days > 7) return { text: `Ends ${date.format(end)}`, warn: false }
+  return { text: days === 0 ? 'Ends today' : days === 1 ? 'Ends tomorrow' : `Ends in ${days} days`, warn: true }
+}
+
+export function scopeText(scope: AssignmentScope): string {
+  if (scope.type === 'global') return 'Whole organisation'
+  if (scope.type !== 'cost_centres') return 'Selected groups'
+  const values = scope.values ?? []
+  return `${values.length === 1 ? 'Cost centre' : 'Cost centres'} ${values.join(', ')}`
+}
+
+export const costCentres = (typed: string): string[] => [...new Set(typed.split(/[\s,]+/).filter(Boolean))]
+
+/** The last second of a day picked in a date field, in this browser's time zone. */
+export const endOfDay = (picked: string): string | undefined => (picked ? new Date(`${picked}T23:59:59`).toISOString() : undefined)
+
+/** Permissions of a role that only count in a whole-organisation assignment. */
+export function ignoredWhenScoped(role: Role | undefined, categories: PermissionCategory[]): string[] {
+  const global = new Set(categories.flatMap((c) => c.permissions.filter((p) => !p.scopeable).map((p) => p.name)))
+  return (role?.effective ?? []).map((e) => e.permission).filter((p) => global.has(p))
+}
+
+/** Who an assignment is for, in words. A group has no name here, only its Entra object ID. */
+export const who = (a: Pick<RoleAssignment, 'principal_type' | 'principal_id' | 'principal_name'>): string =>
+  a.principal_type === 'user' ? a.principal_name : `Entra group ${a.principal_id}`

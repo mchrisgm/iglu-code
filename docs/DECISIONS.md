@@ -1169,3 +1169,29 @@ and the two REST calls. A real sign-in needs a GitHub App.
 - The query is matched with `position()`, not `LIKE`, so `%` and `_` are ordinary
   characters.
 
+
+## D-055: The Assignments screen (§4.1, §29)
+
+- **Two tabs under Roles & admins:** Roles and Assignments. The Admins directory
+  (row 10f) becomes the third.
+- **Giving a role is a page of its own** (`/admin/assignments/new`), so the step-up
+  way back (D-053) can restore it. The kept draft holds the role, the chosen
+  person's name and sign-in name, the scope, the end date and the reason.
+- **A person is found by search (D-054); an Entra group is named by its object ID.**
+  Looking groups up by name needs Microsoft Graph, which Iglu does not call yet.
+- **Scope on this screen is the whole organisation or cost centres.** Group scope
+  arrives with groups (§5). When cost centres are chosen, the form lists the role's
+  permissions that count only for the whole organisation, which the server ignores
+  in a scoped assignment (spec: "ignored, with a warning in the editor").
+- **An end date means the end of that day in the admin's own time zone.** The API
+  takes an instant; a date field is what a person thinks in.
+- **"Ends in N days" is marked from 7 days before**, counted in calendar days in the
+  browser's time zone, matching the spec's first warning. Sending the 7-day and
+  1-day warnings to people belongs to notifications (STATUS row 13).
+- **Permissions the admin does not hold are marked before saving**, in the role
+  editor's checklist and under the role chosen in the give form. This reads the
+  session's permission list from `/api/me`, which does not say for which scope, so
+  it only ever says "you do not hold it"; the server still decides and names what
+  is missing.
+- **Removing is confirmed in a dialog.** The server's refusals (your own assignment,
+  the minimum number of admins) are shown in the dialog as it words them.

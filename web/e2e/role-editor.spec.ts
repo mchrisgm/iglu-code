@@ -79,6 +79,8 @@ test('a refusal is shown where it can be fixed, and nothing is lost', async ({ p
 
   // The audit log is not the admin's to give (spec §4.1).
   await page.getByRole('textbox', { name: 'Name' }).fill('reads_audit')
+  await expect(page.getByRole('checkbox', { name: 'audit.read', exact: true })).toHaveAccessibleDescription(/You do not hold it/)
+  await expect(page.getByRole('checkbox', { name: 'users.suspend' })).not.toHaveAccessibleDescription(/You do not hold it/)
   await page.getByRole('checkbox', { name: 'audit.read', exact: true }).check()
   await page.getByRole('button', { name: 'Create role' }).click()
   await expect(page.getByRole('alert')).toContainText('You do not hold: audit.read.')

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import './shell.css'
 import './DesignSystem.css'
-import { Button, Card, Checkbox, Dialog, EmptyState, ErrorState, Logo, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, Card, Checkbox, Dialog, EmptyState, ErrorState, Logo, Select, Skeleton, StatusBadge, TextField } from '../components'
 
 const swatches = [
   ['Page', '--color-bg-page'],
@@ -118,6 +118,16 @@ export function DesignSystem() {
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
+          </div>
+        </section>
+
+        <section aria-labelledby="select">
+          <h2 id="select">Select</h2>
+          <div className="sample">
+            <Select label="Size" help="You can change it while the igloo is stopped." defaultValue="m">
+              <option value="s">Small: 2 CPU, 4 GB</option>
+              <option value="m">Medium: 4 CPU, 8 GB</option>
+            </Select>
           </div>
         </section>
 

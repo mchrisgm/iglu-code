@@ -76,6 +76,7 @@ function Loader({ id }: { id?: string }) {
 function Editor({ roles, categories, role, back }: { roles: Role[]; categories: PermissionCategory[]; role?: Role; back: React.ReactNode }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
+  const held = new Set(useOutletContext<Me>().permissions)
   // Work kept across a sign-in for step-up comes back once.
   const [restored] = useState(() => {
     const kept = stepUp.take(sessionStorage, pathname)
@@ -180,7 +181,8 @@ function Editor({ roles, categories, role, back }: { roles: Role[]; categories: 
                   <Checkbox
                     key={p.name}
                     label={<code>{p.name}</code>}
-                    note={from ? `${says}. Inherited from ${from.join(', ')}.` : `${says}.`}
+                    // A hint only: the server decides, and names what is missing on save.
+                    note={`${says}.${from ? ` Inherited from ${from.join(', ')}.` : ''}${held.has(p.name) ? '' : ' You do not hold it, so you cannot save a role that gives it.'}`}
                     checked={draft.permissions.includes(p.name)}
                     onChange={(e) => setDraft({ ...draft, permissions: toggled(draft.permissions, p.name, e.target.checked) })}
                   />
