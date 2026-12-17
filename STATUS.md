@@ -8,11 +8,8 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 ## Open pull requests
 
-- [#6](https://github.com/mchrisgm/iglu-code/pull/6) `feat/p0-27-postgres-store`: Postgres
-  pool, embedded goose migrations run at startup, sqlc-generated `store` package (§3, §27).
-- [#5](https://github.com/mchrisgm/iglu-code/pull/5) `chore/remove-committed-binary`.
 - `feat/p0-28-api-health`: `api/openapi.yaml`, generated strict server, error shape,
-  route check, `/healthz` and `/readyz` (§3, §19.1, §28). Stacked on #6.
+  route check, `/healthz` and `/readyz` (§3, §19.1, §28).
 
 ## Merged pull requests
 
@@ -20,6 +17,10 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
   Makefile, CI, PR template, this file and `docs/DECISIONS.md` (§3).
 - [#3](https://github.com/mchrisgm/iglu-code/pull/3) Licence (Apache-2.0), CONTRIBUTING,
   SECURITY, CODE_OF_CONDUCT, CHANGELOG.
+- [#4](https://github.com/mchrisgm/iglu-code/pull/4) Licence decision (D-007) and README links.
+- [#5](https://github.com/mchrisgm/iglu-code/pull/5) Removed a built binary committed by mistake.
+- [#6](https://github.com/mchrisgm/iglu-code/pull/6) Postgres pool, embedded goose migrations run
+  at startup, sqlc-generated `store` package (§3, §27).
 
 ## P0 order of work
 
@@ -28,7 +29,7 @@ One feature is one branch and one pull request. Dependencies first.
 | # | Slice | Spec | State |
 |---|---|---|---|
 | 1 | Stack skeleton, Makefile, CI, PR template | §3 | merged (#2) |
-| 2 | Postgres, migrations, `store` (sqlc, goose); job tables arrive per domain (D-008) | §3, §27 | in review |
+| 2 | Postgres, migrations, `store` (sqlc, goose); job tables arrive per domain (D-008) | §3, §27 | merged (#6) |
 | 3 | API foundations: OpenAPI, generated server, error shape, route check, health endpoints | §3, §19.1, §28 | in review |
 | 4 | HTTP middleware: request ID, logging, recovery, security headers, size limits, client IP, rate limits | §3, §31 | next |
 | 5 | Settings registry and code generation | §5.7, §3 | |
