@@ -1,0 +1,21 @@
+# Build output
+/bin/
+/dist/
+*.test
+*.out
+
+# Secrets and local configuration (spec §31: never committed)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Frontend
+node_modules/
+/web/dist/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store

@@ -1,0 +1,60 @@
+# Status
+
+The working log for the Iglu build. Read this first in every session. The specification
+is `Iglu-build-prompt.md`; section numbers below refer to it.
+
+**Current tier:** P0 (core)
+**Next task:** row 2 below: Postgres, migrations and the `store` package (§3, §27)
+
+## Open pull requests
+
+- `feat/p0-3-stack-skeleton`: Go module, `iglu-server` skeleton, Makefile, CI, PR
+  template, this file and `docs/DECISIONS.md` (§3).
+
+## Merged pull requests
+
+None yet.
+
+## P0 order of work
+
+One feature is one branch and one pull request. Dependencies first.
+
+| # | Slice | Spec | State |
+|---|---|---|---|
+| 1 | Stack skeleton, Makefile, CI, PR template | §3 | in review |
+| 2 | Postgres, migrations, `store` (sqlc, goose), job tables | §3, §27 | next |
+| 3 | HTTP foundations: middleware, error shape, pagination, OpenAPI route check | §3, §28, §31 | |
+| 4 | Health endpoints | §19.1 | |
+| 5 | Settings registry and code generation | §5.7, §3 | |
+| 6 | Design system: tokens and core components (first UI PR) | §29 | |
+| 7 | Admin Settings area | §5.7 | |
+| 8 | Mock mode foundations and `make demo` | §30 | |
+| 9 | Microsoft and GitHub login | §4 | |
+| 10 | Admin accounts, roles, permissions, role inheritance | §4.1 | |
+| 11 | Groups with nesting, policies, entitlements | §5 | |
+| 12 | Audit log | §21 | |
+| 13 | In-app notifications | §22 | |
+| 14 | Proxmox client, provisioning, enrolment, agent, reconcile, actions | §12.1–12.6 | |
+| 15 | Cloning existing repos | §10 | |
+| 16 | New-igloo setup dialog with "Start from" | §6 | |
+| 17 | Save state ("Finish work") | §12.8 | |
+| 18 | Workspace proxy | §20 | |
+| 19 | P0 close: `ponytail-audit`, ship checklist, fixes, tier summary | | |
+
+Large rows (11, 14) will be split into several PRs when they are planned. Mock mode
+for each feature lands in that feature's PR (§30).
+
+## Tiers after P0
+
+- **P1 (governed use)** and **P2 (scale and convenience)**: scope as listed in §0. Not
+  started. Each gets its own table here when P0 closes.
+
+## Known gaps
+
+- Gates that have nothing to check yet (Vitest, `npm audit`, Playwright, OpenAPI route
+  check, `data-tour` check, Postgres in CI, `make demo`):
+  [#1](https://github.com/mchrisgm/iglu-code/issues/1), decision D-004.
+
+## Blockers
+
+None.
