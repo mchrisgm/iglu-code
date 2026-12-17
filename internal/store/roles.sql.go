@@ -166,6 +166,15 @@ func (q *Queries) CreateRole(ctx context.Context, arg CreateRoleParams) (pgtype.
 	return id, err
 }
 
+const deleteAssignment = `-- name: DeleteAssignment :exec
+DELETE FROM role_assignments WHERE id = $1
+`
+
+func (q *Queries) DeleteAssignment(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteAssignment, id)
+	return err
+}
+
 const deleteRole = `-- name: DeleteRole :exec
 DELETE FROM roles WHERE id = $1 AND NOT is_builtin
 `
@@ -182,6 +191,23 @@ DELETE FROM role_parents WHERE role_id = $1
 func (q *Queries) DeleteRoleParents(ctx context.Context, roleID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, deleteRoleParents, roleID)
 	return err
+}
+
+const getAssignment = `-- name: GetAssignment :one
+SELECT role_id, principal_type, principal_id FROM role_assignments WHERE id = $1
+`
+
+type GetAssignmentRow struct {
+	RoleID        pgtype.UUID
+	PrincipalType string
+	PrincipalID   string
+}
+
+func (q *Queries) GetAssignment(ctx context.Context, id pgtype.UUID) (GetAssignmentRow, error) {
+	row := q.db.QueryRow(ctx, getAssignment, id)
+	var i GetAssignmentRow
+	err := row.Scan(&i.RoleID, &i.PrincipalType, &i.PrincipalID)
+	return i, err
 }
 
 const holdsEntraGroup = `-- name: HoldsEntraGroup :one
@@ -385,6 +411,59 @@ func (q *Queries) MicrosoftLogin(ctx context.Context, userID pgtype.UUID) (strin
 	var login string
 	err := row.Scan(&login)
 	return login, err
+}
+
+const roleHolders = `-- name: RoleHolders :many
+SELECT u.id, i.login
+FROM role_assignments a
+JOIN users u ON u.status = 'active'
+JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+WHERE a.role_id = ANY($1::uuid[]) AND a.id IS DISTINCT FROM $2::uuid
+  AND NOT a.eligible
+  AND (a.expires_at IS NULL OR a.expires_at > $3)
+  AND a.scope_json ->> 'type' = 'global'
+  AND (
+    (a.principal_type = 'user' AND a.principal_id = u.id::text)
+    OR (a.principal_type = 'entra_group' AND EXISTS (
+        SELECT 1 FROM external_groups g
+        WHERE g.provider = i.provider AND g.subject = i.subject AND g.group_id = a.principal_id
+    ))
+  )
+`
+
+type RoleHoldersParams struct {
+	RoleIds []pgtype.UUID
+	Without pgtype.UUID
+	At      pgtype.Timestamptz
+}
+
+type RoleHoldersRow struct {
+	ID    pgtype.UUID
+	Login string
+}
+
+// The active people who can use one of the roles for the whole organisation
+// right now, with the sign-in name of their Microsoft account, as they would
+// be without the assignment @without (null: with every assignment). A person
+// appears once per assignment.
+func (q *Queries) RoleHolders(ctx context.Context, arg RoleHoldersParams) ([]RoleHoldersRow, error) {
+	rows, err := q.db.Query(ctx, roleHolders, arg.RoleIds, arg.Without, arg.At)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RoleHoldersRow
+	for rows.Next() {
+		var i RoleHoldersRow
+		if err := rows.Scan(&i.ID, &i.Login); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateRole = `-- name: UpdateRole :exec

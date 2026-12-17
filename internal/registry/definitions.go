@@ -185,6 +185,22 @@ var definitions = []Definition{
 		Since:       "0.1.0",
 		EnvSeed:     "ADMIN_SESSION_HOURS",
 	},
+	{
+		Key:         "admins.min_admins",
+		Label:       "Minimum number of admins",
+		Help:        "How many people must hold the admin role at all times. Iglu refuses to take the role away from someone when fewer would be left. People who cannot use the role do not count: suspended people, accounts outside the admin account rule, and roles that are scoped, expired or waiting for activation.",
+		Type:        TypeInt,
+		Default:     2,
+		Min:         new(1.0),
+		Max:         new(20.0),
+		Category:    "admins_roles",
+		Subcategory: "Admin accounts",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		Since:       "0.1.0",
+		EnvSeed:     "MIN_ADMINS",
+	},
 }
 
 var yes = true

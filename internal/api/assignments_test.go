@@ -92,3 +92,58 @@ func TestGivingARoleAnswersEachRefusalWithItsOwnCode(t *testing.T) {
 		t.Errorf("refused requests left %d assignments, want %d", after, before)
 	}
 }
+
+func TestAnAdminTakesARoleAwayButNotFromTheLastAdmins(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	alice := signIn(t, s, "microsoft", "alice")
+	signIn(t, s, "microsoft", "lucy") // the other admin of the mock cast
+	body := `{"role_id":"` + roleNamed(t, s, carol, "helpdesk").Id.String() + `","principal_type":"user","principal_id":"` +
+		userID(t, pool, "Alice Adams") + `","scope":{"type":"global"}}`
+	rec := send(s, http.MethodPost, "/api/admin/role-assignments", body, carol)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST = %d %s", rec.Code, rec.Body)
+	}
+	path := "/api/admin/role-assignments/" + decode[RoleAssignment](t, rec).Id.String()
+
+	erin := signIn(t, s, "microsoft", "erin")
+	if got := decode[Error](t, call(s, http.MethodDelete, path, erin)); got.Message != "Denied: no role assigned to this person gives roles.assign." {
+		t.Errorf("an auditor removing an assignment: %+v", got)
+	}
+	if rec := call(s, http.MethodDelete, path, carol); rec.Code != http.StatusNoContent || rec.Body.Len() != 0 {
+		t.Fatalf("DELETE = %d %s", rec.Code, rec.Body)
+	}
+	if got := decode[Error](t, call(s, http.MethodDelete, path, carol)); got.Error != "not_found" {
+		t.Errorf("DELETE again: %+v", got)
+	}
+	me := decode[struct{ Permissions []string }](t, call(s, http.MethodGet, "/api/me", alice))
+	if len(me.Permissions) != 0 {
+		t.Errorf("Alice's permissions after the removal: %q", me.Permissions)
+	}
+
+	// The cast's admins hold the role through one Entra group: Carol is in
+	// it, so it is her own; for anyone else it holds two of the admins.
+	var admins string
+	if err := pool.QueryRow(t.Context(), `SELECT a.id::text FROM role_assignments a JOIN roles r ON r.id = a.role_id WHERE r.name = 'admin'`).Scan(&admins); err != nil {
+		t.Fatal(err)
+	}
+	rec = call(s, http.MethodDelete, "/api/admin/role-assignments/"+admins, carol)
+	if got := decode[Error](t, rec); rec.Code != http.StatusForbidden || got.Error != "forbidden" {
+		t.Errorf("an admin removing the admins' own group = %d %+v", rec.Code, got)
+	}
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO role_assignments (role_id, principal_type, principal_id)
+		SELECT r.id, 'user', u.id::text FROM roles r, users u WHERE r.name = 'admin' AND u.display_name = 'Alice Adams'`); err != nil {
+		t.Fatal(err)
+	}
+	rec = call(s, http.MethodDelete, "/api/admin/role-assignments/"+admins, alice)
+	if got := decode[Error](t, rec); rec.Code != http.StatusConflict || got.Error != "min_admins" {
+		t.Errorf("removing the group of two of three admins = %d %+v", rec.Code, got)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE sessions SET authenticated_at = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if got := decode[Error](t, call(s, http.MethodDelete, path, carol)); got.Error != "step_up_required" {
+		t.Errorf("DELETE with no recent sign-in: %+v", got)
+	}
+}

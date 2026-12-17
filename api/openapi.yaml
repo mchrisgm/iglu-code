@@ -473,6 +473,34 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/role-assignments/{id}:
+    delete:
+      operationId: deleteRoleAssignment
+      summary: Take a role away.
+      description: |
+        Needs `roles.assign` and a recent sign-in. Nobody removes their own
+        assignment or one of a group they belong to. 409 `min_admins` when
+        it would leave fewer people with the admin role than
+        `admins.min_admins`.
+      tags: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: The assignment is gone.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/permissions:
     get:
       operationId: listPermissions

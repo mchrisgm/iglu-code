@@ -251,6 +251,14 @@ func run(ctx context.Context) error {
 	access.AccountRule = func() (pattern string, err error) {
 		return pattern, config.Decode("admins.admin_upn_pattern", &pattern)
 	}
+	access.MinAdmins = func() int {
+		minimum := 2 // the built-in default, if the setting cannot be read
+		if err := config.Decode("admins.min_admins", &minimum); err != nil {
+			slog.Error("cannot read a setting; using the default", "key", "admins.min_admins", "error", err.Error())
+			return 2
+		}
+		return minimum
+	}
 	sessions := identity.New(pool, cfg.keys, func() (time.Duration, time.Duration) { return sessionTimeouts(config) })
 	// A session that holds a role is an admin session, with stricter limits.
 	sessions.Limits = func(ctx context.Context, userID string, provider identity.Provider) (time.Duration, time.Duration, error) {

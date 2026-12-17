@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 10d3b: removing role assignments, with `MIN_ADMINS` (§4.1). The Admin Settings area (row 7) needs roles first, so it follows row 10
+**Next task:** row 10d4: the Roles & admins screens (§4.1). The Admin Settings area (row 7) needs roles first, so it follows row 10
 
 ## Open pull requests
 
-- `feat/p0-4.1-assign-roles`: `GET` and `POST /api/admin/role-assignments` (§4.1).
+- `feat/p0-4.1-unassign-roles`: `DELETE /api/admin/role-assignments/{id}`, `MIN_ADMINS` (§4.1).
 
 ## Merged pull requests
 
@@ -50,6 +50,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#40](https://github.com/mchrisgm/iglu-code/pull/40) The admin gate, `GET /api/admin/roles`, `/roles/{id}` and `/permissions` (§4.1).
 - [#42](https://github.com/mchrisgm/iglu-code/pull/42) Step-up enforced on admin changes, `identity.step_up_window`, `POST /api/admin/roles` (§4, §4.1).
 - [#43](https://github.com/mchrisgm/iglu-code/pull/43) `PATCH` and `DELETE /api/admin/roles/{id}` (§4.1).
+- [#44](https://github.com/mchrisgm/iglu-code/pull/44) `GET` and `POST /api/admin/role-assignments` (§4.1).
 
 ## P0 order of work
 
@@ -93,8 +94,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 10d1 | Admin gate (each `/api/admin` operation names its permission, closed by default), `GET /api/admin/roles`, `/roles/{id}`, `/permissions` | §4.1 | merged (#40) |
 | 10d2a | Step-up enforced on admin changes (`identity.step_up_window`, the `step_up_required` answer); `POST /api/admin/roles` with cycle and depth refusals and anti-escalation | §4, §4.1 | merged (#42) |
 | 10d2b | Custom roles: change (with the role's version) and delete | §4.1 | merged (#43) |
-| 10d3a | Role assignments API: list (with active, expired, inactive) and give; anti-escalation by scope, no self-benefit, `admin` never scoped, accounts off the admin account rule refused | §4.1 | in review |
-| 10d3b | Role assignments API: remove; `MIN_ADMINS` | §4.1 | |
+| 10d3a | Role assignments API: list (with active, expired, inactive) and give; anti-escalation by scope, no self-benefit, `admin` never scoped, accounts off the admin account rule refused | §4.1 | merged (#44) |
+| 10d3b | Role assignments API: remove; `MIN_ADMINS` (`admins.min_admins`) on removal | §4.1 | in review |
 | 10d4 | Roles & admins screens: roles list, role editor with graph and impact preview, assignments, the step-up prompt with a way back, expiry warnings, the `ROLE_MAP` banner | §4.1 | |
 | 10e | Eligible assignments (just-in-time activation), "I just activated a role" refresh | §4.1 | |
 | 10f | Admin directory, "Check access", own permissions on Profile | §4.1 | |

@@ -1061,3 +1061,30 @@ and the two REST calls. A real sign-in needs a GitHub App.
   removed; a uniqueness rule over scopes is not worth its edge cases.
 - **Reason** is optional, at most 500 characters. The spec lists the field without
   requiring it; four-eyes approval (§13.1) will ask for one.
+
+## D-050: Removing role assignments and the minimum number of admins (§4.1)
+
+- **`DELETE /api/admin/role-assignments/{id}`** needs `roles.assign` and step-up.
+- **No check of what the remover holds.** Taking a role away gives nobody anything,
+  and an admin has to be able to remove a role they could not have given (an
+  `auditor` who left, say).
+- **Not your own.** Nobody removes their own assignment or one of an Entra group
+  they are in: the spec says nobody changes an assignment they benefit from, read
+  literally. It also stops an admin locking themselves out by mistake.
+- **`MIN_ADMINS`** is the setting `admins.min_admins` (default 2, 1 to 20, seeded
+  from `MIN_ADMINS`). One is allowed for a single-person installation.
+- **Who counts as an admin:** an active person with an active Microsoft account
+  that matches the admin account rule, who holds the built-in `admin` role, or a
+  role that inherits it, through an assignment that is global, not expired and not
+  eligible, directly or through an Entra group they were in at their last sign-in or
+  refresh. The emergency admin list does not count, since it is meant to be removed.
+  Members of an Entra group who have never signed in are unknown to Iglu and do not
+  count either, which errs on the side of refusing.
+- **Only a removal that takes an admin away is refused.** With fewer admins than
+  the minimum already, every other removal still works.
+- **One at a time.** Removal takes the role lock, so two removals cannot each see
+  enough admins left.
+- **Not here:** the same guard on suspending a person (row 9f5) and on changing a
+  custom role that carries `admin`, and the dashboard warnings for fewer than two
+  admins and for expiries (row 10d4). An assignment's end date passing cannot be
+  refused; the warnings are the spec's answer.

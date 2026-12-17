@@ -417,6 +417,9 @@ type ServerInterface interface {
 	// CreateRoleAssignment Give a role to a person or an Entra group.
 	// (POST /api/admin/role-assignments)
 	CreateRoleAssignment(w http.ResponseWriter, r *http.Request)
+	// DeleteRoleAssignment Take a role away.
+	// (DELETE /api/admin/role-assignments/{id})
+	DeleteRoleAssignment(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// ListRoles Every role, with what it gives and where that comes from.
 	// (GET /api/admin/roles)
 	ListRoles(w http.ResponseWriter, r *http.Request)
@@ -512,6 +515,32 @@ func (siw *ServerInterfaceWrapper) CreateRoleAssignment(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateRoleAssignment(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteRoleAssignment operation middleware
+func (siw *ServerInterfaceWrapper) DeleteRoleAssignment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteRoleAssignment(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1071,6 +1100,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/roles/{id}", wrapper.ChangeRole)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/role-assignments", wrapper.ListRoleAssignments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/role-assignments", wrapper.CreateRoleAssignment)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/role-assignments/{id}", wrapper.DeleteRoleAssignment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/permissions", wrapper.ListPermissions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/people", wrapper.ListMockPeople)
 
@@ -1241,6 +1271,78 @@ func (response CreateRoleAssignment422JSONResponse) VisitCreateRoleAssignmentRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRoleAssignmentRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type DeleteRoleAssignmentResponseObject interface {
+	VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error
+}
+
+type DeleteRoleAssignment204Response struct {
+}
+
+func (response DeleteRoleAssignment204Response) VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteRoleAssignment401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteRoleAssignment401JSONResponse) VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRoleAssignment403JSONResponse Error
+
+func (response DeleteRoleAssignment403JSONResponse) VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRoleAssignment404JSONResponse Error
+
+func (response DeleteRoleAssignment404JSONResponse) VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRoleAssignment409JSONResponse Error
+
+func (response DeleteRoleAssignment409JSONResponse) VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2132,6 +2234,9 @@ type StrictServerInterface interface {
 	// CreateRoleAssignment Give a role to a person or an Entra group.
 	// (POST /api/admin/role-assignments)
 	CreateRoleAssignment(ctx context.Context, request CreateRoleAssignmentRequestObject) (CreateRoleAssignmentResponseObject, error)
+	// DeleteRoleAssignment Take a role away.
+	// (DELETE /api/admin/role-assignments/{id})
+	DeleteRoleAssignment(ctx context.Context, request DeleteRoleAssignmentRequestObject) (DeleteRoleAssignmentResponseObject, error)
 	// ListRoles Every role, with what it gives and where that comes from.
 	// (GET /api/admin/roles)
 	ListRoles(ctx context.Context, request ListRolesRequestObject) (ListRolesResponseObject, error)
@@ -2299,6 +2404,32 @@ func (sh *strictHandler) CreateRoleAssignment(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateRoleAssignmentResponseObject); ok {
 		if err := validResponse.VisitCreateRoleAssignmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteRoleAssignment operation middleware
+func (sh *strictHandler) DeleteRoleAssignment(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request DeleteRoleAssignmentRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteRoleAssignment(ctx, request.(DeleteRoleAssignmentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteRoleAssignment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteRoleAssignmentResponseObject); ok {
+		if err := validResponse.VisitDeleteRoleAssignmentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
