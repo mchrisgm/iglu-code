@@ -55,7 +55,7 @@ func TestRoutesMatchOpenAPI(t *testing.T) {
 			}
 		}
 	}
-	inCode := slices.Clone(New(nil).routes)
+	inCode := slices.Clone(New(Config{}).routes)
 	slices.Sort(inSpec)
 	slices.Sort(inCode)
 
@@ -68,7 +68,7 @@ func TestRoutesMatchOpenAPI(t *testing.T) {
 }
 
 func TestHealthzReportsOK(t *testing.T) {
-	rec := do(t, New(nil), http.MethodGet, "/healthz")
+	rec := do(t, New(Config{}), http.MethodGet, "/healthz")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
@@ -80,7 +80,7 @@ func TestHealthzReportsOK(t *testing.T) {
 func TestHealthzIgnoresFailingDependencies(t *testing.T) {
 	// Liveness is "the process is up" (spec §19.1); a broken database must not
 	// make an orchestrator restart a healthy process.
-	s := New(map[string]Check{"database": func(context.Context) error { return errors.New("down") }})
+	s := New(Config{Checks: map[string]Check{"database": func(context.Context) error { return errors.New("down") }}})
 	if rec := do(t, s, http.MethodGet, "/healthz"); rec.Code != http.StatusOK {
 		t.Errorf("status = %d, want 200", rec.Code)
 	}
@@ -88,7 +88,7 @@ func TestHealthzIgnoresFailingDependencies(t *testing.T) {
 
 func TestReadyzPassesWhenEveryCheckPasses(t *testing.T) {
 	ok := func(context.Context) error { return nil }
-	rec := do(t, New(map[string]Check{"database": ok, "migrations": ok}), http.MethodGet, "/readyz")
+	rec := do(t, New(Config{Checks: map[string]Check{"database": ok, "migrations": ok}}), http.MethodGet, "/readyz")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
@@ -102,10 +102,10 @@ func TestReadyzPassesWhenEveryCheckPasses(t *testing.T) {
 }
 
 func TestReadyzNamesTheFailingCheckWithoutItsCause(t *testing.T) {
-	s := New(map[string]Check{
+	s := New(Config{Checks: map[string]Check{
 		"database":   func(context.Context) error { return errors.New("dial tcp 10.0.0.5:5432: refused") },
 		"migrations": func(context.Context) error { return nil },
-	})
+	}})
 	rec := do(t, s, http.MethodGet, "/readyz")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503", rec.Code)
@@ -124,7 +124,7 @@ func TestReadyzNamesTheFailingCheckWithoutItsCause(t *testing.T) {
 }
 
 func TestReadyzTreatsAPanickingCheckAsFailing(t *testing.T) {
-	s := New(map[string]Check{"database": func(context.Context) error { panic("boom") }})
+	s := New(Config{Checks: map[string]Check{"database": func(context.Context) error { panic("boom") }}})
 	rec := do(t, s, http.MethodGet, "/readyz")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503", rec.Code)
@@ -132,7 +132,7 @@ func TestReadyzTreatsAPanickingCheckAsFailing(t *testing.T) {
 }
 
 func TestUnknownRouteReturnsTheErrorShape(t *testing.T) {
-	rec := do(t, New(nil), http.MethodGet, "/api/no-such-thing")
+	rec := do(t, New(Config{}), http.MethodGet, "/api/no-such-thing")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)
 	}
@@ -143,7 +143,7 @@ func TestUnknownRouteReturnsTheErrorShape(t *testing.T) {
 }
 
 func TestWrongMethodReturns405WithAllow(t *testing.T) {
-	rec := do(t, New(nil), http.MethodPost, "/healthz")
+	rec := do(t, New(Config{}), http.MethodPost, "/healthz")
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("status = %d, want 405", rec.Code)
 	}

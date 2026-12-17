@@ -190,7 +190,7 @@ func TestBodyLimitRejectsMoreThanOneMegabyte(t *testing.T) {
 func TestEveryResponseCarriesTheSecurityHeaders(t *testing.T) {
 	// Through the whole server, on a success and on an error (spec §31).
 	for _, path := range []string{"/healthz", "/no-such-route"} {
-		rec := do(t, New(nil), http.MethodGet, path)
+		rec := do(t, New(Config{}), http.MethodGet, path)
 		want := map[string]string{
 			"Strict-Transport-Security": "max-age=31536000; includeSubDomains",
 			"Referrer-Policy":           "same-origin",
@@ -223,7 +223,7 @@ func TestEveryResponseCarriesTheSecurityHeaders(t *testing.T) {
 func TestServerLogsEachRequestOnce(t *testing.T) {
 	// The chain is in place on the real server: a request is logged once.
 	logs := captureLogs(t)
-	do(t, New(nil), http.MethodGet, "/healthz")
+	do(t, New(Config{}), http.MethodGet, "/healthz")
 	lines := logs()
 	if len(lines) != 1 || lines[0]["msg"] != "request" || lines[0]["path"] != "/healthz" {
 		t.Errorf("want one access log line for /healthz, got %v", lines)
