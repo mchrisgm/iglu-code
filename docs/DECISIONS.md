@@ -1030,3 +1030,34 @@ and the two REST calls. A real sign-in needs a GitHub App.
   takes access away and gives none.
 - **Not yet:** four-eyes approval (STATUS, known gaps), the impact preview and
   `/graph` (row 10d4), audit events (§21).
+
+## D-049: Listing and giving role assignments (§4.1)
+
+- **Routes.** `GET /api/admin/role-assignments` (`roles.read`) and `POST` (`roles.assign`,
+  step-up). Removing, and `MIN_ADMINS` with it, is row 10d3b.
+- **Anti-escalation by scope.** The giver must hold every permission the role gives
+  for the scope of the new assignment: globally for a global one, and for each named
+  cost centre for a scoped one. A permission that cannot be scoped does not count in
+  a scoped assignment (D-040), so it is not asked of the giver either.
+- **A consequence of the spec's tree, not a choice:** `admin` does not hold
+  `audit.read`, `data.report.read`, `command_audit.read`, the barrier permissions or
+  `privacy.manage`, so an admin cannot give `auditor`, `command_auditor`,
+  `compliance` or `privacy_officer`. Those roles start from `ROLE_MAP` (Entra groups)
+  or from someone who holds them and `roles.assign`. The guide says so.
+- **No self-benefit.** The giver cannot be the person, and cannot be a member of the
+  Entra group, by the memberships stored at their last sign-in or refresh. This also
+  holds for someone on the emergency admin list: they give `admin` to a colleague or
+  use `ROLE_MAP`.
+- **Principals and scopes for now:** a person or an Entra group (its object ID,
+  as in `ROLE_MAP`); the whole organisation or cost centres. Iglu groups and group
+  scopes are refused until groups exist (row 11). Eligible assignments are row 10e.
+- **The admin account rule** is checked for a person when the assignment is made
+  (closes #35): no match, no assignment. An Entra group is accepted, since the rule
+  is applied to each member when their permissions are worked out. The list marks an
+  existing assignment to a non-matching account `inactive`.
+- **Status** in the list is `active`, `expired` or `inactive`. A suspended person's
+  assignment still reads `active`: suspension is shown with the person, not here.
+- **Duplicates are allowed.** Two identical assignments do no harm and each can be
+  removed; a uniqueness rule over scopes is not worth its edge cases.
+- **Reason** is optional, at most 500 characters. The spec lists the field without
+  requiring it; four-eyes approval (§13.1) will ask for one.

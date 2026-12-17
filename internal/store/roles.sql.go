@@ -118,6 +118,37 @@ func (q *Queries) CountRoleAssignments(ctx context.Context, roleID pgtype.UUID) 
 	return count, err
 }
 
+const createAssignment = `-- name: CreateAssignment :one
+INSERT INTO role_assignments (role_id, principal_type, principal_id, scope_json, expires_at, reason, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id
+`
+
+type CreateAssignmentParams struct {
+	RoleID        pgtype.UUID
+	PrincipalType string
+	PrincipalID   string
+	ScopeJson     []byte
+	ExpiresAt     pgtype.Timestamptz
+	Reason        string
+	CreatedBy     pgtype.UUID
+}
+
+func (q *Queries) CreateAssignment(ctx context.Context, arg CreateAssignmentParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, createAssignment,
+		arg.RoleID,
+		arg.PrincipalType,
+		arg.PrincipalID,
+		arg.ScopeJson,
+		arg.ExpiresAt,
+		arg.Reason,
+		arg.CreatedBy,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const createRole = `-- name: CreateRole :one
 INSERT INTO roles (name, description, permissions_json) VALUES ($1, $2, $3) RETURNING id
 `
@@ -151,6 +182,91 @@ DELETE FROM role_parents WHERE role_id = $1
 func (q *Queries) DeleteRoleParents(ctx context.Context, roleID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, deleteRoleParents, roleID)
 	return err
+}
+
+const holdsEntraGroup = `-- name: HoldsEntraGroup :one
+SELECT EXISTS (
+    SELECT 1
+    FROM identities i
+    JOIN external_groups g ON g.provider = i.provider AND g.subject = i.subject
+    WHERE i.user_id = $1 AND i.provider = 'microsoft' AND g.group_id = $2
+)
+`
+
+type HoldsEntraGroupParams struct {
+	UserID  pgtype.UUID
+	GroupID string
+}
+
+// Whether the person's Microsoft account is in the Entra group.
+func (q *Queries) HoldsEntraGroup(ctx context.Context, arg HoldsEntraGroupParams) (bool, error) {
+	row := q.db.QueryRow(ctx, holdsEntraGroup, arg.UserID, arg.GroupID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const listAssignments = `-- name: ListAssignments :many
+SELECT a.id, a.role_id, r.name AS role_name, a.principal_type, a.principal_id, a.scope_json,
+       a.eligible, a.expires_at, a.reason, a.created_by, a.created_at,
+       coalesce(u.display_name, '')::text AS principal_name, coalesce(i.login, '')::text AS principal_login
+FROM role_assignments a
+JOIN roles r ON r.id = a.role_id
+LEFT JOIN users u ON a.principal_type = 'user' AND u.id::text = a.principal_id
+LEFT JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+ORDER BY a.created_at, a.id
+`
+
+type ListAssignmentsRow struct {
+	ID             pgtype.UUID
+	RoleID         pgtype.UUID
+	RoleName       string
+	PrincipalType  string
+	PrincipalID    string
+	ScopeJson      []byte
+	Eligible       bool
+	ExpiresAt      pgtype.Timestamptz
+	Reason         string
+	CreatedBy      pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
+	PrincipalName  string
+	PrincipalLogin string
+}
+
+// Every assignment, oldest first. For a person, their name and the sign-in
+// name of their active Microsoft account come along.
+func (q *Queries) ListAssignments(ctx context.Context) ([]ListAssignmentsRow, error) {
+	rows, err := q.db.Query(ctx, listAssignments)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAssignmentsRow
+	for rows.Next() {
+		var i ListAssignmentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RoleID,
+			&i.RoleName,
+			&i.PrincipalType,
+			&i.PrincipalID,
+			&i.ScopeJson,
+			&i.Eligible,
+			&i.ExpiresAt,
+			&i.Reason,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.PrincipalName,
+			&i.PrincipalLogin,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listRoleParents = `-- name: ListRoleParents :many
@@ -319,4 +435,15 @@ func (q *Queries) UpsertBuiltinRole(ctx context.Context, arg UpsertBuiltinRolePa
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const userExists = `-- name: UserExists :one
+SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)
+`
+
+func (q *Queries) UserExists(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, userExists, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }

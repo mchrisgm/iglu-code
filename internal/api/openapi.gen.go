@@ -17,6 +17,27 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AssignmentScopeType.
+const (
+	CostCentres AssignmentScopeType = "cost_centres"
+	Global      AssignmentScopeType = "global"
+	Groups      AssignmentScopeType = "groups"
+)
+
+// Valid indicates whether the value is a known member of the AssignmentScopeType enum.
+func (e AssignmentScopeType) Valid() bool {
+	switch e {
+	case CostCentres:
+		return true
+	case Global:
+		return true
+	case Groups:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	HealthStatusOk HealthStatus = "ok"
@@ -85,6 +106,38 @@ func (e ReadinessStatus) Valid() bool {
 		return false
 	}
 }
+
+// Defines values for RoleAssignmentStatus.
+const (
+	Active   RoleAssignmentStatus = "active"
+	Expired  RoleAssignmentStatus = "expired"
+	Inactive RoleAssignmentStatus = "inactive"
+)
+
+// Valid indicates whether the value is a known member of the RoleAssignmentStatus enum.
+func (e RoleAssignmentStatus) Valid() bool {
+	switch e {
+	case Active:
+		return true
+	case Expired:
+		return true
+	case Inactive:
+		return true
+	default:
+		return false
+	}
+}
+
+// AssignmentScope The part of the organisation an assignment covers.
+type AssignmentScope struct {
+	Type AssignmentScopeType `json:"type"`
+
+	// Values The cost centres, for `cost_centres`.
+	Values *[]string `json:"values,omitempty"`
+}
+
+// AssignmentScopeType defines model for AssignmentScope.Type.
+type AssignmentScopeType string
 
 // AuthProviders defines model for AuthProviders.
 type AuthProviders struct {
@@ -164,6 +217,22 @@ type MockPerson struct {
 	Note string `json:"note"`
 }
 
+// NewRoleAssignment defines model for NewRoleAssignment.
+type NewRoleAssignment struct {
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// PrincipalId The person's id, or the Entra group's object ID.
+	PrincipalId string `json:"principal_id"`
+
+	// PrincipalType `user` or `entra_group`.
+	PrincipalType string             `json:"principal_type"`
+	Reason        *string            `json:"reason,omitempty"`
+	RoleId        openapi_types.UUID `json:"role_id"`
+
+	// Scope The part of the organisation an assignment covers.
+	Scope AssignmentScope `json:"scope"`
+}
+
 // PermissionCategory defines model for PermissionCategory.
 type PermissionCategory struct {
 	Name        string           `json:"name"`
@@ -216,6 +285,33 @@ type Role struct {
 	// Version Goes up with every change to the role.
 	Version int `json:"version"`
 }
+
+// RoleAssignment defines model for RoleAssignment.
+type RoleAssignment struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy Who made it; absent for an imported assignment.
+	CreatedBy   *openapi_types.UUID `json:"created_by,omitempty"`
+	Eligible    bool                `json:"eligible"`
+	ExpiresAt   *time.Time          `json:"expires_at,omitempty"`
+	Id          openapi_types.UUID  `json:"id"`
+	PrincipalId string              `json:"principal_id"`
+
+	// PrincipalName The person's name; empty for a group.
+	PrincipalName string  `json:"principal_name"`
+	PrincipalType string  `json:"principal_type"`
+	Reason        string  `json:"reason"`
+	Role          RoleRef `json:"role"`
+
+	// Scope The part of the organisation an assignment covers.
+	Scope AssignmentScope `json:"scope"`
+
+	// Status `inactive`: the account does not match the admin account rule.
+	Status RoleAssignmentStatus `json:"status"`
+}
+
+// RoleAssignmentStatus `inactive`: the account does not match the admin account rule.
+type RoleAssignmentStatus string
 
 // RoleChange defines model for RoleChange.
 type RoleChange struct {
@@ -301,6 +397,9 @@ type StartLoginParams struct {
 	Fresh *bool `form:"fresh,omitempty" json:"fresh,omitempty"`
 }
 
+// CreateRoleAssignmentJSONRequestBody defines body for CreateRoleAssignment for application/json ContentType.
+type CreateRoleAssignmentJSONRequestBody = NewRoleAssignment
+
 // CreateRoleJSONRequestBody defines body for CreateRole for application/json ContentType.
 type CreateRoleJSONRequestBody = RoleDraft
 
@@ -312,6 +411,12 @@ type ServerInterface interface {
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(w http.ResponseWriter, r *http.Request)
+	// ListRoleAssignments Every role assignment, oldest first.
+	// (GET /api/admin/role-assignments)
+	ListRoleAssignments(w http.ResponseWriter, r *http.Request)
+	// CreateRoleAssignment Give a role to a person or an Entra group.
+	// (POST /api/admin/role-assignments)
+	CreateRoleAssignment(w http.ResponseWriter, r *http.Request)
 	// ListRoles Every role, with what it gives and where that comes from.
 	// (GET /api/admin/roles)
 	ListRoles(w http.ResponseWriter, r *http.Request)
@@ -379,6 +484,34 @@ func (siw *ServerInterfaceWrapper) ListPermissions(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListPermissions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRoleAssignments operation middleware
+func (siw *ServerInterfaceWrapper) ListRoleAssignments(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRoleAssignments(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateRoleAssignment operation middleware
+func (siw *ServerInterfaceWrapper) CreateRoleAssignment(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateRoleAssignment(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -936,6 +1069,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/roles/{id}", wrapper.DeleteRole)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/roles/{id}", wrapper.GetRole)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/roles/{id}", wrapper.ChangeRole)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/role-assignments", wrapper.ListRoleAssignments)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/role-assignments", wrapper.CreateRoleAssignment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/permissions", wrapper.ListPermissions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/people", wrapper.ListMockPeople)
 
@@ -991,6 +1126,121 @@ func (response ListPermissions403JSONResponse) VisitListPermissionsResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoleAssignmentsRequestObject struct {
+}
+
+type ListRoleAssignmentsResponseObject interface {
+	VisitListRoleAssignmentsResponse(w http.ResponseWriter) error
+}
+
+type ListRoleAssignments200JSONResponse struct {
+	Assignments []RoleAssignment `json:"assignments"`
+}
+
+func (response ListRoleAssignments200JSONResponse) VisitListRoleAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoleAssignments401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListRoleAssignments401JSONResponse) VisitListRoleAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoleAssignments403JSONResponse Error
+
+func (response ListRoleAssignments403JSONResponse) VisitListRoleAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoleAssignmentRequestObject struct {
+	Body *CreateRoleAssignmentJSONRequestBody
+}
+
+type CreateRoleAssignmentResponseObject interface {
+	VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error
+}
+
+type CreateRoleAssignment201JSONResponse RoleAssignment
+
+func (response CreateRoleAssignment201JSONResponse) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoleAssignment401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateRoleAssignment401JSONResponse) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoleAssignment403JSONResponse Error
+
+func (response CreateRoleAssignment403JSONResponse) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoleAssignment422JSONResponse Error
+
+func (response CreateRoleAssignment422JSONResponse) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1876,6 +2126,12 @@ type StrictServerInterface interface {
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(ctx context.Context, request ListPermissionsRequestObject) (ListPermissionsResponseObject, error)
+	// ListRoleAssignments Every role assignment, oldest first.
+	// (GET /api/admin/role-assignments)
+	ListRoleAssignments(ctx context.Context, request ListRoleAssignmentsRequestObject) (ListRoleAssignmentsResponseObject, error)
+	// CreateRoleAssignment Give a role to a person or an Entra group.
+	// (POST /api/admin/role-assignments)
+	CreateRoleAssignment(ctx context.Context, request CreateRoleAssignmentRequestObject) (CreateRoleAssignmentResponseObject, error)
 	// ListRoles Every role, with what it gives and where that comes from.
 	// (GET /api/admin/roles)
 	ListRoles(ctx context.Context, request ListRolesRequestObject) (ListRolesResponseObject, error)
@@ -1988,6 +2244,61 @@ func (sh *strictHandler) ListPermissions(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListPermissionsResponseObject); ok {
 		if err := validResponse.VisitListPermissionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRoleAssignments operation middleware
+func (sh *strictHandler) ListRoleAssignments(w http.ResponseWriter, r *http.Request) {
+	var request ListRoleAssignmentsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRoleAssignments(ctx, request.(ListRoleAssignmentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRoleAssignments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRoleAssignmentsResponseObject); ok {
+		if err := validResponse.VisitListRoleAssignmentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateRoleAssignment operation middleware
+func (sh *strictHandler) CreateRoleAssignment(w http.ResponseWriter, r *http.Request) {
+	var request CreateRoleAssignmentRequestObject
+
+	var body CreateRoleAssignmentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateRoleAssignment(ctx, request.(CreateRoleAssignmentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateRoleAssignment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateRoleAssignmentResponseObject); ok {
+		if err := validResponse.VisitCreateRoleAssignmentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

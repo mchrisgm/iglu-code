@@ -151,8 +151,30 @@ only if you hold everything it gives.
 role inherits from it or anyone is assigned it. Built-in roles cannot be changed or
 deleted; make a custom role that inherits from one.
 
+## Giving roles
+
+`GET /api/admin/role-assignments` lists every assignment with its status: `active`,
+`expired`, or `inactive` for an account that does not match the
+[admin account rule](#separate-admin-accounts).
+
+`POST /api/admin/role-assignments` gives a role. It needs `roles.assign` and a recent
+sign-in. Name the role, the person (`user`, by id) or Entra group (`entra_group`, by
+object ID), and the scope: `{"type":"global"}` or
+`{"type":"cost_centres","values":["CC-100"]}`. `expires_at` and `reason` are optional.
+
+Iglu refuses when:
+
+- you would give a role to yourself, or to an Entra group you are in;
+- the role gives something you do not hold for that scope or wider. An admin does
+  not hold the audit, barrier and privacy permissions, so `auditor`,
+  `command_auditor`, `compliance` and `privacy_officer` cannot be given by an admin.
+  Give the first of each with `ROLE_MAP`; after that, someone who holds the role and
+  `roles.assign` can pass it on;
+- the role is `admin` and the scope is not the whole organisation;
+- the person's account does not match the admin account rule.
+
 ## Not yet available
 
-Managing roles and assignments in the dashboard, roles for one part of the
-organisation, and temporary and just-in-time roles arrive with later releases.
+Removing assignments, managing roles and assignments in the dashboard, roles for
+a group, and just-in-time roles arrive with later releases.
 See [STATUS.md](../../STATUS.md).

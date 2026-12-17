@@ -421,6 +421,58 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/role-assignments:
+    get:
+      operationId: listRoleAssignments
+      summary: Every role assignment, oldest first.
+      description: Needs `roles.read`.
+      tags: [admin]
+      responses:
+        "200":
+          description: The assignments.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assignments]
+                properties:
+                  assignments:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RoleAssignment"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createRoleAssignment
+      summary: Give a role to a person or an Entra group.
+      description: |
+        Needs `roles.assign` and a recent sign-in. The caller must hold
+        everything the role gives, for the same scope or wider, and cannot
+        give a role to themselves or to a group they belong to. The `admin`
+        role is never scoped. An account that does not match the admin
+        account rule is refused.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewRoleAssignment"
+      responses:
+        "201":
+          description: The new assignment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleAssignment"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/permissions:
     get:
       operationId: listPermissions
@@ -640,6 +692,76 @@ components:
           items:
             type: string
             format: uuid
+    AssignmentScope:
+      type: object
+      description: The part of the organisation an assignment covers.
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [global, cost_centres, groups]
+        values:
+          type: array
+          description: The cost centres, for `cost_centres`.
+          items:
+            type: string
+    NewRoleAssignment:
+      type: object
+      required: [role_id, principal_type, principal_id, scope]
+      properties:
+        role_id:
+          type: string
+          format: uuid
+        principal_type:
+          type: string
+          description: "`user` or `entra_group`."
+        principal_id:
+          type: string
+          description: The person's id, or the Entra group's object ID.
+        scope:
+          $ref: "#/components/schemas/AssignmentScope"
+        expires_at:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          maxLength: 500
+    RoleAssignment:
+      type: object
+      required: [id, role, principal_type, principal_id, principal_name, scope, eligible, reason, created_at, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        role:
+          $ref: "#/components/schemas/RoleRef"
+        principal_type:
+          type: string
+        principal_id:
+          type: string
+        principal_name:
+          type: string
+          description: The person's name; empty for a group.
+        scope:
+          $ref: "#/components/schemas/AssignmentScope"
+        eligible:
+          type: boolean
+        expires_at:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        created_by:
+          type: string
+          format: uuid
+          description: Who made it; absent for an imported assignment.
+        created_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [active, expired, inactive]
+          description: "`inactive`: the account does not match the admin account rule."
     RoleChange:
       type: object
       required: [version]

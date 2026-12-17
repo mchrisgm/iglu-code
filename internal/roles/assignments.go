@@ -1,0 +1,226 @@
+package roles
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// Assignment is a stored role assignment as an admin reads it.
+type Assignment struct {
+	ID            string
+	RoleID        string
+	RoleName      string
+	PrincipalType string
+	PrincipalID   string
+	// PrincipalName is the person's name; empty for a group.
+	PrincipalName string
+	Scope         Scope
+	Eligible      bool
+	ExpiresAt     *time.Time
+	Reason        string
+	// CreatedBy is the id of who made it; empty for an imported one.
+	CreatedBy string
+	CreatedAt time.Time
+	// Status is "active", "expired", or "inactive" for an account the admin
+	// account rule switches off.
+	Status string
+}
+
+// NewAssignment is an assignment someone wants to make.
+type NewAssignment struct {
+	RoleID        string
+	PrincipalType string
+	PrincipalID   string
+	Scope         Scope
+	ExpiresAt     *time.Time
+	Reason        string
+}
+
+// Assignments lists every assignment, oldest first.
+func (s *Service) Assignments(ctx context.Context) ([]Assignment, error) {
+	rows, err := store.New(s.pool).ListAssignments(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("roles: list assignments: %w", err)
+	}
+	out := make([]Assignment, len(rows))
+	for i, r := range rows {
+		a := Assignment{
+			ID: r.ID.String(), RoleID: r.RoleID.String(), RoleName: r.RoleName, PrincipalType: r.PrincipalType, PrincipalID: r.PrincipalID,
+			PrincipalName: r.PrincipalName, Eligible: r.Eligible, Reason: r.Reason, CreatedAt: r.CreatedAt.Time, Status: "active",
+		}
+		if err := json.Unmarshal(r.ScopeJson, &a.Scope); err != nil {
+			a.Scope = Scope{} // covers nothing, as in Effective
+		}
+		if r.CreatedBy.Valid {
+			a.CreatedBy = r.CreatedBy.String()
+		}
+		if r.ExpiresAt.Valid {
+			a.ExpiresAt = &r.ExpiresAt.Time
+		}
+		switch {
+		case a.ExpiresAt != nil && !a.ExpiresAt.After(s.now()):
+			a.Status = "expired"
+		case a.PrincipalType == PrincipalUser && !s.matchesAccountRule(ctx, r.PrincipalLogin):
+			a.Status = "inactive"
+		}
+		out[i] = a
+	}
+	return out, nil
+}
+
+// Assign gives a role on behalf of the person actorID, who holds actor
+// (spec §4.1).
+func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions, n NewAssignment) (Assignment, error) {
+	invalid := func(message string) (Assignment, error) { return Assignment{}, &Problem{"invalid", message} }
+	var roleID, by pgtype.UUID
+	if err := by.Scan(actorID); err != nil {
+		return Assignment{}, fmt.Errorf("roles: assign: actor id: %w", err)
+	}
+	if roleID.Scan(n.RoleID) != nil {
+		return invalid("There is no role with that id.")
+	}
+	n.Reason = strings.TrimSpace(n.Reason)
+	switch {
+	case utf8.RuneCountInString(n.Reason) > 500:
+		return invalid("A reason is at most 500 characters.")
+	case n.ExpiresAt != nil && !n.ExpiresAt.After(s.now()):
+		return invalid("The end date must be in the future.")
+	}
+	switch n.Scope.Type {
+	case ScopeGlobal:
+		n.Scope = Scope{Type: ScopeGlobal}
+	case ScopeCostCentres:
+		var values []string
+		for _, v := range n.Scope.Values {
+			if v = strings.TrimSpace(v); v != "" {
+				values = append(values, v)
+			}
+		}
+		slices.Sort(values)
+		if values = slices.Compact(values); len(values) == 0 {
+			return invalid("Name at least one cost centre for the scope.")
+		}
+		n.Scope = Scope{Type: ScopeCostCentres, Values: values}
+	default:
+		// shortcut: group scopes arrive with groups (STATUS row 11).
+		return invalid("The scope is the whole organisation or a list of cost centres.")
+	}
+
+	q := store.New(s.pool)
+	set, err := Load(ctx, q)
+	if err != nil {
+		return Assignment{}, err
+	}
+	role, ok := set[roleID.String()]
+	if !ok {
+		return invalid("There is no role with that id.")
+	}
+	if role.Builtin && role.Name == "admin" && n.Scope.Type != ScopeGlobal {
+		return invalid("The admin role is always for the whole organisation.")
+	}
+
+	self := &Problem{"escalation", "Denied: nobody can give a role to themselves, directly or through a group they belong to."}
+	var principal pgtype.UUID
+	if principal.Scan(n.PrincipalID) != nil {
+		principal = pgtype.UUID{} // refused below, in words that fit the kind
+	}
+	switch n.PrincipalType {
+	case PrincipalUser:
+		exists := false
+		if principal.Valid {
+			if exists, err = q.UserExists(ctx, principal); err != nil {
+				return Assignment{}, fmt.Errorf("roles: assign: %w", err)
+			}
+		}
+		if !exists {
+			return invalid("There is no person with that id.")
+		}
+		if principal == by {
+			return Assignment{}, self
+		}
+		// Assignments to accounts the rule switches off are refused at
+		// creation (spec §4.1).
+		login, err := q.MicrosoftLogin(ctx, principal)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return Assignment{}, fmt.Errorf("roles: assign: %w", err)
+		}
+		if !s.matchesAccountRule(ctx, login) {
+			return invalid("This account does not match the admin account rule (ADMIN_UPN_PATTERN), so a role given to it would be inactive. Give the role to the person's admin account.")
+		}
+	case PrincipalEntraGroup:
+		if !principal.Valid {
+			return invalid("An Entra group is named by its object ID, such as 0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f1.")
+		}
+		member, err := q.HoldsEntraGroup(ctx, store.HoldsEntraGroupParams{UserID: by, GroupID: principal.String()})
+		if err != nil {
+			return Assignment{}, fmt.Errorf("roles: assign: %w", err)
+		}
+		if member {
+			return Assignment{}, self
+		}
+	default:
+		// shortcut: Iglu groups arrive with groups (STATUS row 11).
+		return invalid("A role is given to a person or an Entra group.")
+	}
+
+	// Nobody can give what they do not hold, at that scope or wider (spec
+	// §4.1). A permission that cannot be scoped does not count in a scoped
+	// assignment, so it is not asked of the giver either.
+	within := []Resource{{}}
+	if n.Scope.Type == ScopeCostCentres {
+		within = nil
+		for _, v := range n.Scope.Values {
+			within = append(within, Resource{CostCentre: v})
+		}
+	}
+	var missing []string
+	for permission := range set.Effective(roleID.String()) {
+		if info, _ := Lookup(permission); n.Scope.Type != ScopeGlobal && !info.Scopeable {
+			continue
+		}
+		if slices.ContainsFunc(within, func(on Resource) bool { return !actor.Authorize(permission, on).Allowed }) {
+			missing = append(missing, string(permission))
+		}
+	}
+	if len(missing) > 0 {
+		slices.Sort(missing)
+		return Assignment{}, &Problem{"escalation", "Denied: you can give only what you hold yourself, for the same part of the organisation or wider. You do not hold: " + strings.Join(missing, ", ") + "."}
+	}
+
+	scope, err := json.Marshal(n.Scope)
+	if err != nil {
+		return Assignment{}, fmt.Errorf("roles: assign: %w", err)
+	}
+	var expires pgtype.Timestamptz
+	if n.ExpiresAt != nil {
+		expires = pgtype.Timestamptz{Time: *n.ExpiresAt, Valid: true}
+	}
+	id, err := q.CreateAssignment(ctx, store.CreateAssignmentParams{
+		RoleID: roleID, PrincipalType: n.PrincipalType, PrincipalID: principal.String(),
+		ScopeJson: scope, ExpiresAt: expires, Reason: n.Reason, CreatedBy: by,
+	})
+	if err != nil {
+		return Assignment{}, fmt.Errorf("roles: assign: %w", err)
+	}
+	all, err := s.Assignments(ctx)
+	if err != nil {
+		return Assignment{}, err
+	}
+	for _, a := range all {
+		if a.ID == id.String() {
+			return a, nil
+		}
+	}
+	return Assignment{}, errors.New("roles: assign: the new assignment is gone") // removed in the same instant
+}

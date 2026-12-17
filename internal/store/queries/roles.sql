@@ -83,3 +83,32 @@ SELECT count(*) FROM role_assignments WHERE role_id = $1;
 
 -- name: DeleteRole :exec
 DELETE FROM roles WHERE id = $1 AND NOT is_builtin;
+
+-- name: ListAssignments :many
+-- Every assignment, oldest first. For a person, their name and the sign-in
+-- name of their active Microsoft account come along.
+SELECT a.id, a.role_id, r.name AS role_name, a.principal_type, a.principal_id, a.scope_json,
+       a.eligible, a.expires_at, a.reason, a.created_by, a.created_at,
+       coalesce(u.display_name, '')::text AS principal_name, coalesce(i.login, '')::text AS principal_login
+FROM role_assignments a
+JOIN roles r ON r.id = a.role_id
+LEFT JOIN users u ON a.principal_type = 'user' AND u.id::text = a.principal_id
+LEFT JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+ORDER BY a.created_at, a.id;
+
+-- name: CreateAssignment :one
+INSERT INTO role_assignments (role_id, principal_type, principal_id, scope_json, expires_at, reason, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id;
+
+-- name: UserExists :one
+SELECT EXISTS (SELECT 1 FROM users WHERE id = $1);
+
+-- name: HoldsEntraGroup :one
+-- Whether the person's Microsoft account is in the Entra group.
+SELECT EXISTS (
+    SELECT 1
+    FROM identities i
+    JOIN external_groups g ON g.provider = i.provider AND g.subject = i.subject
+    WHERE i.user_id = $1 AND i.provider = 'microsoft' AND g.group_id = $2
+);
