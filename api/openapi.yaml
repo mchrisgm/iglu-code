@@ -421,6 +421,57 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/roles/{id}/impact:
+    get:
+      operationId: getRoleImpact
+      summary: What a change to a custom role would do.
+      description: |
+        Needs `roles.manage`. Stores nothing, so it needs no recent sign-in.
+        Give the role's own permissions and parents as they would be saved;
+        leaving one out means none. The answer counts the people who hold the
+        role now, directly, through an Entra group or through a role that
+        inherits from it, and lists what the role would start and stop giving.
+        Refuses what saving would refuse: 422 `invalid` and 409 `builtin_role`.
+      tags: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: permissions
+          in: query
+          schema:
+            type: array
+            maxItems: 200
+            items:
+              type: string
+        - name: parents
+          in: query
+          schema:
+            type: array
+            maxItems: 50
+            items:
+              type: string
+              format: uuid
+      responses:
+        "200":
+          description: The impact.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleImpact"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/role-assignments:
     get:
       operationId: listRoleAssignments
@@ -790,6 +841,25 @@ components:
           type: string
           enum: [active, expired, inactive]
           description: "`inactive`: the account does not match the admin account rule."
+    RoleImpact:
+      type: object
+      required: [people, gained, lost]
+      properties:
+        people:
+          type: integer
+          description: >-
+            How many active people hold the role now. Some may already hold a
+            gained permission through another role.
+        gained:
+          type: array
+          description: Permissions the role would start giving, sorted.
+          items:
+            type: string
+        lost:
+          type: array
+          description: Permissions the role would stop giving, sorted.
+          items:
+            type: string
     RoleChange:
       type: object
       required: [version]

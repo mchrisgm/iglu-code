@@ -342,6 +342,18 @@ type RoleDraft struct {
 	Permissions *[]string `json:"permissions,omitempty"`
 }
 
+// RoleImpact defines model for RoleImpact.
+type RoleImpact struct {
+	// Gained Permissions the role would start giving, sorted.
+	Gained []string `json:"gained"`
+
+	// Lost Permissions the role would stop giving, sorted.
+	Lost []string `json:"lost"`
+
+	// People How many active people hold the role now. Some may already hold a gained permission through another role.
+	People int `json:"people"`
+}
+
 // RoleRef defines model for RoleRef.
 type RoleRef struct {
 	Id   openapi_types.UUID `json:"id"`
@@ -371,6 +383,12 @@ type SessionInfo struct {
 
 // Provider defines model for Provider.
 type Provider = ProviderID
+
+// GetRoleImpactParams defines parameters for GetRoleImpact.
+type GetRoleImpactParams struct {
+	Permissions *[]string             `form:"permissions,omitempty" json:"permissions,omitempty"`
+	Parents     *[]openapi_types.UUID `form:"parents,omitempty" json:"parents,omitempty"`
+}
 
 // ListMockPeopleParams defines parameters for ListMockPeople.
 type ListMockPeopleParams struct {
@@ -435,6 +453,9 @@ type ServerInterface interface {
 	// ChangeRole Change a custom role.
 	// (PATCH /api/admin/roles/{id})
 	ChangeRole(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// GetRoleImpact What a change to a custom role would do.
+	// (GET /api/admin/roles/{id}/impact)
+	GetRoleImpact(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params GetRoleImpactParams)
 	// GetMe The signed-in person.
 	// (GET /api/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -647,6 +668,61 @@ func (siw *ServerInterfaceWrapper) ChangeRole(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeRole(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRoleImpact operation middleware
+func (siw *ServerInterfaceWrapper) GetRoleImpact(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetRoleImpactParams
+
+	// ------------- Optional query parameter "permissions" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "permissions", r.URL.Query(), &params.Permissions, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "permissions"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "permissions", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "parents" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "parents", r.URL.Query(), &params.Parents, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "parents"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "parents", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRoleImpact(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1098,6 +1174,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/roles/{id}", wrapper.DeleteRole)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/roles/{id}", wrapper.GetRole)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/roles/{id}", wrapper.ChangeRole)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/roles/{id}/impact", wrapper.GetRoleImpact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/role-assignments", wrapper.ListRoleAssignments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/role-assignments", wrapper.CreateRoleAssignment)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/role-assignments/{id}", wrapper.DeleteRoleAssignment)
@@ -1705,6 +1782,99 @@ func (response ChangeRole422JSONResponse) VisitChangeRoleResponse(w http.Respons
 	return err
 }
 
+type GetRoleImpactRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params GetRoleImpactParams
+}
+
+type GetRoleImpactResponseObject interface {
+	VisitGetRoleImpactResponse(w http.ResponseWriter) error
+}
+
+type GetRoleImpact200JSONResponse RoleImpact
+
+func (response GetRoleImpact200JSONResponse) VisitGetRoleImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRoleImpact401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetRoleImpact401JSONResponse) VisitGetRoleImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRoleImpact403JSONResponse Error
+
+func (response GetRoleImpact403JSONResponse) VisitGetRoleImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRoleImpact404JSONResponse Error
+
+func (response GetRoleImpact404JSONResponse) VisitGetRoleImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRoleImpact409JSONResponse Error
+
+func (response GetRoleImpact409JSONResponse) VisitGetRoleImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRoleImpact422JSONResponse Error
+
+func (response GetRoleImpact422JSONResponse) VisitGetRoleImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMeRequestObject struct {
 }
 
@@ -2252,6 +2422,9 @@ type StrictServerInterface interface {
 	// ChangeRole Change a custom role.
 	// (PATCH /api/admin/roles/{id})
 	ChangeRole(ctx context.Context, request ChangeRoleRequestObject) (ChangeRoleResponseObject, error)
+	// GetRoleImpact What a change to a custom role would do.
+	// (GET /api/admin/roles/{id}/impact)
+	GetRoleImpact(ctx context.Context, request GetRoleImpactRequestObject) (GetRoleImpactResponseObject, error)
 	// GetMe The signed-in person.
 	// (GET /api/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -2570,6 +2743,33 @@ func (sh *strictHandler) ChangeRole(w http.ResponseWriter, r *http.Request, id o
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangeRoleResponseObject); ok {
 		if err := validResponse.VisitChangeRoleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRoleImpact operation middleware
+func (sh *strictHandler) GetRoleImpact(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params GetRoleImpactParams) {
+	var request GetRoleImpactRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRoleImpact(ctx, request.(GetRoleImpactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRoleImpact")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRoleImpactResponseObject); ok {
+		if err := validResponse.VisitGetRoleImpactResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

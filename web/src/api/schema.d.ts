@@ -263,6 +263,31 @@ export interface paths {
         patch: operations["changeRole"];
         trace?: never;
     };
+    "/api/admin/roles/{id}/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a change to a custom role would do.
+         * @description Needs `roles.manage`. Stores nothing, so it needs no recent sign-in.
+         *     Give the role's own permissions and parents as they would be saved;
+         *     leaving one out means none. The answer counts the people who hold the
+         *     role now, directly, through an Entra group or through a role that
+         *     inherits from it, and lists what the role would start and stop giving.
+         *     Refuses what saving would refuse: 422 `invalid` and 409 `builtin_role`.
+         */
+        get: operations["getRoleImpact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/role-assignments": {
         parameters: {
             query?: never;
@@ -484,6 +509,14 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "expired" | "inactive";
+        };
+        RoleImpact: {
+            /** @description How many active people hold the role now. Some may already hold a gained permission through another role. */
+            people: number;
+            /** @description Permissions the role would start giving, sorted. */
+            gained: string[];
+            /** @description Permissions the role would stop giving, sorted. */
+            lost: string[];
         };
         RoleChange: {
             /** @description The role's version when it was read. */
@@ -962,6 +995,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Role"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getRoleImpact: {
+        parameters: {
+            query?: {
+                permissions?: string[];
+                parents?: string[];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The impact. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleImpact"];
                 };
             };
             401: components["responses"]["Error"];
