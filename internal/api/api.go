@@ -15,6 +15,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/settings"
 )
 
 //go:generate go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0 -config oapi-codegen.yaml ../../api/openapi.yaml
@@ -42,6 +43,8 @@ type Config struct {
 	// Roles answers what a session may do (spec §4.1). Nil means nobody
 	// holds any permission.
 	Roles *roles.Service
+	// Settings reads and writes the global setting values (spec §5.7).
+	Settings *settings.Service
 	// StepUpWindow returns the identity.step_up_window setting: how long
 	// after a sign-in an admin may still change things (spec §4). Nil means
 	// 10 minutes.
@@ -64,6 +67,7 @@ type Server struct {
 	identity       *identity.Service
 	stepUpWindow   func() time.Duration
 	roles          *roles.Service
+	settings       *settings.Service
 	providers      map[identity.Provider]identity.Authenticator
 	allowed        func() []identity.Provider
 	mock           bool
@@ -85,6 +89,7 @@ func New(cfg Config) *Server {
 		ui:             cfg.UI,
 		identity:       cfg.Identity,
 		roles:          cfg.Roles,
+		settings:       cfg.Settings,
 		stepUpWindow:   cfg.StepUpWindow,
 		providers:      cfg.Providers,
 		allowed:        cfg.AllowedProviders,

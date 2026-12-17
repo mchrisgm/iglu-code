@@ -1471,3 +1471,31 @@ and the two REST calls. A real sign-in needs a GitHub App.
 - **Your own row has no buttons** (D-061, D-063).
 - A person's sessions are still not shown to an admin; noted in STATUS.
 
+## D-066: Reading settings over the API (§5.7, §28)
+
+- **Two routes, as the spec lists them.** `GET /api/admin/settings/registry`
+  serves the definitions from `internal/registry` and the 27 categories in
+  dashboard order; `GET /api/admin/settings?category=` serves the global values.
+  An unknown category is a 422, not an empty list, so a typo is noticed.
+- **Who may read.** Both need `system.read` ("see the platform's state"), the
+  permission every admin-class role inherits from `viewer`. The definitions are
+  fixed in code and hold no values, so holding `system.read` for any cost
+  centre opens them. The values describe the whole platform (tenant, proxy
+  ranges, admin rules), so they need it for the whole organisation.
+- **A sensitive setting's value is never served**; who changed it and when
+  still are. No setting is sensitive yet, so the rule is tested on the function
+  that builds the response.
+- **`changed`** means the value in force is not the built-in default, compared
+  as JSON values. A stored value equal to the default is not "changed".
+- **`differs_from_seed`** is true when the environment still names a
+  first-start value for the setting and the value in force is no longer it. The
+  server remembers the seeds it read at start; with no variable set there is
+  nothing to differ from.
+- **A stored value that no longer passes validation is not shown as in
+  force**: the default is, as `settings.Load` already applies it.
+- **`updated_by` is the person's name**, absent for a first-start value.
+- **`four_eyes` is reported per definition now**; nothing enforces it until
+  change approval (§13.1, P1). Until then a change applies at once, as role
+  changes do (D-038), and row 7b records how.
+- **Not yet:** per-group values and `/settings/{key}/usage` (row 11), history
+  (§13.2), and System's bootstrap values, which come with the screens (7c).

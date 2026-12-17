@@ -41,11 +41,15 @@ var adminOperations = map[string]roles.Permission{
 	"SuspendUser":         "users.suspend",
 	"ReinstateUser":       "users.suspend",
 	"CheckAccess":         "roles.read",
+
+	"GetSettingsRegistry": "system.read",
+	"ListSettings":        "system.read",
 }
 
 // reachLists are the lists that show each caller what their role reaches,
 // so holding the permission for any part of the organisation opens them.
-var reachLists = map[string]bool{"ListUsers": true}
+// Setting definitions are the same for everyone and hold no values.
+var reachLists = map[string]bool{"ListUsers": true, "GetSettingsRegistry": true}
 
 // admit decides whether the request may reach an admin operation. When it
 // may not, admit has written the refusal and returns false.
@@ -216,6 +220,7 @@ func (r refused) write(w http.ResponseWriter) error {
 func (r refused) VisitCreateRoleResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r refused) VisitCheckAccessResponse(w http.ResponseWriter) error    { return r.write(w) }
 func (r refused) VisitListUsersResponse(w http.ResponseWriter) error      { return r.write(w) }
+func (r refused) VisitListSettingsResponse(w http.ResponseWriter) error   { return r.write(w) }
 func (r refused) VisitSuspendUserResponse(w http.ResponseWriter) error    { return r.write(w) }
 func (r refused) VisitReinstateUserResponse(w http.ResponseWriter) error  { return r.write(w) }
 func (r refused) VisitActivateMyRoleResponse(w http.ResponseWriter) error { return r.write(w) }

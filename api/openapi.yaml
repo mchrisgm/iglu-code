@@ -973,6 +973,72 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/admin/settings:
+    get:
+      operationId: listSettings
+      summary: The global value of every setting, or of one category's.
+      description: |
+        Needs `system.read` for the whole organisation. A sensitive setting's
+        value is left out. Definitions are at
+        `GET /api/admin/settings/registry`.
+      tags: [admin]
+      parameters:
+        - name: category
+          in: query
+          description: A category id; without it, every setting.
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        "200":
+          description: The values, in the registry's order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [settings]
+                properties:
+                  settings:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SettingValue"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/settings/registry:
+    get:
+      operationId: getSettingsRegistry
+      summary: Every setting's definition, and the categories they sit in.
+      description: |
+        Needs `system.read`. The definitions are fixed in code; the Settings
+        screens draw their forms from this. Current values are at
+        `GET /api/admin/settings`.
+      tags: [admin]
+      responses:
+        "200":
+          description: The registry.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [categories, settings]
+                properties:
+                  categories:
+                    type: array
+                    description: In the order of the dashboard's navigation.
+                    items:
+                      $ref: "#/components/schemas/SettingCategory"
+                  settings:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SettingDefinition"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/mock/people:
     get:
       operationId: listMockPeople
@@ -1459,6 +1525,106 @@ components:
           description: |
             Whether you may suspend, reinstate and sign this person out. For
             showing buttons only: each route checks again.
+    SettingCategory:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    SettingDefinition:
+      type: object
+      required: [key, label, help, type, default, category, subcategory, scopes, control, restart, sensitive, four_eyes, since]
+      properties:
+        key:
+          type: string
+          description: For example `admins.min_admins`.
+        label:
+          type: string
+        help:
+          type: string
+        docs_link:
+          type: string
+        type:
+          type: string
+          enum: [bool, int, number, duration, enum, list, object, string, regex, cidr, domain, cron, naming_template, secret_ref]
+        elem:
+          type: string
+          description: For a list, the type of its items.
+        default:
+          description: The built-in default, in the JSON form values take.
+        min:
+          type: number
+          format: double
+          description: Smallest int or number allowed; for a duration, in seconds.
+        max:
+          type: number
+          format: double
+        pattern:
+          type: string
+          description: A regular expression a string value must match.
+        allowed:
+          type: array
+          description: The values an enum, or a list of enums, may take.
+          items:
+            type: string
+        unit:
+          type: string
+        category:
+          type: string
+          description: A category id.
+        subcategory:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+            enum: [global, policy, user_override, igloo]
+        merge:
+          type: string
+          description: How values from several policies combine.
+        control:
+          type: string
+          enum: [hard, advisory]
+        restart:
+          type: string
+          enum: [none, igloo, server]
+          description: What must restart for a change to take effect.
+        sensitive:
+          type: boolean
+          description: The value is never shown.
+        four_eyes:
+          type: boolean
+          description: A change needs a second person's approval.
+        since:
+          type: string
+        env_seed:
+          type: string
+          description: The environment variable that sets the value at first start only.
+    SettingValue:
+      type: object
+      required: [key, changed, differs_from_seed]
+      properties:
+        key:
+          type: string
+        value:
+          description: The value in force. Left out for a sensitive setting.
+        changed:
+          type: boolean
+          description: The value in force is not the built-in default.
+        differs_from_seed:
+          type: boolean
+          description: |
+            The environment still names a first-start value, and the value in
+            force is no longer it.
+        updated_at:
+          type: string
+          format: date-time
+          description: When a value was last stored. Absent when none is.
+        updated_by:
+          type: string
+          description: The name of who stored it. Absent for a first-start value.
     Person:
       type: object
       required: [id, name, login]

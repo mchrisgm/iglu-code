@@ -55,19 +55,19 @@ func (e AdminUserSuspendedBy) Valid() bool {
 
 // Defines values for AssignmentScopeType.
 const (
-	CostCentres AssignmentScopeType = "cost_centres"
-	Global      AssignmentScopeType = "global"
-	Groups      AssignmentScopeType = "groups"
+	AssignmentScopeTypeCostCentres AssignmentScopeType = "cost_centres"
+	AssignmentScopeTypeGlobal      AssignmentScopeType = "global"
+	AssignmentScopeTypeGroups      AssignmentScopeType = "groups"
 )
 
 // Valid indicates whether the value is a known member of the AssignmentScopeType enum.
 func (e AssignmentScopeType) Valid() bool {
 	switch e {
-	case CostCentres:
+	case AssignmentScopeTypeCostCentres:
 		return true
-	case Global:
+	case AssignmentScopeTypeGlobal:
 		return true
-	case Groups:
+	case AssignmentScopeTypeGroups:
 		return true
 	default:
 		return false
@@ -158,6 +158,123 @@ func (e RoleAssignmentStatus) Valid() bool {
 	case RoleAssignmentStatusExpired:
 		return true
 	case RoleAssignmentStatusInactive:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingDefinitionControl.
+const (
+	Advisory SettingDefinitionControl = "advisory"
+	Hard     SettingDefinitionControl = "hard"
+)
+
+// Valid indicates whether the value is a known member of the SettingDefinitionControl enum.
+func (e SettingDefinitionControl) Valid() bool {
+	switch e {
+	case Advisory:
+		return true
+	case Hard:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingDefinitionRestart.
+const (
+	SettingDefinitionRestartIgloo  SettingDefinitionRestart = "igloo"
+	SettingDefinitionRestartNone   SettingDefinitionRestart = "none"
+	SettingDefinitionRestartServer SettingDefinitionRestart = "server"
+)
+
+// Valid indicates whether the value is a known member of the SettingDefinitionRestart enum.
+func (e SettingDefinitionRestart) Valid() bool {
+	switch e {
+	case SettingDefinitionRestartIgloo:
+		return true
+	case SettingDefinitionRestartNone:
+		return true
+	case SettingDefinitionRestartServer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingDefinitionScopes.
+const (
+	SettingDefinitionScopesGlobal       SettingDefinitionScopes = "global"
+	SettingDefinitionScopesIgloo        SettingDefinitionScopes = "igloo"
+	SettingDefinitionScopesPolicy       SettingDefinitionScopes = "policy"
+	SettingDefinitionScopesUserOverride SettingDefinitionScopes = "user_override"
+)
+
+// Valid indicates whether the value is a known member of the SettingDefinitionScopes enum.
+func (e SettingDefinitionScopes) Valid() bool {
+	switch e {
+	case SettingDefinitionScopesGlobal:
+		return true
+	case SettingDefinitionScopesIgloo:
+		return true
+	case SettingDefinitionScopesPolicy:
+		return true
+	case SettingDefinitionScopesUserOverride:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingDefinitionType.
+const (
+	Bool           SettingDefinitionType = "bool"
+	Cidr           SettingDefinitionType = "cidr"
+	Cron           SettingDefinitionType = "cron"
+	Domain         SettingDefinitionType = "domain"
+	Duration       SettingDefinitionType = "duration"
+	Enum           SettingDefinitionType = "enum"
+	Int            SettingDefinitionType = "int"
+	List           SettingDefinitionType = "list"
+	NamingTemplate SettingDefinitionType = "naming_template"
+	Number         SettingDefinitionType = "number"
+	Object         SettingDefinitionType = "object"
+	Regex          SettingDefinitionType = "regex"
+	SecretRef      SettingDefinitionType = "secret_ref"
+	String         SettingDefinitionType = "string"
+)
+
+// Valid indicates whether the value is a known member of the SettingDefinitionType enum.
+func (e SettingDefinitionType) Valid() bool {
+	switch e {
+	case Bool:
+		return true
+	case Cidr:
+		return true
+	case Cron:
+		return true
+	case Domain:
+		return true
+	case Duration:
+		return true
+	case Enum:
+		return true
+	case Int:
+		return true
+	case List:
+		return true
+	case NamingTemplate:
+		return true
+	case Number:
+		return true
+	case Object:
+		return true
+	case Regex:
+		return true
+	case SecretRef:
+		return true
+	case String:
 		return true
 	default:
 		return false
@@ -607,6 +724,93 @@ type SessionInfo struct {
 	UserAgent string `json:"user_agent"`
 }
 
+// SettingCategory defines model for SettingCategory.
+type SettingCategory struct {
+	Id   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// SettingDefinition defines model for SettingDefinition.
+type SettingDefinition struct {
+	// Allowed The values an enum, or a list of enums, may take.
+	Allowed *[]string `json:"allowed,omitempty"`
+
+	// Category A category id.
+	Category string                   `json:"category"`
+	Control  SettingDefinitionControl `json:"control"`
+
+	// Default The built-in default, in the JSON form values take.
+	Default  any     `json:"default"`
+	DocsLink *string `json:"docs_link,omitempty"`
+
+	// Elem For a list, the type of its items.
+	Elem *string `json:"elem,omitempty"`
+
+	// EnvSeed The environment variable that sets the value at first start only.
+	EnvSeed *string `json:"env_seed,omitempty"`
+
+	// FourEyes A change needs a second person's approval.
+	FourEyes bool   `json:"four_eyes"`
+	Help     string `json:"help"`
+
+	// Key For example `admins.min_admins`.
+	Key   string   `json:"key"`
+	Label string   `json:"label"`
+	Max   *float64 `json:"max,omitempty"`
+
+	// Merge How values from several policies combine.
+	Merge *string `json:"merge,omitempty"`
+
+	// Min Smallest int or number allowed; for a duration, in seconds.
+	Min *float64 `json:"min,omitempty"`
+
+	// Pattern A regular expression a string value must match.
+	Pattern *string `json:"pattern,omitempty"`
+
+	// Restart What must restart for a change to take effect.
+	Restart SettingDefinitionRestart  `json:"restart"`
+	Scopes  []SettingDefinitionScopes `json:"scopes"`
+
+	// Sensitive The value is never shown.
+	Sensitive   bool                  `json:"sensitive"`
+	Since       string                `json:"since"`
+	Subcategory string                `json:"subcategory"`
+	Type        SettingDefinitionType `json:"type"`
+	Unit        *string               `json:"unit,omitempty"`
+}
+
+// SettingDefinitionControl defines model for SettingDefinition.Control.
+type SettingDefinitionControl string
+
+// SettingDefinitionRestart What must restart for a change to take effect.
+type SettingDefinitionRestart string
+
+// SettingDefinitionScopes defines model for SettingDefinition.Scopes.
+type SettingDefinitionScopes string
+
+// SettingDefinitionType defines model for SettingDefinition.Type.
+type SettingDefinitionType string
+
+// SettingValue defines model for SettingValue.
+type SettingValue struct {
+	// Changed The value in force is not the built-in default.
+	Changed bool `json:"changed"`
+
+	// DiffersFromSeed The environment still names a first-start value, and the value in
+	// force is no longer it.
+	DiffersFromSeed bool   `json:"differs_from_seed"`
+	Key             string `json:"key"`
+
+	// UpdatedAt When a value was last stored. Absent when none is.
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+
+	// UpdatedBy The name of who stored it. Absent for a first-start value.
+	UpdatedBy *string `json:"updated_by,omitempty"`
+
+	// Value The value in force. Left out for a sensitive setting.
+	Value any `json:"value,omitempty"`
+}
+
 // Provider defines model for Provider.
 type Provider = ProviderID
 
@@ -619,6 +823,12 @@ type FindPeopleForRolesParams struct {
 type GetRoleImpactParams struct {
 	Permissions *[]string             `form:"permissions,omitempty" json:"permissions,omitempty"`
 	Parents     *[]openapi_types.UUID `form:"parents,omitempty" json:"parents,omitempty"`
+}
+
+// ListSettingsParams defines parameters for ListSettings.
+type ListSettingsParams struct {
+	// Category A category id; without it, every setting.
+	Category *string `form:"category,omitempty" json:"category,omitempty"`
 }
 
 // ListUsersParams defines parameters for ListUsers.
@@ -728,6 +938,12 @@ type ServerInterface interface {
 	// GetRoleImpact What a change to a custom role would do.
 	// (GET /api/admin/roles/{id}/impact)
 	GetRoleImpact(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params GetRoleImpactParams)
+	// ListSettings The global value of every setting, or of one category's.
+	// (GET /api/admin/settings)
+	ListSettings(w http.ResponseWriter, r *http.Request, params ListSettingsParams)
+	// GetSettingsRegistry Every setting's definition, and the categories they sit in.
+	// (GET /api/admin/settings/registry)
+	GetSettingsRegistry(w http.ResponseWriter, r *http.Request)
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
@@ -1120,6 +1336,53 @@ func (siw *ServerInterfaceWrapper) GetRoleImpact(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetRoleImpact(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListSettings operation middleware
+func (siw *ServerInterfaceWrapper) ListSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSettingsParams
+
+	// ------------- Optional query parameter "category" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "category", r.URL.Query(), &params.Category, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "category"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "category", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSettings(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSettingsRegistry operation middleware
+func (siw *ServerInterfaceWrapper) GetSettingsRegistry(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSettingsRegistry(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1769,6 +2032,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/signout", wrapper.SignOutUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/check-access", wrapper.CheckAccess)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/permissions", wrapper.ListPermissions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings", wrapper.ListSettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/registry", wrapper.GetSettingsRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/people", wrapper.ListMockPeople)
 
 	return m
@@ -2751,6 +3016,125 @@ func (response GetRoleImpact422JSONResponse) VisitGetRoleImpactResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSettingsRequestObject struct {
+	Params ListSettingsParams
+}
+
+type ListSettingsResponseObject interface {
+	VisitListSettingsResponse(w http.ResponseWriter) error
+}
+
+type ListSettings200JSONResponse struct {
+	Settings []SettingValue `json:"settings"`
+}
+
+func (response ListSettings200JSONResponse) VisitListSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSettings401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListSettings401JSONResponse) VisitListSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSettings403JSONResponse Error
+
+func (response ListSettings403JSONResponse) VisitListSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSettings422JSONResponse Error
+
+func (response ListSettings422JSONResponse) VisitListSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSettingsRegistryRequestObject struct {
+}
+
+type GetSettingsRegistryResponseObject interface {
+	VisitGetSettingsRegistryResponse(w http.ResponseWriter) error
+}
+
+type GetSettingsRegistry200JSONResponse struct {
+	// Categories In the order of the dashboard's navigation.
+	Categories []SettingCategory   `json:"categories"`
+	Settings   []SettingDefinition `json:"settings"`
+}
+
+func (response GetSettingsRegistry200JSONResponse) VisitGetSettingsRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSettingsRegistry401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetSettingsRegistry401JSONResponse) VisitGetSettingsRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSettingsRegistry403JSONResponse Error
+
+func (response GetSettingsRegistry403JSONResponse) VisitGetSettingsRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -3824,6 +4208,12 @@ type StrictServerInterface interface {
 	// GetRoleImpact What a change to a custom role would do.
 	// (GET /api/admin/roles/{id}/impact)
 	GetRoleImpact(ctx context.Context, request GetRoleImpactRequestObject) (GetRoleImpactResponseObject, error)
+	// ListSettings The global value of every setting, or of one category's.
+	// (GET /api/admin/settings)
+	ListSettings(ctx context.Context, request ListSettingsRequestObject) (ListSettingsResponseObject, error)
+	// GetSettingsRegistry Every setting's definition, and the categories they sit in.
+	// (GET /api/admin/settings/registry)
+	GetSettingsRegistry(ctx context.Context, request GetSettingsRegistryRequestObject) (GetSettingsRegistryResponseObject, error)
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
@@ -4324,6 +4714,56 @@ func (sh *strictHandler) GetRoleImpact(w http.ResponseWriter, r *http.Request, i
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRoleImpactResponseObject); ok {
 		if err := validResponse.VisitGetRoleImpactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSettings operation middleware
+func (sh *strictHandler) ListSettings(w http.ResponseWriter, r *http.Request, params ListSettingsParams) {
+	var request ListSettingsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSettings(ctx, request.(ListSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSettingsResponseObject); ok {
+		if err := validResponse.VisitListSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSettingsRegistry operation middleware
+func (sh *strictHandler) GetSettingsRegistry(w http.ResponseWriter, r *http.Request) {
+	var request GetSettingsRegistryRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSettingsRegistry(ctx, request.(GetSettingsRegistryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSettingsRegistry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSettingsRegistryResponseObject); ok {
+		if err := validResponse.VisitGetSettingsRegistryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
