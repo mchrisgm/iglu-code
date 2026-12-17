@@ -62,3 +62,10 @@ FROM role_assignments a
 JOIN roles r ON r.id = a.role_id
 WHERE a.principal_type = 'entra_group' AND r.is_builtin AND NOT a.eligible
   AND a.expires_at IS NULL AND a.scope_json ->> 'type' = 'global';
+
+-- name: MicrosoftLogin :one
+-- The sign-in name (UPN) of an active user's active Microsoft account.
+SELECT i.login
+FROM identities i
+JOIN users u ON u.id = i.user_id AND u.status = 'active'
+WHERE i.user_id = $1 AND i.provider = 'microsoft' AND i.status = 'active';

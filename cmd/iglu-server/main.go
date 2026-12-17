@@ -127,6 +127,9 @@ type config struct {
 	// roleMap gives built-in roles to Entra groups at the first start
 	// (spec §4.1).
 	roleMap []roles.RoleMapEntry
+	// bootstrapAdmins is the emergency admin list: Microsoft sign-in names
+	// that hold the admin role whatever is stored (spec §4).
+	bootstrapAdmins []string
 }
 
 // loadConfig reads the bootstrap configuration and returns every problem with
@@ -184,6 +187,11 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		problems = append(problems, "ROLE_MAP: "+err.Error()+" (use role=group pairs such as admin=<object ID of an Entra group>, separated by commas)")
 	}
 	cfg.roleMap = entries
+	for _, upn := range strings.Split(getenv("IGLU_BOOTSTRAP_ADMIN_UPNS"), ",") {
+		if upn = strings.TrimSpace(upn); upn != "" {
+			cfg.bootstrapAdmins = append(cfg.bootstrapAdmins, upn)
+		}
+	}
 	return cfg, problems
 }
 
@@ -206,6 +214,9 @@ func run(ctx context.Context) error {
 
 	if cfg.mock {
 		slog.Warn("mock mode: every external system is simulated. Never run this with real users or data.")
+	}
+	if n := len(cfg.bootstrapAdmins); n > 0 {
+		slog.Warn("IGLU_BOOTSTRAP_ADMIN_UPNS is set: the accounts on it are admins whatever roles are stored. It is for first setup and emergencies; remove it once roles are assigned in Iglu.", "accounts", n)
 	}
 	if cfg.insecureDev {
 		slog.Warn("IGLU_ALLOW_INSECURE_DEV is set: Iglu accepts a plain-HTTP address. Never run this with real users or data.")
@@ -308,7 +319,7 @@ func run(ctx context.Context) error {
 		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
 		UI:             webui.Files(),
 		Identity:       sessions,
-		Roles:          roles.New(pool),
+		Roles:          roles.New(pool, cfg.bootstrapAdmins...),
 		Providers:      providers,
 		AllowedProviders: func() []identity.Provider {
 			var allowed []identity.Provider

@@ -62,6 +62,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - `ROLE_MAP` gives built-in roles to Microsoft Entra groups at the first start
   ([Roles and admins](docs/admin/roles.md)). `GET /api/me` lists the permissions the
   session holds. In `make demo` the cast has its roles: sign in as Carol to be an admin.
+- `IGLU_BOOTSTRAP_ADMIN_UPNS` is an emergency admin list for first setup, with a warning
+  logged at every use.
 - `TRUSTED_PROXY_CIDRS` sets the trusted reverse proxies on first start, so client
   addresses are right from the first request behind a proxy.
 - `IGLU_BASE_URL` is now required outside mock mode and must be HTTPS
