@@ -36,11 +36,16 @@ var adminOperations = map[string]roles.Permission{
 	"ListAdmins": "roles.read",
 	// Signing someone out everywhere is part of what users.suspend allows.
 	"RevokeAdminSessions": "users.suspend",
+	"ListUsers":           "users.read",
 	"SignOutUser":         "users.suspend",
 	"SuspendUser":         "users.suspend",
 	"ReinstateUser":       "users.suspend",
 	"CheckAccess":         "roles.read",
 }
+
+// reachLists are the lists that show each caller what their role reaches,
+// so holding the permission for any part of the organisation opens them.
+var reachLists = map[string]bool{"ListUsers": true}
 
 // admit decides whether the request may reach an admin operation. When it
 // may not, admit has written the refusal and returns false.
@@ -72,7 +77,11 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 			return false
 		}
 	}
-	if decision := held.Authorize(permission, on); !decision.Allowed {
+	decision := held.Authorize(permission, on)
+	if _, somewhere := held.Reach(permission); reachLists[operation] && len(somewhere) > 0 {
+		decision.Allowed = true
+	}
+	if !decision.Allowed {
 		WriteError(w, http.StatusForbidden, "forbidden", decision.Why, nil)
 		return false
 	}
@@ -206,6 +215,7 @@ func (r refused) write(w http.ResponseWriter) error {
 
 func (r refused) VisitCreateRoleResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r refused) VisitCheckAccessResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r refused) VisitListUsersResponse(w http.ResponseWriter) error      { return r.write(w) }
 func (r refused) VisitSuspendUserResponse(w http.ResponseWriter) error    { return r.write(w) }
 func (r refused) VisitReinstateUserResponse(w http.ResponseWriter) error  { return r.write(w) }
 func (r refused) VisitActivateMyRoleResponse(w http.ResponseWriter) error { return r.write(w) }

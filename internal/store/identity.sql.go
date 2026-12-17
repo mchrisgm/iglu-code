@@ -376,6 +376,48 @@ func (q *Queries) ListIdentities(ctx context.Context, userID pgtype.UUID) ([]Lis
 	return items, nil
 }
 
+const listIdentitiesOfUsers = `-- name: ListIdentitiesOfUsers :many
+SELECT user_id, provider, login, status, linked_at
+FROM identities
+WHERE user_id = ANY($1::uuid[])
+ORDER BY linked_at, provider
+`
+
+type ListIdentitiesOfUsersRow struct {
+	UserID   pgtype.UUID
+	Provider string
+	Login    string
+	Status   string
+	LinkedAt pgtype.Timestamptz
+}
+
+// The provider accounts of some users, oldest link first.
+func (q *Queries) ListIdentitiesOfUsers(ctx context.Context, userIds []pgtype.UUID) ([]ListIdentitiesOfUsersRow, error) {
+	rows, err := q.db.Query(ctx, listIdentitiesOfUsers, userIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListIdentitiesOfUsersRow
+	for rows.Next() {
+		var i ListIdentitiesOfUsersRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Provider,
+			&i.Login,
+			&i.Status,
+			&i.LinkedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProviderSessions = `-- name: ListProviderSessions :many
 SELECT user_id, auth_provider, created_at, last_seen_at, expires_at
 FROM sessions
@@ -481,6 +523,79 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]L
 			&i.LastSeenAt,
 			&i.ExpiresAt,
 			&i.Current,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUsers = `-- name: ListUsers :many
+SELECT u.id, u.display_name, u.status, coalesce(u.suspended_reason, '')::text AS suspended_reason,
+       coalesce(u.department, '')::text AS department, coalesce(u.job_title, '')::text AS job_title,
+       coalesce(u.cost_centre, '')::text AS cost_centre, u.last_login_at
+FROM users u
+WHERE ($1::bool OR u.cost_centre = ANY($2::text[]))
+  AND ($3::text = '' OR u.status = $3::text)
+  AND ($4::text = ''
+       OR position(lower($4::text) in lower(u.display_name)) > 0
+       OR EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND position(lower($4::text) in lower(i.login)) > 0))
+ORDER BY u.display_name, u.id
+LIMIT $5
+`
+
+type ListUsersParams struct {
+	Everywhere  bool
+	CostCentres []string
+	Status      string
+	Query       string
+	MaxRows     int32
+}
+
+type ListUsersRow struct {
+	ID              pgtype.UUID
+	DisplayName     string
+	Status          string
+	SuspendedReason string
+	Department      string
+	JobTitle        string
+	CostCentre      string
+	LastLoginAt     pgtype.Timestamptz
+}
+
+// People for the admin area, by name: the whole organisation (@everywhere)
+// or some cost centres, optionally of one status, optionally those whose name
+// or an account's sign-in name contains @query. position() and not LIKE, so
+// nothing in the query is a wildcard.
+// shortcut: reads every user; move to a trigram index past some 50,000 users.
+func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error) {
+	rows, err := q.db.Query(ctx, listUsers,
+		arg.Everywhere,
+		arg.CostCentres,
+		arg.Status,
+		arg.Query,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUsersRow
+	for rows.Next() {
+		var i ListUsersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DisplayName,
+			&i.Status,
+			&i.SuspendedReason,
+			&i.Department,
+			&i.JobTitle,
+			&i.CostCentre,
+			&i.LastLoginAt,
 		); err != nil {
 			return nil, err
 		}

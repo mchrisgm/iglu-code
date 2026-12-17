@@ -522,6 +522,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List people.
+         * @description Needs `users.read`. Up to 50 people by name, and `more` when there
+         *     are others: narrow the search to see them. A role limited to some
+         *     cost centres lists the people in those cost centres only. `q` is
+         *     part of a name or of an account's sign-in name; one longer than 100
+         *     characters finds nobody.
+         */
+        get: operations["listUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users/{user}/suspend": {
         parameters: {
             query?: never;
@@ -900,6 +924,30 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "expired" | "inactive";
+        };
+        AdminUser: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            status: "active" | "suspended";
+            /**
+             * @description For someone suspended: `person` when it was done by hand,
+             *     `provider` when a sign-in provider stopped vouching for them.
+             * @enum {string}
+             */
+            suspended_by?: "person" | "provider";
+            department?: string;
+            job_title?: string;
+            cost_centre?: string;
+            /** Format: date-time */
+            last_login_at?: string;
+            accounts: components["schemas"]["Identity"][];
+            /**
+             * @description Whether you may suspend, reinstate and sign this person out. For
+             *     showing buttons only: each route checks again.
+             */
+            can_suspend: boolean;
         };
         Person: {
             /** Format: uuid */
@@ -1704,6 +1752,35 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listUsers: {
+        parameters: {
+            query?: {
+                q?: string;
+                status?: "active" | "suspended";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        users: components["schemas"]["AdminUser"][];
+                        more: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     suspendUser: {

@@ -117,3 +117,103 @@ func TestARoleForPartOfTheOrganisationReachesOnlyItsPeople(t *testing.T) {
 		}
 	}
 }
+
+func TestTheUsersListShowsWhatTheCallersRoleReaches(t *testing.T) {
+	s, pool := authServer(t)
+	jane := signIn(t, s, "microsoft", "jane") // helpdesk
+	erin := signIn(t, s, "microsoft", "erin") // auditor: reads, does not suspend
+	dave := signIn(t, s, "microsoft", "dave") // no role
+	signIn(t, s, "microsoft", "bob")
+	signIn(t, s, "microsoft", "nina")
+	type page struct {
+		Users []AdminUser
+		More  bool
+	}
+	list := func(who *http.Cookie, query string, want ...string) []AdminUser {
+		t.Helper()
+		rec := call(s, http.MethodGet, "/api/admin/users"+query, who)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d %s", query, rec.Code, rec.Body)
+		}
+		got := decode[page](t, rec)
+		names := make([]string, len(got.Users))
+		for i, u := range got.Users {
+			names[i] = u.Name
+		}
+		if got.More || strings.Join(names, ", ") != strings.Join(want, ", ") {
+			t.Fatalf("GET %s = %v (more %v), want %v", query, names, got.More, want)
+		}
+		return got.Users
+	}
+
+	got := list(jane, "", "Bob Brown", "Dave Diaz", "Erin Evans", "Jane Jones", "Nina Nash")
+	bob := got[0]
+	if bob.Id.String() != userID(t, pool, "Bob Brown") || bob.Status != "active" || bob.SuspendedBy != nil || deref(bob.CostCentre) != "CC-100" ||
+		deref(bob.Department) != "Research" || deref(bob.JobTitle) != "Analyst" || bob.LastLoginAt == nil || !bob.CanSuspend ||
+		len(bob.Accounts) != 1 || bob.Accounts[0].Provider != "microsoft" || bob.Accounts[0].Login != "bob@firm.example" || !bob.Accounts[0].Active {
+		t.Errorf("Bob = %+v", bob)
+	}
+	if dave := got[1]; dave.CostCentre != nil || dave.SuspendedBy != nil {
+		t.Errorf("Dave = %+v, want no cost centre", dave)
+	}
+	if got[3].CanSuspend {
+		t.Error("Jane is offered to suspend herself")
+	}
+	for _, u := range list(erin, "", "Bob Brown", "Dave Diaz", "Erin Evans", "Jane Jones", "Nina Nash") {
+		if u.CanSuspend {
+			t.Errorf("an auditor is offered to suspend %s", u.Name)
+		}
+	}
+	if rec := call(s, http.MethodGet, "/api/admin/users", dave); rec.Code != http.StatusForbidden {
+		t.Errorf("with no role, GET = %d", rec.Code)
+	}
+
+	list(jane, "?q=NINA", "Nina Nash")
+	list(jane, "?q=bob@firm", "Bob Brown")
+	list(jane, "?status=suspended")
+	if rec := send(s, http.MethodPost, "/api/admin/users/"+userID(t, pool, "Dave Diaz")+"/suspend", "", jane); rec.Code != http.StatusNoContent {
+		t.Fatalf("suspend = %d", rec.Code)
+	}
+	if got := list(jane, "?status=suspended", "Dave Diaz"); got[0].Status != "suspended" || deref(got[0].SuspendedBy) != "person" {
+		t.Errorf("Dave suspended = %+v", got[0])
+	}
+	list(jane, "?status=active&q=d") // Dave is the only match, and he is suspended
+	if _, err := pool.Exec(context.Background(), "UPDATE users SET suspended_reason = 'provider' WHERE display_name = 'Dave Diaz'"); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(jane, "?q=dave", "Dave Diaz"); deref(got[0].SuspendedBy) != "provider" {
+		t.Errorf("Dave suspended by a provider = %+v", got[0])
+	}
+	if rec := call(s, http.MethodGet, "/api/admin/users?status=gone", jane); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("an unknown status = %d, want 422", rec.Code)
+	}
+
+	// A role for some cost centres lists the people in them and nobody else.
+	carol := signIn(t, s, "microsoft", "carol")
+	alice := signIn(t, s, "microsoft", "alice")
+	if rec := call(s, http.MethodGet, "/api/admin/users", alice); rec.Code != http.StatusForbidden {
+		t.Errorf("Alice before her role, GET = %d", rec.Code)
+	}
+	rec := send(s, http.MethodPost, "/api/admin/role-assignments", `{"role_id":"`+roleNamed(t, s, carol, "helpdesk").Id.String()+
+		`","principal_type":"user","principal_id":"`+userID(t, pool, "Alice Adams")+`","scope":{"type":"cost_centres","values":["CC-100"]}}`, carol)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("giving helpdesk = %d %s", rec.Code, rec.Body)
+	}
+	if got := list(alice, "", "Bob Brown"); !got[0].CanSuspend {
+		t.Error("Alice is not offered to suspend someone in her cost centre")
+	}
+
+	// A search text has a limit, and the list says when it is not everyone.
+	long := strings.Repeat("a", 101)
+	if _, err := pool.Exec(context.Background(), "INSERT INTO users (display_name) VALUES ($1)", long+"a"); err != nil {
+		t.Fatal(err)
+	}
+	list(jane, "?q="+long[:100], long+"a")
+	list(jane, "?q="+long)
+	if _, err := pool.Exec(context.Background(), "INSERT INTO users (display_name) SELECT 'Zed ' || n FROM generate_series(1, 50) n"); err != nil {
+		t.Fatal(err)
+	}
+	if got := decode[page](t, call(s, http.MethodGet, "/api/admin/users", jane)); len(got.Users) != 50 || !got.More {
+		t.Errorf("with more than 50 people: %d listed, more %v", len(got.Users), got.More)
+	}
+}

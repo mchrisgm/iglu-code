@@ -1429,3 +1429,24 @@ and the two REST calls. A real sign-in needs a GitHub App.
 - **No reason field** yet. It belongs on the audit event (issue #59); a log
   line stands in.
 - Suspension still only ends sessions and refuses sign-ins (D-035).
+
+## D-064: The list of people for the admin area (§28)
+
+- **`GET /api/admin/users`** needs `users.read` and answers with up to 50
+  people by name, plus `more` when there are others. No paging: the screen
+  asks the admin to narrow the search, which is what they would do anyway.
+  `q` matches part of a name or of the sign-in name of any account, `status`
+  is `active` or `suspended`.
+- **Scope.** Someone who holds `users.read` only for some cost centres gets
+  the people in those cost centres and nobody else. The admin gate lets a
+  list like this through when the permission is held for any part of the
+  organisation (`reachLists`), and the query does the narrowing. A person with
+  no cost centre is seen only by roles for the whole organisation.
+- **What a row says:** name, status, who suspended them (`person` or
+  `provider`), department, job title, cost centre, last sign-in and their
+  accounts. Sessions are not listed here; counting them per row costs a
+  permission check each (D-061), and the person's own page can show them.
+- **`can_suspend`** is worked out per row from the caller's `users.suspend`
+  and its scope, false for the caller's own row, so the screen shows buttons
+  only where they would work. The routes check again.
+

@@ -788,6 +788,49 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/admin/users:
+    get:
+      operationId: listUsers
+      summary: List people.
+      description: |
+        Needs `users.read`. Up to 50 people by name, and `more` when there
+        are others: narrow the search to see them. A role limited to some
+        cost centres lists the people in those cost centres only. `q` is
+        part of a name or of an account's sign-in name; one longer than 100
+        characters finds nobody.
+      tags: [admin]
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, suspended]
+      responses:
+        "200":
+          description: The people found.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [users, more]
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminUser"
+                  more:
+                    type: boolean
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/users/{user}/suspend:
     post:
       operationId: suspendUser
@@ -1380,6 +1423,42 @@ components:
           type: string
           enum: [active, expired, inactive]
           description: "`inactive`: the account does not match the admin account rule."
+    AdminUser:
+      type: object
+      required: [id, name, status, accounts, can_suspend]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+          enum: [active, suspended]
+        suspended_by:
+          type: string
+          enum: [person, provider]
+          description: |
+            For someone suspended: `person` when it was done by hand,
+            `provider` when a sign-in provider stopped vouching for them.
+        department:
+          type: string
+        job_title:
+          type: string
+        cost_centre:
+          type: string
+        last_login_at:
+          type: string
+          format: date-time
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Identity"
+        can_suspend:
+          type: boolean
+          description: |
+            Whether you may suspend, reinstate and sign this person out. For
+            showing buttons only: each route checks again.
     Person:
       type: object
       required: [id, name, login]

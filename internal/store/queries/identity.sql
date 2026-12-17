@@ -180,3 +180,28 @@ SELECT user_id, auth_provider, created_at, last_seen_at, expires_at
 FROM sessions
 WHERE auth_provider = @provider AND user_id = ANY(@user_ids::uuid[])
   AND expires_at > @now AND last_seen_at >= @idle_since;
+
+-- name: ListUsers :many
+-- People for the admin area, by name: the whole organisation (@everywhere)
+-- or some cost centres, optionally of one status, optionally those whose name
+-- or an account's sign-in name contains @query. position() and not LIKE, so
+-- nothing in the query is a wildcard.
+-- shortcut: reads every user; move to a trigram index past some 50,000 users.
+SELECT u.id, u.display_name, u.status, coalesce(u.suspended_reason, '')::text AS suspended_reason,
+       coalesce(u.department, '')::text AS department, coalesce(u.job_title, '')::text AS job_title,
+       coalesce(u.cost_centre, '')::text AS cost_centre, u.last_login_at
+FROM users u
+WHERE (@everywhere::bool OR u.cost_centre = ANY(@cost_centres::text[]))
+  AND (@status::text = '' OR u.status = @status::text)
+  AND (@query::text = ''
+       OR position(lower(@query::text) in lower(u.display_name)) > 0
+       OR EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND position(lower(@query::text) in lower(i.login)) > 0))
+ORDER BY u.display_name, u.id
+LIMIT @max_rows;
+
+-- name: ListIdentitiesOfUsers :many
+-- The provider accounts of some users, oldest link first.
+SELECT user_id, provider, login, status, linked_at
+FROM identities
+WHERE user_id = ANY(@user_ids::uuid[])
+ORDER BY linked_at, provider;

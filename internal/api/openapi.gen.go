@@ -17,6 +17,42 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AdminUserStatus.
+const (
+	AdminUserStatusActive    AdminUserStatus = "active"
+	AdminUserStatusSuspended AdminUserStatus = "suspended"
+)
+
+// Valid indicates whether the value is a known member of the AdminUserStatus enum.
+func (e AdminUserStatus) Valid() bool {
+	switch e {
+	case AdminUserStatusActive:
+		return true
+	case AdminUserStatusSuspended:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminUserSuspendedBy.
+const (
+	AdminUserSuspendedByPerson   AdminUserSuspendedBy = "person"
+	AdminUserSuspendedByProvider AdminUserSuspendedBy = "provider"
+)
+
+// Valid indicates whether the value is a known member of the AdminUserSuspendedBy enum.
+func (e AdminUserSuspendedBy) Valid() bool {
+	switch e {
+	case AdminUserSuspendedByPerson:
+		return true
+	case AdminUserSuspendedByProvider:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AssignmentScopeType.
 const (
 	CostCentres AssignmentScopeType = "cost_centres"
@@ -109,19 +145,37 @@ func (e ReadinessStatus) Valid() bool {
 
 // Defines values for RoleAssignmentStatus.
 const (
-	Active   RoleAssignmentStatus = "active"
-	Expired  RoleAssignmentStatus = "expired"
-	Inactive RoleAssignmentStatus = "inactive"
+	RoleAssignmentStatusActive   RoleAssignmentStatus = "active"
+	RoleAssignmentStatusExpired  RoleAssignmentStatus = "expired"
+	RoleAssignmentStatusInactive RoleAssignmentStatus = "inactive"
 )
 
 // Valid indicates whether the value is a known member of the RoleAssignmentStatus enum.
 func (e RoleAssignmentStatus) Valid() bool {
 	switch e {
-	case Active:
+	case RoleAssignmentStatusActive:
 		return true
-	case Expired:
+	case RoleAssignmentStatusExpired:
 		return true
-	case Inactive:
+	case RoleAssignmentStatusInactive:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListUsersParamsStatus.
+const (
+	ListUsersParamsStatusActive    ListUsersParamsStatus = "active"
+	ListUsersParamsStatusSuspended ListUsersParamsStatus = "suspended"
+)
+
+// Valid indicates whether the value is a known member of the ListUsersParamsStatus enum.
+func (e ListUsersParamsStatus) Valid() bool {
+	switch e {
+	case ListUsersParamsStatusActive:
+		return true
+	case ListUsersParamsStatusSuspended:
 		return true
 	default:
 		return false
@@ -193,6 +247,33 @@ type AdminRole struct {
 	// Scope The part of the organisation an assignment covers.
 	Scope AssignmentScope `json:"scope"`
 }
+
+// AdminUser defines model for AdminUser.
+type AdminUser struct {
+	Accounts []Identity `json:"accounts"`
+
+	// CanSuspend Whether you may suspend, reinstate and sign this person out. For
+	// showing buttons only: each route checks again.
+	CanSuspend  bool               `json:"can_suspend"`
+	CostCentre  *string            `json:"cost_centre,omitempty"`
+	Department  *string            `json:"department,omitempty"`
+	Id          openapi_types.UUID `json:"id"`
+	JobTitle    *string            `json:"job_title,omitempty"`
+	LastLoginAt *time.Time         `json:"last_login_at,omitempty"`
+	Name        string             `json:"name"`
+	Status      AdminUserStatus    `json:"status"`
+
+	// SuspendedBy For someone suspended: `person` when it was done by hand,
+	// `provider` when a sign-in provider stopped vouching for them.
+	SuspendedBy *AdminUserSuspendedBy `json:"suspended_by,omitempty"`
+}
+
+// AdminUserStatus defines model for AdminUser.Status.
+type AdminUserStatus string
+
+// AdminUserSuspendedBy For someone suspended: `person` when it was done by hand,
+// `provider` when a sign-in provider stopped vouching for them.
+type AdminUserSuspendedBy string
 
 // AssignmentScope The part of the organisation an assignment covers.
 type AssignmentScope struct {
@@ -540,6 +621,15 @@ type GetRoleImpactParams struct {
 	Parents     *[]openapi_types.UUID `form:"parents,omitempty" json:"parents,omitempty"`
 }
 
+// ListUsersParams defines parameters for ListUsers.
+type ListUsersParams struct {
+	Q      *string                `form:"q,omitempty" json:"q,omitempty"`
+	Status *ListUsersParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+}
+
+// ListUsersParamsStatus defines parameters for ListUsers.
+type ListUsersParamsStatus string
+
 // ActivateMyRoleJSONBody defines body for ActivateMyRole for application/json ContentType.
 type ActivateMyRoleJSONBody struct {
 	AssignmentId openapi_types.UUID `json:"assignment_id"`
@@ -638,6 +728,9 @@ type ServerInterface interface {
 	// GetRoleImpact What a change to a custom role would do.
 	// (GET /api/admin/roles/{id}/impact)
 	GetRoleImpact(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params GetRoleImpactParams)
+	// ListUsers List people.
+	// (GET /api/admin/users)
+	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
 	// ReinstateUser Reinstate a person suspended by hand.
 	// (POST /api/admin/users/{user}/reinstate)
 	ReinstateUser(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
@@ -1027,6 +1120,52 @@ func (siw *ServerInterfaceWrapper) GetRoleImpact(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetRoleImpact(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListUsers operation middleware
+func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListUsersParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListUsers(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1624,6 +1763,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/role-assignments/{id}", wrapper.DeleteRoleAssignment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/admins", wrapper.ListAdmins)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/admins/{user}/revoke-sessions", wrapper.RevokeAdminSessions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users", wrapper.ListUsers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/suspend", wrapper.SuspendUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/reinstate", wrapper.ReinstateUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/signout", wrapper.SignOutUser)
@@ -2604,6 +2744,73 @@ func (response GetRoleImpact409JSONResponse) VisitGetRoleImpactResponse(w http.R
 type GetRoleImpact422JSONResponse Error
 
 func (response GetRoleImpact422JSONResponse) VisitGetRoleImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUsersRequestObject struct {
+	Params ListUsersParams
+}
+
+type ListUsersResponseObject interface {
+	VisitListUsersResponse(w http.ResponseWriter) error
+}
+
+type ListUsers200JSONResponse struct {
+	More  bool        `json:"more"`
+	Users []AdminUser `json:"users"`
+}
+
+func (response ListUsers200JSONResponse) VisitListUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUsers401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListUsers401JSONResponse) VisitListUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUsers403JSONResponse Error
+
+func (response ListUsers403JSONResponse) VisitListUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUsers422JSONResponse Error
+
+func (response ListUsers422JSONResponse) VisitListUsersResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -3617,6 +3824,9 @@ type StrictServerInterface interface {
 	// GetRoleImpact What a change to a custom role would do.
 	// (GET /api/admin/roles/{id}/impact)
 	GetRoleImpact(ctx context.Context, request GetRoleImpactRequestObject) (GetRoleImpactResponseObject, error)
+	// ListUsers List people.
+	// (GET /api/admin/users)
+	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
 	// ReinstateUser Reinstate a person suspended by hand.
 	// (POST /api/admin/users/{user}/reinstate)
 	ReinstateUser(ctx context.Context, request ReinstateUserRequestObject) (ReinstateUserResponseObject, error)
@@ -4114,6 +4324,32 @@ func (sh *strictHandler) GetRoleImpact(w http.ResponseWriter, r *http.Request, i
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRoleImpactResponseObject); ok {
 		if err := validResponse.VisitGetRoleImpactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListUsers operation middleware
+func (sh *strictHandler) ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams) {
+	var request ListUsersRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListUsers(ctx, request.(ListUsersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListUsers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListUsersResponseObject); ok {
+		if err := validResponse.VisitListUsersResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

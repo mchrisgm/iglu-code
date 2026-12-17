@@ -339,3 +339,25 @@ func (s *Service) SessionLimits(ctx context.Context, userID string, microsoft bo
 	}
 	return min(lifetime, adminLifetime), min(idle, AdminIdle), nil
 }
+
+// Reach says where the permission is held: for the whole organisation, or
+// for some cost centres. A list route uses it to show only what its caller
+// may see.
+func (p Permissions) Reach(permission Permission) (everywhere bool, costCentres []string) {
+	if !p.microsoft {
+		return false, nil
+	}
+	for _, g := range p.Grants {
+		if g.Permission != permission {
+			continue
+		}
+		switch g.Scope.Type {
+		case ScopeGlobal:
+			return true, nil
+		case ScopeCostCentres:
+			costCentres = append(costCentres, g.Scope.Values...)
+		}
+	}
+	slices.Sort(costCentres)
+	return false, slices.Compact(costCentres)
+}

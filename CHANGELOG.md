@@ -128,3 +128,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Helpdesk can suspend and reinstate a person by hand and sign them out everywhere:
   `POST /api/admin/users/{id}/suspend`, `/reinstate` and `/signout`. A helpdesk role
   limited to some cost centres now works for people in those cost centres.
+- `GET /api/admin/users` lists people with their status, accounts and last sign-in,
+  with search by name or sign-in name. Holders of `users.read` for some cost centres
+  see only the people in them.
