@@ -191,3 +191,27 @@ security headers, body limit. The spec lists the middleware; these details are o
 
 Still to come from the spec's middleware list: client IP behind trusted proxies and
 rate limits (the next PR), and auth, CSRF and Origin checks (with sessions, §4).
+
+## D-018: What the first registry PR holds (§5.7, §3)
+
+`internal/registry` defines the shape of a setting and validates values. It is built
+up in slices, so that each part lands beside the code that uses it:
+
+- **Now:** the `Definition` type with every field §5.7 lists, the 27 categories in
+  dashboard order, the four-eyes default by category, value validation, and the
+  generated `docs/settings-reference.md`. One setting is registered,
+  `system.auto_migrate`, because one setting is read so far.
+- **Validators** exist for bool, int, number, duration, enum, string, regex, cidr,
+  domain and list. Cron, naming-template, secret-reference and object values get
+  theirs with the first setting of that type, where the rules are specified (cron
+  with jobs, naming templates with projects). Until then `Validate` rejects those
+  types, so a value can never be stored unchecked.
+- **Durations** are JSON strings in Go's format (`"30m"`), with min and max in seconds.
+- **Domains** are lower-case DNS names with at least two labels and an optional single
+  leading `*.`. IP addresses are not domains.
+- **Later, each with its consumer:** stored values, environment seeds and the settings
+  API (`internal/settings`, next); merge rules and the resolution layers (policy
+  engine, §5.3); TypeScript types for the admin forms (with `web/`); the hard-versus-
+  soft table in the README (§5.6), once policy fields exist to fill it.
+- Settings are added by the feature that reads them, never in bulk ahead of use. A
+  definition nobody reads would show up in the dashboard and do nothing.
