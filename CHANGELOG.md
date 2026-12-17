@@ -75,6 +75,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
   `identity.step_up_window` (10 minutes by default), until the person signs in again.
 - `POST /api/admin/roles` creates a custom role from catalogue permissions and the
   roles it inherits from. Nobody can create a role that gives more than they hold.
+- `PATCH` and `DELETE /api/admin/roles/{id}` change and delete custom roles. A change
+  names the version it read, so two people cannot overwrite each other. A role that
+  is still assigned or inherited from cannot be deleted.
 - Signing in again ends the session it replaces.
 - Admin API, read side: `GET /api/admin/roles`, `/api/admin/roles/{id}` and
   `/api/admin/permissions`, for holders of `roles.read`.

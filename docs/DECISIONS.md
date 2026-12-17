@@ -1003,3 +1003,30 @@ and the two REST calls. A real sign-in needs a GitHub App.
 - **Slicing.** Row 10d2 became 10d2a (this) and 10d2b (change and delete).
 - **Not in the spec, noted:** step-up before linking an identity (D-032) is
   [#41](https://github.com/mchrisgm/iglu-code/issues/41).
+
+## D-048: Changing and deleting custom roles (§4.1)
+
+- **One path for create and change.** A change is applied to the stored role and the
+  result is checked exactly like a new role: name, permissions, parents, cycle,
+  depth, and anti-escalation over everything the role would then give. So a person
+  who lacks one of a role's permissions cannot change that role at all, not even its
+  description. That is the spec's rule ("must already hold every permission the role
+  would grant") read strictly; `admin` therefore cannot edit a role that carries
+  `command_audit.read`.
+- **`PATCH` replaces only the fields it names**, and must carry the `version` it
+  read. A different stored version is 409 `stale`, so two admins editing the same
+  role cannot silently undo each other. The spec's `version` column goes up by one
+  with every change.
+- **Built-in roles do not change at all** through the API: 409 `builtin_role` for
+  `PATCH` and `DELETE`. The spec forbids deleting them and changing their own
+  permissions; their names, descriptions and tree are rewritten from code at every
+  start (D-039), so a change to those would not last either.
+- **Renaming is allowed.** Assignments and parents point at the role's id.
+- **Delete refuses a role in use**: 409 `in_use` while another role inherits from it
+  or any assignment names it, also an expired or eligible one. Nobody loses a role
+  by surprise, and descendants never change shape without their own edit. The
+  database's foreign keys say the same.
+- **Deleting needs `roles.manage` and step-up, not the role's permissions:** it
+  takes access away and gives none.
+- **Not yet:** four-eyes approval (STATUS, known gaps), the impact preview and
+  `/graph` (row 10d4), audit events (§21).

@@ -72,3 +72,14 @@ WHERE i.user_id = $1 AND i.provider = 'microsoft' AND i.status = 'active';
 
 -- name: CreateRole :one
 INSERT INTO roles (name, description, permissions_json) VALUES ($1, $2, $3) RETURNING id;
+
+-- name: UpdateRole :exec
+UPDATE roles SET name = $2, description = $3, permissions_json = $4, version = version + 1
+WHERE id = $1 AND NOT is_builtin;
+
+-- name: CountRoleAssignments :one
+-- Every assignment, also expired and eligible ones: each still names the role.
+SELECT count(*) FROM role_assignments WHERE role_id = $1;
+
+-- name: DeleteRole :exec
+DELETE FROM roles WHERE id = $1 AND NOT is_builtin;
