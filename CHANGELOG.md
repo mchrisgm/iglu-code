@@ -131,3 +131,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - `GET /api/admin/users` lists people with their status, accounts and last sign-in,
   with search by name or sign-in name. Holders of `users.read` for some cost centres
   see only the people in them.
+- **Admin → Users** lists everyone who has signed in, with their accounts and whether
+  they can sign in. Holders of `users.suspend` suspend, reinstate and sign people out
+  from there. The admin area now has its own navigation under the Admin mode bar.

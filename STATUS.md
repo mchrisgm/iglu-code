@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** the Users screen (row 9f5b), then the Admin Settings area (row 7). The Admin Settings area (row 7) needs roles first, so it follows row 10
+**Next task:** the Admin Settings area (row 7). The Admin Settings area (row 7) needs roles first, so it follows row 10
 
 ## Open pull requests
 
-- `feat/p0-4-users-list`: `GET /api/admin/users`, the list of people for the admin area (§28).
+- `feat/p0-4-users-screen`: Admin → Users, and the admin area's navigation (§4, §29).
 
 ## Merged pull requests
 
@@ -67,6 +67,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#60](https://github.com/mchrisgm/iglu-code/pull/60) The admin directory and signing a person out everywhere (§4.1).
 - [#61](https://github.com/mchrisgm/iglu-code/pull/61) Check access: "can this person do this, and why?" (§4.1).
 - [#62](https://github.com/mchrisgm/iglu-code/pull/62) Suspend, reinstate and sign out by hand; roles limited to cost centres reach their own people (§4).
+- [#63](https://github.com/mchrisgm/iglu-code/pull/63) `GET /api/admin/users`, the list of people for the admin area (§28).
 
 ## P0 order of work
 
@@ -99,8 +100,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 9f4a | External groups: Entra security groups and GitHub teams, stored per account, refreshed at sign-in and every 15 minutes | §4 | merged (#26) |
 | 9f4b | Graph profile attributes: department, job title, cost centre, manager | §4 | merged (#28) |
 | 9f5a | Suspension by hand: `POST /api/admin/users/{id}/suspend`, `/reinstate`, `/signout`; `MIN_ADMINS` on suspension; the admin gate honours a role limited to some cost centres for routes about a person (D-063) | §4, §4.1 | merged (#62) |
-| 9f5b1 | Users list API: `GET /api/admin/users` with search and status, 50 at a time; a role limited to some cost centres lists only its people (D-064) | §4, §28 | in review |
-| 9f5b2 | Users screen: the list, suspend, reinstate and sign out from the admin area. A person's sessions (`users.read`) are not shown anywhere yet | §4, §29 | |
+| 9f5b1 | Users list API: `GET /api/admin/users` with search and status, 50 at a time; a role limited to some cost centres lists only its people (D-064) | §4, §28 | merged (#63) |
+| 9f5b2 | **Admin → Users**: the list with search and status, suspend, reinstate and sign out; navigation between the parts of the admin area (D-065). A person's sessions (`users.read`) are not shown to an admin yet; they come with a person's own admin page | §4, §29 | in review |
 | 10a | Permission catalogue, built-in roles, inheritance rules (cycles, depth, effective permissions), permissions reference | §4.1 | merged (#29) |
 | 10b1 | Stored roles: `roles` and `role_parents`, built-in roles written at start | §4.1, §27 | merged (#30) |
 | 10b2 | Assignments (user and Entra group), scope, expiry, effective permissions per user, `authorize` with explanations | §4.1 | merged (#31) |

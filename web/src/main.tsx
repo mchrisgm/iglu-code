@@ -16,6 +16,7 @@ import { RoleEditorPage } from './pages/RoleEditor'
 import { RolePage, Roles } from './pages/Roles'
 import { Dashboard, Shell } from './pages/Shell'
 import { SignIn } from './pages/SignIn'
+import { Users } from './pages/Users'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -34,6 +35,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/assignments" element={<Assignments />} />
           <Route path="admin/admins" element={<Admins />} />
           <Route path="admin/check-access" element={<CheckAccess />} />
+          <Route path="admin/users" element={<Users />} />
           <Route path="admin/assignments/new" element={<GiveRolePage />} />
           <Route path="*" element={<NotFound />} />
         </Route>
