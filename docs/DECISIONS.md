@@ -313,3 +313,15 @@ because settings such as the trusted proxy list are read on every request.
 - The app runs under the existing Content-Security-Policy unchanged
   (`script-src 'self'; style-src 'self'`). This was checked in a browser against the
   built binary: no blocked resource, and the bundled font loads.
+
+## D-023: Mock mode starts as a switch; each feature brings its own fakes (§30)
+
+- `IGLU_MOCK=1` is bootstrap configuration. `0` or unset means off, and any other value
+  refuses to start, so a typo can neither mock real systems nor reach real ones by
+  accident. Mock mode logs a warning at startup.
+- `make demo` starts the compose Postgres, builds, and runs the server in mock mode. It
+  shares the development database, which the server migrates itself.
+- There is no `internal/mock` package yet, because nothing external is called yet. Each
+  feature adds its fake and its seed data in its own pull request (project rule), the
+  first being the mock identity provider with sign-in. `make demo-fresh` arrives with
+  the setup wizard it demonstrates.

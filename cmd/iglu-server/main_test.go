@@ -57,3 +57,21 @@ func TestLoadConfigAcceptsACompleteEnvironment(t *testing.T) {
 		t.Errorf("databaseURL = %q", cfg.databaseURL)
 	}
 }
+
+func TestLoadConfigReadsMockMode(t *testing.T) {
+	env := func(mock string) func(string) string {
+		return func(k string) string {
+			return map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_MOCK": mock}[k]
+		}
+	}
+	for value, want := range map[string]bool{"": false, "0": false, "1": true} {
+		cfg, problems := loadConfig(env(value))
+		if len(problems) != 0 || cfg.mock != want {
+			t.Errorf("IGLU_MOCK=%q: mock = %v, problems = %v; want mock = %v", value, cfg.mock, problems, want)
+		}
+	}
+	// A typo must not silently run against real systems, or silently mock them.
+	if _, problems := loadConfig(env("true")); len(problems) != 1 || !strings.Contains(problems[0], "IGLU_MOCK") {
+		t.Errorf("IGLU_MOCK=true: problems = %v, want one naming IGLU_MOCK", problems)
+	}
+}

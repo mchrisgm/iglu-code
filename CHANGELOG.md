@@ -24,3 +24,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   the buttons, badges, cards, fields, dialogs and loading, empty and error states that
   every screen is built from.
 - The server now serves the web app itself: open its address in a browser.
+- `make demo` runs Iglu in mock mode (`IGLU_MOCK=1`), where every external system is
+  simulated.

@@ -33,6 +33,8 @@ const settingsReload = 5 * time.Second
 // read its database (spec §5.7, "What stays outside the dashboard").
 type config struct {
 	databaseURL string
+	// mock replaces every external system with a simulation (spec §30).
+	mock bool
 }
 
 // loadConfig reads the bootstrap configuration and returns every problem with
@@ -42,6 +44,13 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	cfg := config{databaseURL: getenv("IGLU_DATABASE_URL")}
 	if cfg.databaseURL == "" {
 		problems = append(problems, "IGLU_DATABASE_URL is not set (the Postgres connection URL)")
+	}
+	switch v := getenv("IGLU_MOCK"); v {
+	case "", "0":
+	case "1":
+		cfg.mock = true
+	default:
+		problems = append(problems, fmt.Sprintf("IGLU_MOCK is %q: use 1 for mock mode, or leave it unset", v))
 	}
 	return cfg, problems
 }
@@ -61,6 +70,10 @@ func run(ctx context.Context) error {
 	cfg, problems := loadConfig(os.Getenv)
 	if len(problems) > 0 {
 		return fmt.Errorf("configuration problems: %s", strings.Join(problems, "; "))
+	}
+
+	if cfg.mock {
+		slog.Warn("mock mode: every external system is simulated. Never run this with real users or data.")
 	}
 
 	pool, err := store.Open(ctx, cfg.databaseURL)
