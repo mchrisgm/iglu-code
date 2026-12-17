@@ -58,3 +58,25 @@ test('a role that does not exist says so and leads back to the list', async ({ p
   await page.getByRole('link', { name: 'All roles' }).first().click()
   await expect(page.getByRole('list', { name: 'Roles' })).toBeVisible()
 })
+
+test('a ROLE_MAP that no longer matches is flagged on both tabs, and only then', async ({ page }, testInfo) => {
+  await signInAs(page, 'Microsoft', 'Erin Evans') // auditor: reads roles
+  await page.goto('/admin/roles')
+  await expect(page.getByRole('list', { name: 'Roles' })).toBeVisible()
+  await expect(page.getByText('ROLE_MAP is out of date')).toHaveCount(0)
+
+  // The demo's ROLE_MAP matches its assignments, so the server's answer is played.
+  await page.route('**/api/admin/role-map', (route) => route.fulfill({ json: { differs: true } }))
+  await page.reload()
+  const banner = page.locator('[data-tour="role-map-banner"]')
+  await expect(banner).toContainText('ROLE_MAP is out of date')
+  await expect(banner).toContainText('The assignments in Iglu are the ones that count')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/role-map-banner-${testInfo.project.name}.png` })
+
+  await page.getByRole('link', { name: 'Assignments' }).click()
+  await expect(page.getByRole('list', { name: 'Assignments' })).toBeVisible()
+  await expect(banner).toBeVisible()
+})

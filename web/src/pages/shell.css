@@ -308,3 +308,19 @@
   border-bottom-color: var(--color-accent-solid);
   color: var(--color-text);
 }
+
+/* Something on this page's subject that needs attention, but is not an error of the page. */
+.callout {
+  display: flex;
+  align-items: start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-subtle-text);
+}
+
+.callout > .icon {
+  flex: none;
+  margin-top: 0.1875rem;
+}

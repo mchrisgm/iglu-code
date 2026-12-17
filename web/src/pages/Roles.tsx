@@ -1,7 +1,7 @@
 import { Fragment, useId, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Me, type PermissionCategory, type Role } from '../api/client'
-import { Button, Dialog, EmptyState, ErrorState, Skeleton } from '../components'
+import { Button, Dialog, EmptyState, ErrorState, Icon, Skeleton } from '../components'
 import { permissionGroups, summary } from './roleView'
 import './shell.css'
 import { StepUp } from './StepUp'
@@ -27,15 +27,28 @@ const allRoles = (
 
 /** The two halves of Roles & admins: what a role gives, and who holds it. */
 export function RolesTabs() {
+  // A hint for whoever runs the server; if it cannot be read, the pages work without it.
+  const roleMap = useLoad(() => getJSON<{ differs: boolean }>('/api/admin/role-map'))
   return (
-    <nav className="tabs" aria-label="Roles and admins" data-tour="roles-tabs">
-      <NavLink to="/admin/roles" end>
-        Roles
-      </NavLink>
-      <NavLink to="/admin/assignments" end>
-        Assignments
-      </NavLink>
-    </nav>
+    <>
+      {roleMap.status === 'ready' && roleMap.data.differs && (
+        <p className="callout" data-tour="role-map-banner">
+          <Icon name="alert" />
+          <span>
+            <strong>ROLE_MAP is out of date.</strong> It no longer matches the roles Entra groups hold here. The assignments in Iglu are the ones that count: ROLE_MAP is read only at the
+            first start. To clear this notice, remove ROLE_MAP from the server’s environment and restart.
+          </span>
+        </p>
+      )}
+      <nav className="tabs" aria-label="Roles and admins" data-tour="roles-tabs">
+        <NavLink to="/admin/roles" end>
+          Roles
+        </NavLink>
+        <NavLink to="/admin/assignments" end>
+          Assignments
+        </NavLink>
+      </nav>
+    </>
   )
 }
 

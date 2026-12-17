@@ -118,3 +118,41 @@ func TestAMapSetAfterTheFirstStartIsStillImportedOnce(t *testing.T) {
 		t.Fatalf("%d assignments, want the map imported at the first start that had one", f.assignments(t))
 	}
 }
+
+func TestTheServiceSaysWhenTheRoleMapNoLongerMatches(t *testing.T) {
+	f := newAuthFixture(t)
+	ctx := context.Background()
+	entries, err := ParseRoleMap("admin=" + admins + ",helpdesk=" + helpers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportRoleMap(ctx, f.pool, entries); err != nil {
+		t.Fatal(err)
+	}
+	differs := func() bool {
+		t.Helper()
+		d, err := f.RoleMapDiffers(ctx)
+		if err != nil {
+			t.Fatalf("RoleMapDiffers: %v", err)
+		}
+		return d
+	}
+	// A server started without ROLE_MAP has nothing to compare.
+	exec(t, f.pool, "DELETE FROM role_assignments WHERE principal_id = $1", helpers)
+	if differs() {
+		t.Error("no ROLE_MAP, but a difference was reported")
+	}
+	f.RoleMap = entries
+	if !differs() {
+		t.Error("an assignment from ROLE_MAP was removed, but no difference was reported")
+	}
+	// Giving it back in the dashboard clears it without a restart.
+	f.assign(t, "helpdesk", "entra_group", helpers, everywhere)
+	if differs() {
+		t.Error("the assignments match ROLE_MAP again, but a difference was reported")
+	}
+	f.assign(t, "finance", "entra_group", auditors, everywhere)
+	if !differs() {
+		t.Error("a group holds a role ROLE_MAP does not name, but no difference was reported")
+	}
+}

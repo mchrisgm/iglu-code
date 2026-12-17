@@ -105,3 +105,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - **Admin → Roles & admins → Assignments** lists who holds which role, and lets
   holders of `roles.assign` give and remove roles for the whole organisation or some
   cost centres, with an optional end date.
+- Roles & admins shows a banner when `ROLE_MAP` no longer matches the roles stored
+  in Iglu.

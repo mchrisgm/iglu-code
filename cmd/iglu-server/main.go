@@ -248,6 +248,7 @@ func run(ctx context.Context) error {
 	go config.Run(ctx, settingsReload)
 
 	access := roles.New(pool, cfg.bootstrapAdmins...)
+	access.RoleMap = cfg.roleMap
 	access.AccountRule = func() (pattern string, err error) {
 		return pattern, config.Decode("admins.admin_upn_pattern", &pattern)
 	}

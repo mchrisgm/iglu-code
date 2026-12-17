@@ -32,6 +32,10 @@ type Service struct {
 	// empty rule lets every account through. Nil means no rule.
 	AccountRule func() (string, error)
 
+	// RoleMap is ROLE_MAP as this server was started with it. It is only
+	// compared with what is stored (RoleMapDiffers), never applied.
+	RoleMap []RoleMapEntry
+
 	// MinAdmins reads MIN_ADMINS, the admins.min_admins setting: how many
 	// people must hold the admin role at all times (spec §4.1). Nil means 2.
 	MinAdmins func() int

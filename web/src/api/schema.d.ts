@@ -316,6 +316,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/role-map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether ROLE_MAP still matches the stored assignments.
+         * @description Needs `roles.read`. `ROLE_MAP` is imported once, at the first start.
+         *     `differs` is true when the server was started with a `ROLE_MAP` that
+         *     no longer says what Iglu holds: the built-in roles held by Entra
+         *     groups for the whole organisation, with no end date. Iglu's own
+         *     assignments count; nothing is overwritten.
+         */
+        get: operations["getRoleMapStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/role-assignments/people": {
         parameters: {
             query?: never;
@@ -1112,6 +1136,30 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getRoleMapStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The comparison, made now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        differs: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     findPeopleForRoles: {

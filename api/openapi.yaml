@@ -524,6 +524,32 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/role-map:
+    get:
+      operationId: getRoleMapStatus
+      summary: Whether ROLE_MAP still matches the stored assignments.
+      description: |
+        Needs `roles.read`. `ROLE_MAP` is imported once, at the first start.
+        `differs` is true when the server was started with a `ROLE_MAP` that
+        no longer says what Iglu holds: the built-in roles held by Entra
+        groups for the whole organisation, with no end date. Iglu's own
+        assignments count; nothing is overwritten.
+      tags: [admin]
+      responses:
+        "200":
+          description: The comparison, made now.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [differs]
+                properties:
+                  differs:
+                    type: boolean
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/admin/role-assignments/people:
     get:
       operationId: findPeopleForRoles

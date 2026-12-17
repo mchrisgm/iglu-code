@@ -455,6 +455,9 @@ type ServerInterface interface {
 	// DeleteRoleAssignment Take a role away.
 	// (DELETE /api/admin/role-assignments/{id})
 	DeleteRoleAssignment(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// GetRoleMapStatus Whether ROLE_MAP still matches the stored assignments.
+	// (GET /api/admin/role-map)
+	GetRoleMapStatus(w http.ResponseWriter, r *http.Request)
 	// ListRoles Every role, with what it gives and where that comes from.
 	// (GET /api/admin/roles)
 	ListRoles(w http.ResponseWriter, r *http.Request)
@@ -612,6 +615,20 @@ func (siw *ServerInterfaceWrapper) DeleteRoleAssignment(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteRoleAssignment(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRoleMapStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetRoleMapStatus(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRoleMapStatus(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1227,6 +1244,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/roles/{id}/impact", wrapper.GetRoleImpact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/role-assignments", wrapper.ListRoleAssignments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/role-assignments", wrapper.CreateRoleAssignment)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/role-map", wrapper.GetRoleMapStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/role-assignments/people", wrapper.FindPeopleForRoles)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/role-assignments/{id}", wrapper.DeleteRoleAssignment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/permissions", wrapper.ListPermissions)
@@ -1523,6 +1541,57 @@ func (response DeleteRoleAssignment409JSONResponse) VisitDeleteRoleAssignmentRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRoleMapStatusRequestObject struct {
+}
+
+type GetRoleMapStatusResponseObject interface {
+	VisitGetRoleMapStatusResponse(w http.ResponseWriter) error
+}
+
+type GetRoleMapStatus200JSONResponse struct {
+	Differs bool `json:"differs"`
+}
+
+func (response GetRoleMapStatus200JSONResponse) VisitGetRoleMapStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRoleMapStatus401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetRoleMapStatus401JSONResponse) VisitGetRoleMapStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRoleMapStatus403JSONResponse Error
+
+func (response GetRoleMapStatus403JSONResponse) VisitGetRoleMapStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2513,6 +2582,9 @@ type StrictServerInterface interface {
 	// DeleteRoleAssignment Take a role away.
 	// (DELETE /api/admin/role-assignments/{id})
 	DeleteRoleAssignment(ctx context.Context, request DeleteRoleAssignmentRequestObject) (DeleteRoleAssignmentResponseObject, error)
+	// GetRoleMapStatus Whether ROLE_MAP still matches the stored assignments.
+	// (GET /api/admin/role-map)
+	GetRoleMapStatus(ctx context.Context, request GetRoleMapStatusRequestObject) (GetRoleMapStatusResponseObject, error)
 	// ListRoles Every role, with what it gives and where that comes from.
 	// (GET /api/admin/roles)
 	ListRoles(ctx context.Context, request ListRolesRequestObject) (ListRolesResponseObject, error)
@@ -2735,6 +2807,30 @@ func (sh *strictHandler) DeleteRoleAssignment(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteRoleAssignmentResponseObject); ok {
 		if err := validResponse.VisitDeleteRoleAssignmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRoleMapStatus operation middleware
+func (sh *strictHandler) GetRoleMapStatus(w http.ResponseWriter, r *http.Request) {
+	var request GetRoleMapStatusRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRoleMapStatus(ctx, request.(GetRoleMapStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRoleMapStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRoleMapStatusResponseObject); ok {
+		if err := validResponse.VisitGetRoleMapStatusResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
