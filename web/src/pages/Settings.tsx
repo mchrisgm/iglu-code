@@ -1,9 +1,13 @@
 import { useState } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router'
-import { getJSON, type SettingCategory, type SettingDefinition, type SettingValue } from '../api/client'
+import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { ApiError, getJSON, sendJSON, type Me, type SettingCategory, type SettingDefinition, type SettingValue } from '../api/client'
 import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { stepUp } from './roleDraft'
+import { counted, EditSetting, newValue, ReviewChanges } from './SettingsEdit'
+import { restored, withChange, type Draft } from './settingsEdit'
 import { found, otherScopes, settingsHome, showValue } from './settingsView'
 import './shell.css'
+import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
@@ -18,6 +22,15 @@ export function Settings() {
   const [q, setQ] = useState('')
   const [changed, setChanged] = useState(false)
   const [fourEyes, setFourEyes] = useState(false)
+  const me = useOutletContext<Me>()
+  const { pathname } = useLocation()
+  // Changes wait here until they are reviewed and saved together; a sign-in in between keeps them (D-053).
+  const [back] = useState(() => stepUp.take(sessionStorage, pathname))
+  const [changes, setChanges] = useState<Draft>()
+  const [editing, setEditing] = useState<SettingDefinition>()
+  const [review, setReview] = useState<{ saving?: boolean; error?: ApiError }>()
+  const [askSignIn, setAskSignIn] = useState(false)
+  const [notice, setNotice] = useState(back ? 'You’re signed in again. Your changes are back: review them and save.' : '')
   const loaded = useLoad<Loaded>(async () => {
     const [{ categories, settings: registry }, { settings: values }] = await Promise.all([
       getJSON<{ categories: SettingCategory[]; settings: SettingDefinition[] }>('/api/admin/settings/registry'),
@@ -53,6 +66,27 @@ export function Settings() {
   const valueOf = (key: string) => values.find((v) => v.key === key)
   const count = (id: string) => registry.filter((d) => d.category === id).length
   const narrowed = changed || fourEyes
+  const canEdit = me.permissions.includes('settings.manage')
+  const draft = changes ?? restored(back, registry)
+  const unsaved = Object.keys(draft).length
+  const save = () => {
+    setReview({ saving: true })
+    sendJSON('PATCH', '/api/admin/settings', { changes: Object.values(draft) }).then(
+      () => {
+        setReview(undefined)
+        setChanges({})
+        setNotice(`${counted(unsaved, 'setting', 'settings')} changed. ${unsaved === 1 ? 'It is' : 'They are'} in force now.`)
+        loaded.retry()
+      },
+      (e: unknown) => {
+        const error = e instanceof ApiError ? e : new ApiError(0)
+        if (error.code === 'step_up_required') {
+          setReview(undefined)
+          setAskSignIn(true)
+        } else setReview({ error })
+      },
+    )
+  }
 
   return (
     <main className="page page--wide">
@@ -75,6 +109,11 @@ export function Settings() {
         <Checkbox label="Only changed" checked={changed} onChange={(e) => setChanged(e.target.checked)} />
         <Checkbox label="Only two-person approval" checked={fourEyes} onChange={(e) => setFourEyes(e.target.checked)} />
       </div>
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
       <div className="settings">
         <Select label="Category" className="settings__pick" value={current.id} onChange={(e) => navigate(`/admin/settings/${e.target.value}`)}>
           {categories.map((c) => (
@@ -125,6 +164,7 @@ export function Settings() {
             <ul className="rows" aria-label="Settings" data-tour="settings-list">
               {shown.map((d) => {
                 const v = valueOf(d.key)
+                const pending = draft[d.key]
                 return (
                   <li key={d.key}>
                     <div className="rows__title">
@@ -140,18 +180,38 @@ export function Settings() {
                       ))}
                     </div>
                     <p className="settings__help">{d.help}</p>
-                    <dl className="settings__values">
-                      <div>
-                        <dt>Value</dt>
-                        <dd>{showValue(d, v?.value)}</dd>
-                      </div>
-                      {v?.changed && !d.sensitive && (
+                    <div className="settings__line">
+                      <dl className="settings__values">
                         <div>
-                          <dt>Default</dt>
-                          <dd>{showValue(d, d.default)}</dd>
+                          <dt>Value</dt>
+                          <dd>{showValue(d, v?.value)}</dd>
                         </div>
+                        {v?.changed && !d.sensitive && (
+                          <div>
+                            <dt>Default</dt>
+                            <dd>{showValue(d, d.default)}</dd>
+                          </div>
+                        )}
+                      </dl>
+                      {canEdit && (
+                        <Button aria-label={`Change ${d.label}`} onClick={() => setEditing(d)}>
+                          Change
+                        </Button>
                       )}
-                    </dl>
+                    </div>
+                    {pending && (
+                      <p className="settings__pending">
+                        <span>New value</span>
+                        <strong>{newValue(d, pending)}</strong>
+                        <StatusBadge tone="running">Not saved</StatusBadge>
+                        <Button variant="ghost" aria-label={`Undo the change to ${d.label}`} onClick={() => {
+                            const { [d.key]: _, ...rest } = draft
+                            setChanges(rest)
+                          }}>
+                          Undo
+                        </Button>
+                      </p>
+                    )}
                     <div className="rows__meta">
                       <code>{d.key}</code>
                       {search && <span>{categories.find((c) => c.id === d.category)?.name}</span>}
@@ -169,6 +229,33 @@ export function Settings() {
           )}
         </section>
       </div>
+      {unsaved > 0 && (
+        <div className="savebar" role="region" aria-label="Unsaved changes" data-tour="settings-unsaved">
+          <span>{counted(unsaved, 'unsaved change', 'unsaved changes')}</span>
+          <Button onClick={() => setChanges({})}>Discard</Button>
+          <Button variant="primary" onClick={() => setReview({})}>
+            Review changes
+          </Button>
+        </div>
+      )}
+      {editing && (
+        <EditSetting
+          key={editing.key}
+          def={editing}
+          current={valueOf(editing.key)}
+          pending={draft[editing.key]}
+          onClose={() => setEditing(undefined)}
+          onChange={(change) => {
+            setChanges(withChange(draft, editing, valueOf(editing.key), change))
+            setNotice('')
+            setEditing(undefined)
+          }}
+        />
+      )}
+      {review && unsaved > 0 && (
+        <ReviewChanges registry={registry} values={values} draft={draft} saving={!!review.saving} error={review.error} onClose={() => setReview(undefined)} onSave={save} />
+      )}
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
     </main>
   )
 }

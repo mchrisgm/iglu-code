@@ -108,8 +108,10 @@ checked together and stored together or not at all, and they are in force at
 once.
 
 In the dashboard, **Admin → Settings** lists every setting by category with the
-value in force, and finds one by name, key or description. Changing values there
-is not built yet (see [STATUS.md](STATUS.md)); use the API until it is.
+value in force, and finds one by name, key or description. An admin changes
+values there too: each change joins a list, **Review changes** shows it as From
+and To, and saving applies the whole list at once. A changed setting can be
+reset to its default.
 
 ## Roles and permissions
 
