@@ -1,0 +1,14 @@
+# Changelog
+
+Notable changes to Iglu, written for the people who run and use it. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions will follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html) from the first release.
+
+## [Unreleased]
+
+Iglu has no release yet. Progress towards the first one is tracked in
+[STATUS.md](STATUS.md).
+
+### Added
+
+- Licence, contribution guide, security policy and code of conduct.
