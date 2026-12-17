@@ -7,6 +7,8 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const getSetting = `-- name: GetSetting :one
@@ -26,6 +28,46 @@ func (q *Queries) GetSetting(ctx context.Context, key string) (Setting, error) {
 		&i.ChangeRequestID,
 	)
 	return i, err
+}
+
+const listSettingValues = `-- name: ListSettingValues :many
+SELECT s.key, s.value_json, s.updated_at, COALESCE(u.display_name, '')::text AS updated_by
+FROM settings s
+LEFT JOIN users u ON u.id = s.updated_by
+ORDER BY s.key
+`
+
+type ListSettingValuesRow struct {
+	Key       string
+	ValueJson []byte
+	UpdatedAt pgtype.Timestamptz
+	UpdatedBy string
+}
+
+// For the Settings screens: each stored value with who last changed it.
+func (q *Queries) ListSettingValues(ctx context.Context) ([]ListSettingValuesRow, error) {
+	rows, err := q.db.Query(ctx, listSettingValues)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSettingValuesRow
+	for rows.Next() {
+		var i ListSettingValuesRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.ValueJson,
+			&i.UpdatedAt,
+			&i.UpdatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listSettings = `-- name: ListSettings :many

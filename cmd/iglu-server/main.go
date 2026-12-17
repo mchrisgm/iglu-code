@@ -352,6 +352,7 @@ func run(ctx context.Context) error {
 		UI:             webui.Files(),
 		Identity:       sessions,
 		Roles:          access,
+		Settings:       config,
 		StepUpWindow:   func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
 		Providers:      providers,
 		AllowedProviders: func() []identity.Provider {

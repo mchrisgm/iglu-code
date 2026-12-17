@@ -662,6 +662,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The global value of every setting, or of one category's.
+         * @description Needs `system.read` for the whole organisation. A sensitive setting's
+         *     value is left out. Definitions are at
+         *     `GET /api/admin/settings/registry`.
+         */
+        get: operations["listSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/settings/registry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every setting's definition, and the categories they sit in.
+         * @description Needs `system.read`. The definitions are fixed in code; the Settings
+         *     screens draw their forms from this. Current values are at
+         *     `GET /api/admin/settings`.
+         */
+        get: operations["getSettingsRegistry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mock/people": {
         parameters: {
             query?: never;
@@ -948,6 +992,74 @@ export interface components {
              *     showing buttons only: each route checks again.
              */
             can_suspend: boolean;
+        };
+        SettingCategory: {
+            id: string;
+            name: string;
+        };
+        SettingDefinition: {
+            /** @description For example `admins.min_admins`. */
+            key: string;
+            label: string;
+            help: string;
+            docs_link?: string;
+            /** @enum {string} */
+            type: "bool" | "int" | "number" | "duration" | "enum" | "list" | "object" | "string" | "regex" | "cidr" | "domain" | "cron" | "naming_template" | "secret_ref";
+            /** @description For a list, the type of its items. */
+            elem?: string;
+            /** @description The built-in default, in the JSON form values take. */
+            default: unknown;
+            /**
+             * Format: double
+             * @description Smallest int or number allowed; for a duration, in seconds.
+             */
+            min?: number;
+            /** Format: double */
+            max?: number;
+            /** @description A regular expression a string value must match. */
+            pattern?: string;
+            /** @description The values an enum, or a list of enums, may take. */
+            allowed?: string[];
+            unit?: string;
+            /** @description A category id. */
+            category: string;
+            subcategory: string;
+            scopes: ("global" | "policy" | "user_override" | "igloo")[];
+            /** @description How values from several policies combine. */
+            merge?: string;
+            /** @enum {string} */
+            control: "hard" | "advisory";
+            /**
+             * @description What must restart for a change to take effect.
+             * @enum {string}
+             */
+            restart: "none" | "igloo" | "server";
+            /** @description The value is never shown. */
+            sensitive: boolean;
+            /** @description A change needs a second person's approval. */
+            four_eyes: boolean;
+            since: string;
+            /** @description The environment variable that sets the value at first start only. */
+            env_seed?: string;
+        };
+        SettingValue: {
+            key: string;
+            /** @description The value in force. Left out for a sensitive setting. */
+            value?: unknown;
+            /** @description The value in force is not the built-in default. */
+            changed: boolean;
+            /**
+             * @description The environment still names a first-start value, and the value in
+             *     force is no longer it.
+             */
+            differs_from_seed: boolean;
+            /**
+             * Format: date-time
+             * @description When a value was last stored. Absent when none is.
+             */
+            updated_at?: string;
+            /** @description The name of who stored it. Absent for a first-start value. */
+            updated_by?: string;
         };
         Person: {
             /** Format: uuid */
@@ -1899,6 +2011,60 @@ export interface operations {
                 content: {
                     "application/json": {
                         categories: components["schemas"]["PermissionCategory"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listSettings: {
+        parameters: {
+            query?: {
+                /** @description A category id; without it, every setting. */
+                category?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The values, in the registry's order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        settings: components["schemas"]["SettingValue"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getSettingsRegistry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The registry. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description In the order of the dashboard's navigation. */
+                        categories: components["schemas"]["SettingCategory"][];
+                        settings: components["schemas"]["SettingDefinition"][];
                     };
                 };
             };

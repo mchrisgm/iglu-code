@@ -24,6 +24,7 @@ type Service struct {
 
 	mu     sync.RWMutex
 	values map[string]json.RawMessage // stored values that passed validation
+	seeds  map[string]json.RawMessage // what the environment names as first-start values
 }
 
 // New returns a Service with no values loaded; call Load before reading.
@@ -142,6 +143,12 @@ func (s *Service) Seed(ctx context.Context, getenv func(string) string) []string
 			problems = append(problems, fmt.Sprintf("%s (first-start value of %s): %s", def.EnvSeed, def.Key, err))
 			continue
 		}
+		s.mu.Lock()
+		if s.seeds == nil {
+			s.seeds = make(map[string]json.RawMessage)
+		}
+		s.seeds[def.Key] = raw
+		s.mu.Unlock()
 		if err := s.queries.SeedSetting(ctx, store.SeedSettingParams{Key: def.Key, ValueJson: raw}); err != nil {
 			problems = append(problems, fmt.Sprintf("%s: could not be stored: %s", def.EnvSeed, err))
 		}

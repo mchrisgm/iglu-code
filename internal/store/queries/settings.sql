@@ -19,3 +19,10 @@ SET value_json = EXCLUDED.value_json, updated_at = now();
 INSERT INTO settings (key, value_json)
 VALUES ($1, $2)
 ON CONFLICT (key) DO NOTHING;
+
+-- name: ListSettingValues :many
+-- For the Settings screens: each stored value with who last changed it.
+SELECT s.key, s.value_json, s.updated_at, COALESCE(u.display_name, '')::text AS updated_by
+FROM settings s
+LEFT JOIN users u ON u.id = s.updated_by
+ORDER BY s.key;

@@ -95,6 +95,13 @@ Everything configurable is declared in one registry, `internal/registry`. The
 generated [settings reference](docs/settings-reference.md) lists every setting with
 its type, default and flags.
 
+Someone who may see the platform's state (`system.read`, which every admin role
+has) can read the same list and the values in force over the API:
+`GET /api/admin/settings/registry` and `GET /api/admin/settings?category=`. Each
+value says whether it differs from the default, who changed it and when, and
+whether it has left its first-start value from the environment. The Settings
+screens and changing values are not built yet (see [STATUS.md](STATUS.md)).
+
 ## Roles and permissions
 
 Administering Iglu is built on permissions grouped into roles. The generated

@@ -134,3 +134,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - **Admin → Users** lists everyone who has signed in, with their accounts and whether
   they can sign in. Holders of `users.suspend` suspend, reinstate and sign people out
   from there. The admin area now has its own navigation under the Admin mode bar.
+- Settings over the API for those who may see the platform's state:
+  `GET /api/admin/settings/registry` (every definition and category) and
+  `GET /api/admin/settings?category=` (the values in force, who changed them, and
+  whether they differ from the default or from the environment's first-start value).

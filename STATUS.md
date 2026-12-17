@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** the Admin Settings area (row 7). The Admin Settings area (row 7) needs roles first, so it follows row 10
+**Next task:** the Admin Settings area (row 7): changing values (7b), then the screens (7c).
 
 ## Open pull requests
 
-- `feat/p0-4-users-screen`: Admin → Users, and the admin area's navigation (§4, §29).
+- `feat/p0-5.7-settings-read-api`: settings definitions and current values over the API (§5.7).
 
 ## Merged pull requests
 
@@ -84,7 +84,10 @@ One feature is one branch and one pull request. Dependencies first.
 | 4b | Client IP behind trusted proxies, global rate limit | §31 | merged (#11) |
 | 6 | Design system: tokens and core components (first UI PR) | §29 | merged (#12) |
 | 6b | Web app embedded in the server binary and served by it | §3 | merged (#13) |
-| 7 | Admin Settings area | §5.7 | |
+| 7 | Admin Settings area, in slices: | §5.7 | |
+| 7a | Reading: `GET /api/admin/settings/registry` (definitions) and `GET /api/admin/settings?category=` (values, who changed them, "differs from environment seed") (D-066) | §5.7, §28 | in review |
+| 7b | Changing: `PATCH /api/admin/settings` | §5.7, §28 | |
+| 7c | The Settings screens: categories, search, filters, review changes, reset to default; System's read-only bootstrap values | §5.7, §29 | |
 | 8 | Mock mode foundations and `make demo` | §30 | merged (#14) |
 | 9a | Users, identities and server-side sessions | §4 | merged (#15) |
 | 9b | Sign-in routes, session cookie, Origin check, login rate limit, mock identity provider | §4, §30, §31 | merged (#16) |
@@ -101,7 +104,7 @@ One feature is one branch and one pull request. Dependencies first.
 | 9f4b | Graph profile attributes: department, job title, cost centre, manager | §4 | merged (#28) |
 | 9f5a | Suspension by hand: `POST /api/admin/users/{id}/suspend`, `/reinstate`, `/signout`; `MIN_ADMINS` on suspension; the admin gate honours a role limited to some cost centres for routes about a person (D-063) | §4, §4.1 | merged (#62) |
 | 9f5b1 | Users list API: `GET /api/admin/users` with search and status, 50 at a time; a role limited to some cost centres lists only its people (D-064) | §4, §28 | merged (#63) |
-| 9f5b2 | **Admin → Users**: the list with search and status, suspend, reinstate and sign out; navigation between the parts of the admin area (D-065). A person's sessions (`users.read`) are not shown to an admin yet; they come with a person's own admin page | §4, §29 | in review |
+| 9f5b2 | **Admin → Users**: the list with search and status, suspend, reinstate and sign out; navigation between the parts of the admin area (D-065). A person's sessions (`users.read`) are not shown to an admin yet; they come with a person's own admin page | §4, §29 | merged (#64) |
 | 10a | Permission catalogue, built-in roles, inheritance rules (cycles, depth, effective permissions), permissions reference | §4.1 | merged (#29) |
 | 10b1 | Stored roles: `roles` and `role_parents`, built-in roles written at start | §4.1, §27 | merged (#30) |
 | 10b2 | Assignments (user and Entra group), scope, expiry, effective permissions per user, `authorize` with explanations | §4.1 | merged (#31) |
@@ -185,6 +188,9 @@ for each feature lands in that feature's PR (§30).
 
 - External groups (D-036): stored but unused until group links (§5.1); the on-demand
   "I just activated a role" refresh arrives with roles (row 10).
+
+- Settings (D-066): "Overridden in N policies" and `GET /api/admin/settings/{key}/usage`
+  arrive with groups and policies (row 11); a setting's history with §13.2 (P1).
 
 - Roles (D-038): Iglu-group principals and group scopes arrive with groups (row 11).
   Four-eyes approval of role and assignment changes needs change approval (§13.1),
