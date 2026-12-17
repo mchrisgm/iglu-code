@@ -8,12 +8,14 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 ## Open pull requests
 
-- `feat/p0-3-stack-skeleton`: Go module, `iglu-server` skeleton, Makefile, CI, PR
-  template, this file and `docs/DECISIONS.md` (§3).
+None.
 
 ## Merged pull requests
 
-None yet.
+- [#2](https://github.com/mchrisgm/iglu-code/pull/2) Go module, `iglu-server` skeleton,
+  Makefile, CI, PR template, this file and `docs/DECISIONS.md` (§3).
+- [#3](https://github.com/mchrisgm/iglu-code/pull/3) Licence (Apache-2.0), CONTRIBUTING,
+  SECURITY, CODE_OF_CONDUCT, CHANGELOG.
 
 ## P0 order of work
 
@@ -21,7 +23,7 @@ One feature is one branch and one pull request. Dependencies first.
 
 | # | Slice | Spec | State |
 |---|---|---|---|
-| 1 | Stack skeleton, Makefile, CI, PR template | §3 | in review |
+| 1 | Stack skeleton, Makefile, CI, PR template | §3 | merged (#2) |
 | 2 | Postgres, migrations, `store` (sqlc, goose), job tables | §3, §27 | next |
 | 3 | HTTP foundations: middleware, error shape, pagination, OpenAPI route check | §3, §28, §31 | |
 | 4 | Health endpoints | §19.1 | |
@@ -57,4 +59,5 @@ for each feature lands in that feature's PR (§30).
 
 ## Blockers
 
-None.
+- Private vulnerability reporting must be switched on in the repository settings by the
+  owner; `SECURITY.md` depends on it.
