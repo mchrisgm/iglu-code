@@ -324,6 +324,8 @@ export interface operations {
                 state?: string;
                 /** @description Set by the provider when the person did not sign in. */
                 error?: string;
+                /** @description The provider's explanation of `error`. Read only to recognise a conditional access refusal; never shown. */
+                error_description?: string;
             };
             header?: never;
             path: {

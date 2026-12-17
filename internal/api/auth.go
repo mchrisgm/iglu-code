@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mchrisgm/iglu-code/internal/entra"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/mock"
 )
@@ -192,6 +193,15 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 	case sent == nil || sent.Value == "" || subtle.ConstantTimeCompare([]byte(loginState(sent.Value)), []byte(state)) != 1:
 		return fail("sign_in_failed", "state does not match")
 	case request.Params.Error != nil:
+		// Checked after the state, so only the browser that started this
+		// sign-in can be shown the policy page.
+		if ref, policy := entra.PolicyError(deref(request.Params.ErrorDescription)); policy && request.Provider == ProviderID(identity.Microsoft) {
+			code := "policy"
+			if ref != "" {
+				code += "&ref=" + ref // a UUID by construction (entra.PolicyError)
+			}
+			return fail(code, "conditional access policy, correlation ID "+ref)
+		}
 		return fail("sign_in_failed", "provider returned an error")
 	case code == "":
 		return fail("sign_in_failed", "no code")

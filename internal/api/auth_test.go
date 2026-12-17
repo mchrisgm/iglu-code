@@ -379,3 +379,38 @@ func TestTheProviderGetsTheSameLoginSecretAtBothEnds(t *testing.T) {
 		t.Errorf("secrets: at start %q, at exchange %q, cookie %q; want all equal", r.authSecret, r.exchangeSecret, c.Value)
 	}
 }
+
+func TestCallbackSendsAConditionalAccessRefusalToItsOwnPage(t *testing.T) {
+	const ref = "7e8f9a0b-1c2d-4e3f-8a9b-0c1d2e3f4a5b"
+	s, _ := authServer(t)
+	refuse := func(provider, description string) string {
+		start := call(s, http.MethodGet, "/auth/login/"+provider)
+		c := cookie(start, loginCookie)
+		rec := call(s, http.MethodGet, "/auth/callback/"+provider+"?error=access_denied&state="+stateOf(c)+
+			"&error_description="+url.QueryEscape(description), c)
+		return rec.Header().Get("Location")
+	}
+
+	if got := refuse("microsoft", "AADSTS53000: Device is not compliant. Correlation ID: "+ref+" Timestamp: now"); got != "/sign-in?error=policy&ref="+ref {
+		t.Errorf("device policy refusal went to %q", got)
+	}
+	if got := refuse("microsoft", "AADSTS53003: Blocked. Correlation ID: \"><script>"); got != "/sign-in?error=policy" {
+		t.Errorf("refusal with a forged reference went to %q", got)
+	}
+	if got := refuse("microsoft", "AADSTS65004: User declined to consent."); got != "/sign-in?error=sign_in_failed" {
+		t.Errorf("an ordinary refusal went to %q", got)
+	}
+	// Only Microsoft has conditional access; the same text from GitHub is nothing special.
+	if got := refuse("github", "AADSTS53000: Device is not compliant."); got != "/sign-in?error=sign_in_failed" {
+		t.Errorf("GitHub refusal went to %q", got)
+	}
+}
+
+func TestCallbackIgnoresAPolicyErrorWithoutTheBrowsersOwnState(t *testing.T) {
+	s, _ := authServer(t)
+	rec := call(s, http.MethodGet, "/auth/callback/microsoft?error=access_denied&state=forged&error_description="+
+		url.QueryEscape("AADSTS53000: Device is not compliant."))
+	if got := rec.Header().Get("Location"); got != "/sign-in?error=sign_in_failed" {
+		t.Errorf("a forged link reached the policy page: %q", got)
+	}
+}
