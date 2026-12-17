@@ -62,6 +62,40 @@ Microsoft application (client) ID. The application (client) ID of Iglu's app reg
 | Since | 0.1.0 |
 | First-start value from | the `ENTRA_CLIENT_ID` environment variable |
 
+### `identity.github_client_id`
+
+GitHub App client ID. The client ID of the firm's GitHub App (not its app ID). Its client secret is set in the environment as IGLU_GITHUB_CLIENT_SECRET. Leave empty to keep GitHub sign-in off.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Login providers |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `GITHUB_CLIENT_ID` environment variable |
+
+### `identity.github_orgs`
+
+GitHub organisations. The firm's GitHub organisations. Only an active member of at least one of them can sign in with GitHub, checked at every sign-in. With none listed, GitHub sign-in is off.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Login providers |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `GITHUB_ORGS` environment variable |
+
 ### `identity.session_lifetime`
 
 Session lifetime. How long after signing in a session ends, however active it is. The person then signs in again.
