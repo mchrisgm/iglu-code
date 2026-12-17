@@ -124,6 +124,9 @@ type config struct {
 	// githubClientSecret is the GitHub App's client secret, kept in the
 	// environment for the same reason.
 	githubClientSecret string
+	// roleMap gives built-in roles to Entra groups at the first start
+	// (spec §4.1).
+	roleMap []roles.RoleMapEntry
 }
 
 // loadConfig reads the bootstrap configuration and returns every problem with
@@ -172,6 +175,15 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	default:
 		problems = append(problems, "IGLU_ENC_KEYS is not set (encryption keys for stored secrets; make one with: echo \"k1:$(openssl rand -base64 32)\")")
 	}
+	roleMap := getenv("ROLE_MAP")
+	if roleMap == "" && cfg.mock {
+		roleMap = mock.RoleMap()
+	}
+	entries, err := roles.ParseRoleMap(roleMap)
+	if err != nil {
+		problems = append(problems, "ROLE_MAP: "+err.Error()+" (use role=group pairs such as admin=<object ID of an Entra group>, separated by commas)")
+	}
+	cfg.roleMap = entries
 	return cfg, problems
 }
 
@@ -209,6 +221,11 @@ func run(ctx context.Context) error {
 	}
 	if err := roles.Sync(ctx, pool); err != nil {
 		return err
+	}
+	if differs, err := roles.ImportRoleMap(ctx, pool, cfg.roleMap); err != nil {
+		return err
+	} else if differs {
+		slog.Warn("ROLE_MAP no longer matches the role assignments stored in Iglu. The stored ones count: ROLE_MAP is read only at the first start. Remove it from the environment, or change the assignments in Iglu.")
 	}
 	config := settings.New(pool)
 	if problems := config.Seed(ctx, os.Getenv); len(problems) > 0 {
@@ -291,6 +308,7 @@ func run(ctx context.Context) error {
 		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
 		UI:             webui.Files(),
 		Identity:       sessions,
+		Roles:          roles.New(pool),
 		Providers:      providers,
 		AllowedProviders: func() []identity.Provider {
 			var allowed []identity.Provider

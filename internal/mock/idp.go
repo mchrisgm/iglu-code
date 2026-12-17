@@ -6,7 +6,9 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 )
@@ -30,6 +32,9 @@ type person struct {
 	// What the firm's directory says; only people with a Microsoft account
 	// are in it. manager is another person's code.
 	department, title, costCentre, manager string
+	// role is the built-in role the person holds, through the Entra group
+	// RoleMap gives it to.
+	role string
 }
 
 // directory is the seed users of spec §30, in the order the picker shows
@@ -39,21 +44,21 @@ var directory = []person{
 	{code: "alice", name: "Alice Adams", note: "Developer", microsoft: "alice@firm.example", github: "alice-adams", department: "Technology", title: "Developer", costCentre: "CC-300", manager: "carol"},
 	{code: "bob", name: "Bob Brown", note: "Analyst", microsoft: "bob@firm.example", department: "Research", title: "Analyst", costCentre: "CC-100", manager: "maya"},
 	{code: "kim", name: "Kim Khan", note: "In both Developers and Analysts", microsoft: "kim@firm.example", github: "kim-khan", department: "Research", title: "Quantitative developer", costCentre: "CC-100", manager: "maya"},
-	{code: "carol", name: "Carol Clark", note: "Admin", microsoft: "carol@firm.example", department: "Technology", title: "Head of platform", costCentre: "CC-300"},
-	{code: "lucy", name: "Lucy Lopez", note: "Admin, signing in with her privileged account", microsoft: "adm-lucy@firm.example", department: "Technology", title: "Platform engineer", costCentre: "CC-300", manager: "carol"},
+	{code: "carol", name: "Carol Clark", note: "Admin", microsoft: "carol@firm.example", department: "Technology", title: "Head of platform", costCentre: "CC-300", role: "admin"},
+	{code: "lucy", name: "Lucy Lopez", note: "Admin, signing in with her privileged account", microsoft: "adm-lucy@firm.example", department: "Technology", title: "Platform engineer", costCentre: "CC-300", manager: "carol", role: "admin"},
 	{code: "dave", name: "Dave Diaz", note: "No groups", microsoft: "dave@firm.example", department: "Operations", title: "Operations associate"},
-	{code: "erin", name: "Erin Evans", note: "Auditor", microsoft: "erin@firm.example", department: "Internal Audit", title: "Auditor", costCentre: "CC-500"},
-	{code: "frank", name: "Frank Foster", note: "Policy admin", microsoft: "frank@firm.example", department: "Technology", title: "Platform engineer", costCentre: "CC-300", manager: "carol"},
-	{code: "fiona", name: "Fiona Fox", note: "Approver", microsoft: "fiona@firm.example", department: "Research", title: "Head of research", costCentre: "CC-100"},
-	{code: "gina", name: "Gina Gray", note: "Command auditor", microsoft: "gina@firm.example", department: "Security", title: "Security analyst", costCentre: "CC-310", manager: "harry"},
-	{code: "harry", name: "Harry Hill", note: "Security", microsoft: "harry@firm.example", department: "Security", title: "Head of security", costCentre: "CC-310"},
-	{code: "ivan", name: "Ivan Iyer", note: "Finance", microsoft: "ivan@firm.example", department: "Finance", title: "Finance analyst", costCentre: "CC-600"},
-	{code: "jane", name: "Jane Jones", note: "Helpdesk, owner of Analysts", microsoft: "jane@firm.example", department: "Technology", title: "Helpdesk engineer", costCentre: "CC-300", manager: "carol"},
+	{code: "erin", name: "Erin Evans", note: "Auditor", microsoft: "erin@firm.example", department: "Internal Audit", title: "Auditor", costCentre: "CC-500", role: "auditor"},
+	{code: "frank", name: "Frank Foster", note: "Policy admin", microsoft: "frank@firm.example", department: "Technology", title: "Platform engineer", costCentre: "CC-300", manager: "carol", role: "policy_admin"},
+	{code: "fiona", name: "Fiona Fox", note: "Approver", microsoft: "fiona@firm.example", department: "Research", title: "Head of research", costCentre: "CC-100", role: "approver"},
+	{code: "gina", name: "Gina Gray", note: "Command auditor", microsoft: "gina@firm.example", department: "Security", title: "Security analyst", costCentre: "CC-310", manager: "harry", role: "command_auditor"},
+	{code: "harry", name: "Harry Hill", note: "Security", microsoft: "harry@firm.example", department: "Security", title: "Head of security", costCentre: "CC-310", role: "security"},
+	{code: "ivan", name: "Ivan Iyer", note: "Finance", microsoft: "ivan@firm.example", department: "Finance", title: "Finance analyst", costCentre: "CC-600", role: "finance"},
+	{code: "jane", name: "Jane Jones", note: "Helpdesk, owner of Analysts", microsoft: "jane@firm.example", department: "Technology", title: "Helpdesk engineer", costCentre: "CC-300", manager: "carol", role: "helpdesk"},
 	{code: "maya", name: "Maya Moore", note: "Team lead for Analysts", microsoft: "maya@firm.example", department: "Research", title: "Team lead", costCentre: "CC-100", manager: "fiona"},
 	{code: "nina", name: "Nina Nash", note: "Firm viewer with no Iglu entitlements", microsoft: "nina@firm.example", department: "Sales", title: "Account manager", costCentre: "CC-700"},
 	{code: "pete", name: "Pete Park", note: "Trading, across the barrier from Research", microsoft: "pete@firm.example", department: "Trading", title: "Trader", costCentre: "CC-110"},
-	{code: "quinn", name: "Quinn Quist", note: "Compliance", microsoft: "quinn@firm.example", department: "Compliance", title: "Compliance officer", costCentre: "CC-510"},
-	{code: "rita", name: "Rita Rossi", note: "Privacy officer", microsoft: "rita@firm.example", department: "Compliance", title: "Privacy officer", costCentre: "CC-510", manager: "quinn"},
+	{code: "quinn", name: "Quinn Quist", note: "Compliance", microsoft: "quinn@firm.example", department: "Compliance", title: "Compliance officer", costCentre: "CC-510", role: "compliance"},
+	{code: "rita", name: "Rita Rossi", note: "Privacy officer", microsoft: "rita@firm.example", department: "Compliance", title: "Privacy officer", costCentre: "CC-510", manager: "quinn", role: "privacy_officer"},
 	{code: "sam", name: "Sam Singh", note: "First sign-in", microsoft: "sam@firm.example", department: "Technology", title: "Developer", costCentre: "CC-300", manager: "carol"},
 	{code: "hugo", name: "Hugo Hale", note: "Contractor, GitHub only", github: "hugo-hale"},
 }
@@ -98,7 +103,7 @@ func (idp IdP) Exchange(_ context.Context, code, _ string) (identity.Profile, er
 			Provider: provider, Login: login, DisplayName: p.name, Email: p.microsoft,
 			// Not a credential for anything; it exercises sealed storage.
 			RefreshToken: "mock-refresh-" + p.code,
-			Groups:       idp.groups(),
+			Groups:       idp.groups(p),
 			Directory:    idp.directory(p),
 		}
 		if provider == identity.GitHub {
@@ -116,10 +121,10 @@ func (idp IdP) Exchange(_ context.Context, code, _ string) (identity.Profile, er
 // leaves or moves, so every account stays good and keeps its token, groups
 // and place in the firm.
 func (idp IdP) Refresh(_ context.Context, refreshToken string) (identity.Refreshed, error) {
-	now := identity.Refreshed{RefreshToken: refreshToken, Groups: idp.groups()}
+	now := identity.Refreshed{RefreshToken: refreshToken}
 	for _, p := range directory {
 		if refreshToken == "mock-refresh-"+p.code {
-			now.Directory = idp.directory(p)
+			now.Groups, now.Directory = idp.groups(p), idp.directory(p)
 		}
 	}
 	return now, nil
@@ -137,12 +142,36 @@ func (idp IdP) directory(p person) *identity.Directory {
 	return d
 }
 
-// groups is what every mock account holds at its provider: one Entra
-// security group, or one GitHub team. More arrive with the group links that
-// use them.
-func (idp IdP) groups() []identity.ExternalGroup {
+// roleGroups are the mock tenant's Entra groups for Iglu's roles, in the
+// order of the built-in roles.
+var roleGroups = []string{"viewer", "auditor", "command_auditor", "helpdesk", "security", "finance",
+	"policy_admin", "approver", "compliance", "privacy_officer", "admin"}
+
+// roleGroup is the object ID of the mock Entra group for a role.
+func roleGroup(role string) string {
+	return fmt.Sprintf("00000000-0000-4000-8000-0000000001%02d", slices.Index(roleGroups, role))
+}
+
+// RoleMap is the ROLE_MAP mock mode starts with (spec §4.1): each built-in
+// role goes to its own Entra group, the setup the spec recommends.
+func RoleMap() string {
+	pairs := make([]string, len(roleGroups))
+	for i, role := range roleGroups {
+		pairs[i] = role + "=" + roleGroup(role)
+	}
+	return strings.Join(pairs, ",")
+}
+
+// groups is what p's account holds at the provider: every Microsoft account
+// one staff group, plus the group of the person's role; every GitHub
+// account one team. More arrive with the group links that use them.
+func (idp IdP) groups(p person) []identity.ExternalGroup {
 	if identity.Provider(idp) == identity.GitHub {
 		return []identity.ExternalGroup{{ID: "9001", Name: "firm/everyone"}}
 	}
-	return []identity.ExternalGroup{{ID: "00000000-0000-4000-8000-00000000a115", Name: ""}}
+	groups := []identity.ExternalGroup{{ID: "00000000-0000-4000-8000-00000000a115", Name: ""}}
+	if p.role != "" {
+		groups = append(groups, identity.ExternalGroup{ID: roleGroup(p.role)})
+	}
+	return groups
 }

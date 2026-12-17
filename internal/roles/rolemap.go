@@ -1,0 +1,103 @@
+package roles
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// RoleMapEntry gives a built-in role to an Entra group, for the whole
+// organisation.
+type RoleMapEntry struct {
+	Role string
+	// GroupID is the Entra group's object ID, in lower case.
+	GroupID string
+}
+
+// ParseRoleMap reads the ROLE_MAP environment variable: comma-separated
+// role=group pairs, where role is a built-in role and group is an Entra
+// group's object ID, for example
+// "admin=0f1e…,helpdesk=7c2a…". A role or a group may appear more than once.
+func ParseRoleMap(value string) ([]RoleMapEntry, error) {
+	builtin := BuiltIn()
+	var entries []RoleMapEntry
+	for _, pair := range strings.Split(value, ",") {
+		pair = strings.TrimSpace(pair)
+		if pair == "" {
+			continue
+		}
+		role, group, ok := strings.Cut(pair, "=")
+		if !ok {
+			return nil, fmt.Errorf("%q is not role=group", pair)
+		}
+		role, group = strings.TrimSpace(role), strings.TrimSpace(group)
+		if _, ok := builtin[role]; !ok {
+			return nil, fmt.Errorf("%q is not a built-in role", role)
+		}
+		var id pgtype.UUID
+		if err := id.Scan(group); err != nil {
+			return nil, fmt.Errorf("%q is not an Entra group's object ID", group)
+		}
+		if e := (RoleMapEntry{Role: role, GroupID: id.String()}); !slices.Contains(entries, e) {
+			entries = append(entries, e)
+		}
+	}
+	return entries, nil
+}
+
+// ImportRoleMap turns ROLE_MAP into Entra-group assignments at the first
+// start that has one, and never again: from then on assignments are managed
+// in Iglu (spec §4.1). On later starts it only compares. differs is true
+// when the map no longer says what the database holds; the caller warns,
+// and nothing is overwritten. Sync must have run.
+func ImportRoleMap(ctx context.Context, pool *pgxpool.Pool, entries []RoleMapEntry) (differs bool, err error) {
+	if len(entries) == 0 {
+		return false, nil
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("roles: import ROLE_MAP: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // a no-op after Commit
+	q := store.New(tx)
+	first, err := q.MarkImported(ctx, "role_map")
+	if err != nil {
+		return false, fmt.Errorf("roles: import ROLE_MAP: %w", err)
+	}
+	if first == 1 {
+		for _, e := range entries {
+			n, err := q.AssignBuiltinRoleToEntraGroup(ctx, store.AssignBuiltinRoleToEntraGroupParams{
+				Role: e.Role, GroupID: e.GroupID, Reason: "Imported from ROLE_MAP at first start",
+			})
+			if err == nil && n != 1 {
+				err = fmt.Errorf("the built-in role %q is not stored", e.Role)
+			}
+			if err != nil {
+				return false, fmt.Errorf("roles: import ROLE_MAP: %w", err)
+			}
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return false, fmt.Errorf("roles: import ROLE_MAP: %w", err)
+		}
+		return false, nil
+	}
+	stored, err := q.ListStandingEntraGroupAssignments(ctx)
+	if err != nil {
+		return false, fmt.Errorf("roles: compare ROLE_MAP: %w", err)
+	}
+	if len(stored) != len(entries) {
+		return true, nil
+	}
+	for _, row := range stored {
+		if !slices.Contains(entries, RoleMapEntry{Role: row.Role, GroupID: row.GroupID}) {
+			return true, nil
+		}
+	}
+	return false, nil
+}

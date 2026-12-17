@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
 //go:generate go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0 -config oapi-codegen.yaml ../../api/openapi.yaml
@@ -38,6 +39,9 @@ type Config struct {
 	// Identity signs people in and checks sessions. Nil means nobody can sign
 	// in and every request is anonymous.
 	Identity *identity.Service
+	// Roles answers what a session may do (spec §4.1). Nil means nobody
+	// holds any permission.
+	Roles *roles.Service
 	// Providers are the configured sign-in providers (spec §4).
 	Providers map[identity.Provider]identity.Authenticator
 	// AllowedProviders returns the providers the identity.login_providers
@@ -54,6 +58,7 @@ type Server struct {
 	limiter        *rateLimiter
 	ui             fs.FS
 	identity       *identity.Service
+	roles          *roles.Service
 	providers      map[identity.Provider]identity.Authenticator
 	allowed        func() []identity.Provider
 	mock           bool
@@ -71,6 +76,7 @@ func New(cfg Config) *Server {
 		limiter:        newRateLimiter(globalRatePerMinute),
 		ui:             cfg.UI,
 		identity:       cfg.Identity,
+		roles:          cfg.Roles,
 		providers:      cfg.Providers,
 		allowed:        cfg.AllowedProviders,
 		mock:           cfg.Mock,

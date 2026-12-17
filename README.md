@@ -64,6 +64,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_BASE_URL` | none (required, except in mock mode) | The address people open Iglu at, such as `https://iglu.firm.example`: scheme and host only. It must be HTTPS. Sign-in providers send people back to addresses under it. |
 | `IGLU_ENTRA_CLIENT_SECRET` | none | The client secret of Iglu's Microsoft Entra app registration. See [Sign in with Microsoft](docs/admin/sign-in-microsoft.md). |
 | `IGLU_GITHUB_CLIENT_SECRET` | none | The client secret of the firm's GitHub App. See [Sign in with GitHub](docs/admin/sign-in-github.md). Your GitHub organisation should require two-factor authentication and SAML single sign-on. |
+| `ROLE_MAP` | none | Gives built-in roles to Microsoft Entra groups at the first start: comma-separated `role=group object ID` entries, such as `admin=0f1e2d3c-…`. Read once; after that roles are managed in Iglu. See [Roles and admins](docs/admin/roles.md). In mock mode it defaults to the demo cast's roles. |
 | `IGLU_ALLOW_INSECURE_DEV` | off | `1` accepts a plain-HTTP `IGLU_BASE_URL`. For local development only, never with real users or data. |
 | `IGLU_MOCK` | off | `1` simulates every external system (identity provider, Proxmox, source control and the rest). For demos and tests only, never with real users or data. |
 | `IGLU_TEST_DATABASE_URL` | the compose database | Tests only. A Postgres server on which the tests may create and drop databases. |
@@ -94,7 +95,8 @@ its type, default and flags.
 
 Administering Iglu is built on permissions grouped into roles. The generated
 [permissions reference](docs/permissions-reference.md) lists every permission and the
-built-in roles. Assigning roles is not available yet; see [STATUS.md](STATUS.md).
+built-in roles. The first roles are given with `ROLE_MAP`; see
+[Roles and admins](docs/admin/roles.md).
 
 ## Decisions
 

@@ -290,6 +290,14 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	if session.Email != "" {
 		me.Email = &session.Email
 	}
+	me.Permissions = []string{}
+	if s.roles != nil {
+		held, err := s.roles.Effective(ctx, session.UserID, session.AuthProvider == identity.Microsoft)
+		if err != nil {
+			return nil, err
+		}
+		me.Permissions = held.Names()
+	}
 	return GetMe200JSONResponse(me), nil
 }
 

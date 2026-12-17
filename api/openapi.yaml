@@ -337,7 +337,7 @@ components:
           description: True when every external system is simulated (spec §30).
     Me:
       type: object
-      required: [id, display_name, auth_provider, identities]
+      required: [id, display_name, auth_provider, identities, permissions]
       properties:
         id:
           type: string
@@ -353,6 +353,15 @@ components:
           description: The accounts this person can sign in with, oldest link first.
           items:
             $ref: "#/components/schemas/Identity"
+        permissions:
+          type: array
+          description: |
+            The admin permissions this session holds, for the whole
+            organisation or a part of it, sorted. Empty for most people and
+            for every session not signed in with Microsoft. For showing and
+            hiding screens only: every route checks again.
+          items:
+            type: string
     Identity:
       type: object
       required: [provider, login, linked_at, active]

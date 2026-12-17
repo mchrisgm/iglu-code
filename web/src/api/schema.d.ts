@@ -242,6 +242,13 @@ export interface components {
             auth_provider: components["schemas"]["ProviderID"];
             /** @description The accounts this person can sign in with, oldest link first. */
             identities: components["schemas"]["Identity"][];
+            /**
+             * @description The admin permissions this session holds, for the whole
+             *     organisation or a part of it, sorted. Empty for most people and
+             *     for every session not signed in with Microsoft. For showing and
+             *     hiding screens only: every route checks again.
+             */
+            permissions: string[];
         };
         Identity: {
             provider: components["schemas"]["ProviderID"];

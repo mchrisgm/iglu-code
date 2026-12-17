@@ -204,3 +204,31 @@ func TestLoadConfigReadsTheProviderSecrets(t *testing.T) {
 		t.Errorf("secrets not read: problems = %q", problems)
 	}
 }
+
+func TestLoadConfigReadsTheRoleMap(t *testing.T) {
+	load := func(extra map[string]string) (config, []string) {
+		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys, "IGLU_BASE_URL": "https://iglu.firm.example"}
+		for k, v := range extra {
+			env[k] = v
+		}
+		return loadConfig(func(k string) string { return env[k] })
+	}
+	const group = "0f1e2d3c-0000-4000-8000-000000000001"
+	cfg, problems := load(map[string]string{"ROLE_MAP": "admin=" + group})
+	if len(problems) != 0 || len(cfg.roleMap) != 1 || cfg.roleMap[0].Role != "admin" || cfg.roleMap[0].GroupID != group {
+		t.Errorf("ROLE_MAP: roleMap = %+v, problems = %q", cfg.roleMap, problems)
+	}
+	if cfg, problems := load(nil); len(problems) != 0 || len(cfg.roleMap) != 0 {
+		t.Errorf("without ROLE_MAP: roleMap = %+v, problems = %q; want nobody given a role", cfg.roleMap, problems)
+	}
+	if _, problems := load(map[string]string{"ROLE_MAP": "admin=SG-Iglu-Admins"}); len(problems) != 1 || !strings.Contains(problems[0], "ROLE_MAP") {
+		t.Errorf("a group name in ROLE_MAP: problems = %q, want one naming ROLE_MAP", problems)
+	}
+	// Mock mode gives its cast their roles, unless told otherwise.
+	if cfg, _ := load(map[string]string{"IGLU_MOCK": "1"}); len(cfg.roleMap) != 11 {
+		t.Errorf("mock mode: %d role map entries, want one for each built-in role", len(cfg.roleMap))
+	}
+	if cfg, _ := load(map[string]string{"IGLU_MOCK": "1", "ROLE_MAP": "admin=" + group}); len(cfg.roleMap) != 1 {
+		t.Errorf("mock mode with its own ROLE_MAP: %+v", cfg.roleMap)
+	}
+}

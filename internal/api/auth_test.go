@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
 )
@@ -41,8 +43,20 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	sessions := identity.New(pool, keys, func() (time.Duration, time.Duration) { return 8 * time.Hour, 30 * time.Minute })
+	// The mock cast holds its roles through Entra groups, as `make demo` does.
+	roleMap, err := roles.ParseRoleMap(mock.RoleMap())
+	if err == nil {
+		err = roles.Sync(ctx, pool)
+	}
+	if err == nil {
+		_, err = roles.ImportRoleMap(ctx, pool, roleMap)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
 	return New(Config{
 		Identity: sessions,
+		Roles:    roles.New(pool),
 		Providers: map[identity.Provider]identity.Authenticator{
 			identity.Microsoft: mock.IdP(identity.Microsoft),
 			identity.GitHub:    mock.IdP(identity.GitHub),
@@ -445,5 +459,37 @@ func TestCallbackTellsAPersonTheProviderKeepsOutTheyHaveNoAccess(t *testing.T) {
 	}
 	if n := count(t, pool, "users"); n != 0 {
 		t.Errorf("users = %d after a refused sign-in", n)
+	}
+}
+
+func TestMeListsThePermissionsOfTheSession(t *testing.T) {
+	s, pool := authServer(t)
+	carol := decode[Me](t, call(s, http.MethodGet, "/api/me", signIn(t, s, "microsoft", "carol")))
+	if !slices.IsSorted(carol.Permissions) || len(slices.Compact(slices.Clone(carol.Permissions))) != len(carol.Permissions) {
+		t.Errorf("an admin's permissions are not sorted and unique: %v", carol.Permissions)
+	}
+	for _, p := range []string{"settings.manage", "igloos.quarantine", "system.read"} {
+		if !slices.Contains(carol.Permissions, p) {
+			t.Errorf("an admin lacks %s: %v", p, carol.Permissions)
+		}
+	}
+	if slices.Contains(carol.Permissions, "command_audit.read") {
+		t.Error("an admin holds command_audit.read")
+	}
+
+	alice := call(s, http.MethodGet, "/api/me", signIn(t, s, "microsoft", "alice"))
+	if !strings.Contains(alice.Body.String(), `"permissions":[]`) {
+		t.Errorf("a person with no role: %s, want an empty list", alice.Body.String())
+	}
+
+	// A role given to a GitHub-only person does not count in their session.
+	hugo := signIn(t, s, "github", "hugo")
+	if _, err := pool.Exec(context.Background(), `
+		INSERT INTO role_assignments (role_id, principal_type, principal_id)
+		SELECT r.id, 'user', u.id::text FROM roles r, users u WHERE r.name = 'admin' AND u.display_name = 'Hugo Hale'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := decode[Me](t, call(s, http.MethodGet, "/api/me", hugo)); len(got.Permissions) != 0 {
+		t.Errorf("a GitHub session holds %v", got.Permissions)
 	}
 }

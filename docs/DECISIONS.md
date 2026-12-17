@@ -822,3 +822,28 @@ and the two REST calls. A real sign-in needs a GitHub App.
 - **Not here:** nothing creates assignments yet (bootstrap allowlist, `ROLE_MAP` and
   the mock cast are row 10b3; the API and screens row 10d), and no route asks
   `Authorize` yet.
+
+## D-041: `ROLE_MAP`, the mock cast's roles and permissions on `/api/me` (§4.1, §30)
+
+- **Format.** The spec names `ROLE_MAP` without giving its form. Iglu reads
+  comma-separated `role=group` pairs, where the role is a built-in role and the group
+  is an Entra group's object id (a UUID, compared in lower case). Names are refused:
+  they can be changed, and Graph gives Iglu ids only (D-036). A value that cannot be
+  read stops the start with the entry named. The variable keeps the spec's name,
+  without the `IGLU_` prefix, like the other first-start values.
+- **Imported once.** `first_start_imports` records that the import was done; the row
+  is written in the same transaction as the assignments, so two servers starting
+  together import once. "First start" means the first start that has a `ROLE_MAP`:
+  a map added later, before anything was imported, is still imported.
+- **Never overwritten.** On later starts Iglu compares the map with what it can
+  express in the database (built-in roles held by Entra groups, global, always on,
+  no end date) and logs a warning when they differ. Assignments the map cannot
+  express are not differences, and with the variable removed nothing is compared.
+  The dashboard banner the spec asks for arrives with the roles screens (row 10d).
+- **Mock mode** starts with a `ROLE_MAP` of its own: one mock Entra group per
+  built-in role, and each member of the cast of §30 with an admin job is in the
+  matching group. So the cast gets its roles the way the spec recommends for real
+  tenants, and the import runs in every demo. Maya's scoped custom role and eligible
+  assignment wait for groups and activation.
+- **`GET /api/me` lists `permissions`:** the names the session holds for any scope,
+  sorted. It is for showing and hiding screens; every route asks `Authorize` again.
