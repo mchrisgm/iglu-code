@@ -215,3 +215,24 @@ up in slices, so that each part lands beside the code that uses it:
   soft table in the README (§5.6), once policy fields exist to fill it.
 - Settings are added by the feature that reads them, never in bulk ahead of use. A
   definition nobody reads would show up in the dashboard and do nothing.
+
+## D-019: Global setting values are served from memory and reloaded (§5.7, §2)
+
+`internal/settings` reads every stored value at startup and answers reads from memory,
+because settings such as the trusted proxy list are read on every request.
+
+- **Several instances.** The architecture allows two or more Iglu servers. Each reloads
+  the table on a short interval (5 seconds in the server), so a change made through
+  one instance reaches the others within that time. The instance that writes sees its
+  change at once. Postgres `LISTEN/NOTIFY` would be faster but adds a long-lived
+  connection and reconnect handling for a table that changes a few times a day.
+- **A stored value that is no longer valid** (for example after an upgrade tightened a
+  rule), or whose key has left the registry, is logged and skipped. The built-in
+  default applies. Defaults are the secure choice by design (§1), and a bad row must
+  not stop the server.
+- **`Set` is the write primitive.** It validates and stores. Authorisation, change
+  requests and history wrap it when roles (§4.1) and governance (§13) land; nothing
+  exposes it over HTTP yet, so `updated_by` and `change_request_id` stay empty.
+- **Environment seeds** (§5.7: an upper-case name seeds a value on first start) are
+  added with the first setting that has such a name in the spec, `MIN_ADMINS` and its
+  neighbours in the roles work. Neither setting registered so far has one.

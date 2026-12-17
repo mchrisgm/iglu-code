@@ -27,3 +27,51 @@ func (q *Queries) GetSetting(ctx context.Context, key string) (Setting, error) {
 	)
 	return i, err
 }
+
+const listSettings = `-- name: ListSettings :many
+SELECT key, value_json
+FROM settings
+ORDER BY key
+`
+
+type ListSettingsRow struct {
+	Key       string
+	ValueJson []byte
+}
+
+func (q *Queries) ListSettings(ctx context.Context) ([]ListSettingsRow, error) {
+	rows, err := q.db.Query(ctx, listSettings)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSettingsRow
+	for rows.Next() {
+		var i ListSettingsRow
+		if err := rows.Scan(&i.Key, &i.ValueJson); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const upsertSetting = `-- name: UpsertSetting :exec
+INSERT INTO settings (key, value_json)
+VALUES ($1, $2)
+ON CONFLICT (key) DO UPDATE
+SET value_json = EXCLUDED.value_json, updated_at = now()
+`
+
+type UpsertSettingParams struct {
+	Key       string
+	ValueJson []byte
+}
+
+func (q *Queries) UpsertSetting(ctx context.Context, arg UpsertSettingParams) error {
+	_, err := q.db.Exec(ctx, upsertSetting, arg.Key, arg.ValueJson)
+	return err
+}
