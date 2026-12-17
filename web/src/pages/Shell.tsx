@@ -42,6 +42,11 @@ export function Shell() {
           </div>
         )}
       </header>
+      {me.status === 'ready' && me.data.permissions.length > 0 && (
+        <p className="adminbar" data-tour="admin-mode-bar">
+          <strong>Admin mode</strong> This session holds admin permissions. It ends after at most 15 minutes without use.
+        </p>
+      )}
       {signOutFailed && (
         <p className="banner" role="alert">
           Unable to sign out. Check your connection and try again.

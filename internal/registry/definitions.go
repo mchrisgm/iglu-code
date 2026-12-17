@@ -113,7 +113,7 @@ var definitions = []Definition{
 	{
 		Key:         "identity.session_lifetime",
 		Label:       "Session lifetime",
-		Help:        "How long after signing in a session ends, however active it is. The person then signs in again.",
+		Help:        "How long after signing in a session ends, however active it is. The person then signs in again. A lower value also shortens sessions that already exist.",
 		Type:        TypeDuration,
 		Default:     "8h",
 		Min:         seconds(5 * 60),
@@ -153,6 +153,22 @@ var definitions = []Definition{
 		Restart:     RestartNone,
 		Since:       "0.1.0",
 		EnvSeed:     "ADMIN_UPN_PATTERN",
+	},
+	{
+		Key:         "admins.admin_session_hours",
+		Label:       "Admin session length",
+		Help:        "How many hours after signing in a session that holds a role ends, however active it is. Such a session also ends after 15 minutes without use. The general session lifetime and idle timeout still apply where they are shorter. A change applies to sessions that already exist.",
+		Type:        TypeInt,
+		Default:     4,
+		Min:         new(1.0),
+		Max:         new(24.0),
+		Category:    "admins_roles",
+		Subcategory: "Admin sessions",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		Since:       "0.1.0",
+		EnvSeed:     "ADMIN_SESSION_HOURS",
 	},
 }
 

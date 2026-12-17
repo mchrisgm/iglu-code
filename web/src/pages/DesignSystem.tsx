@@ -9,6 +9,7 @@ const swatches = [
   ['Subtle', '--color-bg-subtle'],
   ['Navy', '--color-bg-inverse'],
   ['Ice', '--color-brand'],
+  ['Admin bar', '--color-admin-bar'],
   ['Running', '--color-running-mark'],
   ['Danger', '--color-danger-solid'],
 ] as const

@@ -345,7 +345,7 @@ func (q *Queries) ListIdentities(ctx context.Context, userID pgtype.UUID) ([]Lis
 }
 
 const listSessions = `-- name: ListSessions :many
-SELECT s.auth_provider, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at,
+SELECT s.user_id, s.auth_provider, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at,
        (s.id_hash = $1::bytea)::boolean AS current
 FROM sessions s
 WHERE s.user_id = (SELECT c.user_id FROM sessions c WHERE c.id_hash = $1::bytea)
@@ -362,6 +362,7 @@ type ListSessionsParams struct {
 }
 
 type ListSessionsRow struct {
+	UserID       pgtype.UUID
 	AuthProvider string
 	Ip           *netip.Addr
 	UserAgent    string
@@ -385,6 +386,7 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]L
 	for rows.Next() {
 		var i ListSessionsRow
 		if err := rows.Scan(
+			&i.UserID,
 			&i.AuthProvider,
 			&i.Ip,
 			&i.UserAgent,

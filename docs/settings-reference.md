@@ -98,7 +98,7 @@ GitHub organisations. The firm's GitHub organisations. Only an active member of 
 
 ### `identity.session_lifetime`
 
-Session lifetime. How long after signing in a session ends, however active it is. The person then signs in again.
+Session lifetime. How long after signing in a session ends, however active it is. The person then signs in again. A lower value also shortens sessions that already exist.
 
 | | |
 |---|---|
@@ -146,6 +146,23 @@ Admin account rule. A regular expression, such as ^adm-.*@firm\.com$. When set, 
 | Sensitive | no |
 | Since | 0.1.0 |
 | First-start value from | the `ADMIN_UPN_PATTERN` environment variable |
+
+### `admins.admin_session_hours`
+
+Admin session length. How many hours after signing in a session that holds a role ends, however active it is. Such a session also ends after 15 minutes without use. The general session lifetime and idle timeout still apply where they are shorter. A change applies to sessions that already exist.
+
+| | |
+|---|---|
+| Type | int, min 1, max 24 |
+| Default | `4` |
+| Subcategory | Admin sessions |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `ADMIN_SESSION_HOURS` environment variable |
 
 ## System
 

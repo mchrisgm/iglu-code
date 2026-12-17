@@ -49,7 +49,7 @@ DELETE FROM sessions WHERE expires_at < $1 OR last_seen_at < $2;
 -- shortcut: newest 100 only, no paging; a person can open at most a few
 -- hundred sessions within one lifetime, and "sign out other sessions" ends
 -- them all whatever is listed.
-SELECT s.auth_provider, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at,
+SELECT s.user_id, s.auth_provider, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at,
        (s.id_hash = sqlc.arg(current)::bytea)::boolean AS current
 FROM sessions s
 WHERE s.user_id = (SELECT c.user_id FROM sessions c WHERE c.id_hash = sqlc.arg(current)::bytea)

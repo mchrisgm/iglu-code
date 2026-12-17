@@ -61,6 +61,19 @@
   border-color: var(--color-text-on-inverse);
 }
 
+.adminbar {
+  max-width: none;
+  padding: var(--space-1) var(--space-4);
+  background: var(--color-admin-bar);
+  color: var(--color-admin-bar-text);
+  font-size: var(--text-sm);
+}
+
+.adminbar strong {
+  margin-right: var(--space-2);
+  font-weight: var(--weight-semibold);
+}
+
 .banner {
   max-width: none;
   padding: var(--space-2) var(--space-4);

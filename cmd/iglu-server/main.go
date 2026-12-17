@@ -252,6 +252,11 @@ func run(ctx context.Context) error {
 		return pattern, config.Decode("admins.admin_upn_pattern", &pattern)
 	}
 	sessions := identity.New(pool, cfg.keys, func() (time.Duration, time.Duration) { return sessionTimeouts(config) })
+	// A session that holds a role is an admin session, with stricter limits.
+	sessions.Limits = func(ctx context.Context, userID string, provider identity.Provider) (time.Duration, time.Duration, error) {
+		lifetime, idle := sessionTimeouts(config)
+		return access.SessionLimits(ctx, userID, provider == identity.Microsoft, lifetime, idle, adminSessionLifetime(config))
+	}
 	go sessions.Run(ctx, sessionSweep)
 
 	// Mock mode signs in its own cast; otherwise each provider is on once
@@ -355,6 +360,17 @@ func sessionTimeouts(config *settings.Service) (lifetime, idle time.Duration) {
 		return d
 	}
 	return read("identity.session_lifetime", 8*time.Hour), read("identity.session_idle_timeout", 30*time.Minute)
+}
+
+// adminSessionLifetime reads admins.admin_session_hours. If it cannot be
+// read, its built-in default applies.
+func adminSessionLifetime(config *settings.Service) time.Duration {
+	hours := 4
+	if err := config.Decode("admins.admin_session_hours", &hours); err != nil {
+		slog.Error("cannot read a session setting; using the default", "key", "admins.admin_session_hours", "error", err.Error())
+		return 4 * time.Hour
+	}
+	return time.Duration(hours) * time.Hour
 }
 
 // trustedProxies reads system.trusted_proxy_cidrs. If it cannot be read, no
