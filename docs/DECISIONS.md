@@ -1628,3 +1628,30 @@ and the two REST calls. A real sign-in needs a GitHub App.
 - **One lock for all group changes** (a Postgres advisory lock), so the name,
   loop and depth checks see the groups they will join. Groups number in the
   hundreds at most, so every check loads them all.
+
+## D-072: Group members and links to external groups (§5.1, §5.3)
+
+- **Only members added by hand are stored.** Members through a linked Entra
+  group or GitHub team are read from `external_groups` each time, which
+  sign-in and the 15-minute token refresh already keep current. So there is
+  no copy to fall out of step, and the spec's `source` column is not needed:
+  a row in `group_members` is always a direct member. `review_status` comes
+  with access reviews (§13.3, P1).
+- **A link counts only through an account that is switched on.** When a
+  provider refuses an account's refresh, the account is disabled and the
+  groups it carried stop counting at once.
+- **A link names the provider's permanent id**: the Entra object ID (stored in
+  one spelling) or the GitHub team's numeric ID, never a name or a slug, which
+  can be renamed or reused. This is what `external_groups` stores. A lookup by
+  name can come with the screens.
+- **A membership past its end is ignored, not deleted**, until the person is
+  added again, which replaces the end.
+- **Adding people is all or none**, at most 1,000 at a time.
+- **Removing takes away only a membership added by hand.** Someone who is a
+  member through a link stays until the link is removed, as the spec says.
+- **`Everyone` holds every person** and takes no members or links.
+- **A group's members are listed with every way they belong**: direct, via
+  which link, and inherited from which groups below.
+- **`groups.Of(person)`** is step 1 of the entitlements merge: the built-in
+  groups, the groups the person belongs to themselves, and every group above.
+  Access reviews (P1) will add "removed by a review" to what is ignored.

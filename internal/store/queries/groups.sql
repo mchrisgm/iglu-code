@@ -40,3 +40,56 @@ DELETE FROM group_parents WHERE group_id = $1;
 
 -- name: AddGroupParents :exec
 INSERT INTO group_parents (group_id, parent_group_id) SELECT @group_id, unnest(@parents::uuid[]);
+
+-- name: UpsertGroupMembers :exec
+-- Adding someone again replaces when their membership ends.
+INSERT INTO group_members (group_id, user_id, expires_at, added_by)
+SELECT @group_id, unnest(@users::uuid[]), @expires_at, @added_by
+ON CONFLICT (group_id, user_id) DO UPDATE
+SET expires_at = EXCLUDED.expires_at, added_by = EXCLUDED.added_by, added_at = now();
+
+-- name: DeleteGroupMember :execrows
+DELETE FROM group_members WHERE group_id = $1 AND user_id = $2;
+
+-- name: ListDirectMembers :many
+-- The people added by hand to any of the groups, whose membership has not ended.
+SELECT m.group_id, m.user_id, u.display_name, m.expires_at, coalesce(a.display_name, '') AS added_by
+FROM group_members m
+JOIN users u ON u.id = m.user_id
+LEFT JOIN users a ON a.id = m.added_by
+WHERE m.group_id = ANY(@groups::uuid[]) AND (m.expires_at IS NULL OR m.expires_at > now());
+
+-- name: ListLinkedMembers :many
+-- The people who hold a provider group that any of the groups is linked to,
+-- by an account that is switched on.
+SELECT l.group_id, l.provider, l.group_ref, l.display_name AS link_name, u.id AS user_id, u.display_name
+FROM group_external_links l
+JOIN external_groups e ON e.provider = l.provider AND e.group_id = l.group_ref
+JOIN identities i ON i.provider = e.provider AND i.subject = e.subject AND i.status = 'active'
+JOIN users u ON u.id = i.user_id
+WHERE l.group_id = ANY(@groups::uuid[]);
+
+-- name: GroupsHeldBy :many
+-- The groups a person belongs to themselves: added by hand and not ended,
+-- or through a link.
+SELECT m.group_id FROM group_members m
+WHERE m.user_id = @user_id AND (m.expires_at IS NULL OR m.expires_at > now())
+UNION
+SELECT l.group_id
+FROM group_external_links l
+JOIN external_groups e ON e.provider = l.provider AND e.group_id = l.group_ref
+JOIN identities i ON i.provider = e.provider AND i.subject = e.subject AND i.status = 'active'
+WHERE i.user_id = @user_id;
+
+-- name: UpsertGroupLink :exec
+INSERT INTO group_external_links (group_id, provider, group_ref, display_name) VALUES ($1, $2, $3, $4)
+ON CONFLICT (group_id, provider, group_ref) DO UPDATE SET display_name = EXCLUDED.display_name;
+
+-- name: DeleteGroupLink :execrows
+DELETE FROM group_external_links WHERE group_id = $1 AND provider = $2 AND group_ref = $3;
+
+-- name: ListGroupLinks :many
+SELECT provider, group_ref, display_name FROM group_external_links WHERE group_id = $1 ORDER BY provider, group_ref;
+
+-- name: ListUserNames :many
+SELECT id, display_name FROM users;

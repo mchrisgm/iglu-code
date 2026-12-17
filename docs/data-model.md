@@ -198,6 +198,35 @@ Primary key `(group_id, parent_group_id)`. A group is never its own parent (a ch
 constraint); longer loops and chains of more than 5 groups are refused by the server
 before it saves. Index on `parent_group_id`.
 
+### `group_members`
+
+One row per person added to a group by hand. People who are members through a linked
+external group have no row here: they are read from `external_groups`.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `group_id` | `uuid` | no | Foreign key to `groups`, deleted with it. |
+| `user_id` | `uuid` | no | Foreign key to `users`, deleted with them. |
+| `expires_at` | `timestamptz` | yes | When the membership ends. NULL means until removed. A membership past its end no longer counts. |
+| `added_by` | `uuid` | yes | Who added them. Foreign key to `users`, set to NULL when that person is deleted. |
+| `added_at` | `timestamptz` | no | When they were added, or added again. |
+
+Primary key `(group_id, user_id)`. Index on `user_id`.
+
+### `group_external_links`
+
+One row per Entra security group or GitHub team a group is linked to. Whoever holds
+it, by a sign-in account that is switched on, is a member while they do.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `group_id` | `uuid` | no | Foreign key to `groups`, deleted with it. |
+| `provider` | `text` | no | `microsoft` or `github`. |
+| `group_ref` | `text` | no | The provider's permanent id, as in `external_groups.group_id`: the Entra object id or the GitHub team id. |
+| `display_name` | `text` | no | For display only. Empty when none was given. |
+
+Primary key `(group_id, provider, group_ref)`. Index on `(provider, group_ref)`.
+
 ## Internal
 
 ### `first_start_imports`

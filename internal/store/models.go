@@ -32,6 +32,21 @@ type Group struct {
 	CreatedAt   pgtype.Timestamptz
 }
 
+type GroupExternalLink struct {
+	GroupID     pgtype.UUID
+	Provider    string
+	GroupRef    string
+	DisplayName string
+}
+
+type GroupMember struct {
+	GroupID   pgtype.UUID
+	UserID    pgtype.UUID
+	ExpiresAt pgtype.Timestamptz
+	AddedBy   pgtype.UUID
+	AddedAt   pgtype.Timestamptz
+}
+
 type GroupOwner struct {
 	GroupID pgtype.UUID
 	UserID  pgtype.UUID

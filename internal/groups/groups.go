@@ -144,16 +144,19 @@ func (s *Service) List(ctx context.Context) ([]Group, error) {
 	for _, g := range all {
 		out = append(out, *g)
 	}
-	slices.SortFunc(out, func(a, b Group) int {
-		if a.Builtin != b.Builtin {
-			if a.Builtin {
-				return -1
-			}
-			return 1
-		}
-		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
-	})
+	slices.SortFunc(out, inOrder)
 	return out, nil
+}
+
+// inOrder puts the built-in groups first, then goes by name whatever the case.
+func inOrder(a, b Group) int {
+	if a.Builtin != b.Builtin {
+		if a.Builtin {
+			return -1
+		}
+		return 1
+	}
+	return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 }
 
 var (
