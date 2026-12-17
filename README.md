@@ -99,8 +99,13 @@ Someone who may see the platform's state (`system.read`, which every admin role
 has) can read the same list and the values in force over the API:
 `GET /api/admin/settings/registry` and `GET /api/admin/settings?category=`. Each
 value says whether it differs from the default, who changed it and when, and
-whether it has left its first-start value from the environment. The Settings
-screens and changing values are not built yet (see [STATUS.md](STATUS.md)).
+whether it has left its first-start value from the environment.
+
+An admin (`settings.manage`) changes values with `PATCH /api/admin/settings`,
+for example `{"changes":[{"key":"admins.min_admins","value":3}]}`; send
+`"reset":true` instead of a value to go back to the default. Several changes are
+checked together and stored together or not at all, and they are in force at
+once. The Settings screens are not built yet (see [STATUS.md](STATUS.md)).
 
 ## Roles and permissions
 

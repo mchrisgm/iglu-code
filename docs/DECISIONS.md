@@ -1499,3 +1499,32 @@ and the two REST calls. A real sign-in needs a GitHub App.
   changes do (D-038), and row 7b records how.
 - **Not yet:** per-group values and `/settings/{key}/usage` (row 11), history
   (§13.2), and System's bootstrap values, which come with the screens (7c).
+
+## D-067: Changing settings over the API (§5.7, §28)
+
+- **`PATCH /api/admin/settings`** takes `{"changes":[{"key","value"}|{"key","reset":true}]}`,
+  1 to 100 of them, and needs `settings.manage` (held by `admin`, for the whole
+  organisation only) and a recent sign-in (D-047).
+- **All or none.** Every change is checked against its definition first. If any
+  is refused nothing is stored, and the 422 lists the reason for each refused
+  key in `details`. The changes are stored in one transaction, so a reviewed
+  set is never half in force.
+- **In force at once.** The spec routes four-eyes settings through a change
+  request (§13.1), which is P1. Until then every change applies immediately, as
+  role changes do (D-038); the definitions already say which settings will need
+  a second person. The answer has `applied`; `change_request` joins it then.
+- **Reset** deletes the stored value, so the built-in default applies and later
+  changes to that default reach the deployment.
+- **Who and when** are stored with each value. The audit log entry comes with
+  the audit log (issue #59).
+- **Two changes are refused because they would lock admins out**, with 409:
+  an admin account rule (`admins.admin_upn_pattern`) that the person's own
+  Microsoft account does not match, and a list of sign-in providers without
+  Microsoft, where roles count (D-040). Undoing either would need the emergency
+  list and a restart. Someone who wants a rule for separate admin accounts
+  signs in with such an account and sets it from there.
+- **No version check between two admins editing at once:** the last change
+  wins, and each value shows who made it. Change requests will order them.
+- **Other server instances** pick a change up at their next reload (seconds),
+  as before.
+

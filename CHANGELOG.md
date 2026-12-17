@@ -138,3 +138,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
   `GET /api/admin/settings/registry` (every definition and category) and
   `GET /api/admin/settings?category=` (the values in force, who changed them, and
   whether they differ from the default or from the environment's first-start value).
+- Admins change settings with `PATCH /api/admin/settings`: several at once,
+  stored together or not at all, with reset to default. A change that would lock
+  admins out (an admin account rule that leaves you out, or sign-in without
+  Microsoft) is refused.

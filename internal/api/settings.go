@@ -3,7 +3,11 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"regexp"
+	"slices"
 
+	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 )
@@ -26,6 +30,104 @@ func (s *Server) ListSettings(ctx context.Context, request ListSettingsRequestOb
 		out.Settings = append(out.Settings, settingValue(def, v))
 	}
 	return out, nil
+}
+
+// ChangeSettings stores new global values, all or none (spec §5.7). Change
+// approval (§13.1) is not built yet, so a change applies at once (D-067).
+func (s *Server) ChangeSettings(ctx context.Context, request ChangeSettingsRequestObject) (ChangeSettingsResponseObject, error) {
+	me, _ := currentSession(ctx)
+	if request.Body == nil || len(request.Body.Changes) > 100 { // the limit in api/openapi.yaml
+		r := refusals["invalid"]
+		r.body.Message = "Send between 1 and 100 changes."
+		return r, nil
+	}
+	changes := make([]settings.Change, 0, len(request.Body.Changes))
+	for _, c := range request.Body.Changes {
+		change := settings.Change{Key: c.Key, Reset: deref(c.Reset)}
+		if c.Value != nil {
+			raw, err := json.Marshal(c.Value)
+			if err != nil {
+				return nil, err
+			}
+			change.Value = raw
+		}
+		changes = append(changes, change)
+	}
+	if why, err := s.locksOut(ctx, me, changes); err != nil {
+		return nil, err
+	} else if why != "" {
+		r := refusals["conflict"]
+		r.body.Message = why
+		return r, nil
+	}
+	err := s.settings.Apply(ctx, me.UserID, changes)
+	if invalid, ok := errors.AsType[*settings.Invalid](err); ok {
+		r := refusals["invalid"]
+		r.body.Message = "Some of these changes cannot be made. Nothing was changed."
+		details := make(map[string]any, len(invalid.Problems))
+		for key, problem := range invalid.Problems {
+			details[key] = problem
+		}
+		r.details = details
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	values, err := s.settings.Values(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	out := ChangeSettings200JSONResponse{Applied: []SettingValue{}}
+	for _, c := range changes { // in the order they were sent
+		for _, v := range values {
+			if v.Key == c.Key {
+				def, _ := registry.Lookup(v.Key)
+				out.Applied = append(out.Applied, settingValue(def, v))
+			}
+		}
+	}
+	return out, nil
+}
+
+// locksOut explains a change that would end the person's own admin rights,
+// so that nobody saws off the branch they sit on: undoing it would need the
+// emergency list and a restart. Values that are not valid give "", and Apply
+// refuses them with the reason.
+func (s *Server) locksOut(ctx context.Context, me identity.Session, changes []settings.Change) (string, error) {
+	for _, c := range changes {
+		if c.Value == nil {
+			continue
+		}
+		switch c.Key {
+		case "admins.admin_upn_pattern":
+			var pattern string
+			if json.Unmarshal(c.Value, &pattern) != nil {
+				continue
+			}
+			// An empty rule matches every account, here as in roles.
+			rule, err := regexp.Compile("(?i:" + pattern + ")") // as roles applies it
+			if err != nil {
+				continue
+			}
+			accounts, err := s.identity.Identities(ctx, me.UserID)
+			if err != nil {
+				return "", err
+			}
+			for _, account := range accounts {
+				if account.Provider == identity.Microsoft && !rule.MatchString(account.Login) {
+					return "This rule does not match your own account, " + account.Login + ", so it would switch off your roles. Sign in with an account the rule matches and set it from there.", nil
+				}
+			}
+		case "identity.login_providers":
+			var providers []identity.Provider
+			// Roles count only in a Microsoft session (D-040).
+			if json.Unmarshal(c.Value, &providers) == nil && !slices.Contains(providers, identity.Microsoft) {
+				return "Roles count only when you sign in with Microsoft, so without it nobody could administer Iglu. Keep Microsoft in the list.", nil
+			}
+		}
+	}
+	return "", nil
 }
 
 // settingValue is what the API shows of a value: everything but the value

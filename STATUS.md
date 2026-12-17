@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** the Admin Settings area (row 7): changing values (7b), then the screens (7c).
+**Next task:** the Admin Settings area (row 7): the screens (7c).
 
 ## Open pull requests
 
-- `feat/p0-5.7-settings-read-api`: settings definitions and current values over the API (§5.7).
+- `feat/p0-5.7-settings-change-api`: changing settings over the API (§5.7).
 
 ## Merged pull requests
 
@@ -85,8 +85,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 6 | Design system: tokens and core components (first UI PR) | §29 | merged (#12) |
 | 6b | Web app embedded in the server binary and served by it | §3 | merged (#13) |
 | 7 | Admin Settings area, in slices: | §5.7 | |
-| 7a | Reading: `GET /api/admin/settings/registry` (definitions) and `GET /api/admin/settings?category=` (values, who changed them, "differs from environment seed") (D-066) | §5.7, §28 | in review |
-| 7b | Changing: `PATCH /api/admin/settings` | §5.7, §28 | |
+| 7a | Reading: `GET /api/admin/settings/registry` (definitions) and `GET /api/admin/settings?category=` (values, who changed them, "differs from environment seed") (D-066) | §5.7, §28 | merged (#65) |
+| 7b | Changing: `PATCH /api/admin/settings`, all or none, reset to default, refusing a change that would lock admins out (D-067). Applies at once until change approval (§13.1, P1) | §5.7, §28 | in review |
 | 7c | The Settings screens: categories, search, filters, review changes, reset to default; System's read-only bootstrap values | §5.7, §29 | |
 | 8 | Mock mode foundations and `make demo` | §30 | merged (#14) |
 | 9a | Users, identities and server-side sessions | §4 | merged (#15) |
@@ -188,6 +188,10 @@ for each feature lands in that feature's PR (§30).
 
 - External groups (D-036): stored but unused until group links (§5.1); the on-demand
   "I just activated a role" refresh arrives with roles (row 10).
+
+- Settings (D-067): changes apply at once; four-eyes settings go through a change
+  request once change approval exists (§13.1, P1). Changes are not in the audit log
+  until there is one (issue #59).
 
 - Settings (D-066): "Overridden in N policies" and `GET /api/admin/settings/{key}/usage`
   arrive with groups and policies (row 11); a setting's history with §13.2 (P1).
