@@ -4,12 +4,12 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 3 below: HTTP foundations (§3, §28, §31)
+**Next task:** row 4 below: HTTP middleware (§3, §31)
 
 ## Open pull requests
 
-- `feat/p0-27-postgres-store`: Postgres pool, embedded goose migrations run at startup,
-  sqlc-generated `store` package, real-Postgres test helper (§3, §27).
+- `feat/p0-28-api-health`: `api/openapi.yaml`, generated strict server, error shape,
+  route check, `/healthz` and `/readyz` (§3, §19.1, §28).
 
 ## Merged pull requests
 
@@ -17,6 +17,10 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
   Makefile, CI, PR template, this file and `docs/DECISIONS.md` (§3).
 - [#3](https://github.com/mchrisgm/iglu-code/pull/3) Licence (Apache-2.0), CONTRIBUTING,
   SECURITY, CODE_OF_CONDUCT, CHANGELOG.
+- [#4](https://github.com/mchrisgm/iglu-code/pull/4) Licence decision (D-007) and README links.
+- [#5](https://github.com/mchrisgm/iglu-code/pull/5) Removed a built binary committed by mistake.
+- [#6](https://github.com/mchrisgm/iglu-code/pull/6) Postgres pool, embedded goose migrations run
+  at startup, sqlc-generated `store` package (§3, §27).
 
 ## P0 order of work
 
@@ -25,9 +29,9 @@ One feature is one branch and one pull request. Dependencies first.
 | # | Slice | Spec | State |
 |---|---|---|---|
 | 1 | Stack skeleton, Makefile, CI, PR template | §3 | merged (#2) |
-| 2 | Postgres, migrations, `store` (sqlc, goose); job tables arrive per domain (D-008) | §3, §27 | in review |
-| 3 | HTTP foundations: middleware, error shape, pagination, OpenAPI route check | §3, §28, §31 | next |
-| 4 | Health endpoints | §19.1 | |
+| 2 | Postgres, migrations, `store` (sqlc, goose); job tables arrive per domain (D-008) | §3, §27 | merged (#6) |
+| 3 | API foundations: OpenAPI, generated server, error shape, route check, health endpoints | §3, §19.1, §28 | in review |
+| 4 | HTTP middleware: request ID, logging, recovery, security headers, size limits, client IP, rate limits | §3, §31 | next |
 | 5 | Settings registry and code generation | §5.7, §3 | |
 | 6 | Design system: tokens and core components (first UI PR) | §29 | |
 | 7 | Admin Settings area | §5.7 | |
@@ -54,9 +58,13 @@ for each feature lands in that feature's PR (§30).
 
 ## Known gaps
 
-- Gates that have nothing to check yet (Vitest, `npm audit`, Playwright, OpenAPI route
-  check, `data-tour` check, `make demo`):
+- Gates that have nothing to check yet (Vitest, `npm audit`, Playwright, `data-tour`
+  check, `make demo`):
   [#1](https://github.com/mchrisgm/iglu-code/issues/1), decision D-004.
+
+- Pagination (`?cursor=&limit=`, §3) lands with the first list endpoint; CSRF and
+  Origin checks land with sessions (§4). Both are noted in `api/openapi.yaml` or
+  DECISIONS and need no issue until a route needs them.
 
 ## Blockers
 

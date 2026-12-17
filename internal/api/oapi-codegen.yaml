@@ -1,0 +1,9 @@
+# oapi-codegen configuration (spec §3: strict server on net/http).
+package: api
+output: openapi.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+output-options:
+  skip-prune: true # keep the shared Error schema, which no route references by name

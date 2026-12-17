@@ -133,3 +133,36 @@ Startup validates the bootstrap environment and reports every problem at once. O
 the database URL exists so far; each later bootstrap value (§5.7, "What stays outside
 the dashboard") joins `loadConfig` with the feature that reads it. The listener
 address is one of them, which will replace the constant from D-005.
+
+## D-014: The API lives in `internal/api`, with oapi-codegen's runtime (§3, §28)
+
+The spec's package list is per domain and has no home for the HTTP API itself: the
+generated server interface, the error shape and (next) the middleware. They go in
+`internal/api`, beside `api/openapi.yaml`. Domain packages stay free of HTTP.
+
+- `oapi-codegen` **v2.9.0** is pinned in the `go:generate` line and run with `go run`,
+  like sqlc (D-011). Its strict `net/http` server needs one runtime module,
+  `github.com/oapi-codegen/runtime` v1.10.0. That is the only dependency this adds
+  beyond the spec's list, and it follows from the spec naming the generator.
+- The route check (§3) compares the patterns registered on the mux with the paths in
+  `api/openapi.yaml`, read with `go.yaml.in/yaml/v3` (on the spec's list). Routes that
+  are registered by hand later go through the same recorder, so they are checked too.
+- `skip-prune` keeps the shared `Error` schema in the generated code although no
+  route references it by name.
+
+## D-015: Unmatched requests get the error shape, including 405 (§3)
+
+The spec wants every API error in one JSON shape. A catch-all route answers unmatched
+requests with `not_found`. A catch-all hides `ServeMux`'s own 405, so the fallback
+probes the registered routes for the same path under other methods and answers
+`method_not_allowed` with an `Allow` header when one matches.
+
+## D-016: `/readyz` names failing checks but never their causes (§19.1)
+
+`/healthz` and `/readyz` are unauthenticated, so `/readyz` returns only each check's
+name and `ok` or `failing`. Causes, which can contain internal addresses, go to the
+log. Checks run concurrently with a 5 second timeout each, and a check that panics
+counts as failing. Today's checks are `database` and `migrations`. The others the
+spec lists (Proxmox, Entra JWKS, egress proxy, worker heartbeats) register themselves
+when their features land. `/healthz` never looks at dependencies, so a database outage
+does not make an orchestrator restart a healthy process.

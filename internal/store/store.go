@@ -52,31 +52,61 @@ func Prepare(ctx context.Context, pool *pgxpool.Pool) error {
 	return prepare(ctx, pool, migrations.FS)
 }
 
-func prepare(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) error {
-	db := stdlib.OpenDBFromPool(pool)
-	defer func() { _ = db.Close() }() // does not close the pool
+// CheckMigrations returns an error if the schema is behind the migrations
+// embedded in this binary. It is the "migrations current" readiness check
+// (spec §19.1) and changes nothing.
+func CheckMigrations(ctx context.Context, pool *pgxpool.Pool) error {
+	provider, closeDB, err := newProvider(pool, migrations.FS)
+	if err != nil {
+		return err
+	}
+	defer closeDB()
+	return checkCurrent(ctx, provider)
+}
 
+func checkCurrent(ctx context.Context, provider *goose.Provider) error {
+	pending, err := provider.HasPending(ctx)
+	if err != nil {
+		return fmt.Errorf("store: check migrations: %w", err)
+	}
+	if pending {
+		return errors.New("store: the database schema is behind this version")
+	}
+	return nil
+}
+
+// newProvider loads the migrations in fsys. The returned func releases the
+// database/sql view of the pool, not the pool itself.
+func newProvider(pool *pgxpool.Pool, fsys fs.FS) (*goose.Provider, func(), error) {
 	// Spec §15.4: migrations take a Postgres advisory lock.
 	locker, err := lock.NewPostgresSessionLocker()
 	if err != nil {
-		return fmt.Errorf("store: migration lock: %w", err)
+		return nil, nil, fmt.Errorf("store: migration lock: %w", err)
 	}
+	db := stdlib.OpenDBFromPool(pool)
+	closeDB := func() { _ = db.Close() }
 	provider, err := goose.NewProvider(goose.DialectPostgres, db, fsys, goose.WithSessionLocker(locker))
 	if err != nil {
-		return fmt.Errorf("store: load migrations: %w", err)
+		closeDB()
+		return nil, nil, fmt.Errorf("store: load migrations: %w", err)
 	}
+	return provider, closeDB, nil
+}
+
+func prepare(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) error {
+	provider, closeDB, err := newProvider(pool, fsys)
+	if err != nil {
+		return err
+	}
+	defer closeDB()
 
 	auto, err := autoMigrate(ctx, pool)
 	if err != nil {
 		return err
 	}
 	if !auto {
-		pending, err := provider.HasPending(ctx)
-		if err != nil {
-			return fmt.Errorf("store: check migrations: %w", err)
-		}
-		if pending {
-			return fmt.Errorf("store: the database schema is behind this version and %s is off; apply the migrations or turn the setting on", autoMigrateKey)
+		if err := checkCurrent(ctx, provider); err != nil {
+			return fmt.Errorf("%w and %s is off; apply the migrations or turn the setting on", err, autoMigrateKey)
 		}
 		return nil
 	}

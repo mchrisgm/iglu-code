@@ -169,3 +169,17 @@ func TestOpenErrorNeverContainsThePassword(t *testing.T) {
 		t.Errorf("parse error leaks the password: %v", err)
 	}
 }
+
+func TestCheckMigrationsReportsABehindSchema(t *testing.T) {
+	pool := openTestPool(t)
+	ctx := context.Background()
+	if err := CheckMigrations(ctx, pool); err == nil {
+		t.Error("CheckMigrations passed on an unmigrated database")
+	}
+	if err := Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckMigrations(ctx, pool); err != nil {
+		t.Errorf("CheckMigrations after Prepare: %v", err)
+	}
+}

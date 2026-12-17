@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -70,14 +71,17 @@ func run(ctx context.Context) error {
 		return err
 	}
 	slog.Info("listening", "addr", ln.Addr().String())
-	return serve(ctx, ln)
+	return serve(ctx, ln, api.New(map[string]api.Check{
+		"database":   pool.Ping,
+		"migrations": func(ctx context.Context) error { return store.CheckMigrations(ctx, pool) },
+	}))
 }
 
 // serve runs the main-origin HTTP server on ln until ctx is cancelled, then
 // shuts it down gracefully. It returns nil on a clean shutdown.
-func serve(ctx context.Context, ln net.Listener) error {
+func serve(ctx context.Context, ln net.Listener, handler http.Handler) error {
 	srv := &http.Server{
-		Handler:           http.NewServeMux(), // routes arrive with their features
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errc := make(chan error, 1)
