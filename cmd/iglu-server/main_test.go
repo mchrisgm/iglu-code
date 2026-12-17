@@ -119,7 +119,7 @@ func TestLoadConfigChecksTheBaseURL(t *testing.T) {
 	if len(problems) != 0 || cfg.baseURL != "https://iglu.firm.example" {
 		t.Errorf("https origin: baseURL = %q, problems = %q", cfg.baseURL, problems)
 	}
-	for name, value := range map[string]string{
+	for name, value := range map[string]string{ //nolint:gosec // G101: a made-up address the loader must refuse
 		"plain http":   "http://iglu.firm.example",
 		"with a path":  "https://firm.example/iglu",
 		"with a query": "https://iglu.firm.example?x=1",

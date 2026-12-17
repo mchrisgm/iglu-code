@@ -23,7 +23,7 @@ import (
 const (
 	tenant   = "0f0f0f0f-1111-2222-3333-444444444444"
 	clientID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
-	secret   = "login-secret-from-the-cookie-0123456789abcdefghi"
+	secret   = "login-secret-from-the-cookie-0123456789abcdefghi" //nolint:gosec // G101: a made-up value for tests
 )
 
 // fakeEntra is a stand-in for login.microsoftonline.com: discovery, keys and
