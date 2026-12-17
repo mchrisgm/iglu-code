@@ -52,6 +52,7 @@ The provider accounts a user signs in with. One user can have one of each provid
 | `login` | `text` | no | The current sign-in name, refreshed on each sign-in. For display only. |
 | `status` | `text` | no | `active` or `disabled`. |
 | `linked_at` | `timestamptz` | no | Defaults to `now()`. |
+| `refresh_token` | `bytea` | yes | The provider's refresh token, encrypted with the keyring (AES-256-GCM, key ID first) and bound to this row's `provider` and `subject`. Replaced at each sign-in that brings one. Never returned by the API. |
 
 Primary key `(provider, subject)`, so an account belongs to one user only. Unique index
 on `(user_id, provider)`, so a user has at most one account of each provider. Index on

@@ -615,3 +615,36 @@ and the two REST calls. A real sign-in needs a GitHub App.
   each test's requests with its own `X-Forwarded-For` address. The suite had grown
   past the 300 requests a minute allowed per client; the limits stay as they are in
   mock mode, and no test can use up another's allowance.
+
+## D-034: Stored provider tokens and key rotation (§3, §4)
+
+- **What is stored.** `identities.refresh_token` holds the refresh token the provider
+  issued at the last sign-in or link, sealed with the keyring. Access tokens are not
+  stored: they are short-lived, and whatever needs one will get it with the refresh
+  token. That is "refresh tokens and provider tokens are encrypted" with nothing kept
+  that does not have to be.
+- **Bound to its row.** The keyring's context is
+  `identities.refresh_token:<provider>:<subject>`, so a sealed token copied into
+  another account's row, or another column, does not open.
+- **A sign-in without a refresh token keeps the stored one.** It is still the newest
+  Iglu holds. Unlinking deletes the row and the token with it. Iglu does not revoke
+  the token at the provider on unlink; that can follow with offboarding (row 9f5).
+- **Scopes (verified against the providers' documentation).** Microsoft: `openid
+  profile email offline_access User.Read`; a refresh token is issued only with
+  `offline_access`. The Azure DevOps scope of §4 is added with repository access,
+  where incremental consent covers it. GitHub: `scope=offline_access`, the one scope a
+  GitHub App accepts, which makes user tokens expire (8 hours) and come with a
+  refresh token (6 months) whatever the app's own setting. GitHub replaces the
+  refresh token every time it is used, so the refresh task must store the new one in
+  the same step.
+- **`iglu-admin rotate-keys`** is a new host-side binary using the standard `flag`
+  package (§33). It reads `IGLU_DATABASE_URL` and `IGLU_ENC_KEYS`, refuses a database
+  with pending migrations (only the server migrates), locks the token rows, and seals
+  each stale one with the newest key in one transaction. A token no configured key
+  opens is left unchanged and makes the command exit 1: deleting it would turn a
+  recoverable mistake (a key removed too early) into data loss. Exit codes: 0 done, 1
+  failed, 2 misuse. More sealed columns join the same command as they arrive.
+- **Mock mode** uses a key that dies with the process, so a token from an earlier
+  demo run cannot be opened; the next sign-in replaces it. Nothing reads it yet.
+- **Split.** Row 9f3 became 9f3a (this) and 9f3b: the 15-minute refresh task, with the
+  GitHub membership check on every refresh.

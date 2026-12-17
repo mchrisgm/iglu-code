@@ -60,13 +60,17 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | Variable | Default | Description |
 |---|---|---|
 | `IGLU_DATABASE_URL` | none (required) | Postgres connection URL. Bootstrap only: it cannot be changed from the dashboard. |
-| `IGLU_ENC_KEYS` | none (required, except in mock mode) | Keys that encrypt stored secrets such as sign-in tokens: comma-separated `id:key` entries, newest first, each key 32 random bytes in base64 (`openssl rand -base64 32`). To rotate, put a new entry first and keep the old ones until everything is re-encrypted. Back these up apart from the database: without them the stored secrets cannot be read. |
+| `IGLU_ENC_KEYS` | none (required, except in mock mode) | Keys that encrypt stored secrets such as sign-in tokens: comma-separated `id:key` entries, newest first, each key 32 random bytes in base64 (`openssl rand -base64 32`). To rotate, follow [Encryption keys](docs/admin/encryption-keys.md). Back these up apart from the database: without them the stored secrets cannot be read. |
 | `IGLU_BASE_URL` | none (required, except in mock mode) | The address people open Iglu at, such as `https://iglu.firm.example`: scheme and host only. It must be HTTPS. Sign-in providers send people back to addresses under it. |
 | `IGLU_ENTRA_CLIENT_SECRET` | none | The client secret of Iglu's Microsoft Entra app registration. See [Sign in with Microsoft](docs/admin/sign-in-microsoft.md). |
 | `IGLU_GITHUB_CLIENT_SECRET` | none | The client secret of the firm's GitHub App. See [Sign in with GitHub](docs/admin/sign-in-github.md). Your GitHub organisation should require two-factor authentication and SAML single sign-on. |
 | `IGLU_ALLOW_INSECURE_DEV` | off | `1` accepts a plain-HTTP `IGLU_BASE_URL`. For local development only, never with real users or data. |
 | `IGLU_MOCK` | off | `1` simulates every external system (identity provider, Proxmox, source control and the rest). For demos and tests only, never with real users or data. |
 | `IGLU_TEST_DATABASE_URL` | the compose database | Tests only. A Postgres server on which the tests may create and drop databases. |
+
+`make build` also builds `bin/iglu-admin`, the host-side tool. It reads
+`IGLU_DATABASE_URL` and `IGLU_ENC_KEYS` like the server. Its one command so far is
+`iglu-admin rotate-keys` ([Encryption keys](docs/admin/encryption-keys.md)).
 
 Everything else is a setting stored in the database
 ([settings reference](docs/settings-reference.md)). Some settings can take their
