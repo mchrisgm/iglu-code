@@ -510,11 +510,83 @@ export interface paths {
         put?: never;
         /**
          * Sign a person out everywhere.
-         * @description Needs `users.suspend` and a recent sign-in. Ends every session of the
-         *     person, whatever they signed in with. They can sign in again; to stop
+         * @description Needs `users.suspend` for the person's part of the organisation, and
+         *     a recent sign-in. Ends every session of the person, whatever they
+         *     signed in with. They can sign in again; to stop
          *     that, take their roles away or suspend them.
          */
         post: operations["revokeAdminSessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suspend a person by hand.
+         * @description Needs `users.suspend` for the person's part of the organisation, and
+         *     a recent sign-in. Ends every session of the person and refuses their
+         *     sign-ins until someone reinstates them. Suspending someone already
+         *     suspended changes nothing, except that a person a sign-in provider
+         *     suspended now stays out when the provider vouches for them again.
+         *     409 `conflict` for yourself; 409 `min_admins` when it would leave
+         *     fewer people with the admin role than `admins.min_admins`.
+         */
+        post: operations["suspendUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user}/reinstate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reinstate a person suspended by hand.
+         * @description Needs `users.suspend` for the person's part of the organisation, and
+         *     a recent sign-in. Reinstating someone who is not suspended changes
+         *     nothing. 409 `conflict` when a sign-in provider stopped vouching for
+         *     them: they come back by signing in.
+         */
+        post: operations["reinstateUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user}/signout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign a person out everywhere.
+         * @description Needs `users.suspend` for the person's part of the organisation, and
+         *     a recent sign-in. The same as
+         *     `POST /api/admin/admins/{user}/revoke-sessions`, for anyone.
+         */
+        post: operations["signOutUser"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1612,6 +1684,77 @@ export interface operations {
         };
     };
     revokeAdminSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person is signed out everywhere. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    suspendUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person is suspended. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    reinstateUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person may sign in again. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    signOutUser: {
         parameters: {
             query?: never;
             header?: never;

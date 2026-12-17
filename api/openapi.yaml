@@ -767,9 +767,94 @@ paths:
       operationId: revokeAdminSessions
       summary: Sign a person out everywhere.
       description: |
-        Needs `users.suspend` and a recent sign-in. Ends every session of the
-        person, whatever they signed in with. They can sign in again; to stop
+        Needs `users.suspend` for the person's part of the organisation, and
+        a recent sign-in. Ends every session of the person, whatever they
+        signed in with. They can sign in again; to stop
         that, take their roles away or suspend them.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: The person is signed out everywhere.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/suspend:
+    post:
+      operationId: suspendUser
+      summary: Suspend a person by hand.
+      description: |
+        Needs `users.suspend` for the person's part of the organisation, and
+        a recent sign-in. Ends every session of the person and refuses their
+        sign-ins until someone reinstates them. Suspending someone already
+        suspended changes nothing, except that a person a sign-in provider
+        suspended now stays out when the provider vouches for them again.
+        409 `conflict` for yourself; 409 `min_admins` when it would leave
+        fewer people with the admin role than `admins.min_admins`.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: The person is suspended.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/reinstate:
+    post:
+      operationId: reinstateUser
+      summary: Reinstate a person suspended by hand.
+      description: |
+        Needs `users.suspend` for the person's part of the organisation, and
+        a recent sign-in. Reinstating someone who is not suspended changes
+        nothing. 409 `conflict` when a sign-in provider stopped vouching for
+        them: they come back by signing in.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: The person may sign in again.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/signout:
+    post:
+      operationId: signOutUser
+      summary: Sign a person out everywhere.
+      description: |
+        Needs `users.suspend` for the person's part of the organisation, and
+        a recent sign-in. The same as
+        `POST /api/admin/admins/{user}/revoke-sessions`, for anyone.
       tags: [admin]
       parameters:
         - name: user

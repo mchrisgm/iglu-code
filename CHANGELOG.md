@@ -125,3 +125,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - **Admin → Roles & admins → Check access** answers "can this person do this, and
   why?" in words, for example which role and group allow it, or that the role
   is limited to other cost centres. Also at `POST /api/admin/check-access`.
+- Helpdesk can suspend and reinstate a person by hand and sign them out everywhere:
+  `POST /api/admin/users/{id}/suspend`, `/reinstate` and `/signout`. A helpdesk role
+  limited to some cost centres now works for people in those cost centres.
