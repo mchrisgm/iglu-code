@@ -8,10 +8,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 ## Open pull requests
 
-- [#13](https://github.com/mchrisgm/iglu-code/pull/13) `feat/p0-3-embedded-web`: the web build embedded in the server binary and served with
-  deep-link fallback and cache headers (§3).
-- `feat/p0-30-mock-mode`: the `IGLU_MOCK` switch and `make demo` (§30). Now [#14](https://github.com/mchrisgm/iglu-code/pull/14).
-- `feat/p0-4-sessions-mock-login`: users, identities and server-side sessions (§4). Stacked on #14.
+- [#15](https://github.com/mchrisgm/iglu-code/pull/15) `feat/p0-4-sessions-mock-login`: users, identities and server-side sessions (§4).
 
 ## Merged pull requests
 
@@ -26,6 +23,8 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#10](https://github.com/mchrisgm/iglu-code/pull/10) `internal/settings`: global values served from memory, validated writes, reload across instances (§5.7).
 - [#11](https://github.com/mchrisgm/iglu-code/pull/11) Client IP behind trusted proxies, `system.trusted_proxy_cidrs`, global per-client rate limit (§31).
 - [#12](https://github.com/mchrisgm/iglu-code/pull/12) Design system: `web/` scaffold, tokens with measured contrast, core components, Vitest, Playwright and `npm audit` in the gate (§29).
+- [#13](https://github.com/mchrisgm/iglu-code/pull/13) Web build embedded in the server binary, served with deep-link fallback and cache headers (§3).
+- [#14](https://github.com/mchrisgm/iglu-code/pull/14) The `IGLU_MOCK` switch and `make demo` (§30).
 
 ## P0 order of work
 
@@ -41,10 +40,10 @@ One feature is one branch and one pull request. Dependencies first.
 | 5b | Setting values: storage, validated writes, reload across instances | §5.7 | merged (#10) |
 | 4b | Client IP behind trusted proxies, global rate limit | §31 | merged (#11) |
 | 6 | Design system: tokens and core components (first UI PR) | §29 | merged (#12) |
-| 6b | Web app embedded in the server binary and served by it | §3 | in review (#13) |
+| 6b | Web app embedded in the server binary and served by it | §3 | merged (#13) |
 | 7 | Admin Settings area | §5.7 | |
-| 8 | Mock mode foundations and `make demo` | §30 | in review |
-| 9a | Users, identities and server-side sessions | §4 | in review |
+| 8 | Mock mode foundations and `make demo` | §30 | merged (#14) |
+| 9a | Users, identities and server-side sessions | §4 | in review (#15) |
 | 9b | Sign-in routes, session cookie, Origin check, login rate limit, mock identity provider | §4, §30, §31 | next |
 | 9c | Sign-in page and signed-in shell (routing, generated API types) | §4, §29 | |
 | 9d | Microsoft sign-in (Entra OIDC), token encryption keyring | §4, §3 | |
