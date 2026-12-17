@@ -1,0 +1,176 @@
+// Package entra signs people in with Microsoft Entra ID: OpenID Connect,
+// authorisation code flow with PKCE, for one tenant (spec §4).
+package entra
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"sync"
+	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+	"golang.org/x/oauth2"
+
+	"github.com/mchrisgm/iglu-code/internal/identity"
+)
+
+// DefaultAuthority is Microsoft's public cloud sign-in host.
+const DefaultAuthority = "https://login.microsoftonline.com"
+
+// Config is the app registration Iglu signs in through.
+type Config struct {
+	// Authority is the sign-in host; empty means DefaultAuthority.
+	Authority    string
+	TenantID     string
+	ClientID     string
+	ClientSecret string
+	// RedirectURL is Iglu's callback, registered on the app registration.
+	RedirectURL string
+}
+
+// Provider is the Microsoft sign-in provider. It implements
+// identity.Authenticator.
+type Provider struct {
+	tenant string
+	issuer string
+	oauth  oauth2.Config
+	client *http.Client
+
+	mu       sync.Mutex
+	verifier *oidc.IDTokenVerifier // set once discovery has succeeded
+}
+
+// New returns a provider. It does not contact Microsoft until the first
+// sign-in, so Iglu can start while Microsoft is unreachable.
+func New(cfg Config) *Provider {
+	authority := cfg.Authority
+	if authority == "" {
+		authority = DefaultAuthority
+	}
+	base := authority + "/" + cfg.TenantID
+	return &Provider{
+		tenant: cfg.TenantID,
+		issuer: base + "/v2.0",
+		oauth: oauth2.Config{
+			ClientID:     cfg.ClientID,
+			ClientSecret: cfg.ClientSecret,
+			RedirectURL:  cfg.RedirectURL,
+			// The endpoints as Microsoft documents them for a single tenant.
+			Endpoint: oauth2.Endpoint{
+				AuthURL:   base + "/oauth2/v2.0/authorize",
+				TokenURL:  base + "/oauth2/v2.0/token",
+				AuthStyle: oauth2.AuthStyleInParams,
+			},
+			Scopes: []string{oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeEmail},
+		},
+		client: &http.Client{Timeout: 10 * time.Second},
+	}
+}
+
+// nonce is the OpenID Connect nonce for a login secret. It is derived apart
+// from the PKCE challenge, so neither value reveals the other or the secret.
+func nonce(secret string) string {
+	sum := sha256.Sum256([]byte("iglu oidc nonce:" + secret))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+// AuthURL implements identity.Authenticator. The login secret is the PKCE
+// verifier; only its SHA-256 challenge goes into the address.
+func (p *Provider) AuthURL(state, secret string) string {
+	return p.oauth.AuthCodeURL(state, oauth2.S256ChallengeOption(secret), oidc.Nonce(nonce(secret)))
+}
+
+// Exchange implements identity.Authenticator: it redeems the code, then
+// accepts the ID token only if its signature, issuer, audience, expiry,
+// nonce and tenant all check out.
+func (p *Provider) Exchange(ctx context.Context, code, secret string) (identity.Profile, error) {
+	ctx = oidc.ClientContext(ctx, p.client) // also the oauth2 HTTP client key
+	verifier, err := p.idTokenVerifier(ctx)
+	if err != nil {
+		return identity.Profile{}, err
+	}
+	token, err := p.oauth.Exchange(ctx, code, oauth2.VerifierOption(secret))
+	if err != nil {
+		return identity.Profile{}, fmt.Errorf("entra: redeem code: %w", err)
+	}
+	raw, ok := token.Extra("id_token").(string)
+	if !ok {
+		return identity.Profile{}, errors.New("entra: the token response has no id_token")
+	}
+	idToken, err := verifier.Verify(ctx, raw)
+	if err != nil {
+		return identity.Profile{}, fmt.Errorf("entra: id token: %w", err)
+	}
+	var claims struct {
+		TenantID string `json:"tid"`
+		ObjectID string `json:"oid"`
+		Name     string `json:"name"`
+		Username string `json:"preferred_username"`
+		Email    string `json:"email"`
+	}
+	if err := idToken.Claims(&claims); err != nil {
+		return identity.Profile{}, fmt.Errorf("entra: id token claims: %w", err)
+	}
+	switch {
+	case idToken.Nonce == "" || idToken.Nonce != nonce(secret):
+		return identity.Profile{}, errors.New("entra: the id token belongs to another sign-in (nonce)")
+	case claims.TenantID != p.tenant:
+		return identity.Profile{}, errors.New("entra: the id token is from another tenant")
+	case claims.ObjectID == "":
+		return identity.Profile{}, errors.New("entra: the id token has no oid")
+	}
+	return identity.Profile{
+		Provider: identity.Microsoft,
+		// oid is the immutable account ID. Names and addresses change and
+		// must never identify anyone (spec §4).
+		Subject:     claims.ObjectID,
+		Login:       claims.Username,
+		DisplayName: claims.Name,
+		Email:       claims.Email,
+	}, nil
+}
+
+// idTokenVerifier reads the tenant's discovery document on first use, which
+// gives the signing keys' address. The keys are cached and fetched again
+// when a token names one that is not known. A failure is not cached.
+func (p *Provider) idTokenVerifier(ctx context.Context) (*oidc.IDTokenVerifier, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.verifier != nil {
+		return p.verifier, nil
+	}
+	// The key set outlives this request, so it must not hold its context.
+	discovered, err := oidc.NewProvider(oidc.ClientContext(context.WithoutCancel(ctx), p.client), p.issuer)
+	if err != nil {
+		return nil, fmt.Errorf("entra: discovery: %w", err)
+	}
+	p.verifier = discovered.Verifier(&oidc.Config{ClientID: p.oauth.ClientID})
+	return p.verifier, nil
+}
+
+var (
+	// policyCodes are the Entra errors that mean a conditional access policy
+	// stopped the sign-in: MFA required or not registered, an unmet external
+	// challenge, and the device and location rules (AADSTS530xx).
+	policyCodes   = regexp.MustCompile(`\bAADSTS(50076|50079|50158|530\d\d)\b`)
+	correlationID = regexp.MustCompile(`Correlation ID: ([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})\b`)
+)
+
+// PolicyError reports whether the error_description Microsoft sent to the
+// callback means the firm's conditional access policy refused the sign-in.
+// ref is Microsoft's correlation ID for IT to look up, or empty; it is
+// returned only if it has the shape of one, because the text is untrusted.
+func PolicyError(description string) (ref string, policy bool) {
+	if !policyCodes.MatchString(description) {
+		return "", false
+	}
+	if m := correlationID.FindStringSubmatch(description); m != nil {
+		ref = m[1]
+	}
+	return ref, true
+}
