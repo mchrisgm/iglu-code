@@ -63,6 +63,12 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_MOCK` | off | `1` simulates every external system (identity provider, Proxmox, source control and the rest). For demos and tests only, never with real users or data. |
 | `IGLU_TEST_DATABASE_URL` | the compose database | Tests only. A Postgres server on which the tests may create and drop databases. |
 
+Everything else is a setting stored in the database
+([settings reference](docs/settings-reference.md)). Some settings can take their
+first value from an environment variable, for example `LOGIN_PROVIDERS=microsoft`. It
+applies only when nothing is stored yet; after that the stored value wins. A value
+that is not valid stops the server from starting.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
