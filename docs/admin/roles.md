@@ -367,6 +367,32 @@ It ends every session of theirs at once, on every device, whatever they signed i
 with. It takes nothing else away: they keep their roles and can sign in again. To
 stop that, remove their roles on the Assignments tab.
 
+## Check access
+
+The fourth tab, **Check access**, answers "can this person do this, and why?". It
+needs `roles.read`.
+
+1. Search for the person and choose them.
+2. Choose the permission.
+3. Optionally choose who the action would be done to. Leave it empty to ask about the
+   whole organisation.
+4. Press **Check access**.
+
+![Check access](../screenshots/check-access-desktop.png)
+
+The answer names the role, how the person holds it and where it applies:
+
+> Allowed: users.suspend via role "helpdesk", assigned to Entra group …, scope global.
+
+or says what is missing:
+
+> Denied: users.suspend is held only for cost centres CC-100, and this is outside them.
+
+It is the answer for a session of theirs signed in with Microsoft right now: a
+just-in-time role counts only while it is active, and a person with no Microsoft
+account is always denied. A role limited to some cost centres allows an action only
+on a person in one of them, so name that person in step 3 to check it.
+
 ## Not yet available
 
 Roles for an Iglu group, expiry notices and each admin's last admin action in the

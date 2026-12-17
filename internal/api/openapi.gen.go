@@ -128,6 +128,26 @@ func (e RoleAssignmentStatus) Valid() bool {
 	}
 }
 
+// AccessDecision defines model for AccessDecision.
+type AccessDecision struct {
+	Allowed bool `json:"allowed"`
+
+	// Why The reason, in words an admin can read.
+	Why string `json:"why"`
+}
+
+// AccessQuestion defines model for AccessQuestion.
+type AccessQuestion struct {
+	// Permission A permission from the catalogue, such as `users.suspend`.
+	Permission string `json:"permission"`
+
+	// TargetUserId The person the action would be done to. Left out, the question is about the whole organisation.
+	TargetUserId *openapi_types.UUID `json:"target_user_id,omitempty"`
+
+	// UserId Whose access to check.
+	UserId openapi_types.UUID `json:"user_id"`
+}
+
 // Admin defines model for Admin.
 type Admin struct {
 	// AdminSessions Their live sessions signed in with Microsoft, the only ones roles count in.
@@ -556,6 +576,9 @@ type StartLoginParams struct {
 	Fresh *bool `form:"fresh,omitempty" json:"fresh,omitempty"`
 }
 
+// CheckAccessJSONRequestBody defines body for CheckAccess for application/json ContentType.
+type CheckAccessJSONRequestBody = AccessQuestion
+
 // CreateRoleAssignmentJSONRequestBody defines body for CreateRoleAssignment for application/json ContentType.
 type CreateRoleAssignmentJSONRequestBody = NewRoleAssignment
 
@@ -576,6 +599,9 @@ type ServerInterface interface {
 	// RevokeAdminSessions Sign a person out everywhere.
 	// (POST /api/admin/admins/{user}/revoke-sessions)
 	RevokeAdminSessions(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
+	// CheckAccess Can this person do this, and why?
+	// (POST /api/admin/check-access)
+	CheckAccess(w http.ResponseWriter, r *http.Request)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(w http.ResponseWriter, r *http.Request)
@@ -585,7 +611,7 @@ type ServerInterface interface {
 	// CreateRoleAssignment Give a role to a person or an Entra group.
 	// (POST /api/admin/role-assignments)
 	CreateRoleAssignment(w http.ResponseWriter, r *http.Request)
-	// FindPeopleForRoles Find a person to give a role to.
+	// FindPeopleForRoles Find a person to give a role to, or to check the access of.
 	// (GET /api/admin/role-assignments/people)
 	FindPeopleForRoles(w http.ResponseWriter, r *http.Request, params FindPeopleForRolesParams)
 	// DeleteRoleAssignment Take a role away.
@@ -702,6 +728,20 @@ func (siw *ServerInterfaceWrapper) RevokeAdminSessions(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeAdminSessions(w, r, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CheckAccess operation middleware
+func (siw *ServerInterfaceWrapper) CheckAccess(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckAccess(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1497,6 +1537,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/role-assignments/{id}", wrapper.DeleteRoleAssignment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/admins", wrapper.ListAdmins)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/admins/{user}/revoke-sessions", wrapper.RevokeAdminSessions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/check-access", wrapper.CheckAccess)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/permissions", wrapper.ListPermissions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/people", wrapper.ListMockPeople)
 
@@ -1610,6 +1651,84 @@ func (response RevokeAdminSessions404JSONResponse) VisitRevokeAdminSessionsRespo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckAccessRequestObject struct {
+	Body *CheckAccessJSONRequestBody
+}
+
+type CheckAccessResponseObject interface {
+	VisitCheckAccessResponse(w http.ResponseWriter) error
+}
+
+type CheckAccess200JSONResponse AccessDecision
+
+func (response CheckAccess200JSONResponse) VisitCheckAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckAccess401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CheckAccess401JSONResponse) VisitCheckAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckAccess403JSONResponse Error
+
+func (response CheckAccess403JSONResponse) VisitCheckAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckAccess404JSONResponse Error
+
+func (response CheckAccess404JSONResponse) VisitCheckAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckAccess422JSONResponse Error
+
+func (response CheckAccess422JSONResponse) VisitCheckAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -3167,6 +3286,9 @@ type StrictServerInterface interface {
 	// RevokeAdminSessions Sign a person out everywhere.
 	// (POST /api/admin/admins/{user}/revoke-sessions)
 	RevokeAdminSessions(ctx context.Context, request RevokeAdminSessionsRequestObject) (RevokeAdminSessionsResponseObject, error)
+	// CheckAccess Can this person do this, and why?
+	// (POST /api/admin/check-access)
+	CheckAccess(ctx context.Context, request CheckAccessRequestObject) (CheckAccessResponseObject, error)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(ctx context.Context, request ListPermissionsRequestObject) (ListPermissionsResponseObject, error)
@@ -3176,7 +3298,7 @@ type StrictServerInterface interface {
 	// CreateRoleAssignment Give a role to a person or an Entra group.
 	// (POST /api/admin/role-assignments)
 	CreateRoleAssignment(ctx context.Context, request CreateRoleAssignmentRequestObject) (CreateRoleAssignmentResponseObject, error)
-	// FindPeopleForRoles Find a person to give a role to.
+	// FindPeopleForRoles Find a person to give a role to, or to check the access of.
 	// (GET /api/admin/role-assignments/people)
 	FindPeopleForRoles(ctx context.Context, request FindPeopleForRolesRequestObject) (FindPeopleForRolesResponseObject, error)
 	// DeleteRoleAssignment Take a role away.
@@ -3338,6 +3460,37 @@ func (sh *strictHandler) RevokeAdminSessions(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeAdminSessionsResponseObject); ok {
 		if err := validResponse.VisitRevokeAdminSessionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CheckAccess operation middleware
+func (sh *strictHandler) CheckAccess(w http.ResponseWriter, r *http.Request) {
+	var request CheckAccessRequestObject
+
+	var body CheckAccessJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CheckAccess(ctx, request.(CheckAccessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckAccess")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckAccessResponseObject); ok {
+		if err := validResponse.VisitCheckAccessResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

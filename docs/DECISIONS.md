@@ -1370,3 +1370,30 @@ and the two REST calls. A real sign-in needs a GitHub App.
   (as for every `/api/admin` route so far), so a helpdesk role limited to some
   cost centres cannot sign people out yet. Scoped user actions come with the
   Users admin area.
+
+## D-062: Check access (§4.1)
+
+- **The question** is a person, a permission and, optionally, the person the
+  action would be done to. That last one stands for the spec's "resource Z":
+  today a resource sits in the organisation by its owner's cost centre, so a
+  person is the only kind there is. Igloos and groups join when they exist.
+  With nobody named, the question is about the whole organisation, which a
+  role limited to some cost centres does not cover; the form says so.
+- **The answer** is what `Authorize` would say in a session of that person
+  signed in with Microsoft right now, in the same words (D-060). Someone with
+  no Microsoft account is told roles count only in such a session; someone
+  suspended is told they cannot sign in. A just-in-time role counts only if it
+  is active now.
+- **Who may ask.** `roles.read`. It is a question asked with `POST`, and it
+  changes nothing, so it is the one `/api/admin` request that is not `GET` and
+  does not ask for a recent sign-in (D-047). The gate names it; any other new
+  route still asks.
+- **Finding the person** uses the search made for giving a role (D-054). It
+  needed `roles.assign`; it now needs `roles.read`, or Check access would work
+  only for people who can give roles. This loosens an earlier choice of mine:
+  someone who can read roles can now search active people with a Microsoft
+  account by name and sign-in name. They already see the names and sign-in
+  names of everyone who holds a role, and every built-in role that reads roles
+  also holds `users.read`.
+- **Every query is to be audited** (spec). A log line stands in until the audit
+  log exists (issue #59).

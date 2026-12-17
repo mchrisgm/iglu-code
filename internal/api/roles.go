@@ -29,12 +29,14 @@ var adminOperations = map[string]roles.Permission{
 	"ListRoleAssignments":  "roles.read",
 	"CreateRoleAssignment": "roles.assign",
 	"DeleteRoleAssignment": "roles.assign",
-	"FindPeopleForRoles":   "roles.assign",
-	"GetRoleMapStatus":     "roles.read",
+	// Check access needs to find a person too, so reading roles is enough.
+	"FindPeopleForRoles": "roles.read",
+	"GetRoleMapStatus":   "roles.read",
 
 	"ListAdmins": "roles.read",
 	// Signing someone out everywhere is part of what users.suspend allows.
 	"RevokeAdminSessions": "users.suspend",
+	"CheckAccess":         "roles.read",
 }
 
 // admit decides whether the request may reach an admin operation. When it
@@ -65,7 +67,9 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// checked after the permission, so only someone who may make the change
 	// is sent to sign in again. A session with no sign-in time counts as
 	// older than any window (time.Since of the zero time is the maximum).
-	if r.Method != http.MethodGet && r.Method != http.MethodHead && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
+	// Check access is a question asked with POST; it changes nothing.
+	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess"
+	if changes && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		_ = stepUpRequired.write(w)
 		return false
 	}
@@ -188,6 +192,7 @@ func (r refused) write(w http.ResponseWriter) error {
 }
 
 func (r refused) VisitCreateRoleResponse(w http.ResponseWriter) error     { return r.write(w) }
+func (r refused) VisitCheckAccessResponse(w http.ResponseWriter) error    { return r.write(w) }
 func (r refused) VisitActivateMyRoleResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitChangeRoleResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r refused) VisitDeleteRoleResponse(w http.ResponseWriter) error     { return r.write(w) }
