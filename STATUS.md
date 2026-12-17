@@ -4,11 +4,13 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 4b below: client IP and rate limits (§31)
+**Next task:** row 6 below: the design system, the first UI pull request (§29)
 
 ## Open pull requests
 
-- `feat/p0-5.7-setting-values`: `internal/settings`, global values served from memory, validated writes, reload across instances (§5.7).
+- `feat/p0-5.7-setting-values`: `internal/settings`, global values served from memory, validated writes, reload across instances (§5.7). Now [#10](https://github.com/mchrisgm/iglu-code/pull/10).
+- `feat/p0-31-client-ip-rate-limits`: client IP behind trusted proxies, the
+  `system.trusted_proxy_cidrs` setting, global per-client rate limit (§31). Stacked on #10.
 
 ## Merged pull requests
 
@@ -33,8 +35,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 4 | HTTP middleware: request ID, logging, recovery, security headers, size limits | §3, §31 | merged (#8) |
 | 5 | Settings registry: definitions, validation, generated reference | §5.7, §3 | merged (#9) |
 | 5b | Setting values: storage, validated writes, reload across instances | §5.7 | in review |
-| 4b | Client IP behind trusted proxies, rate limits | §31 | next |
-| 6 | Design system: tokens and core components (first UI PR) | §29 | |
+| 4b | Client IP behind trusted proxies, global rate limit | §31 | in review |
+| 6 | Design system: tokens and core components (first UI PR) | §29 | next |
 | 7 | Admin Settings area | §5.7 | |
 | 8 | Mock mode foundations and `make demo` | §30 | |
 | 9 | Microsoft and GitHub login | §4 | |

@@ -18,3 +18,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   named), and the API description in `api/openapi.yaml`.
 - Every response carries strict security headers and an `X-Request-ID`, which also
   appears on each log line for that request. Request bodies are limited to 1 MB.
+- Behind a reverse proxy, set `system.trusted_proxy_cidrs` so Iglu sees each client's
+  real address. Each client is limited to 300 requests per minute (HTTP 429 beyond).

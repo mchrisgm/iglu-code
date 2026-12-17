@@ -236,3 +236,29 @@ because settings such as the trusted proxy list are read on every request.
 - **Environment seeds** (§5.7: an upper-case name seeds a value on first start) are
   added with the first setting that has such a name in the spec, `MIN_ADMINS` and its
   neighbours in the roles work. Neither setting registered so far has one.
+
+## D-020: Client IP and the global rate limit (§31)
+
+- **Client IP** follows §31 exactly: `X-Forwarded-For` counts only when the direct
+  peer is in `system.trusted_proxy_cidrs`, and then the right-most address that is not
+  itself trusted is the client. Where the spec is silent: an entry that is not a bare
+  IP address (garbage, or `ip:port`) makes Iglu fall back to the peer instead of
+  guessing; IPv4-mapped IPv6 addresses are unmapped before matching; several header
+  lines are read as one list.
+- **`system.trusted_proxy_cidrs`** keeps the key the spec gives it, so it sits in the
+  System category. It is marked four-eyes explicitly, because a wrong value lets
+  clients forge their address. If the setting cannot be read, no proxy is trusted.
+- **The limiter is a token bucket per client**: a burst of up to 300, refilled at 5 per
+  second, which is the spec's 300 per minute. A refused request gets 429 in the error
+  shape with `Retry-After`. Idle clients are forgotten after a minute, so memory
+  follows active clients.
+- **IPv6 clients are counted per /64**, the block one customer normally holds.
+  Otherwise one machine could rotate addresses past the limit.
+- **The limiter is in memory, per server instance.** With N instances behind a load
+  balancer a client can reach N times the limit. That is acceptable for this limit,
+  whose job is to stop one client from flooding the service, and it avoids a database
+  write per request. The login limit (20 per minute per IP, §31) protects accounts, so
+  when it lands with sign-in it will be decided again with that in mind.
+- The limits are constants, as §31 states them, not settings. Health endpoints count
+  like any other request. The login, internal-API and egress limits arrive with those
+  features.
