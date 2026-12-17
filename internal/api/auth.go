@@ -162,7 +162,12 @@ func (s *Server) StartLogin(ctx context.Context, request StartLoginRequestObject
 	if limited {
 		return StartLogin429JSONResponse(tooManySignIns), nil
 	}
-	location := provider.AuthURL(loginState(secret), secret)
+	var location string
+	if again, can := provider.(identity.Reauthenticator); can && request.Params.Fresh != nil && *request.Params.Fresh {
+		location = again.FreshAuthURL(loginState(secret), secret)
+	} else {
+		location = provider.AuthURL(loginState(secret), secret)
+	}
 	return StartLogin302Response{Headers: StartLogin302ResponseHeaders{Location: &location}}, nil
 }
 
@@ -250,6 +255,13 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 	if err != nil {
 		slog.ErrorContext(ctx, "sign-in failed", "error", err.Error())
 		return fail("sign_in_failed", "internal error")
+	}
+	// Signing in again replaces the browser's session, so the old one ends
+	// here instead of living on unseen until it times out.
+	if old, err := x.r.Cookie(sessionCookie); err == nil {
+		if err := s.identity.SignOut(ctx, old.Value); err != nil {
+			slog.ErrorContext(ctx, "cannot end the replaced session", "error", err.Error())
+		}
 	}
 	// No Max-Age: the cookie goes when the browser closes, and the server
 	// ends the session at its lifetime or idle timeout either way.

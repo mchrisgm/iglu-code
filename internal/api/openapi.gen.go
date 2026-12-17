@@ -214,6 +214,14 @@ type FinishLoginParams struct {
 	ErrorDescription *string `form:"error_description,omitempty" json:"error_description,omitempty"`
 }
 
+// StartLoginParams defines parameters for StartLogin.
+type StartLoginParams struct {
+	// Fresh Ask the provider to make the person enter their credentials again
+	// instead of letting single sign-on answer. Used for step-up before
+	// admin actions. A provider that cannot do this signs in as usual.
+	Fresh *bool `form:"fresh,omitempty" json:"fresh,omitempty"`
+}
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetMe The signed-in person.
@@ -239,7 +247,7 @@ type ServerInterface interface {
 	FinishLogin(w http.ResponseWriter, r *http.Request, provider Provider, params FinishLoginParams)
 	// StartLogin Start signing in. Sends the browser to the provider.
 	// (GET /auth/login/{provider})
-	StartLogin(w http.ResponseWriter, r *http.Request, provider Provider)
+	StartLogin(w http.ResponseWriter, r *http.Request, provider Provider, params StartLoginParams)
 	// Logout End the current session.
 	// (POST /auth/logout)
 	Logout(w http.ResponseWriter, r *http.Request)
@@ -486,8 +494,24 @@ func (siw *ServerInterfaceWrapper) StartLogin(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartLoginParams
+
+	// ------------- Optional query parameter "fresh" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "fresh", r.URL.Query(), &params.Fresh, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "fresh"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "fresh", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.StartLogin(w, r, provider)
+		siw.Handler.StartLogin(w, r, provider, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1046,6 +1070,7 @@ func (response FinishLogin302Response) VisitFinishLoginResponse(w http.ResponseW
 
 type StartLoginRequestObject struct {
 	Provider Provider `json:"provider"`
+	Params   StartLoginParams
 }
 
 type StartLoginResponseObject interface {
@@ -1468,10 +1493,11 @@ func (sh *strictHandler) FinishLogin(w http.ResponseWriter, r *http.Request, pro
 }
 
 // StartLogin operation middleware
-func (sh *strictHandler) StartLogin(w http.ResponseWriter, r *http.Request, provider Provider) {
+func (sh *strictHandler) StartLogin(w http.ResponseWriter, r *http.Request, provider Provider, params StartLoginParams) {
 	var request StartLoginRequestObject
 
 	request.Provider = provider
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.StartLogin(ctx, request.(StartLoginRequestObject))

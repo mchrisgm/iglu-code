@@ -459,3 +459,36 @@ func TestRefreshReturnsTheDirectoryAndKeepsTheTokenWhenItCannotBeRead(t *testing
 		t.Fatalf("Refresh = %+v, %v; want the new token beside a failure that is not ErrRevoked", got, err)
 	}
 }
+
+func TestFreshAuthURLAsksMicrosoftForCredentialsAgain(t *testing.T) {
+	f := newFake(t)
+	plain, err := url.Parse(f.provider().AuthURL("the-state", secret))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := url.Parse(f.provider().FreshAuthURL("the-state", secret))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := plain.Query().Get("prompt"); got != "" {
+		t.Errorf("an ordinary sign-in has prompt=%q, want single sign-on left alone", got)
+	}
+	want := plain.Query()
+	want.Set("prompt", "login")
+	if !reflect.DeepEqual(fresh.Query(), want) || fresh.Path != plain.Path {
+		t.Errorf("fresh = %s\nwant the ordinary address plus prompt=login", fresh)
+	}
+}
+
+func TestExchangeReadsWhenThePersonAuthenticated(t *testing.T) {
+	f := newFake(t)
+	at := time.Now().Add(-3 * time.Hour).Truncate(time.Second)
+	f.claims["auth_time"] = at.Unix()
+	got, err := f.provider().Exchange(context.Background(), "the-code", secret)
+	if err != nil {
+		t.Fatalf("Exchange: %v", err)
+	}
+	if !got.AuthenticatedAt.Equal(at) {
+		t.Errorf("AuthenticatedAt = %v, want %v", got.AuthenticatedAt, at)
+	}
+}

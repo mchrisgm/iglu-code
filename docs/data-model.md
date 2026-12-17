@@ -95,7 +95,8 @@ SHA-256, so a copy of the table cannot be used to sign in.
 | `user_agent` | `text` | no | The browser at sign-in. |
 | `created_at` | `timestamptz` | no | When the person signed in. |
 | `last_seen_at` | `timestamptz` | no | Updated at most once a minute while the session is used. |
-| `expires_at` | `timestamptz` | no | The absolute end, fixed at sign-in. |
+| `expires_at` | `timestamptz` | no | The absolute end, fixed at sign-in. A shorter lifetime that holds later (an admin session, a lowered setting) ends the session sooner. |
+| `authenticated_at` | `timestamptz` | yes | When the person last entered their credentials at the provider (migration `00011`); step-up compares against it. Null when the provider did not say. |
 
 Indexes on `user_id` and `expires_at`.
 

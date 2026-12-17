@@ -75,6 +75,15 @@ paths:
       security: []
       parameters:
         - $ref: "#/components/parameters/Provider"
+        - name: fresh
+          in: query
+          description: |
+            Ask the provider to make the person enter their credentials again
+            instead of letting single sign-on answer. Used for step-up before
+            admin actions. A provider that cannot do this signs in as usual.
+          schema:
+            type: boolean
+            default: false
       responses:
         "302":
           description: Go to the provider's sign-in page.

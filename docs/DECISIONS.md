@@ -912,3 +912,32 @@ and the two REST calls. A real sign-in needs a GitHub App.
   navy text (10.9:1), under the top bar on every signed-in page. It says the session
   ends after at most 15 minutes without use.
 - **Step-up** is its own slice (row 10c3).
+
+## D-045: Step-up groundwork (§4)
+
+- **Checked against the docs** (Microsoft identity platform, "OpenID Connect" and
+  "Authorization code flow"): `prompt=login` "forces the user to enter their
+  credentials on that request, negating single sign-on". `max_age` is not in
+  Microsoft's parameter tables, so Iglu does not rely on it. `auth_time`, "time when
+  the user last authenticated", is an optional ID token claim the app registration
+  turns on ("Optional claims reference").
+- **What proves a fresh sign-in is `auth_time`, not the request.** The browser builds
+  nothing but could alter the authorize address and drop `prompt=login`; someone at an
+  unlocked machine is the very case step-up is for. So each session stores
+  `authenticated_at` from the verified ID token, and step-up will compare that with
+  the clock. Without the claim it is null and the session is never fresh: admin
+  changes are then refused until the claim is added. The setup guide says so.
+- **A time in the future is stored as the sign-in time**, never later.
+- **`GET /auth/login/{provider}?fresh=true`** asks the provider for credentials again
+  when it can (`identity.Reauthenticator`, Microsoft only). GitHub sessions hold no
+  role, so GitHub has no step-up and signs in as usual.
+- **Signing in again ends the session it replaces.** Before this the old session
+  lived on unseen until it timed out.
+- **Mock mode:** choosing someone in the picker counts as entering credentials now.
+- **Not in this slice:** the 10-minute window setting, the refusal itself and the
+  prompt in the web app. They land with the first admin route that changes something
+  (row 10d), so that nothing ships unused. My reading of "every admin-class action
+  needs a fresh login" is that an action is a request that changes something; reading
+  a list will need the permission but not a sign-in from the last 10 minutes.
+  Otherwise an admin would sign in again every 10 minutes just to look.
+- **Not tried against a real tenant**, like the rest of Microsoft sign-in ([#38](https://github.com/mchrisgm/iglu-code/issues/38)).

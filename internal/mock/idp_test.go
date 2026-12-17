@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/roles"
@@ -165,5 +166,16 @@ func TestTheCastHoldsItsRolesThroughEntraGroups(t *testing.T) {
 		if slices.Contains(slices.Collect(maps.Values(groupOf)), g.ID) {
 			t.Errorf("hugo's GitHub account holds the mapped group %s", g.ID)
 		}
+	}
+}
+
+func TestTheMockPickerCountsAsAuthenticatingNow(t *testing.T) {
+	before := time.Now()
+	got, err := IdP(identity.Microsoft).Exchange(context.Background(), "carol", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AuthenticatedAt.Before(before) || got.AuthenticatedAt.After(time.Now()) {
+		t.Errorf("AuthenticatedAt = %v, want now", got.AuthenticatedAt)
 	}
 }

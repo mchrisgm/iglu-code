@@ -60,18 +60,19 @@ func (q *Queries) CreateIdentity(ctx context.Context, arg CreateIdentityParams) 
 }
 
 const createSession = `-- name: CreateSession :exec
-INSERT INTO sessions (id_hash, user_id, auth_provider, ip, user_agent, created_at, last_seen_at, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $6, $7)
+INSERT INTO sessions (id_hash, user_id, auth_provider, ip, user_agent, created_at, last_seen_at, expires_at, authenticated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8)
 `
 
 type CreateSessionParams struct {
-	IDHash       []byte
-	UserID       pgtype.UUID
-	AuthProvider string
-	Ip           *netip.Addr
-	UserAgent    string
-	CreatedAt    pgtype.Timestamptz
-	ExpiresAt    pgtype.Timestamptz
+	IDHash          []byte
+	UserID          pgtype.UUID
+	AuthProvider    string
+	Ip              *netip.Addr
+	UserAgent       string
+	CreatedAt       pgtype.Timestamptz
+	ExpiresAt       pgtype.Timestamptz
+	AuthenticatedAt pgtype.Timestamptz
 }
 
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) error {
@@ -83,6 +84,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 		arg.UserAgent,
 		arg.CreatedAt,
 		arg.ExpiresAt,
+		arg.AuthenticatedAt,
 	)
 	return err
 }
@@ -268,7 +270,7 @@ func (q *Queries) GetIdentity(ctx context.Context, arg GetIdentityParams) (GetId
 }
 
 const getSession = `-- name: GetSession :one
-SELECT s.user_id, s.auth_provider, s.created_at, s.last_seen_at, s.expires_at,
+SELECT s.user_id, s.auth_provider, s.created_at, s.last_seen_at, s.expires_at, s.authenticated_at,
        u.display_name, u.email, u.status AS user_status
 FROM sessions s
 JOIN users u ON u.id = s.user_id
@@ -276,14 +278,15 @@ WHERE s.id_hash = $1
 `
 
 type GetSessionRow struct {
-	UserID       pgtype.UUID
-	AuthProvider string
-	CreatedAt    pgtype.Timestamptz
-	LastSeenAt   pgtype.Timestamptz
-	ExpiresAt    pgtype.Timestamptz
-	DisplayName  string
-	Email        pgtype.Text
-	UserStatus   string
+	UserID          pgtype.UUID
+	AuthProvider    string
+	CreatedAt       pgtype.Timestamptz
+	LastSeenAt      pgtype.Timestamptz
+	ExpiresAt       pgtype.Timestamptz
+	AuthenticatedAt pgtype.Timestamptz
+	DisplayName     string
+	Email           pgtype.Text
+	UserStatus      string
 }
 
 func (q *Queries) GetSession(ctx context.Context, idHash []byte) (GetSessionRow, error) {
@@ -295,6 +298,7 @@ func (q *Queries) GetSession(ctx context.Context, idHash []byte) (GetSessionRow,
 		&i.CreatedAt,
 		&i.LastSeenAt,
 		&i.ExpiresAt,
+		&i.AuthenticatedAt,
 		&i.DisplayName,
 		&i.Email,
 		&i.UserStatus,

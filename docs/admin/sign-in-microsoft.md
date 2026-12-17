@@ -29,6 +29,12 @@ later check that the account still exists. If your tenant does not let people co
 for themselves, grant admin consent for them on the app registration. Note the
 **Directory (tenant) ID** and the **Application (client) ID** from the overview page.
 
+Then add one optional claim. Under **Token configuration**, choose **Add optional
+claim**, token type **ID**, and tick **`auth_time`**. It tells Iglu when the person
+last entered their credentials. Iglu asks admins to sign in again before they change
+anything, and without this claim it cannot tell that they did, so those changes will
+be refused.
+
 ## 2. Configure Iglu
 
 Set these where Iglu's environment is defined, then start (or restart) Iglu:
@@ -82,6 +88,14 @@ tried against a real tenant.
 Every 15 minutes Iglu asks Microsoft whether each account is still good, and suspends
 a person whose account was disabled or removed; see
 [When someone leaves](offboarding.md).
+
+## Signing in again before admin changes
+
+Single sign-on can let a person into Iglu hours after they last typed a password.
+Before an admin changes anything, Iglu wants a sign-in from the last 10 minutes. It
+sends the browser to Microsoft with `prompt=login`, which makes Microsoft ask for
+credentials again, and then reads the `auth_time` claim of the new ID token to see
+that it happened. The new session replaces the old one.
 
 ## Conditional access
 

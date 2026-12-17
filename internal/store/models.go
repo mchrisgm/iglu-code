@@ -63,14 +63,15 @@ type RoleParent struct {
 }
 
 type Session struct {
-	IDHash       []byte
-	UserID       pgtype.UUID
-	AuthProvider string
-	Ip           *netip.Addr
-	UserAgent    string
-	CreatedAt    pgtype.Timestamptz
-	LastSeenAt   pgtype.Timestamptz
-	ExpiresAt    pgtype.Timestamptz
+	IDHash          []byte
+	UserID          pgtype.UUID
+	AuthProvider    string
+	Ip              *netip.Addr
+	UserAgent       string
+	CreatedAt       pgtype.Timestamptz
+	LastSeenAt      pgtype.Timestamptz
+	ExpiresAt       pgtype.Timestamptz
+	AuthenticatedAt pgtype.Timestamptz
 }
 
 type Setting struct {

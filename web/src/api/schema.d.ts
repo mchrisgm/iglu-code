@@ -403,7 +403,14 @@ export interface operations {
     };
     startLogin: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Ask the provider to make the person enter their credentials again
+                 *     instead of letting single sign-on answer. Used for step-up before
+                 *     admin actions. A provider that cannot do this signs in as usual.
+                 */
+                fresh?: boolean;
+            };
             header?: never;
             path: {
                 provider: components["parameters"]["Provider"];
