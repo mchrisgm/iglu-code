@@ -42,6 +42,30 @@ ROLE_MAP no longer matches the role assignments stored in Iglu.
 
 To stop the warning, remove `ROLE_MAP` from the environment.
 
+## The emergency admin list
+
+`IGLU_BOOTSTRAP_ADMIN_UPNS` is for first setup when you cannot use Entra groups yet,
+and for getting back in when nobody holds `admin` any more:
+
+```
+IGLU_BOOTSTRAP_ADMIN_UPNS=adm-lucy@firm.example,carol@firm.example
+```
+
+Each entry is the Microsoft sign-in name (user principal name) of an account. While the
+variable is set, a person signed in with that Microsoft account holds the `admin` role
+for the whole organisation, whatever roles are stored. Upper and lower case do not
+matter. Like every role it counts only in a session signed in with Microsoft, and not
+for a suspended person or a disabled account.
+
+The list bypasses everything Iglu does to keep role changes safe, so treat it as a
+break-glass tool:
+
+- Iglu logs a warning when it starts with the list set, and a warning naming the user
+  every time the list gives someone their permissions.
+- Assign the roles you need in Iglu, then remove the variable and restart.
+- Anyone who can change the server's environment can make themselves an admin with it.
+  Protect the environment accordingly.
+
 ## Who a role reaches
 
 A role given to an Entra group reaches the people in it, nested groups included. Iglu
@@ -58,6 +82,6 @@ A person can see what their session holds: `GET /api/me` lists it under `permiss
 ## Not yet available
 
 Changing roles and assignments in the dashboard, roles for one part of the
-organisation, temporary and just-in-time roles, the emergency admin list
-(`IGLU_BOOTSTRAP_ADMIN_UPNS`) and the admin account rule arrive with later releases.
+organisation, temporary and just-in-time roles and the admin account rule arrive with
+later releases.
 See [STATUS.md](../../STATUS.md).

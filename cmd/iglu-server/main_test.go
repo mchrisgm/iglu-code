@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -230,5 +231,18 @@ func TestLoadConfigReadsTheRoleMap(t *testing.T) {
 	}
 	if cfg, _ := load(map[string]string{"IGLU_MOCK": "1", "ROLE_MAP": "admin=" + group}); len(cfg.roleMap) != 1 {
 		t.Errorf("mock mode with its own ROLE_MAP: %+v", cfg.roleMap)
+	}
+}
+
+func TestLoadConfigReadsTheBootstrapAdmins(t *testing.T) {
+	env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys, "IGLU_BASE_URL": "https://iglu.firm.example",
+		"IGLU_BOOTSTRAP_ADMIN_UPNS": " adm-lucy@firm.example, ,carol@firm.example,"}
+	cfg, problems := loadConfig(func(k string) string { return env[k] })
+	if len(problems) != 0 || !slices.Equal(cfg.bootstrapAdmins, []string{"adm-lucy@firm.example", "carol@firm.example"}) {
+		t.Errorf("bootstrapAdmins = %q, problems = %q", cfg.bootstrapAdmins, problems)
+	}
+	delete(env, "IGLU_BOOTSTRAP_ADMIN_UPNS")
+	if cfg, _ := loadConfig(func(k string) string { return env[k] }); len(cfg.bootstrapAdmins) != 0 {
+		t.Errorf("without the variable: %q, want nobody", cfg.bootstrapAdmins)
 	}
 }

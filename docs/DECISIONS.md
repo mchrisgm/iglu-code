@@ -847,3 +847,23 @@ and the two REST calls. A real sign-in needs a GitHub App.
   assignment wait for groups and activation.
 - **`GET /api/me` lists `permissions`:** the names the session holds for any scope,
   sorted. It is for showing and hiding screens; every route asks `Authorize` again.
+
+## D-042: The emergency admin list, `IGLU_BOOTSTRAP_ADMIN_UPNS` (§4)
+
+- **What it does.** While the variable is set, a person whose active Microsoft
+  account's sign-in name is on the list holds the built-in `admin` role, global, on
+  top of whatever is stored. Nothing is written to the database: removing the
+  variable and restarting ends it. Names are compared without regard to case.
+- **Same gates as every role.** Microsoft session only, active user, active
+  Microsoft account. A GitHub login that happens to be on the list gives nothing.
+- **"Logs a warning on every use".** A warning naming the user is logged each time
+  the list contributes to someone's effective permissions, which is each request
+  that asks what they hold. A further warning is logged at start while the list is
+  set. Both become audit events with the audit log (§21).
+- **It matches the name in the ID token** (`preferred_username`, stored as the
+  account's login at each sign-in), not the immutable object id, because the spec
+  asks for UPNs and they are what an operator can type at first setup. A UPN can be
+  reassigned by a tenant admin, who could equally add themselves to the admin group,
+  so this trusts nobody new; the admin guide says to remove the list after setup.
+- **Not validated as an address.** Entries are trimmed and empty ones dropped; a
+  mistyped entry simply matches nobody.

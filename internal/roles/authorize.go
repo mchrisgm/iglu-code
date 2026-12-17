@@ -3,11 +3,14 @@ package roles
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -18,10 +21,24 @@ import (
 type Service struct {
 	pool *pgxpool.Pool
 	now  func() time.Time
+	// bootstrap is the emergency admin list: Microsoft sign-in names, in
+	// lower case.
+	bootstrap []string
 }
 
-// New returns a Service.
-func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool, now: time.Now} }
+// New returns a Service. bootstrapAdmins is IGLU_BOOTSTRAP_ADMIN_UPNS, the
+// emergency list for first setup (spec §4): a person whose Microsoft sign-in
+// name is on it holds the admin role, whatever is stored, and every use is
+// logged as a warning.
+func New(pool *pgxpool.Pool, bootstrapAdmins ...string) *Service {
+	s := &Service{pool: pool, now: time.Now}
+	for _, upn := range bootstrapAdmins {
+		if upn = strings.ToLower(strings.TrimSpace(upn)); upn != "" {
+			s.bootstrap = append(s.bootstrap, upn)
+		}
+	}
+	return s
+}
 
 // The scope types of spec §4.1.
 const (
@@ -74,6 +91,9 @@ const (
 	PrincipalUser       = "user"
 	PrincipalIgluGroup  = "iglu_group"
 	PrincipalEntraGroup = "entra_group"
+	// principalBootstrap marks what the emergency admin list gave. It is
+	// never stored.
+	principalBootstrap = "bootstrap"
 )
 
 // Grant is one permission a person holds, and how they came to hold it.
@@ -137,35 +157,65 @@ func (s *Service) Effective(ctx context.Context, userID string, microsoft bool) 
 	if err != nil {
 		return held, fmt.Errorf("roles: effective permissions: %w", err)
 	}
-	if len(assignments) == 0 {
+	listed, err := s.onBootstrapList(ctx, q, id)
+	if err != nil {
+		return held, err
+	}
+	if len(assignments) == 0 && !listed {
 		return held, nil
 	}
 	set, err := Load(ctx, q)
 	if err != nil {
 		return held, err
 	}
+	// give adds everything the role at key holds, as one assignment gave it.
+	give := func(key string, g Grant) {
+		for permission, from := range set.Effective(key) {
+			// A permission that cannot be scoped counts only in a global
+			// assignment.
+			if info, ok := Lookup(permission); !ok || g.Scope.Type != ScopeGlobal && !info.Scopeable {
+				continue
+			}
+			g.Permission, g.Role, g.From = permission, set[key].Name, from
+			held.Grants = append(held.Grants, g)
+		}
+	}
 	for _, a := range assignments {
 		var scope Scope
 		if err := json.Unmarshal(a.ScopeJson, &scope); err != nil {
 			scope = Scope{} // covers nothing
 		}
-		role := a.RoleID.String()
-		for permission, from := range set.Effective(role) {
-			// A permission that cannot be scoped counts only in a global
-			// assignment.
-			if info, ok := Lookup(permission); !ok || scope.Type != ScopeGlobal && !info.Scopeable {
-				continue
+		give(a.RoleID.String(), Grant{AssignmentID: a.ID.String(), PrincipalType: a.PrincipalType, PrincipalID: a.PrincipalID, Scope: scope})
+	}
+	if listed {
+		for key, r := range set {
+			if r.Builtin && r.Name == "admin" {
+				give(key, Grant{PrincipalType: principalBootstrap, Scope: Scope{Type: ScopeGlobal}})
 			}
-			held.Grants = append(held.Grants, Grant{
-				Permission: permission, Role: set[role].Name, From: from,
-				AssignmentID: a.ID.String(), PrincipalType: a.PrincipalType, PrincipalID: a.PrincipalID, Scope: scope,
-			})
 		}
+		slog.WarnContext(ctx, "IGLU_BOOTSTRAP_ADMIN_UPNS gave this person the admin role. The list is for first setup and emergencies: assign roles in Iglu, then remove it from the environment.",
+			"user_id", userID)
 	}
 	// Map order is random; a stable order keeps answers and explanations
 	// the same from one call to the next.
 	slices.SortStableFunc(held.Grants, func(a, b Grant) int { return strings.Compare(string(a.Permission), string(b.Permission)) })
 	return held, nil
+}
+
+// onBootstrapList says whether the user's active Microsoft account is on the
+// emergency admin list.
+func (s *Service) onBootstrapList(ctx context.Context, q *store.Queries, user pgtype.UUID) (bool, error) {
+	if len(s.bootstrap) == 0 {
+		return false, nil
+	}
+	login, err := q.MicrosoftLogin(ctx, user)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("roles: effective permissions: %w", err)
+	}
+	return slices.Contains(s.bootstrap, strings.ToLower(login)), nil
 }
 
 // Resource is what an action touches, described by where it sits in the
@@ -210,6 +260,8 @@ func (p Permissions) Authorize(permission Permission, on Resource) Decision {
 			to = "assigned to Entra group " + g.PrincipalID
 		case PrincipalIgluGroup:
 			to = "assigned to group " + g.PrincipalID
+		case principalBootstrap:
+			to = "through the emergency admin list (IGLU_BOOTSTRAP_ADMIN_UPNS)"
 		}
 		return Decision{Allowed: true, Why: fmt.Sprintf("Allowed: %s %s, %s, scope %s.", permission, via, to, g.Scope)}
 	}

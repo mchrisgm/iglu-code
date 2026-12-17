@@ -218,6 +218,21 @@ func (q *Queries) MarkImported(ctx context.Context, name string) (int64, error) 
 	return result.RowsAffected(), nil
 }
 
+const microsoftLogin = `-- name: MicrosoftLogin :one
+SELECT i.login
+FROM identities i
+JOIN users u ON u.id = i.user_id AND u.status = 'active'
+WHERE i.user_id = $1 AND i.provider = 'microsoft' AND i.status = 'active'
+`
+
+// The sign-in name (UPN) of an active user's active Microsoft account.
+func (q *Queries) MicrosoftLogin(ctx context.Context, userID pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, microsoftLogin, userID)
+	var login string
+	err := row.Scan(&login)
+	return login, err
+}
+
 const upsertBuiltinRole = `-- name: UpsertBuiltinRole :one
 INSERT INTO roles (name, description, permissions_json, is_builtin)
 VALUES ($1, $2, $3, true)
