@@ -941,3 +941,28 @@ and the two REST calls. A real sign-in needs a GitHub App.
   a list will need the permission but not a sign-in from the last 10 minutes.
   Otherwise an admin would sign in again every 10 minutes just to look.
 - **Not tried against a real tenant**, like the rest of Microsoft sign-in ([#38](https://github.com/mchrisgm/iglu-code/issues/38)).
+
+## D-046: The admin gate and the first admin routes (§4.1)
+
+- **One table, closed by default.** `adminOperations` in `internal/api` names the
+  permission each `/api/admin` operation needs. The guard that runs before every
+  handler checks it: no session is a 401; a session that does not hold the
+  permission globally is a 403 whose message is `Authorize`'s explanation. An admin
+  operation missing from the table is refused for everyone and logged as an error,
+  and a test compares the table with `api/openapi.yaml` both ways. So routes never
+  check roles by name, and a new admin route cannot ship open by oversight.
+- **The gate is the coarse check.** It asks for the permission with no resource, which
+  only a global assignment satisfies. That is exact for the global-only `roles.*`.
+  Routes for scoped permissions will ask the gate whether the person holds it
+  anywhere and check the resource in the handler; that arrives with the first one.
+- **`GET /api/admin/permissions`** is not in the spec's route list. The role editor
+  needs the catalogue with descriptions and the scopeable flag, and a small read
+  route is simpler than building it into the web app twice.
+- **Role order:** built-in roles in the order of the spec's tree, then custom roles by
+  name. `effective` carries "inherited from" as the names of the roles that own each
+  permission.
+- **Cost:** an admin request now reads the person's permissions three times (session
+  limits, the gate, and `/api/me` on page load). Still the uncached read of D-040;
+  the per-session cache is due before the admin screens make it matter.
+- **Slicing of row 10d:** 10d1 read routes and the gate; 10d2 custom role changes with
+  step-up; 10d3 assignments; 10d4 screens.

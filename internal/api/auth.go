@@ -58,7 +58,7 @@ type sessionKey struct{}
 // guard runs for every route in api/openapi.yaml before its handler. It keeps
 // API answers out of caches, enforces the rules for requests that change
 // something (spec §4), and loads the session.
-func (s *Server) guard(next StrictHandlerFunc, _ string) StrictHandlerFunc {
+func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFunc {
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -85,6 +85,9 @@ func (s *Server) guard(next StrictHandlerFunc, _ string) StrictHandlerFunc {
 				WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
 				return nil, nil
 			}
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/admin/") && !s.admit(ctx, w, operation) {
+			return nil, nil
 		}
 		return next(ctx, w, r, request)
 	}

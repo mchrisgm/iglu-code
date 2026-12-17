@@ -71,6 +71,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
   `/auth/login/microsoft?fresh=true` makes Microsoft ask for them again. The Entra app
   registration needs the optional ID token claim `auth_time`.
 - Signing in again ends the session it replaces.
+- Admin API, read side: `GET /api/admin/roles`, `/api/admin/roles/{id}` and
+  `/api/admin/permissions`, for holders of `roles.read`.
 - `IGLU_BOOTSTRAP_ADMIN_UPNS` is an emergency admin list for first setup, with a warning
   logged at every use.
 - `TRUSTED_PROXY_CIDRS` sets the trusted reverse proxies on first start, so client

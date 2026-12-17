@@ -271,6 +271,82 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/admin/roles:
+    get:
+      operationId: listRoles
+      summary: Every role, with what it gives and where that comes from.
+      description: >-
+        Needs `roles.read`. Built-in roles come first, in the order of their
+        inheritance tree, then custom roles by name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The roles.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [roles]
+                properties:
+                  roles:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Role"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/roles/{id}:
+    get:
+      operationId: getRole
+      summary: One role.
+      description: Needs `roles.read`.
+      tags: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The role.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Role"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/permissions:
+    get:
+      operationId: listPermissions
+      summary: The permission catalogue, by category.
+      description: >-
+        Needs `roles.read`. Permissions are fixed in code; this is what a role
+        editor offers.
+      tags: [admin]
+      responses:
+        "200":
+          description: The catalogue.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [categories]
+                properties:
+                  categories:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PermissionCategory"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/mock/people:
     get:
       operationId: listMockPeople
@@ -412,6 +488,84 @@ components:
         current:
           type: boolean
           description: True for the session that made this request.
+    Role:
+      type: object
+      required: [id, name, description, builtin, version, permissions, parents, effective]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        builtin:
+          type: boolean
+          description: A built-in role's own permissions and parents cannot be changed.
+        version:
+          type: integer
+          description: Goes up with every change to the role.
+        permissions:
+          type: array
+          description: The role's own permissions, sorted.
+          items:
+            type: string
+        parents:
+          type: array
+          description: The roles this one inherits from directly, by name.
+          items:
+            $ref: "#/components/schemas/RoleRef"
+        effective:
+          type: array
+          description: Everything the role gives, its own and inherited, sorted by permission.
+          items:
+            $ref: "#/components/schemas/EffectivePermission"
+    EffectivePermission:
+      type: object
+      required: [permission, from]
+      properties:
+        permission:
+          type: string
+        from:
+          type: array
+          description: >-
+            The names of the roles that hold the permission as their own: this
+            role, or roles it inherits from.
+          items:
+            type: string
+    RoleRef:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    PermissionCategory:
+      type: object
+      required: [name, permissions]
+      properties:
+        name:
+          type: string
+        permissions:
+          type: array
+          items:
+            $ref: "#/components/schemas/PermissionInfo"
+    PermissionInfo:
+      type: object
+      required: [name, description, scopeable]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          description: Completes "Allows the holder to …".
+        scopeable:
+          type: boolean
+          description: >-
+            Whether an assignment can limit it to part of the organisation. If
+            not, it counts only in a global assignment.
     MockPerson:
       type: object
       required: [code, name, login, note]

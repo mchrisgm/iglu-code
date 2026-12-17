@@ -199,6 +199,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every role, with what it gives and where that comes from.
+         * @description Needs `roles.read`. Built-in roles come first, in the order of their inheritance tree, then custom roles by name.
+         */
+        get: operations["listRoles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/roles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One role.
+         * @description Needs `roles.read`.
+         */
+        get: operations["getRole"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The permission catalogue, by category.
+         * @description Needs `roles.read`. Permissions are fixed in code; this is what a role editor offers.
+         */
+        get: operations["listPermissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mock/people": {
         parameters: {
             query?: never;
@@ -279,6 +339,43 @@ export interface components {
             expires_at: string;
             /** @description True for the session that made this request. */
             current: boolean;
+        };
+        Role: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            /** @description A built-in role's own permissions and parents cannot be changed. */
+            builtin: boolean;
+            /** @description Goes up with every change to the role. */
+            version: number;
+            /** @description The role's own permissions, sorted. */
+            permissions: string[];
+            /** @description The roles this one inherits from directly, by name. */
+            parents: components["schemas"]["RoleRef"][];
+            /** @description Everything the role gives, its own and inherited, sorted by permission. */
+            effective: components["schemas"]["EffectivePermission"][];
+        };
+        EffectivePermission: {
+            permission: string;
+            /** @description The names of the roles that hold the permission as their own: this role, or roles it inherits from. */
+            from: string[];
+        };
+        RoleRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        PermissionCategory: {
+            name: string;
+            permissions: components["schemas"]["PermissionInfo"][];
+        };
+        PermissionInfo: {
+            name: string;
+            /** @description Completes "Allows the holder to …". */
+            description: string;
+            /** @description Whether an assignment can limit it to part of the organisation. If not, it counts only in a global assignment. */
+            scopeable: boolean;
         };
         MockPerson: {
             /** @description Pass as `code` to the callback to sign in as this person. */
@@ -596,6 +693,79 @@ export interface operations {
                 content: {
                     "application/json": {
                         ended: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The roles. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        roles: components["schemas"]["Role"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The role. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Role"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listPermissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The catalogue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        categories: components["schemas"]["PermissionCategory"][];
                     };
                 };
             };

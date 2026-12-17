@@ -20,6 +20,9 @@ type Role struct {
 	// Builtin roles ship with Iglu: their own permissions cannot be changed,
 	// but custom roles may inherit from them.
 	Builtin bool
+	// Version goes up with every change to a stored role. Zero for a role
+	// that was not read from the database.
+	Version int
 }
 
 // Set is every role, by a key of the caller's choosing: the name for the
