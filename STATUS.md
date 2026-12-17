@@ -8,9 +8,8 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 ## Open pull requests
 
-- `feat/p0-5.7-setting-values`: `internal/settings`, global values served from memory, validated writes, reload across instances (§5.7). Now [#10](https://github.com/mchrisgm/iglu-code/pull/10).
-- `feat/p0-31-client-ip-rate-limits`: client IP behind trusted proxies, the
-  `system.trusted_proxy_cidrs` setting, global per-client rate limit (§31). Stacked on #10.
+- [#11](https://github.com/mchrisgm/iglu-code/pull/11) `feat/p0-31-client-ip-rate-limits`: client IP behind trusted proxies, the
+  `system.trusted_proxy_cidrs` setting, global per-client rate limit (§31).
 
 ## Merged pull requests
 
@@ -22,6 +21,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#7](https://github.com/mchrisgm/iglu-code/pull/7) `api/openapi.yaml`, generated strict server, error shape, route check, `/healthz`, `/readyz` (§3, §19.1, §28).
 - [#8](https://github.com/mchrisgm/iglu-code/pull/8) Request IDs, access log, panic recovery, security headers, body limit (§3, §31).
 - [#9](https://github.com/mchrisgm/iglu-code/pull/9) Settings registry: definitions, categories, validation, generated reference (§5.7).
+- [#10](https://github.com/mchrisgm/iglu-code/pull/10) `internal/settings`: global values served from memory, validated writes, reload across instances (§5.7).
 
 ## P0 order of work
 
@@ -34,8 +34,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 3 | API foundations: OpenAPI, generated server, error shape, route check, health endpoints | §3, §19.1, §28 | merged (#7) |
 | 4 | HTTP middleware: request ID, logging, recovery, security headers, size limits | §3, §31 | merged (#8) |
 | 5 | Settings registry: definitions, validation, generated reference | §5.7, §3 | merged (#9) |
-| 5b | Setting values: storage, validated writes, reload across instances | §5.7 | in review |
-| 4b | Client IP behind trusted proxies, global rate limit | §31 | in review |
+| 5b | Setting values: storage, validated writes, reload across instances | §5.7 | merged (#10) |
+| 4b | Client IP behind trusted proxies, global rate limit | §31 | in review (#11) |
 | 6 | Design system: tokens and core components (first UI PR) | §29 | next |
 | 7 | Admin Settings area | §5.7 | |
 | 8 | Mock mode foundations and `make demo` | §30 | |
