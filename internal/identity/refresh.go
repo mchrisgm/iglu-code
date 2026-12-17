@@ -1,0 +1,218 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// Why a user is suspended (users.suspended_reason).
+const (
+	// suspendedByProvider: a sign-in provider stopped vouching for them. A
+	// fresh sign-in the provider verifies lifts it.
+	suspendedByProvider = "provider"
+)
+
+// RefreshResult counts what one round of RefreshDue did.
+type RefreshResult struct {
+	// Checked accounts had their provider asked.
+	Checked int
+	// Revoked accounts were disabled: the provider no longer vouches for them.
+	Revoked int
+	// Suspended users lost their Microsoft account or their last valid one.
+	Suspended int
+	// Failed checks got no answer; they are tried again next interval.
+	Failed int
+	// Skipped accounts could not be checked: their provider is not
+	// configured, or no configured key opens their token.
+	Skipped int
+}
+
+// RefreshDue asks the provider of every account that has not been checked
+// for an interval whether it still vouches for it, and keeps the new refresh
+// token (spec §4, "Offboarding and suspension"). An account the provider
+// refuses is disabled and its sessions end. The user is suspended when that
+// was their Microsoft account or their last valid one.
+//
+// It is safe to run on several servers at once: each account is locked while
+// it is checked, and a locked one is left to the server that holds it.
+//
+// shortcut: accounts are checked one after another, each inside a
+// transaction that waits for the provider; a few thousand fit in an
+// interval. Check them in parallel when a firm has more.
+func (s *Service) RefreshDue(ctx context.Context, providers map[Provider]Refresher, interval time.Duration) (RefreshResult, error) {
+	var total RefreshResult
+	for ctx.Err() == nil {
+		more, err := s.refreshNext(ctx, providers, interval, &total)
+		if err != nil {
+			return total, err
+		}
+		if !more {
+			break
+		}
+	}
+	return total, ctx.Err()
+}
+
+// refreshNext checks the account that has waited longest. more is false when
+// none is due.
+func (s *Service) refreshNext(ctx context.Context, providers map[Provider]Refresher, interval time.Duration, total *RefreshResult) (more bool, err error) {
+	// Counted only once the transaction has committed.
+	var did RefreshResult
+	// A provider may retire the old token the moment it answers, so once an
+	// account is started it is finished and saved even if the server is
+	// told to stop meanwhile. The timeout bounds a provider that hangs.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer cancel()
+	err = s.inTx(ctx, "refresh tokens", func(q *store.Queries) error {
+		now := s.now()
+		row, err := q.NextDueToken(ctx, timestamp(now.Add(-interval)))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		more = true
+		provider := Provider(row.Provider)
+		account := store.MarkTokenCheckedParams{Provider: row.Provider, Subject: row.Subject, TokenCheckedAt: timestamp(now)}
+		bound := tokenContext(provider, row.Subject)
+
+		refresher := providers[provider]
+		token, openErr := s.keys.Open(row.RefreshToken, bound)
+		if refresher == nil || openErr != nil {
+			did.Skipped++
+			return q.MarkTokenChecked(ctx, account)
+		}
+
+		did.Checked++
+		next, refreshErr := refresher.Refresh(ctx, string(token))
+		if errors.Is(refreshErr, ErrRevoked) {
+			did.Revoked++
+			suspended, err := revoke(ctx, q, row, now)
+			if suspended {
+				did.Suspended++
+			}
+			slog.WarnContext(ctx, "account disabled: its provider no longer vouches for it",
+				"provider", row.Provider, "login", row.Login, "user_id", row.UserID.String(),
+				"user_suspended", suspended, "reason", refreshErr.Error())
+			return err
+		}
+		if refreshErr != nil {
+			did.Failed++
+			slog.WarnContext(ctx, "could not ask the provider about an account; trying again next interval",
+				"provider", row.Provider, "user_id", row.UserID.String(), "error", refreshErr.Error())
+		}
+		if next != "" && next != string(token) {
+			sealed, err := s.keys.Seal([]byte(next), bound)
+			if err != nil {
+				return err
+			}
+			if err := q.SetRefreshToken(ctx, store.SetRefreshTokenParams{Provider: row.Provider, Subject: row.Subject, RefreshToken: sealed}); err != nil {
+				return err
+			}
+		}
+		return q.MarkTokenChecked(ctx, account)
+	})
+	if err != nil {
+		return false, err
+	}
+	total.Checked += did.Checked
+	total.Revoked += did.Revoked
+	total.Suspended += did.Suspended
+	total.Failed += did.Failed
+	total.Skipped += did.Skipped
+	return more, nil
+}
+
+// revoke disables an account its provider refused and ends the sessions that
+// signed in with it. The user is suspended, and all their sessions end, when
+// Microsoft refused them or no valid account remains (spec §4).
+func revoke(ctx context.Context, q *store.Queries, row store.NextDueTokenRow, now time.Time) (suspended bool, err error) {
+	if err := q.DisableIdentity(ctx, store.DisableIdentityParams{Provider: row.Provider, Subject: row.Subject, TokenCheckedAt: timestamp(now)}); err != nil {
+		return false, err
+	}
+	if _, err := q.DeleteSessionsByProvider(ctx, store.DeleteSessionsByProviderParams{UserID: row.UserID, AuthProvider: row.Provider}); err != nil {
+		return false, err
+	}
+	suspended = Provider(row.Provider) == Microsoft
+	if !suspended {
+		held, err := q.ListIdentities(ctx, row.UserID)
+		if err != nil {
+			return false, err
+		}
+		suspended = true
+		for _, h := range held {
+			if h.Status == "active" {
+				suspended = false
+			}
+		}
+	}
+	if !suspended {
+		return false, nil
+	}
+	if err := q.SuspendUser(ctx, store.SuspendUserParams{ID: row.UserID, SuspendedReason: pgtype.Text{String: suspendedByProvider, Valid: true}}); err != nil {
+		return false, err
+	}
+	_, err = q.DeleteUserSessions(ctx, row.UserID)
+	return true, err
+}
+
+// readmit decides whether an account that exists already may sign in, now
+// that its provider has verified it again. A disabled account becomes active:
+// the provider is the authority on it. A user the providers had suspended is
+// reinstated, unless Microsoft still refuses their Microsoft account. A user
+// suspended by a person stays suspended.
+func readmit(ctx context.Context, q *store.Queries, p Profile, found store.GetIdentityRow) error {
+	if found.IdentityStatus != "active" {
+		if err := q.EnableIdentity(ctx, store.EnableIdentityParams{Provider: string(p.Provider), Subject: p.Subject}); err != nil {
+			return err
+		}
+	}
+	if found.UserStatus == "active" {
+		return nil
+	}
+	if found.SuspendedReason.String != suspendedByProvider {
+		return ErrDenied
+	}
+	held, err := q.ListIdentities(ctx, found.UserID)
+	if err != nil {
+		return err
+	}
+	for _, h := range held {
+		if Provider(h.Provider) == Microsoft && h.Status != "active" {
+			return ErrDenied
+		}
+	}
+	slog.InfoContext(ctx, "user reinstated: their provider vouches for them again",
+		"provider", string(p.Provider), "user_id", found.UserID.String())
+	return q.ReinstateUser(ctx, found.UserID)
+}
+
+// RunRefresh checks due accounts every minute until ctx is cancelled, so
+// each account is asked about once an interval and the work is spread out.
+func (s *Service) RunRefresh(ctx context.Context, providers map[Provider]Refresher, interval time.Duration) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			got, err := s.RefreshDue(ctx, providers, interval)
+			if err != nil && ctx.Err() == nil {
+				slog.ErrorContext(ctx, "token refresh failed", "error", err.Error())
+			}
+			if got != (RefreshResult{}) {
+				slog.InfoContext(ctx, "token refresh", "checked", got.Checked, "revoked", got.Revoked,
+					"suspended", got.Suspended, "failed", got.Failed, "skipped", got.Skipped)
+			}
+		}
+	}
+}

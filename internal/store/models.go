@@ -11,13 +11,14 @@ import (
 )
 
 type Identity struct {
-	Provider     string
-	Subject      string
-	UserID       pgtype.UUID
-	Login        string
-	Status       string
-	LinkedAt     pgtype.Timestamptz
-	RefreshToken []byte
+	Provider       string
+	Subject        string
+	UserID         pgtype.UUID
+	Login          string
+	Status         string
+	LinkedAt       pgtype.Timestamptz
+	RefreshToken   []byte
+	TokenCheckedAt pgtype.Timestamptz
 }
 
 type Session struct {
@@ -40,10 +41,11 @@ type Setting struct {
 }
 
 type User struct {
-	ID          pgtype.UUID
-	DisplayName string
-	Email       pgtype.Text
-	Status      string
-	CreatedAt   pgtype.Timestamptz
-	LastLoginAt pgtype.Timestamptz
+	ID              pgtype.UUID
+	DisplayName     string
+	Email           pgtype.Text
+	Status          string
+	CreatedAt       pgtype.Timestamptz
+	LastLoginAt     pgtype.Timestamptz
+	SuspendedReason pgtype.Text
 }

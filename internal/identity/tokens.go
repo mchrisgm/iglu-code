@@ -24,7 +24,12 @@ func (s *Service) keepToken(ctx context.Context, q *store.Queries, p Profile) er
 	if err != nil {
 		return fmt.Errorf("seal the refresh token: %w", err)
 	}
-	return q.SetRefreshToken(ctx, store.SetRefreshTokenParams{Provider: string(p.Provider), Subject: p.Subject, RefreshToken: sealed})
+	if err := q.SetRefreshToken(ctx, store.SetRefreshTokenParams{Provider: string(p.Provider), Subject: p.Subject, RefreshToken: sealed}); err != nil {
+		return err
+	}
+	// The provider vouched for the account just now, so the next check is a
+	// full interval away.
+	return q.MarkTokenChecked(ctx, store.MarkTokenCheckedParams{Provider: string(p.Provider), Subject: p.Subject, TokenCheckedAt: timestamp(s.now())})
 }
 
 // Reseal seals every stored token that an older key sealed with the newest

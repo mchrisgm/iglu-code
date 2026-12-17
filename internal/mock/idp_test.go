@@ -70,3 +70,10 @@ func TestPeopleCoversTheSeedUsersOfTheSpec(t *testing.T) {
 		}
 	}
 }
+
+func TestIdPRefreshKeepsEveryoneSignedIn(t *testing.T) {
+	got, err := IdP(identity.GitHub).Refresh(context.Background(), "mock-refresh-hugo")
+	if err != nil || got != "mock-refresh-hugo" {
+		t.Errorf("Refresh = %q, %v; want the same token", got, err)
+	}
+}

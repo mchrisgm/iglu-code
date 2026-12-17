@@ -37,6 +37,7 @@ One row per person. Created on their first sign-in.
 | `display_name` | `text` | no | From the provider, refreshed on each sign-in. |
 | `email` | `text` | yes | From the provider. Never used to match accounts. |
 | `status` | `text` | no | `active` or `suspended`. |
+| `suspended_reason` | `text` | yes | Set exactly when `status` is `suspended` (a check constraint): `provider` when a sign-in provider stopped vouching for the person, which their next verified sign-in lifts, or `manual` when a person suspended them. |
 | `created_at` | `timestamptz` | no | Defaults to `now()`. |
 | `last_login_at` | `timestamptz` | yes | |
 
@@ -50,8 +51,9 @@ The provider accounts a user signs in with. One user can have one of each provid
 | `subject` | `text` | no | The provider's permanent id: the Entra object id or the numeric GitHub user id. |
 | `user_id` | `uuid` | no | Foreign key to `users`, deleted with the user. |
 | `login` | `text` | no | The current sign-in name, refreshed on each sign-in. For display only. |
-| `status` | `text` | no | `active` or `disabled`. |
+| `status` | `text` | no | `active`, or `disabled` once its provider no longer vouches for it. A verified sign-in with the account makes it `active` again. |
 | `linked_at` | `timestamptz` | no | Defaults to `now()`. |
+| `token_checked_at` | `timestamptz` | yes | When the provider was last asked about the account (a sign-in counts). The refresh task takes accounts not asked for 15 minutes. |
 | `refresh_token` | `bytea` | yes | The provider's refresh token, encrypted with the keyring (AES-256-GCM, key ID first) and bound to this row's `provider` and `subject`. Replaced at each sign-in that brings one. Never returned by the API. |
 
 Primary key `(provider, subject)`, so an account belongs to one user only. Unique index

@@ -61,6 +61,10 @@ sign-in, and names your tenant. People are identified by their immutable object 
 (`oid`), never by e-mail address or name, so a renamed account stays the same person
 and a reused address does not become them.
 
+Every 15 minutes Iglu asks Microsoft whether each account is still good, and suspends
+a person whose account was disabled or removed; see
+[When someone leaves](offboarding.md).
+
 ## Conditional access
 
 Iglu does not weaken your conditional access policies: Microsoft applies them before
@@ -84,6 +88,6 @@ as a `sign-in refused` warning with the request ID. Common causes:
 
 ## Not yet available
 
-Reading department and manager from Microsoft Graph, Azure DevOps access, token
-refresh and automatic suspension arrive with later releases. See
+Reading department and manager from Microsoft Graph and Azure DevOps access arrive
+with later releases. See
 [STATUS.md](../../STATUS.md).

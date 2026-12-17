@@ -106,3 +106,9 @@ func (idp IdP) Exchange(_ context.Context, code, _ string) (identity.Profile, er
 	}
 	return identity.Profile{}, fmt.Errorf("mock: nobody called %q can sign in with %s", code, provider)
 }
+
+// Refresh implements identity.Refresher. Nobody in the mock directory ever
+// leaves, so every account stays good and keeps its token.
+func (idp IdP) Refresh(_ context.Context, refreshToken string) (string, error) {
+	return refreshToken, nil
+}

@@ -71,6 +71,9 @@ People are identified by their numeric GitHub user ID, never by login name: a re
 account stays the same person, and a login someone else takes over does not become
 them.
 
+Membership is checked again every 15 minutes while the person is away or working; see
+[When someone leaves](offboarding.md).
+
 If GitHub cannot be reached or answers with an error, the sign-in fails with "Sign-in
 didn't complete. Try again." A GitHub outage is never treated as a refusal.
 
@@ -85,6 +88,5 @@ didn't complete. Try again." A GitHub outage is never treated as a refusal.
 
 ## Not yet available
 
-Membership is checked at sign-in only. Checking it again while a session lasts,
-reading teams, repository access and GitHub Enterprise Server addresses arrive with
+Reading teams, repository access and GitHub Enterprise Server addresses arrive with
 later releases. See [STATUS.md](../../STATUS.md).

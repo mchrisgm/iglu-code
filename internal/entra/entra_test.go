@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -30,12 +31,14 @@ const (
 // the token endpoint, signing whatever claims the test asks for.
 type fakeEntra struct {
 	*httptest.Server
-	key       *rsa.PrivateKey
-	signWith  *rsa.PrivateKey // defaults to key
-	claims    map[string]any
-	tokenForm url.Values // the last token request
-	tokenFail bool
-	down      atomic.Bool
+	key         *rsa.PrivateKey
+	signWith    *rsa.PrivateKey // defaults to key
+	claims      map[string]any
+	tokenForm   url.Values // the last token request
+	tokenFail   bool
+	nextRefresh string // the refresh token a refresh answers with; may be empty
+	tokenErr    string // the OAuth error the token endpoint answers; default invalid_grant
+	down        atomic.Bool
 }
 
 func newFake(t *testing.T) *fakeEntra {
@@ -64,7 +67,15 @@ func newFake(t *testing.T) *fakeEntra {
 		w.Header().Set("Content-Type", "application/json")
 		if f.tokenFail {
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(`{"error":"invalid_grant","error_description":"AADSTS70008: expired"}`))
+			code := f.tokenErr
+			if code == "" {
+				code = "invalid_grant"
+			}
+			_, _ = w.Write([]byte(`{"error":"` + code + `","error_description":"AADSTS50057: The user account is disabled.\r\nTrace ID: 0000aaaa"}`))
+			return
+		}
+		if r.PostForm.Get("grant_type") == "refresh_token" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at2", "refresh_token": f.nextRefresh, "token_type": "Bearer", "expires_in": 3600})
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at", "refresh_token": "rt-alice", "token_type": "Bearer", "expires_in": 3600, "id_token": f.sign(t)})
@@ -245,5 +256,45 @@ func TestPolicyErrorRecognisesConditionalAccess(t *testing.T) {
 		if policy != tc.policy || ref != tc.ref {
 			t.Errorf("%s: PolicyError = %q, %v; want %q, %v", name, ref, policy, tc.ref, tc.policy)
 		}
+	}
+}
+
+func TestRefreshReturnsTheTokenToKeep(t *testing.T) {
+	f := newFake(t)
+	f.nextRefresh = "rt-alice-2"
+	got, err := f.provider().Refresh(context.Background(), "rt-alice")
+	if err != nil || got != "rt-alice-2" {
+		t.Fatalf("Refresh = %q, %v; want rt-alice-2", got, err)
+	}
+	for key, want := range map[string]string{"grant_type": "refresh_token", "refresh_token": "rt-alice", "client_id": clientID, "client_secret": "s3cret"} {
+		if f.tokenForm.Get(key) != want {
+			t.Errorf("token request %s = %q, want %q", key, f.tokenForm.Get(key), want)
+		}
+	}
+	// Microsoft may answer without a new refresh token: the old one stays.
+	f.nextRefresh = ""
+	if got, err := f.provider().Refresh(context.Background(), "rt-alice"); err != nil || got != "rt-alice" {
+		t.Fatalf("Refresh with no new token = %q, %v; want rt-alice", got, err)
+	}
+}
+
+func TestRefreshReportsARevokedAccountOnInvalidGrantOnly(t *testing.T) {
+	f := newFake(t)
+	f.tokenFail = true
+	_, err := f.provider().Refresh(context.Background(), "rt-alice")
+	if !errors.Is(err, identity.ErrRevoked) {
+		t.Fatalf("invalid_grant: err = %v, want ErrRevoked", err)
+	}
+	if !strings.Contains(err.Error(), "AADSTS50057") || strings.Contains(err.Error(), "Trace ID") {
+		t.Errorf("err = %q; want Microsoft's error code and nothing else of its text", err)
+	}
+	// A wrong client secret or an outage must never look like a leaver.
+	f.tokenErr = "invalid_client"
+	if _, err := f.provider().Refresh(context.Background(), "rt-alice"); err == nil || errors.Is(err, identity.ErrRevoked) {
+		t.Errorf("invalid_client: err = %v, want a failure that is not ErrRevoked", err)
+	}
+	f.down.Store(true)
+	if _, err := f.provider().Refresh(context.Background(), "rt-alice"); err == nil || errors.Is(err, identity.ErrRevoked) {
+		t.Errorf("outage: err = %v, want a failure that is not ErrRevoked", err)
 	}
 }
