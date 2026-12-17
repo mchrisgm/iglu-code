@@ -4,6 +4,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -40,6 +43,8 @@ type config struct {
 	databaseURL string
 	// mock replaces every external system with a simulation (spec §30).
 	mock bool
+	// keys encrypts tokens and other secrets before they are stored (spec §3).
+	keys *keyring.Keyring
 }
 
 // loadConfig reads the bootstrap configuration and returns every problem with
@@ -56,6 +61,22 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		cfg.mock = true
 	default:
 		problems = append(problems, fmt.Sprintf("IGLU_MOCK is %q: use 1 for mock mode, or leave it unset", v))
+	}
+	switch spec := getenv("IGLU_ENC_KEYS"); {
+	case spec != "":
+		keys, err := keyring.Parse(spec)
+		if err != nil {
+			problems = append(problems, "IGLU_ENC_KEYS: "+err.Error())
+		}
+		cfg.keys = keys
+	case cfg.mock:
+		// Mock mode holds no real secrets, so a key that dies with the
+		// process keeps `make demo` free of setup.
+		raw := make([]byte, 32)
+		_, _ = rand.Read(raw) // never fails (crypto/rand)
+		cfg.keys, _ = keyring.Parse("mock:" + base64.StdEncoding.EncodeToString(raw))
+	default:
+		problems = append(problems, "IGLU_ENC_KEYS is not set (encryption keys for stored secrets; make one with: echo \"k1:$(openssl rand -base64 32)\")")
 	}
 	return cfg, problems
 }
