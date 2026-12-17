@@ -1,0 +1,59 @@
+# Encryption keys
+
+Iglu encrypts the secrets it stores, such as the refresh tokens Microsoft and GitHub
+issue at sign-in, with AES-256-GCM before they reach the database. The keys come from
+`IGLU_ENC_KEYS` and never enter the database.
+
+## The format
+
+`IGLU_ENC_KEYS` is a comma-separated list of `id:key` entries, **newest first**:
+
+```sh
+IGLU_ENC_KEYS="k2:<base64 key>,k1:<base64 key>"
+```
+
+- `id` is a short name you choose (letters, digits, `-`, `_`). Never reuse one.
+- `key` is 32 random bytes in base64: `openssl rand -base64 32`.
+
+Iglu encrypts with the first key and can read anything encrypted with any key in the
+list. Each stored value records the `id` of its key.
+
+Back the keys up apart from the database. A database backup without them cannot give
+back the stored tokens; people would have to sign in again.
+
+## Rotating a key
+
+Rotate on your own schedule, and at once if a key may have leaked.
+
+1. **Add the new key first in the list**, keeping the old ones, on every Iglu server,
+   and restart them. New values now use the new key.
+
+   ```sh
+   IGLU_ENC_KEYS="k2:$(openssl rand -base64 32),k1:<the old key>"
+   ```
+
+2. **Seal what is already stored with the new key.** Run this on the host, with the
+   same environment as the server. Iglu can stay up.
+
+   ```sh
+   iglu-admin rotate-keys
+   ```
+
+   It prints how many stored tokens it sealed again. Run it a second time: it should
+   answer `Nothing to do`.
+
+3. **Remove the old key** from `IGLU_ENC_KEYS` on every server and restart them.
+
+If a key leaked, rotating protects the stored values from that key, but treat the
+tokens it protected as exposed too if the database could also have been read.
+
+## When something goes wrong
+
+| What you see | What it means | What to do |
+|---|---|---|
+| `Left 3 stored tokens unchanged, because no key in IGLU_ENC_KEYS opens what is stored` (exit code 1) | An old key was removed before step 2, or a stored value is damaged. Nothing was deleted. | Put the old key back after the newest and run `iglu-admin rotate-keys` again. If the key is lost, those people sign in again and the token is replaced. |
+| `store: … migrations …` and "Start this version of iglu-server once" | The database has not been upgraded to this version yet. | Start the new `iglu-server` once, then run the command again. |
+| `IGLU_ENC_KEYS: entry 2 (k1): the key must be 32 bytes in base64` (exit code 2) | The variable is malformed. The message names the entry, never the key. | Fix the entry. |
+
+`iglu-admin` exits with 0 when the job is done, 1 when it failed and 2 when it was
+called or configured wrongly, so a script can check it.

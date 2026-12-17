@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -70,6 +71,10 @@ type Profile struct {
 	Login       string
 	DisplayName string
 	Email       string // may be empty
+	// RefreshToken lets Iglu ask the provider for fresh tokens later. It is
+	// a credential: stored sealed, never logged. Empty when the provider
+	// issued none.
+	RefreshToken string
 }
 
 // Authenticator is one sign-in provider: it sends the browser away to sign in
@@ -106,15 +111,17 @@ type Session struct {
 // concurrent use.
 type Service struct {
 	pool     *pgxpool.Pool
+	keys     *keyring.Keyring
 	timeouts func() (lifetime, idle time.Duration)
 	now      func() time.Time
 }
 
-// New returns a Service. timeouts returns the current absolute session
+// New returns a Service. keys seals provider tokens before they are stored
+// (spec §4, "Secrets at rest"). timeouts returns the current absolute session
 // lifetime and idle timeout; it is called on every sign-in and session check,
 // so a changed setting applies at once.
-func New(pool *pgxpool.Pool, timeouts func() (lifetime, idle time.Duration)) *Service {
-	return &Service{pool: pool, timeouts: timeouts, now: time.Now}
+func New(pool *pgxpool.Pool, keys *keyring.Keyring, timeouts func() (lifetime, idle time.Duration)) *Service {
+	return &Service{pool: pool, keys: keys, timeouts: timeouts, now: time.Now}
 }
 
 // SignIn records a verified sign-in and returns the token for the session
@@ -159,6 +166,9 @@ func (s *Service) SignIn(ctx context.Context, p Profile, c Client) (string, erro
 			Login: p.Login, Provider: string(p.Provider), Subject: p.Subject,
 			DisplayName: p.DisplayName, Email: email, At: timestamp(now), UserID: userID,
 		})
+	}
+	if err == nil {
+		err = s.keepToken(ctx, q, p)
 	}
 	if err != nil {
 		return "", fmt.Errorf("identity: sign in: %w", err)
@@ -285,7 +295,10 @@ func (s *Service) Link(ctx context.Context, userID string, p Profile) error {
 		case err == nil && found.UserID != id:
 			return ErrIdentityTaken
 		case err == nil:
-			return q.SetIdentityLogin(ctx, store.SetIdentityLoginParams{Provider: string(p.Provider), Subject: p.Subject, Login: p.Login})
+			if err := q.SetIdentityLogin(ctx, store.SetIdentityLoginParams{Provider: string(p.Provider), Subject: p.Subject, Login: p.Login}); err != nil {
+				return err
+			}
+			return s.keepToken(ctx, q, p)
 		case !errors.Is(err, pgx.ErrNoRows):
 			return err
 		}
@@ -298,9 +311,12 @@ func (s *Service) Link(ctx context.Context, userID string, p Profile) error {
 				return ErrProviderLinked
 			}
 		}
-		return q.CreateIdentity(ctx, store.CreateIdentityParams{
+		if err := q.CreateIdentity(ctx, store.CreateIdentityParams{
 			Provider: string(p.Provider), Subject: p.Subject, UserID: id, Login: p.Login, LinkedAt: timestamp(s.now()),
-		})
+		}); err != nil {
+			return err
+		}
+		return s.keepToken(ctx, q, p)
 	})
 }
 

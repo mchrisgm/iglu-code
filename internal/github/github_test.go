@@ -35,7 +35,7 @@ type fakeGitHub struct {
 func newFake(t *testing.T) *fakeGitHub {
 	t.Helper()
 	f := &fakeGitHub{
-		tokenBody:   `{"access_token":"ghu_user","token_type":"bearer","scope":""}`,
+		tokenBody:   `{"access_token":"ghu_user","expires_in":28800,"refresh_token":"ghr_user","refresh_token_expires_in":15897600,"token_type":"bearer","scope":""}`,
 		user:        `{"id":583231,"login":"hugo","name":"Hugo Contractor","email":"hugo@contractor.example"}`,
 		memberships: map[string]string{"firm": "active"},
 		orgStatus:   map[string]int{},
@@ -107,6 +107,7 @@ func TestAuthURLCarriesStateAndPKCEButNotTheSecret(t *testing.T) {
 		"code_challenge_method": "S256",
 		"code_challenge":        base64.RawURLEncoding.EncodeToString(challenge[:]),
 		"allow_signup":          "false",
+		"scope":                 "offline_access",
 	} {
 		if got := u.Query().Get(key); got != want {
 			t.Errorf("%s = %q, want %q", key, got, want)
@@ -133,7 +134,7 @@ func TestExchangeIdentifiesAnActiveMemberByNumericID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := identity.Profile{Provider: identity.GitHub, Subject: "583231", Login: "hugo", DisplayName: "Hugo Contractor", Email: "hugo@contractor.example"}
+	want := identity.Profile{Provider: identity.GitHub, Subject: "583231", Login: "hugo", DisplayName: "Hugo Contractor", Email: "hugo@contractor.example", RefreshToken: "ghr_user"}
 	if got != want {
 		t.Errorf("profile = %+v, want %+v", got, want)
 	}

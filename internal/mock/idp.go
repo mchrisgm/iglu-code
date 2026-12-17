@@ -91,7 +91,11 @@ func (idp IdP) Exchange(_ context.Context, code, _ string) (identity.Profile, er
 		if p.code != code || login == "" {
 			continue
 		}
-		profile := identity.Profile{Provider: provider, Login: login, DisplayName: p.name, Email: p.microsoft}
+		profile := identity.Profile{
+			Provider: provider, Login: login, DisplayName: p.name, Email: p.microsoft,
+			// Not a credential for anything; it exercises sealed storage.
+			RefreshToken: "mock-refresh-" + p.code,
+		}
 		if provider == identity.GitHub {
 			// GitHub's subject is the numeric user id (spec §4).
 			profile.Subject = strconv.Itoa(1000 + i)

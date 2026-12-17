@@ -24,7 +24,7 @@ func TestIdPExchangesAPersonsCodeForTheirProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Provider != identity.Microsoft || got.Subject == "" || got.DisplayName == "" || !strings.Contains(got.Login, "@") {
+	if got.Provider != identity.Microsoft || got.Subject == "" || got.DisplayName == "" || got.RefreshToken == "" || !strings.Contains(got.Login, "@") {
 		t.Errorf("profile = %+v", got)
 	}
 }

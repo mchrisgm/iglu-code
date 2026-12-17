@@ -22,7 +22,11 @@ with these choices:
 | Redirect URI, platform **Web** | `https://<your Iglu address>/auth/callback/microsoft` |
 | Client credential | A client secret. Note its expiry date; sign-in stops when it expires. |
 
-Iglu asks for the `openid`, `profile` and `email` permissions only. Note the
+Iglu asks for these delegated permissions: `openid`, `profile`, `email`,
+`offline_access` and Microsoft Graph `User.Read`. `offline_access` gives Iglu a refresh
+token, which it stores encrypted ([Encryption keys](encryption-keys.md)) so it can
+later check that the account still exists. If your tenant does not let people consent
+for themselves, grant admin consent for them on the app registration. Note the
 **Directory (tenant) ID** and the **Application (client) ID** from the overview page.
 
 ## 2. Configure Iglu

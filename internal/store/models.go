@@ -11,12 +11,13 @@ import (
 )
 
 type Identity struct {
-	Provider string
-	Subject  string
-	UserID   pgtype.UUID
-	Login    string
-	Status   string
-	LinkedAt pgtype.Timestamptz
+	Provider     string
+	Subject      string
+	UserID       pgtype.UUID
+	Login        string
+	Status       string
+	LinkedAt     pgtype.Timestamptz
+	RefreshToken []byte
 }
 
 type Session struct {

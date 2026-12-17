@@ -44,6 +44,11 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Link a second account on the Profile page, so you can sign in with Microsoft or
   GitHub as the same person, and unlink one while another remains. Accounts are
   never linked automatically.
+- Iglu now keeps the refresh token Microsoft or GitHub issues at sign-in, encrypted
+  with `IGLU_ENC_KEYS`. Microsoft sign-in asks for `offline_access` and `User.Read` as
+  well: add those delegated permissions if your tenant needs admin consent.
+- `iglu-admin rotate-keys` re-encrypts stored tokens with the newest key, so an old
+  key can be retired. See [Encryption keys](docs/admin/encryption-keys.md).
 - `TRUSTED_PROXY_CIDRS` sets the trusted reverse proxies on first start, so client
   addresses are right from the first request behind a proxy.
 - `IGLU_BASE_URL` is now required outside mock mode and must be HTTPS
