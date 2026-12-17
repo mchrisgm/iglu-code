@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, Outlet, useNavigate, useOutletContext } from 'react-router'
+import { Link, NavLink, Outlet, useNavigate, useOutletContext } from 'react-router'
 import { getJSON, post, type Me } from '../api/client'
 import { Button, EmptyState, ErrorState, Logo, Skeleton } from '../components'
 import './shell.css'
@@ -31,6 +31,13 @@ export function Shell() {
           <Logo title="" />
           <span className="topbar__name">Iglu</span>
         </Link>
+        {me.status === 'ready' && me.data.permissions.includes('roles.read') && (
+          <nav aria-label="Main">
+            <NavLink to="/admin/roles" className="topbar__link" data-tour="admin-link">
+              Admin
+            </NavLink>
+          </nav>
+        )}
         {me.status === 'ready' && (
           <div className="topbar__user" data-tour="user-menu">
             <Link to="/profile" className="topbar__person" data-tour="profile-link">

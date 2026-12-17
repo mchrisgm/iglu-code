@@ -1088,3 +1088,18 @@ and the two REST calls. A real sign-in needs a GitHub App.
   custom role that carries `admin`, and the dashboard warnings for fewer than two
   admins and for expiries (row 10d4). An assignment's end date passing cannot be
   refused; the warnings are the spec's answer.
+
+## D-051: The first Roles & admins screens (§4.1, §29)
+
+- **The Admin link shows for a session that holds `roles.read`**, since roles are
+  the only admin screen so far. It hides a link, nothing more: the API decides.
+  Every built-in role inherits `viewer`, which holds `roles.read`.
+- **A refusal shows the server's own explanation** ("Denied: no role assigned to
+  this person gives roles.read."), because the spec wants every deny explained.
+  The web client now keeps the `message` of an error answer for this.
+- **A role's page lists what it gives by catalogue category**, each permission
+  marked "Own" or "Inherited from …". A permission the role holds itself counts as
+  its own even when a parent holds it too.
+- **Screens come in three pull requests** (rows 10d4a to 10d4c), reading first,
+  so each one stays reviewable.
+
