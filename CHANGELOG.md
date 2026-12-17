@@ -23,3 +23,4 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - The web app has its design system: the arctic colours, type, spacing and motion, and
   the buttons, badges, cards, fields, dialogs and loading, empty and error states that
   every screen is built from.
+- The server now serves the web app itself: open its address in a browser.
