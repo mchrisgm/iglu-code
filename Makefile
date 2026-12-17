@@ -7,17 +7,37 @@ GOVULNCHECK_VERSION   := v1.11.0
 export CGO_ENABLED := 0
 GOFLAGS_BUILD := -trimpath
 
-.PHONY: build lint test audit
+COMPOSE := docker compose -f deploy/docker-compose.yml
+# Tests create and drop their own databases on this server. Point it elsewhere
+# to use a Postgres you already run; the default is the compose service.
+TEST_DB_DEFAULT := postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable
+export IGLU_TEST_DATABASE_URL ?= $(TEST_DB_DEFAULT)
+
+.PHONY: build lint test audit generate db-up db-down
 
 build: ## Static binaries in ./bin
 	go build $(GOFLAGS_BUILD) -o bin/ ./cmd/...
 
-lint: ## golangci-lint (includes gosec and gofmt)
+generate: ## Regenerate code (sqlc); the result is committed
+	GOTOOLCHAIN=$$(go env GOVERSION) go generate ./...
+
+lint: generate ## golangci-lint (with gosec and gofmt); generated code must be current
+	@git diff --exit-code -- internal/store || \
+		{ echo "generated code is out of date: commit the result of 'make generate'"; exit 1; }
 	@golangci-lint version 2>/dev/null | grep -q "version $(GOLANGCI_LINT_VERSION) " || \
 		{ echo "golangci-lint $(GOLANGCI_LINT_VERSION) is required: https://golangci-lint.run/docs/welcome/install/"; exit 1; }
 	golangci-lint run ./...
 
-test: ## Go tests with the race detector (which needs cgo)
+db-up: ## Start the development Postgres and wait until it is healthy
+	$(COMPOSE) up -d --wait db
+
+db-down: ## Stop the development Postgres and discard its data
+	$(COMPOSE) down --volumes
+
+ifeq ($(IGLU_TEST_DATABASE_URL),$(TEST_DB_DEFAULT))
+test: db-up
+endif
+test: ## Go tests with the race detector (which needs cgo), against real Postgres
 	CGO_ENABLED=1 go test -race ./...
 
 audit: ## Known vulnerabilities that are reachable from our code

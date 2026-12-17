@@ -1,0 +1,18 @@
+# Postgres for development and tests. The Iglu service joins this file with its
+# container image.
+services:
+  db:
+    image: postgres:18
+    environment:
+      # Local development only: the port is published on loopback and the data is
+      # disposable. Production credentials come from the environment (spec §31).
+      POSTGRES_USER: iglu
+      POSTGRES_PASSWORD: iglu
+      POSTGRES_DB: iglu
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iglu -d iglu"]
+      interval: 2s
+      timeout: 2s
+      retries: 30

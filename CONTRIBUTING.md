@@ -19,7 +19,7 @@ Security problems go through [SECURITY.md](SECURITY.md), never a public issue.
 
 You need Go (the version in `go.mod`; an older Go fetches it for you) and
 [golangci-lint](https://golangci-lint.run/docs/welcome/install/) at the version pinned
-in the `Makefile`.
+in the `Makefile`, and Docker with Compose (`make test` starts Postgres with it).
 
 ```sh
 make lint test audit   # exactly what CI runs
