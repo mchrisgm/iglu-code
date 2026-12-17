@@ -55,4 +55,8 @@ type User struct {
 	CreatedAt       pgtype.Timestamptz
 	LastLoginAt     pgtype.Timestamptz
 	SuspendedReason pgtype.Text
+	Department      pgtype.Text
+	JobTitle        pgtype.Text
+	CostCentre      pgtype.Text
+	ManagerUserID   pgtype.UUID
 }

@@ -547,6 +547,42 @@ func (q *Queries) ReinstateUser(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const setDirectory = `-- name: SetDirectory :exec
+UPDATE users u
+SET department = NULLIF($1::text, ''),
+    job_title = NULLIF($2::text, ''),
+    cost_centre = NULLIF($3::text, ''),
+    manager_user_id = (
+        SELECT m.user_id FROM identities m
+        WHERE m.provider = $4 AND m.subject = $5::text AND m.user_id <> u.id
+    )
+FROM identities i
+WHERE i.provider = $4 AND i.subject = $6 AND u.id = i.user_id
+`
+
+type SetDirectoryParams struct {
+	Department     string
+	JobTitle       string
+	CostCentre     string
+	Provider       string
+	ManagerSubject string
+	Subject        string
+}
+
+// The manager is whoever holds the manager's account of the same provider;
+// NULL while nobody does, and nobody is their own manager.
+func (q *Queries) SetDirectory(ctx context.Context, arg SetDirectoryParams) error {
+	_, err := q.db.Exec(ctx, setDirectory,
+		arg.Department,
+		arg.JobTitle,
+		arg.CostCentre,
+		arg.Provider,
+		arg.ManagerSubject,
+		arg.Subject,
+	)
+	return err
+}
+
 const setIdentityLogin = `-- name: SetIdentityLogin :exec
 UPDATE identities SET login = $3 WHERE provider = $1 AND subject = $2
 `

@@ -82,3 +82,39 @@ func TestIdPRefreshKeepsEveryoneSignedIn(t *testing.T) {
 		t.Errorf("groups at sign-in %+v, at refresh %+v", signedIn.Groups, got.Groups)
 	}
 }
+
+func TestIdPGivesMicrosoftAccountsAPlaceInTheFirm(t *testing.T) {
+	subjects := map[string]bool{}
+	for _, p := range People(identity.Microsoft) {
+		profile, _ := IdP(identity.Microsoft).Exchange(context.Background(), p.Code, "")
+		subjects[profile.Subject] = true
+	}
+	for _, p := range People(identity.Microsoft) {
+		profile, _ := IdP(identity.Microsoft).Exchange(context.Background(), p.Code, "")
+		d := profile.Directory
+		if d == nil || d.Department == "" || d.JobTitle == "" {
+			t.Errorf("%s: directory = %+v, want a department and a job title", p.Code, d)
+			continue
+		}
+		if d.ManagerSubject != "" && (!subjects[d.ManagerSubject] || d.ManagerSubject == profile.Subject) {
+			t.Errorf("%s: manager %q is not another Microsoft account", p.Code, d.ManagerSubject)
+		}
+		again, _ := IdP(identity.Microsoft).Refresh(context.Background(), profile.RefreshToken)
+		if !reflect.DeepEqual(again.Directory, d) {
+			t.Errorf("%s: directory at refresh %+v, at sign-in %+v", p.Code, again.Directory, d)
+		}
+	}
+	bob, _ := IdP(identity.Microsoft).Exchange(context.Background(), "bob", "")
+	if want := (identity.Directory{Department: "Research", JobTitle: "Analyst", CostCentre: "CC-100", ManagerSubject: "mock-oid-maya"}); *bob.Directory != want {
+		t.Errorf("bob: directory = %+v, want %+v", *bob.Directory, want)
+	}
+	// Dave shows the fallback to the default cost centre (spec §14).
+	if dave, _ := IdP(identity.Microsoft).Exchange(context.Background(), "dave", ""); dave.Directory.CostCentre != "" {
+		t.Errorf("dave has the cost centre %q, want none", dave.Directory.CostCentre)
+	}
+	for _, p := range People(identity.GitHub) {
+		if profile, _ := IdP(identity.GitHub).Exchange(context.Background(), p.Code, ""); profile.Directory != nil {
+			t.Errorf("%s: GitHub gave a directory %+v", p.Code, profile.Directory)
+		}
+	}
+}

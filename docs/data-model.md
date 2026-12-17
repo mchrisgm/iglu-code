@@ -40,6 +40,10 @@ One row per person. Created on their first sign-in.
 | `suspended_reason` | `text` | yes | Set exactly when `status` is `suspended` (a check constraint): `provider` when a sign-in provider stopped vouching for the person, which their next verified sign-in lifts, or `manual` when a person suspended them. |
 | `created_at` | `timestamptz` | no | Defaults to `now()`. |
 | `last_login_at` | `timestamptz` | yes | |
+| `department` | `text` | yes | From Microsoft Graph, written at every Microsoft sign-in and token refresh (migration `00007`). Null when the directory says nothing or the person has no Microsoft account. |
+| `job_title` | `text` | yes | As `department`. |
+| `cost_centre` | `text` | yes | Graph's `employeeOrgData.costCenter`. As `department`. |
+| `manager_user_id` | `uuid` | yes | The user who holds the Microsoft account Graph names as the person's manager. Null while that person has never signed in. Foreign key to `users`, set to null if the manager is deleted; never the user themselves (a check constraint). |
 
 ### `identities`
 

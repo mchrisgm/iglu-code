@@ -109,10 +109,15 @@ func (s *Service) refreshNext(ctx context.Context, providers map[Provider]Refres
 			did.Failed++
 			slog.WarnContext(ctx, "could not ask the provider about an account; trying again next interval",
 				"provider", row.Provider, "user_id", row.UserID.String(), "error", refreshErr.Error())
-		} else if err := setGroups(ctx, q, provider, row.Subject, got.Groups); err != nil {
-			// Only a full answer replaces the groups: an outage must not
-			// look like leaving every one of them.
-			return err
+		} else {
+			// Only a full answer replaces the groups and attributes: an
+			// outage must not look like leaving every group.
+			if err := setGroups(ctx, q, provider, row.Subject, got.Groups); err != nil {
+				return err
+			}
+			if err := setDirectory(ctx, q, provider, row.Subject, got.Directory); err != nil {
+				return err
+			}
 		}
 		if next != "" && next != string(token) {
 			sealed, err := s.keys.Seal([]byte(next), bound)

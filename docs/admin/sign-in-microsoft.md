@@ -67,6 +67,18 @@ person's **security groups**, nested ones included (`POST /me/getMemberObjects`,
 the limit on how many groups a token can carry. If Graph cannot be asked, the sign-in
 fails with "Sign-in didn't complete. Try again."
 
+At the same moments Iglu reads what your directory says about the person:
+**department**, **job title**, **cost centre** (`employeeOrgData.costCenter`) and
+**manager**. Usage reports fall back to the cost centre, and approvals that need a line
+manager go to the manager. A manager is recorded once they have signed in to Iglu
+themselves.
+
+Microsoft documents `User.Read.All` as the permission for reading a person's manager.
+Iglu asks only for `User.Read`. If your tenant refuses, people still sign in, and
+nobody has a manager in Iglu. To fix that, add the delegated Microsoft Graph permission
+`User.Read.All` to the app registration and grant admin consent. This has not yet been
+tried against a real tenant.
+
 Every 15 minutes Iglu asks Microsoft whether each account is still good, and suspends
 a person whose account was disabled or removed; see
 [When someone leaves](offboarding.md).
@@ -89,12 +101,12 @@ as a `sign-in refused` warning with the request ID. Common causes:
 |---|---|
 | `entra: discovery: …` | Iglu cannot reach `login.microsoftonline.com`. Check outbound access and proxies. |
 | `entra: groups: status …` | Microsoft Graph refused to list the person's groups. Check that the `User.Read` permission is granted. |
+| `entra: profile: status …` or `entra: manager: status …` | Microsoft Graph did not answer when asked for the person's department or manager. A 403 for the manager alone does not stop a sign-in. |
 | `entra: redeem code: …` | Wrong or expired client secret, or the redirect URI does not match the registration. |
 | `the id token is from another tenant` | The tenant ID setting is not your tenant. |
 | `state does not match` | The person took more than ten minutes, or opened an old link. They should start again. |
 
 ## Not yet available
 
-Reading department and manager from Microsoft Graph and Azure DevOps access arrive
-with later releases. See
+Azure DevOps access arrives with a later release. See
 [STATUS.md](../../STATUS.md).

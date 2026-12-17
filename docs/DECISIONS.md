@@ -714,3 +714,32 @@ and the two REST calls. A real sign-in needs a GitHub App.
 - **Not here:** the Graph profile attributes (`department`, `jobTitle`, cost centre,
   manager) are row 9f4b; the on-demand "I just activated a role" refresh (§4.1)
   arrives with roles (row 10).
+
+## D-037: Directory attributes from Microsoft Graph (§4)
+
+- **Sources (verified against Microsoft's Graph documentation).**
+  `GET /v1.0/me?$select=department,jobTitle,employeeOrgData` needs only the delegated
+  `User.Read` already asked for; Graph returns these three properties only when they
+  are selected by name. The cost centre is `employeeOrgData.costCenter`.
+  `GET /v1.0/me/manager?$select=id` answers 404 when nobody is assigned.
+- **The manager and `User.Read`.** Graph documents `User.Read.All` as the least
+  delegated permission for the manager call, while the spec lists `User.Read`. The
+  spec's scopes are kept. A 403 on the manager call is not a failure: the person
+  signs in and has no manager until an admin grants the app `User.Read.All`
+  (documented in the admin guide). Marked `shortcut:`; to be settled against a real
+  tenant. Any other failure of either call fails the sign-in, like groups (D-036).
+- **Storage.** `users.department`, `job_title`, `cost_centre` and `manager_user_id`
+  (spec §27), NULL when the directory says nothing. Written at every Microsoft
+  sign-in, link and successful refresh; a failed refresh keeps what is stored. A
+  provider with no directory (GitHub) never touches them. Values are trimmed and cut
+  to 256 characters.
+- **The manager is an Iglu user or nothing.** The manager's Entra object id is
+  resolved to the user who holds that Microsoft account at the moment of writing. A
+  manager who has never signed in gives NULL, and the 15-minute refresh links them
+  once they have. Nobody is their own manager (check constraint). Approval routing
+  (§16) can only reach people with an Iglu user, so nothing is lost.
+- **Mock mode:** every mock Microsoft person has a department and job title, most a
+  cost centre and some a manager; Dave has no cost centre, to show the fallback of
+  §14.
+- **Not here:** nothing shows or uses the attributes yet; metering (§14) and download
+  approval (§16) do.

@@ -146,9 +146,14 @@ func (p *Provider) Exchange(ctx context.Context, code, secret string) (identity.
 	if err != nil {
 		return identity.Profile{}, err
 	}
+	directory, err := p.directory(ctx, token.AccessToken)
+	if err != nil {
+		return identity.Profile{}, err
+	}
 	return identity.Profile{
-		Groups:   groups,
-		Provider: identity.Microsoft,
+		Groups:    groups,
+		Directory: directory,
+		Provider:  identity.Microsoft,
 		// oid is the immutable account ID. Names and addresses change and
 		// must never identify anyone (spec §4).
 		Subject:      claims.ObjectID,
@@ -179,8 +184,79 @@ func (p *Provider) Refresh(ctx context.Context, refreshToken string) (identity.R
 		return identity.Refreshed{}, fmt.Errorf("entra: refresh: %w", err)
 	}
 	// With no new refresh token in the answer, the old one stays valid.
-	groups, err := p.groups(ctx, token.AccessToken)
-	return identity.Refreshed{RefreshToken: token.RefreshToken, Groups: groups}, err
+	now := identity.Refreshed{RefreshToken: token.RefreshToken}
+	if now.Groups, err = p.groups(ctx, token.AccessToken); err != nil {
+		return now, err
+	}
+	now.Directory, err = p.directory(ctx, token.AccessToken)
+	return now, err
+}
+
+// directory asks Microsoft Graph, as the person, what the firm's directory
+// says about them: department, job title, cost centre and manager (spec §4).
+func (p *Provider) directory(ctx context.Context, accessToken string) (*identity.Directory, error) {
+	var me struct {
+		Department string `json:"department"`
+		JobTitle   string `json:"jobTitle"`
+		OrgData    *struct {
+			CostCenter string `json:"costCenter"`
+		} `json:"employeeOrgData"`
+	}
+	// Graph returns these three only when they are selected by name.
+	status, err := p.graphGet(ctx, accessToken, "/v1.0/me?$select=department,jobTitle,employeeOrgData", &me)
+	if err != nil {
+		return nil, fmt.Errorf("entra: profile: %w", err)
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("entra: profile: status %d", status)
+	}
+	d := &identity.Directory{Department: me.Department, JobTitle: me.JobTitle}
+	if me.OrgData != nil {
+		d.CostCentre = me.OrgData.CostCenter
+	}
+	var manager struct {
+		ID string `json:"id"`
+	}
+	status, err = p.graphGet(ctx, accessToken, "/v1.0/me/manager?$select=id", &manager)
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("entra: manager: %w", err)
+	case status == http.StatusOK:
+		d.ManagerSubject = manager.ID
+	case status == http.StatusNotFound:
+		// Nobody is assigned as this person's manager.
+	case status == http.StatusForbidden:
+		// shortcut: Graph documents User.Read.All as the least permission
+		// for this call, and Iglu asks for User.Read as the spec says. A
+		// tenant that refuses gives nobody a manager until an admin grants
+		// the app User.Read.All (docs/admin/sign-in-microsoft.md); upgrade
+		// once this has been tried against a real tenant.
+	default:
+		return nil, fmt.Errorf("entra: manager: status %d", status)
+	}
+	return d, nil
+}
+
+// graphGet reads one small JSON answer from Graph into v, which is filled
+// only on 200.
+func (p *Provider) graphGet(ctx context.Context, accessToken, path string, v any) (status int, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.graph+path, nil)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+	res, err := p.client.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusOK {
+		return res.StatusCode, nil
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(v); err != nil {
+		return res.StatusCode, fmt.Errorf("reading the answer: %w", err)
+	}
+	return res.StatusCode, nil
 }
 
 // groups asks Microsoft Graph, as the person, for every security group they

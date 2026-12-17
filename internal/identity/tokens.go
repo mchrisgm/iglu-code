@@ -14,10 +14,13 @@ func tokenContext(provider Provider, subject string) []byte {
 }
 
 // remember stores what a sign-in or link brought beside the profile: the
-// account's groups, and its refresh token, sealed. A profile without a token
+// account's groups, what the directory says, and its refresh token, sealed. A profile without a token
 // leaves the stored one alone: it is still the newest Iglu holds.
 func (s *Service) remember(ctx context.Context, q *store.Queries, p Profile) error {
 	if err := setGroups(ctx, q, p.Provider, p.Subject, p.Groups); err != nil {
+		return err
+	}
+	if err := setDirectory(ctx, q, p.Provider, p.Subject, p.Directory); err != nil {
 		return err
 	}
 	if p.RefreshToken == "" {
