@@ -16,6 +16,8 @@ info:
     url: https://www.apache.org/licenses/LICENSE-2.0
 servers:
   - url: /
+security:
+  - session: []
 paths:
   /healthz:
     get:
@@ -49,8 +51,200 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Readiness"
+  /auth/providers:
+    get:
+      operationId: getAuthProviders
+      summary: The sign-in providers this server offers, for the sign-in page.
+      tags: [auth]
+      security: []
+      responses:
+        "200":
+          description: The enabled providers, in display order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthProviders"
+  /auth/login/{provider}:
+    get:
+      operationId: startLogin
+      summary: Start signing in. Sends the browser to the provider.
+      description: |
+        Sets a short-lived cookie holding a random state value, which the
+        callback must match. Limited to 20 requests a minute per client.
+      tags: [auth]
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Provider"
+      responses:
+        "302":
+          description: Go to the provider's sign-in page.
+          headers:
+            Location:
+              schema:
+                type: string
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /auth/callback/{provider}:
+    get:
+      operationId: finishLogin
+      summary: The provider sends the browser back here after sign-in.
+      description: |
+        Always answers with a redirect: to `/` with the session cookie set, or
+        to `/sign-in?error=<code>` when sign-in did not succeed.
+      tags: [auth]
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Provider"
+        - name: code
+          in: query
+          schema:
+            type: string
+            maxLength: 4096
+        - name: state
+          in: query
+          schema:
+            type: string
+            maxLength: 256
+        - name: error
+          in: query
+          description: Set by the provider when the person did not sign in.
+          schema:
+            type: string
+            maxLength: 256
+      responses:
+        "302":
+          description: Signed in, or back to the sign-in page with an error code.
+          headers:
+            Location:
+              schema:
+                type: string
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: End the current session.
+      tags: [auth]
+      security: []
+      responses:
+        "204":
+          description: Signed out. Also the answer when there was no session.
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/me:
+    get:
+      operationId: getMe
+      summary: The signed-in person.
+      tags: [me]
+      responses:
+        "200":
+          description: Who is signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/mock/people:
+    get:
+      operationId: listMockPeople
+      summary: Mock mode only. The demo people who can sign in with a provider.
+      description: Answers 404 unless the server runs with `IGLU_MOCK=1` (spec §30).
+      tags: [mock]
+      security: []
+      parameters:
+        - name: provider
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/ProviderID"
+      responses:
+        "200":
+          description: The people in the mock directory for that provider.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [people]
+                properties:
+                  people:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/MockPerson"
+        "404":
+          $ref: "#/components/responses/Error"
 components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-iglu
+      description: |
+        The server-side session (spec §4). Requests that change something must
+        also carry an `Origin` header naming this server, and JSON bodies.
+  parameters:
+    Provider:
+      name: provider
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/ProviderID"
+  responses:
+    Error:
+      description: The request was refused. The body says why.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
   schemas:
+    ProviderID:
+      type: string
+      enum: [microsoft, github]
+    AuthProviders:
+      type: object
+      required: [providers, mock]
+      properties:
+        providers:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id:
+                $ref: "#/components/schemas/ProviderID"
+              name:
+                type: string
+                description: The name to show on the button.
+        mock:
+          type: boolean
+          description: True when every external system is simulated (spec §30).
+    Me:
+      type: object
+      required: [id, display_name, auth_provider]
+      properties:
+        id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        email:
+          type: string
+        auth_provider:
+          $ref: "#/components/schemas/ProviderID"
+    MockPerson:
+      type: object
+      required: [code, name, login, note]
+      properties:
+        code:
+          type: string
+          description: Pass as `code` to the callback to sign in as this person.
+        name:
+          type: string
+        login:
+          type: string
+        note:
+          type: string
+          description: What this person demonstrates.
     Error:
       type: object
       description: The shape of every API error.
