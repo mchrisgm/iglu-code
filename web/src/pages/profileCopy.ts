@@ -9,3 +9,32 @@ export function endedMessage(n: number): string {
 }
 
 export const providerName: Record<ProviderID, string> = { microsoft: 'Microsoft', github: 'GitHub' }
+
+/** Why someone would link each provider (spec §4: gaps are explained, not hidden). */
+export const linkReason: Record<ProviderID, string> = {
+  microsoft: 'Link Microsoft to browse Azure DevOps.',
+  github: 'Link GitHub to browse GitHub repositories.',
+}
+
+const linkErrors: Record<string, string> = {
+  taken: 'That account already belongs to someone else in Iglu, so it wasn’t linked. Contact IT if it’s yours.',
+  already: 'You already have an account from that provider linked. Unlink it first to link a different one.',
+  denied: 'That account doesn’t have access to Iglu, so it wasn’t linked. Contact IT if you need it.',
+}
+
+const isProvider = (value: string | null): value is ProviderID => value !== null && Object.hasOwn(providerName, value)
+
+/**
+ * What the Profile page says for the result code in its address after linking
+ * or unlinking. The words are fixed here and chosen by code, so nothing from
+ * the address is ever displayed.
+ */
+export function profileNotice(params: URLSearchParams): { tone: 'ok' | 'error'; text: string } | undefined {
+  const linked = params.get('linked')
+  const unlinked = params.get('unlinked')
+  const error = params.get('link_error')
+  if (isProvider(linked)) return { tone: 'ok', text: `${providerName[linked]} linked. You can sign in with either account.` }
+  if (isProvider(unlinked)) return { tone: 'ok', text: `${providerName[unlinked]} unlinked.` }
+  if (error !== null) return { tone: 'error', text: (Object.hasOwn(linkErrors, error) && linkErrors[error]) || 'Linking didn’t complete. Try again.' }
+  return undefined
+}

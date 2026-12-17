@@ -1,6 +1,7 @@
 import type { components } from './schema'
 
 export type AuthProviders = components['schemas']['AuthProviders']
+export type Identity = components['schemas']['Identity']
 export type Me = components['schemas']['Me']
 export type MockPerson = components['schemas']['MockPerson']
 export type ProviderID = components['schemas']['ProviderID']
@@ -27,6 +28,9 @@ export const getJSON = async <T>(path: string): Promise<T> => (await call(path))
 export const post = async (path: string): Promise<void> => {
   await call(path, { method: 'POST' })
 }
+
+/** Sends a POST and returns the JSON answer. The server checks its Origin. */
+export const postJSON = async <T>(path: string): Promise<T> => (await call(path, { method: 'POST' })).json()
 
 /** Sends a DELETE and returns the JSON answer. The server checks its Origin. */
 export const deleteJSON = async <T>(path: string): Promise<T> => (await call(path, { method: 'DELETE' })).json()
