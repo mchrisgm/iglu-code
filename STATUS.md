@@ -100,7 +100,7 @@ One feature is one branch and one pull request. Dependencies first.
 | 9f4b | Graph profile attributes: department, job title, cost centre, manager | §4 | merged (#28) |
 | 9f5a | Suspension by hand: `POST /api/admin/users/{id}/suspend`, `/reinstate`, `/signout`; `MIN_ADMINS` on suspension; the admin gate honours a role limited to some cost centres for routes about a person (D-063) | §4, §4.1 | merged (#62) |
 | 9f5b1 | Users list API: `GET /api/admin/users` with search and status, 50 at a time; a role limited to some cost centres lists only its people (D-064) | §4, §28 | in review |
-| 9f5b2 | Users screen: the list, suspend, reinstate and sign out from the admin area | §4, §29 | |
+| 9f5b2 | Users screen: the list, suspend, reinstate and sign out from the admin area. A person's sessions (`users.read`) are not shown anywhere yet | §4, §29 | |
 | 10a | Permission catalogue, built-in roles, inheritance rules (cycles, depth, effective permissions), permissions reference | §4.1 | merged (#29) |
 | 10b1 | Stored roles: `roles` and `role_parents`, built-in roles written at start | §4.1, §27 | merged (#30) |
 | 10b2 | Assignments (user and Entra group), scope, expiry, effective permissions per user, `authorize` with explanations | §4.1 | merged (#31) |
