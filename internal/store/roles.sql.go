@@ -26,6 +26,67 @@ func (q *Queries) AddRoleParents(ctx context.Context, arg AddRoleParentsParams) 
 	return err
 }
 
+const assignmentsForUser = `-- name: AssignmentsForUser :many
+SELECT a.id, a.role_id, a.principal_type, a.principal_id, a.scope_json
+FROM role_assignments a
+JOIN users u ON u.id = $1 AND u.status = 'active'
+WHERE NOT a.eligible
+  AND (a.expires_at IS NULL OR a.expires_at > $2)
+  AND (
+    (a.principal_type = 'user' AND a.principal_id = u.id::text)
+    OR (a.principal_type = 'entra_group' AND EXISTS (
+        SELECT 1
+        FROM identities i
+        JOIN external_groups g ON g.provider = i.provider AND g.subject = i.subject
+        WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+          AND g.group_id = a.principal_id
+    ))
+  )
+ORDER BY a.created_at, a.id
+`
+
+type AssignmentsForUserParams struct {
+	UserID pgtype.UUID
+	At     pgtype.Timestamptz
+}
+
+type AssignmentsForUserRow struct {
+	ID            pgtype.UUID
+	RoleID        pgtype.UUID
+	PrincipalType string
+	PrincipalID   string
+	ScopeJson     []byte
+}
+
+// The assignments that count for an active user right now: their own, and
+// those of Entra groups their active Microsoft account holds. A GitHub team
+// never matches (spec §4.1). Eligible assignments wait for activation.
+func (q *Queries) AssignmentsForUser(ctx context.Context, arg AssignmentsForUserParams) ([]AssignmentsForUserRow, error) {
+	rows, err := q.db.Query(ctx, assignmentsForUser, arg.UserID, arg.At)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AssignmentsForUserRow
+	for rows.Next() {
+		var i AssignmentsForUserRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RoleID,
+			&i.PrincipalType,
+			&i.PrincipalID,
+			&i.ScopeJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteRoleParents = `-- name: DeleteRoleParents :exec
 DELETE FROM role_parents WHERE role_id = $1
 `

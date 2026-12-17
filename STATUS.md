@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 10b2: role assignments, effective permissions per user, `authorize` (§4.1). The Admin Settings area (row 7) needs roles first, so it follows row 10
+**Next task:** row 10b3: the bootstrap admin allowlist, `ROLE_MAP` and the mock cast's roles (§4.1). The Admin Settings area (row 7) needs roles first, so it follows row 10
 
 ## Open pull requests
 
-- `feat/p0-4.1-stored-roles`: roles and their parents stored, built-in roles written at start (§4.1).
+- `feat/p0-4.1-role-assignments`: assignments, effective permissions per user and `authorize` (§4.1).
 
 ## Merged pull requests
 
@@ -39,6 +39,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#26](https://github.com/mchrisgm/iglu-code/pull/26) Entra groups and GitHub teams stored per account (§4).
 - [#28](https://github.com/mchrisgm/iglu-code/pull/28) Department, job title, cost centre and manager from Microsoft Graph (§4).
 - [#29](https://github.com/mchrisgm/iglu-code/pull/29) Permission catalogue, built-in roles and inheritance rules (§4.1).
+- [#30](https://github.com/mchrisgm/iglu-code/pull/30) Roles and their parents stored, built-in roles written at start (§4.1).
 
 ## P0 order of work
 
@@ -72,8 +73,9 @@ One feature is one branch and one pull request. Dependencies first.
 | 9f4b | Graph profile attributes: department, job title, cost centre, manager | §4 | merged (#28) |
 | 9f5 | Rest of suspension: by hand (helpdesk), "sign out everywhere"; needs roles (row 10) | §4 | |
 | 10a | Permission catalogue, built-in roles, inheritance rules (cycles, depth, effective permissions), permissions reference | §4.1 | merged (#29) |
-| 10b1 | Stored roles: `roles` and `role_parents`, built-in roles written at start | §4.1, §27 | in review |
-| 10b2 | Assignments (user and Entra group), effective permissions per user, `authorize` with explanations, `IGLU_BOOTSTRAP_ADMIN_UPNS`, `ROLE_MAP` import | §4.1 | |
+| 10b1 | Stored roles: `roles` and `role_parents`, built-in roles written at start | §4.1, §27 | merged (#30) |
+| 10b2 | Assignments (user and Entra group), scope, expiry, effective permissions per user, `authorize` with explanations | §4.1 | in review |
+| 10b3 | `IGLU_BOOTSTRAP_ADMIN_UPNS`, `ROLE_MAP` import, role assignments for the mock cast, permissions on `/api/me` | §4.1, §30 | |
 | 10c | Admin sessions (`ADMIN_SESSION_HOURS`, 15-minute idle), step-up, `ADMIN_UPN_PATTERN`, "Admin mode" bar | §4, §4.1 | |
 | 10d | Roles and assignments API and screens: role editor, anti-escalation, `MIN_ADMINS`, expiry warnings | §4.1 | |
 | 10e | Eligible assignments (just-in-time activation), "I just activated a role" refresh | §4.1 | |
@@ -139,6 +141,7 @@ for each feature lands in that feature's PR (§30).
 - Roles (D-038): Iglu-group principals and group scopes arrive with groups (row 11).
   Four-eyes approval of role and assignment changes needs change approval (§13.1),
   which the spec places in P1; until then role changes will apply at once.
+  Effective permissions are read on every check and not cached per session (D-040).
 
 - Directory attributes (D-037): stored but unused until metering (§14) and download
   approval (§16). Reading the manager with only `User.Read` is untested against a

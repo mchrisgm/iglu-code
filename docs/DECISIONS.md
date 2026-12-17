@@ -791,3 +791,34 @@ and the two REST calls. A real sign-in needs a GitHub App.
   it silently would take permissions away from every role that inherits from it.
 - **`roles.Load` returns the stored set keyed by id**, for `Set.Validate` and
   `Set.Effective`.
+
+## D-040: Assignments, effective permissions and `authorize` (§4.1)
+
+- **Table as the spec names it,** `role_assignments`, plus `created_at`.
+- **Every permission in the catalogue is admin-class.** The spec says admin-class
+  permissions apply only to Microsoft sessions and does not single any out, and the
+  whole catalogue is about administering Iglu. So no role counts in a session signed
+  in with GitHub, custom roles included.
+- **Which assignments count** is decided in one query: not expired (an assignment
+  stops counting at the instant of `expires_at`), not eligible (activation is row
+  10e, so eligible assignments give nothing until then), the user is active, and the
+  principal is the user or an Entra group held by the user's active Microsoft
+  account. A GitHub team never matches, even with the same id. Iglu-group principals
+  reach nobody until groups exist (row 11).
+- **Scope.** Each permission a person holds carries its assignment's scope.
+  Permissions that cannot be scoped are dropped from scoped assignments. A resource
+  is described by its cost centre and its groups; a resource with neither is covered
+  only by a global assignment. A scope Iglu cannot read covers nothing. Group scopes
+  compare ids; resolving descendants belongs to groups (row 11).
+- **`Permissions.Authorize(permission, resource)`** is the one question routes ask.
+  Every answer carries its reason in the spec's form, for example `Allowed:
+  users.suspend via role "security" (inherits "helpdesk"), assigned to Entra group …,
+  scope global.` Entitlement checks for user actions join it with policies (row 11).
+- **No cache yet.** The spec asks for a per-session cache invalidated on every role,
+  assignment, group or membership change. Reading on every call gives the same
+  answers with nothing to invalidate; it costs up to three indexed queries per check.
+  Marked `shortcut:` and listed in STATUS.md; the cache comes when a measurement
+  shows the need.
+- **Not here:** nothing creates assignments yet (bootstrap allowlist, `ROLE_MAP` and
+  the mock cast are row 10b3; the API and screens row 10d), and no route asks
+  `Authorize` yet.
