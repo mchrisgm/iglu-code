@@ -210,6 +210,58 @@ func (s *Service) SignOut(ctx context.Context, token string) error {
 	return nil
 }
 
+// SessionInfo is one of a person's sessions as their Profile page lists it.
+type SessionInfo struct {
+	AuthProvider Provider
+	// Client is where the session was signed in from. IP is the zero value
+	// when none was recorded.
+	Client       Client
+	SignedInAt   time.Time
+	LastActiveAt time.Time
+	ExpiresAt    time.Time
+	// Current marks the session asking.
+	Current bool
+}
+
+// Sessions lists the live sessions of the person who holds the session a
+// cookie token names: that one first, then the most recently active. An
+// unknown token lists nothing.
+func (s *Service) Sessions(ctx context.Context, token string) ([]SessionInfo, error) {
+	now := s.now()
+	_, idle := s.timeouts()
+	rows, err := store.New(s.pool).ListSessions(ctx, store.ListSessionsParams{
+		Current: hash(token), Now: timestamp(now), IdleSince: timestamp(now.Add(-idle)),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("identity: list sessions: %w", err)
+	}
+	out := make([]SessionInfo, len(rows))
+	for i, row := range rows {
+		out[i] = SessionInfo{
+			AuthProvider: Provider(row.AuthProvider),
+			Client:       Client{UserAgent: row.UserAgent},
+			SignedInAt:   row.CreatedAt.Time,
+			LastActiveAt: row.LastSeenAt.Time,
+			ExpiresAt:    row.ExpiresAt.Time,
+			Current:      row.Current,
+		}
+		if row.Ip != nil {
+			out[i].Client.IP = *row.Ip
+		}
+	}
+	return out, nil
+}
+
+// SignOutOthers ends every other session of the person who holds the session
+// a cookie token names, and returns how many. An unknown token ends nothing.
+func (s *Service) SignOutOthers(ctx context.Context, token string) (int64, error) {
+	n, err := store.New(s.pool).DeleteOtherSessions(ctx, hash(token))
+	if err != nil {
+		return 0, fmt.Errorf("identity: sign out other sessions: %w", err)
+	}
+	return n, nil
+}
+
 // Sweep deletes sessions that have ended but were never used again, and
 // returns how many. Session already refuses them; this keeps the table small.
 func (s *Service) Sweep(ctx context.Context) (int64, error) {
