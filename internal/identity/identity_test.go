@@ -39,7 +39,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f := &fixture{pool: pool, now: start}
-	f.Service = New(pool, func() (time.Duration, time.Duration) { return lifetime, idle })
+	f.Service = New(pool, testKeys(t, "old"), func() (time.Duration, time.Duration) { return lifetime, idle })
 	f.Service.now = func() time.Time { return f.now }
 	return f
 }

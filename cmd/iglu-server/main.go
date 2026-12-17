@@ -211,7 +211,7 @@ func run(ctx context.Context) error {
 	}
 	go config.Run(ctx, settingsReload)
 
-	sessions := identity.New(pool, func() (time.Duration, time.Duration) { return sessionTimeouts(config) })
+	sessions := identity.New(pool, cfg.keys, func() (time.Duration, time.Duration) { return sessionTimeouts(config) })
 	go sessions.Run(ctx, sessionSweep)
 
 	// Mock mode signs in its own cast; otherwise each provider is on once

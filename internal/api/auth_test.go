@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
@@ -33,7 +36,11 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	if err := store.Prepare(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	sessions := identity.New(pool, func() (time.Duration, time.Duration) { return 8 * time.Hour, 30 * time.Minute })
+	keys, err := keyring.Parse("test:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions := identity.New(pool, keys, func() (time.Duration, time.Duration) { return 8 * time.Hour, 30 * time.Minute })
 	return New(Config{
 		Identity: sessions,
 		Providers: map[identity.Provider]identity.Authenticator{

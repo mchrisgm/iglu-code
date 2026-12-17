@@ -85,3 +85,15 @@ DELETE FROM identities WHERE user_id = $1 AND provider = $2;
 -- name: DeleteSessionsByProvider :execrows
 -- Sessions signed in with an account end when that account is unlinked.
 DELETE FROM sessions WHERE user_id = $1 AND auth_provider = $2;
+
+-- name: SetRefreshToken :exec
+UPDATE identities SET refresh_token = $3 WHERE provider = $1 AND subject = $2;
+
+-- name: LockRefreshTokens :many
+-- Every stored token, locked so a sign-in cannot replace one while key
+-- rotation seals it again.
+SELECT provider, subject, refresh_token
+FROM identities
+WHERE refresh_token IS NOT NULL
+ORDER BY provider, subject
+FOR UPDATE;

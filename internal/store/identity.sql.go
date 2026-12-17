@@ -317,6 +317,42 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]L
 	return items, nil
 }
 
+const lockRefreshTokens = `-- name: LockRefreshTokens :many
+SELECT provider, subject, refresh_token
+FROM identities
+WHERE refresh_token IS NOT NULL
+ORDER BY provider, subject
+FOR UPDATE
+`
+
+type LockRefreshTokensRow struct {
+	Provider     string
+	Subject      string
+	RefreshToken []byte
+}
+
+// Every stored token, locked so a sign-in cannot replace one while key
+// rotation seals it again.
+func (q *Queries) LockRefreshTokens(ctx context.Context) ([]LockRefreshTokensRow, error) {
+	rows, err := q.db.Query(ctx, lockRefreshTokens)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockRefreshTokensRow
+	for rows.Next() {
+		var i LockRefreshTokensRow
+		if err := rows.Scan(&i.Provider, &i.Subject, &i.RefreshToken); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockUser = `-- name: LockUser :one
 SELECT id FROM users WHERE id = $1 FOR UPDATE
 `
@@ -377,6 +413,21 @@ type SetIdentityLoginParams struct {
 
 func (q *Queries) SetIdentityLogin(ctx context.Context, arg SetIdentityLoginParams) error {
 	_, err := q.db.Exec(ctx, setIdentityLogin, arg.Provider, arg.Subject, arg.Login)
+	return err
+}
+
+const setRefreshToken = `-- name: SetRefreshToken :exec
+UPDATE identities SET refresh_token = $3 WHERE provider = $1 AND subject = $2
+`
+
+type SetRefreshTokenParams struct {
+	Provider     string
+	Subject      string
+	RefreshToken []byte
+}
+
+func (q *Queries) SetRefreshToken(ctx context.Context, arg SetRefreshTokenParams) error {
+	_, err := q.db.Exec(ctx, setRefreshToken, arg.Provider, arg.Subject, arg.RefreshToken)
 	return err
 }
 
