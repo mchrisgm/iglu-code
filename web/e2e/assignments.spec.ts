@@ -111,6 +111,8 @@ test('an old sign-in is renewed and the form comes back filled in', async ({ pag
   )
   await page.getByRole('button', { name: 'Give role' }).click()
   const dialog = page.getByRole('dialog', { name: 'Sign in again to continue' })
+  // The dialog is the sign that the played refusal arrived; only then may the real server answer again.
+  await expect(dialog).toContainText('Your changes are kept')
   await page.unroute('**/api/admin/role-assignments')
   await dialog.getByRole('link', { name: 'Sign in again' }).click()
   await page.getByRole('link', { name: 'Carol Clark' }).click()
