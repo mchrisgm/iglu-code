@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 9f4: external groups (Entra groups, GitHub teams) and Graph attributes (§4). The Admin Settings area (row 7) needs roles first, so it follows row 10
+**Next task:** row 9f4b: Graph profile attributes (department, job title, cost centre, manager) (§4), then row 10 (roles). The Admin Settings area (row 7) needs roles first, so it follows row 10
 
 ## Open pull requests
 
-- `feat/p0-4-token-refresh`: the 15-minute token refresh, disabling refused accounts and suspending users (§4).
+- `feat/p0-4-external-groups`: Entra groups and GitHub teams stored per account (§4).
 
 ## Merged pull requests
 
@@ -35,6 +35,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#22](https://github.com/mchrisgm/iglu-code/pull/22) The Profile page with your sessions and "Sign out other sessions" (§4).
 - [#23](https://github.com/mchrisgm/iglu-code/pull/23) Link and unlink accounts from the Profile page (§4).
 - [#24](https://github.com/mchrisgm/iglu-code/pull/24) Stored refresh tokens (keyring) and `iglu-admin rotate-keys` (§3, §4).
+- [#25](https://github.com/mchrisgm/iglu-code/pull/25) The 15-minute token refresh; refused accounts disabled, users suspended, verified sign-in readmits (§4).
 
 ## P0 order of work
 
@@ -63,8 +64,9 @@ One feature is one branch and one pull request. Dependencies first.
 | 9f1 | Profile page: your sessions, "Sign out other sessions" | §4 | merged (#22) |
 | 9f2 | Linking and unlinking accounts from Profile; identities on `/api/me` | §4 | merged (#23) |
 | 9f3a | Stored refresh tokens (keyring), `iglu-admin rotate-keys` | §4, §3 | merged (#24) |
-| 9f3b | Token refresh task every 15 minutes, GitHub membership on refresh; refused accounts disabled, users suspended, verified sign-in readmits | §4 | in review |
-| 9f4 | External groups (Entra groups, GitHub teams), Graph attributes | §4 | |
+| 9f3b | Token refresh task every 15 minutes, GitHub membership on refresh; refused accounts disabled, users suspended, verified sign-in readmits | §4 | merged (#25) |
+| 9f4a | External groups: Entra security groups and GitHub teams, stored per account, refreshed at sign-in and every 15 minutes | §4 | in review |
+| 9f4b | Graph profile attributes: department, job title, cost centre, manager | §4 | |
 | 9f5 | Rest of suspension: by hand (helpdesk), "sign out everywhere"; needs roles (row 10) | §4 | |
 | 10 | Admin accounts, roles, permissions, role inheritance | §4.1 | |
 | 11 | Groups with nesting, policies, entitlements | §5 | |
@@ -122,10 +124,12 @@ for each feature lands in that feature's PR (§30).
   The Profile page shows a disabled account but has no "check again" button yet:
   signing in with that account, or unlinking and linking it, turns it back on.
 
+- External groups (D-036): stored but unused until group links (§5.1); the on-demand
+  "I just activated a role" refresh arrives with roles (row 10).
+
 - GitHub sign-in (D-030): organisation membership is checked at sign-in and every 15
   minutes (D-035). A refusal is
-  logged, and becomes an audit event with the audit log (§21). GitHub teams as
-  external groups arrive with row 9f.
+  logged, and becomes an audit event with the audit log (§21).
 
 ## Blockers
 
