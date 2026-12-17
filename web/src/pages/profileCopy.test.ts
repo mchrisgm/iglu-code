@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { endedMessage, groupsRefreshed, profileNotice } from './profileCopy'
+import { endedMessage, groupsRefreshed, hours, isActivation, profileNotice, roleActivated } from './profileCopy'
 
 it('says how many other sessions were signed out', () => {
   expect(endedMessage(0)).toBe('No other sessions were signed in.')
@@ -33,4 +33,23 @@ it('knows from the address that the groups were just checked, and nothing else',
   expect(groupsRefreshed(new URLSearchParams('groups=refreshed'))).toBe(true)
   expect(groupsRefreshed(new URLSearchParams('groups=%3Cb%3E'))).toBe(false)
   expect(groupsRefreshed(new URLSearchParams('linked=github'))).toBe(false)
+})
+
+it('counts hours in words', () => {
+  expect(hours(1)).toBe('1 hour')
+  expect(hours(4)).toBe('4 hours')
+})
+
+it('knows from the address that a role was just activated, and nothing else', () => {
+  expect(roleActivated(new URLSearchParams('role=activated'))).toBe(true)
+  expect(roleActivated(new URLSearchParams('role=%3Cb%3E'))).toBe(false)
+  expect(roleActivated(new URLSearchParams('groups=refreshed'))).toBe(false)
+})
+
+it('takes back only an activation it kept itself across a sign-in', () => {
+  expect(isActivation({ assignmentId: 'a1', reason: 'On call', hours: 2 })).toBe(true)
+  expect(isActivation({ assignmentId: 'a1', reason: 'On call', hours: '2' })).toBe(false)
+  expect(isActivation({ assignmentId: 7, reason: 'On call', hours: 2 })).toBe(false)
+  expect(isActivation({ roleId: 'r1' })).toBe(false)
+  expect(isActivation(undefined)).toBe(false)
 })

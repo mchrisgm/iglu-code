@@ -118,3 +118,32 @@ func (s *Service) RoleMapDiffers(ctx context.Context) (bool, error) {
 	}
 	return roleMapDiffers(ctx, store.New(s.pool), s.RoleMap)
 }
+
+// GiveEligibleOnce gives a built-in role to an Entra group as an eligible
+// assignment for the whole organisation, the first time it is called with
+// name on this database. Mock mode seeds its demo with it (spec §30).
+func GiveEligibleOnce(ctx context.Context, pool *pgxpool.Pool, name, role, groupID string) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("roles: seed %s: %w", name, err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // a no-op after Commit
+	q := store.New(tx)
+	first, err := q.MarkImported(ctx, name)
+	if err == nil && first == 1 {
+		var n int64
+		n, err = q.AssignBuiltinRoleToEntraGroup(ctx, store.AssignBuiltinRoleToEntraGroupParams{
+			Role: role, GroupID: groupID, Reason: "Demo: activate it from Profile", Eligible: true,
+		})
+		if err == nil && n != 1 {
+			err = fmt.Errorf("the built-in role %q is not stored", role)
+		}
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		return fmt.Errorf("roles: seed %s: %w", name, err)
+	}
+	return nil
+}

@@ -160,6 +160,11 @@ func TestTheCastHoldsItsRolesThroughEntraGroups(t *testing.T) {
 			}
 		}
 	}
+	// Maya is on the on-call rota, whose group is given the eligible security
+	// role (spec §30); nobody else is.
+	if !holds("maya", OnCallGroup) || holds("harry", OnCallGroup) || holds("carol", OnCallGroup) {
+		t.Error("the on-call group should hold maya and nobody else checked here")
+	}
 	// GitHub accounts hold no Entra group.
 	hugo, _ := IdP(identity.GitHub).Exchange(context.Background(), "hugo", "")
 	for _, g := range hugo.Groups {

@@ -55,7 +55,7 @@ var directory = []person{
 	{code: "harry", name: "Harry Hill", note: "Security", microsoft: "harry@firm.example", department: "Security", title: "Head of security", costCentre: "CC-310", role: "security"},
 	{code: "ivan", name: "Ivan Iyer", note: "Finance", microsoft: "ivan@firm.example", department: "Finance", title: "Finance analyst", costCentre: "CC-600", role: "finance"},
 	{code: "jane", name: "Jane Jones", note: "Helpdesk, owner of Analysts", microsoft: "jane@firm.example", department: "Technology", title: "Helpdesk engineer", costCentre: "CC-300", manager: "carol", role: "helpdesk"},
-	{code: "maya", name: "Maya Moore", note: "Team lead for Analysts", microsoft: "maya@firm.example", department: "Research", title: "Team lead", costCentre: "CC-100", manager: "fiona"},
+	{code: "maya", name: "Maya Moore", note: "Team lead for Analysts, on call for security", microsoft: "maya@firm.example", department: "Research", title: "Team lead", costCentre: "CC-100", manager: "fiona"},
 	{code: "nina", name: "Nina Nash", note: "Firm viewer with no Iglu entitlements", microsoft: "nina@firm.example", department: "Sales", title: "Account manager", costCentre: "CC-700"},
 	{code: "pete", name: "Pete Park", note: "Trading, across the barrier from Research", microsoft: "pete@firm.example", department: "Trading", title: "Trader", costCentre: "CC-110"},
 	{code: "quinn", name: "Quinn Quist", note: "Compliance", microsoft: "quinn@firm.example", department: "Compliance", title: "Compliance officer", costCentre: "CC-510", role: "compliance"},
@@ -145,6 +145,11 @@ func (idp IdP) directory(p person) *identity.Directory {
 	return d
 }
 
+// OnCallGroup is the object ID of the mock Entra group for the on-call rota.
+// Mock mode gives it the security role as an eligible assignment, so its
+// members show activation (spec §30).
+const OnCallGroup = "00000000-0000-4000-8000-0000000000c1"
+
 // roleGroups are the mock tenant's Entra groups for Iglu's roles, in the
 // order of the built-in roles.
 var roleGroups = []string{"viewer", "auditor", "command_auditor", "helpdesk", "security", "finance",
@@ -175,6 +180,9 @@ func (idp IdP) groups(p person) []identity.ExternalGroup {
 	groups := []identity.ExternalGroup{{ID: "00000000-0000-4000-8000-00000000a115", Name: ""}}
 	if p.role != "" {
 		groups = append(groups, identity.ExternalGroup{ID: roleGroup(p.role)})
+	}
+	if p.code == "maya" {
+		groups = append(groups, identity.ExternalGroup{ID: OnCallGroup})
 	}
 	return groups
 }

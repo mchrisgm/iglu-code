@@ -55,8 +55,8 @@ ORDER BY a.created_at, a.id;
 INSERT INTO first_start_imports (name) VALUES ($1) ON CONFLICT (name) DO NOTHING;
 
 -- name: AssignBuiltinRoleToEntraGroup :execrows
-INSERT INTO role_assignments (role_id, principal_type, principal_id, reason)
-SELECT id, 'entra_group', @group_id, @reason FROM roles WHERE name = @role AND is_builtin;
+INSERT INTO role_assignments (role_id, principal_type, principal_id, reason, eligible)
+SELECT id, 'entra_group', @group_id, @reason, @eligible FROM roles WHERE name = @role AND is_builtin;
 
 -- name: ListStandingEntraGroupAssignments :many
 -- What ROLE_MAP can express: built-in roles held by Entra groups, for the

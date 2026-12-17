@@ -47,3 +47,29 @@ export async function signInAs(page: Page, provider: 'Microsoft' | 'GitHub', per
   await expect(page.getByRole('heading', { name: 'Choose who to sign in as' })).toBeVisible()
   await page.getByRole('link', { name: person }).click()
 }
+
+/** Signs the person in once so Iglu knows them, then signs Carol (admin) in and opens Assignments without anything an earlier run left. */
+export async function openAssignments(page: Page, person: string) {
+  await signInAs(page, 'Microsoft', person)
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.getByRole('link', { name: 'Admin', exact: true }).click()
+  await page.getByRole('link', { name: 'Assignments' }).click()
+  await expect(page.getByRole('list', { name: 'Assignments' })).toBeVisible()
+  const left = page.getByRole('button', { name: new RegExp(`^Remove \\w+ from ${person}$`) })
+  // Each removal is waited for by the row going: the notice of an earlier one would still be showing.
+  for (let n = await left.count(); n > 0; n--) {
+    await left.first().click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove role' }).click()
+    await expect(left).toHaveCount(n - 1)
+  }
+}
+
+export async function choose(page: Page, role: string, person: string) {
+  await page.getByRole('link', { name: 'Give a role' }).click()
+  await expect(page.getByRole('heading', { name: 'Give a role', level: 1 })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Role' }).selectOption({ label: role })
+  await page.getByRole('searchbox', { name: 'Person' }).fill(person.split(' ')[0].toLowerCase())
+  await page.getByRole('button', { name: `Choose ${person}` }).click()
+  await expect(page.locator('[data-tour="assignment-person"]')).toContainText(person)
+}

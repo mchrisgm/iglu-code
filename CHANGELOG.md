@@ -113,3 +113,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   (`"eligible": true`), and its holder activates it with a reason for a few hours
   with `POST /api/me/role-activations`. It ends by itself. The longest activation
   is the new setting `admins.activation_max_hours` (4 by default).
+- Just-in-time roles in the dashboard: tick **Only when activated** when giving a
+  role, and its holder activates it from **Profile → Roles you can activate**. In
+  mock mode Maya Moore can activate the `security` role.

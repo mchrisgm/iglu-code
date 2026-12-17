@@ -156,3 +156,33 @@ func TestTheServiceSaysWhenTheRoleMapNoLongerMatches(t *testing.T) {
 		t.Error("a group holds a role ROLE_MAP does not name, but no difference was reported")
 	}
 }
+
+func TestGiveEligibleOnceSeedsAnEligibleRoleForAGroupOneTime(t *testing.T) {
+	f := newAuthFixture(t)
+	ctx := context.Background()
+	maya := f.user(t, "maya", groupOne)
+	for range 2 { // a second start changes nothing
+		if err := GiveEligibleOnce(ctx, f.pool, "demo", "security", groupOne); err != nil {
+			t.Fatalf("GiveEligibleOnce: %v", err)
+		}
+	}
+	list, err := f.Eligible(ctx, maya, true)
+	if err != nil || len(list) != 1 || list[0].RoleName != "security" || list[0].MaxHours != 4 || list[0].Scope.Type != ScopeGlobal {
+		t.Fatalf("Eligible = %+v, %v; want the security role once", list, err)
+	}
+	if f.effective(t, maya, true).Authorize("users.suspend", Resource{}).Allowed {
+		t.Error("the seeded role counts before it is activated")
+	}
+	// It is not something ROLE_MAP could have said, so the banner stays away.
+	if differs := importMap(t, f, "viewer="+groupOne); differs {
+		t.Error("an eligible assignment made ROLE_MAP differ")
+	}
+	// An admin who removed it does not get it back at the next start.
+	exec(t, f.pool, "DELETE FROM role_assignments WHERE eligible")
+	if err := GiveEligibleOnce(ctx, f.pool, "demo", "security", groupOne); err != nil || f.assignments(t) != 1 {
+		t.Errorf("after removal: %v, %d assignments, want only the one from ROLE_MAP", err, f.assignments(t))
+	}
+	if err := GiveEligibleOnce(ctx, f.pool, "other", "no_such_role", groupOne); err == nil {
+		t.Error("an unknown role was accepted")
+	}
+}

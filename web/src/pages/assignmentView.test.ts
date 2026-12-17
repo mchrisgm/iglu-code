@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { PermissionCategory, Role } from '../api/client'
-import { costCentres, endOfDay, expiry, ignoredWhenScoped, scopeText, who } from './assignmentView'
+import { costCentres, endOfDay, expiry, ignoredWhenScoped, missingToGive, scopeText, who } from './assignmentView'
 
 const now = new Date(2026, 11, 17, 15, 30) // 17 December 2026, mid-afternoon, local time
 const on = (day: number, hour = 12) => new Date(2026, 11, day, hour).toISOString()
@@ -53,4 +53,22 @@ test('names the permissions a scoped assignment of a role would not give', () =>
 test('names who an assignment is for', () => {
   expect(who({ principal_type: 'user', principal_id: 'u1', principal_name: 'Nina Nash' })).toBe('Nina Nash')
   expect(who({ principal_type: 'entra_group', principal_id: 'g-1', principal_name: '' })).toBe('Entra group g-1')
+})
+
+test('names what the giver lacks, leaving out what a scoped assignment would not give anyway', () => {
+  const categories: PermissionCategory[] = [
+    {
+      name: 'Operations',
+      permissions: [
+        { name: 'ops.freeze', description: '', scopeable: false },
+        { name: 'ops.live.view', description: '', scopeable: true },
+        { name: 'audit.read', description: '', scopeable: true },
+      ],
+    },
+  ]
+  const role = { effective: [{ permission: 'ops.live.view', from: ['a'] }, { permission: 'ops.freeze', from: ['a'] }, { permission: 'audit.read', from: ['a'] }] } as Role
+  expect(missingToGive(role, ['ops.live.view'], false, categories)).toEqual(['ops.freeze', 'audit.read'])
+  expect(missingToGive(role, ['ops.live.view'], true, categories)).toEqual(['audit.read'])
+  expect(missingToGive(role, ['ops.live.view', 'audit.read'], true, categories)).toEqual([])
+  expect(missingToGive(undefined, [], false, categories)).toEqual([])
 })

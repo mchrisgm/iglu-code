@@ -27,18 +27,24 @@ func (q *Queries) AddRoleParents(ctx context.Context, arg AddRoleParentsParams) 
 }
 
 const assignBuiltinRoleToEntraGroup = `-- name: AssignBuiltinRoleToEntraGroup :execrows
-INSERT INTO role_assignments (role_id, principal_type, principal_id, reason)
-SELECT id, 'entra_group', $1, $2 FROM roles WHERE name = $3 AND is_builtin
+INSERT INTO role_assignments (role_id, principal_type, principal_id, reason, eligible)
+SELECT id, 'entra_group', $1, $2, $3 FROM roles WHERE name = $4 AND is_builtin
 `
 
 type AssignBuiltinRoleToEntraGroupParams struct {
-	GroupID string
-	Reason  string
-	Role    string
+	GroupID  string
+	Reason   string
+	Eligible bool
+	Role     string
 }
 
 func (q *Queries) AssignBuiltinRoleToEntraGroup(ctx context.Context, arg AssignBuiltinRoleToEntraGroupParams) (int64, error) {
-	result, err := q.db.Exec(ctx, assignBuiltinRoleToEntraGroup, arg.GroupID, arg.Reason, arg.Role)
+	result, err := q.db.Exec(ctx, assignBuiltinRoleToEntraGroup,
+		arg.GroupID,
+		arg.Reason,
+		arg.Eligible,
+		arg.Role,
+	)
 	if err != nil {
 		return 0, err
 	}
