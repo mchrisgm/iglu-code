@@ -90,6 +90,12 @@ Everything configurable is declared in one registry, `internal/registry`. The
 generated [settings reference](docs/settings-reference.md) lists every setting with
 its type, default and flags.
 
+## Roles and permissions
+
+Administering Iglu is built on permissions grouped into roles. The generated
+[permissions reference](docs/permissions-reference.md) lists every permission and the
+built-in roles. Assigning roles is not available yet; see [STATUS.md](STATUS.md).
+
 ## Decisions
 
 Recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
