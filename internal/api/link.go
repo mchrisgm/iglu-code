@@ -1,0 +1,103 @@
+package api
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"log/slog"
+
+	"github.com/mchrisgm/iglu-code/internal/identity"
+)
+
+// linkState is the state for a trip to a provider that links an account. It
+// names the user who asked, so the callback links only in that person's own
+// session, and only in the browser that holds the login secret. It can never
+// equal a sign-in state: the labels differ.
+func linkState(userID, secret string) string {
+	sum := sha256.Sum256([]byte("iglu link state:" + userID + ":" + secret))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+// StartLink begins linking another provider's account to the signed-in
+// person (spec §4: only from an already-authenticated session).
+func (s *Server) StartLink(ctx context.Context, request StartLinkRequestObject) (StartLinkResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return StartLink401JSONResponse{unauthenticated}, nil
+	}
+	provider, enabled := s.provider(identity.Provider(request.Provider))
+	if !enabled {
+		return StartLink404JSONResponse(providerNotEnabled), nil
+	}
+	secret, limited, err := s.beginLogin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if limited {
+		return StartLink429JSONResponse(tooManySignIns), nil
+	}
+	return StartLink200JSONResponse{Location: provider.AuthURL(linkState(session.UserID, secret), secret)}, nil
+}
+
+// finishLink is the callback of a trip StartLink began. The state has been
+// checked against this session's user. It always goes back to the Profile
+// page, with a fixed code the page turns into words.
+func (s *Server) finishLink(ctx context.Context, request FinishLoginRequestObject, provider identity.Authenticator, session identity.Session, secret string) (FinishLoginResponseObject, error) {
+	done := func(query string) (FinishLoginResponseObject, error) {
+		location := "/profile?" + query
+		return FinishLogin302Response{Headers: FinishLogin302ResponseHeaders{Location: &location}}, nil
+	}
+	fail := func(code, reason string) (FinishLoginResponseObject, error) {
+		slog.WarnContext(ctx, "account link refused", "provider", string(request.Provider), "user_id", session.UserID, "reason", reason)
+		return done("link_error=" + code)
+	}
+	code := deref(request.Params.Code)
+	if request.Params.Error != nil || code == "" {
+		return fail("failed", "the provider returned no code")
+	}
+	profile, err := provider.Exchange(ctx, code, secret)
+	switch {
+	case errors.Is(err, identity.ErrDenied):
+		return fail("denied", "refused by the provider: "+err.Error())
+	case err != nil:
+		return fail("failed", "code exchange failed: "+err.Error())
+	}
+	switch err := s.identity.Link(ctx, session.UserID, profile); {
+	case errors.Is(err, identity.ErrIdentityTaken):
+		return fail("taken", "the account belongs to another user")
+	case errors.Is(err, identity.ErrProviderLinked):
+		return fail("already", "another account of that provider is already linked")
+	case err != nil:
+		slog.ErrorContext(ctx, "account link failed", "error", err.Error())
+		return fail("failed", "internal error")
+	}
+	slog.InfoContext(ctx, "account linked", "provider", string(profile.Provider), "user_id", session.UserID, "login", profile.Login)
+	return done("linked=" + string(profile.Provider))
+}
+
+// UnlinkIdentity removes one of the person's accounts (spec §4: allowed only
+// if another valid identity remains).
+func (s *Server) UnlinkIdentity(ctx context.Context, request UnlinkIdentityRequestObject) (UnlinkIdentityResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return UnlinkIdentity401JSONResponse{unauthenticated}, nil
+	}
+	provider := identity.Provider(request.Id)
+	switch err := s.identity.Unlink(ctx, session.UserID, provider); {
+	case errors.Is(err, identity.ErrNotLinked):
+		return UnlinkIdentity404JSONResponse{Error: "not_found", Message: "No account of that provider is linked."}, nil
+	case errors.Is(err, identity.ErrLastIdentity):
+		return UnlinkIdentity409JSONResponse{Error: "last_identity", Message: "This is the only account you can sign in with. Link another before unlinking it."}, nil
+	case err != nil:
+		return nil, err
+	}
+	slog.InfoContext(ctx, "account unlinked", "provider", string(provider), "user_id", session.UserID)
+	// Sessions that signed in with the account have ended, this one included
+	// if it was one of them.
+	signedOut := session.AuthProvider == provider
+	if signedOut {
+		setCookie(ctx, sessionCookie, "", -1)
+	}
+	return UnlinkIdentity200JSONResponse{SignedOut: signedOut}, nil
+}

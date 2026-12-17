@@ -86,7 +86,10 @@ export interface paths {
         /**
          * The provider sends the browser back here after sign-in.
          * @description Always answers with a redirect: to `/` with the session cookie set, or
-         *     to `/sign-in?error=<code>` when sign-in did not succeed.
+         *     to `/sign-in?error=<code>` when sign-in did not succeed. When the
+         *     sign-in was started by `POST /api/me/link/{provider}` it links the
+         *     account to the signed-in person instead and goes to
+         *     `/profile?linked=<provider>` or `/profile?link_error=<code>`.
          */
         get: operations["finishLogin"];
         put?: never;
@@ -126,6 +129,50 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/link/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start linking another provider's account to the signed-in person.
+         * @description Answers with the provider's sign-in address for the page to open. The
+         *     callback links the account only for the session that started here.
+         *     Shares the sign-in limit of 20 requests a minute per client.
+         */
+        post: operations["startLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/identities/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unlink one of the signed-in person's accounts.
+         * @description A person holds at most one account of each provider, so the provider
+         *     names the account. Sessions signed in with it end. Refused with 409
+         *     when no other valid account would remain.
+         */
+        delete: operations["unlinkIdentity"];
         options?: never;
         head?: never;
         patch?: never;
@@ -193,6 +240,17 @@ export interface components {
             display_name: string;
             email?: string;
             auth_provider: components["schemas"]["ProviderID"];
+            /** @description The accounts this person can sign in with, oldest link first. */
+            identities: components["schemas"]["Identity"][];
+        };
+        Identity: {
+            provider: components["schemas"]["ProviderID"];
+            /** @description The account's sign-in name at its last sign-in. For display only. */
+            login: string;
+            /** Format: date-time */
+            linked_at: string;
+            /** @description False once the account can no longer sign in. */
+            active: boolean;
         };
         SessionInfo: {
             auth_provider: components["schemas"]["ProviderID"];
@@ -425,6 +483,63 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    startLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: components["parameters"]["Provider"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where to send the browser. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        location: string;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    unlinkIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ProviderID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unlinked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description True when this session used that account and has ended. */
+                        signed_out: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listMySessions: {

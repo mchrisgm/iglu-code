@@ -153,21 +153,40 @@ func loginState(secret string) string {
 func (s *Server) StartLogin(ctx context.Context, request StartLoginRequestObject) (StartLoginResponseObject, error) {
 	provider, enabled := s.provider(identity.Provider(request.Provider))
 	if !enabled {
-		return StartLogin404JSONResponse{ErrorJSONResponse{Error: "not_found", Message: "That sign-in provider is not enabled."}}, nil
+		return StartLogin404JSONResponse{providerNotEnabled}, nil
 	}
+	secret, limited, err := s.beginLogin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if limited {
+		return StartLogin429JSONResponse(tooManySignIns), nil
+	}
+	location := provider.AuthURL(loginState(secret), secret)
+	return StartLogin302Response{Headers: StartLogin302ResponseHeaders{Location: &location}}, nil
+}
+
+var (
+	providerNotEnabled = ErrorJSONResponse{Error: "not_found", Message: "That sign-in provider is not enabled."}
+	tooManySignIns     = ErrorJSONResponse{Error: "rate_limited", Message: "Too many sign-in attempts. Wait a moment and try again."}
+)
+
+// beginLogin starts one trip to a provider: it applies the per-client limit,
+// then makes the login secret and puts it in the login cookie. When limited
+// it sets Retry-After and makes no secret.
+func (s *Server) beginLogin(ctx context.Context) (secret string, limited bool, err error) {
 	if ok, retry := s.loginLimiter.allow(ClientIP(ctx)); !ok {
 		x := ctx.Value(exchangeKey{}).(exchange)
 		x.w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retry.Seconds()))))
-		return StartLogin429JSONResponse{Error: "rate_limited", Message: "Too many sign-in attempts. Wait a moment and try again."}, nil
+		return "", true, nil
 	}
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
-		return nil, err
+		return "", false, err
 	}
-	secret := base64.RawURLEncoding.EncodeToString(raw)
+	secret = base64.RawURLEncoding.EncodeToString(raw)
 	setCookie(ctx, loginCookie, secret, loginTTL)
-	location := provider.AuthURL(loginState(secret), secret)
-	return StartLogin302Response{Headers: StartLogin302ResponseHeaders{Location: &location}}, nil
+	return secret, false, nil
 }
 
 // FinishLogin handles the provider's redirect back. It always answers with a
@@ -175,10 +194,12 @@ func (s *Server) StartLogin(ctx context.Context, request StartLoginRequestObject
 // page shows fixed text for each code, so nothing from the URL is displayed.
 func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObject) (FinishLoginResponseObject, error) {
 	x := ctx.Value(exchangeKey{}).(exchange)
+	redirect := func(location string) (FinishLoginResponseObject, error) {
+		return FinishLogin302Response{Headers: FinishLogin302ResponseHeaders{Location: &location}}, nil
+	}
 	fail := func(code, reason string) (FinishLoginResponseObject, error) {
 		slog.WarnContext(ctx, "sign-in refused", "provider", string(request.Provider), "reason", reason)
-		location := "/sign-in?error=" + code
-		return FinishLogin302Response{Headers: FinishLogin302ResponseHeaders{Location: &location}}, nil
+		return redirect("/sign-in?error=" + code)
 	}
 
 	// The state is single-use: whatever happens next, this sign-in is over.
@@ -187,10 +208,16 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 
 	provider, enabled := s.provider(identity.Provider(request.Provider))
 	state, code := deref(request.Params.State), deref(request.Params.Code)
-	switch {
+	matches := func(want string) bool { return subtle.ConstantTimeCompare([]byte(want), []byte(state)) == 1 }
+	switch session, signedIn := currentSession(ctx); {
 	case !enabled || s.identity == nil:
 		return fail("sign_in_failed", "provider not enabled")
-	case sent == nil || sent.Value == "" || subtle.ConstantTimeCompare([]byte(loginState(sent.Value)), []byte(state)) != 1:
+	case sent == nil || sent.Value == "":
+		return fail("sign_in_failed", "state does not match")
+	case signedIn && matches(linkState(session.UserID, sent.Value)):
+		// Started by StartLink in this person's session: link, don't sign in.
+		return s.finishLink(ctx, request, provider, session, sent.Value)
+	case !matches(loginState(sent.Value)):
 		return fail("sign_in_failed", "state does not match")
 	case request.Params.Error != nil:
 		// Checked after the state, so only the browser that started this
@@ -227,8 +254,7 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 	// No Max-Age: the cookie goes when the browser closes, and the server
 	// ends the session at its lifetime or idle timeout either way.
 	setCookie(ctx, sessionCookie, token, 0)
-	location := "/"
-	return FinishLogin302Response{Headers: FinishLogin302ResponseHeaders{Location: &location}}, nil
+	return redirect("/")
 }
 
 // Logout ends the current session, if there is one, and clears the cookie.
@@ -252,6 +278,14 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	me := Me{DisplayName: session.DisplayName, AuthProvider: ProviderID(session.AuthProvider)}
 	if err := me.Id.UnmarshalText([]byte(session.UserID)); err != nil {
 		return nil, err
+	}
+	identities, err := s.identity.Identities(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	me.Identities = make([]Identity, len(identities))
+	for i, id := range identities {
+		me.Identities[i] = Identity{Provider: ProviderID(id.Provider), Login: id.Login, LinkedAt: id.LinkedAt, Active: id.Active}
 	}
 	if session.Email != "" {
 		me.Email = &session.Email
