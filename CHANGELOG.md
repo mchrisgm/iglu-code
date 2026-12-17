@@ -33,6 +33,11 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - `IGLU_ENC_KEYS` is now required outside mock mode: the keys that will encrypt stored
   sign-in tokens (AES-256-GCM). The server refuses to start with a missing or malformed
   value.
+- Sign in with Microsoft (Entra ID, one tenant). See
+  [Sign in with Microsoft](docs/admin/sign-in-microsoft.md). A sign-in refused by a
+  conditional access policy gets its own message with a reference for IT.
+- `IGLU_BASE_URL` is now required outside mock mode and must be HTTPS
+  (`IGLU_ALLOW_INSECURE_DEV=1` allows HTTP for local development).
 - The `identity.login_providers` setting chooses which sign-in providers are offered.
   `LOGIN_PROVIDERS` sets it on first start; later the stored value wins. The
   [settings reference](docs/settings-reference.md) shows which settings can be set
