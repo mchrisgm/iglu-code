@@ -1,0 +1,58 @@
+/* The frame every signed-in page sits in: top bar and page column. */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-bg-inverse);
+  color: var(--color-brand);
+}
+
+.topbar__name {
+  color: var(--color-text-on-inverse);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+}
+
+.page {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4) var(--space-7);
+}
+
+.topbar__user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-left: auto;
+  color: var(--color-text-on-inverse);
+}
+
+.topbar__person {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A ghost button on the navy bar. */
+.topbar .topbar__button {
+  border-color: var(--color-text-on-inverse-muted);
+  color: var(--color-text-on-inverse);
+}
+
+.topbar .topbar__button:hover:not(:disabled) {
+  background: transparent;
+  border-color: var(--color-text-on-inverse);
+}
+
+.banner {
+  max-width: none;
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-danger-subtle);
+  color: var(--color-danger-subtle-text);
+}

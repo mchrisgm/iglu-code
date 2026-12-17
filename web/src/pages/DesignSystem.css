@@ -1,28 +1,4 @@
 /* Layout for the design system reference page. */
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  background: var(--color-bg-inverse);
-  color: var(--color-brand);
-}
-
-.topbar__name {
-  color: var(--color-text-on-inverse);
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
-  letter-spacing: -0.01em;
-}
-
-.page {
-  display: grid;
-  gap: var(--space-3);
-  max-width: 60rem;
-  margin: 0 auto;
-  padding: var(--space-5) var(--space-4) var(--space-7);
-}
-
 .page > section {
   display: grid;
   gap: var(--space-3);

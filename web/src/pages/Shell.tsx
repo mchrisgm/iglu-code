@@ -1,0 +1,72 @@
+import { useEffect, useState } from 'react'
+import { Outlet, useNavigate, useOutletContext } from 'react-router'
+import { getJSON, post, type Me } from '../api/client'
+import { Button, EmptyState, ErrorState, Logo, Skeleton } from '../components'
+import './shell.css'
+import { useLoad } from './useLoad'
+
+/**
+ * The frame of every signed-in page. It asks the server who is signed in; the
+ * server is the judge, so with no session it sends the browser to sign in.
+ */
+export function Shell() {
+  const navigate = useNavigate()
+  const me = useLoad(() => getJSON<Me>('/api/me'))
+  const [signOutFailed, setSignOutFailed] = useState(false)
+  const signedOut = me.status === 'error' && me.error.status === 401
+  useEffect(() => {
+    if (signedOut) navigate('/sign-in', { replace: true })
+  }, [signedOut, navigate])
+
+  const signOut = () =>
+    post('/auth/logout').then(
+      () => navigate('/sign-in', { replace: true }),
+      () => setSignOutFailed(true),
+    )
+
+  return (
+    <>
+      <header className="topbar">
+        <Logo />
+        <span className="topbar__name">Iglu</span>
+        {me.status === 'ready' && (
+          <div className="topbar__user" data-tour="user-menu">
+            <span className="topbar__person">{me.data.display_name}</span>
+            <Button variant="ghost" className="topbar__button" onClick={signOut} data-tour="sign-out-button">
+              Sign out
+            </Button>
+          </div>
+        )}
+      </header>
+      {signOutFailed && (
+        <p className="banner" role="alert">
+          Unable to sign out. Check your connection and try again.
+        </p>
+      )}
+      {me.status === 'ready' ? (
+        <Outlet context={me.data} />
+      ) : (
+        <main className="page">
+          {me.status === 'error' && !signedOut ? (
+            <ErrorState title="Can’t reach Iglu" onRetry={me.retry}>
+              Check your connection and try again.
+            </ErrorState>
+          ) : (
+            <Skeleton label="Loading Iglu" />
+          )}
+        </main>
+      )}
+    </>
+  )
+}
+
+/** The dashboard's place. Igloos arrive with the lifecycle work (STATUS.md). */
+export function Dashboard() {
+  const me = useOutletContext<Me>()
+  return (
+    <main className="page">
+      <h1>Dashboard</h1>
+      <EmptyState title="No igloos yet">You’re signed in as {me.display_name}. Your igloos will appear here.</EmptyState>
+    </main>
+  )
+}

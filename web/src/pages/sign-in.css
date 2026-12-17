@@ -1,0 +1,169 @@
+/* Sign-in and the mock person picker: the brand on navy, the task on white. */
+.signin {
+  display: grid;
+  min-height: 100dvh;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+.signin__brand {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: var(--space-7);
+  background: var(--color-bg-inverse);
+  color: var(--color-brand);
+}
+
+.signin__name {
+  color: var(--color-text-on-inverse);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.02em;
+  line-height: var(--leading-tight);
+}
+
+.signin__tagline {
+  color: var(--color-text-on-inverse-muted);
+}
+
+.signin__main {
+  display: grid;
+  align-content: center;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 28rem;
+  padding: var(--space-6) var(--space-5);
+  margin: 0 auto;
+}
+
+/* One entrance, the "settle" of the motion tokens: each line arrives in turn. */
+.signin__main > * {
+  animation: settle-in var(--motion-base) var(--ease-settle) backwards;
+}
+
+.signin__main > :nth-child(2) {
+  animation-delay: 40ms;
+}
+
+.signin__main > :nth-child(n + 3) {
+  animation-delay: 80ms;
+}
+
+@keyframes settle-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-2));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .signin__main > * {
+    animation: none;
+  }
+}
+
+.signin__providers {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.signin__error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-danger);
+  border-radius: var(--radius-control);
+  background: var(--color-danger-subtle);
+  color: var(--color-danger-subtle-text);
+}
+
+.signin__error > .icon {
+  flex: none;
+  margin-top: 0.2em;
+}
+
+.signin__mock {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.people {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+  list-style: none;
+}
+
+.people > li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.people a {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text);
+  text-decoration: none;
+  transition: background-color var(--motion-fast) var(--ease-settle);
+}
+
+.people a:hover {
+  background: var(--color-bg-subtle);
+}
+
+.people a:focus-visible {
+  outline-offset: -2px;
+}
+
+.people__name {
+  font-weight: var(--weight-medium);
+}
+
+.people__login {
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.people__note {
+  grid-column: 1 / -1;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 48rem) {
+  .signin {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .signin__brand {
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    padding: var(--space-4);
+  }
+
+  .signin__brand > svg {
+    width: 2rem;
+    height: 2rem;
+  }
+
+  .signin__name {
+    font-size: var(--text-lg);
+  }
+
+  .signin__tagline {
+    display: none;
+  }
+
+  .signin__main {
+    align-content: start;
+  }
+}

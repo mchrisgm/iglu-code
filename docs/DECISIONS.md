@@ -381,3 +381,32 @@ because settings such as the trusted proxy list are read on every request.
   web sign-in screen (row 9c); until then the flow is driven by tests and curl.
 - An unknown provider in the path answers 404, the same as a provider that is not
   enabled.
+
+## D-026: Sign-in page, shell and the web API types (§3, §4, §29, §30)
+
+- **Web API types come from `openapi-typescript`, in its own small package
+  (`web/apitypes`).** The generator needs TypeScript 5 and the app uses TypeScript 7,
+  and npm cannot hold both in one tree. `make generate` writes
+  `web/src/api/schema.d.ts`, which is committed and checked by `make lint` like the Go
+  generated code; `make audit` covers the extra lockfile.
+- **The server decides who is signed in.** The shell asks `GET /api/me` on load and
+  sends the browser to `/sign-in` on a 401. Nothing about the session is kept in the
+  page or in browser storage.
+- **Sign-in errors are a fixed list.** The page maps the `error` code in its address to
+  one of two sentences; an unknown code gets the generic one. Nothing from the address
+  is rendered.
+- **The provider buttons are links** to `/auth/login/{provider}`, so sign-in works
+  with scripting failures after first paint and needs no request from the page.
+- **The mock person picker is a page of the web app** at `/mock/sign-in`, where the
+  mock provider redirects. Each person is a link to the callback with the state the
+  server issued. Outside mock mode the people list answers 404 and the page shows
+  "not found".
+- **The design system reference moved to `/design-system`.** It needs no sign-in and
+  shows nothing private.
+- **Browser tests now run against the built server in mock mode** instead of a static
+  preview, so they cover the embedded files, the CSP and the sign-in routes together.
+  They use `localhost`, where browsers accept `Secure` cookies over plain HTTP.
+  `shortcut:` the tests share the per-client login limit (20 a minute), so two full
+  runs inside one minute can hit it; make the limit a setting when settings can be
+  seeded for tests.
+- The dashboard is an empty state until igloos exist (row 12).

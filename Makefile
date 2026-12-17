@@ -18,8 +18,13 @@ export IGLU_TEST_DATABASE_URL ?= $(TEST_DB_DEFAULT)
 build: web-build ## Static binaries in ./bin, with the web app embedded
 	go build $(GOFLAGS_BUILD) -o bin/ ./cmd/...
 
-generate: ## Regenerate code (sqlc); the result is committed
+generate: web/apitypes/node_modules/.package-lock.json ## Regenerate code (sqlc, API server and web API types); the result is committed
 	GOTOOLCHAIN=$$(go env GOVERSION) go generate ./...
+	npm --prefix web/apitypes run --silent generate
+
+# The API type generator lives apart from web/ (docs/DECISIONS.md, D-026).
+web/apitypes/node_modules/.package-lock.json: web/apitypes/package-lock.json
+	npm --prefix web/apitypes ci
 
 web-deps: web/node_modules/.package-lock.json
 
@@ -32,7 +37,7 @@ web-build: web-deps ## Compile web/ into internal/webui/dist
 	npm --prefix web run build
 
 lint: generate web-build ## golangci-lint (with gosec and gofmt); generated code must be current
-	@git diff --exit-code -- '*.gen.go' '*.sql.go' internal/store/db.go internal/store/models.go docs/settings-reference.md || \
+	@git diff --exit-code -- '*.gen.go' '*.sql.go' internal/store/db.go internal/store/models.go docs/settings-reference.md web/src/api/schema.d.ts || \
 		{ echo "generated code is out of date: commit the result of 'make generate'"; exit 1; }
 	@golangci-lint version 2>/dev/null | grep -q "version $(GOLANGCI_LINT_VERSION) " || \
 		{ echo "golangci-lint $(GOLANGCI_LINT_VERSION) is required: https://golangci-lint.run/docs/welcome/install/"; exit 1; }
@@ -52,7 +57,7 @@ db-down: ## Stop the development Postgres and discard its data
 ifeq ($(IGLU_TEST_DATABASE_URL),$(TEST_DB_DEFAULT))
 test: db-up
 endif
-test: web-build ## Go tests with the race detector (which needs cgo) against real Postgres, then Vitest and Playwright
+test: build ## Go tests with the race detector (which needs cgo) against real Postgres, then Vitest, then Playwright against the built server in mock mode
 	CGO_ENABLED=1 go test -race ./...
 	npm --prefix web test
 	npm --prefix web run e2e
@@ -61,3 +66,4 @@ audit: web-deps ## Known vulnerabilities: reachable ones in Go, any in the npm t
 	@# Build govulncheck with this module's Go, or it cannot load our packages.
 	GOTOOLCHAIN=$$(go env GOVERSION) go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 	npm --prefix web audit
+	npm --prefix web/apitypes audit

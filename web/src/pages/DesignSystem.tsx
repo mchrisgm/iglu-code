@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import './App.css'
-import { Button, Card, Dialog, EmptyState, ErrorState, Logo, Skeleton, StatusBadge, TextField } from './components'
+import './shell.css'
+import './DesignSystem.css'
+import { Button, Card, Dialog, EmptyState, ErrorState, Logo, Skeleton, StatusBadge, TextField } from '../components'
 
 const swatches = [
   ['Page', '--color-bg-page'],
@@ -21,11 +22,8 @@ const sizes = [
   ['xs', '--text-xs', 'Badges'],
 ] as const
 
-/**
- * The design system reference. It is the whole app until the first real screen
- * lands; after that it moves behind its own route.
- */
-export function App() {
+/** The design system reference, at /design-system. */
+export function DesignSystem() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [name, setName] = useState('Quarterly risk model')
   const nameError = name.trim() === '' ? 'Enter a name so you can find this igloo later.' : undefined
