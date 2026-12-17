@@ -1195,3 +1195,21 @@ and the two REST calls. A real sign-in needs a GitHub App.
   is missing.
 - **Removing is confirmed in a dialog.** The server's refusals (your own assignment,
   the minimum number of admins) are shown in the dialog as it words them.
+
+## D-056: The `ROLE_MAP` banner (§4.1)
+
+- **`GET /api/admin/role-map`** answers `{"differs": true|false}` for holders of
+  `roles.read`, and Roles & admins shows a banner above its tabs when it is true.
+  A route of its own, so both tabs can show the banner without loading every
+  assignment.
+- **Compared at each request, not only at start.** The start-up warning in the log
+  stays. Comparing live means the banner appears as soon as an admin changes a
+  group's role in the dashboard, and goes when the assignments match again; it
+  costs one small query per visit to the screen.
+- **The banner tells the operator what to do:** the assignments in Iglu count, and
+  removing `ROLE_MAP` from the environment clears it. It does not list the
+  differences; the Assignments tab shows what Iglu holds.
+- **If the comparison cannot be read, the screen shows no banner** and works as
+  before. It is a hint for the operator, not a control.
+- Known limit, unchanged from the start-up check: giving the same role to the same
+  group twice counts as a difference.

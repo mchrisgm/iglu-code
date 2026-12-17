@@ -40,7 +40,14 @@ Iglu holds, Iglu keeps what it holds and logs this warning at every start:
 ROLE_MAP no longer matches the role assignments stored in Iglu.
 ```
 
-To stop the warning, remove `ROLE_MAP` from the environment.
+**Roles & admins** shows a banner, "ROLE_MAP is out of date", for as long as that is
+so. Iglu compares each time the screen is opened, so the banner also appears when an
+admin changes a group's role in the dashboard while `ROLE_MAP` is still set.
+
+![The ROLE_MAP banner](../screenshots/role-map-banner-desktop.png)
+
+To stop the warning and the banner, remove `ROLE_MAP` from the environment and
+restart. `GET /api/admin/role-map` gives the same answer as `{"differs": true}`.
 
 ## The emergency admin list
 

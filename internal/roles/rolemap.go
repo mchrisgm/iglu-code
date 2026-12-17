@@ -87,6 +87,12 @@ func ImportRoleMap(ctx context.Context, pool *pgxpool.Pool, entries []RoleMapEnt
 		}
 		return false, nil
 	}
+	return roleMapDiffers(ctx, q, entries)
+}
+
+// roleMapDiffers compares the map with what is stored of the kind it can
+// express. entries holds no duplicates (ParseRoleMap).
+func roleMapDiffers(ctx context.Context, q *store.Queries, entries []RoleMapEntry) (bool, error) {
 	stored, err := q.ListStandingEntraGroupAssignments(ctx)
 	if err != nil {
 		return false, fmt.Errorf("roles: compare ROLE_MAP: %w", err)
@@ -100,4 +106,15 @@ func ImportRoleMap(ctx context.Context, pool *pgxpool.Pool, entries []RoleMapEnt
 		}
 	}
 	return false, nil
+}
+
+// RoleMapDiffers reports whether ROLE_MAP no longer says what Iglu holds
+// (spec §4.1: Iglu shows a banner, and never overwrites).
+// A server started without ROLE_MAP has nothing to compare. It is asked
+// each time, so the banner goes once the assignments are put right.
+func (s *Service) RoleMapDiffers(ctx context.Context) (bool, error) {
+	if len(s.RoleMap) == 0 {
+		return false, nil
+	}
+	return roleMapDiffers(ctx, store.New(s.pool), s.RoleMap)
 }

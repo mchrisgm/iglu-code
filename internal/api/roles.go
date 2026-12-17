@@ -30,6 +30,7 @@ var adminOperations = map[string]roles.Permission{
 	"CreateRoleAssignment": "roles.assign",
 	"DeleteRoleAssignment": "roles.assign",
 	"FindPeopleForRoles":   "roles.assign",
+	"GetRoleMapStatus":     "roles.read",
 }
 
 // admit decides whether the request may reach an admin operation. When it
@@ -411,4 +412,14 @@ func (s *Server) FindPeopleForRoles(ctx context.Context, request FindPeopleForRo
 		out.People = append(out.People, person)
 	}
 	return out, nil
+}
+
+// GetRoleMapStatus says whether ROLE_MAP still matches what Iglu holds, for
+// the banner on Roles & admins (spec §4.1).
+func (s *Server) GetRoleMapStatus(ctx context.Context, _ GetRoleMapStatusRequestObject) (GetRoleMapStatusResponseObject, error) {
+	differs, err := s.roles.RoleMapDiffers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return GetRoleMapStatus200JSONResponse{Differs: differs}, nil
 }
