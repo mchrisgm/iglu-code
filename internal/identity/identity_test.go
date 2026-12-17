@@ -345,6 +345,28 @@ func TestSignOutOthersKeepsThisSessionAndOtherPeople(t *testing.T) {
 	}
 }
 
+func TestSignOutOthersCountsOnlySessionsThatWereStillLive(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	f.strictMicrosoft(nil)
+	stale := f.signIn(t, alice) // idle past the limit below, and not swept yet
+	f.now = f.now.Add(adminIdle + time.Minute)
+	live, current := f.signIn(t, alice), f.signIn(t, alice)
+
+	listed, err := f.Sessions(ctx, current)
+	if err != nil || len(listed) != 2 {
+		t.Fatalf("Sessions = %+v, %v; want this one and one other", listed, err)
+	}
+	// The person is told what they saw: one other session, not two.
+	if n, err := f.SignOutOthers(ctx, current); err != nil || n != 1 {
+		t.Errorf("SignOutOthers = %d, %v; want 1", n, err)
+	}
+	if f.count(t, "sessions") != 1 {
+		t.Errorf("%d sessions left, want only the current one", f.count(t, "sessions"))
+	}
+	_, _ = stale, live
+}
+
 var aliceGitHub = Profile{Provider: GitHub, Subject: "1001", Login: "alice-adams", DisplayName: "Alice Adams"}
 
 // userOf returns the user a session token belongs to.

@@ -153,19 +153,47 @@ func (q *Queries) DeleteIdentity(ctx context.Context, arg DeleteIdentityParams) 
 	return err
 }
 
-const deleteOtherSessions = `-- name: DeleteOtherSessions :execrows
+const deleteOtherSessions = `-- name: DeleteOtherSessions :many
 DELETE FROM sessions s
 WHERE s.user_id = (SELECT c.user_id FROM sessions c WHERE c.id_hash = $1)
   AND s.id_hash <> $1
+RETURNING s.user_id, s.auth_provider, s.created_at, s.last_seen_at, s.expires_at
 `
 
-// Ends every session of the person who holds session $1, except that one.
-func (q *Queries) DeleteOtherSessions(ctx context.Context, idHash []byte) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteOtherSessions, idHash)
+type DeleteOtherSessionsRow struct {
+	UserID       pgtype.UUID
+	AuthProvider string
+	CreatedAt    pgtype.Timestamptz
+	LastSeenAt   pgtype.Timestamptz
+	ExpiresAt    pgtype.Timestamptz
+}
+
+// Ends every session of the person who holds session $1, except that one,
+// and returns what the caller needs to tell which of them were still live.
+func (q *Queries) DeleteOtherSessions(ctx context.Context, idHash []byte) ([]DeleteOtherSessionsRow, error) {
+	rows, err := q.db.Query(ctx, deleteOtherSessions, idHash)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []DeleteOtherSessionsRow
+	for rows.Next() {
+		var i DeleteOtherSessionsRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.AuthProvider,
+			&i.CreatedAt,
+			&i.LastSeenAt,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteSession = `-- name: DeleteSession :exec

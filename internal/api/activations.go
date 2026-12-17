@@ -63,7 +63,7 @@ func (s *Server) ActivateMyRole(ctx context.Context, request ActivateMyRoleReque
 		return nil, err
 	}
 	// shortcut: a log line stands in for the audit event and the notice to
-	// admins until those exist (STATUS rows 12 and 13).
+	// admins until those exist (STATUS rows 12 and 13, issue #54).
 	slog.InfoContext(ctx, "eligible role activated", "assignment_id", active.AssignmentID, "role", active.RoleName,
 		"scope", active.Scope.String(), "by", session.UserID, "until", active.ActiveUntil.Format(time.RFC3339))
 	out, err := eligibleRole(active)

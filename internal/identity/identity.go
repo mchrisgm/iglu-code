@@ -514,29 +514,24 @@ func (s *Service) Sessions(ctx context.Context, token string) ([]SessionInfo, er
 		return nil, fmt.Errorf("identity: list sessions: %w", err)
 	}
 	out := make([]SessionInfo, 0, len(rows))
-	type limit struct{ lifetime, idle time.Duration }
-	limits := map[string]limit{} // by provider: the rows are one person's
+	ended := s.endedCheck()
 	for _, row := range rows {
 		// The query dropped what the general timeouts end; the limits of
 		// this person and provider may be tighter.
-		l, ok := limits[row.AuthProvider]
-		if !ok {
-			if l.lifetime, l.idle, err = s.limits(ctx, row.UserID.String(), Provider(row.AuthProvider)); err != nil {
-				return nil, err
-			}
-			limits[row.AuthProvider] = l
+		expires, gone, err := ended(ctx, row.UserID.String(), row.AuthProvider, row.CreatedAt.Time, row.LastSeenAt.Time, row.ExpiresAt.Time)
+		if err != nil {
+			return nil, err
 		}
-		lifetime, idle := l.lifetime, l.idle
+		if gone {
+			continue
+		}
 		info := SessionInfo{
 			AuthProvider: Provider(row.AuthProvider),
 			Client:       Client{UserAgent: row.UserAgent},
 			SignedInAt:   row.CreatedAt.Time,
 			LastActiveAt: row.LastSeenAt.Time,
-			ExpiresAt:    ends(row.CreatedAt.Time, row.ExpiresAt.Time, lifetime),
+			ExpiresAt:    expires,
 			Current:      row.Current,
-		}
-		if !now.Before(info.ExpiresAt) || now.Sub(info.LastActiveAt) > idle {
-			continue
 		}
 		if row.Ip != nil {
 			info.Client.IP = *row.Ip
@@ -546,14 +541,50 @@ func (s *Service) Sessions(ctx context.Context, token string) ([]SessionInfo, er
 	return out, nil
 }
 
+// endedCheck returns a function that says when a stored session reaches its
+// lifetime and whether it has already ended, by the limits that hold now for
+// its person and provider. It asks for each pair's limits once.
+func (s *Service) endedCheck() func(ctx context.Context, userID, provider string, created, lastSeen, stored time.Time) (time.Time, bool, error) {
+	now := s.now()
+	type limit struct{ lifetime, idle time.Duration }
+	limits := map[string]limit{}
+	return func(ctx context.Context, userID, provider string, created, lastSeen, stored time.Time) (time.Time, bool, error) {
+		key := userID + " " + provider
+		l, ok := limits[key]
+		if !ok {
+			var err error
+			if l.lifetime, l.idle, err = s.limits(ctx, userID, Provider(provider)); err != nil {
+				return time.Time{}, false, err
+			}
+			limits[key] = l
+		}
+		expires := ends(created, stored, l.lifetime)
+		return expires, !now.Before(expires) || now.Sub(lastSeen) > l.idle, nil
+	}
+}
+
 // SignOutOthers ends every other session of the person who holds the session
-// a cookie token names, and returns how many. An unknown token ends nothing.
+// a cookie token names, and returns how many of them were still live: the
+// number the person saw listed. Sessions that had ended but were not swept
+// yet go too, uncounted. An unknown token ends nothing.
 func (s *Service) SignOutOthers(ctx context.Context, token string) (int64, error) {
-	n, err := store.New(s.pool).DeleteOtherSessions(ctx, hash(token))
+	rows, err := store.New(s.pool).DeleteOtherSessions(ctx, hash(token))
 	if err != nil {
 		return 0, fmt.Errorf("identity: sign out other sessions: %w", err)
 	}
-	return n, nil
+	var live int64
+	ended := s.endedCheck()
+	for _, row := range rows {
+		_, gone, err := ended(ctx, row.UserID.String(), row.AuthProvider, row.CreatedAt.Time, row.LastSeenAt.Time, row.ExpiresAt.Time)
+		if err != nil {
+			// They are signed out; only the number is unknown.
+			return 0, fmt.Errorf("identity: sign out other sessions: %w", err)
+		}
+		if !gone {
+			live++
+		}
+	}
+	return live, nil
 }
 
 // Sweep deletes sessions that have ended but were never used again, and
