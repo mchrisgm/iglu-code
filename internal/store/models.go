@@ -22,6 +22,26 @@ type FirstStartImport struct {
 	ImportedAt pgtype.Timestamptz
 }
 
+type Group struct {
+	ID          pgtype.UUID
+	Name        string
+	Description string
+	IsBuiltin   bool
+	CostCentre  string
+	Version     int32
+	CreatedAt   pgtype.Timestamptz
+}
+
+type GroupOwner struct {
+	GroupID pgtype.UUID
+	UserID  pgtype.UUID
+}
+
+type GroupParent struct {
+	GroupID       pgtype.UUID
+	ParentGroupID pgtype.UUID
+}
+
 type Identity struct {
 	Provider       string
 	Subject        string

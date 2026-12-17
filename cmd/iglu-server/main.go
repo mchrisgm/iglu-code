@@ -22,6 +22,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/entra"
 	"github.com/mchrisgm/iglu-code/internal/github"
+	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
@@ -231,6 +232,9 @@ func run(ctx context.Context) error {
 		return err
 	}
 	if err := roles.Sync(ctx, pool); err != nil {
+		return err
+	}
+	if err := groups.Sync(ctx, pool); err != nil {
 		return err
 	}
 	if differs, err := roles.ImportRoleMap(ctx, pool, cfg.roleMap); err != nil {

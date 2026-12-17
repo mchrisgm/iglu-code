@@ -1599,3 +1599,32 @@ and the two REST calls. A real sign-in needs a GitHub App.
 - **Shown under the System category**, below its registry settings, and left
   out while a search or a filter is on, since those are about settings that
   can be changed.
+
+## D-071: Stored groups and how they nest (§5.1)
+
+- **Row 11 is built in slices**, listed in STATUS: stored groups, members and
+  external links, the Groups API, role assignments through groups, the Groups
+  screens, policy fields in the registry, stored policies, the entitlements
+  merge with its explanation map, `validate_settings`, the policy editor, user
+  overrides, and access requests with temporary grants.
+- **`internal/groups`** owns groups. This first slice stores a group's name,
+  description, cost centre, owners and parents. Budget, alert thresholds and
+  priority (§14, §12.9) get their columns with those features.
+- **Names are 1 to 80 characters and unique whatever the case.**
+- **At least one owner** for every group that is not built in; owners must be
+  people Iglu knows. A person who owns a group cannot be deleted from the
+  database until the group has another owner.
+- **"Maximum depth of 5" is counted in groups**: All Staff → Technology →
+  Quant Developers → Rates → Swaps is the deepest chain. A change is judged
+  by the longest chain that passes through the changed group, above and below.
+- **A loop is refused with the loop spelled out** by group name.
+- **`Everyone` is written from code at every start** and cannot be changed,
+  deleted or nested: it already holds every person, so a parent or a child
+  would mean nothing. What it grants is changed through its policies.
+- **A group with groups nested under it cannot be deleted**; move or delete
+  those first.
+- **A change carries the version the caller read** and replaces the whole
+  group, like a role (D-048).
+- **One lock for all group changes** (a Postgres advisory lock), so the name,
+  loop and depth checks see the groups they will join. Groups number in the
+  hundreds at most, so every check loads them all.
