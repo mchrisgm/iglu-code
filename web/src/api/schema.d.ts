@@ -208,6 +208,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/role-activations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The roles the signed-in person can activate.
+         * @description Eligible roles (just-in-time access): each counts only while its
+         *     holder has activated it. Listed by role name, with the end of the
+         *     running activation when there is one. Roles count only in a session
+         *     signed in with Microsoft and for an account inside the admin account
+         *     rule, so anyone else gets an empty list.
+         */
+        get: operations["listMyEligibleRoles"];
+        put?: never;
+        /**
+         * Activate an eligible role for a few hours.
+         * @description Needs a recent sign-in (403 `step_up_required`, as for admin
+         *     changes) and a reason. The role counts at once and stops counting by
+         *     itself after `hours`, or when its assignment ends if that is sooner.
+         *     For a group's assignment each member activates for themselves.
+         *
+         *     403 `forbidden`: the session is not signed in with Microsoft. 404:
+         *     the caller holds no eligible assignment with that id. 409 `active`:
+         *     it is already active. 422: no reason, or more hours than `max_hours`.
+         */
+        post: operations["activateMyRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/sessions": {
         parameters: {
             query?: never;
@@ -337,7 +372,8 @@ export interface paths {
          *     everything the role gives, for the same scope or wider, and cannot
          *     give a role to themselves or to a group they belong to. The `admin`
          *     role is never scoped. An account that does not match the admin
-         *     account rule is refused.
+         *     account rule is refused. With `eligible` the role waits for its
+         *     holder to activate it (`POST /api/me/role-activations`).
          */
         post: operations["createRoleAssignment"];
         delete?: never;
@@ -559,6 +595,28 @@ export interface components {
             /** Format: date-time */
             expires_at?: string;
             reason?: string;
+            /** @description Just-in-time: the role counts only while its holder has activated it, from their profile. Always on when left out. */
+            eligible?: boolean;
+            /** @description Only with `eligible`: how long one activation can last. At most, and when left out, the `admins.activation_max_hours` setting. */
+            max_activation_hours?: number;
+        };
+        EligibleRole: {
+            /** Format: uuid */
+            assignment_id: string;
+            role: components["schemas"]["RoleRef"];
+            scope: components["schemas"]["AssignmentScope"];
+            /** @description The longest one activation can last now. */
+            max_hours: number;
+            /**
+             * Format: date-time
+             * @description When the assignment itself ends; absent for no end.
+             */
+            expires_at?: string;
+            /**
+             * Format: date-time
+             * @description The end of the running activation; absent when it is not active.
+             */
+            active_until?: string;
         };
         RoleAssignment: {
             /** Format: uuid */
@@ -570,6 +628,8 @@ export interface components {
             principal_name: string;
             scope: components["schemas"]["AssignmentScope"];
             eligible: boolean;
+            /** @description Only for an eligible assignment. */
+            max_activation_hours?: number;
             /** Format: date-time */
             expires_at?: string;
             reason: string;
@@ -928,6 +988,65 @@ export interface operations {
             409: components["responses"]["Error"];
             429: components["responses"]["Error"];
             502: components["responses"]["Error"];
+        };
+    };
+    listMyEligibleRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The roles. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        roles: components["schemas"]["EligibleRole"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    activateMyRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    assignment_id: string;
+                    /** @description Required. Why the role is needed now. */
+                    reason?: string;
+                    /** @description How long; the role's `max_hours` when left out. */
+                    hours?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The role, now active. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EligibleRole"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listMySessions: {

@@ -39,6 +39,11 @@ type Service struct {
 	// MinAdmins reads MIN_ADMINS, the admins.min_admins setting: how many
 	// people must hold the admin role at all times (spec §4.1). Nil means 2.
 	MinAdmins func() int
+
+	// ActivationLimit reads the admins.activation_max_hours setting: the
+	// longest an eligible role can be switched on for (spec §4.1). Nil
+	// means 4.
+	ActivationLimit func() int
 }
 
 // New returns a Service. bootstrapAdmins is IGLU_BOOTSTRAP_ADMIN_UPNS, the

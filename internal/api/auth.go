@@ -339,11 +339,12 @@ func (s *Server) ListMockPeople(_ context.Context, request ListMockPeopleRequest
 	return ListMockPeople200JSONResponse{People: people}, nil
 }
 
-func deref(s *string) string {
-	if s == nil {
-		return ""
+// deref is what p points at, or the zero value for nil.
+func deref[T any](p *T) (v T) {
+	if p != nil {
+		v = *p
 	}
-	return *s
+	return v
 }
 
 func truncate(s string, n int) string {

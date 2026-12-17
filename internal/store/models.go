@@ -42,6 +42,15 @@ type Role struct {
 	Version         int32
 }
 
+type RoleActivation struct {
+	ID           pgtype.UUID
+	AssignmentID pgtype.UUID
+	UserID       pgtype.UUID
+	Reason       string
+	ActivatedAt  pgtype.Timestamptz
+	ExpiresAt    pgtype.Timestamptz
+}
+
 type RoleAssignment struct {
 	ID                 pgtype.UUID
 	RoleID             pgtype.UUID
