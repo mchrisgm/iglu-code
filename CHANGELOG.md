@@ -82,6 +82,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
   to a person or an Entra group, for the whole organisation or for cost centres, with
   an optional end date. Nobody can give a role to themselves or give more than they
   hold, and an account that does not match the admin account rule is refused.
+- `DELETE /api/admin/role-assignments/{id}` takes a role away. Iglu refuses when it
+  would leave fewer people with the admin role than `admins.min_admins` (2 by
+  default, seeded from `MIN_ADMINS`), and nobody can remove their own assignment.
 - Signing in again ends the session it replaces.
 - Admin API, read side: `GET /api/admin/roles`, `/api/admin/roles/{id}` and
   `/api/admin/permissions`, for holders of `roles.read`.

@@ -27,6 +27,7 @@ var adminOperations = map[string]roles.Permission{
 
 	"ListRoleAssignments":  "roles.read",
 	"CreateRoleAssignment": "roles.assign",
+	"DeleteRoleAssignment": "roles.assign",
 }
 
 // admit decides whether the request may reach an admin operation. When it
@@ -152,6 +153,7 @@ var refusals = map[string]refused{
 	"builtin":    {http.StatusConflict, Error{Error: "builtin_role"}},
 	"stale":      {http.StatusConflict, Error{Error: "stale"}},
 	"in_use":     {http.StatusConflict, Error{Error: "in_use"}},
+	"min_admins": {http.StatusConflict, Error{Error: "min_admins"}},
 }
 
 // refusal turns a *roles.Problem into its answer. Any other error, and a
@@ -175,6 +177,9 @@ func (r refused) VisitCreateRoleResponse(w http.ResponseWriter) error { return r
 func (r refused) VisitChangeRoleResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitDeleteRoleResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+func (r refused) VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }
 
@@ -337,4 +342,18 @@ func (s *Server) CreateRoleAssignment(ctx context.Context, request CreateRoleAss
 		"principal_type", created.PrincipalType, "principal_id", created.PrincipalID, "scope", created.Scope.String(), "by", session.UserID)
 	out, err := assignment(created)
 	return CreateRoleAssignment201JSONResponse(out), err
+}
+
+// DeleteRoleAssignment takes a role away (spec §4.1).
+func (s *Server) DeleteRoleAssignment(ctx context.Context, request DeleteRoleAssignmentRequestObject) (DeleteRoleAssignmentResponseObject, error) {
+	session, _ := currentSession(ctx) // the guard admitted it, so there is one
+	err := s.roles.Unassign(ctx, session.UserID, request.Id.String())
+	if r, ok := refusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	slog.InfoContext(ctx, "role assignment removed", "assignment_id", request.Id.String(), "by", session.UserID)
+	return DeleteRoleAssignment204Response{}, nil
 }

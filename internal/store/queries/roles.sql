@@ -112,3 +112,30 @@ SELECT EXISTS (
     JOIN external_groups g ON g.provider = i.provider AND g.subject = i.subject
     WHERE i.user_id = $1 AND i.provider = 'microsoft' AND g.group_id = $2
 );
+
+-- name: GetAssignment :one
+SELECT role_id, principal_type, principal_id FROM role_assignments WHERE id = $1;
+
+-- name: DeleteAssignment :exec
+DELETE FROM role_assignments WHERE id = $1;
+
+-- name: RoleHolders :many
+-- The active people who can use one of the roles for the whole organisation
+-- right now, with the sign-in name of their Microsoft account, as they would
+-- be without the assignment @without (null: with every assignment). A person
+-- appears once per assignment.
+SELECT u.id, i.login
+FROM role_assignments a
+JOIN users u ON u.status = 'active'
+JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+WHERE a.role_id = ANY(@role_ids::uuid[]) AND a.id IS DISTINCT FROM @without::uuid
+  AND NOT a.eligible
+  AND (a.expires_at IS NULL OR a.expires_at > @at)
+  AND a.scope_json ->> 'type' = 'global'
+  AND (
+    (a.principal_type = 'user' AND a.principal_id = u.id::text)
+    OR (a.principal_type = 'entra_group' AND EXISTS (
+        SELECT 1 FROM external_groups g
+        WHERE g.provider = i.provider AND g.subject = i.subject AND g.group_id = a.principal_id
+    ))
+  );

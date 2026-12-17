@@ -224,3 +224,100 @@ func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions,
 	}
 	return Assignment{}, errors.New("roles: assign: the new assignment is gone") // removed in the same instant
 }
+
+// Unassign removes an assignment on behalf of the person actorID (spec
+// §4.1). It refuses to take away the role of one of the last admins.
+func (s *Service) Unassign(ctx context.Context, actorID, id string) error {
+	var key, by pgtype.UUID
+	if err := by.Scan(actorID); err != nil {
+		return fmt.Errorf("roles: unassign: actor id: %w", err)
+	}
+	gone := &Problem{"not_found", "There is no assignment with that id."}
+	if key.Scan(id) != nil {
+		return gone
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("roles: unassign: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // a no-op after Commit
+	// One at a time, so two removals cannot each leave "enough" admins.
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", syncLock); err != nil {
+		return fmt.Errorf("roles: unassign: %w", err)
+	}
+	q := store.New(tx)
+	a, err := q.GetAssignment(ctx, key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return gone
+	}
+	if err != nil {
+		return fmt.Errorf("roles: unassign: %w", err)
+	}
+	// Nobody changes an assignment they benefit from (spec §4.1).
+	own := a.PrincipalType == PrincipalUser && a.PrincipalID == by.String()
+	if a.PrincipalType == PrincipalEntraGroup {
+		if own, err = q.HoldsEntraGroup(ctx, store.HoldsEntraGroupParams{UserID: by, GroupID: a.PrincipalID}); err != nil {
+			return fmt.Errorf("roles: unassign: %w", err)
+		}
+	}
+	if own {
+		return &Problem{"escalation", "Denied: you cannot change your own assignment, or one of a group you belong to. Ask another admin."}
+	}
+
+	set, err := Load(ctx, q)
+	if err != nil {
+		return err
+	}
+	// Whoever holds admin, or a role that inherits all of it, is an admin.
+	var adminRoles []pgtype.UUID
+	for roleKey := range set {
+		// Role names are unique, so a permission that comes from "admin"
+		// comes from the built-in role, held directly or inherited.
+		if slices.Contains(set.Effective(roleKey)["roles.manage"], "admin") {
+			var roleID pgtype.UUID
+			if err := roleID.Scan(roleKey); err != nil {
+				return fmt.Errorf("roles: unassign: %w", err)
+			}
+			adminRoles = append(adminRoles, roleID)
+		}
+	}
+	admins := func(without pgtype.UUID) (int, error) {
+		rows, err := q.RoleHolders(ctx, store.RoleHoldersParams{RoleIds: adminRoles, Without: without, At: pgtype.Timestamptz{Time: s.now(), Valid: true}})
+		if err != nil {
+			return 0, fmt.Errorf("roles: unassign: %w", err)
+		}
+		people := map[pgtype.UUID]bool{}
+		for _, r := range rows {
+			if s.matchesAccountRule(ctx, r.Login) {
+				people[r.ID] = true
+			}
+		}
+		return len(people), nil
+	}
+	minimum := 2
+	if s.MinAdmins != nil {
+		minimum = s.MinAdmins()
+	}
+	after, err := admins(key)
+	if err != nil {
+		return err
+	}
+	if after < minimum {
+		// Only a removal that takes an admin away is refused, so everything
+		// else still works while there are too few.
+		before, err := admins(pgtype.UUID{})
+		if err != nil {
+			return err
+		}
+		if after < before {
+			return &Problem{"min_admins", fmt.Sprintf("Iglu needs at least %d people with the admin role (MIN_ADMINS), and this would leave %d. Give the admin role to someone else first.", minimum, after)}
+		}
+	}
+	if err = q.DeleteAssignment(ctx, key); err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		return fmt.Errorf("roles: unassign: %w", err)
+	}
+	return nil
+}

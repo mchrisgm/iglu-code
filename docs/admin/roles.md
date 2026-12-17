@@ -173,8 +173,19 @@ Iglu refuses when:
 - the role is `admin` and the scope is not the whole organisation;
 - the person's account does not match the admin account rule.
 
+`DELETE /api/admin/role-assignments/{id}` takes a role away. You cannot remove your
+own assignment, or one of an Entra group you are in; ask another admin.
+
+### The minimum number of admins
+
+Iglu keeps at least 2 people with the `admin` role and answers `min_admins` to a
+removal that would leave fewer. Change the number with `admins.min_admins` (1 to 20),
+or seed it with `MIN_ADMINS`. Only people who can use the role count: not suspended
+people, accounts outside the admin account rule, or roles that are scoped, expired
+or waiting for activation. People on the emergency admin list do not count, and
+neither do members of an Entra group who have never signed in to Iglu.
+
 ## Not yet available
 
-Removing assignments, managing roles and assignments in the dashboard, roles for
-a group, and just-in-time roles arrive with later releases.
+Managing roles and assignments in the dashboard, roles for a group, and just-in-time roles arrive with later releases.
 See [STATUS.md](../../STATUS.md).

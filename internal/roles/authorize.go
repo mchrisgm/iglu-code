@@ -31,6 +31,10 @@ type Service struct {
 	// whatever its letter case, for the roles of that account to count. An
 	// empty rule lets every account through. Nil means no rule.
 	AccountRule func() (string, error)
+
+	// MinAdmins reads MIN_ADMINS, the admins.min_admins setting: how many
+	// people must hold the admin role at all times (spec §4.1). Nil means 2.
+	MinAdmins func() int
 }
 
 // New returns a Service. bootstrapAdmins is IGLU_BOOTSTRAP_ADMIN_UPNS, the

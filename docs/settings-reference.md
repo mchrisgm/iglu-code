@@ -180,6 +180,23 @@ Admin session length. How many hours after signing in a session that holds a rol
 | Since | 0.1.0 |
 | First-start value from | the `ADMIN_SESSION_HOURS` environment variable |
 
+### `admins.min_admins`
+
+Minimum number of admins. How many people must hold the admin role at all times. Iglu refuses to take the role away from someone when fewer would be left. People who cannot use the role do not count: suspended people, accounts outside the admin account rule, and roles that are scoped, expired or waiting for activation.
+
+| | |
+|---|---|
+| Type | int, min 1, max 20 |
+| Default | `2` |
+| Subcategory | Admin accounts |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `MIN_ADMINS` environment variable |
+
 ## System
 
 ### `system.auto_migrate`
