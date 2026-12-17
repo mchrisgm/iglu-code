@@ -29,12 +29,14 @@ export const overflow = (page: Page) => page.evaluate(() => document.documentEle
 export async function settled(page: Page) {
   await page.evaluate(() => document.fonts.ready)
   // Endless animations (spinners, skeletons) never finish, so they are left out.
+  // An animation that is cancelled (its element went away, or another took its
+  // place) rejects `finished` with an AbortError; it is over all the same.
   await page.evaluate(() =>
     Promise.all(
       document
         .getAnimations()
         .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
-        .map((a) => a.finished),
+        .map((a) => a.finished.catch(() => undefined)),
     ),
   )
 }
