@@ -6,7 +6,27 @@ Every setting in Iglu's registry, by category in the order of Admin → Settings
 Values set in the environment before Iglu can read its database (bootstrap values)
 are listed in the README instead.
 
+Some settings name an environment variable under "First-start value from". It
+sets the value only when nothing is stored yet; after that the stored value wins.
+
 ## Identity & sessions
+
+### `identity.login_providers`
+
+Sign-in providers. Which providers people may sign in with. A provider is offered only if it is listed here and has been configured.
+
+| | |
+|---|---|
+| Type | list of enum (microsoft, github) |
+| Default | `["microsoft","github"]` |
+| Subcategory | Login providers |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `LOGIN_PROVIDERS` environment variable |
 
 ### `identity.session_lifetime`
 

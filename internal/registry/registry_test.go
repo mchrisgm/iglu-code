@@ -213,3 +213,60 @@ func TestReferenceListsEverySettingUnderItsCategory(t *testing.T) {
 		t.Error("reference lacks the System category heading")
 	}
 }
+
+func TestParseSeedTurnsEnvironmentTextIntoAValidatedValue(t *testing.T) {
+	list := Definition{Type: TypeList, Elem: TypeEnum, Allowed: []string{"microsoft", "github"}}
+	for name, tc := range map[string]struct {
+		def  Definition
+		text string
+		want string
+	}{
+		"list":            {list, "microsoft,github", `["microsoft","github"]`},
+		"list with space": {list, " github , microsoft ", `["github","microsoft"]`},
+		"bool":            {Definition{Type: TypeBool}, "false", `false`},
+		"int":             {Definition{Type: TypeInt}, "2", `2`},
+		"duration":        {Definition{Type: TypeDuration}, "4h", `"4h"`},
+		"string":          {Definition{Type: TypeString}, `say "hi"`, `"say \"hi\""`},
+	} {
+		got, err := tc.def.ParseSeed(tc.text)
+		if err != nil || string(got) != tc.want {
+			t.Errorf("%s: ParseSeed(%q) = %s, %v; want %s", name, tc.text, got, err, tc.want)
+		}
+	}
+	for name, tc := range map[string]struct {
+		def  Definition
+		text string
+	}{
+		"unknown list item": {list, "microsoft,okta"},
+		"empty list item":   {list, "microsoft,,github"},
+		"bool typo":         {Definition{Type: TypeBool}, "yes"},
+		"int with text":     {Definition{Type: TypeInt}, "2 admins"},
+		"int as JSON":       {Definition{Type: TypeInt}, `"2"`},
+	} {
+		if got, err := tc.def.ParseSeed(tc.text); err == nil {
+			t.Errorf("%s: ParseSeed(%q) = %s, want an error", name, tc.text, got)
+		}
+	}
+}
+
+func TestEnvironmentSeedNamesAreUniqueAndUpperCase(t *testing.T) {
+	seen := map[string]string{}
+	for _, d := range All() {
+		if d.EnvSeed == "" {
+			continue
+		}
+		if !regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`).MatchString(d.EnvSeed) {
+			t.Errorf("%s: seed name %q is not an upper-case environment name", d.Key, d.EnvSeed)
+		}
+		if strings.HasPrefix(d.EnvSeed, "IGLU_") {
+			t.Errorf("%s: %q looks like a bootstrap variable; those are not settings (spec §5.7)", d.Key, d.EnvSeed)
+		}
+		if other, dup := seen[d.EnvSeed]; dup {
+			t.Errorf("%s and %s share the seed name %s", d.Key, other, d.EnvSeed)
+		}
+		seen[d.EnvSeed] = d.Key
+	}
+	if seen["LOGIN_PROVIDERS"] != "identity.login_providers" {
+		t.Errorf("LOGIN_PROVIDERS seeds %q, want identity.login_providers (spec §4)", seen["LOGIN_PROVIDERS"])
+	}
+}

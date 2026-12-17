@@ -121,3 +121,30 @@ func (s *Service) Set(ctx context.Context, key string, raw json.RawMessage) erro
 	s.mu.Unlock()
 	return nil
 }
+
+// Seed stores first-start values from the environment (spec §5.7): for each
+// setting with an environment name whose variable is set, the value is stored
+// unless one already is. Call it before Load. It returns every problem found,
+// so startup can refuse with the whole list; a bad seed is never skipped
+// silently, because the operator believes it is in force.
+func (s *Service) Seed(ctx context.Context, getenv func(string) string) []string {
+	var problems []string
+	for _, def := range registry.All() {
+		if def.EnvSeed == "" {
+			continue
+		}
+		text := getenv(def.EnvSeed)
+		if text == "" {
+			continue
+		}
+		raw, err := def.ParseSeed(text)
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("%s (first-start value of %s): %s", def.EnvSeed, def.Key, err))
+			continue
+		}
+		if err := s.queries.SeedSetting(ctx, store.SeedSettingParams{Key: def.Key, ValueJson: raw}); err != nil {
+			problems = append(problems, fmt.Sprintf("%s: could not be stored: %s", def.EnvSeed, err))
+		}
+	}
+	return problems
+}

@@ -111,6 +111,11 @@ type Definition struct {
 	Sensitive bool  // masked in the UI, in exports and in validation errors
 	FourEyes  *bool // nil means the category default; see RequiresFourEyes
 	Since     string
+
+	// EnvSeed is the upper-case name the spec gives the setting, if it has one.
+	// An environment variable of that name sets the value on first start only;
+	// after that the database wins (spec §5.7).
+	EnvSeed string
 }
 
 // RequiresFourEyes reports whether changing the setting needs a second

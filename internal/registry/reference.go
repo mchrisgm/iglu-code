@@ -14,7 +14,9 @@ func Reference() string {
 	b.WriteString("<!-- Generated from internal/registry by `make generate`. Do not edit. -->\n\n")
 	b.WriteString("Every setting in Iglu's registry, by category in the order of Admin → Settings.\n")
 	b.WriteString("Values set in the environment before Iglu can read its database (bootstrap values)\n")
-	b.WriteString("are listed in the README instead.\n")
+	b.WriteString("are listed in the README instead.\n\n")
+	b.WriteString("Some settings name an environment variable under \"First-start value from\". It\n")
+	b.WriteString("sets the value only when nothing is stored yet; after that the stored value wins.\n")
 
 	for _, c := range Categories() {
 		var inCategory []Definition
@@ -43,6 +45,9 @@ func Reference() string {
 			fmt.Fprintf(&b, "| Needs a second approver | %s |\n", yesNo(d.RequiresFourEyes()))
 			fmt.Fprintf(&b, "| Sensitive | %s |\n", yesNo(d.Sensitive))
 			fmt.Fprintf(&b, "| Since | %s |\n", d.Since)
+			if d.EnvSeed != "" {
+				fmt.Fprintf(&b, "| First-start value from | the `%s` environment variable |\n", d.EnvSeed)
+			}
 		}
 	}
 	return b.String()
