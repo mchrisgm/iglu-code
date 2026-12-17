@@ -4,13 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 7 below: sign-in with Microsoft and GitHub, with the mock identity provider (row 9, §4). The Admin Settings area (row 7) needs roles first, so it follows row 10
+**Next task:** row 7 below: row 9b: the sign-in routes and the mock identity provider (§4, §30). The Admin Settings area (row 7) needs roles first, so it follows row 10
 
 ## Open pull requests
 
-- [#13](https://github.com/mchrisgm/iglu-code/pull/13) `feat/p0-3-embedded-web`: the web build embedded in the server binary and served with
-  deep-link fallback and cache headers (§3).
-- `feat/p0-30-mock-mode`: the `IGLU_MOCK` switch and `make demo` (§30). Stacked on #13.
+- [#15](https://github.com/mchrisgm/iglu-code/pull/15) `feat/p0-4-sessions-mock-login`: users, identities and server-side sessions (§4).
 
 ## Merged pull requests
 
@@ -25,6 +23,8 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#10](https://github.com/mchrisgm/iglu-code/pull/10) `internal/settings`: global values served from memory, validated writes, reload across instances (§5.7).
 - [#11](https://github.com/mchrisgm/iglu-code/pull/11) Client IP behind trusted proxies, `system.trusted_proxy_cidrs`, global per-client rate limit (§31).
 - [#12](https://github.com/mchrisgm/iglu-code/pull/12) Design system: `web/` scaffold, tokens with measured contrast, core components, Vitest, Playwright and `npm audit` in the gate (§29).
+- [#13](https://github.com/mchrisgm/iglu-code/pull/13) Web build embedded in the server binary, served with deep-link fallback and cache headers (§3).
+- [#14](https://github.com/mchrisgm/iglu-code/pull/14) The `IGLU_MOCK` switch and `make demo` (§30).
 
 ## P0 order of work
 
@@ -40,10 +40,15 @@ One feature is one branch and one pull request. Dependencies first.
 | 5b | Setting values: storage, validated writes, reload across instances | §5.7 | merged (#10) |
 | 4b | Client IP behind trusted proxies, global rate limit | §31 | merged (#11) |
 | 6 | Design system: tokens and core components (first UI PR) | §29 | merged (#12) |
-| 6b | Web app embedded in the server binary and served by it | §3 | in review (#13) |
+| 6b | Web app embedded in the server binary and served by it | §3 | merged (#13) |
 | 7 | Admin Settings area | §5.7 | |
-| 8 | Mock mode foundations and `make demo` | §30 | in review |
-| 9 | Microsoft and GitHub login | §4 | |
+| 8 | Mock mode foundations and `make demo` | §30 | merged (#14) |
+| 9a | Users, identities and server-side sessions | §4 | in review (#15) |
+| 9b | Sign-in routes, session cookie, Origin check, login rate limit, mock identity provider | §4, §30, §31 | next |
+| 9c | Sign-in page and signed-in shell (routing, generated API types) | §4, §29 | |
+| 9d | Microsoft sign-in (Entra OIDC), token encryption keyring | §4, §3 | |
+| 9e | GitHub sign-in (GitHub App), organisation membership | §4 | |
+| 9f | Linking accounts, session list, external groups, token refresh and suspension | §4 | |
 | 10 | Admin accounts, roles, permissions, role inheritance | §4.1 | |
 | 11 | Groups with nesting, policies, entitlements | §5 | |
 | 12 | Audit log | §21 | |
@@ -81,6 +86,10 @@ for each feature lands in that feature's PR (§30).
 
 - Mock mode (D-023): only the switch and `make demo` exist; fakes and seed data arrive
   with each feature, `make demo-fresh` with the setup wizard.
+
+- Sign-in (D-024): conditional access pages, break-glass, step-up, bootstrap admins and
+  pre-provisioned users arrive with rows 9d to 9f and row 10. `LOGIN_PROVIDERS` and the
+  other environment seeds still wait for the seeding mechanism (D-019).
 
 ## Blockers
 

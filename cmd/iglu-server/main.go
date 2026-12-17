@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/api"
+	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/webui"
@@ -28,6 +29,9 @@ const mainAddr = ":8787"
 // settingsReload is how soon a setting changed through another server instance
 // takes effect here.
 const settingsReload = 5 * time.Second
+
+// sessionSweep is how often ended sessions are deleted from the database.
+const sessionSweep = 15 * time.Minute
 
 // config is the bootstrap configuration: the values Iglu needs before it can
 // read its database (spec §5.7, "What stays outside the dashboard").
@@ -90,6 +94,9 @@ func run(ctx context.Context) error {
 	}
 	go config.Run(ctx, settingsReload)
 
+	sessions := identity.New(pool, func() (time.Duration, time.Duration) { return sessionTimeouts(config) })
+	go sessions.Run(ctx, sessionSweep)
+
 	// Spec §2 puts the main origin on the LAN, behind the firm's TLS reverse proxy.
 	ln, err := net.Listen("tcp", mainAddr) //nolint:gosec // G102: see above
 	if err != nil {
@@ -104,6 +111,26 @@ func run(ctx context.Context) error {
 		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
 		UI:             webui.Files(),
 	}))
+}
+
+// sessionTimeouts reads the session lifetime and idle timeout. If a setting
+// cannot be read its built-in default applies, which is the strict side: an
+// unreadable value must never make sessions last longer.
+func sessionTimeouts(config *settings.Service) (lifetime, idle time.Duration) {
+	read := func(key string, fallback time.Duration) time.Duration {
+		var text string
+		if err := config.Decode(key, &text); err != nil {
+			slog.Error("cannot read a session setting; using the default", "key", key, "error", err.Error())
+			return fallback
+		}
+		d, err := time.ParseDuration(text)
+		if err != nil {
+			slog.Error("cannot read a session setting; using the default", "key", key, "error", err.Error())
+			return fallback
+		}
+		return d
+	}
+	return read("identity.session_lifetime", 8*time.Hour), read("identity.session_idle_timeout", 30*time.Minute)
 }
 
 // trustedProxies reads system.trusted_proxy_cidrs. If it cannot be read, no

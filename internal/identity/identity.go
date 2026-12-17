@@ -1,0 +1,240 @@
+// Package identity knows who is signed in: users, the provider accounts they
+// sign in with, and their server-side sessions (spec §4). Talking to Microsoft
+// and GitHub belongs to the providers; this package starts from a profile a
+// provider has already verified.
+package identity
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/netip"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// Provider names a sign-in provider.
+type Provider string
+
+// The two providers of spec §4.
+const (
+	Microsoft Provider = "microsoft"
+	GitHub    Provider = "github"
+)
+
+// ErrDenied means the provider vouched for the person but Iglu does not let
+// them in: the user is suspended or this identity is disabled.
+var ErrDenied = errors.New("identity: sign-in denied")
+
+// ErrNoSession means the token names no live session. It deliberately does not
+// say whether the session expired, was signed out or never existed.
+var ErrNoSession = errors.New("identity: no session")
+
+// tokenBytes is the size of the random session token: 256 bits.
+const tokenBytes = 32
+
+// touchEvery bounds how often an active session writes its last-seen time, so
+// a busy page costs one write a minute and not one per request.
+const touchEvery = time.Minute
+
+// Profile is what a provider has verified about the person signing in.
+type Profile struct {
+	Provider Provider
+	// Subject is the provider's permanent id for the account: the Entra object
+	// id or the numeric GitHub user id. Never a name, which can be changed.
+	Subject     string
+	Login       string
+	DisplayName string
+	Email       string // may be empty
+}
+
+// Client is where a session was started from, shown on the Profile page.
+type Client struct {
+	IP        netip.Addr
+	UserAgent string
+}
+
+// Session is a live session and the user it belongs to.
+type Session struct {
+	UserID       string
+	DisplayName  string
+	Email        string
+	AuthProvider Provider
+	// SignedInAt is when the person last proved who they are, which step-up
+	// checks compare against.
+	SignedInAt time.Time
+}
+
+// Service signs people in and out and checks sessions. It is safe for
+// concurrent use.
+type Service struct {
+	pool     *pgxpool.Pool
+	timeouts func() (lifetime, idle time.Duration)
+	now      func() time.Time
+}
+
+// New returns a Service. timeouts returns the current absolute session
+// lifetime and idle timeout; it is called on every sign-in and session check,
+// so a changed setting applies at once.
+func New(pool *pgxpool.Pool, timeouts func() (lifetime, idle time.Duration)) *Service {
+	return &Service{pool: pool, timeouts: timeouts, now: time.Now}
+}
+
+// SignIn records a verified sign-in and returns the token for the session
+// cookie. An account seen for the first time gets a new user. Accounts are
+// never matched to an existing user by e-mail, name or login (spec §4, §31).
+func (s *Service) SignIn(ctx context.Context, p Profile, c Client) (string, error) {
+	if (p.Provider != Microsoft && p.Provider != GitHub) || p.Subject == "" || p.Login == "" || p.DisplayName == "" {
+		return "", fmt.Errorf("identity: incomplete profile from provider %q", p.Provider)
+	}
+	raw := make([]byte, tokenBytes)
+	if _, err := rand.Read(raw); err != nil {
+		return "", fmt.Errorf("identity: random token: %w", err)
+	}
+	token := base64.RawURLEncoding.EncodeToString(raw)
+	now := s.now()
+	lifetime, _ := s.timeouts()
+	email := pgtype.Text{String: p.Email, Valid: p.Email != ""}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return "", fmt.Errorf("identity: sign in: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // a no-op after Commit
+	q := store.New(tx)
+
+	var userID pgtype.UUID
+	found, err := q.GetIdentity(ctx, store.GetIdentityParams{Provider: string(p.Provider), Subject: p.Subject})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		userID, err = q.CreateUser(ctx, store.CreateUserParams{DisplayName: p.DisplayName, Email: email, LastLoginAt: timestamp(now)})
+		if err == nil {
+			err = q.CreateIdentity(ctx, store.CreateIdentityParams{
+				Provider: string(p.Provider), Subject: p.Subject, UserID: userID, Login: p.Login,
+			})
+		}
+	case err != nil:
+	case found.IdentityStatus != "active" || found.UserStatus != "active":
+		return "", ErrDenied
+	default:
+		userID = found.UserID
+		err = q.RecordLogin(ctx, store.RecordLoginParams{
+			Login: p.Login, Provider: string(p.Provider), Subject: p.Subject,
+			DisplayName: p.DisplayName, Email: email, At: timestamp(now), UserID: userID,
+		})
+	}
+	if err != nil {
+		return "", fmt.Errorf("identity: sign in: %w", err)
+	}
+
+	var ip *netip.Addr
+	if c.IP.IsValid() {
+		ip = &c.IP
+	}
+	err = q.CreateSession(ctx, store.CreateSessionParams{
+		IDHash: hash(token), UserID: userID, AuthProvider: string(p.Provider), Ip: ip,
+		UserAgent: c.UserAgent, CreatedAt: timestamp(now), ExpiresAt: timestamp(now.Add(lifetime)),
+	})
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		return "", fmt.Errorf("identity: sign in: %w", err)
+	}
+	return token, nil
+}
+
+// Session returns the live session a cookie token names, or ErrNoSession. A
+// session ends at its absolute lifetime, after the idle timeout, or when its
+// user is suspended; an ended session is deleted.
+func (s *Service) Session(ctx context.Context, token string) (Session, error) {
+	id := hash(token)
+	q := store.New(s.pool)
+	row, err := q.GetSession(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Session{}, ErrNoSession
+	}
+	if err != nil {
+		return Session{}, fmt.Errorf("identity: session: %w", err)
+	}
+	now := s.now()
+	_, idle := s.timeouts()
+	if !now.Before(row.ExpiresAt.Time) || now.Sub(row.LastSeenAt.Time) > idle || row.UserStatus != "active" {
+		if err := q.DeleteSession(ctx, id); err != nil {
+			return Session{}, fmt.Errorf("identity: end session: %w", err)
+		}
+		return Session{}, ErrNoSession
+	}
+	if now.Sub(row.LastSeenAt.Time) >= touchEvery {
+		if err := q.TouchSession(ctx, store.TouchSessionParams{IDHash: id, LastSeenAt: timestamp(now)}); err != nil {
+			return Session{}, fmt.Errorf("identity: session: %w", err)
+		}
+	}
+	return Session{
+		UserID:       row.UserID.String(),
+		DisplayName:  row.DisplayName,
+		Email:        row.Email.String,
+		AuthProvider: Provider(row.AuthProvider),
+		SignedInAt:   row.CreatedAt.Time,
+	}, nil
+}
+
+// SignOut ends the session a cookie token names. An unknown token is not an
+// error: the person is signed out either way.
+func (s *Service) SignOut(ctx context.Context, token string) error {
+	if err := store.New(s.pool).DeleteSession(ctx, hash(token)); err != nil {
+		return fmt.Errorf("identity: sign out: %w", err)
+	}
+	return nil
+}
+
+// Sweep deletes sessions that have ended but were never used again, and
+// returns how many. Session already refuses them; this keeps the table small.
+func (s *Service) Sweep(ctx context.Context) (int64, error) {
+	now := s.now()
+	_, idle := s.timeouts()
+	n, err := store.New(s.pool).DeleteExpiredSessions(ctx, store.DeleteExpiredSessionsParams{
+		ExpiresAt: timestamp(now), LastSeenAt: timestamp(now.Add(-idle)),
+	})
+	if err != nil {
+		return 0, fmt.Errorf("identity: sweep sessions: %w", err)
+	}
+	return n, nil
+}
+
+// Run sweeps ended sessions every interval until ctx is cancelled. A failed
+// sweep is logged and tried again next time.
+func (s *Service) Run(ctx context.Context, interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if _, err := s.Sweep(ctx); err != nil && ctx.Err() == nil {
+				slog.ErrorContext(ctx, "session sweep failed", "error", err.Error())
+			}
+		}
+	}
+}
+
+// hash is what the database stores in place of a session token. The token is
+// 256 random bits, so a plain SHA-256 is enough: there is nothing to guess.
+func hash(token string) []byte {
+	sum := sha256.Sum256([]byte(token))
+	return sum[:]
+}
+
+func timestamp(t time.Time) pgtype.Timestamptz {
+	return pgtype.Timestamptz{Time: t, Valid: true}
+}

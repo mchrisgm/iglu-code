@@ -5,8 +5,30 @@
 package store
 
 import (
+	"net/netip"
+
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type Identity struct {
+	Provider string
+	Subject  string
+	UserID   pgtype.UUID
+	Login    string
+	Status   string
+	LinkedAt pgtype.Timestamptz
+}
+
+type Session struct {
+	IDHash       []byte
+	UserID       pgtype.UUID
+	AuthProvider string
+	Ip           *netip.Addr
+	UserAgent    string
+	CreatedAt    pgtype.Timestamptz
+	LastSeenAt   pgtype.Timestamptz
+	ExpiresAt    pgtype.Timestamptz
+}
 
 type Setting struct {
 	Key             string
@@ -14,4 +36,13 @@ type Setting struct {
 	UpdatedBy       pgtype.UUID
 	UpdatedAt       pgtype.Timestamptz
 	ChangeRequestID pgtype.UUID
+}
+
+type User struct {
+	ID          pgtype.UUID
+	DisplayName string
+	Email       pgtype.Text
+	Status      string
+	CreatedAt   pgtype.Timestamptz
+	LastLoginAt pgtype.Timestamptz
 }

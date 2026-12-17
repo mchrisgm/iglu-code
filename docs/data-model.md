@@ -17,11 +17,61 @@ registry, not in the database. Created by migration `00001`.
 |---|---|---|---|
 | `key` | `text` | no | Primary key. The registry key, for example `system.auto_migrate`. |
 | `value_json` | `jsonb` | no | The value, validated against the registry definition. |
-| `updated_by` | `uuid` | yes | The user who last changed it. Becomes a foreign key to `users` when that table exists. |
+| `updated_by` | `uuid` | yes | The user who last changed it. Foreign key to `users`, set to null if the user is deleted (migration `00002`). |
 | `updated_at` | `timestamptz` | no | Defaults to `now()`. |
 | `change_request_id` | `uuid` | yes | The change request that applied it. Becomes a foreign key to `change_requests`. |
 
 Indexes: the primary key on `key`.
+
+## Identity
+
+Created by migration `00002` (spec §4).
+
+### `users`
+
+One row per person. Created on their first sign-in.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key, generated. |
+| `display_name` | `text` | no | From the provider, refreshed on each sign-in. |
+| `email` | `text` | yes | From the provider. Never used to match accounts. |
+| `status` | `text` | no | `active` or `suspended`. |
+| `created_at` | `timestamptz` | no | Defaults to `now()`. |
+| `last_login_at` | `timestamptz` | yes | |
+
+### `identities`
+
+The provider accounts a user signs in with. One user can have one of each provider.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `provider` | `text` | no | `microsoft` or `github`. |
+| `subject` | `text` | no | The provider's permanent id: the Entra object id or the numeric GitHub user id. |
+| `user_id` | `uuid` | no | Foreign key to `users`, deleted with the user. |
+| `login` | `text` | no | The current sign-in name, refreshed on each sign-in. For display only. |
+| `status` | `text` | no | `active` or `disabled`. |
+| `linked_at` | `timestamptz` | no | Defaults to `now()`. |
+
+Primary key `(provider, subject)`, so an account belongs to one user only. Index on `user_id`.
+
+### `sessions`
+
+Server-side sessions. The cookie holds a random token; this table holds only its
+SHA-256, so a copy of the table cannot be used to sign in.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id_hash` | `bytea` | no | Primary key. SHA-256 of the cookie token. |
+| `user_id` | `uuid` | no | Foreign key to `users`, deleted with the user. |
+| `auth_provider` | `text` | no | The provider this session signed in with. |
+| `ip` | `inet` | yes | The client address at sign-in. |
+| `user_agent` | `text` | no | The browser at sign-in. |
+| `created_at` | `timestamptz` | no | When the person signed in. |
+| `last_seen_at` | `timestamptz` | no | Updated at most once a minute while the session is used. |
+| `expires_at` | `timestamptz` | no | The absolute end, fixed at sign-in. |
+
+Indexes on `user_id` and `expires_at`.
 
 ## Internal
 
