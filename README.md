@@ -34,6 +34,7 @@ To run the server against the development database:
 
 ```sh
 make db-up build
+export IGLU_ENC_KEYS="k1:$(openssl rand -base64 32)"   # keep this value: see Environment
 IGLU_DATABASE_URL='postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable' ./bin/iglu-server
 ```
 
@@ -58,6 +59,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | Variable | Default | Description |
 |---|---|---|
 | `IGLU_DATABASE_URL` | none (required) | Postgres connection URL. Bootstrap only: it cannot be changed from the dashboard. |
+| `IGLU_ENC_KEYS` | none (required, except in mock mode) | Keys that encrypt stored secrets such as sign-in tokens: comma-separated `id:key` entries, newest first, each key 32 random bytes in base64 (`openssl rand -base64 32`). To rotate, put a new entry first and keep the old ones until everything is re-encrypted. Back these up apart from the database: without them the stored secrets cannot be read. |
 | `IGLU_MOCK` | off | `1` simulates every external system (identity provider, Proxmox, source control and the rest). For demos and tests only, never with real users or data. |
 | `IGLU_TEST_DATABASE_URL` | the compose database | Tests only. A Postgres server on which the tests may create and drop databases. |
 

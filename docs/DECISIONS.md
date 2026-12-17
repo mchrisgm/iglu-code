@@ -410,3 +410,27 @@ because settings such as the trusted proxy list are read on every request.
   runs inside one minute can hit it; make the limit a setting when settings can be
   seeded for tests.
 - The dashboard is an empty state until igloos exist (row 12).
+
+## D-027: The encryption keyring (§3)
+
+- **`IGLU_ENC_KEYS` is comma-separated `id:key` entries, newest first.** The spec
+  gives the order but not the syntax. An ID is 1 to 32 letters, digits, `-` or `_`; a
+  key is exactly 32 bytes in standard base64. Explicit IDs let an operator name keys
+  by year or ticket and remove an old one without renumbering the rest.
+- **A stored value is: 1 byte ID length, the key ID, a 12-byte random nonce, then the
+  AES-256-GCM output.** The newest key seals; any configured key opens. `Stale` tells
+  the future `iglu-admin rotate-keys` which rows to seal again.
+- **Every value is bound to a context string** (for example
+  `identities.refresh_token`) as GCM additional data, together with the key ID
+  header. A ciphertext copied into another column, or relabelled with another key
+  ID, does not open.
+- **Random nonces** are safe for about 2^32 values per key, far beyond what Iglu
+  stores between rotations.
+- **The server refuses to start without valid keys**, and reports a bad entry by
+  position and ID, never by its key. An all-zero key is refused as a likely
+  placeholder.
+- **Mock mode without `IGLU_ENC_KEYS` makes a random key that lasts until the process
+  stops**, so `make demo` needs no setup. Mock mode holds no real secrets, and a
+  value sealed before a restart is simply unreadable after it.
+- `iglu-admin rotate-keys` lands with the first table that stores sealed values
+  (Microsoft sign-in, next).
