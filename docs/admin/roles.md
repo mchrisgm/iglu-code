@@ -110,6 +110,20 @@ before you set it. If it matches nobody, use the emergency admin list above to g
 back in: the list works whatever the rule says. An empty rule, the default, lets
 roles count for every account.
 
+## Roles through Entra PIM groups
+
+Give roles to Entra groups whose membership is managed with Privileged Identity
+Management, and a person holds the role in Iglu only while they have activated the
+group in Entra. Iglu reads each person's groups when they sign in and every 15
+minutes after that, so both the activation and its end are picked up.
+
+Someone who has just activated a group does not have to wait: **Profile → I just
+activated a role** asks Microsoft at once. The button is shown in sessions signed in
+with Microsoft. If Iglu answers that it cannot ask again for the account, signing
+out and in does the same.
+
+![The Profile page after checking groups](../screenshots/profile-groups-desktop.png)
+
 ## Admin sessions
 
 A session that holds any role is an admin session, and Iglu holds it to stricter

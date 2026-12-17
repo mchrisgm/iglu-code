@@ -38,3 +38,6 @@ export function profileNotice(params: URLSearchParams): { tone: 'ok' | 'error'; 
   if (error !== null) return { tone: 'error', text: (Object.hasOwn(linkErrors, error) && linkErrors[error]) || 'Linking didn’t complete. Try again.' }
   return undefined
 }
+
+/** Whether the page was loaded again after "I just activated a role" checked the groups. */
+export const groupsRefreshed = (params: URLSearchParams): boolean => params.get('groups') === 'refreshed'

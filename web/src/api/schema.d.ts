@@ -178,6 +178,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/groups/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the provider now which groups the signed-in person holds.
+         * @description "I just activated a role": Iglu asks the provider of the account this
+         *     session signed in with for its groups and attributes now, instead of
+         *     at the next 15-minute round, so a group joined a moment ago (for
+         *     example through Entra PIM) counts at once. A provider that no longer
+         *     vouches for the account ends its sessions, as in the round. Shares
+         *     the sign-in limit of 20 requests a minute per client.
+         *
+         *     409 `no_refresh`: Iglu holds nothing to ask the provider with for
+         *     this account; signing in again refreshes the groups. 502
+         *     `provider_unavailable`: the provider did not answer and nothing
+         *     changed.
+         */
+        post: operations["refreshMyGroups"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/sessions": {
         parameters: {
             query?: never;
@@ -876,6 +906,28 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    refreshMyGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The groups are as the provider has them now. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     listMySessions: {

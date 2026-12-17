@@ -101,3 +101,35 @@ func (s *Server) UnlinkIdentity(ctx context.Context, request UnlinkIdentityReque
 	}
 	return UnlinkIdentity200JSONResponse{SignedOut: signedOut}, nil
 }
+
+// RefreshMyGroups asks the provider now which groups the signed-in person
+// holds (spec §4.1: "I just activated a role").
+func (s *Server) RefreshMyGroups(ctx context.Context, _ RefreshMyGroupsRequestObject) (RefreshMyGroupsResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return RefreshMyGroups401JSONResponse{unauthenticated}, nil
+	}
+	if s.signInLimited(ctx) {
+		return RefreshMyGroups429JSONResponse(tooManySignIns), nil
+	}
+	// Only the account this session signed in with: it is the one whose
+	// groups count here.
+	refreshers := map[identity.Provider]identity.Refresher{}
+	if r, can := s.providers[session.AuthProvider].(identity.Refresher); can {
+		refreshers[session.AuthProvider] = r
+	}
+	switch err := s.identity.RefreshNow(ctx, refreshers, session.UserID, session.AuthProvider); {
+	case errors.Is(err, identity.ErrRevoked):
+		// The account was disabled and this session ended with it.
+		slog.WarnContext(ctx, "account disabled on a refresh its owner asked for", "provider", string(session.AuthProvider), "user_id", session.UserID)
+		setCookie(ctx, sessionCookie, "", -1)
+		return RefreshMyGroups401JSONResponse{unauthenticated}, nil
+	case errors.Is(err, identity.ErrNoToken):
+		return RefreshMyGroups409JSONResponse{Error: "no_refresh", Message: "Iglu cannot ask your sign-in provider again for this account. Sign out and sign in to refresh your groups."}, nil
+	case errors.Is(err, identity.ErrUnavailable):
+		return RefreshMyGroups502JSONResponse{Error: "provider_unavailable", Message: "Your sign-in provider did not answer. Nothing changed. Try again in a minute."}, nil
+	case err != nil:
+		return nil, err
+	}
+	return RefreshMyGroups204Response{}, nil
+}

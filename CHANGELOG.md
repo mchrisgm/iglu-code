@@ -107,3 +107,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   cost centres, with an optional end date.
 - Roles & admins shows a banner when `ROLE_MAP` no longer matches the roles stored
   in Iglu.
+- **Profile → I just activated a role** checks your Microsoft Entra groups at once
+  instead of at the next 15-minute round, for roles held through Entra PIM.

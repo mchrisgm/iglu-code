@@ -80,55 +80,7 @@ func (s *Service) refreshNext(ctx context.Context, providers map[Provider]Refres
 			return err
 		}
 		more = true
-		provider := Provider(row.Provider)
-		account := store.MarkTokenCheckedParams{Provider: row.Provider, Subject: row.Subject, TokenCheckedAt: timestamp(now)}
-		bound := tokenContext(provider, row.Subject)
-
-		refresher := providers[provider]
-		token, openErr := s.keys.Open(row.RefreshToken, bound)
-		if refresher == nil || openErr != nil {
-			did.Skipped++
-			return q.MarkTokenChecked(ctx, account)
-		}
-
-		did.Checked++
-		got, refreshErr := refresher.Refresh(ctx, string(token))
-		next := got.RefreshToken
-		if errors.Is(refreshErr, ErrRevoked) {
-			did.Revoked++
-			suspended, err := revoke(ctx, q, row, now)
-			if suspended {
-				did.Suspended++
-			}
-			slog.WarnContext(ctx, "account disabled: its provider no longer vouches for it",
-				"provider", row.Provider, "login", row.Login, "user_id", row.UserID.String(),
-				"user_suspended", suspended, "reason", refreshErr.Error())
-			return err
-		}
-		if refreshErr != nil {
-			did.Failed++
-			slog.WarnContext(ctx, "could not ask the provider about an account; trying again next interval",
-				"provider", row.Provider, "user_id", row.UserID.String(), "error", refreshErr.Error())
-		} else {
-			// Only a full answer replaces the groups and attributes: an
-			// outage must not look like leaving every group.
-			if err := setGroups(ctx, q, provider, row.Subject, got.Groups); err != nil {
-				return err
-			}
-			if err := setDirectory(ctx, q, provider, row.Subject, got.Directory); err != nil {
-				return err
-			}
-		}
-		if next != "" && next != string(token) {
-			sealed, err := s.keys.Seal([]byte(next), bound)
-			if err != nil {
-				return err
-			}
-			if err := q.SetRefreshToken(ctx, store.SetRefreshTokenParams{Provider: row.Provider, Subject: row.Subject, RefreshToken: sealed}); err != nil {
-				return err
-			}
-		}
-		return q.MarkTokenChecked(ctx, account)
+		return s.refreshAccount(ctx, q, providers, row, now, &did)
 	})
 	if err != nil {
 		return false, err
@@ -139,6 +91,61 @@ func (s *Service) refreshNext(ctx context.Context, providers map[Provider]Refres
 	total.Failed += did.Failed
 	total.Skipped += did.Skipped
 	return more, nil
+}
+
+// refreshAccount asks the provider about one locked account and saves the
+// answer. did counts what happened; the caller reads it once the
+// transaction has committed.
+func (s *Service) refreshAccount(ctx context.Context, q *store.Queries, providers map[Provider]Refresher, row store.NextDueTokenRow, now time.Time, did *RefreshResult) error {
+	provider := Provider(row.Provider)
+	account := store.MarkTokenCheckedParams{Provider: row.Provider, Subject: row.Subject, TokenCheckedAt: timestamp(now)}
+	bound := tokenContext(provider, row.Subject)
+
+	refresher := providers[provider]
+	token, openErr := s.keys.Open(row.RefreshToken, bound)
+	if refresher == nil || openErr != nil {
+		did.Skipped++
+		return q.MarkTokenChecked(ctx, account)
+	}
+
+	did.Checked++
+	got, refreshErr := refresher.Refresh(ctx, string(token))
+	next := got.RefreshToken
+	if errors.Is(refreshErr, ErrRevoked) {
+		did.Revoked++
+		suspended, err := revoke(ctx, q, row, now)
+		if suspended {
+			did.Suspended++
+		}
+		slog.WarnContext(ctx, "account disabled: its provider no longer vouches for it",
+			"provider", row.Provider, "login", row.Login, "user_id", row.UserID.String(),
+			"user_suspended", suspended, "reason", refreshErr.Error())
+		return err
+	}
+	if refreshErr != nil {
+		did.Failed++
+		slog.WarnContext(ctx, "could not ask the provider about an account; trying again next interval",
+			"provider", row.Provider, "user_id", row.UserID.String(), "error", refreshErr.Error())
+	} else {
+		// Only a full answer replaces the groups and attributes: an
+		// outage must not look like leaving every group.
+		if err := setGroups(ctx, q, provider, row.Subject, got.Groups); err != nil {
+			return err
+		}
+		if err := setDirectory(ctx, q, provider, row.Subject, got.Directory); err != nil {
+			return err
+		}
+	}
+	if next != "" && next != string(token) {
+		sealed, err := s.keys.Seal([]byte(next), bound)
+		if err != nil {
+			return err
+		}
+		if err := q.SetRefreshToken(ctx, store.SetRefreshTokenParams{Provider: row.Provider, Subject: row.Subject, RefreshToken: sealed}); err != nil {
+			return err
+		}
+	}
+	return q.MarkTokenChecked(ctx, account)
 }
 
 // revoke disables an account its provider refused and ends the sessions that
@@ -229,4 +236,52 @@ func (s *Service) RunRefresh(ctx context.Context, providers map[Provider]Refresh
 			}
 		}
 	}
+}
+
+// Why RefreshNow could not refresh an account.
+var (
+	// ErrNoToken: there is nothing to ask the provider with. The person has
+	// no such active account, it has no refresh token Iglu can open, or its
+	// provider cannot be asked again. Signing in again is the way out.
+	ErrNoToken = errors.New("identity: no way to ask the provider about the account again")
+	// ErrUnavailable: the provider gave no answer. Nothing was changed.
+	ErrUnavailable = errors.New("identity: the provider did not answer")
+)
+
+// RefreshNow asks the provider about one person's account now, without
+// waiting for the interval, and keeps its groups, attributes and new token
+// as RefreshDue does (spec §4.1: "I just activated a role"). The error
+// wraps ErrRevoked when the provider refused the account, which is then
+// disabled and its sessions ended exactly as in the background round.
+func (s *Service) RefreshNow(ctx context.Context, providers map[Provider]Refresher, userID string, provider Provider) error {
+	var user pgtype.UUID
+	if err := user.Scan(userID); err != nil {
+		return ErrNoToken
+	}
+	var did RefreshResult
+	// As in refreshNext: once the provider is asked, the answer is saved.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer cancel()
+	err := s.inTx(ctx, "refresh one account", func(q *store.Queries) error {
+		row, err := q.TokenOfUser(ctx, store.TokenOfUserParams{UserID: user, Provider: string(provider)})
+		if errors.Is(err, pgx.ErrNoRows) {
+			did.Skipped++
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return s.refreshAccount(ctx, q, providers, store.NextDueTokenRow(row), s.now(), &did)
+	})
+	switch {
+	case err != nil:
+		return err
+	case did.Revoked > 0:
+		return ErrRevoked
+	case did.Failed > 0:
+		return ErrUnavailable
+	case did.Skipped > 0:
+		return ErrNoToken
+	}
+	return nil
 }
