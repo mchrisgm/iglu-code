@@ -1580,3 +1580,22 @@ and the two REST calls. A real sign-in needs a GitHub App.
 - **No warning for leaving with unsaved changes** in this slice; the list is
   lost on leaving the page (issue #68).
 
+
+## D-070: Settings → System, the values from the environment (§5.7)
+
+- **`GET /api/admin/settings/system`** lists what Iglu takes from its
+  environment: a name, a label, a line of help and whether it is set. It needs
+  `system.read` for the whole organisation, like the setting values.
+- **"Masked" means never served.** The server keeps only whether each value was
+  set when it started; the values do not reach the API package, so no reader,
+  log or bug there can show one. The screen says "Hidden" with a "Set in
+  environment" badge, or "Not set". This holds for the plain ones too (the
+  address, mock mode): one rule, nothing to get wrong.
+- **The list is the values the server reads today:** the address, the
+  database, the encryption keys, the two sign-in secrets, the emergency admin
+  list, `ROLE_MAP`, mock mode and plain HTTP. Listener addresses, TLS
+  certificate paths and break-glass join in the change that makes the server
+  read them; until then the listener is fixed in code.
+- **Shown under the System category**, below its registry settings, and left
+  out while a search or a filter is on, since those are about settings that
+  can be changed.

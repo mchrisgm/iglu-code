@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
-import { ApiError, getJSON, sendJSON, type Me, type SettingCategory, type SettingDefinition, type SettingValue } from '../api/client'
+import { ApiError, getJSON, sendJSON, type EnvironmentSetting, type Me, type SettingCategory, type SettingDefinition, type SettingValue } from '../api/client'
 import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { stepUp } from './roleDraft'
 import { counted, EditSetting, newValue, ReviewChanges } from './SettingsEdit'
@@ -13,7 +13,7 @@ import { useLoad } from './useLoad'
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 const restart = { igloo: 'Applies when an igloo restarts', server: 'Applies when the server restarts' }
 
-type Loaded = { categories: SettingCategory[]; registry: SettingDefinition[]; values: SettingValue[] }
+type Loaded = { categories: SettingCategory[]; registry: SettingDefinition[]; values: SettingValue[]; environment: EnvironmentSetting[] }
 
 /** Admin → Settings: every setting, by category, with the value in force (spec §5.7). */
 export function Settings() {
@@ -32,11 +32,12 @@ export function Settings() {
   const [askSignIn, setAskSignIn] = useState(false)
   const [notice, setNotice] = useState(back ? 'You’re signed in again. Your changes are back: review them and save.' : '')
   const loaded = useLoad<Loaded>(async () => {
-    const [{ categories, settings: registry }, { settings: values }] = await Promise.all([
+    const [{ categories, settings: registry }, { settings: values }, { settings: environment }] = await Promise.all([
       getJSON<{ categories: SettingCategory[]; settings: SettingDefinition[] }>('/api/admin/settings/registry'),
       getJSON<{ settings: SettingValue[] }>('/api/admin/settings'),
+      getJSON<{ settings: EnvironmentSetting[] }>('/api/admin/settings/system'),
     ])
-    return { categories, registry, values }
+    return { categories, registry, values, environment }
   })
 
   if (loaded.status !== 'ready') {
@@ -58,7 +59,7 @@ export function Settings() {
     )
   }
 
-  const { categories, registry, values } = loaded.data
+  const { categories, registry, values, environment } = loaded.data
   const current = categories.find((c) => c.id === category)
   if (!current) return <Navigate to={`/admin/settings/${settingsHome(categories, registry)}`} replace />
   const search = q.trim()
@@ -226,6 +227,35 @@ export function Settings() {
                 )
               })}
             </ul>
+          )}
+          {current.id === 'system' && !search && !narrowed && (
+            <>
+              <h3>Set in the environment</h3>
+              <p className="settings__help">
+                Iglu reads these when it starts, before it can read its database. They are changed where Iglu is deployed, then Iglu is restarted. Their
+                values are never shown.
+              </p>
+              <ul className="rows" aria-label="Environment values" data-tour="settings-environment">
+                {environment.map((e) => (
+                  <li key={e.name}>
+                    <div className="rows__title">
+                      <span>{e.label}</span>
+                      {e.set && <StatusBadge tone="neutral">Set in environment</StatusBadge>}
+                    </div>
+                    <p className="settings__help">{e.help}</p>
+                    <dl className="settings__values">
+                      <div>
+                        <dt>Value</dt>
+                        <dd>{e.set ? 'Hidden' : 'Not set'}</dd>
+                      </div>
+                    </dl>
+                    <div className="rows__meta">
+                      <code>{e.name}</code>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </section>
       </div>

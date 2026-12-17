@@ -45,6 +45,9 @@ type Config struct {
 	Roles *roles.Service
 	// Settings reads and writes the global setting values (spec §5.7).
 	Settings *settings.Service
+	// Environment says which bootstrap values the server was started with
+	// (see Environment). Their values never reach this package.
+	Environment map[string]bool
 	// StepUpWindow returns the identity.step_up_window setting: how long
 	// after a sign-in an admin may still change things (spec §4). Nil means
 	// 10 minutes.
@@ -68,6 +71,7 @@ type Server struct {
 	stepUpWindow   func() time.Duration
 	roles          *roles.Service
 	settings       *settings.Service
+	environment    map[string]bool
 	providers      map[identity.Provider]identity.Authenticator
 	allowed        func() []identity.Provider
 	mock           bool
@@ -90,6 +94,7 @@ func New(cfg Config) *Server {
 		identity:       cfg.Identity,
 		roles:          cfg.Roles,
 		settings:       cfg.Settings,
+		environment:    cfg.Environment,
 		stepUpWindow:   cfg.StepUpWindow,
 		providers:      cfg.Providers,
 		allowed:        cfg.AllowedProviders,
