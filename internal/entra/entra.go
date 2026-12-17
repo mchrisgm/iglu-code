@@ -140,6 +140,29 @@ func (p *Provider) Exchange(ctx context.Context, code, secret string) (identity.
 	}, nil
 }
 
+// stsCode is Microsoft's own error number at the start of an error description.
+var stsCode = regexp.MustCompile(`^AADSTS\d+`)
+
+// Refresh implements identity.Refresher. Microsoft answers invalid_grant
+// when the account is disabled or removed or its sign-ins were revoked
+// (spec §4); only that is identity.ErrRevoked.
+func (p *Provider) Refresh(ctx context.Context, refreshToken string) (string, error) {
+	ctx = oidc.ClientContext(ctx, p.client)
+	token, err := p.oauth.TokenSource(ctx, &oauth2.Token{RefreshToken: refreshToken}).Token()
+	var refused *oauth2.RetrieveError
+	switch {
+	case errors.As(err, &refused) && refused.ErrorCode == "invalid_grant":
+		// Only the error number is kept: the rest of the text is Microsoft's.
+		return "", fmt.Errorf("entra: refresh refused (invalid_grant %s): %w", stsCode.FindString(refused.ErrorDescription), identity.ErrRevoked)
+	case errors.As(err, &refused):
+		return "", fmt.Errorf("entra: refresh: status %d, error %q", refused.Response.StatusCode, refused.ErrorCode)
+	case err != nil:
+		return "", fmt.Errorf("entra: refresh: %w", err)
+	}
+	// With no new refresh token in the answer, the old one stays valid.
+	return token.RefreshToken, nil
+}
+
 // idTokenVerifier reads the tenant's discovery document on first use, which
 // gives the signing keys' address. The keys are cached and fetched again
 // when a token names one that is not known. A failure is not cached.

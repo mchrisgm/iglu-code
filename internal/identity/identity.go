@@ -90,6 +90,22 @@ type Authenticator interface {
 	Exchange(ctx context.Context, code, secret string) (Profile, error)
 }
 
+// ErrRevoked means the provider no longer vouches for an account: it was
+// disabled or removed, its grant was withdrawn, or it left every allowed
+// organisation. An outage or a misconfiguration is never ErrRevoked.
+var ErrRevoked = errors.New("identity: the provider no longer vouches for the account")
+
+// Refresher is a provider that can check an account again while the person
+// is away, with the refresh token from their last sign-in (spec §4,
+// "Offboarding and suspension").
+type Refresher interface {
+	// Refresh returns the refresh token to keep from now on. A provider may
+	// retire the old token the moment it is used, so next must be stored
+	// whenever it is not empty, even beside an error. The error wraps
+	// ErrRevoked when the provider no longer vouches for the account.
+	Refresh(ctx context.Context, refreshToken string) (next string, err error)
+}
+
 // Client is where a session was started from, shown on the Profile page.
 type Client struct {
 	IP        netip.Addr

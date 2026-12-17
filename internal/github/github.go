@@ -6,6 +6,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -133,6 +134,37 @@ func (p *Provider) Exchange(ctx context.Context, code, secret string) (identity.
 		Email:        user.Email,
 		RefreshToken: token.RefreshToken,
 	}, nil
+}
+
+// Refresh implements identity.Refresher: it trades the refresh token for new
+// tokens, then checks organisation membership again (spec §4: "checked on
+// every login and token refresh"). GitHub retires the old refresh token as
+// soon as it is used, so the new one is returned even beside an error.
+func (p *Provider) Refresh(ctx context.Context, refreshToken string) (string, error) {
+	ctx = context.WithValue(ctx, oauth2.HTTPClient, p.client)
+	token, err := p.oauth.TokenSource(ctx, &oauth2.Token{RefreshToken: refreshToken}).Token()
+	var refused *oauth2.RetrieveError
+	switch {
+	case errors.As(err, &refused) && refused.Response.StatusCode == http.StatusOK &&
+		refused.ErrorCode != "" && refused.ErrorCode != "incorrect_client_credentials":
+		// shortcut: GitHub does not document its answer for a refresh token
+		// that is expired or withdrawn, so every refusal except the
+		// documented "wrong client secret" counts as one. Narrow this to the
+		// exact code once it has been seen against github.com.
+		return "", fmt.Errorf("github: refresh refused (%q): %w", refused.ErrorCode, identity.ErrRevoked)
+	case errors.As(err, &refused):
+		return "", fmt.Errorf("github: refresh: status %d, error %q", refused.Response.StatusCode, refused.ErrorCode)
+	case err != nil:
+		return "", fmt.Errorf("github: refresh: %w", err)
+	}
+	member, err := p.activeMember(ctx, token.AccessToken)
+	switch {
+	case err != nil:
+		return token.RefreshToken, err
+	case !member:
+		return token.RefreshToken, fmt.Errorf("github: no longer an active member of an allowed organisation: %w", identity.ErrRevoked)
+	}
+	return token.RefreshToken, nil
 }
 
 // activeMember asks GitHub, as the person, about their membership of each

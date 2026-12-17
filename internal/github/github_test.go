@@ -224,3 +224,59 @@ func TestOrgNamesCannotReachAnotherPath(t *testing.T) {
 		t.Errorf("asked %q", f.asked)
 	}
 }
+
+func TestRefreshChecksMembershipAndReturnsTheNewToken(t *testing.T) {
+	f := newFake(t)
+	f.tokenBody = `{"access_token":"ghu_user","expires_in":28800,"refresh_token":"ghr_next","refresh_token_expires_in":15897600,"token_type":"bearer"}`
+	got, err := f.provider("firm").Refresh(context.Background(), "ghr_user")
+	if err != nil || got != "ghr_next" {
+		t.Fatalf("Refresh = %q, %v; want ghr_next", got, err)
+	}
+	for key, want := range map[string]string{"grant_type": "refresh_token", "refresh_token": "ghr_user", "client_id": clientID, "client_secret": "app-secret"} {
+		if got := f.tokenForm.Get(key); got != want {
+			t.Errorf("token request %s = %q, want %q", key, got, want)
+		}
+	}
+	if len(f.asked) != 1 || f.asked[0] != "/api/user/memberships/orgs/firm" {
+		t.Errorf("asked %q, want only the membership", f.asked)
+	}
+}
+
+func TestRefreshReportsALostMembershipButStillReturnsTheNewToken(t *testing.T) {
+	f := newFake(t)
+	f.tokenBody = `{"access_token":"ghu_user","refresh_token":"ghr_next","token_type":"bearer"}`
+	f.memberships = map[string]string{}
+	got, err := f.provider("firm").Refresh(context.Background(), "ghr_user")
+	if !errors.Is(err, identity.ErrRevoked) {
+		t.Fatalf("err = %v, want ErrRevoked", err)
+	}
+	// GitHub has already retired the old token, so the new one must not be lost.
+	if got != "ghr_next" {
+		t.Errorf("token = %q, want ghr_next", got)
+	}
+}
+
+func TestRefreshKeepsTheNewTokenWhenMembershipCannotBeAsked(t *testing.T) {
+	f := newFake(t)
+	f.tokenBody = `{"access_token":"ghu_user","refresh_token":"ghr_next","token_type":"bearer"}`
+	f.orgStatus["firm"] = http.StatusInternalServerError
+	got, err := f.provider("firm").Refresh(context.Background(), "ghr_user")
+	if err == nil || errors.Is(err, identity.ErrRevoked) || got != "ghr_next" {
+		t.Fatalf("Refresh = %q, %v; want ghr_next and a failure that is not ErrRevoked", got, err)
+	}
+}
+
+func TestRefreshReportsADeadTokenButNotAWrongClientSecret(t *testing.T) {
+	f := newFake(t)
+	f.tokenBody = `{"error":"bad_refresh_token","error_description":"The refresh token passed is incorrect or expired."}`
+	if got, err := f.provider("firm").Refresh(context.Background(), "ghr_user"); !errors.Is(err, identity.ErrRevoked) || got != "" {
+		t.Fatalf("dead token: Refresh = %q, %v; want ErrRevoked", got, err)
+	}
+	f.tokenBody = `{"error":"incorrect_client_credentials","error_description":"The client_id and/or client_secret passed are incorrect."}`
+	if _, err := f.provider("firm").Refresh(context.Background(), "ghr_user"); err == nil || errors.Is(err, identity.ErrRevoked) {
+		t.Fatalf("wrong client secret: err = %v, want a failure that is not ErrRevoked", err)
+	}
+	if len(f.asked) != 0 {
+		t.Errorf("asked %q after a refused refresh", f.asked)
+	}
+}
