@@ -24,8 +24,9 @@ make demo              # Iglu in mock mode on http://localhost:8787/; needs noth
 make db-down           # stop Postgres and discard its data
 ```
 
-To work on the web app, run `npm --prefix web run dev` and open the address it prints.
-For now it shows the design system: the colour, type, spacing and motion tokens in
+To work on the web app, run `make demo` in one terminal and `npm --prefix web run dev`
+in another, then open the address the second prints; it passes API calls to the first.
+`/design-system` shows the colour, type, spacing and motion tokens in
 `web/src/styles/tokens.css` and the components in `web/src/components`. Every screen
 is built from these only.
 
@@ -46,15 +47,8 @@ curl localhost:8787/healthz   # {"status":"ok"}: the process is up
 curl localhost:8787/readyz    # 200 or 503, with each dependency check by name
 ```
 
-In mock mode (`make demo`) both sign-in providers are simulated. Until the sign-in
-page lands you can sign in by hand: the "code" is a demo person's short name, listed
-at `/api/mock/people?provider=microsoft`.
-
-```sh
-state=$(curl -s -c jar -o /dev/null -w '%{redirect_url}' localhost:8787/auth/login/microsoft | sed 's/.*state=//')
-curl -s -b jar -c jar -o /dev/null "localhost:8787/auth/callback/microsoft?code=alice&state=$state"
-curl -s -b jar localhost:8787/api/me   # Alice Adams
-```
+In mock mode (`make demo`) both sign-in providers are simulated: open
+<http://localhost:8787/>, choose a provider, then pick one of the demo people.
 
 Every route is defined first in [api/openapi.yaml](api/openapi.yaml). After editing
 it, run `make generate`; a test fails if the code and that file disagree.

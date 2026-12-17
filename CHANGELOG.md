@@ -29,6 +29,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Sign-in routes: `/auth/login/{provider}`, `/auth/callback/{provider}`,
   `POST /auth/logout` and `GET /api/me`, with a hardened session cookie. In mock mode
   both providers are simulated with a fixed cast of demo people. The real Microsoft
-  and GitHub sign-in, and the sign-in page, follow.
+  and GitHub sign-in follow.
+- The sign-in page, and the frame of the signed-in app with your name and **Sign out**.
+  In mock mode (`make demo`) a picker lets you sign in as any of the demo people.
 - Requests that change something are refused unless they come from Iglu's own pages
   (Origin check), and sign-in starts are limited to 20 a minute per client.
