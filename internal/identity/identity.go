@@ -57,6 +57,17 @@ type Profile struct {
 	Email       string // may be empty
 }
 
+// Authenticator is one sign-in provider: it sends the browser away to sign in
+// and turns what comes back into a verified profile.
+type Authenticator interface {
+	// AuthURL returns where to send the browser. The provider passes state
+	// back unchanged on the callback.
+	AuthURL(state string) string
+	// Exchange verifies the code from the callback with the provider and
+	// returns who signed in.
+	Exchange(ctx context.Context, code string) (Profile, error)
+}
+
 // Client is where a session was started from, shown on the Profile page.
 type Client struct {
 	IP        netip.Addr
