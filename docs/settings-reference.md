@@ -6,6 +6,40 @@ Every setting in Iglu's registry, by category in the order of Admin → Settings
 Values set in the environment before Iglu can read its database (bootstrap values)
 are listed in the README instead.
 
+## Identity & sessions
+
+### `identity.session_lifetime`
+
+Session lifetime. How long after signing in a session ends, however active it is. The person then signs in again.
+
+| | |
+|---|---|
+| Type | duration, min 300, max 604800 |
+| Default | `"8h"` |
+| Subcategory | Sessions |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `identity.session_idle_timeout`
+
+Session idle timeout. How long a session may go unused before it ends. Applies to sessions that already exist as soon as it is changed.
+
+| | |
+|---|---|
+| Type | duration, min 60, max 86400 |
+| Default | `"30m"` |
+| Subcategory | Sessions |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## System
 
 ### `system.auto_migrate`
