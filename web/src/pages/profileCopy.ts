@@ -1,4 +1,4 @@
-import type { ProviderID } from '../api/client'
+import type { HeldWay, ProviderID } from '../api/client'
 
 const plural = new Intl.PluralRules('en')
 
@@ -54,3 +54,15 @@ export const isActivation = (value: unknown): value is Activation => {
   const a = value as Partial<Activation> | null
   return typeof a?.assignmentId === 'string' && typeof a.reason === 'string' && typeof a.hours === 'number'
 }
+
+/** Who the role behind a permission was given to (spec §4.1, "Explanations"). */
+export function givenTo(way: HeldWay): string {
+  if (way.principal_type === 'entra_group') return `Given to Entra group ${way.principal_id}`
+  if (way.principal_type === 'iglu_group') return `Given to group ${way.principal_id}`
+  return way.principal_type === 'emergency_list' ? 'From the emergency admin list' : 'Given to you'
+}
+
+/** The roles the permission comes down from, when it is not the given role's own. */
+export const inheritedFrom = (way: HeldWay): string[] => way.from.filter((name) => name !== way.role)
+
+export const permissionCount = (n: number): string => (plural.select(n) === 'one' ? `${n} permission` : `${n} permissions`)

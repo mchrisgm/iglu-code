@@ -9,6 +9,7 @@ const paths = {
   close: 'M4 4l8 8M12 4l-8 8',
   retry: 'M13 8a5 5 0 1 1-1.5-3.5M13 3v2.5h-2.5',
   inbox: 'M2.5 9.5 4 3.5h8l1.5 6v3h-11zM2.5 9.5H6l.7 1.5h2.6L10 9.5h3.5',
+  chevron: 'M6 4l4 4-4 4',
   spinner: 'M8 2.5A5.5 5.5 0 1 1 2.5 8',
 } as const
 

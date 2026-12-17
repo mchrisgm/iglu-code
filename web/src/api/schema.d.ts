@@ -208,6 +208,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the signed-in person may do in the admin area, and why.
+         * @description The admin permissions this session holds, by category in the
+         *     catalogue's order, each with every way it is held: the assigned role,
+         *     the roles it is inherited through, who the role was given to and for
+         *     which part of the organisation. Empty for someone with no role and
+         *     for a session not signed in with Microsoft, where roles never count.
+         *     `note` says so when the account has roles that are not in effect.
+         */
+        get: operations["listMyPermissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/role-activations": {
         parameters: {
             query?: never;
@@ -600,6 +625,35 @@ export interface components {
             /** @description Only with `eligible`: how long one activation can last. At most, and when left out, the `admins.activation_max_hours` setting. */
             max_activation_hours?: number;
         };
+        MyPermissions: {
+            categories: components["schemas"]["HeldCategory"][];
+            /** @description Why roles given to this account are not in effect, when that is so. */
+            note?: string;
+        };
+        HeldCategory: {
+            name: string;
+            permissions: components["schemas"]["HeldPermission"][];
+        };
+        HeldPermission: {
+            name: string;
+            /** @description Completes "Allows the holder to …". */
+            description: string;
+            /** @description Every way the permission is held; never empty. */
+            held: components["schemas"]["HeldWay"][];
+        };
+        HeldWay: {
+            /** @description The assigned role. */
+            role: string;
+            /** @description The roles that hold the permission as their own: `role` itself, or roles it inherits from. */
+            from: string[];
+            /** @description `user` (given to the person), `entra_group`, `iglu_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS. */
+            principal_type: string;
+            /** @description The group's id; absent for `user` and `emergency_list`. */
+            principal_id?: string;
+            scope: components["schemas"]["AssignmentScope"];
+            /** @description The same in words, as Check access explains it. */
+            how: string;
+        };
         EligibleRole: {
             /** Format: uuid */
             assignment_id: string;
@@ -988,6 +1042,27 @@ export interface operations {
             409: components["responses"]["Error"];
             429: components["responses"]["Error"];
             502: components["responses"]["Error"];
+        };
+    };
+    listMyPermissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The permissions held. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPermissions"];
+                };
+            };
+            401: components["responses"]["Error"];
         };
     };
     listMyEligibleRoles: {

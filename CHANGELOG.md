@@ -116,3 +116,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Just-in-time roles in the dashboard: tick **Only when activated** when giving a
   role, and its holder activates it from **Profile → Roles you can activate**. In
   mock mode Maya Moore can activate the `security` role.
+- **Profile → What you can do** lists the admin permissions you hold by category,
+  with the role each one comes from, who it was given to and where it applies.
+  The same answer is at `GET /api/me/permissions`.

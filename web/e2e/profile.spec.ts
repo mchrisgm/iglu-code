@@ -109,4 +109,64 @@ test('a GitHub session is not offered the role check, since roles count only wit
   await expect(page.getByRole('heading', { name: 'Profile', level: 1 })).toBeVisible()
   await expect(page.getByRole('button', { name: 'I just activated a role' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Roles you can activate' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'What you can do' })).toHaveCount(0)
+})
+
+test('an admin reads what they can do and which role gives it', async ({ page }, testInfo) => {
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/profile')
+  const section = page.locator('[data-tour="profile-permissions"]')
+  await expect(section.getByRole('heading', { name: 'What you can do', level: 2 })).toBeVisible()
+
+  // A category is closed until asked for, and says how much is in it.
+  const manage = section.getByRole('listitem').filter({ hasText: 'roles.manage' })
+  await expect(manage).toBeHidden()
+  await expect(section.locator('summary').filter({ hasText: 'Roles' })).toContainText(/\d+ permissions/)
+  await section.locator('summary').filter({ hasText: 'Roles' }).click()
+  await expect(manage).toContainText('Role admin')
+  await expect(manage).toContainText('Given to Entra group')
+  await expect(manage).toContainText('Whole organisation')
+
+  // The keyboard opens one too. A permission that comes down from a parent role says so.
+  const users = section.locator('summary').filter({ hasText: 'Users' })
+  await users.focus()
+  await page.keyboard.press('Enter')
+  await expect(section.getByRole('listitem').filter({ hasText: 'users.suspend' })).toContainText('Role admin, inherited from helpdesk')
+
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  if (process.env.IGLU_SCREENSHOTS === '1') {
+    await section.screenshot({ path: `../docs/screenshots/profile-permissions-${testInfo.project.name}.png` })
+  }
+})
+
+test('someone with no role sees no permissions section', async ({ page }) => {
+  await signInAs(page, 'Microsoft', 'Dave Diaz')
+  await page.goto('/profile')
+  await expect(page.getByRole('heading', { name: 'Sessions', level: 2 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'What you can do' })).toHaveCount(0)
+})
+
+test('an account outside the admin account rule is told why its roles are off', async ({ page }) => {
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.route('**/api/me/permissions', (route) =>
+    route.fulfill({ json: { categories: [], note: 'You have been given roles, but they are not in effect: this account does not match the admin account rule (ADMIN_UPN_PATTERN). Sign in with your admin account to use them.' } }),
+  )
+  await page.goto('/profile')
+  const section = page.locator('[data-tour="profile-permissions"]')
+  await expect(section.getByRole('heading', { name: 'What you can do', level: 2 })).toBeVisible()
+  await expect(section).toContainText('they are not in effect')
+  expect((await scan(page)).violations).toEqual([])
+})
+
+test('the permissions section says when it could not load', async ({ page }) => {
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  let fail = true
+  await page.route('**/api/me/permissions', (route) => (fail ? route.fulfill({ status: 500, json: { error: 'internal', message: 'x' } }) : route.continue()))
+  await page.goto('/profile')
+  await expect(page.getByText('Can’t load what you can do')).toBeVisible()
+  fail = false
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.locator('[data-tour="profile-permissions"] summary').first()).toBeVisible()
 })

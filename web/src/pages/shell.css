@@ -324,3 +324,31 @@
   flex: none;
   margin-top: 0.1875rem;
 }
+
+/* A branch that opens: a category of the permission tree on Profile. */
+.tree > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.tree[open] {
+  margin-bottom: var(--space-3);
+}
+
+.tree__name {
+  font-weight: var(--weight-medium);
+}
+
+.tree__chevron {
+  color: var(--color-text-secondary);
+  transition: transform var(--motion-fast) var(--ease-settle);
+}
+
+.tree[open] .tree__chevron {
+  transform: rotate(90deg);
+}

@@ -256,6 +256,27 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
+  /api/me/permissions:
+    get:
+      operationId: listMyPermissions
+      summary: What the signed-in person may do in the admin area, and why.
+      description: |
+        The admin permissions this session holds, by category in the
+        catalogue's order, each with every way it is held: the assigned role,
+        the roles it is inherited through, who the role was given to and for
+        which part of the organisation. Empty for someone with no role and
+        for a session not signed in with Microsoft, where roles never count.
+        `note` says so when the account has roles that are not in effect.
+      tags: [me]
+      responses:
+        "200":
+          description: The permissions held.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyPermissions"
+        "401":
+          $ref: "#/components/responses/Error"
   /api/me/role-activations:
     get:
       operationId: listMyEligibleRoles
@@ -978,6 +999,68 @@ components:
           description: >-
             Only with `eligible`: how long one activation can last. At most,
             and when left out, the `admins.activation_max_hours` setting.
+    MyPermissions:
+      type: object
+      required: [categories]
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/HeldCategory"
+        note:
+          type: string
+          description: Why roles given to this account are not in effect, when that is so.
+    HeldCategory:
+      type: object
+      required: [name, permissions]
+      properties:
+        name:
+          type: string
+        permissions:
+          type: array
+          items:
+            $ref: "#/components/schemas/HeldPermission"
+    HeldPermission:
+      type: object
+      required: [name, description, held]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          description: Completes "Allows the holder to …".
+        held:
+          type: array
+          description: Every way the permission is held; never empty.
+          items:
+            $ref: "#/components/schemas/HeldWay"
+    HeldWay:
+      type: object
+      required: [role, from, principal_type, scope, how]
+      properties:
+        role:
+          type: string
+          description: The assigned role.
+        from:
+          type: array
+          description: >-
+            The roles that hold the permission as their own: `role`
+            itself, or roles it inherits from.
+          items:
+            type: string
+        principal_type:
+          type: string
+          description: >-
+            `user` (given to the person), `entra_group`, `iglu_group`,
+            or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS.
+        principal_id:
+          type: string
+          description: The group's id; absent for `user` and `emergency_list`.
+        scope:
+          $ref: "#/components/schemas/AssignmentScope"
+        how:
+          type: string
+          description: The same in words, as Check access explains it.
     EligibleRole:
       type: object
       required: [assignment_id, role, scope, max_hours]
