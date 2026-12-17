@@ -20,3 +20,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   appears on each log line for that request. Request bodies are limited to 1 MB.
 - Behind a reverse proxy, set `system.trusted_proxy_cidrs` so Iglu sees each client's
   real address. Each client is limited to 300 requests per minute (HTTP 429 beyond).
+- The web app has its design system: the arctic colours, type, spacing and motion, and
+  the buttons, badges, cards, fields, dialogs and loading, empty and error states that
+  every screen is built from.

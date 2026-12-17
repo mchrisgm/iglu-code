@@ -4,12 +4,14 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 6 below: the design system, the first UI pull request (§29)
+**Next task:** row 7 below: the Admin Settings area, which also brings the app shell, routing, generated API types and the embedded build (§5.7, §29)
 
 ## Open pull requests
 
 - [#11](https://github.com/mchrisgm/iglu-code/pull/11) `feat/p0-31-client-ip-rate-limits`: client IP behind trusted proxies, the
   `system.trusted_proxy_cidrs` setting, global per-client rate limit (§31).
+- `feat/p0-29-design-system`: `web/` scaffold, design tokens with measured contrast, core
+  components, reference page, Vitest, Playwright and `npm audit` in the gate (§29). Stacked on #11.
 
 ## Merged pull requests
 
@@ -36,7 +38,7 @@ One feature is one branch and one pull request. Dependencies first.
 | 5 | Settings registry: definitions, validation, generated reference | §5.7, §3 | merged (#9) |
 | 5b | Setting values: storage, validated writes, reload across instances | §5.7 | merged (#10) |
 | 4b | Client IP behind trusted proxies, global rate limit | §31 | in review (#11) |
-| 6 | Design system: tokens and core components (first UI PR) | §29 | next |
+| 6 | Design system: tokens and core components (first UI PR) | §29 | in review |
 | 7 | Admin Settings area | §5.7 | |
 | 8 | Mock mode foundations and `make demo` | §30 | |
 | 9 | Microsoft and GitHub login | §4 | |
@@ -61,8 +63,8 @@ for each feature lands in that feature's PR (§30).
 
 ## Known gaps
 
-- Gates that have nothing to check yet (Vitest, `npm audit`, Playwright, `data-tour`
-  check, `make demo`):
+- Gates that have nothing to check yet (`data-tour` check with the first tutorial,
+  `make demo` with mock mode):
   [#1](https://github.com/mchrisgm/iglu-code/issues/1), decision D-004.
 
 - Settings: environment seeds arrive with the roles settings; the settings API and the
@@ -70,6 +72,11 @@ for each feature lands in that feature's PR (§30).
 - Pagination (`?cursor=&limit=`, §3) lands with the first list endpoint; CSRF and
   Origin checks land with sessions (§4). Both are noted in `api/openapi.yaml` or
   DECISIONS and need no issue until a route needs them.
+
+- Design system (D-021): no dark theme; React Router, `openapi-typescript` types and
+  the build embedded in the server binary arrive with row 7. The `impeccable` skill
+  is not installed in the build environment; its published craft checklist was read
+  from its repository and applied by hand.
 
 ## Blockers
 

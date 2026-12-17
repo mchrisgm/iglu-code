@@ -12,7 +12,9 @@ what exists today and what comes next.
 
 You need Go (the version in `go.mod`; older Go toolchains fetch it automatically),
 [golangci-lint](https://golangci-lint.run/docs/welcome/install/) 2.16.0, and Docker
-with Compose for the development Postgres.
+with Compose for the development Postgres. The web app in `web/` needs Node 22; `make`
+installs its packages. The browser tests need Playwright's Chromium once:
+`cd web && npx playwright install chromium`.
 
 ```sh
 make lint test audit   # what CI runs; `test` starts Postgres for you
@@ -20,6 +22,11 @@ make build             # static binaries in ./bin
 make generate          # after editing api/openapi.yaml, the registry, migrations/ or queries/
 make db-down           # stop Postgres and discard its data
 ```
+
+To work on the web app, run `npm --prefix web run dev` and open the address it prints.
+For now it shows the design system: the colour, type, spacing and motion tokens in
+`web/src/styles/tokens.css` and the components in `web/src/components`. Every screen
+is built from these only.
 
 To run the server against the development database:
 

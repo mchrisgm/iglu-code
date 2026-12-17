@@ -262,3 +262,35 @@ because settings such as the trusted proxy list are read on every request.
 - The limits are constants, as §31 states them, not settings. Health endpoints count
   like any other request. The login, internal-API and egress limits arrive with those
   features.
+
+## D-021: The design system (§29)
+
+- **Light theme only for now.** Iglu is used at a desk through the working day, so the
+  page is snow white with navy text, and navy carries the top bar and the primary
+  button. Components read semantic tokens (`--color-*`), which point at primitives, so
+  a dark theme later is a second block of token values and no component change.
+- **Colours are hex, generated as OKLCH ramps** with one hue each (slate 252, ice 228,
+  ember 62, red 25) and only the steps a role uses. The spec's navy `#0b1e33` and ice
+  blue `#9fd8f2` are kept exactly. Ember is the one warm colour and means "running";
+  red is kept for danger, PROD and alerts. `web/src/styles/tokens.test.ts` measures
+  every foreground on every background it is drawn on (4.5:1 for text, 3:1 for control
+  borders, icons and the focus ring) and fails the build when a pair drops below.
+- **Typeface: IBM Plex Sans (variable), self-hosted** through the
+  `@fontsource-variable/ibm-plex-sans` package (OFL-1.1). Iglu runs on a LAN, so no
+  font may load from the internet. Code and identifiers use the system monospace.
+- **Motion has one personality, "settle"**: 120 ms and 200 ms with one ease-out curve
+  and no bounce. The dialog entrance is the only authored movement.
+  `prefers-reduced-motion` turns the durations off at the token.
+- **Elevation**: surfaces have a border and no shadow; only overlays cast a shadow.
+- **The dialog is the native `<dialog>`**, which gives the focus trap, Escape, the
+  inert page behind and focus return without code of ours.
+- **Frontend tooling beyond the spec's list**, all development-only: Playwright with
+  `@axe-core/playwright` for browser and WCAG checks. `@playwright/test` is pinned to
+  1.63.0 and `playwright-core` is overridden to match, so one browser build serves
+  both. No ESLint: `tsc` in strict mode is the lint step until a rule is needed.
+- **The reference page is the whole app for now.** It moves behind its own route when
+  the first real screen lands. React Router, the generated API types
+  (`openapi-typescript`) and embedding the build in the server binary arrive with the
+  first screen that needs them (row 7). The `data-tour` check arrives with the
+  first tutorial, since it compares tutorial targets with the ids in the build;
+  components already pass `data-tour` through.
