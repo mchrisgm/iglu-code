@@ -28,6 +28,40 @@ Sign-in providers. Which providers people may sign in with. A provider is offere
 | Since | 0.1.0 |
 | First-start value from | the `LOGIN_PROVIDERS` environment variable |
 
+### `identity.entra_tenant_id`
+
+Microsoft tenant ID. The directory (tenant) ID of the firm's Microsoft Entra tenant. Only accounts from this tenant can sign in with Microsoft. Leave empty to keep Microsoft sign-in off.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Login providers |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `ENTRA_TENANT_ID` environment variable |
+
+### `identity.entra_client_id`
+
+Microsoft application (client) ID. The application (client) ID of Iglu's app registration in Microsoft Entra. Its client secret is set in the environment as IGLU_ENTRA_CLIENT_SECRET.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Login providers |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `ENTRA_CLIENT_ID` environment variable |
+
 ### `identity.session_lifetime`
 
 Session lifetime. How long after signing in a session ends, however active it is. The person then signs in again.
