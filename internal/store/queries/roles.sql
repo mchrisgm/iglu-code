@@ -28,11 +28,15 @@ SELECT role_id, parent_role_id FROM role_parents ORDER BY role_id, parent_role_i
 -- name: AssignmentsForUser :many
 -- The assignments that count for an active user right now: their own, and
 -- those of Entra groups their active Microsoft account holds. A GitHub team
--- never matches (spec §4.1). Eligible assignments wait for activation.
+-- never matches (spec §4.1). An eligible assignment counts only while this
+-- person has it activated.
 SELECT a.id, a.role_id, a.principal_type, a.principal_id, a.scope_json
 FROM role_assignments a
 JOIN users u ON u.id = @user_id AND u.status = 'active'
-WHERE NOT a.eligible
+WHERE (NOT a.eligible OR EXISTS (
+        SELECT 1 FROM role_activations x
+        WHERE x.assignment_id = a.id AND x.user_id = u.id AND x.activated_at <= @at AND x.expires_at > @at
+    ))
   AND (a.expires_at IS NULL OR a.expires_at > @at)
   AND (
     (a.principal_type = 'user' AND a.principal_id = u.id::text)
@@ -88,7 +92,7 @@ DELETE FROM roles WHERE id = $1 AND NOT is_builtin;
 -- Every assignment, oldest first. For a person, their name and the sign-in
 -- name of their active Microsoft account come along.
 SELECT a.id, a.role_id, r.name AS role_name, a.principal_type, a.principal_id, a.scope_json,
-       a.eligible, a.expires_at, a.reason, a.created_by, a.created_at,
+       a.eligible, a.max_activation_hours, a.expires_at, a.reason, a.created_by, a.created_at,
        coalesce(u.display_name, '')::text AS principal_name, coalesce(i.login, '')::text AS principal_login
 FROM role_assignments a
 JOIN roles r ON r.id = a.role_id
@@ -97,8 +101,8 @@ LEFT JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.st
 ORDER BY a.created_at, a.id;
 
 -- name: CreateAssignment :one
-INSERT INTO role_assignments (role_id, principal_type, principal_id, scope_json, expires_at, reason, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO role_assignments (role_id, principal_type, principal_id, scope_json, expires_at, reason, created_by, eligible, max_activation_hours)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 RETURNING id;
 
 -- name: UserExists :one
@@ -153,3 +157,31 @@ WHERE u.status = 'active'
   AND (position(lower(@query::text) in lower(u.display_name)) > 0 OR position(lower(@query::text) in lower(i.login)) > 0)
 ORDER BY u.display_name, u.id
 LIMIT 20;
+
+-- name: EligibleForUser :many
+-- The eligible assignments an active user can activate right now: their own,
+-- and those of Entra groups their active Microsoft account holds, each with
+-- the end of this person's running activation, if there is one.
+SELECT a.id, a.role_id, r.name AS role_name, a.scope_json, a.max_activation_hours, a.expires_at,
+       (SELECT max(x.expires_at) FROM role_activations x
+        WHERE x.assignment_id = a.id AND x.user_id = u.id AND x.activated_at <= @at AND x.expires_at > @at)::timestamptz AS active_until
+FROM role_assignments a
+JOIN roles r ON r.id = a.role_id
+JOIN users u ON u.id = @user_id AND u.status = 'active'
+WHERE a.eligible
+  AND (a.expires_at IS NULL OR a.expires_at > @at)
+  AND (
+    (a.principal_type = 'user' AND a.principal_id = u.id::text)
+    OR (a.principal_type = 'entra_group' AND EXISTS (
+        SELECT 1
+        FROM identities i
+        JOIN external_groups g ON g.provider = i.provider AND g.subject = i.subject
+        WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+          AND g.group_id = a.principal_id
+    ))
+  )
+ORDER BY r.name, a.created_at, a.id;
+
+-- name: CreateActivation :exec
+INSERT INTO role_activations (assignment_id, user_id, reason, activated_at, expires_at)
+VALUES ($1, $2, $3, $4, $5);

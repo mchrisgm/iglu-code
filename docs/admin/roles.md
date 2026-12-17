@@ -201,6 +201,9 @@ Iglu refuses when:
 - the role is `admin` and the scope is not the whole organisation;
 - the person's account does not match the admin account rule.
 
+Add `"eligible": true` for a [just-in-time role](#just-in-time-roles), and
+optionally `max_activation_hours`.
+
 `DELETE /api/admin/role-assignments/{id}` takes a role away. You cannot remove your
 own assignment, or one of an Entra group you are in; ask another admin.
 
@@ -213,8 +216,39 @@ Iglu keeps at least 2 people with the `admin` role and answers `min_admins` to a
 removal that would leave fewer. Change the number with `admins.min_admins` (1 to 20),
 or seed it with `MIN_ADMINS`. Only people who can use the role count: not suspended
 people, accounts outside the admin account rule, or roles that are scoped, expired
-or waiting for activation. People on the emergency admin list do not count, and
+or eligible (just-in-time). People on the emergency admin list do not count, and
 neither do members of an Entra group who have never signed in to Iglu.
+
+## Just-in-time roles
+
+An **eligible** assignment gives a role that is off until its holder activates it,
+for a few hours and with a reason. Use it for access that should not always be on,
+such as the `security` role for whoever is on call.
+
+- Give one with `"eligible": true` on `POST /api/admin/role-assignments`.
+  `max_activation_hours` says how long one activation can last. It is at most the
+  `admins.activation_max_hours` setting (4 hours unless you change it, 1 to 24),
+  which is also used when you leave it out.
+- The holder sees what they can activate with `GET /api/me/role-activations` and
+  activates with `POST /api/me/role-activations`:
+  `{"assignment_id":"…","reason":"On call tonight","hours":2}`. This needs a
+  [recent sign-in](#changes-need-a-recent-sign-in) with Microsoft. Leave `hours` out
+  for the longest time allowed.
+- The role counts at once and stops by itself: after the hours asked for, when the
+  assignment's own end date arrives, or when the assignment is removed. A role that
+  is active cannot be activated again until it has ended.
+- For an assignment to an Entra group, each member activates for themselves.
+- Lowering `admins.activation_max_hours` shortens what existing eligible roles
+  allow. An activation that is already running keeps its end time.
+
+Eligible roles do not count towards [the minimum number of admins](#the-minimum-number-of-admins),
+even while active, and the role editor's impact preview leaves their holders out.
+
+Each activation is written to the server log with the role, the person and the end
+time. The audit log and a notice to admins follow with those features.
+
+If your roles come through Entra groups, Entra PIM does the same job on the
+Microsoft side; see [Roles through Entra PIM groups](#roles-through-entra-pim-groups).
 
 ## Reading roles in Iglu
 
@@ -270,5 +304,6 @@ refuses.
 
 ## Not yet available
 
-Roles for an Iglu group, just-in-time roles and expiry notices arrive with later releases.
+Roles for an Iglu group and expiry notices arrive with later releases. Just-in-time
+roles work through the API; the screens for them come next.
 See [STATUS.md](../../STATUS.md).

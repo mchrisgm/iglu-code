@@ -27,8 +27,11 @@ type Assignment struct {
 	PrincipalName string
 	Scope         Scope
 	Eligible      bool
-	ExpiresAt     *time.Time
-	Reason        string
+	// MaxActivationHours is how long one activation of an eligible
+	// assignment can last.
+	MaxActivationHours int
+	ExpiresAt          *time.Time
+	Reason             string
 	// CreatedBy is the id of who made it; empty for an imported one.
 	CreatedBy string
 	CreatedAt time.Time
@@ -45,6 +48,10 @@ type NewAssignment struct {
 	Scope         Scope
 	ExpiresAt     *time.Time
 	Reason        string
+	// Eligible makes it count only while its holder has activated it, for
+	// up to MaxActivationHours at a time (0: the limit set by the admins).
+	Eligible           bool
+	MaxActivationHours int
 }
 
 // Assignments lists every assignment, oldest first.
@@ -64,6 +71,9 @@ func (s *Service) Assignments(ctx context.Context) ([]Assignment, error) {
 		}
 		if r.CreatedBy.Valid {
 			a.CreatedBy = r.CreatedBy.String()
+		}
+		if a.Eligible {
+			a.MaxActivationHours = int(r.MaxActivationHours)
 		}
 		if r.ExpiresAt.Valid {
 			a.ExpiresAt = &r.ExpiresAt.Time
@@ -96,6 +106,14 @@ func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions,
 		return invalid("A reason is at most 500 characters.")
 	case n.ExpiresAt != nil && !n.ExpiresAt.After(s.now()):
 		return invalid("The end date must be in the future.")
+	}
+	switch limit := s.activationLimit(); {
+	case !n.Eligible && n.MaxActivationHours != 0:
+		return invalid("Activation hours apply only to an eligible role.")
+	case n.MaxActivationHours == 0:
+		n.MaxActivationHours = limit // unused, and the column's default, when not eligible
+	case n.MaxActivationHours < 1 || n.MaxActivationHours > limit:
+		return invalid("An eligible role can be active for at most " + hoursText(limit) + " at a time (the limit in Admin Settings).")
 	}
 	switch n.Scope.Type {
 	case ScopeGlobal:
@@ -209,6 +227,7 @@ func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions,
 	id, err := q.CreateAssignment(ctx, store.CreateAssignmentParams{
 		RoleID: roleID, PrincipalType: n.PrincipalType, PrincipalID: principal.String(),
 		ScopeJson: scope, ExpiresAt: expires, Reason: n.Reason, CreatedBy: by,
+		Eligible: n.Eligible, MaxActivationHours: int32(n.MaxActivationHours), //nolint:gosec // 1 to 24, checked above
 	})
 	if err != nil {
 		return Assignment{}, fmt.Errorf("roles: assign: %w", err)

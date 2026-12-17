@@ -109,3 +109,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
   in Iglu.
 - **Profile → I just activated a role** checks your Microsoft Entra groups at once
   instead of at the next 15-minute round, for roles held through Entra PIM.
+- Just-in-time roles through the API: give a role as eligible
+  (`"eligible": true`), and its holder activates it with a reason for a few hours
+  with `POST /api/me/role-activations`. It ends by itself. The longest activation
+  is the new setting `admins.activation_max_hours` (4 by default).

@@ -158,6 +158,23 @@ type EffectivePermission struct {
 	Permission string   `json:"permission"`
 }
 
+// EligibleRole defines model for EligibleRole.
+type EligibleRole struct {
+	// ActiveUntil The end of the running activation; absent when it is not active.
+	ActiveUntil  *time.Time         `json:"active_until,omitempty"`
+	AssignmentId openapi_types.UUID `json:"assignment_id"`
+
+	// ExpiresAt When the assignment itself ends; absent for no end.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// MaxHours The longest one activation can last now.
+	MaxHours int     `json:"max_hours"`
+	Role     RoleRef `json:"role"`
+
+	// Scope The part of the organisation an assignment covers.
+	Scope AssignmentScope `json:"scope"`
+}
+
 // Error The shape of every API error.
 type Error struct {
 	// Details Extra, code-specific information.
@@ -219,7 +236,12 @@ type MockPerson struct {
 
 // NewRoleAssignment defines model for NewRoleAssignment.
 type NewRoleAssignment struct {
+	// Eligible Just-in-time: the role counts only while its holder has activated it, from their profile. Always on when left out.
+	Eligible  *bool      `json:"eligible,omitempty"`
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// MaxActivationHours Only with `eligible`: how long one activation can last. At most, and when left out, the `admins.activation_max_hours` setting.
+	MaxActivationHours *int `json:"max_activation_hours,omitempty"`
 
 	// PrincipalId The person's id, or the Entra group's object ID.
 	PrincipalId string `json:"principal_id"`
@@ -300,11 +322,14 @@ type RoleAssignment struct {
 	CreatedAt time.Time `json:"created_at"`
 
 	// CreatedBy Who made it; absent for an imported assignment.
-	CreatedBy   *openapi_types.UUID `json:"created_by,omitempty"`
-	Eligible    bool                `json:"eligible"`
-	ExpiresAt   *time.Time          `json:"expires_at,omitempty"`
-	Id          openapi_types.UUID  `json:"id"`
-	PrincipalId string              `json:"principal_id"`
+	CreatedBy *openapi_types.UUID `json:"created_by,omitempty"`
+	Eligible  bool                `json:"eligible"`
+	ExpiresAt *time.Time          `json:"expires_at,omitempty"`
+	Id        openapi_types.UUID  `json:"id"`
+
+	// MaxActivationHours Only for an eligible assignment.
+	MaxActivationHours *int   `json:"max_activation_hours,omitempty"`
+	PrincipalId        string `json:"principal_id"`
 
 	// PrincipalName The person's name; empty for a group.
 	PrincipalName string  `json:"principal_name"`
@@ -404,6 +429,17 @@ type GetRoleImpactParams struct {
 	Parents     *[]openapi_types.UUID `form:"parents,omitempty" json:"parents,omitempty"`
 }
 
+// ActivateMyRoleJSONBody defines body for ActivateMyRole for application/json ContentType.
+type ActivateMyRoleJSONBody struct {
+	AssignmentId openapi_types.UUID `json:"assignment_id"`
+
+	// Hours How long; the role's `max_hours` when left out.
+	Hours *int `json:"hours,omitempty"`
+
+	// Reason Required. Why the role is needed now.
+	Reason *string `json:"reason,omitempty"`
+}
+
 // ListMockPeopleParams defines parameters for ListMockPeople.
 type ListMockPeopleParams struct {
 	Provider ProviderID `form:"provider" json:"provider"`
@@ -437,6 +473,9 @@ type CreateRoleJSONRequestBody = RoleDraft
 
 // ChangeRoleJSONRequestBody defines body for ChangeRole for application/json ContentType.
 type ChangeRoleJSONRequestBody = RoleChange
+
+// ActivateMyRoleJSONRequestBody defines body for ActivateMyRole for application/json ContentType.
+type ActivateMyRoleJSONRequestBody ActivateMyRoleJSONBody
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -488,6 +527,12 @@ type ServerInterface interface {
 	// StartLink Start linking another provider's account to the signed-in person.
 	// (POST /api/me/link/{provider})
 	StartLink(w http.ResponseWriter, r *http.Request, provider Provider)
+	// ListMyEligibleRoles The roles the signed-in person can activate.
+	// (GET /api/me/role-activations)
+	ListMyEligibleRoles(w http.ResponseWriter, r *http.Request)
+	// ActivateMyRole Activate an eligible role for a few hours.
+	// (POST /api/me/role-activations)
+	ActivateMyRole(w http.ResponseWriter, r *http.Request)
 	// EndMyOtherSessions Sign out the person's other sessions. This one stays.
 	// (DELETE /api/me/sessions)
 	EndMyOtherSessions(w http.ResponseWriter, r *http.Request)
@@ -882,6 +927,34 @@ func (siw *ServerInterfaceWrapper) StartLink(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// ListMyEligibleRoles operation middleware
+func (siw *ServerInterfaceWrapper) ListMyEligibleRoles(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyEligibleRoles(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ActivateMyRole operation middleware
+func (siw *ServerInterfaceWrapper) ActivateMyRole(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ActivateMyRole(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // EndMyOtherSessions operation middleware
 func (siw *ServerInterfaceWrapper) EndMyOtherSessions(w http.ResponseWriter, r *http.Request) {
 
@@ -1252,6 +1325,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/link/{provider}", wrapper.StartLink)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/identities/{id}", wrapper.UnlinkIdentity)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/groups/refresh", wrapper.RefreshMyGroups)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/role-activations", wrapper.ListMyEligibleRoles)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/role-activations", wrapper.ActivateMyRole)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/sessions", wrapper.EndMyOtherSessions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/sessions", wrapper.ListMySessions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/roles", wrapper.ListRoles)
@@ -2332,6 +2407,135 @@ func (response StartLink429JSONResponse) VisitStartLinkResponse(w http.ResponseW
 	return err
 }
 
+type ListMyEligibleRolesRequestObject struct {
+}
+
+type ListMyEligibleRolesResponseObject interface {
+	VisitListMyEligibleRolesResponse(w http.ResponseWriter) error
+}
+
+type ListMyEligibleRoles200JSONResponse struct {
+	Roles []EligibleRole `json:"roles"`
+}
+
+func (response ListMyEligibleRoles200JSONResponse) VisitListMyEligibleRolesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyEligibleRoles401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListMyEligibleRoles401JSONResponse) VisitListMyEligibleRolesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateMyRoleRequestObject struct {
+	Body *ActivateMyRoleJSONRequestBody
+}
+
+type ActivateMyRoleResponseObject interface {
+	VisitActivateMyRoleResponse(w http.ResponseWriter) error
+}
+
+type ActivateMyRole201JSONResponse EligibleRole
+
+func (response ActivateMyRole201JSONResponse) VisitActivateMyRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateMyRole401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ActivateMyRole401JSONResponse) VisitActivateMyRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateMyRole403JSONResponse Error
+
+func (response ActivateMyRole403JSONResponse) VisitActivateMyRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateMyRole404JSONResponse Error
+
+func (response ActivateMyRole404JSONResponse) VisitActivateMyRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateMyRole409JSONResponse Error
+
+func (response ActivateMyRole409JSONResponse) VisitActivateMyRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateMyRole422JSONResponse Error
+
+func (response ActivateMyRole422JSONResponse) VisitActivateMyRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type EndMyOtherSessionsRequestObject struct {
 }
 
@@ -2704,6 +2908,12 @@ type StrictServerInterface interface {
 	// StartLink Start linking another provider's account to the signed-in person.
 	// (POST /api/me/link/{provider})
 	StartLink(ctx context.Context, request StartLinkRequestObject) (StartLinkResponseObject, error)
+	// ListMyEligibleRoles The roles the signed-in person can activate.
+	// (GET /api/me/role-activations)
+	ListMyEligibleRoles(ctx context.Context, request ListMyEligibleRolesRequestObject) (ListMyEligibleRolesResponseObject, error)
+	// ActivateMyRole Activate an eligible role for a few hours.
+	// (POST /api/me/role-activations)
+	ActivateMyRole(ctx context.Context, request ActivateMyRoleRequestObject) (ActivateMyRoleResponseObject, error)
 	// EndMyOtherSessions Sign out the person's other sessions. This one stays.
 	// (DELETE /api/me/sessions)
 	EndMyOtherSessions(ctx context.Context, request EndMyOtherSessionsRequestObject) (EndMyOtherSessionsResponseObject, error)
@@ -3190,6 +3400,61 @@ func (sh *strictHandler) StartLink(w http.ResponseWriter, r *http.Request, provi
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StartLinkResponseObject); ok {
 		if err := validResponse.VisitStartLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyEligibleRoles operation middleware
+func (sh *strictHandler) ListMyEligibleRoles(w http.ResponseWriter, r *http.Request) {
+	var request ListMyEligibleRolesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMyEligibleRoles(ctx, request.(ListMyEligibleRolesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyEligibleRoles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyEligibleRolesResponseObject); ok {
+		if err := validResponse.VisitListMyEligibleRolesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ActivateMyRole operation middleware
+func (sh *strictHandler) ActivateMyRole(w http.ResponseWriter, r *http.Request) {
+	var request ActivateMyRoleRequestObject
+
+	var body ActivateMyRoleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ActivateMyRole(ctx, request.(ActivateMyRoleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ActivateMyRole")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ActivateMyRoleResponseObject); ok {
+		if err := validResponse.VisitActivateMyRoleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

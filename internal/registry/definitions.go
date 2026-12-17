@@ -188,7 +188,7 @@ var definitions = []Definition{
 	{
 		Key:         "admins.min_admins",
 		Label:       "Minimum number of admins",
-		Help:        "How many people must hold the admin role at all times. Iglu refuses to take the role away from someone when fewer would be left. People who cannot use the role do not count: suspended people, accounts outside the admin account rule, and roles that are scoped, expired or waiting for activation.",
+		Help:        "How many people must hold the admin role at all times. Iglu refuses to take the role away from someone when fewer would be left. People who cannot use the role do not count: suspended people, accounts outside the admin account rule, and roles that are scoped, expired or eligible (switched on only for a few hours at a time).",
 		Type:        TypeInt,
 		Default:     2,
 		Min:         new(1.0),
@@ -200,6 +200,21 @@ var definitions = []Definition{
 		Restart:     RestartNone,
 		Since:       "0.1.0",
 		EnvSeed:     "MIN_ADMINS",
+	},
+	{
+		Key:         "admins.activation_max_hours",
+		Label:       "Longest activation of an eligible role",
+		Help:        "How many hours an eligible role can stay switched on after its holder activates it. An admin who gives an eligible role can choose fewer hours for it, never more. Lowering this also shortens what existing eligible roles allow; an activation that is already running keeps its end time.",
+		Type:        TypeInt,
+		Default:     4,
+		Min:         new(1.0),
+		Max:         new(24.0),
+		Category:    "admins_roles",
+		Subcategory: "Eligible roles",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		Since:       "0.1.0",
 	},
 }
 

@@ -62,8 +62,7 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// is sent to sign in again. A session with no sign-in time counts as
 	// older than any window (time.Since of the zero time is the maximum).
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
-		WriteError(w, http.StatusForbidden, "step_up_required", "Sign in again to confirm it's you, then try again.",
-			map[string]any{"sign_in": "/auth/login/microsoft?fresh=true"})
+		_ = stepUpRequired.write(w)
 		return false
 	}
 	return true
@@ -144,19 +143,27 @@ func (s *Server) ListPermissions(_ context.Context, _ ListPermissionsRequestObje
 
 // refused answers a role operation with the refusal in err, if it is one.
 type refused struct {
-	status int
-	body   Error
+	status  int
+	body    Error
+	details map[string]any
+}
+
+// stepUpRequired sends the browser to sign in again (spec §4, step-up).
+var stepUpRequired = refused{
+	http.StatusForbidden, Error{Error: "step_up_required", Message: "Sign in again to confirm it's you, then try again."},
+	map[string]any{"sign_in": "/auth/login/microsoft?fresh=true"},
 }
 
 var refusals = map[string]refused{
-	"invalid":    {http.StatusUnprocessableEntity, Error{Error: "invalid"}},
-	"conflict":   {http.StatusConflict, Error{Error: "conflict"}},
-	"escalation": {http.StatusForbidden, Error{Error: "forbidden"}},
-	"not_found":  {http.StatusNotFound, Error{Error: "not_found"}},
-	"builtin":    {http.StatusConflict, Error{Error: "builtin_role"}},
-	"stale":      {http.StatusConflict, Error{Error: "stale"}},
-	"in_use":     {http.StatusConflict, Error{Error: "in_use"}},
-	"min_admins": {http.StatusConflict, Error{Error: "min_admins"}},
+	"invalid":    {status: http.StatusUnprocessableEntity, body: Error{Error: "invalid"}},
+	"conflict":   {status: http.StatusConflict, body: Error{Error: "conflict"}},
+	"escalation": {status: http.StatusForbidden, body: Error{Error: "forbidden"}},
+	"not_found":  {status: http.StatusNotFound, body: Error{Error: "not_found"}},
+	"builtin":    {status: http.StatusConflict, body: Error{Error: "builtin_role"}},
+	"stale":      {status: http.StatusConflict, body: Error{Error: "stale"}},
+	"in_use":     {status: http.StatusConflict, body: Error{Error: "in_use"}},
+	"min_admins": {status: http.StatusConflict, body: Error{Error: "min_admins"}},
+	"active":     {status: http.StatusConflict, body: Error{Error: "active"}},
 }
 
 // refusal turns a *roles.Problem into its answer. Any other error, and a
@@ -172,14 +179,15 @@ func refusal(err error) (refused, bool) {
 }
 
 func (r refused) write(w http.ResponseWriter) error {
-	WriteError(w, r.status, r.body.Error, r.body.Message, nil)
+	WriteError(w, r.status, r.body.Error, r.body.Message, r.details)
 	return nil
 }
 
-func (r refused) VisitCreateRoleResponse(w http.ResponseWriter) error    { return r.write(w) }
-func (r refused) VisitChangeRoleResponse(w http.ResponseWriter) error    { return r.write(w) }
-func (r refused) VisitDeleteRoleResponse(w http.ResponseWriter) error    { return r.write(w) }
-func (r refused) VisitGetRoleImpactResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitCreateRoleResponse(w http.ResponseWriter) error     { return r.write(w) }
+func (r refused) VisitActivateMyRoleResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitChangeRoleResponse(w http.ResponseWriter) error     { return r.write(w) }
+func (r refused) VisitDeleteRoleResponse(w http.ResponseWriter) error     { return r.write(w) }
+func (r refused) VisitGetRoleImpactResponse(w http.ResponseWriter) error  { return r.write(w) }
 func (r refused) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }
@@ -280,7 +288,7 @@ func (s *Server) GetRoleImpact(ctx context.Context, request GetRoleImpactRequest
 		parents = *p
 	}
 	if len(own) > 200 || len(parents) > 50 { // the limits in api/openapi.yaml
-		return refused{http.StatusUnprocessableEntity, Error{Error: "invalid", Message: "Too many permissions or parents."}}, nil
+		return refused{status: http.StatusUnprocessableEntity, body: Error{Error: "invalid", Message: "Too many permissions or parents."}}, nil
 	}
 	impact, err := s.roles.Impact(ctx, request.Id.String(), own, parents)
 	if r, ok := refusal(err); ok {
@@ -338,6 +346,9 @@ func assignment(a roles.Assignment) (RoleAssignment, error) {
 	if a.Scope.Type == roles.ScopeCostCentres {
 		out.Scope.Values = &a.Scope.Values
 	}
+	if a.Eligible {
+		out.MaxActivationHours = &a.MaxActivationHours
+	}
 	if a.CreatedBy != "" {
 		out.CreatedBy = new(openapi_types.UUID)
 		if err := out.CreatedBy.UnmarshalText([]byte(a.CreatedBy)); err != nil {
@@ -366,6 +377,7 @@ func (s *Server) CreateRoleAssignment(ctx context.Context, request CreateRoleAss
 	if request.Body.Reason != nil {
 		n.Reason = *request.Body.Reason
 	}
+	n.Eligible, n.MaxActivationHours = deref(request.Body.Eligible), deref(request.Body.MaxActivationHours)
 	created, err := s.roles.Assign(ctx, session.UserID, held, n)
 	if r, ok := refusal(err); ok {
 		return r, nil

@@ -49,7 +49,10 @@ const assignmentsForUser = `-- name: AssignmentsForUser :many
 SELECT a.id, a.role_id, a.principal_type, a.principal_id, a.scope_json
 FROM role_assignments a
 JOIN users u ON u.id = $1 AND u.status = 'active'
-WHERE NOT a.eligible
+WHERE (NOT a.eligible OR EXISTS (
+        SELECT 1 FROM role_activations x
+        WHERE x.assignment_id = a.id AND x.user_id = u.id AND x.activated_at <= $2 AND x.expires_at > $2
+    ))
   AND (a.expires_at IS NULL OR a.expires_at > $2)
   AND (
     (a.principal_type = 'user' AND a.principal_id = u.id::text)
@@ -79,7 +82,8 @@ type AssignmentsForUserRow struct {
 
 // The assignments that count for an active user right now: their own, and
 // those of Entra groups their active Microsoft account holds. A GitHub team
-// never matches (spec §4.1). Eligible assignments wait for activation.
+// never matches (spec §4.1). An eligible assignment counts only while this
+// person has it activated.
 func (q *Queries) AssignmentsForUser(ctx context.Context, arg AssignmentsForUserParams) ([]AssignmentsForUserRow, error) {
 	rows, err := q.db.Query(ctx, assignmentsForUser, arg.UserID, arg.At)
 	if err != nil {
@@ -118,20 +122,46 @@ func (q *Queries) CountRoleAssignments(ctx context.Context, roleID pgtype.UUID) 
 	return count, err
 }
 
+const createActivation = `-- name: CreateActivation :exec
+INSERT INTO role_activations (assignment_id, user_id, reason, activated_at, expires_at)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type CreateActivationParams struct {
+	AssignmentID pgtype.UUID
+	UserID       pgtype.UUID
+	Reason       string
+	ActivatedAt  pgtype.Timestamptz
+	ExpiresAt    pgtype.Timestamptz
+}
+
+func (q *Queries) CreateActivation(ctx context.Context, arg CreateActivationParams) error {
+	_, err := q.db.Exec(ctx, createActivation,
+		arg.AssignmentID,
+		arg.UserID,
+		arg.Reason,
+		arg.ActivatedAt,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
 const createAssignment = `-- name: CreateAssignment :one
-INSERT INTO role_assignments (role_id, principal_type, principal_id, scope_json, expires_at, reason, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO role_assignments (role_id, principal_type, principal_id, scope_json, expires_at, reason, created_by, eligible, max_activation_hours)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 RETURNING id
 `
 
 type CreateAssignmentParams struct {
-	RoleID        pgtype.UUID
-	PrincipalType string
-	PrincipalID   string
-	ScopeJson     []byte
-	ExpiresAt     pgtype.Timestamptz
-	Reason        string
-	CreatedBy     pgtype.UUID
+	RoleID             pgtype.UUID
+	PrincipalType      string
+	PrincipalID        string
+	ScopeJson          []byte
+	ExpiresAt          pgtype.Timestamptz
+	Reason             string
+	CreatedBy          pgtype.UUID
+	Eligible           bool
+	MaxActivationHours int32
 }
 
 func (q *Queries) CreateAssignment(ctx context.Context, arg CreateAssignmentParams) (pgtype.UUID, error) {
@@ -143,6 +173,8 @@ func (q *Queries) CreateAssignment(ctx context.Context, arg CreateAssignmentPara
 		arg.ExpiresAt,
 		arg.Reason,
 		arg.CreatedBy,
+		arg.Eligible,
+		arg.MaxActivationHours,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -191,6 +223,74 @@ DELETE FROM role_parents WHERE role_id = $1
 func (q *Queries) DeleteRoleParents(ctx context.Context, roleID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, deleteRoleParents, roleID)
 	return err
+}
+
+const eligibleForUser = `-- name: EligibleForUser :many
+SELECT a.id, a.role_id, r.name AS role_name, a.scope_json, a.max_activation_hours, a.expires_at,
+       (SELECT max(x.expires_at) FROM role_activations x
+        WHERE x.assignment_id = a.id AND x.user_id = u.id AND x.activated_at <= $1 AND x.expires_at > $1)::timestamptz AS active_until
+FROM role_assignments a
+JOIN roles r ON r.id = a.role_id
+JOIN users u ON u.id = $2 AND u.status = 'active'
+WHERE a.eligible
+  AND (a.expires_at IS NULL OR a.expires_at > $1)
+  AND (
+    (a.principal_type = 'user' AND a.principal_id = u.id::text)
+    OR (a.principal_type = 'entra_group' AND EXISTS (
+        SELECT 1
+        FROM identities i
+        JOIN external_groups g ON g.provider = i.provider AND g.subject = i.subject
+        WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
+          AND g.group_id = a.principal_id
+    ))
+  )
+ORDER BY r.name, a.created_at, a.id
+`
+
+type EligibleForUserParams struct {
+	At     pgtype.Timestamptz
+	UserID pgtype.UUID
+}
+
+type EligibleForUserRow struct {
+	ID                 pgtype.UUID
+	RoleID             pgtype.UUID
+	RoleName           string
+	ScopeJson          []byte
+	MaxActivationHours int32
+	ExpiresAt          pgtype.Timestamptz
+	ActiveUntil        pgtype.Timestamptz
+}
+
+// The eligible assignments an active user can activate right now: their own,
+// and those of Entra groups their active Microsoft account holds, each with
+// the end of this person's running activation, if there is one.
+func (q *Queries) EligibleForUser(ctx context.Context, arg EligibleForUserParams) ([]EligibleForUserRow, error) {
+	rows, err := q.db.Query(ctx, eligibleForUser, arg.At, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EligibleForUserRow
+	for rows.Next() {
+		var i EligibleForUserRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RoleID,
+			&i.RoleName,
+			&i.ScopeJson,
+			&i.MaxActivationHours,
+			&i.ExpiresAt,
+			&i.ActiveUntil,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const findPeople = `-- name: FindPeople :many
@@ -274,7 +374,7 @@ func (q *Queries) HoldsEntraGroup(ctx context.Context, arg HoldsEntraGroupParams
 
 const listAssignments = `-- name: ListAssignments :many
 SELECT a.id, a.role_id, r.name AS role_name, a.principal_type, a.principal_id, a.scope_json,
-       a.eligible, a.expires_at, a.reason, a.created_by, a.created_at,
+       a.eligible, a.max_activation_hours, a.expires_at, a.reason, a.created_by, a.created_at,
        coalesce(u.display_name, '')::text AS principal_name, coalesce(i.login, '')::text AS principal_login
 FROM role_assignments a
 JOIN roles r ON r.id = a.role_id
@@ -284,19 +384,20 @@ ORDER BY a.created_at, a.id
 `
 
 type ListAssignmentsRow struct {
-	ID             pgtype.UUID
-	RoleID         pgtype.UUID
-	RoleName       string
-	PrincipalType  string
-	PrincipalID    string
-	ScopeJson      []byte
-	Eligible       bool
-	ExpiresAt      pgtype.Timestamptz
-	Reason         string
-	CreatedBy      pgtype.UUID
-	CreatedAt      pgtype.Timestamptz
-	PrincipalName  string
-	PrincipalLogin string
+	ID                 pgtype.UUID
+	RoleID             pgtype.UUID
+	RoleName           string
+	PrincipalType      string
+	PrincipalID        string
+	ScopeJson          []byte
+	Eligible           bool
+	MaxActivationHours int32
+	ExpiresAt          pgtype.Timestamptz
+	Reason             string
+	CreatedBy          pgtype.UUID
+	CreatedAt          pgtype.Timestamptz
+	PrincipalName      string
+	PrincipalLogin     string
 }
 
 // Every assignment, oldest first. For a person, their name and the sign-in
@@ -318,6 +419,7 @@ func (q *Queries) ListAssignments(ctx context.Context) ([]ListAssignmentsRow, er
 			&i.PrincipalID,
 			&i.ScopeJson,
 			&i.Eligible,
+			&i.MaxActivationHours,
 			&i.ExpiresAt,
 			&i.Reason,
 			&i.CreatedBy,

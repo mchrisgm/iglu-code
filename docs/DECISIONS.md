@@ -1237,3 +1237,42 @@ and the two REST calls. A real sign-in needs a GitHub App.
   admin screens follow the new permissions.
 - **Split.** Row 10e became 10e1 (this), 10e2 (eligible assignments in the API)
   and 10e3 (in the dashboard).
+
+## D-058: Eligible assignments and their activation (§4.1)
+
+- **Stored as the spec names it:** `role_activations(id, assignment_id, user_id,
+  reason, activated_at, expires_at)`. An eligible assignment counts for a person
+  only while they have a row whose time window holds now, so an activation ends
+  with no job to end it. Rows are kept as history and go with their assignment.
+- **Routes.** `POST /api/me/role-activations` is the spec's. `GET` on the same
+  path is added so the profile can list what there is to activate; `GET
+  /api/me/permissions` (row 10f) is about what is held, not what could be.
+- **Each person activates for themselves,** also for an assignment to an Entra
+  group. One member's activation gives nothing to the others.
+- **A reason is required** (the spec: "with a reason"), at most 500 characters.
+- **How long.** `hours` from 1 to the assignment's `max_activation_hours`; left
+  out, the longest allowed. The spec's "eligible activation limits" setting is
+  `admins.activation_max_hours` (default 4, 1 to 24): the ceiling for
+  `max_activation_hours` when an eligible role is given, and its value when left
+  out. The lower of the two counts at activation, so lowering the setting takes
+  effect for existing assignments. A running activation keeps its end. An
+  activation never outlives its assignment's `expires_at`.
+- **Step-up.** Activating needs a sign-in inside `identity.step_up_window`, like
+  every admin change (D-047): it turns admin powers on, and a stolen session
+  should not be able to. The spec does not say; this is the stricter reading.
+- **Who is offered a role.** Only a Microsoft session, and only an account
+  inside the admin account rule: anyone else could not use the role. A GitHub
+  session that tries is told why (403); an assignment that is not the caller's,
+  not eligible or ended is 404, so ids of other people's assignments say nothing.
+- **No extending and no early end.** A role that is active answers 409 `active`
+  to another activation; the spec names neither extending nor switching off.
+  Removing the assignment ends it at once.
+- **Not counted as standing access.** Eligible assignments stay out of the
+  `MIN_ADMINS` count and the impact preview even while active: an admin who is
+  there for four hours is not one of the admins Iglu must always have.
+- **Audit and notice.** The spec has an activation audited and all admins told.
+  Neither exists yet (rows 12 and 13), so the API writes a log line for each
+  activation, marked `shortcut:` in the code and listed in STATUS.
+- `deref` in `internal/api` became generic, and the step-up refusal is one value
+  shared by the admin gate and this route.
+

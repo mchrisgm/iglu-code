@@ -260,6 +260,14 @@ func run(ctx context.Context) error {
 		}
 		return minimum
 	}
+	access.ActivationLimit = func() int {
+		hours := 4 // the built-in default, if the setting cannot be read
+		if err := config.Decode("admins.activation_max_hours", &hours); err != nil {
+			slog.Error("cannot read a setting; using the default", "key", "admins.activation_max_hours", "error", err.Error())
+			return 4
+		}
+		return hours
+	}
 	sessions := identity.New(pool, cfg.keys, func() (time.Duration, time.Duration) { return sessionTimeouts(config) })
 	// A session that holds a role is an admin session, with stricter limits.
 	sessions.Limits = func(ctx context.Context, userID string, provider identity.Provider) (time.Duration, time.Duration, error) {
