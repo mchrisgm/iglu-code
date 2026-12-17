@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** groups with nesting, policies and entitlements (row 11), split into slices when it is planned.
+**Next task:** group members and links to external groups (row 11a2), then the Groups API (11b).
 
 ## Open pull requests
 
-- `feat/p0-5.7-settings-system`: Settings → System, the read-only values from the environment (§5.7).
+- `feat/p0-5.1-groups-stored`: stored groups with owners and nesting (§5.1).
 
 ## Merged pull requests
 
@@ -73,6 +73,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#66](https://github.com/mchrisgm/iglu-code/pull/66) Settings change API: `PATCH /api/admin/settings`, all or none (§5.7, §28).
 - [#67](https://github.com/mchrisgm/iglu-code/pull/67) Admin → Settings: browsing, search and filters (§5.7, §29).
 - [#69](https://github.com/mchrisgm/iglu-code/pull/69) Changing settings on the Settings screen, with review and reset (§5.7, §29).
+- [#70](https://github.com/mchrisgm/iglu-code/pull/70) Settings → System: the values Iglu takes from its environment, read-only and never with their values (§5.7).
 
 ## P0 order of work
 
@@ -94,7 +95,7 @@ One feature is one branch and one pull request. Dependencies first.
 | 7b | Changing: `PATCH /api/admin/settings`, all or none, reset to default, refusing a change that would lock admins out (D-067). Applies at once until change approval (§13.1, P1) | §5.7, §28 | merged (#66) |
 | 7c1 | **Admin → Settings**: categories, search across all settings, "Only changed" and "Only two-person approval" filters, value in force with default, who changed it, badges (D-068) | §5.7, §29 | merged (#67) |
 | 7c2 | Changing settings on the screen: a control per type, numbers checked as entered, Review changes with From and To, reset to default, the server's refusals shown per change, changes kept across a fresh sign-in (D-069) | §5.7, §29 | merged (#69) |
-| 7c3 | Settings → System: `GET /api/admin/settings/system` and the list of values Iglu takes from its environment, never with their values, marked "Set in environment" (D-070) | §5.7, §28 | in review |
+| 7c3 | Settings → System: `GET /api/admin/settings/system` and the list of values Iglu takes from its environment, never with their values, marked "Set in environment" (D-070) | §5.7, §28 | merged (#70) |
 | 8 | Mock mode foundations and `make demo` | §30 | merged (#14) |
 | 9a | Users, identities and server-side sessions | §4 | merged (#15) |
 | 9b | Sign-in routes, session cookie, Origin check, login rate limit, mock identity provider | §4, §30, §31 | merged (#16) |
@@ -137,7 +138,19 @@ One feature is one branch and one pull request. Dependencies first.
 | 10f1 | Your own permissions: `GET /api/me/permissions` with how each one is held, and **What you can do** on Profile as a tree (D-060) | §4.1 | merged (#58) |
 | 10f2 | Admin directory: `GET /api/admin/admins`, `POST /api/admin/admins/{user}/revoke-sessions` and the **Admins** tab (D-061). "Last admin action" and the audit event for a revocation need the audit log (row 12): [#59](https://github.com/mchrisgm/iglu-code/issues/59) | §4.1 | merged (#60) |
 | 10f3 | "Check access": `POST /api/admin/check-access` and the **Check access** tab (D-062). The audit event for a query needs the audit log (row 12): [#59](https://github.com/mchrisgm/iglu-code/issues/59) | §4.1 | merged (#61) |
-| 11 | Groups with nesting, policies, entitlements | §5 | |
+| 11 | Groups with nesting, policies, entitlements, in slices: | §5 | |
+| 11a1 | Stored groups: name, description, cost centre, owners (at least one), parents without loops and at most 5 deep, built-in `Everyone` (D-071) | §5.1, §27 | in review |
+| 11a2 | Members: direct with expiry, derived from linked Entra groups and GitHub teams; a person's groups with every ancestor | §5.1, §5.3 | |
+| 11b | Groups API: `/api/admin/groups` with `/members`, `/owners`, `/external-links`, bulk add and CSV import with a validation preview; group owners reach their own groups | §5.1, §28 | |
+| 11c | Role assignments to Iglu groups reach members and nested groups; the `groups` scope of an assignment | §4.1, §5.1 | |
+| 11d | **Admin → Groups**: list, a group's page (parents, children, members marked direct, via external link or inherited), adding members | §5.1, §29 | |
+| 11e | Policy fields in the settings registry: types, defaults, merge rules, enum order, hard or advisory | §5.2, §5.6 | |
+| 11f | Stored policies (grant and restrict, versioned), attached to groups; built-in `no-access` on `Everyone`; policies API | §5.1, §28 | |
+| 11g | Entitlements: the merge, restrictions, global ceilings, cross-field rules, the explanation map, `GET /api/entitlements`, cache | §5.3 | |
+| 11h | `validate_settings(entitlements, settings)` | §5.4 | |
+| 11i | Policy editor, a group's **Effective settings**, per-group values on Admin → Settings | §5.2, §5.7, §29 | |
+| 11j | User overrides, with reason and expiry | §5.1 | |
+| 11k | Access requests and temporary grants | §5.5 | |
 | 12 | Audit log | §21 | |
 | 13 | In-app notifications | §22 | |
 | 14 | Proxmox client, provisioning, enrolment, agent, reconcile, actions | §12.1–12.6 | |

@@ -153,6 +153,51 @@ One row per "this principal holds this role" (migration `00009`).
 
 Indexes on `(principal_type, principal_id)` and on `role_id`.
 
+## Groups
+
+Iglu's own groups (spec §5.1). Members, links to Entra groups and GitHub teams, and
+policies get their tables as those features are built.
+
+### `groups`
+
+One row per group. The built-in group `Everyone` is written from code each time the
+server starts.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key, generated. |
+| `name` | `text` | no | 1 to 80 characters. Unique whatever the case (unique index on `lower(name)`). |
+| `description` | `text` | no | Empty when there is none. |
+| `is_builtin` | `boolean` | no | Built-in groups ship with Iglu and cannot be changed or deleted. |
+| `cost_centre` | `text` | no | Empty when the group has none. |
+| `version` | `integer` | no | Starts at 1 and goes up by one with every change. |
+| `created_at` | `timestamptz` | no | When the group was made. |
+
+### `group_owners`
+
+One row per owner of a group. Every group that is not built in has at least one (the
+server checks before it saves).
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `group_id` | `uuid` | no | Foreign key to `groups`, deleted with it. |
+| `user_id` | `uuid` | no | Foreign key to `users`; a person who owns a group cannot be deleted. |
+
+Primary key `(group_id, user_id)`. Index on `user_id`.
+
+### `group_parents`
+
+One row per "this group is nested under that group". A group may have several parents.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `group_id` | `uuid` | no | The nested group. Foreign key to `groups`, deleted with it. |
+| `parent_group_id` | `uuid` | no | The group it is nested under. Foreign key to `groups`; a group with groups under it cannot be deleted. |
+
+Primary key `(group_id, parent_group_id)`. A group is never its own parent (a check
+constraint); longer loops and chains of more than 5 groups are refused by the server
+before it saves. Index on `parent_group_id`.
+
 ## Internal
 
 ### `first_start_imports`
