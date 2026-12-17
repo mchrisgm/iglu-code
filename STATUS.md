@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 10 (roles, §4.1). The Admin Settings area (row 7) needs roles first, so it follows row 10
+**Next task:** row 10b: stored roles and assignments, effective permissions per user, `authorize` (§4.1). The Admin Settings area (row 7) needs roles first, so it follows row 10
 
 ## Open pull requests
 
-- `feat/p0-4-graph-attributes`: department, job title, cost centre and manager from Microsoft Graph (§4).
+- `feat/p0-4.1-permissions-and-roles`: permission catalogue, built-in roles and inheritance rules (§4.1).
 
 ## Merged pull requests
 
@@ -37,6 +37,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#24](https://github.com/mchrisgm/iglu-code/pull/24) Stored refresh tokens (keyring) and `iglu-admin rotate-keys` (§3, §4).
 - [#25](https://github.com/mchrisgm/iglu-code/pull/25) The 15-minute token refresh; refused accounts disabled, users suspended, verified sign-in readmits (§4).
 - [#26](https://github.com/mchrisgm/iglu-code/pull/26) Entra groups and GitHub teams stored per account (§4).
+- [#28](https://github.com/mchrisgm/iglu-code/pull/28) Department, job title, cost centre and manager from Microsoft Graph (§4).
 
 ## P0 order of work
 
@@ -67,9 +68,14 @@ One feature is one branch and one pull request. Dependencies first.
 | 9f3a | Stored refresh tokens (keyring), `iglu-admin rotate-keys` | §4, §3 | merged (#24) |
 | 9f3b | Token refresh task every 15 minutes, GitHub membership on refresh; refused accounts disabled, users suspended, verified sign-in readmits | §4 | merged (#25) |
 | 9f4a | External groups: Entra security groups and GitHub teams, stored per account, refreshed at sign-in and every 15 minutes | §4 | merged (#26) |
-| 9f4b | Graph profile attributes: department, job title, cost centre, manager | §4 | in review |
+| 9f4b | Graph profile attributes: department, job title, cost centre, manager | §4 | merged (#28) |
 | 9f5 | Rest of suspension: by hand (helpdesk), "sign out everywhere"; needs roles (row 10) | §4 | |
-| 10 | Admin accounts, roles, permissions, role inheritance | §4.1 | |
+| 10a | Permission catalogue, built-in roles, inheritance rules (cycles, depth, effective permissions), permissions reference | §4.1 | in review |
+| 10b | Stored roles and assignments (user and Entra group), effective permissions per user, `authorize` with explanations, `IGLU_BOOTSTRAP_ADMIN_UPNS`, `ROLE_MAP` import | §4.1 | |
+| 10c | Admin sessions (`ADMIN_SESSION_HOURS`, 15-minute idle), step-up, `ADMIN_UPN_PATTERN`, "Admin mode" bar | §4, §4.1 | |
+| 10d | Roles and assignments API and screens: role editor, anti-escalation, `MIN_ADMINS`, expiry warnings | §4.1 | |
+| 10e | Eligible assignments (just-in-time activation), "I just activated a role" refresh | §4.1 | |
+| 10f | Admin directory, "Check access", own permissions on Profile | §4.1 | |
 | 11 | Groups with nesting, policies, entitlements | §5 | |
 | 12 | Audit log | §21 | |
 | 13 | In-app notifications | §22 | |
@@ -127,6 +133,10 @@ for each feature lands in that feature's PR (§30).
 
 - External groups (D-036): stored but unused until group links (§5.1); the on-demand
   "I just activated a role" refresh arrives with roles (row 10).
+
+- Roles (D-038): Iglu-group principals and group scopes arrive with groups (row 11).
+  Four-eyes approval of role and assignment changes needs change approval (§13.1),
+  which the spec places in P1; until then role changes will apply at once.
 
 - Directory attributes (D-037): stored but unused until metering (§14) and download
   approval (§16). Reading the manager with only `User.Read` is untested against a

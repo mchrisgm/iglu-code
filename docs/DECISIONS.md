@@ -743,3 +743,32 @@ and the two REST calls. A real sign-in needs a GitHub App.
   §14.
 - **Not here:** nothing shows or uses the attributes yet; metering (§14) and download
   approval (§16) do.
+
+## D-038: Permissions, built-in roles and inheritance (§4.1), and how roles are sliced
+
+- **Slices.** §4.1 is too large for one pull request. Row 10 is built as: 10a the
+  permission catalogue, built-in roles and inheritance rules (this entry); 10b stored
+  roles and assignments, effective permissions per user, `authorize`, the bootstrap
+  allowlist and `ROLE_MAP`; 10c admin sessions, step-up and the admin account rule;
+  10d the roles and assignment screens and API with anti-escalation and `MIN_ADMINS`;
+  10e just-in-time activation and the on-demand group refresh; 10f the admin
+  directory and "Check access". Iglu-group principals and group scopes need groups
+  (row 11). Four-eyes approval of role changes needs change approval (§13.1), which
+  the spec places in P1.
+- **The catalogue is the spec's list, exactly:** 68 permissions in
+  `internal/roles/permissions.go`. A test compares the names and the global-only flags
+  with the spec's text. Categories and descriptions are Iglu's own wording; the spec
+  asks for them without giving them.
+- **`admin` follows the spec's tree to the letter.** It inherits helpdesk, security,
+  finance, policy_admin and approver, not auditor. So besides the permissions the
+  spec says it never holds (`command_audit.read`, barriers, privacy) it also lacks
+  `audit.read`, `audit.export` and `data.report.read`. An admin who should read the
+  audit log is also given `auditor`. A test pins the exact list.
+- **Depth is counted in roles:** a chain of 6 roles is the deepest allowed and a
+  seventh is refused. `admin → security → helpdesk → viewer` is 4.
+- **A role set is validated as a whole** (`roles.Set.Validate`): names, known
+  permissions and parents, no cycle (the error names it, by role name), depth. The
+  set is keyed by whatever the caller identifies roles by, so the same code serves
+  the built-in roles (by name) and stored ones (by id).
+- **`docs/permissions-reference.md` is generated** from the code, like the settings
+  reference, and checked by a test.

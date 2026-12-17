@@ -57,6 +57,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
   15 minutes. They grant nothing yet; linking Iglu groups to them comes later.
 - Iglu reads each person's department, job title, cost centre and manager from
   Microsoft at sign-in and every 15 minutes. Nothing uses them yet.
+- The [permissions reference](docs/permissions-reference.md) lists every permission and
+  the built-in roles. Roles cannot be assigned yet.
 - `TRUSTED_PROXY_CIDRS` sets the trusted reverse proxies on first start, so client
   addresses are right from the first request behind a proxy.
 - `IGLU_BASE_URL` is now required outside mock mode and must be HTTPS
