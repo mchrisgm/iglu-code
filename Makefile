@@ -13,7 +13,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 TEST_DB_DEFAULT := postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable
 export IGLU_TEST_DATABASE_URL ?= $(TEST_DB_DEFAULT)
 
-.PHONY: build lint test audit generate db-up db-down
+.PHONY: build lint test audit generate db-up db-down web-deps
 
 build: ## Static binaries in ./bin
 	go build $(GOFLAGS_BUILD) -o bin/ ./cmd/...
@@ -21,12 +21,19 @@ build: ## Static binaries in ./bin
 generate: ## Regenerate code (sqlc); the result is committed
 	GOTOOLCHAIN=$$(go env GOVERSION) go generate ./...
 
-lint: generate ## golangci-lint (with gosec and gofmt); generated code must be current
+web-deps: web/node_modules/.package-lock.json
+
+# Installs exactly what the lockfile names, and again whenever it changes.
+web/node_modules/.package-lock.json: web/package-lock.json
+	npm --prefix web ci
+
+lint: generate web-deps ## golangci-lint (with gosec and gofmt); generated code must be current
 	@git diff --exit-code -- '*.gen.go' '*.sql.go' internal/store/db.go internal/store/models.go docs/settings-reference.md || \
 		{ echo "generated code is out of date: commit the result of 'make generate'"; exit 1; }
 	@golangci-lint version 2>/dev/null | grep -q "version $(GOLANGCI_LINT_VERSION) " || \
 		{ echo "golangci-lint $(GOLANGCI_LINT_VERSION) is required: https://golangci-lint.run/docs/welcome/install/"; exit 1; }
 	golangci-lint run ./...
+	npm --prefix web run typecheck
 
 db-up: ## Start the development Postgres and wait until it is healthy
 	$(COMPOSE) up -d --wait db
@@ -37,9 +44,12 @@ db-down: ## Stop the development Postgres and discard its data
 ifeq ($(IGLU_TEST_DATABASE_URL),$(TEST_DB_DEFAULT))
 test: db-up
 endif
-test: ## Go tests with the race detector (which needs cgo), against real Postgres
+test: web-deps ## Go tests with the race detector (which needs cgo) against real Postgres, then Vitest and Playwright
 	CGO_ENABLED=1 go test -race ./...
+	npm --prefix web test
+	npm --prefix web run e2e
 
-audit: ## Known vulnerabilities that are reachable from our code
+audit: web-deps ## Known vulnerabilities: reachable ones in Go, any in the npm tree
 	@# Build govulncheck with this module's Go, or it cannot load our packages.
 	GOTOOLCHAIN=$$(go env GOVERSION) go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+	npm --prefix web audit

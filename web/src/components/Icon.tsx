@@ -1,0 +1,25 @@
+import type { SVGProps } from 'react'
+
+// Authored 16 px icons, one stroke weight. Add a path here when a screen needs one.
+const paths = {
+  play: 'M5 3.5v9l7-4.5z',
+  stop: 'M4.5 4.5h7v7h-7z',
+  alert: 'M8 2.5 14 13H2zM8 6.5v3M8 11.2v.1',
+  info: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM8 7.5v3.5M8 5v.1',
+  close: 'M4 4l8 8M12 4l-8 8',
+  retry: 'M13 8a5 5 0 1 1-1.5-3.5M13 3v2.5h-2.5',
+  inbox: 'M2.5 9.5 4 3.5h8l1.5 6v3h-11zM2.5 9.5H6l.7 1.5h2.6L10 9.5h3.5',
+  spinner: 'M8 2.5A5.5 5.5 0 1 1 2.5 8',
+} as const
+
+/** Names of the icons in the set. */
+export type IconName = keyof typeof paths
+
+/** A decorative icon. Pair it with visible text or give the control an aria-label. */
+export function Icon({ name, className = '', ...rest }: { name: IconName } & SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" className={`icon ${className}`} {...rest}>
+      <path d={paths[name]} />
+    </svg>
+  )
+}
