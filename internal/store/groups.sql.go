@@ -76,6 +76,41 @@ func (q *Queries) DeleteGroup(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const deleteGroupLink = `-- name: DeleteGroupLink :execrows
+DELETE FROM group_external_links WHERE group_id = $1 AND provider = $2 AND group_ref = $3
+`
+
+type DeleteGroupLinkParams struct {
+	GroupID  pgtype.UUID
+	Provider string
+	GroupRef string
+}
+
+func (q *Queries) DeleteGroupLink(ctx context.Context, arg DeleteGroupLinkParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteGroupLink, arg.GroupID, arg.Provider, arg.GroupRef)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteGroupMember = `-- name: DeleteGroupMember :execrows
+DELETE FROM group_members WHERE group_id = $1 AND user_id = $2
+`
+
+type DeleteGroupMemberParams struct {
+	GroupID pgtype.UUID
+	UserID  pgtype.UUID
+}
+
+func (q *Queries) DeleteGroupMember(ctx context.Context, arg DeleteGroupMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteGroupMember, arg.GroupID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteGroupOwners = `-- name: DeleteGroupOwners :exec
 DELETE FROM group_owners WHERE group_id = $1
 `
@@ -92,6 +127,112 @@ DELETE FROM group_parents WHERE group_id = $1
 func (q *Queries) DeleteGroupParents(ctx context.Context, groupID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, deleteGroupParents, groupID)
 	return err
+}
+
+const groupsHeldBy = `-- name: GroupsHeldBy :many
+SELECT m.group_id FROM group_members m
+WHERE m.user_id = $1 AND (m.expires_at IS NULL OR m.expires_at > now())
+UNION
+SELECT l.group_id
+FROM group_external_links l
+JOIN external_groups e ON e.provider = l.provider AND e.group_id = l.group_ref
+JOIN identities i ON i.provider = e.provider AND i.subject = e.subject AND i.status = 'active'
+WHERE i.user_id = $1
+`
+
+// The groups a person belongs to themselves: added by hand and not ended,
+// or through a link.
+func (q *Queries) GroupsHeldBy(ctx context.Context, userID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, groupsHeldBy, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var group_id pgtype.UUID
+		if err := rows.Scan(&group_id); err != nil {
+			return nil, err
+		}
+		items = append(items, group_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDirectMembers = `-- name: ListDirectMembers :many
+SELECT m.group_id, m.user_id, u.display_name, m.expires_at, coalesce(a.display_name, '') AS added_by
+FROM group_members m
+JOIN users u ON u.id = m.user_id
+LEFT JOIN users a ON a.id = m.added_by
+WHERE m.group_id = ANY($1::uuid[]) AND (m.expires_at IS NULL OR m.expires_at > now())
+`
+
+type ListDirectMembersRow struct {
+	GroupID     pgtype.UUID
+	UserID      pgtype.UUID
+	DisplayName string
+	ExpiresAt   pgtype.Timestamptz
+	AddedBy     string
+}
+
+// The people added by hand to any of the groups, whose membership has not ended.
+func (q *Queries) ListDirectMembers(ctx context.Context, groups []pgtype.UUID) ([]ListDirectMembersRow, error) {
+	rows, err := q.db.Query(ctx, listDirectMembers, groups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDirectMembersRow
+	for rows.Next() {
+		var i ListDirectMembersRow
+		if err := rows.Scan(
+			&i.GroupID,
+			&i.UserID,
+			&i.DisplayName,
+			&i.ExpiresAt,
+			&i.AddedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGroupLinks = `-- name: ListGroupLinks :many
+SELECT provider, group_ref, display_name FROM group_external_links WHERE group_id = $1 ORDER BY provider, group_ref
+`
+
+type ListGroupLinksRow struct {
+	Provider    string
+	GroupRef    string
+	DisplayName string
+}
+
+func (q *Queries) ListGroupLinks(ctx context.Context, groupID pgtype.UUID) ([]ListGroupLinksRow, error) {
+	rows, err := q.db.Query(ctx, listGroupLinks, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGroupLinksRow
+	for rows.Next() {
+		var i ListGroupLinksRow
+		if err := rows.Scan(&i.Provider, &i.GroupRef, &i.DisplayName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listGroupOwners = `-- name: ListGroupOwners :many
@@ -189,6 +330,82 @@ func (q *Queries) ListGroups(ctx context.Context) ([]ListGroupsRow, error) {
 	return items, nil
 }
 
+const listLinkedMembers = `-- name: ListLinkedMembers :many
+SELECT l.group_id, l.provider, l.group_ref, l.display_name AS link_name, u.id AS user_id, u.display_name
+FROM group_external_links l
+JOIN external_groups e ON e.provider = l.provider AND e.group_id = l.group_ref
+JOIN identities i ON i.provider = e.provider AND i.subject = e.subject AND i.status = 'active'
+JOIN users u ON u.id = i.user_id
+WHERE l.group_id = ANY($1::uuid[])
+`
+
+type ListLinkedMembersRow struct {
+	GroupID     pgtype.UUID
+	Provider    string
+	GroupRef    string
+	LinkName    string
+	UserID      pgtype.UUID
+	DisplayName string
+}
+
+// The people who hold a provider group that any of the groups is linked to,
+// by an account that is switched on.
+func (q *Queries) ListLinkedMembers(ctx context.Context, groups []pgtype.UUID) ([]ListLinkedMembersRow, error) {
+	rows, err := q.db.Query(ctx, listLinkedMembers, groups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLinkedMembersRow
+	for rows.Next() {
+		var i ListLinkedMembersRow
+		if err := rows.Scan(
+			&i.GroupID,
+			&i.Provider,
+			&i.GroupRef,
+			&i.LinkName,
+			&i.UserID,
+			&i.DisplayName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserNames = `-- name: ListUserNames :many
+SELECT id, display_name FROM users
+`
+
+type ListUserNamesRow struct {
+	ID          pgtype.UUID
+	DisplayName string
+}
+
+func (q *Queries) ListUserNames(ctx context.Context) ([]ListUserNamesRow, error) {
+	rows, err := q.db.Query(ctx, listUserNames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUserNamesRow
+	for rows.Next() {
+		var i ListUserNamesRow
+		if err := rows.Scan(&i.ID, &i.DisplayName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateGroup = `-- name: UpdateGroup :exec
 UPDATE groups SET name = $2, description = $3, cost_centre = $4, version = version + 1 WHERE id = $1
 `
@@ -230,4 +447,51 @@ func (q *Queries) UpsertBuiltinGroup(ctx context.Context, arg UpsertBuiltinGroup
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const upsertGroupLink = `-- name: UpsertGroupLink :exec
+INSERT INTO group_external_links (group_id, provider, group_ref, display_name) VALUES ($1, $2, $3, $4)
+ON CONFLICT (group_id, provider, group_ref) DO UPDATE SET display_name = EXCLUDED.display_name
+`
+
+type UpsertGroupLinkParams struct {
+	GroupID     pgtype.UUID
+	Provider    string
+	GroupRef    string
+	DisplayName string
+}
+
+func (q *Queries) UpsertGroupLink(ctx context.Context, arg UpsertGroupLinkParams) error {
+	_, err := q.db.Exec(ctx, upsertGroupLink,
+		arg.GroupID,
+		arg.Provider,
+		arg.GroupRef,
+		arg.DisplayName,
+	)
+	return err
+}
+
+const upsertGroupMembers = `-- name: UpsertGroupMembers :exec
+INSERT INTO group_members (group_id, user_id, expires_at, added_by)
+SELECT $1, unnest($2::uuid[]), $3, $4
+ON CONFLICT (group_id, user_id) DO UPDATE
+SET expires_at = EXCLUDED.expires_at, added_by = EXCLUDED.added_by, added_at = now()
+`
+
+type UpsertGroupMembersParams struct {
+	GroupID   pgtype.UUID
+	Users     []pgtype.UUID
+	ExpiresAt pgtype.Timestamptz
+	AddedBy   pgtype.UUID
+}
+
+// Adding someone again replaces when their membership ends.
+func (q *Queries) UpsertGroupMembers(ctx context.Context, arg UpsertGroupMembersParams) error {
+	_, err := q.db.Exec(ctx, upsertGroupMembers,
+		arg.GroupID,
+		arg.Users,
+		arg.ExpiresAt,
+		arg.AddedBy,
+	)
+	return err
 }
