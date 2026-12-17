@@ -1,0 +1,250 @@
+package api
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
+	"errors"
+	"log/slog"
+	"math"
+	"mime"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/mock"
+)
+
+const (
+	// sessionCookie is the session cookie of spec §4. The __Host- prefix makes
+	// browsers refuse it unless it is Secure, has no Domain and Path is /, so a
+	// sibling host cannot set or read it.
+	sessionCookie = "__Host-iglu"
+	// loginCookie ties a sign-in in progress to the browser that started it.
+	loginCookie = "__Host-iglu-login"
+	// loginTTL is how long someone has to finish signing in at the provider.
+	loginTTL = 600 // seconds
+
+	// loginRatePerMinute is the login-start limit per client (spec §31).
+	loginRatePerMinute = 20
+)
+
+// providerNames are the button labels, in display order.
+var providerNames = []struct {
+	id   identity.Provider
+	name string
+}{{identity.Microsoft, "Microsoft"}, {identity.GitHub, "GitHub"}}
+
+// exchange is the HTTP request and response of the call a strict handler is
+// serving. Strict handlers see only typed request objects; the few that set
+// cookies reach the real ones through the context.
+type exchange struct {
+	w http.ResponseWriter
+	r *http.Request
+}
+
+type exchangeKey struct{}
+
+type sessionKey struct{}
+
+// guard runs for every route in api/openapi.yaml before its handler. It keeps
+// API answers out of caches, enforces the rules for requests that change
+// something (spec §4), and loads the session.
+func (s *Server) guard(next StrictHandlerFunc, _ string) StrictHandlerFunc {
+	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		w.Header().Set("Cache-Control", "no-store")
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			if !sameOrigin(r) {
+				WriteError(w, http.StatusForbidden, "bad_origin", "This request did not come from Iglu's own pages.", nil)
+				return nil, nil
+			}
+			if r.ContentLength != 0 {
+				if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != "application/json" {
+					WriteError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Send the request body as application/json.", nil)
+					return nil, nil
+				}
+			}
+		}
+		ctx = context.WithValue(ctx, exchangeKey{}, exchange{w, r})
+		if c, err := r.Cookie(sessionCookie); err == nil && s.identity != nil {
+			session, err := s.identity.Session(ctx, c.Value)
+			switch {
+			case err == nil:
+				ctx = context.WithValue(ctx, sessionKey{}, session)
+			case !errors.Is(err, identity.ErrNoSession):
+				// Fail closed, and say so: this is our fault, not a sign-out.
+				slog.ErrorContext(ctx, "session check failed", "error", err.Error())
+				WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
+				return nil, nil
+			}
+		}
+		return next(ctx, w, r, request)
+	}
+}
+
+// sameOrigin reports whether a request that changes something was sent by a
+// page of this server: its Origin header must name the host it was sent to.
+// Browsers always send Origin on such requests, so a missing one is refused.
+func sameOrigin(r *http.Request) bool {
+	origin, err := url.Parse(r.Header.Get("Origin"))
+	return err == nil && origin.Host != "" && strings.EqualFold(origin.Host, r.Host)
+}
+
+// currentSession returns the session of the request ctx belongs to.
+func currentSession(ctx context.Context) (identity.Session, bool) {
+	session, ok := ctx.Value(sessionKey{}).(identity.Session)
+	return session, ok
+}
+
+func setCookie(ctx context.Context, name, value string, maxAge int) {
+	x := ctx.Value(exchangeKey{}).(exchange)
+	http.SetCookie(x.w, &http.Cookie{
+		Name: name, Value: value, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// GetAuthProviders lists the enabled providers for the sign-in page.
+func (s *Server) GetAuthProviders(context.Context, GetAuthProvidersRequestObject) (GetAuthProvidersResponseObject, error) {
+	out := AuthProviders{Mock: s.mock}
+	out.Providers = []struct {
+		Id   ProviderID `json:"id"`
+		Name string     `json:"name"`
+	}{}
+	for _, p := range providerNames {
+		if _, enabled := s.providers[p.id]; enabled {
+			out.Providers = append(out.Providers, struct {
+				Id   ProviderID `json:"id"`
+				Name string     `json:"name"`
+			}{ProviderID(p.id), p.name})
+		}
+	}
+	return GetAuthProviders200JSONResponse(out), nil
+}
+
+// StartLogin sends the browser to the provider with a fresh random state,
+// which it also keeps in a cookie for the callback to compare (spec §4).
+func (s *Server) StartLogin(ctx context.Context, request StartLoginRequestObject) (StartLoginResponseObject, error) {
+	provider, enabled := s.providers[identity.Provider(request.Provider)]
+	if !enabled {
+		return StartLogin404JSONResponse{ErrorJSONResponse{Error: "not_found", Message: "That sign-in provider is not enabled."}}, nil
+	}
+	if ok, retry := s.loginLimiter.allow(ClientIP(ctx)); !ok {
+		x := ctx.Value(exchangeKey{}).(exchange)
+		x.w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retry.Seconds()))))
+		return StartLogin429JSONResponse{Error: "rate_limited", Message: "Too many sign-in attempts. Wait a moment and try again."}, nil
+	}
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return nil, err
+	}
+	state := base64.RawURLEncoding.EncodeToString(raw)
+	setCookie(ctx, loginCookie, state, loginTTL)
+	location := provider.AuthURL(state)
+	return StartLogin302Response{Headers: StartLogin302ResponseHeaders{Location: &location}}, nil
+}
+
+// FinishLogin handles the provider's redirect back. It always answers with a
+// redirect: home with a session, or the sign-in page with an error code. The
+// page shows fixed text for each code, so nothing from the URL is displayed.
+func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObject) (FinishLoginResponseObject, error) {
+	x := ctx.Value(exchangeKey{}).(exchange)
+	fail := func(code, reason string) (FinishLoginResponseObject, error) {
+		slog.WarnContext(ctx, "sign-in refused", "provider", string(request.Provider), "reason", reason)
+		location := "/sign-in?error=" + code
+		return FinishLogin302Response{Headers: FinishLogin302ResponseHeaders{Location: &location}}, nil
+	}
+
+	// The state is single-use: whatever happens next, this sign-in is over.
+	sent, _ := x.r.Cookie(loginCookie)
+	setCookie(ctx, loginCookie, "", -1)
+
+	provider, enabled := s.providers[identity.Provider(request.Provider)]
+	state, code := deref(request.Params.State), deref(request.Params.Code)
+	switch {
+	case !enabled || s.identity == nil:
+		return fail("sign_in_failed", "provider not enabled")
+	case sent == nil || sent.Value == "" || subtle.ConstantTimeCompare([]byte(sent.Value), []byte(state)) != 1:
+		return fail("sign_in_failed", "state does not match")
+	case request.Params.Error != nil:
+		return fail("sign_in_failed", "provider returned an error")
+	case code == "":
+		return fail("sign_in_failed", "no code")
+	}
+
+	profile, err := provider.Exchange(ctx, code)
+	if err != nil {
+		return fail("sign_in_failed", "code exchange failed: "+err.Error())
+	}
+	token, err := s.identity.SignIn(ctx, profile, identity.Client{IP: ClientIP(ctx), UserAgent: truncate(x.r.UserAgent(), 512)})
+	if errors.Is(err, identity.ErrDenied) {
+		return fail("access_denied", "user suspended or identity disabled")
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "sign-in failed", "error", err.Error())
+		return fail("sign_in_failed", "internal error")
+	}
+	// No Max-Age: the cookie goes when the browser closes, and the server
+	// ends the session at its lifetime or idle timeout either way.
+	setCookie(ctx, sessionCookie, token, 0)
+	location := "/"
+	return FinishLogin302Response{Headers: FinishLogin302ResponseHeaders{Location: &location}}, nil
+}
+
+// Logout ends the current session, if there is one, and clears the cookie.
+func (s *Server) Logout(ctx context.Context, _ LogoutRequestObject) (LogoutResponseObject, error) {
+	x := ctx.Value(exchangeKey{}).(exchange)
+	if c, err := x.r.Cookie(sessionCookie); err == nil && s.identity != nil {
+		if err := s.identity.SignOut(ctx, c.Value); err != nil {
+			return nil, err
+		}
+	}
+	setCookie(ctx, sessionCookie, "", -1)
+	return Logout204Response{}, nil
+}
+
+// GetMe returns the signed-in person.
+func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return GetMe401JSONResponse{ErrorJSONResponse{Error: "unauthenticated", Message: "Sign in to continue."}}, nil
+	}
+	me := Me{DisplayName: session.DisplayName, AuthProvider: ProviderID(session.AuthProvider)}
+	if err := me.Id.UnmarshalText([]byte(session.UserID)); err != nil {
+		return nil, err
+	}
+	if session.Email != "" {
+		me.Email = &session.Email
+	}
+	return GetMe200JSONResponse(me), nil
+}
+
+// ListMockPeople feeds the mock sign-in picker (spec §30). Outside mock mode
+// the route does not exist.
+func (s *Server) ListMockPeople(_ context.Context, request ListMockPeopleRequestObject) (ListMockPeopleResponseObject, error) {
+	if !s.mock {
+		return ListMockPeople404JSONResponse{ErrorJSONResponse{Error: "not_found", Message: "There is nothing at this address."}}, nil
+	}
+	people := []MockPerson{}
+	for _, p := range mock.People(identity.Provider(request.Params.Provider)) {
+		people = append(people, MockPerson{Code: p.Code, Name: p.Name, Login: p.Login, Note: p.Note})
+	}
+	return ListMockPeople200JSONResponse{People: people}, nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func truncate(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}

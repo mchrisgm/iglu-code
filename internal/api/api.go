@@ -12,6 +12,8 @@ import (
 	"net/netip"
 	"strings"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/identity"
 )
 
 //go:generate go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0 -config oapi-codegen.yaml ../../api/openapi.yaml
@@ -33,6 +35,13 @@ type Config struct {
 	// UI is the built web app (index.html and its assets). Nil serves the API
 	// alone.
 	UI fs.FS
+	// Identity signs people in and checks sessions. Nil means nobody can sign
+	// in and every request is anonymous.
+	Identity *identity.Service
+	// Providers are the enabled sign-in providers (spec §4).
+	Providers map[identity.Provider]identity.Authenticator
+	// Mock is true when every external system is simulated (spec §30).
+	Mock bool
 }
 
 // Server serves every route in api/openapi.yaml.
@@ -41,6 +50,10 @@ type Server struct {
 	trustedProxies func() []netip.Prefix
 	limiter        *rateLimiter
 	ui             fs.FS
+	identity       *identity.Service
+	providers      map[identity.Provider]identity.Authenticator
+	mock           bool
+	loginLimiter   *rateLimiter
 	mux            *http.ServeMux
 	handler        http.Handler // mux behind the standard middleware
 	routes         []string     // registered "METHOD /path" patterns, for the route check
@@ -53,9 +66,13 @@ func New(cfg Config) *Server {
 		trustedProxies: cfg.TrustedProxies,
 		limiter:        newRateLimiter(globalRatePerMinute),
 		ui:             cfg.UI,
+		identity:       cfg.Identity,
+		providers:      cfg.Providers,
+		mock:           cfg.Mock,
+		loginLimiter:   newRateLimiter(loginRatePerMinute),
 		mux:            http.NewServeMux(),
 	}
-	strict := NewStrictHandlerWithOptions(s, nil, StrictHTTPServerOptions{
+	strict := NewStrictHandlerWithOptions(s, []StrictMiddlewareFunc{s.guard}, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, _ error) {
 			WriteError(w, http.StatusBadRequest, "bad_request", "The request could not be read.", nil)
 		},

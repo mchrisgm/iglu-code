@@ -1,0 +1,310 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/store/storetest"
+)
+
+const origin = "https://iglu.firm.example"
+
+// authServer is a mock-mode server on an empty database.
+func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
+	t.Helper()
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	sessions := identity.New(pool, func() (time.Duration, time.Duration) { return 8 * time.Hour, 30 * time.Minute })
+	return New(Config{
+		Identity: sessions,
+		Providers: map[identity.Provider]identity.Authenticator{
+			identity.Microsoft: mock.IdP(identity.Microsoft),
+			identity.GitHub:    mock.IdP(identity.GitHub),
+		},
+		Mock: true,
+	}), pool
+}
+
+// call sends one request the way a browser on the Iglu origin would.
+func call(s *Server, method, target string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, target, nil)
+	req.Host = "iglu.firm.example"
+	if method != http.MethodGet {
+		req.Header.Set("Origin", origin)
+	}
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	s.ServeHTTP(rec, req)
+	return rec
+}
+
+func cookie(rec *httptest.ResponseRecorder, name string) *http.Cookie {
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == name {
+			return c
+		}
+	}
+	return nil
+}
+
+// signIn walks the whole flow for one mock person and returns the session cookie.
+func signIn(t *testing.T, s *Server, provider, code string) *http.Cookie {
+	t.Helper()
+	start := call(s, http.MethodGet, "/auth/login/"+provider)
+	loc, err := url.Parse(start.Header().Get("Location"))
+	if start.Code != http.StatusFound || err != nil {
+		t.Fatalf("login start = %d %q", start.Code, start.Header().Get("Location"))
+	}
+	done := call(s, http.MethodGet,
+		"/auth/callback/"+provider+"?code="+code+"&state="+url.QueryEscape(loc.Query().Get("state")),
+		cookie(start, loginCookie))
+	if done.Code != http.StatusFound || done.Header().Get("Location") != "/" {
+		t.Fatalf("callback = %d to %q, want 302 to /", done.Code, done.Header().Get("Location"))
+	}
+	session := cookie(done, sessionCookie)
+	if session == nil {
+		t.Fatal("callback set no session cookie")
+	}
+	return session
+}
+
+func count(t *testing.T, pool *pgxpool.Pool, table string) (n int) {
+	t.Helper()
+	// table is a constant from the test, never input.
+	if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM "+table).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestAuthProvidersListsWhatIsEnabled(t *testing.T) {
+	s, _ := authServer(t)
+	got := decode[AuthProviders](t, call(s, http.MethodGet, "/auth/providers"))
+	if len(got.Providers) != 2 || got.Providers[0].Id != Microsoft || got.Providers[0].Name != "Microsoft" || got.Providers[1].Name != "GitHub" || !got.Mock {
+		t.Errorf("providers = %+v", got)
+	}
+
+	none := decode[AuthProviders](t, call(New(Config{}), http.MethodGet, "/auth/providers"))
+	if none.Providers == nil || len(none.Providers) != 0 || none.Mock {
+		t.Errorf("with nothing configured: %+v, want an empty list", none)
+	}
+}
+
+func TestLoginStartRedirectsWithAStateBoundToACookie(t *testing.T) {
+	s, _ := authServer(t)
+	rec := call(s, http.MethodGet, "/auth/login/microsoft")
+	if rec.Code != http.StatusFound {
+		t.Fatalf("status = %d, want 302", rec.Code)
+	}
+	loc, _ := url.Parse(rec.Header().Get("Location"))
+	state := loc.Query().Get("state")
+	if loc.Path != "/mock/sign-in" || len(state) < 32 {
+		t.Errorf("Location = %q, want the mock picker with a long random state", loc)
+	}
+	c := cookie(rec, loginCookie)
+	if c == nil || c.Value != state {
+		t.Fatalf("login cookie = %+v, want the state", c)
+	}
+	if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.MaxAge != 600 || c.Domain != "" {
+		t.Errorf("login cookie attributes = %+v", c)
+	}
+	if again := call(s, http.MethodGet, "/auth/login/microsoft"); cookie(again, loginCookie).Value == state {
+		t.Error("two logins got the same state")
+	}
+}
+
+func TestLoginStartRefusesAProviderThatIsNotEnabled(t *testing.T) {
+	s := New(Config{Providers: map[identity.Provider]identity.Authenticator{identity.Microsoft: mock.IdP(identity.Microsoft)}})
+	if rec := call(s, http.MethodGet, "/auth/login/github"); rec.Code != http.StatusNotFound {
+		t.Errorf("disabled provider = %d, want 404", rec.Code)
+	}
+	if rec := call(s, http.MethodGet, "/auth/login/okta"); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown provider = %d, want 404", rec.Code)
+	}
+}
+
+func TestLoginStartIsLimitedTo20AMinutePerClient(t *testing.T) {
+	s, _ := authServer(t)
+	for i := range loginRatePerMinute {
+		if rec := call(s, http.MethodGet, "/auth/login/microsoft"); rec.Code != http.StatusFound {
+			t.Fatalf("request %d = %d, want 302", i+1, rec.Code)
+		}
+	}
+	rec := call(s, http.MethodGet, "/auth/login/microsoft")
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" {
+		t.Errorf("request 21 = %d (Retry-After %q), want 429", rec.Code, rec.Header().Get("Retry-After"))
+	}
+	if cookie(rec, loginCookie) != nil {
+		t.Error("a refused login still set the state cookie")
+	}
+}
+
+func TestSignInSetsAHardenedSessionCookieAndMeAnswers(t *testing.T) {
+	s, _ := authServer(t)
+	session := signIn(t, s, "microsoft", "alice")
+	if !session.HttpOnly || !session.Secure || session.SameSite != http.SameSiteLaxMode || session.Path != "/" || session.Domain != "" {
+		t.Errorf("session cookie attributes = %+v", session)
+	}
+	if sessionCookie != "__Host-iglu" {
+		t.Errorf("session cookie is named %q, want __Host-iglu (spec §4)", sessionCookie)
+	}
+
+	rec := call(s, http.MethodGet, "/api/me", session)
+	me := decode[Me](t, rec)
+	if rec.Code != http.StatusOK || me.DisplayName != "Alice Adams" || me.AuthProvider != Microsoft || me.Email == nil || *me.Email != "alice@firm.example" {
+		t.Errorf("GET /api/me = %d %+v", rec.Code, me)
+	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store", cc)
+	}
+}
+
+func TestCallbackClearsTheStateCookie(t *testing.T) {
+	s, _ := authServer(t)
+	start := call(s, http.MethodGet, "/auth/login/github")
+	state := cookie(start, loginCookie)
+	done := call(s, http.MethodGet, "/auth/callback/github?code=hugo&state="+state.Value, state)
+	if c := cookie(done, loginCookie); c == nil || c.MaxAge >= 0 {
+		t.Errorf("state cookie after the callback = %+v, want it deleted", c)
+	}
+}
+
+func TestCallbackRefusesWithoutTheMatchingState(t *testing.T) {
+	s, pool := authServer(t)
+	start := call(s, http.MethodGet, "/auth/login/microsoft")
+	state := cookie(start, loginCookie)
+
+	for name, rec := range map[string]*httptest.ResponseRecorder{
+		"no cookie":        call(s, http.MethodGet, "/auth/callback/microsoft?code=alice&state="+state.Value),
+		"wrong state":      call(s, http.MethodGet, "/auth/callback/microsoft?code=alice&state=forged", state),
+		"no state":         call(s, http.MethodGet, "/auth/callback/microsoft?code=alice", state),
+		"unknown code":     call(s, http.MethodGet, "/auth/callback/microsoft?code=mallory&state="+state.Value, state),
+		"provider error":   call(s, http.MethodGet, "/auth/callback/microsoft?error=access_denied&state="+state.Value, state),
+		"other provider":   call(s, http.MethodGet, "/auth/callback/github?code=mallory&state="+state.Value, state),
+		"no code at all":   call(s, http.MethodGet, "/auth/callback/microsoft?state="+state.Value, state),
+		"empty everything": call(s, http.MethodGet, "/auth/callback/microsoft"),
+	} {
+		if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/sign-in?error=sign_in_failed" {
+			t.Errorf("%s: %d to %q, want 302 to /sign-in?error=sign_in_failed", name, rec.Code, rec.Header().Get("Location"))
+		}
+		if cookie(rec, sessionCookie) != nil {
+			t.Errorf("%s: a session cookie was set", name)
+		}
+	}
+	if n := count(t, pool, "users"); n != 0 {
+		t.Errorf("users = %d after only failed sign-ins", n)
+	}
+}
+
+func TestCallbackTellsASuspendedPersonTheyHaveNoAccess(t *testing.T) {
+	s, pool := authServer(t)
+	signIn(t, s, "microsoft", "alice")
+	if _, err := pool.Exec(context.Background(), "UPDATE users SET status = 'suspended'"); err != nil {
+		t.Fatal(err)
+	}
+	start := call(s, http.MethodGet, "/auth/login/microsoft")
+	state := cookie(start, loginCookie)
+	rec := call(s, http.MethodGet, "/auth/callback/microsoft?code=alice&state="+state.Value, state)
+	if rec.Header().Get("Location") != "/sign-in?error=access_denied" || cookie(rec, sessionCookie) != nil {
+		t.Errorf("suspended sign-in went to %q", rec.Header().Get("Location"))
+	}
+}
+
+func TestMeRequiresASession(t *testing.T) {
+	s, _ := authServer(t)
+	// Cookies a browser sends back carry only a name and a value.
+	for name, cookies := range map[string][]*http.Cookie{
+		"no cookie":      nil,
+		"unknown cookie": {{Name: sessionCookie, Value: strings.Repeat("A", 43)}}, //nolint:gosec // G124: request cookie
+		"empty cookie":   {{Name: sessionCookie, Value: ""}},                      //nolint:gosec // G124: request cookie
+	} {
+		rec := call(s, http.MethodGet, "/api/me", cookies...)
+		if rec.Code != http.StatusUnauthorized || decode[Error](t, rec).Error != "unauthenticated" {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestLogoutEndsTheSessionAndClearsTheCookie(t *testing.T) {
+	s, _ := authServer(t)
+	session := signIn(t, s, "microsoft", "alice")
+	rec := call(s, http.MethodPost, "/auth/logout", session)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("logout = %d, want 204", rec.Code)
+	}
+	if c := cookie(rec, sessionCookie); c == nil || c.MaxAge >= 0 {
+		t.Errorf("session cookie after logout = %+v, want it deleted", c)
+	}
+	if rec := call(s, http.MethodGet, "/api/me", session); rec.Code != http.StatusUnauthorized {
+		t.Errorf("the old cookie still works after logout: %d", rec.Code)
+	}
+	if rec := call(s, http.MethodPost, "/auth/logout"); rec.Code != http.StatusNoContent {
+		t.Errorf("logout with no session = %d, want 204", rec.Code)
+	}
+}
+
+func TestChangesNeedAnOriginThatMatchesTheHost(t *testing.T) {
+	// Spec §4: the cookie is SameSite=Lax, and on top of that a request that
+	// changes something must come from Iglu's own pages.
+	s, _ := authServer(t)
+	session := signIn(t, s, "microsoft", "alice")
+	for name, header := range map[string]string{"missing": "", "other site": "https://evil.example", "look-alike": "https://iglu.firm.example.evil.example", "null": "null"} {
+		req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+		req.Host = "iglu.firm.example"
+		if header != "" {
+			req.Header.Set("Origin", header)
+		}
+		req.AddCookie(session)
+		rec := httptest.NewRecorder()
+		s.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden || decode[Error](t, rec).Error != "bad_origin" {
+			t.Errorf("Origin %s: %d %s, want 403 bad_origin", name, rec.Code, rec.Body.String())
+		}
+	}
+	if rec := call(s, http.MethodGet, "/api/me", session); rec.Code != http.StatusOK {
+		t.Errorf("a refused logout still ended the session: %d", rec.Code)
+	}
+}
+
+func TestChangesWithABodyMustBeJSON(t *testing.T) {
+	s, _ := authServer(t)
+	req := httptest.NewRequest(http.MethodPost, "/auth/logout", strings.NewReader("a=b"))
+	req.Host = "iglu.firm.example"
+	req.Header.Set("Origin", origin)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	s.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnsupportedMediaType {
+		t.Errorf("form post = %d, want 415", rec.Code)
+	}
+}
+
+func TestMockPeopleOnlyExistInMockMode(t *testing.T) {
+	s, _ := authServer(t)
+	rec := call(s, http.MethodGet, "/api/mock/people?provider=github")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"code":"hugo"`) {
+		t.Errorf("mock people = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := call(New(Config{}), http.MethodGet, "/api/mock/people?provider=github"); rec.Code != http.StatusNotFound {
+		t.Errorf("outside mock mode = %d, want 404", rec.Code)
+	}
+}

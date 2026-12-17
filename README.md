@@ -46,6 +46,16 @@ curl localhost:8787/healthz   # {"status":"ok"}: the process is up
 curl localhost:8787/readyz    # 200 or 503, with each dependency check by name
 ```
 
+In mock mode (`make demo`) both sign-in providers are simulated. Until the sign-in
+page lands you can sign in by hand: the "code" is a demo person's short name, listed
+at `/api/mock/people?provider=microsoft`.
+
+```sh
+state=$(curl -s -c jar -o /dev/null -w '%{redirect_url}' localhost:8787/auth/login/microsoft | sed 's/.*state=//')
+curl -s -b jar -c jar -o /dev/null "localhost:8787/auth/callback/microsoft?code=alice&state=$state"
+curl -s -b jar localhost:8787/api/me   # Alice Adams
+```
+
 Every route is defined first in [api/openapi.yaml](api/openapi.yaml). After editing
 it, run `make generate`; a test fails if the code and that file disagree.
 

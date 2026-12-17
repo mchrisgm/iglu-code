@@ -26,3 +26,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - The server now serves the web app itself: open its address in a browser.
 - `make demo` runs Iglu in mock mode (`IGLU_MOCK=1`), where every external system is
   simulated.
+- Sign-in routes: `/auth/login/{provider}`, `/auth/callback/{provider}`,
+  `POST /auth/logout` and `GET /api/me`, with a hardened session cookie. In mock mode
+  both providers are simulated with a fixed cast of demo people. The real Microsoft
+  and GitHub sign-in, and the sign-in page, follow.
+- Requests that change something are refused unless they come from Iglu's own pages
+  (Origin check), and sign-in starts are limited to 20 a minute per client.

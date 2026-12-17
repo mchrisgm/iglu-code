@@ -347,3 +347,37 @@ because settings such as the trusted proxy list are read on every request.
   a test signs in with the same e-mail from both providers and requires two users.
 - The built-in group `Everyone`, pending groups and external-group mapping join
   first sign-in when groups exist (row 11).
+
+## D-025: Sign-in routes, cookies and the Origin check (§4, §30, §31)
+
+- **Two routes beyond the list in §28.** `GET /auth/providers` tells the sign-in page
+  which buttons to show, and `GET /api/mock/people` feeds the mock picker and answers
+  404 outside mock mode. Both are read-only and unauthenticated; neither reveals
+  anything a visitor to the sign-in page could not already see.
+- **Cookies are `__Host-iglu` (session) and `__Host-iglu-login` (state).** Both are
+  HttpOnly, Secure, SameSite=Lax, Path=/ and have no Domain. The `__Host-` prefix
+  makes browsers enforce the last three, so a sibling host cannot plant a session.
+  The session cookie has no Max-Age: it goes when the browser closes, and the server
+  ends the session at its lifetime or idle timeout regardless.
+- **State is 256 random bits, single-use, compared in constant time**, and lives ten
+  minutes. The callback clears it before doing anything else.
+- **The callback always redirects**, to `/` or to `/sign-in?error=<code>` with one of
+  two fixed codes (`sign_in_failed`, `access_denied`). The reason goes to the log, not
+  the URL, so the page never displays text an attacker chose, and a visitor cannot
+  tell a suspended account from a failed exchange beyond "access denied".
+- **The Origin check is one strict middleware (`guard`) on every route in
+  `api/openapi.yaml`**, so a new route cannot forget it. A request that is not GET or
+  HEAD must carry an `Origin` whose host equals the `Host` it was sent to; a missing
+  Origin is refused, because browsers always send one on such requests. A body must be
+  `application/json`, which a cross-site HTML form cannot send. SameSite=Lax is the
+  second layer, not the only one.
+- **Every API answer carries `Cache-Control: no-store`.**
+- **The login limit (20 a minute per client) is counted in memory**, like the global
+  limit in D-020. `shortcut:` with several server instances each counts on its own;
+  move both to Postgres or a shared store when Iglu first runs more than one.
+- **The mock identity provider implements the same `identity.Authenticator` interface
+  the real ones will.** Its "authorisation code" is a person's short name, and its
+  people are the cast of spec §30. Its sign-in page (`/mock/sign-in`) arrives with the
+  web sign-in screen (row 9c); until then the flow is driven by tests and curl.
+- An unknown provider in the path answers 404, the same as a provider that is not
+  enabled.

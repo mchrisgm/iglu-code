@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 7 below: row 9b: the sign-in routes and the mock identity provider (§4, §30). The Admin Settings area (row 7) needs roles first, so it follows row 10
+**Next task:** row 9c: the sign-in page and the signed-in shell (§4, §29, §30). The Admin Settings area (row 7) needs roles first, so it follows row 10
 
 ## Open pull requests
 
-- [#15](https://github.com/mchrisgm/iglu-code/pull/15) `feat/p0-4-sessions-mock-login`: users, identities and server-side sessions (§4).
+- `feat/p0-4-sign-in-routes`: sign-in routes, session cookie, Origin check, login rate limit and the mock identity provider (§4, §30, §31).
 
 ## Merged pull requests
 
@@ -25,6 +25,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#12](https://github.com/mchrisgm/iglu-code/pull/12) Design system: `web/` scaffold, tokens with measured contrast, core components, Vitest, Playwright and `npm audit` in the gate (§29).
 - [#13](https://github.com/mchrisgm/iglu-code/pull/13) Web build embedded in the server binary, served with deep-link fallback and cache headers (§3).
 - [#14](https://github.com/mchrisgm/iglu-code/pull/14) The `IGLU_MOCK` switch and `make demo` (§30).
+- [#15](https://github.com/mchrisgm/iglu-code/pull/15) Users, identities and server-side sessions (§4).
 
 ## P0 order of work
 
@@ -43,8 +44,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 6b | Web app embedded in the server binary and served by it | §3 | merged (#13) |
 | 7 | Admin Settings area | §5.7 | |
 | 8 | Mock mode foundations and `make demo` | §30 | merged (#14) |
-| 9a | Users, identities and server-side sessions | §4 | in review (#15) |
-| 9b | Sign-in routes, session cookie, Origin check, login rate limit, mock identity provider | §4, §30, §31 | next |
+| 9a | Users, identities and server-side sessions | §4 | merged (#15) |
+| 9b | Sign-in routes, session cookie, Origin check, login rate limit, mock identity provider | §4, §30, §31 | in review |
 | 9c | Sign-in page and signed-in shell (routing, generated API types) | §4, §29 | |
 | 9d | Microsoft sign-in (Entra OIDC), token encryption keyring | §4, §3 | |
 | 9e | GitHub sign-in (GitHub App), organisation membership | §4 | |
