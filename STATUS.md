@@ -4,12 +4,13 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 7 below: mock mode foundations and `make demo` (§30), then sign-in (§4). The Admin Settings area (row 7) needs roles first, so it follows row 10
+**Next task:** row 7 below: sign-in with Microsoft and GitHub, with the mock identity provider (row 9, §4). The Admin Settings area (row 7) needs roles first, so it follows row 10
 
 ## Open pull requests
 
 - [#13](https://github.com/mchrisgm/iglu-code/pull/13) `feat/p0-3-embedded-web`: the web build embedded in the server binary and served with
   deep-link fallback and cache headers (§3).
+- `feat/p0-30-mock-mode`: the `IGLU_MOCK` switch and `make demo` (§30). Stacked on #13.
 
 ## Merged pull requests
 
@@ -41,7 +42,7 @@ One feature is one branch and one pull request. Dependencies first.
 | 6 | Design system: tokens and core components (first UI PR) | §29 | merged (#12) |
 | 6b | Web app embedded in the server binary and served by it | §3 | in review (#13) |
 | 7 | Admin Settings area | §5.7 | |
-| 8 | Mock mode foundations and `make demo` | §30 | |
+| 8 | Mock mode foundations and `make demo` | §30 | in review |
 | 9 | Microsoft and GitHub login | §4 | |
 | 10 | Admin accounts, roles, permissions, role inheritance | §4.1 | |
 | 11 | Groups with nesting, policies, entitlements | §5 | |
@@ -64,8 +65,7 @@ for each feature lands in that feature's PR (§30).
 
 ## Known gaps
 
-- Gates that have nothing to check yet (`data-tour` check with the first tutorial,
-  `make demo` with mock mode):
+- Gate that has nothing to check yet (`data-tour` check, with the first tutorial):
   [#1](https://github.com/mchrisgm/iglu-code/issues/1), decision D-004.
 
 - Settings: environment seeds arrive with the roles settings; the settings API and the
@@ -78,6 +78,9 @@ for each feature lands in that feature's PR (§30).
   the first screen that needs them. The `impeccable` skill
   is not installed in the build environment; its published craft checklist was read
   from its repository and applied by hand.
+
+- Mock mode (D-023): only the switch and `make demo` exist; fakes and seed data arrive
+  with each feature, `make demo-fresh` with the setup wizard.
 
 ## Blockers
 

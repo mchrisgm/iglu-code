@@ -20,6 +20,7 @@ installs its packages. The browser tests need Playwright's Chromium once:
 make lint test audit   # what CI runs; `test` starts Postgres for you
 make build             # static binaries in ./bin
 make generate          # after editing api/openapi.yaml, the registry, migrations/ or queries/
+make demo              # Iglu in mock mode on http://localhost:8787/; needs nothing but Docker
 make db-down           # stop Postgres and discard its data
 ```
 
@@ -53,6 +54,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | Variable | Default | Description |
 |---|---|---|
 | `IGLU_DATABASE_URL` | none (required) | Postgres connection URL. Bootstrap only: it cannot be changed from the dashboard. |
+| `IGLU_MOCK` | off | `1` simulates every external system (identity provider, Proxmox, source control and the rest). For demos and tests only, never with real users or data. |
 | `IGLU_TEST_DATABASE_URL` | the compose database | Tests only. A Postgres server on which the tests may create and drop databases. |
 
 ## Contributing
