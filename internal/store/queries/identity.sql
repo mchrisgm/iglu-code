@@ -58,11 +58,13 @@ WHERE s.user_id = (SELECT c.user_id FROM sessions c WHERE c.id_hash = sqlc.arg(c
 ORDER BY current DESC, s.last_seen_at DESC
 LIMIT 100;
 
--- name: DeleteOtherSessions :execrows
--- Ends every session of the person who holds session $1, except that one.
+-- name: DeleteOtherSessions :many
+-- Ends every session of the person who holds session $1, except that one,
+-- and returns what the caller needs to tell which of them were still live.
 DELETE FROM sessions s
 WHERE s.user_id = (SELECT c.user_id FROM sessions c WHERE c.id_hash = $1)
-  AND s.id_hash <> $1;
+  AND s.id_hash <> $1
+RETURNING s.user_id, s.auth_provider, s.created_at, s.last_seen_at, s.expires_at;
 
 -- name: ListIdentities :many
 -- A user's provider accounts, oldest link first.
