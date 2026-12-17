@@ -1,0 +1,93 @@
+/* Layout for the design system reference page. */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-bg-inverse);
+  color: var(--color-brand);
+}
+
+.topbar__name {
+  color: var(--color-text-on-inverse);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+}
+
+.page {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4) var(--space-7);
+}
+
+.page > section {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.sample {
+  max-width: 26rem;
+}
+
+.sample .row {
+  margin-top: var(--space-3);
+}
+
+.swatches,
+.scale {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.swatches {
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+}
+
+.swatches li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: var(--space-2);
+}
+
+.swatches code {
+  grid-column: 2;
+}
+
+.swatch {
+  grid-row: span 2;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-control);
+}
+
+.scale li {
+  display: grid;
+  grid-template-columns: 2.5rem 1fr;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.states {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  align-items: start;
+  gap: var(--space-4);
+}

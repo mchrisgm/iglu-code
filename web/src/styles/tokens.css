@@ -1,0 +1,121 @@
+/*
+ * Iglu design tokens (spec §29). Components use the semantic tokens only; the
+ * primitives exist so a theme can repoint a role without touching a component.
+ * Ramps hold one OKLCH hue each; tokens.test.ts measures every rendered pair.
+ */
+:root {
+  /* Primitives: slate (neutral, tinted toward the navy), hue 252 */
+  --white: #ffffff;
+  --slate-50: #f8fafd;
+  --slate-100: #f0f4f9;
+  --slate-200: #e0e7f0;
+  --slate-300: #cbd5e1;
+  --slate-500: #7d8ea1;
+  --slate-600: #5e7186;
+  --slate-800: #243951;
+  --navy: #0b1e33;
+
+  /* Ice (accent), hue 228. ice-300 is the spec's ice blue. */
+  --ice-100: #e6f7ff;
+  --ice-300: #9fd8f2;
+  --ice-500: #0093bf;
+  --ice-700: #025b77;
+  --ice-800: #003e53;
+
+  /* Ember (the one warm colour: "running"), hue 62 */
+  --ember-100: #fef1e6;
+  --ember-500: #c97405;
+  --ember-800: #542d00;
+
+  /* Red (danger, PROD and alerts only), hue 25 */
+  --red-100: #fef0ee;
+  --red-600: #c9222b;
+  --red-700: #9b0f1b;
+  --red-800: #6c0910;
+
+  /* Semantic colour roles */
+  --color-bg-page: var(--slate-50);
+  --color-bg-surface: var(--white);
+  --color-bg-subtle: var(--slate-100);
+  --color-bg-inverse: var(--navy);
+  --color-bg-skeleton: var(--slate-200);
+
+  --color-text: var(--navy);
+  --color-text-secondary: var(--slate-600);
+  --color-text-on-inverse: var(--white);
+  --color-text-on-inverse-muted: var(--slate-300);
+  --color-text-on-solid: var(--white);
+  --color-brand: var(--ice-300);
+
+  --color-border: var(--slate-200);
+  --color-border-control: var(--slate-500);
+  --color-border-control-hover: var(--slate-800);
+  --color-border-danger: var(--red-700);
+  --color-focus-ring: var(--ice-500);
+
+  --color-accent-solid: var(--navy);
+  --color-accent-solid-hover: var(--slate-800);
+  --color-accent-text: var(--ice-700);
+  --color-accent-subtle: var(--ice-100);
+  --color-accent-subtle-text: var(--ice-800);
+
+  --color-running-subtle: var(--ember-100);
+  --color-running-text: var(--ember-800);
+  --color-running-mark: var(--ember-500);
+
+  --color-neutral-subtle: var(--slate-100);
+  --color-neutral-subtle-text: var(--slate-800);
+
+  --color-danger-solid: var(--red-600);
+  --color-danger-solid-hover: var(--red-700);
+  --color-danger-text: var(--red-700);
+  --color-danger-subtle: var(--red-100);
+  --color-danger-subtle-text: var(--red-800);
+
+  /* Type: one family, a dense scale. Sizes in rem so browser zoom works. */
+  --font-sans: 'IBM Plex Sans Variable', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', 'Consolas', monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.875rem;
+  --text-lg: 1rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.625rem;
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  /* Spacing: a 4 px grid */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  /* Radius: controls, cards, pills */
+  --radius-control: 6px;
+  --radius-card: 12px;
+  --radius-pill: 999px;
+
+  /* Elevation: surfaces use a border; only overlays cast a shadow. */
+  --shadow-overlay: 0 12px 32px -8px rgb(11 30 51 / 0.28);
+  --backdrop: rgb(11 30 51 / 0.45);
+
+  /* Motion: one personality, "settle". Quick ease-out, no bounce. */
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --control-height: 2.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0.01ms;
+    --motion-base: 0.01ms;
+  }
+}
