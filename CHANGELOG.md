@@ -78,6 +78,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - `PATCH` and `DELETE /api/admin/roles/{id}` change and delete custom roles. A change
   names the version it read, so two people cannot overwrite each other. A role that
   is still assigned or inherited from cannot be deleted.
+- `GET` and `POST /api/admin/role-assignments` list role assignments and give a role
+  to a person or an Entra group, for the whole organisation or for cost centres, with
+  an optional end date. Nobody can give a role to themselves or give more than they
+  hold, and an account that does not match the admin account rule is refused.
 - Signing in again ends the session it replaces.
 - Admin API, read side: `GET /api/admin/roles`, `/api/admin/roles/{id}` and
   `/api/admin/permissions`, for holders of `roles.read`.

@@ -24,6 +24,9 @@ var adminOperations = map[string]roles.Permission{
 	"CreateRole":      "roles.manage",
 	"ChangeRole":      "roles.manage",
 	"DeleteRole":      "roles.manage",
+
+	"ListRoleAssignments":  "roles.read",
+	"CreateRoleAssignment": "roles.assign",
 }
 
 // admit decides whether the request may reach an admin operation. When it
@@ -171,6 +174,9 @@ func (r refused) write(w http.ResponseWriter) error {
 func (r refused) VisitCreateRoleResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitChangeRoleResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitDeleteRoleResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
 
 // actor is the session of an admitted request and what it may do.
 func (s *Server) actor(ctx context.Context) (identity.Session, roles.Permissions, error) {
@@ -266,4 +272,69 @@ func (s *Server) DeleteRole(ctx context.Context, request DeleteRoleRequestObject
 	}
 	slog.InfoContext(ctx, "role deleted", "role_id", request.Id.String(), "by", session.UserID)
 	return DeleteRole204Response{}, nil
+}
+
+// ListRoleAssignments lists every role assignment (spec §4.1).
+func (s *Server) ListRoleAssignments(ctx context.Context, _ ListRoleAssignmentsRequestObject) (ListRoleAssignmentsResponseObject, error) {
+	stored, err := s.roles.Assignments(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]RoleAssignment, len(stored))
+	for i, a := range stored {
+		if out[i], err = assignment(a); err != nil {
+			return nil, err
+		}
+	}
+	return ListRoleAssignments200JSONResponse{Assignments: out}, nil
+}
+
+func assignment(a roles.Assignment) (RoleAssignment, error) {
+	out := RoleAssignment{
+		Role: RoleRef{Name: a.RoleName}, PrincipalType: a.PrincipalType, PrincipalId: a.PrincipalID, PrincipalName: a.PrincipalName,
+		Scope: AssignmentScope{Type: AssignmentScopeType(a.Scope.Type)}, Eligible: a.Eligible, ExpiresAt: a.ExpiresAt,
+		Reason: a.Reason, CreatedAt: a.CreatedAt, Status: RoleAssignmentStatus(a.Status),
+	}
+	if a.Scope.Type == roles.ScopeCostCentres {
+		out.Scope.Values = &a.Scope.Values
+	}
+	if a.CreatedBy != "" {
+		out.CreatedBy = new(openapi_types.UUID)
+		if err := out.CreatedBy.UnmarshalText([]byte(a.CreatedBy)); err != nil {
+			return RoleAssignment{}, err
+		}
+	}
+	if err := out.Id.UnmarshalText([]byte(a.ID)); err != nil {
+		return RoleAssignment{}, err
+	}
+	return out, out.Role.Id.UnmarshalText([]byte(a.RoleID))
+}
+
+// CreateRoleAssignment gives a role (spec §4.1).
+func (s *Server) CreateRoleAssignment(ctx context.Context, request CreateRoleAssignmentRequestObject) (CreateRoleAssignmentResponseObject, error) {
+	session, held, err := s.actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	n := roles.NewAssignment{
+		RoleID: request.Body.RoleId.String(), PrincipalType: request.Body.PrincipalType, PrincipalID: request.Body.PrincipalId,
+		Scope: roles.Scope{Type: string(request.Body.Scope.Type)}, ExpiresAt: request.Body.ExpiresAt,
+	}
+	if request.Body.Scope.Values != nil {
+		n.Scope.Values = *request.Body.Scope.Values
+	}
+	if request.Body.Reason != nil {
+		n.Reason = *request.Body.Reason
+	}
+	created, err := s.roles.Assign(ctx, session.UserID, held, n)
+	if r, ok := refusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	slog.InfoContext(ctx, "role assigned", "assignment_id", created.ID, "role", created.RoleName,
+		"principal_type", created.PrincipalType, "principal_id", created.PrincipalID, "scope", created.Scope.String(), "by", session.UserID)
+	out, err := assignment(created)
+	return CreateRoleAssignment201JSONResponse(out), err
 }

@@ -263,6 +263,34 @@ export interface paths {
         patch: operations["changeRole"];
         trace?: never;
     };
+    "/api/admin/role-assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every role assignment, oldest first.
+         * @description Needs `roles.read`.
+         */
+        get: operations["listRoleAssignments"];
+        put?: never;
+        /**
+         * Give a role to a person or an Entra group.
+         * @description Needs `roles.assign` and a recent sign-in. The caller must hold
+         *     everything the role gives, for the same scope or wider, and cannot
+         *     give a role to themselves or to a group they belong to. The `admin`
+         *     role is never scoped. An account that does not match the admin
+         *     account rule is refused.
+         */
+        post: operations["createRoleAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/permissions": {
         parameters: {
             query?: never;
@@ -388,6 +416,51 @@ export interface components {
             permissions?: string[];
             /** @description The ids of the roles it inherits from. */
             parents?: string[];
+        };
+        /** @description The part of the organisation an assignment covers. */
+        AssignmentScope: {
+            /** @enum {string} */
+            type: "global" | "cost_centres" | "groups";
+            /** @description The cost centres, for `cost_centres`. */
+            values?: string[];
+        };
+        NewRoleAssignment: {
+            /** Format: uuid */
+            role_id: string;
+            /** @description `user` or `entra_group`. */
+            principal_type: string;
+            /** @description The person's id, or the Entra group's object ID. */
+            principal_id: string;
+            scope: components["schemas"]["AssignmentScope"];
+            /** Format: date-time */
+            expires_at?: string;
+            reason?: string;
+        };
+        RoleAssignment: {
+            /** Format: uuid */
+            id: string;
+            role: components["schemas"]["RoleRef"];
+            principal_type: string;
+            principal_id: string;
+            /** @description The person's name; empty for a group. */
+            principal_name: string;
+            scope: components["schemas"]["AssignmentScope"];
+            eligible: boolean;
+            /** Format: date-time */
+            expires_at?: string;
+            reason: string;
+            /**
+             * Format: uuid
+             * @description Who made it; absent for an imported assignment.
+             */
+            created_by?: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * @description `inactive`: the account does not match the admin account rule.
+             * @enum {string}
+             */
+            status: "active" | "expired" | "inactive";
         };
         RoleChange: {
             /** @description The role's version when it was read. */
@@ -872,6 +945,57 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listRoleAssignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The assignments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        assignments: components["schemas"]["RoleAssignment"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createRoleAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRoleAssignment"];
+            };
+        };
+        responses: {
+            /** @description The new assignment. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAssignment"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };
     };
