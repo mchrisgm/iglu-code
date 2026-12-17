@@ -183,6 +183,9 @@ Iglu refuses when:
 `DELETE /api/admin/role-assignments/{id}` takes a role away. You cannot remove your
 own assignment, or one of an Entra group you are in; ask another admin.
 
+`GET /api/admin/role-assignments/people?q=jane` finds the `principal_id` of a person
+by part of their name or sign-in name. It needs `roles.assign`.
+
 ### The minimum number of admins
 
 Iglu keeps at least 2 people with the `admin` role and answers `min_admins` to a

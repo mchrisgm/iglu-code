@@ -524,6 +524,38 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/role-assignments/people:
+    get:
+      operationId: findPeopleForRoles
+      summary: Find a person to give a role to.
+      description: |
+        Needs `roles.assign`. Up to 20 active people with a Microsoft account
+        whose name or sign-in name contains `q`, by name. A `q` shorter than
+        2 characters or longer than 100 finds nobody.
+      tags: [admin]
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: The people found.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [people]
+                properties:
+                  people:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Person"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/admin/role-assignments/{id}:
     delete:
       operationId: deleteRoleAssignment
@@ -841,6 +873,18 @@ components:
           type: string
           enum: [active, expired, inactive]
           description: "`inactive`: the account does not match the admin account rule."
+    Person:
+      type: object
+      required: [id, name, login]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        login:
+          type: string
+          description: The sign-in name of their Microsoft account.
     RoleImpact:
       type: object
       required: [people, gained, lost]

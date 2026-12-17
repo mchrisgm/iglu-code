@@ -29,6 +29,7 @@ var adminOperations = map[string]roles.Permission{
 	"ListRoleAssignments":  "roles.read",
 	"CreateRoleAssignment": "roles.assign",
 	"DeleteRoleAssignment": "roles.assign",
+	"FindPeopleForRoles":   "roles.assign",
 }
 
 // admit decides whether the request may reach an admin operation. When it
@@ -389,4 +390,25 @@ func (s *Server) DeleteRoleAssignment(ctx context.Context, request DeleteRoleAss
 	}
 	slog.InfoContext(ctx, "role assignment removed", "assignment_id", request.Id.String(), "by", session.UserID)
 	return DeleteRoleAssignment204Response{}, nil
+}
+
+// FindPeopleForRoles finds people a role can be given to (spec §4.1).
+func (s *Server) FindPeopleForRoles(ctx context.Context, request FindPeopleForRolesRequestObject) (FindPeopleForRolesResponseObject, error) {
+	out := FindPeopleForRoles200JSONResponse{People: []Person{}} // never null in JSON
+	query := deref(request.Params.Q)
+	if len(query) > 100 { // the limit in api/openapi.yaml; nobody's name is longer
+		return out, nil
+	}
+	people, err := s.roles.People(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range people {
+		person := Person{Name: p.Name, Login: p.Login}
+		if err := person.Id.UnmarshalText([]byte(p.ID)); err != nil {
+			return nil, err
+		}
+		out.People = append(out.People, person)
+	}
+	return out, nil
 }
