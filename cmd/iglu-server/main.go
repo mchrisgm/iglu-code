@@ -5,33 +5,72 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 // mainAddr is the main origin's listener (spec §2, "Listeners and ports").
 const mainAddr = ":8787"
+
+// config is the bootstrap configuration: the values Iglu needs before it can
+// read its database (spec §5.7, "What stays outside the dashboard").
+type config struct {
+	databaseURL string
+}
+
+// loadConfig reads the bootstrap configuration and returns every problem with
+// it, so startup can refuse with the whole list at once (spec §3).
+func loadConfig(getenv func(string) string) (config, []string) {
+	var problems []string
+	cfg := config{databaseURL: getenv("IGLU_DATABASE_URL")}
+	if cfg.databaseURL == "" {
+		problems = append(problems, "IGLU_DATABASE_URL is not set (the Postgres connection URL)")
+	}
+	return cfg, problems
+}
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// Spec §2 puts the main origin on the LAN, behind the firm's TLS reverse proxy.
-	ln, err := net.Listen("tcp", mainAddr) //nolint:gosec // G102: see above
-	if err == nil {
-		slog.Info("listening", "addr", ln.Addr().String())
-		err = serve(ctx, ln)
-	}
-	if err != nil {
-		slog.Error("server stopped", "error", err)
+	if err := run(ctx); err != nil {
+		slog.Error("server stopped", "error", err.Error())
 		os.Exit(1)
 	}
+}
+
+func run(ctx context.Context) error {
+	cfg, problems := loadConfig(os.Getenv)
+	if len(problems) > 0 {
+		return fmt.Errorf("configuration problems: %s", strings.Join(problems, "; "))
+	}
+
+	pool, err := store.Open(ctx, cfg.databaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if err := store.Prepare(ctx, pool); err != nil {
+		return err
+	}
+
+	// Spec §2 puts the main origin on the LAN, behind the firm's TLS reverse proxy.
+	ln, err := net.Listen("tcp", mainAddr) //nolint:gosec // G102: see above
+	if err != nil {
+		return err
+	}
+	slog.Info("listening", "addr", ln.Addr().String())
+	return serve(ctx, ln)
 }
 
 // serve runs the main-origin HTTP server on ln until ctx is cancelled, then

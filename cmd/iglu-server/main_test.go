@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -35,5 +36,23 @@ func TestServeAnswersAndStopsCleanlyOnCancel(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("serve did not stop after its context was cancelled")
+	}
+}
+
+func TestLoadConfigReportsMissingDatabaseURL(t *testing.T) {
+	_, problems := loadConfig(func(string) string { return "" })
+	if len(problems) != 1 || !strings.Contains(problems[0], "IGLU_DATABASE_URL") {
+		t.Errorf("problems = %q, want one naming IGLU_DATABASE_URL", problems)
+	}
+}
+
+func TestLoadConfigAcceptsACompleteEnvironment(t *testing.T) {
+	env := map[string]string{"IGLU_DATABASE_URL": "postgres://iglu@db/iglu"}
+	cfg, problems := loadConfig(func(k string) string { return env[k] })
+	if len(problems) != 0 {
+		t.Fatalf("unexpected problems: %q", problems)
+	}
+	if cfg.databaseURL != env["IGLU_DATABASE_URL"] {
+		t.Errorf("databaseURL = %q", cfg.databaseURL)
 	}
 }
