@@ -9,6 +9,7 @@ import (
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
@@ -46,12 +47,16 @@ var adminOperations = map[string]roles.Permission{
 	"ListSettings":        "system.read",
 	"GetSystemSettings":   "system.read",
 	"ChangeSettings":      "settings.manage",
+
+	"ListGroups":       "groups.read",
+	"GetGroup":         "groups.read",
+	"ListGroupMembers": "groups.read",
 }
 
 // reachLists are the lists that show each caller what their role reaches,
 // so holding the permission for any part of the organisation opens them.
 // Setting definitions are the same for everyone and hold no values.
-var reachLists = map[string]bool{"ListUsers": true, "GetSettingsRegistry": true}
+var reachLists = map[string]bool{"ListUsers": true, "GetSettingsRegistry": true, "ListGroups": true}
 
 // admit decides whether the request may reach an admin operation. When it
 // may not, admit has written the refusal and returns false.
@@ -78,6 +83,21 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	var on roles.Resource
 	if target := r.PathValue("user"); target != "" {
 		if on, err = s.roles.ResourceOf(ctx, target); err != nil {
+			slog.ErrorContext(ctx, "permission check failed", "error", err.Error())
+			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
+			return false
+		}
+	}
+	// The same for a group ({group}): its cost centre and itself. A group
+	// that does not exist is nowhere, so only a role for the whole
+	// organisation gets as far as being told so.
+	if target := r.PathValue("group"); target != "" && s.groups != nil {
+		g, err := s.groups.Get(ctx, target)
+		var none *groups.Problem
+		switch {
+		case err == nil:
+			on = roles.Resource{CostCentre: g.CostCentre, GroupIDs: []string{g.ID}}
+		case !errors.As(err, &none):
 			slog.ErrorContext(ctx, "permission check failed", "error", err.Error())
 			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
 			return false

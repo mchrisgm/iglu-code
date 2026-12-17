@@ -1655,3 +1655,23 @@ and the two REST calls. A real sign-in needs a GitHub App.
 - **`groups.Of(person)`** is step 1 of the entitlements merge: the built-in
   groups, the groups the person belongs to themselves, and every group above.
   Access reviews (P1) will add "removed by a review" to what is ignored.
+
+## D-073: Reading groups through the API (§5.1, §28)
+
+- **Three read routes first**: `GET /api/admin/groups`, `/groups/{group}` and
+  `/groups/{group}/members`. Changing groups comes in the next slice.
+- **`groups.read` is checked against the group itself**: its cost centre and
+  its own id. A role for one cost centre reads that cost centre's groups; a
+  group with no cost centre, and `Everyone`, need a role for the whole
+  organisation.
+- **The list shows only the groups the caller's role reaches**, like the
+  people list, and opens for anyone who holds `groups.read` somewhere.
+- **A group that does not exist answers 404 only to a role for the whole
+  organisation.** Anyone else gets the same 403 as for a group outside their
+  part, so the answer does not tell them which ids exist.
+- **One group comes with its links; members are a separate list**, each with
+  every way they belong (direct, via which link, inherited from which groups).
+  Members are not paged yet (a `shortcut:` in the code).
+- **A role scoped to named groups** already opens those groups one by one, but
+  not the list, and cannot be given yet. Both arrive with role assignments
+  through groups (STATUS row 11c).

@@ -831,6 +831,94 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/groups:
+    get:
+      operationId: listGroups
+      summary: List groups.
+      description: |
+        Needs `groups.read`. The built-in groups first, then by name. A role
+        limited to some cost centres lists the groups of those cost centres
+        only.
+      tags: [admin]
+      responses:
+        "200":
+          description: The groups.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [groups]
+                properties:
+                  groups:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Group"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/groups/{group}:
+    get:
+      operationId: getGroup
+      summary: One group, with its links to external groups.
+      description: Needs `groups.read` for the group's part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The group.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/groups/{group}/members:
+    get:
+      operationId: listGroupMembers
+      summary: The people in a group, and how each one belongs.
+      description: |
+        Needs `groups.read` for the group's part of the organisation. By
+        name. A person can belong in several ways at once: added by hand,
+        through a linked external group, and through groups nested below.
+        A built-in group holds every person and says nothing about how.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The members.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [members]
+                properties:
+                  members:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GroupMember"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/users/{user}/suspend:
     post:
       operationId: suspendUser
@@ -1789,6 +1877,102 @@ components:
             role, or roles it inherits from.
           items:
             type: string
+    NamedRef:
+      type: object
+      description: A group or a person, by id and name.
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    Group:
+      type: object
+      description: One of Iglu's own groups (spec §5.1).
+      required: [id, name, description, builtin, cost_centre, version, owners, parents, children]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        builtin:
+          type: boolean
+          description: Built-in groups ship with Iglu and cannot be changed or deleted.
+        cost_centre:
+          type: string
+          description: Empty when the group has none.
+        version:
+          type: integer
+          description: Goes up with every change; a change names the version it read.
+        owners:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamedRef"
+        parents:
+          type: array
+          description: The groups this one is nested under.
+          items:
+            $ref: "#/components/schemas/NamedRef"
+        children:
+          type: array
+          description: The groups nested under this one.
+          items:
+            $ref: "#/components/schemas/NamedRef"
+    GroupLink:
+      type: object
+      description: |
+        A link to a group at a sign-in provider. Whoever holds it is a member
+        while they do.
+      required: [provider, ref, name]
+      properties:
+        provider:
+          $ref: "#/components/schemas/ProviderID"
+        ref:
+          type: string
+          description: The Entra group's object ID or the GitHub team's numeric ID.
+        name:
+          type: string
+          description: For display. Empty when none was given.
+    GroupDetail:
+      allOf:
+        - $ref: "#/components/schemas/Group"
+        - type: object
+          required: [links]
+          properties:
+            links:
+              type: array
+              items:
+                $ref: "#/components/schemas/GroupLink"
+    GroupMember:
+      type: object
+      required: [user, direct, via, inherited]
+      properties:
+        user:
+          $ref: "#/components/schemas/NamedRef"
+        direct:
+          type: boolean
+          description: Added to this group by hand.
+        expires_at:
+          type: string
+          format: date-time
+          description: When a membership added by hand ends. Absent when it does not.
+        added_by:
+          type: string
+          description: The name of who added them by hand, when known.
+        via:
+          type: array
+          description: The group's links this person comes through.
+          items:
+            $ref: "#/components/schemas/GroupLink"
+        inherited:
+          type: array
+          description: The groups nested below this one that the person belongs to.
+          items:
+            $ref: "#/components/schemas/NamedRef"
     RoleRef:
       type: object
       required: [id, name]

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/settings"
@@ -45,6 +46,8 @@ type Config struct {
 	Roles *roles.Service
 	// Settings reads and writes the global setting values (spec §5.7).
 	Settings *settings.Service
+	// Groups reads and changes Iglu's own groups (spec §5.1).
+	Groups *groups.Service
 	// Environment says which bootstrap values the server was started with
 	// (see Environment). Their values never reach this package.
 	Environment map[string]bool
@@ -72,6 +75,7 @@ type Server struct {
 	roles          *roles.Service
 	settings       *settings.Service
 	environment    map[string]bool
+	groups         *groups.Service
 	providers      map[identity.Provider]identity.Authenticator
 	allowed        func() []identity.Provider
 	mock           bool
@@ -94,6 +98,7 @@ func New(cfg Config) *Server {
 		identity:       cfg.Identity,
 		roles:          cfg.Roles,
 		settings:       cfg.Settings,
+		groups:         cfg.Groups,
 		environment:    cfg.Environment,
 		stepUpWindow:   cfg.StepUpWindow,
 		providers:      cfg.Providers,

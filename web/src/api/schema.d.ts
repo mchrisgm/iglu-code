@@ -546,6 +546,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List groups.
+         * @description Needs `groups.read`. The built-in groups first, then by name. A role
+         *     limited to some cost centres lists the groups of those cost centres
+         *     only.
+         */
+        get: operations["listGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/groups/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One group, with its links to external groups.
+         * @description Needs `groups.read` for the group's part of the organisation.
+         */
+        get: operations["getGroup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/groups/{group}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The people in a group, and how each one belongs.
+         * @description Needs `groups.read` for the group's part of the organisation. By
+         *     name. A person can belong in several ways at once: added by hand,
+         *     through a linked external group, and through groups nested below.
+         *     A built-in group holds every person and says nothing about how.
+         */
+        get: operations["listGroupMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users/{user}/suspend": {
         parameters: {
             query?: never;
@@ -1139,6 +1204,60 @@ export interface components {
             permission: string;
             /** @description The names of the roles that hold the permission as their own: this role, or roles it inherits from. */
             from: string[];
+        };
+        /** @description A group or a person, by id and name. */
+        NamedRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /** @description One of Iglu's own groups (spec §5.1). */
+        Group: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            /** @description Built-in groups ship with Iglu and cannot be changed or deleted. */
+            builtin: boolean;
+            /** @description Empty when the group has none. */
+            cost_centre: string;
+            /** @description Goes up with every change; a change names the version it read. */
+            version: number;
+            owners: components["schemas"]["NamedRef"][];
+            /** @description The groups this one is nested under. */
+            parents: components["schemas"]["NamedRef"][];
+            /** @description The groups nested under this one. */
+            children: components["schemas"]["NamedRef"][];
+        };
+        /**
+         * @description A link to a group at a sign-in provider. Whoever holds it is a member
+         *     while they do.
+         */
+        GroupLink: {
+            provider: components["schemas"]["ProviderID"];
+            /** @description The Entra group's object ID or the GitHub team's numeric ID. */
+            ref: string;
+            /** @description For display. Empty when none was given. */
+            name: string;
+        };
+        GroupDetail: components["schemas"]["Group"] & {
+            links: components["schemas"]["GroupLink"][];
+        };
+        GroupMember: {
+            user: components["schemas"]["NamedRef"];
+            /** @description Added to this group by hand. */
+            direct: boolean;
+            /**
+             * Format: date-time
+             * @description When a membership added by hand ends. Absent when it does not.
+             */
+            expires_at?: string;
+            /** @description The name of who added them by hand, when known. */
+            added_by?: string;
+            /** @description The group's links this person comes through. */
+            via: components["schemas"]["GroupLink"][];
+            /** @description The groups nested below this one that the person belongs to. */
+            inherited: components["schemas"]["NamedRef"][];
         };
         RoleRef: {
             /** Format: uuid */
@@ -1942,6 +2061,82 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The groups. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        groups: components["schemas"]["Group"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The group. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listGroupMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The members. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        members: components["schemas"]["GroupMember"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     suspendUser: {
