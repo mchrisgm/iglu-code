@@ -18,6 +18,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/webui"
@@ -97,6 +98,14 @@ func run(ctx context.Context) error {
 	sessions := identity.New(pool, func() (time.Duration, time.Duration) { return sessionTimeouts(config) })
 	go sessions.Run(ctx, sessionSweep)
 
+	// The real providers arrive with their own slices; until then only mock
+	// mode can sign anyone in.
+	providers := map[identity.Provider]identity.Authenticator{}
+	if cfg.mock {
+		providers[identity.Microsoft] = mock.IdP(identity.Microsoft)
+		providers[identity.GitHub] = mock.IdP(identity.GitHub)
+	}
+
 	// Spec §2 puts the main origin on the LAN, behind the firm's TLS reverse proxy.
 	ln, err := net.Listen("tcp", mainAddr) //nolint:gosec // G102: see above
 	if err != nil {
@@ -110,6 +119,9 @@ func run(ctx context.Context) error {
 		},
 		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
 		UI:             webui.Files(),
+		Identity:       sessions,
+		Providers:      providers,
+		Mock:           cfg.mock,
 	}))
 }
 
