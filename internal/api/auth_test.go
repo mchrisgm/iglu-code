@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -412,5 +413,30 @@ func TestCallbackIgnoresAPolicyErrorWithoutTheBrowsersOwnState(t *testing.T) {
 		url.QueryEscape("AADSTS53000: Device is not compliant."))
 	if got := rec.Header().Get("Location"); got != "/sign-in?error=sign_in_failed" {
 		t.Errorf("a forged link reached the policy page: %q", got)
+	}
+}
+
+// refuser is a provider that vouches for nobody: the person is real, but the
+// provider's own rule (GitHub organisation membership) keeps them out.
+type refuser struct{}
+
+func (refuser) AuthURL(state, _ string) string { return "https://idp.example/authorize?state=" + state }
+
+func (refuser) Exchange(context.Context, string, string) (identity.Profile, error) {
+	return identity.Profile{}, fmt.Errorf("not a member: %w", identity.ErrDenied)
+}
+
+func TestCallbackTellsAPersonTheProviderKeepsOutTheyHaveNoAccess(t *testing.T) {
+	s, pool := authServer(t)
+	s.providers[identity.GitHub] = refuser{}
+
+	start := call(s, http.MethodGet, "/auth/login/github")
+	c := cookie(start, loginCookie)
+	rec := call(s, http.MethodGet, "/auth/callback/github?code=x&state="+stateOf(c), c)
+	if rec.Header().Get("Location") != "/sign-in?error=access_denied" || cookie(rec, sessionCookie) != nil {
+		t.Errorf("refused sign-in went to %q", rec.Header().Get("Location"))
+	}
+	if n := count(t, pool, "users"); n != 0 {
+		t.Errorf("users = %d after a refused sign-in", n)
 	}
 }
