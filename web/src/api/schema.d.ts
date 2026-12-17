@@ -242,10 +242,25 @@ export interface paths {
         get: operations["getRole"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a custom role.
+         * @description Needs `roles.manage` and a recent sign-in. 409 answers are `in_use`
+         *     (another role inherits from it, or it is still assigned) and
+         *     `builtin_role`.
+         */
+        delete: operations["deleteRole"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change a custom role.
+         * @description Needs `roles.manage` and a recent sign-in, as creating a role does.
+         *     Send `version` as it was read, and only the fields to replace. The
+         *     role as it would be saved is checked like a new one, and the caller
+         *     must hold everything it would give. 409 answers are `stale` (the role
+         *     changed since `version`), `conflict` (the new name is taken) and
+         *     `builtin_role`.
+         */
+        patch: operations["changeRole"];
         trace?: never;
     };
     "/api/admin/permissions": {
@@ -372,6 +387,16 @@ export interface components {
             /** @description The role's own permissions, from the catalogue. */
             permissions?: string[];
             /** @description The ids of the roles it inherits from. */
+            parents?: string[];
+        };
+        RoleChange: {
+            /** @description The role's version when it was read. */
+            version: number;
+            name?: string;
+            description?: string;
+            /** @description Replaces the role's own permissions. */
+            permissions?: string[];
+            /** @description Replaces the roles it inherits from. */
             parents?: string[];
         };
         EffectivePermission: {
@@ -793,6 +818,61 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    deleteRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The role is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    changeRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleChange"];
+            };
+        };
+        responses: {
+            /** @description The role after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Role"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listPermissions: {

@@ -106,6 +106,18 @@ func (q *Queries) AssignmentsForUser(ctx context.Context, arg AssignmentsForUser
 	return items, nil
 }
 
+const countRoleAssignments = `-- name: CountRoleAssignments :one
+SELECT count(*) FROM role_assignments WHERE role_id = $1
+`
+
+// Every assignment, also expired and eligible ones: each still names the role.
+func (q *Queries) CountRoleAssignments(ctx context.Context, roleID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countRoleAssignments, roleID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createRole = `-- name: CreateRole :one
 INSERT INTO roles (name, description, permissions_json) VALUES ($1, $2, $3) RETURNING id
 `
@@ -121,6 +133,15 @@ func (q *Queries) CreateRole(ctx context.Context, arg CreateRoleParams) (pgtype.
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const deleteRole = `-- name: DeleteRole :exec
+DELETE FROM roles WHERE id = $1 AND NOT is_builtin
+`
+
+func (q *Queries) DeleteRole(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteRole, id)
+	return err
 }
 
 const deleteRoleParents = `-- name: DeleteRoleParents :exec
@@ -248,6 +269,28 @@ func (q *Queries) MicrosoftLogin(ctx context.Context, userID pgtype.UUID) (strin
 	var login string
 	err := row.Scan(&login)
 	return login, err
+}
+
+const updateRole = `-- name: UpdateRole :exec
+UPDATE roles SET name = $2, description = $3, permissions_json = $4, version = version + 1
+WHERE id = $1 AND NOT is_builtin
+`
+
+type UpdateRoleParams struct {
+	ID              pgtype.UUID
+	Name            string
+	Description     string
+	PermissionsJson []byte
+}
+
+func (q *Queries) UpdateRole(ctx context.Context, arg UpdateRoleParams) error {
+	_, err := q.db.Exec(ctx, updateRole,
+		arg.ID,
+		arg.Name,
+		arg.Description,
+		arg.PermissionsJson,
+	)
+	return err
 }
 
 const upsertBuiltinRole = `-- name: UpsertBuiltinRole :one

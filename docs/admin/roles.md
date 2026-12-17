@@ -141,8 +141,18 @@ make a cycle or a chain of more than 6 roles, and one that gives anything its
 creator does not hold for the whole organisation. A role's name is 2 to 63
 lower-case letters, digits and underscores.
 
+`PATCH /api/admin/roles/{id}` changes a custom role. Send the `version` you read and
+only the fields to replace: `name`, `description`, `permissions`, `parents`. If
+someone else changed the role in the meantime Iglu answers `stale`; read it again and
+repeat the change. The same rules apply as for a new role, so you can change a role
+only if you hold everything it gives.
+
+`DELETE /api/admin/roles/{id}` deletes one. Iglu refuses with `in_use` while another
+role inherits from it or anyone is assigned it. Built-in roles cannot be changed or
+deleted; make a custom role that inherits from one.
+
 ## Not yet available
 
-Changing and deleting roles, assigning them in the dashboard, roles for one part of
-the organisation, and temporary and just-in-time roles arrive with later releases.
+Managing roles and assignments in the dashboard, roles for one part of the
+organisation, and temporary and just-in-time roles arrive with later releases.
 See [STATUS.md](../../STATUS.md).

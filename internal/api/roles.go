@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"time"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
@@ -20,6 +22,8 @@ var adminOperations = map[string]roles.Permission{
 	"GetRole":         "roles.read",
 	"ListPermissions": "roles.read",
 	"CreateRole":      "roles.manage",
+	"ChangeRole":      "roles.manage",
+	"DeleteRole":      "roles.manage",
 }
 
 // admit decides whether the request may reach an admin operation. When it
@@ -131,10 +135,77 @@ func (s *Server) ListPermissions(_ context.Context, _ ListPermissionsRequestObje
 	return ListPermissions200JSONResponse{Categories: out}, nil
 }
 
+// refused answers a role operation with the refusal in err, if it is one.
+type refused struct {
+	status int
+	body   Error
+}
+
+var refusals = map[string]refused{
+	"invalid":    {http.StatusUnprocessableEntity, Error{Error: "invalid"}},
+	"conflict":   {http.StatusConflict, Error{Error: "conflict"}},
+	"escalation": {http.StatusForbidden, Error{Error: "forbidden"}},
+	"not_found":  {http.StatusNotFound, Error{Error: "not_found"}},
+	"builtin":    {http.StatusConflict, Error{Error: "builtin_role"}},
+	"stale":      {http.StatusConflict, Error{Error: "stale"}},
+	"in_use":     {http.StatusConflict, Error{Error: "in_use"}},
+}
+
+// refusal turns a *roles.Problem into its answer. Any other error, and a
+// problem with a code this table does not know, is the caller's to return.
+func refusal(err error) (refused, bool) {
+	problem, ok := errors.AsType[*roles.Problem](err)
+	if !ok {
+		return refused{}, false
+	}
+	r, ok := refusals[problem.Code]
+	r.body.Message = problem.Message
+	return r, ok
+}
+
+func (r refused) write(w http.ResponseWriter) error {
+	WriteError(w, r.status, r.body.Error, r.body.Message, nil)
+	return nil
+}
+
+func (r refused) VisitCreateRoleResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitChangeRoleResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitDeleteRoleResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// actor is the session of an admitted request and what it may do.
+func (s *Server) actor(ctx context.Context) (identity.Session, roles.Permissions, error) {
+	session, _ := currentSession(ctx) // the guard admitted it, so there is one
+	held, err := s.roles.Effective(ctx, session.UserID, session.AuthProvider == identity.Microsoft)
+	return session, held, err
+}
+
+// ids turns role ids from a request into the text the roles package takes.
+func ids(in *[]openapi_types.UUID) *[]string {
+	if in == nil {
+		return nil
+	}
+	out := make([]string, len(*in))
+	for i, id := range *in {
+		out[i] = id.String()
+	}
+	return &out
+}
+
+// permissions does the same for permission names.
+func permissions(in *[]string) *[]roles.Permission {
+	if in == nil {
+		return nil
+	}
+	out := make([]roles.Permission, len(*in))
+	for i, p := range *in {
+		out[i] = roles.Permission(p)
+	}
+	return &out
+}
+
 // CreateRole creates a custom role (spec §4.1).
 func (s *Server) CreateRole(ctx context.Context, request CreateRoleRequestObject) (CreateRoleResponseObject, error) {
-	session, _ := currentSession(ctx) // the guard admitted it, so there is one
-	actor, err := s.roles.Effective(ctx, session.UserID, session.AuthProvider == identity.Microsoft)
+	session, held, err := s.actor(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -142,32 +213,57 @@ func (s *Server) CreateRole(ctx context.Context, request CreateRoleRequestObject
 	if request.Body.Description != nil {
 		draft.Description = *request.Body.Description
 	}
-	if request.Body.Permissions != nil {
-		for _, p := range *request.Body.Permissions {
-			draft.Permissions = append(draft.Permissions, roles.Permission(p))
-		}
+	if p := permissions(request.Body.Permissions); p != nil {
+		draft.Permissions = *p
 	}
-	if request.Body.Parents != nil {
-		for _, id := range *request.Body.Parents {
-			draft.Parents = append(draft.Parents, id.String())
-		}
+	if p := ids(request.Body.Parents); p != nil {
+		draft.Parents = *p
 	}
-	created, err := s.roles.Create(ctx, actor, draft)
-	if problem, ok := errors.AsType[*roles.Problem](err); ok {
-		switch problem.Code {
-		case "conflict":
-			return CreateRole409JSONResponse{Error: "conflict", Message: problem.Message}, nil
-		case "escalation":
-			return CreateRole403JSONResponse{Error: "forbidden", Message: problem.Message}, nil
-		}
-		return CreateRole422JSONResponse{Error: "invalid", Message: problem.Message}, nil
+	created, err := s.roles.Create(ctx, held, draft)
+	if r, ok := refusal(err); ok {
+		return r, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	// shortcut: the server log is the only record; it becomes an audit
-	// event when the audit log lands (spec §21).
+	// shortcut: the server log is the only record of a role change; it
+	// becomes an audit event when the audit log lands (spec §21).
 	slog.InfoContext(ctx, "role created", "role", created.Role.Name, "role_id", created.ID, "by", session.UserID)
 	out, err := role(created)
 	return CreateRole201JSONResponse(out), err
+}
+
+// ChangeRole changes a custom role (spec §4.1).
+func (s *Server) ChangeRole(ctx context.Context, request ChangeRoleRequestObject) (ChangeRoleResponseObject, error) {
+	session, held, err := s.actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	changed, err := s.roles.Change(ctx, held, request.Id.String(), roles.Change{
+		Version: request.Body.Version, Name: request.Body.Name, Description: request.Body.Description,
+		Permissions: permissions(request.Body.Permissions), Parents: ids(request.Body.Parents),
+	})
+	if r, ok := refusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	slog.InfoContext(ctx, "role changed", "role", changed.Role.Name, "role_id", changed.ID, "version", changed.Role.Version, "by", session.UserID)
+	out, err := role(changed)
+	return ChangeRole200JSONResponse(out), err
+}
+
+// DeleteRole deletes a custom role (spec §4.1).
+func (s *Server) DeleteRole(ctx context.Context, request DeleteRoleRequestObject) (DeleteRoleResponseObject, error) {
+	session, _ := currentSession(ctx)
+	err := s.roles.Delete(ctx, request.Id.String())
+	if r, ok := refusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	slog.InfoContext(ctx, "role deleted", "role_id", request.Id.String(), "by", session.UserID)
+	return DeleteRole204Response{}, nil
 }
