@@ -299,3 +299,20 @@ func (p Permissions) Authorize(permission Permission, on Resource) Decision {
 	}
 	return Decision{Why: fmt.Sprintf("Denied: no role assigned to this person gives %s.", permission)}
 }
+
+// AdminIdle is the idle timeout of an admin session (spec §4.1).
+const AdminIdle = 15 * time.Minute
+
+// SessionLimits returns the absolute lifetime and idle timeout for a session
+// of the user: the general ones, or for a session that holds any permission
+// the admin ones where those are tighter (spec §4.1, "Admin sessions").
+func (s *Service) SessionLimits(ctx context.Context, userID string, microsoft bool, lifetime, idle, adminLifetime time.Duration) (time.Duration, time.Duration, error) {
+	held, err := s.Effective(ctx, userID, microsoft)
+	if err != nil {
+		return 0, 0, err
+	}
+	if len(held.Grants) == 0 {
+		return lifetime, idle, nil
+	}
+	return min(lifetime, adminLifetime), min(idle, AdminIdle), nil
+}

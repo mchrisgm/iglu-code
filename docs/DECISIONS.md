@@ -888,3 +888,27 @@ and the two REST calls. A real sign-in needs a GitHub App.
 - **Mock mode sets no rule.** The cast's admins other than Lucy use everyday accounts,
   so a default rule would take their roles away. Lucy's `adm-lucy` account is there
   to try the rule: set it to `^adm-` in a demo and only she keeps her roles.
+
+## D-044: Admin sessions (§4.1)
+
+- **What an admin session is.** A session that holds at least one permission right
+  now. Every catalogue permission is admin-class (D-040) and roles count only in
+  Microsoft sessions, so this is "Microsoft identity only" by construction. It is
+  worked out at each request, not stored: a session becomes an admin session when its
+  person is given a role and stops being one when the role goes.
+- **Limits.** Absolute lifetime `admins.admin_session_hours` (default 4, 1 to 24,
+  seeded by `ADMIN_SESSION_HOURS`), counted from sign-in; idle timeout 15 minutes,
+  fixed as the spec gives it with no setting name. The general lifetime and idle
+  timeout win where they are shorter.
+- **Lifetimes are now checked against the sign-in time**, not only the end time
+  stored at sign-in, so a lower lifetime (a role given, or the setting lowered)
+  shortens sessions that already exist. The session list shows the same end time.
+- **If roles cannot be read, the session check fails** and the request is refused
+  with a server error; the session is neither accepted nor deleted.
+- **Cost.** Each session check now reads the person's assignments (one query, and
+  the roles for someone who holds any). This is the same uncached read as D-040's
+  `shortcut:`; the per-session cache of §4.1 will cover both.
+- **"Admin mode" bar.** Shown by the shell when `/api/me` lists any permission. Ice on
+  navy text (10.9:1), under the top bar on every signed-in page. It says the session
+  ends after at most 15 minutes without use.
+- **Step-up** is its own slice (row 10c3).

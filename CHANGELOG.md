@@ -64,6 +64,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
   session holds. In `make demo` the cast has its roles: sign in as Carol to be an admin.
 - The admin account rule (`admins.admin_upn_pattern`, seeded by `ADMIN_UPN_PATTERN`):
   when set, roles count only for Microsoft accounts whose sign-in name matches it.
+- Admin sessions: a session that holds a role ends 4 hours after sign-in
+  (`admins.admin_session_hours`) and after 15 minutes without use, and shows an
+  "Admin mode" bar.
 - `IGLU_BOOTSTRAP_ADMIN_UPNS` is an emergency admin list for first setup, with a warning
   logged at every use.
 - `TRUSTED_PROXY_CIDRS` sets the trusted reverse proxies on first start, so client

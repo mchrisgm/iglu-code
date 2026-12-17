@@ -158,7 +158,12 @@ type Service struct {
 	pool     *pgxpool.Pool
 	keys     *keyring.Keyring
 	timeouts func() (lifetime, idle time.Duration)
-	now      func() time.Time
+
+	// Limits, when set, gives the absolute lifetime and idle timeout of one
+	// person's sessions with one provider, in place of timeouts. The server
+	// uses it to hold admin sessions to stricter limits (spec §4.1).
+	Limits func(ctx context.Context, userID string, provider Provider) (lifetime, idle time.Duration, err error)
+	now    func() time.Time
 }
 
 // New returns a Service. keys seals provider tokens before they are stored
@@ -254,8 +259,11 @@ func (s *Service) Session(ctx context.Context, token string) (Session, error) {
 		return Session{}, fmt.Errorf("identity: session: %w", err)
 	}
 	now := s.now()
-	_, idle := s.timeouts()
-	if !now.Before(row.ExpiresAt.Time) || now.Sub(row.LastSeenAt.Time) > idle || row.UserStatus != "active" {
+	lifetime, idle, err := s.limits(ctx, row.UserID.String(), Provider(row.AuthProvider))
+	if err != nil {
+		return Session{}, err
+	}
+	if !now.Before(ends(row.CreatedAt.Time, row.ExpiresAt.Time, lifetime)) || now.Sub(row.LastSeenAt.Time) > idle || row.UserStatus != "active" {
 		if err := q.DeleteSession(ctx, id); err != nil {
 			return Session{}, fmt.Errorf("identity: end session: %w", err)
 		}
@@ -273,6 +281,29 @@ func (s *Service) Session(ctx context.Context, token string) (Session, error) {
 		AuthProvider: Provider(row.AuthProvider),
 		SignedInAt:   row.CreatedAt.Time,
 	}, nil
+}
+
+// limits returns the absolute lifetime and idle timeout that hold for one
+// person's sessions with one provider.
+func (s *Service) limits(ctx context.Context, userID string, p Provider) (lifetime, idle time.Duration, err error) {
+	if s.Limits == nil {
+		lifetime, idle = s.timeouts()
+		return lifetime, idle, nil
+	}
+	if lifetime, idle, err = s.Limits(ctx, userID, p); err != nil {
+		return 0, 0, fmt.Errorf("identity: session limits: %w", err)
+	}
+	return lifetime, idle, nil
+}
+
+// ends is when a session reaches its absolute lifetime: the time stored at
+// sign-in, or sooner if the lifetime that holds now is shorter than it was
+// then, as when the person has since been given a role.
+func ends(created, stored time.Time, lifetime time.Duration) time.Time {
+	if limit := created.Add(lifetime); limit.Before(stored) {
+		return limit
+	}
+	return stored
 }
 
 // SignOut ends the session a cookie token names. An unknown token is not an
@@ -456,19 +487,35 @@ func (s *Service) Sessions(ctx context.Context, token string) ([]SessionInfo, er
 	if err != nil {
 		return nil, fmt.Errorf("identity: list sessions: %w", err)
 	}
-	out := make([]SessionInfo, len(rows))
-	for i, row := range rows {
-		out[i] = SessionInfo{
+	out := make([]SessionInfo, 0, len(rows))
+	type limit struct{ lifetime, idle time.Duration }
+	limits := map[string]limit{} // by provider: the rows are one person's
+	for _, row := range rows {
+		// The query dropped what the general timeouts end; the limits of
+		// this person and provider may be tighter.
+		l, ok := limits[row.AuthProvider]
+		if !ok {
+			if l.lifetime, l.idle, err = s.limits(ctx, row.UserID.String(), Provider(row.AuthProvider)); err != nil {
+				return nil, err
+			}
+			limits[row.AuthProvider] = l
+		}
+		lifetime, idle := l.lifetime, l.idle
+		info := SessionInfo{
 			AuthProvider: Provider(row.AuthProvider),
 			Client:       Client{UserAgent: row.UserAgent},
 			SignedInAt:   row.CreatedAt.Time,
 			LastActiveAt: row.LastSeenAt.Time,
-			ExpiresAt:    row.ExpiresAt.Time,
+			ExpiresAt:    ends(row.CreatedAt.Time, row.ExpiresAt.Time, lifetime),
 			Current:      row.Current,
 		}
-		if row.Ip != nil {
-			out[i].Client.IP = *row.Ip
+		if !now.Before(info.ExpiresAt) || now.Sub(info.LastActiveAt) > idle {
+			continue
 		}
+		if row.Ip != nil {
+			info.Client.IP = *row.Ip
+		}
+		out = append(out, info)
 	}
 	return out, nil
 }

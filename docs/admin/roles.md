@@ -103,6 +103,23 @@ before you set it. If it matches nobody, use the emergency admin list above to g
 back in: the list works whatever the rule says. An empty rule, the default, lets
 roles count for every account.
 
+## Admin sessions
+
+A session that holds any role is an admin session, and Iglu holds it to stricter
+limits than an ordinary one:
+
+- it ends 4 hours after sign-in, however active it is. Change this with
+  `admins.admin_session_hours` (1 to 24), or seed it with `ADMIN_SESSION_HOURS`;
+- it ends after 15 minutes without use.
+
+Where the general session lifetime or idle timeout is shorter, the shorter one
+applies. The limits follow the roles: a session becomes an admin session as soon as
+its person is given a role, and its 4 hours count from when they signed in.
+
+While a session holds a role, every page shows an **Admin mode** bar under the top
+bar. A session signed in with GitHub never holds a role, so it is never an admin
+session.
+
 ## Not yet available
 
 Changing roles and assignments in the dashboard, roles for one part of the
