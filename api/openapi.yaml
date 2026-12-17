@@ -1081,6 +1081,33 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/admin/settings/system:
+    get:
+      operationId: getSystemSettings
+      summary: The values Iglu takes from its environment, without the values.
+      description: |
+        Needs `system.read` for the whole organisation. These are the
+        bootstrap values Iglu needs before it can read its database, and its
+        master secrets. They cannot be changed here, and their values are
+        never served: only whether each one is set.
+      tags: [admin]
+      responses:
+        "200":
+          description: The environment values, in a fixed order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [settings]
+                properties:
+                  settings:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/EnvironmentSetting"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/mock/people:
     get:
       operationId: listMockPeople
@@ -1567,6 +1594,22 @@ components:
           description: |
             Whether you may suspend, reinstate and sign this person out. For
             showing buttons only: each route checks again.
+    EnvironmentSetting:
+      type: object
+      description: A value Iglu reads from its environment at start (spec §5.7).
+      required: [name, label, help, set]
+      properties:
+        name:
+          type: string
+          description: The environment variable's name.
+          example: IGLU_BASE_URL
+        label:
+          type: string
+        help:
+          type: string
+        set:
+          type: boolean
+          description: Whether the server was started with a value for it.
     SettingCategory:
       type: object
       required: [id, name]

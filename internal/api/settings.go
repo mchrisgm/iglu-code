@@ -190,3 +190,39 @@ func (s *Server) GetSettingsRegistry(_ context.Context, _ GetSettingsRegistryReq
 	}
 	return out, nil
 }
+
+// Environment notes which of the bootstrap values are set, so that only that
+// fact, never a value, is kept for the Settings screen (spec §5.7).
+func Environment(getenv func(string) string) map[string]bool {
+	set := map[string]bool{}
+	for _, e := range environment {
+		set[e.Name] = getenv(e.Name) != ""
+	}
+	return set
+}
+
+// environment is what stays outside the dashboard (spec §5.7): what Iglu
+// needs before it can read its database, and its master secrets. A value
+// joins the list in the change that makes the server read it.
+var environment = []EnvironmentSetting{
+	{Name: "IGLU_BASE_URL", Label: "Address of Iglu", Help: "The address people open Iglu at. Sign-in providers send people back to it."},
+	{Name: "IGLU_DATABASE_URL", Label: "Database connection", Help: "The Postgres database Iglu keeps everything in."},
+	{Name: "IGLU_ENC_KEYS", Label: "Encryption keys", Help: "The keys that encrypt stored secrets. The first one encrypts; the others still decrypt."},
+	{Name: "IGLU_ENTRA_CLIENT_SECRET", Label: "Microsoft client secret", Help: "The secret of Iglu's app registration in Microsoft Entra. Microsoft sign-in needs it."},
+	{Name: "IGLU_GITHUB_CLIENT_SECRET", Label: "GitHub App client secret", Help: "The client secret of the firm's GitHub App. GitHub sign-in needs it."},
+	{Name: "IGLU_BOOTSTRAP_ADMIN_UPNS", Label: "Emergency admin list", Help: "Microsoft accounts that are admins whatever roles are stored. For first setup and emergencies; remove it once roles are assigned."},
+	{Name: "ROLE_MAP", Label: "Role map", Help: "Gives built-in roles to Entra groups at the first start only. After that the stored assignments count."},
+	{Name: "IGLU_MOCK", Label: "Mock mode", Help: "Runs Iglu with made-up people and no real sign-in. Never set it with real users or data."},
+	{Name: "IGLU_ALLOW_INSECURE_DEV", Label: "Allow plain HTTP", Help: "Lets Iglu run at an address without TLS, for local development only."},
+}
+
+// GetSystemSettings lists the values Iglu takes from its environment and
+// whether each is set (spec §5.7, Settings → System).
+func (s *Server) GetSystemSettings(_ context.Context, _ GetSystemSettingsRequestObject) (GetSystemSettingsResponseObject, error) {
+	out := make([]EnvironmentSetting, len(environment))
+	for i, e := range environment {
+		e.Set = s.environment[e.Name]
+		out[i] = e
+	}
+	return GetSystemSettings200JSONResponse{Settings: out}, nil
+}

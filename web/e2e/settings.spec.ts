@@ -19,6 +19,7 @@ test('an auditor browses, searches and filters the settings', async ({ page }, t
   await expect(page).toHaveURL(/\/admin\/settings\/identity_sessions$/)
   await expect(page.getByRole('heading', { name: 'Identity & sessions', level: 2 })).toBeVisible()
   const list = page.getByRole('list', { name: 'Settings' })
+  const environment = page.getByRole('list', { name: 'Environment values' })
   const providers = list.getByRole('listitem').filter({ hasText: 'Sign-in providers' })
   await expect(providers).toContainText('identity.login_providers')
   await expect(providers).toContainText('microsoft, github')
@@ -47,6 +48,7 @@ test('an auditor browses, searches and filters the settings', async ({ page }, t
   await expect(page).toHaveURL(/\/admin\/settings\/admins_roles$/)
   await expect(list.getByRole('listitem').filter({ hasText: 'Minimum number of admins' })).toContainText('admins.min_admins')
   await expect(providers).toHaveCount(0)
+  await expect(environment).toHaveCount(0)
 
   // Most categories fill up as the features they control are built.
   await pick(page, project, 'General')
@@ -68,8 +70,30 @@ test('an auditor browses, searches and filters the settings', async ({ page }, t
   // The filters narrow what is listed.
   await pick(page, project, 'System')
   await expect(list.getByRole('listitem')).toHaveCount(2)
+
+  // What Iglu takes from its environment is listed there too: read-only, and without the values.
+  await expect(environment.getByRole('listitem')).toHaveCount(9)
+  const mock = environment.getByRole('listitem').filter({ hasText: 'IGLU_MOCK' })
+  await expect(mock).toContainText('Mock mode')
+  await expect(mock).toContainText('Set in environment')
+  await expect(mock).toContainText('Hidden')
+  const roleMap = environment.getByRole('listitem').filter({ hasText: 'ROLE_MAP' })
+  await expect(roleMap).toContainText('Not set')
+  await expect(roleMap).not.toContainText('Set in environment')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  if (process.env.IGLU_SCREENSHOTS === '1') {
+    await page.screenshot({ path: `../docs/screenshots/settings-system-${project}.png`, fullPage: true })
+  }
+  await page.getByRole('searchbox', { name: 'Search settings' }).fill('migrations')
+  await expect(list.getByRole('listitem')).toHaveCount(1)
+  await expect(environment).toHaveCount(0)
+  await page.getByRole('searchbox', { name: 'Search settings' }).fill('')
+  await expect(environment).toBeVisible()
   await page.getByRole('checkbox', { name: 'Only two-person approval' }).check()
   await expect(list.getByRole('listitem')).toHaveCount(1)
+  await expect(environment).toHaveCount(0)
   await expect(list.getByRole('listitem')).toContainText('Trusted reverse proxies')
   await page.getByRole('checkbox', { name: 'Only two-person approval' }).uncheck()
   await expect(list.getByRole('listitem')).toHaveCount(2)

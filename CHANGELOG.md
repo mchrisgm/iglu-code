@@ -147,3 +147,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Admins change settings on that screen: changes are collected, reviewed as a
   list of From and To, and saved together. A changed setting can be reset to its
   default.
+- Settings → System also lists what Iglu takes from its environment, such as the
+  database connection and the encryption keys: read-only, marked "Set in
+  environment", and never with the value (`GET /api/admin/settings/system`).

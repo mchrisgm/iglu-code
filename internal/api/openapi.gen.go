@@ -439,6 +439,20 @@ type EligibleRole struct {
 	Scope AssignmentScope `json:"scope"`
 }
 
+// EnvironmentSetting A value Iglu reads from its environment at start (spec §5.7).
+type EnvironmentSetting struct {
+	Help  string `json:"help"`
+	Label string `json:"label"`
+
+	// Name The environment variable's name.
+	//
+	// Example: IGLU_BASE_URL
+	Name string `json:"name"`
+
+	// Set Whether the server was started with a value for it.
+	Set bool `json:"set"`
+}
+
 // Error The shape of every API error.
 type Error struct {
 	// Details Extra, code-specific information.
@@ -964,6 +978,9 @@ type ServerInterface interface {
 	// GetSettingsRegistry Every setting's definition, and the categories they sit in.
 	// (GET /api/admin/settings/registry)
 	GetSettingsRegistry(w http.ResponseWriter, r *http.Request)
+	// GetSystemSettings The values Iglu takes from its environment, without the values.
+	// (GET /api/admin/settings/system)
+	GetSystemSettings(w http.ResponseWriter, r *http.Request)
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
@@ -1417,6 +1434,20 @@ func (siw *ServerInterfaceWrapper) GetSettingsRegistry(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetSettingsRegistry(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSystemSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetSystemSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSystemSettings(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2069,6 +2100,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings", wrapper.ListSettings)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/settings", wrapper.ChangeSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/registry", wrapper.GetSettingsRegistry)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/system", wrapper.GetSystemSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/people", wrapper.ListMockPeople)
 
 	return m
@@ -3240,6 +3272,57 @@ func (response GetSettingsRegistry403JSONResponse) VisitGetSettingsRegistryRespo
 	return err
 }
 
+type GetSystemSettingsRequestObject struct {
+}
+
+type GetSystemSettingsResponseObject interface {
+	VisitGetSystemSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetSystemSettings200JSONResponse struct {
+	Settings []EnvironmentSetting `json:"settings"`
+}
+
+func (response GetSystemSettings200JSONResponse) VisitGetSystemSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSystemSettings401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetSystemSettings401JSONResponse) VisitGetSystemSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSystemSettings403JSONResponse Error
+
+func (response GetSystemSettings403JSONResponse) VisitGetSystemSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListUsersRequestObject struct {
 	Params ListUsersParams
 }
@@ -4318,6 +4401,9 @@ type StrictServerInterface interface {
 	// GetSettingsRegistry Every setting's definition, and the categories they sit in.
 	// (GET /api/admin/settings/registry)
 	GetSettingsRegistry(ctx context.Context, request GetSettingsRegistryRequestObject) (GetSettingsRegistryResponseObject, error)
+	// GetSystemSettings The values Iglu takes from its environment, without the values.
+	// (GET /api/admin/settings/system)
+	GetSystemSettings(ctx context.Context, request GetSystemSettingsRequestObject) (GetSystemSettingsResponseObject, error)
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
@@ -4899,6 +4985,30 @@ func (sh *strictHandler) GetSettingsRegistry(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetSettingsRegistryResponseObject); ok {
 		if err := validResponse.VisitGetSettingsRegistryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSystemSettings operation middleware
+func (sh *strictHandler) GetSystemSettings(w http.ResponseWriter, r *http.Request) {
+	var request GetSystemSettingsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSystemSettings(ctx, request.(GetSystemSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSystemSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSystemSettingsResponseObject); ok {
+		if err := validResponse.VisitGetSystemSettingsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

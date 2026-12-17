@@ -113,6 +113,11 @@ values there too: each change joins a list, **Review changes** shows it as From
 and To, and saving applies the whole list at once. A changed setting can be
 reset to its default.
 
+The **System** category also lists the values Iglu takes from its environment
+(the database connection, the encryption keys, the sign-in secrets and so on).
+They are read-only there and marked **Set in environment**; the values
+themselves are never sent to the browser.
+
 ## Roles and permissions
 
 Administering Iglu is built on permissions grouped into roles. The generated

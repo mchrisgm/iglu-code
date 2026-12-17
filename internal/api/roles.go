@@ -44,6 +44,7 @@ var adminOperations = map[string]roles.Permission{
 
 	"GetSettingsRegistry": "system.read",
 	"ListSettings":        "system.read",
+	"GetSystemSettings":   "system.read",
 	"ChangeSettings":      "settings.manage",
 }
 

@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** the Admin Settings area (row 7): System's environment values (7c3), then the policy engine (row 11).
+**Next task:** groups with nesting, policies and entitlements (row 11), split into slices when it is planned.
 
 ## Open pull requests
 
-- `feat/p0-5.7-settings-editing`: changing settings on the Settings screen, with review and reset (§5.7, §29).
+- `feat/p0-5.7-settings-system`: Settings → System, the read-only values from the environment (§5.7).
 
 ## Merged pull requests
 
@@ -72,6 +72,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#65](https://github.com/mchrisgm/iglu-code/pull/65) Settings read API: definitions and the values in force (§5.7, §28).
 - [#66](https://github.com/mchrisgm/iglu-code/pull/66) Settings change API: `PATCH /api/admin/settings`, all or none (§5.7, §28).
 - [#67](https://github.com/mchrisgm/iglu-code/pull/67) Admin → Settings: browsing, search and filters (§5.7, §29).
+- [#69](https://github.com/mchrisgm/iglu-code/pull/69) Changing settings on the Settings screen, with review and reset (§5.7, §29).
 
 ## P0 order of work
 
@@ -92,8 +93,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 7a | Reading: `GET /api/admin/settings/registry` (definitions) and `GET /api/admin/settings?category=` (values, who changed them, "differs from environment seed") (D-066) | §5.7, §28 | merged (#65) |
 | 7b | Changing: `PATCH /api/admin/settings`, all or none, reset to default, refusing a change that would lock admins out (D-067). Applies at once until change approval (§13.1, P1) | §5.7, §28 | merged (#66) |
 | 7c1 | **Admin → Settings**: categories, search across all settings, "Only changed" and "Only two-person approval" filters, value in force with default, who changed it, badges (D-068) | §5.7, §29 | merged (#67) |
-| 7c2 | Changing settings on the screen: a control per type, numbers checked as entered, Review changes with From and To, reset to default, the server's refusals shown per change, changes kept across a fresh sign-in (D-069) | §5.7, §29 | in review |
-| 7c3 | Settings → System: the read-only bootstrap values, "Set in environment" | §5.7 | |
+| 7c2 | Changing settings on the screen: a control per type, numbers checked as entered, Review changes with From and To, reset to default, the server's refusals shown per change, changes kept across a fresh sign-in (D-069) | §5.7, §29 | merged (#69) |
+| 7c3 | Settings → System: `GET /api/admin/settings/system` and the list of values Iglu takes from its environment, never with their values, marked "Set in environment" (D-070) | §5.7, §28 | in review |
 | 8 | Mock mode foundations and `make demo` | §30 | merged (#14) |
 | 9a | Users, identities and server-side sessions | §4 | merged (#15) |
 | 9b | Sign-in routes, session cookie, Origin check, login rate limit, mock identity provider | §4, §30, §31 | merged (#16) |
@@ -204,6 +205,8 @@ for each feature lands in that feature's PR (§30).
 - Settings screen (D-069): leaving with unsaved changes gives no warning
   ([#68](https://github.com/mchrisgm/iglu-code/issues/68)).
 
+- Settings → System (D-070): listener addresses, TLS certificate paths and break-glass
+  are not listed until the server reads them from its environment (rows 14, 18 and P1).
 - Settings (D-066): "Overridden in N policies" and `GET /api/admin/settings/{key}/usage`
   arrive with groups and policies (row 11); a setting's history with §13.2 (P1).
 

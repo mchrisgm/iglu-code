@@ -713,6 +713,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/settings/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The values Iglu takes from its environment, without the values.
+         * @description Needs `system.read` for the whole organisation. These are the
+         *     bootstrap values Iglu needs before it can read its database, and its
+         *     master secrets. They cannot be changed here, and their values are
+         *     never served: only whether each one is set.
+         */
+        get: operations["getSystemSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mock/people": {
         parameters: {
             query?: never;
@@ -999,6 +1022,18 @@ export interface components {
              *     showing buttons only: each route checks again.
              */
             can_suspend: boolean;
+        };
+        /** @description A value Iglu reads from its environment at start (spec §5.7). */
+        EnvironmentSetting: {
+            /**
+             * @description The environment variable's name.
+             * @example IGLU_BASE_URL
+             */
+            name: string;
+            label: string;
+            help: string;
+            /** @description Whether the server was started with a value for it. */
+            set: boolean;
         };
         SettingCategory: {
             id: string;
@@ -2110,6 +2145,30 @@ export interface operations {
                         /** @description In the order of the dashboard's navigation. */
                         categories: components["schemas"]["SettingCategory"][];
                         settings: components["schemas"]["SettingDefinition"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getSystemSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The environment values, in a fixed order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        settings: components["schemas"]["EnvironmentSetting"][];
                     };
                 };
             };

@@ -353,6 +353,7 @@ func run(ctx context.Context) error {
 		Identity:       sessions,
 		Roles:          access,
 		Settings:       config,
+		Environment:    api.Environment(os.Getenv),
 		StepUpWindow:   func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
 		Providers:      providers,
 		AllowedProviders: func() []identity.Provider {

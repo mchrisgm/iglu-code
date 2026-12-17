@@ -291,3 +291,74 @@ func TestAnAdminCannotLockThemselvesOutThroughSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestEnvironmentValuesAreListedWithoutTheirValues(t *testing.T) {
+	s, pool := authServer(t)
+	s.environment = Environment(func(name string) string {
+		return map[string]string{
+			"IGLU_DATABASE_URL":        "db-password",
+			"IGLU_ENC_KEYS":            "k1:c2VjcmV0LWtleQ==",
+			"IGLU_BASE_URL":            "https://iglu.firm.example",
+			"IGLU_ENTRA_CLIENT_SECRET": "entra-secret",
+			"ROLE_MAP":                 "",
+			"UNRELATED":                "not-listed",
+		}[name]
+	})
+	const path = "/api/admin/settings/system"
+	if rec := call(s, http.MethodGet, path); rec.Code != http.StatusUnauthorized {
+		t.Errorf("signed out, GET = %d", rec.Code)
+	}
+	if rec := call(s, http.MethodGet, path, signIn(t, s, "microsoft", "dave")); rec.Code != http.StatusForbidden {
+		t.Errorf("with no role, GET = %d", rec.Code)
+	}
+	// Seeing one cost centre's state does not open it: these are the whole platform's.
+	carol := signIn(t, s, "microsoft", "carol")
+	made(t, s, carol, `{"name":"role_reader","permissions":["roles.read"]}`)
+	made(t, s, carol, `{"name":"desk_watcher","permissions":["system.read"]}`)
+	signIn(t, s, "microsoft", "nina")
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO role_assignments (role_id, principal_type, principal_id, scope_json)
+		SELECT r.id, 'user', u.id::text,
+			CASE r.name WHEN 'desk_watcher' THEN '{"type":"cost_centres","values":["CC-700"]}'::jsonb ELSE '{"type":"global"}'::jsonb END
+		FROM roles r JOIN users u ON (r.name, u.display_name) IN (('role_reader', 'Dave Diaz'), ('desk_watcher', 'Nina Nash'))`); err != nil {
+		t.Fatal(err)
+	}
+	if rec := call(s, http.MethodGet, path, signIn(t, s, "microsoft", "dave")); rec.Code != http.StatusForbidden {
+		t.Errorf("reading roles only, GET = %d", rec.Code)
+	}
+	if rec := call(s, http.MethodGet, path, signIn(t, s, "microsoft", "nina")); rec.Code != http.StatusForbidden {
+		t.Errorf("seeing one cost centre's state, GET = %d", rec.Code)
+	}
+
+	rec := call(s, http.MethodGet, path, signIn(t, s, "microsoft", "erin"))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET = %d %s", rec.Code, rec.Body)
+	}
+	for _, secret := range []string{"db-password", "c2VjcmV0", "iglu.firm.example", "entra-secret", "not-listed", "UNRELATED"} {
+		if strings.Contains(rec.Body.String(), secret) {
+			t.Errorf("the answer holds %q", secret)
+		}
+	}
+	got := decode[struct{ Settings []EnvironmentSetting }](t, rec).Settings
+	var names []string
+	set := map[string]bool{}
+	for _, e := range got {
+		names = append(names, e.Name)
+		set[e.Name] = e.Set
+		if e.Label == "" || e.Help == "" {
+			t.Errorf("%s has no label or help", e.Name)
+		}
+	}
+	want := []string{
+		"IGLU_BASE_URL", "IGLU_DATABASE_URL", "IGLU_ENC_KEYS", "IGLU_ENTRA_CLIENT_SECRET", "IGLU_GITHUB_CLIENT_SECRET",
+		"IGLU_BOOTSTRAP_ADMIN_UPNS", "ROLE_MAP", "IGLU_MOCK", "IGLU_ALLOW_INSECURE_DEV",
+	}
+	if !slices.Equal(names, want) {
+		t.Errorf("names = %v, want %v", names, want)
+	}
+	for _, name := range want {
+		if wantSet := slices.Contains(want[:4], name); set[name] != wantSet {
+			t.Errorf("%s set = %v, want %v", name, set[name], wantSet)
+		}
+	}
+}
