@@ -20,6 +20,7 @@ import (
 // Service serves global setting values from memory. It is safe for concurrent
 // use.
 type Service struct {
+	pool    *pgxpool.Pool
 	queries *store.Queries
 
 	mu     sync.RWMutex
@@ -29,7 +30,7 @@ type Service struct {
 
 // New returns a Service with no values loaded; call Load before reading.
 func New(pool *pgxpool.Pool) *Service {
-	return &Service{queries: store.New(pool)}
+	return &Service{pool: pool, queries: store.New(pool)}
 }
 
 // Load replaces the in-memory values with what the database holds. A stored

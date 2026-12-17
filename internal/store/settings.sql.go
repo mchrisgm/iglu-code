@@ -11,6 +11,16 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteSetting = `-- name: DeleteSetting :exec
+DELETE FROM settings WHERE key = $1
+`
+
+// Back to the built-in default.
+func (q *Queries) DeleteSetting(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, deleteSetting, key)
+	return err
+}
+
 const getSetting = `-- name: GetSetting :one
 SELECT key, value_json, updated_by, updated_at, change_request_id
 FROM settings
@@ -119,18 +129,20 @@ func (q *Queries) SeedSetting(ctx context.Context, arg SeedSettingParams) error 
 }
 
 const upsertSetting = `-- name: UpsertSetting :exec
-INSERT INTO settings (key, value_json)
-VALUES ($1, $2)
+INSERT INTO settings (key, value_json, updated_by)
+VALUES ($1, $2, $3)
 ON CONFLICT (key) DO UPDATE
-SET value_json = EXCLUDED.value_json, updated_at = now()
+SET value_json = EXCLUDED.value_json, updated_by = EXCLUDED.updated_by, updated_at = now()
 `
 
 type UpsertSettingParams struct {
 	Key       string
 	ValueJson []byte
+	UpdatedBy pgtype.UUID
 }
 
+// updated_by is null for a change no person made.
 func (q *Queries) UpsertSetting(ctx context.Context, arg UpsertSettingParams) error {
-	_, err := q.db.Exec(ctx, upsertSetting, arg.Key, arg.ValueJson)
+	_, err := q.db.Exec(ctx, upsertSetting, arg.Key, arg.ValueJson, arg.UpdatedBy)
 	return err
 }

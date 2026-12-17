@@ -681,7 +681,14 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change the global value of one or more settings.
+         * @description Needs `settings.manage` and a recent sign-in. Every change is checked
+         *     against its setting's definition, and all are stored together or none
+         *     is: when any is refused the answer is 422 `invalid`, with `details`
+         *     giving the reason by setting key. A stored change is in force at once.
+         */
+        patch: operations["changeSettings"];
         trace?: never;
     };
     "/api/admin/settings/registry": {
@@ -1041,6 +1048,13 @@ export interface components {
             since: string;
             /** @description The environment variable that sets the value at first start only. */
             env_seed?: string;
+        };
+        /** @description Give `value`, or `reset` to go back to the built-in default. */
+        SettingChange: {
+            key: string;
+            /** @description The new value, in the JSON form the setting's type takes. */
+            value?: unknown;
+            reset?: boolean;
         };
         SettingValue: {
             key: string;
@@ -2038,6 +2052,37 @@ export interface operations {
                 content: {
                     "application/json": {
                         settings: components["schemas"]["SettingValue"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    changeSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    changes: components["schemas"]["SettingChange"][];
+                };
+            };
+        };
+        responses: {
+            /** @description The changed settings, as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        applied: components["schemas"]["SettingValue"][];
                     };
                 };
             };

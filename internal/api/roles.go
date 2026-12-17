@@ -44,6 +44,7 @@ var adminOperations = map[string]roles.Permission{
 
 	"GetSettingsRegistry": "system.read",
 	"ListSettings":        "system.read",
+	"ChangeSettings":      "settings.manage",
 }
 
 // reachLists are the lists that show each caller what their role reaches,
@@ -221,6 +222,7 @@ func (r refused) VisitCreateRoleResponse(w http.ResponseWriter) error     { retu
 func (r refused) VisitCheckAccessResponse(w http.ResponseWriter) error    { return r.write(w) }
 func (r refused) VisitListUsersResponse(w http.ResponseWriter) error      { return r.write(w) }
 func (r refused) VisitListSettingsResponse(w http.ResponseWriter) error   { return r.write(w) }
+func (r refused) VisitChangeSettingsResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitSuspendUserResponse(w http.ResponseWriter) error    { return r.write(w) }
 func (r refused) VisitReinstateUserResponse(w http.ResponseWriter) error  { return r.write(w) }
 func (r refused) VisitActivateMyRoleResponse(w http.ResponseWriter) error { return r.write(w) }

@@ -178,3 +178,116 @@ func TestASensitiveValueIsNeverServed(t *testing.T) {
 		t.Errorf("a sensitive setting lost who changed it: %+v", masked)
 	}
 }
+
+func TestAnAdminChangesSettings(t *testing.T) {
+	s, pool := authServer(t)
+	const path = "/api/admin/settings"
+	carol := signIn(t, s, "microsoft", "carol")
+	erin := signIn(t, s, "microsoft", "erin") // reads settings, may not change them
+	const one = `{"changes":[{"key":"admins.min_admins","value":1}]}`
+	if rec := send(s, http.MethodPatch, path, one); rec.Code != http.StatusUnauthorized {
+		t.Errorf("signed out, PATCH = %d", rec.Code)
+	}
+	rec := send(s, http.MethodPatch, path, one, erin)
+	if got := decode[Error](t, rec); rec.Code != http.StatusForbidden || !strings.Contains(got.Message, "settings.manage") {
+		t.Errorf("an auditor, PATCH = %d %+v", rec.Code, got)
+	}
+
+	// One wrong change refuses them all, and each is explained by key.
+	rec = send(s, http.MethodPatch, path, `{"changes":[
+		{"key":"system.auto_migrate","value":false},
+		{"key":"admins.min_admins","value":0},
+		{"key":"no.such.key","value":1}]}`, carol)
+	got := decode[Error](t, rec)
+	if rec.Code != http.StatusUnprocessableEntity || got.Error != "invalid" || got.Details == nil || len(*got.Details) != 2 ||
+		(*got.Details)["no.such.key"] != "There is no such setting." || (*got.Details)["admins.min_admins"] == nil {
+		t.Errorf("a wrong change = %d %+v (details %v)", rec.Code, got, got.Details)
+	}
+	if n := count(t, pool, "settings"); n != 0 {
+		t.Errorf("%d settings stored by a refused request", n)
+	}
+	if rec := send(s, http.MethodPatch, path, `{"changes":[]}`, carol); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("no changes, PATCH = %d", rec.Code)
+	}
+
+	rec = send(s, http.MethodPatch, path, `{"changes":[
+		{"key":"admins.min_admins","value":1},
+		{"key":"identity.github_orgs","value":["acme"]}]}`, carol)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PATCH = %d %s", rec.Code, rec.Body)
+	}
+	applied := decode[struct{ Applied []SettingValue }](t, rec).Applied
+	if len(applied) != 2 || applied[0].Key != "admins.min_admins" || applied[0].Value != float64(1) || !applied[0].Changed ||
+		deref(applied[0].UpdatedBy) != "Carol Clark" || applied[0].UpdatedAt == nil || applied[1].Key != "identity.github_orgs" {
+		t.Errorf("applied = %+v", applied)
+	}
+	// In force at once: the server that took the change answers with it.
+	var minimum int
+	if err := s.settings.Decode("admins.min_admins", &minimum); err != nil || minimum != 1 {
+		t.Errorf("admins.min_admins in force = %d (%v), want 1", minimum, err)
+	}
+
+	rec = send(s, http.MethodPatch, path, `{"changes":[{"key":"admins.min_admins","reset":true}]}`, carol)
+	applied = decode[struct{ Applied []SettingValue }](t, rec).Applied
+	if rec.Code != http.StatusOK || len(applied) != 1 || applied[0].Value != float64(2) || applied[0].Changed || applied[0].UpdatedBy != nil {
+		t.Errorf("a reset = %d %+v", rec.Code, applied)
+	}
+	// "reset": false with a value is an ordinary change.
+	rec = send(s, http.MethodPatch, path, `{"changes":[{"key":"admins.min_admins","value":3,"reset":false}]}`, carol)
+	if applied = decode[struct{ Applied []SettingValue }](t, rec).Applied; rec.Code != http.StatusOK || len(applied) != 1 || applied[0].Value != float64(3) {
+		t.Errorf("a value with reset false = %d %+v", rec.Code, applied)
+	}
+
+	// Changing how Iglu runs needs a recent sign-in.
+	if _, err := pool.Exec(t.Context(), `UPDATE sessions SET authenticated_at = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if got := decode[Error](t, send(s, http.MethodPatch, path, one, carol)); got.Error != "step_up_required" {
+		t.Errorf("PATCH with no recent sign-in: %+v", got)
+	}
+	if err := s.settings.Decode("admins.min_admins", &minimum); err != nil || minimum != 3 {
+		t.Errorf("after the refused change admins.min_admins = %d (%v), want 3", minimum, err)
+	}
+}
+
+func TestAnAdminCannotLockThemselvesOutThroughSettings(t *testing.T) {
+	s, pool := authServer(t)
+	const path = "/api/admin/settings"
+	carol := signIn(t, s, "microsoft", "carol")
+	patch := func(change string) (int, Error) {
+		rec := send(s, http.MethodPatch, path, `{"changes":[{"key":"system.auto_migrate","value":false},`+change+`]}`, carol)
+		return rec.Code, decode[Error](t, rec)
+	}
+	// A rule her own account does not match would switch her roles off.
+	code, got := patch(`{"key":"admins.admin_upn_pattern","value":"^adm-.*@firm\\.example$"}`)
+	if code != http.StatusConflict || got.Error != "conflict" || !strings.Contains(got.Message, "carol@firm.example") {
+		t.Errorf("a rule that leaves her out = %d %+v", code, got)
+	}
+	// Roles do not count in a session of another provider (D-040).
+	code, got = patch(`{"key":"identity.login_providers","value":["github"]}`)
+	if code != http.StatusConflict || got.Error != "conflict" || !strings.Contains(got.Message, "Microsoft") {
+		t.Errorf("taking away the provider she signed in with = %d %+v", code, got)
+	}
+	if n := count(t, pool, "settings"); n != 0 {
+		t.Errorf("%d settings stored by refused requests", n)
+	}
+	// Only her Microsoft account is held to the rule: roles never count in
+	// a GitHub session, whatever its name.
+	if _, err := pool.Exec(t.Context(), `INSERT INTO identities (provider, subject, user_id, login) VALUES ('github', '4242', $1, 'carol-clark')`,
+		userID(t, pool, "Carol Clark")); err != nil {
+		t.Fatal(err)
+	}
+	// A rule that keeps her, whatever the letter case, and a list that keeps
+	// Microsoft, are ordinary changes; so are an empty rule and a reset.
+	for _, change := range []string{
+		`{"key":"admins.admin_upn_pattern","value":"^CAROL@firm\\.example$"}`,
+		`{"key":"admins.admin_upn_pattern","value":""}`,
+		`{"key":"admins.admin_upn_pattern","reset":true}`,
+		`{"key":"identity.login_providers","value":["microsoft"]}`,
+		`{"key":"identity.login_providers","reset":true}`,
+	} {
+		if code, got := patch(change); code != http.StatusOK {
+			t.Errorf("%s = %d %+v", change, code, got)
+		}
+	}
+}

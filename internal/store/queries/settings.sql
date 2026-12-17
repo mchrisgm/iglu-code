@@ -9,10 +9,15 @@ FROM settings
 ORDER BY key;
 
 -- name: UpsertSetting :exec
-INSERT INTO settings (key, value_json)
-VALUES ($1, $2)
+-- updated_by is null for a change no person made.
+INSERT INTO settings (key, value_json, updated_by)
+VALUES ($1, $2, $3)
 ON CONFLICT (key) DO UPDATE
-SET value_json = EXCLUDED.value_json, updated_at = now();
+SET value_json = EXCLUDED.value_json, updated_by = EXCLUDED.updated_by, updated_at = now();
+
+-- name: DeleteSetting :exec
+-- Back to the built-in default.
+DELETE FROM settings WHERE key = $1;
 
 -- name: SeedSetting :exec
 -- Stores a first-start value; a value that is already stored wins.
