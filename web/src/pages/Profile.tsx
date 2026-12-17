@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useOutletContext } from 'react-router'
-import { deleteJSON, getJSON, type Me, type SessionInfo } from '../api/client'
-import { Button, ErrorState, Skeleton, StatusBadge } from '../components'
-import { endedMessage, providerName } from './profileCopy'
+import { useNavigate, useOutletContext, useSearchParams } from 'react-router'
+import { ApiError, deleteJSON, getJSON, postJSON, type AuthProviders, type Identity, type Me, type ProviderID, type SessionInfo } from '../api/client'
+import { Button, Dialog, ErrorState, Skeleton, StatusBadge } from '../components'
+import { endedMessage, linkReason, profileNotice, providerName } from './profileCopy'
 import './shell.css'
 import { useLoad } from './useLoad'
 import { describeUserAgent } from './userAgent'
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const dateOnly = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
 function When({ at }: { at: string }) {
   return <time dateTime={at}>{dateTime.format(new Date(at))}</time>
@@ -34,8 +35,157 @@ export function Profile() {
           <dd>{providerName[me.auth_provider]}</dd>
         </dl>
       </section>
+      <Accounts me={me} />
       <Sessions />
     </main>
+  )
+}
+
+/**
+ * The provider accounts this person signs in with. Linking goes to the
+ * provider and comes back to this page with a result code in the address;
+ * unlinking reloads the page the same way, so both report in one place.
+ */
+function Accounts({ me }: { me: Me }) {
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const [notice] = useState(() => profileNotice(params))
+  useEffect(() => {
+    // The result has been read; a reload or a shared link should not repeat it.
+    if (notice) navigate('/profile', { replace: true })
+  }, [notice, navigate])
+
+  const providers = useLoad(() => getJSON<AuthProviders>('/auth/providers'))
+  const [linkFailed, setLinkFailed] = useState<string>()
+  const [linking, setLinking] = useState<ProviderID>()
+  const [unlinking, setUnlinking] = useState<Identity>()
+
+  const link = (provider: ProviderID) => {
+    setLinking(provider)
+    setLinkFailed(undefined)
+    postJSON<{ location: string }>(`/api/me/link/${provider}`).then(
+      ({ location }) => window.location.assign(location),
+      (error) => {
+        setLinking(undefined)
+        setLinkFailed(
+          error instanceof ApiError && error.status === 429
+            ? 'Too many attempts. Wait a minute and try again.'
+            : `Unable to start linking ${providerName[provider]}. Check your connection and try again.`,
+        )
+      },
+    )
+  }
+
+  const canUnlink = (identity: Identity) => me.identities.some((other) => other.provider !== identity.provider && other.active)
+  const offered = providers.status === 'ready' ? providers.data.providers.filter((p) => !me.identities.some((i) => i.provider === p.id)) : []
+  return (
+    <section aria-labelledby="accounts-heading" data-tour="profile-accounts">
+      <h2 id="accounts-heading">Linked accounts</h2>
+      <p className="page__hint">The accounts you can sign in with. Iglu never links accounts on its own, even when they share an email address.</p>
+      {notice && (
+        <p className={notice.tone === 'error' ? 'notice notice--error' : 'notice'} role={notice.tone === 'error' ? 'alert' : 'status'}>
+          {notice.text}
+        </p>
+      )}
+      {linkFailed && (
+        <p className="notice notice--error" role="alert">
+          {linkFailed}
+        </p>
+      )}
+      <ul className="rows" aria-labelledby="accounts-heading">
+        {me.identities.map((identity) => (
+          <li key={identity.provider} className="rows__split">
+            <div>
+              <div className="rows__title">
+                {providerName[identity.provider]}
+                {!identity.active && <StatusBadge tone="danger">Sign-in disabled</StatusBadge>}
+              </div>
+              <div className="rows__meta">
+                <span>{identity.login}</span>
+                <span>
+                  Linked <time dateTime={identity.linked_at}>{dateOnly.format(new Date(identity.linked_at))}</time>
+                </span>
+              </div>
+            </div>
+            {canUnlink(identity) && (
+              <Button onClick={() => setUnlinking(identity)} data-tour={`unlink-${identity.provider}-button`}>
+                Unlink {providerName[identity.provider]}
+              </Button>
+            )}
+          </li>
+        ))}
+        {offered.map((p) => (
+          <li key={p.id} className="rows__split">
+            <div>
+              <div className="rows__title">{providerName[p.id]}</div>
+              <div className="rows__meta">
+                <span>Not linked. {linkReason[p.id]}</span>
+              </div>
+            </div>
+            <Button onClick={() => link(p.id)} loading={linking === p.id} data-tour={`link-${p.id}-button`}>
+              Link {providerName[p.id]}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {providers.status === 'loading' && <Skeleton label="Loading the accounts you can link" lines={1} />}
+      {providers.status === 'error' && (
+        <ErrorState title="Can’t load the accounts you can link" onRetry={providers.retry}>
+          Check your connection and try again.
+        </ErrorState>
+      )}
+      {me.identities.length === 1 && <p className="notice">This is the only account you can sign in with, so it can’t be unlinked.</p>}
+      <UnlinkDialog identity={unlinking} current={unlinking?.provider === me.auth_provider} onClose={() => setUnlinking(undefined)} />
+    </section>
+  )
+}
+
+function UnlinkDialog({ identity, current, onClose }: { identity?: Identity; current: boolean; onClose: () => void }) {
+  const [state, setState] = useState<'idle' | 'working' | 'failed'>('idle')
+  // Keep the last account while the dialog closes, so its text does not vanish first.
+  const [shown, setShown] = useState(identity)
+  useEffect(() => {
+    if (identity) {
+      setShown(identity)
+      setState('idle')
+    }
+  }, [identity])
+  if (!shown) return null
+  const name = providerName[shown.provider]
+
+  const unlink = () => {
+    setState('working')
+    deleteJSON<{ signed_out: boolean }>(`/api/me/identities/${shown.provider}`).then(
+      // A full load either way: the top bar and this page both read who you are.
+      ({ signed_out }) => window.location.assign(signed_out ? '/sign-in' : `/profile?unlinked=${shown.provider}`),
+      () => setState('failed'),
+    )
+  }
+
+  return (
+    <Dialog
+      open={identity !== undefined}
+      onClose={onClose}
+      title={`Unlink ${name}?`}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="danger" onClick={unlink} loading={state === 'working'} data-tour="confirm-unlink-button">
+            Unlink {name}
+          </Button>
+        </>
+      }
+    >
+      <p>
+        You’ll no longer be able to sign in to Iglu with {shown.login}, and sessions signed in with {name} will end.
+        {current && ' That includes this one, so you’ll be signed out.'}
+      </p>
+      {state === 'failed' && (
+        <p className="notice notice--error" role="alert">
+          Unable to unlink {name}. Check your connection and try again.
+        </p>
+      )}
+    </Dialog>
   )
 }
 

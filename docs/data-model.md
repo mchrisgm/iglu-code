@@ -53,7 +53,9 @@ The provider accounts a user signs in with. One user can have one of each provid
 | `status` | `text` | no | `active` or `disabled`. |
 | `linked_at` | `timestamptz` | no | Defaults to `now()`. |
 
-Primary key `(provider, subject)`, so an account belongs to one user only. Index on `user_id`.
+Primary key `(provider, subject)`, so an account belongs to one user only. Unique index
+on `(user_id, provider)`, so a user has at most one account of each provider. Index on
+`user_id`.
 
 ### `sessions`
 

@@ -571,3 +571,47 @@ and the two REST calls. A real sign-in needs a GitHub App.
   shell stylesheet, with `facts` (label and value pairs) and `rows` (like things on
   one surface) beside it. The logo can now be decorative where the name is next to
   it, so the top-bar home link is not announced as "Iglu Iglu".
+
+## D-032: Linking and unlinking accounts (§4, §31)
+
+- **One account of each provider per user.** The spec says "one user can have both
+  identities"; migration 00003 adds a unique index on `(user_id, provider)` so the
+  database enforces it. That lets the provider name the account, so the spec's
+  `DELETE /api/me/identities/{id}` takes the provider as `{id}` and no new ID column
+  is needed.
+- **Linking reuses the sign-in trip.** `POST /api/me/link/{provider}` needs a session
+  and passes the Origin check, sets the same single-use login cookie, and answers
+  with the provider's address for the page to open (a `fetch` cannot follow a
+  redirect to another site). It shares the sign-in rate limit.
+- **The state binds the link to the person.** For a link the state is
+  `SHA-256("iglu link state:" + user ID + ":" + login secret)`. The callback links
+  only when a live session's user and the login cookie reproduce the state, so a
+  link cannot complete signed out, in another person's session, or in another
+  browser, and it can never be confused with a sign-in state (different label). PKCE
+  already stops an attacker's code being redeemed in the victim's browser.
+- **Refusals.** An account that belongs to another user is never moved (`taken`); a
+  second account of the same provider is refused (`already`); a provider's own
+  refusal (GitHub membership) is `denied`; anything else is `failed`. The callback
+  goes to `/profile?link_error=<code>` or `/profile?linked=<provider>`, and the page
+  shows fixed words chosen by code, then drops the code from the address.
+- **Unlinking** is refused with 409 unless another *active* account remains; a
+  disabled one does not count. It ends the sessions that signed in with the
+  unlinked account. If that includes the asking session, the answer says
+  `signed_out` and clears the cookie, and the confirmation dialog warns first.
+- **Locking.** Link and unlink lock the user's row first, so two requests cannot
+  both decide "another account remains" and leave the user with none.
+- **`GET /api/me` lists `identities`** (provider, login, linked date, active). The
+  subject stays on the server.
+- **Not in this slice:** step-up before linking arrives with step-up itself (row
+  10); the admin "merge users" tool with the admin area. Both are in STATUS.md.
+
+## D-033: First-start value for trusted proxies; browser tests get their own addresses (§2, §31)
+
+- `system.trusted_proxy_cidrs` can take its first value from `TRUSTED_PROXY_CIDRS`.
+  Iglu runs behind the firm's reverse proxy from its first start (§2), before anyone
+  can open the Settings area, and until the proxy is trusted every person shares the
+  proxy's address and its rate limits.
+- The browser tests start the server with this machine trusted as a proxy and send
+  each test's requests with its own `X-Forwarded-For` address. The suite had grown
+  past the 300 requests a minute allowed per client; the limits stay as they are in
+  mock mode, and no test can use up another's allowance.

@@ -161,3 +161,4 @@ Trusted reverse proxies. Networks of the reverse proxies in front of Iglu. Only 
 | Needs a second approver | yes |
 | Sensitive | no |
 | Since | 0.1.0 |
+| First-start value from | the `TRUSTED_PROXY_CIDRS` environment variable |

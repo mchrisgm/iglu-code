@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test'
-import { overflow, scan, settled, signInAs } from './helpers'
+import { expect, overflow, scan, settled, signInAs, test } from './helpers'
 
 test('someone with no session is sent to sign in', async ({ page }) => {
   await page.goto('/')

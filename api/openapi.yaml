@@ -92,7 +92,10 @@ paths:
       summary: The provider sends the browser back here after sign-in.
       description: |
         Always answers with a redirect: to `/` with the session cookie set, or
-        to `/sign-in?error=<code>` when sign-in did not succeed.
+        to `/sign-in?error=<code>` when sign-in did not succeed. When the
+        sign-in was started by `POST /api/me/link/{provider}` it links the
+        account to the signed-in person instead and goes to
+        `/profile?linked=<provider>` or `/profile?link_error=<code>`.
       tags: [auth]
       security: []
       parameters:
@@ -150,6 +153,71 @@ paths:
               schema:
                 $ref: "#/components/schemas/Me"
         "401":
+          $ref: "#/components/responses/Error"
+  /api/me/link/{provider}:
+    post:
+      operationId: startLink
+      summary: Start linking another provider's account to the signed-in person.
+      description: |
+        Answers with the provider's sign-in address for the page to open. The
+        callback links the account only for the session that started here.
+        Shares the sign-in limit of 20 requests a minute per client.
+      tags: [me]
+      parameters:
+        - $ref: "#/components/parameters/Provider"
+      responses:
+        "200":
+          description: Where to send the browser.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [location]
+                properties:
+                  location:
+                    type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/me/identities/{id}:
+    delete:
+      operationId: unlinkIdentity
+      summary: Unlink one of the signed-in person's accounts.
+      description: |
+        A person holds at most one account of each provider, so the provider
+        names the account. Sessions signed in with it end. Refused with 409
+        when no other valid account would remain.
+      tags: [me]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/ProviderID"
+      responses:
+        "200":
+          description: Unlinked.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [signed_out]
+                properties:
+                  signed_out:
+                    type: boolean
+                    description: True when this session used that account and has ended.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
   /api/me/sessions:
     get:
@@ -269,7 +337,7 @@ components:
           description: True when every external system is simulated (spec §30).
     Me:
       type: object
-      required: [id, display_name, auth_provider]
+      required: [id, display_name, auth_provider, identities]
       properties:
         id:
           type: string
@@ -280,6 +348,26 @@ components:
           type: string
         auth_provider:
           $ref: "#/components/schemas/ProviderID"
+        identities:
+          type: array
+          description: The accounts this person can sign in with, oldest link first.
+          items:
+            $ref: "#/components/schemas/Identity"
+    Identity:
+      type: object
+      required: [provider, login, linked_at, active]
+      properties:
+        provider:
+          $ref: "#/components/schemas/ProviderID"
+        login:
+          type: string
+          description: The account's sign-in name at its last sign-in. For display only.
+        linked_at:
+          type: string
+          format: date-time
+        active:
+          type: boolean
+          description: False once the account can no longer sign in.
     SessionInfo:
       type: object
       required: [auth_provider, user_agent, signed_in_at, last_active_at, expires_at, current]

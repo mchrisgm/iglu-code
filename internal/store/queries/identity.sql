@@ -10,8 +10,8 @@ VALUES ($1, $2, $3)
 RETURNING id;
 
 -- name: CreateIdentity :exec
-INSERT INTO identities (provider, subject, user_id, login)
-VALUES ($1, $2, $3, $4);
+INSERT INTO identities (provider, subject, user_id, login, linked_at)
+VALUES ($1, $2, $3, $4, $5);
 
 -- name: RecordLogin :exec
 -- The provider is the source of the name, e-mail and login, so each sign-in
@@ -63,3 +63,25 @@ LIMIT 100;
 DELETE FROM sessions s
 WHERE s.user_id = (SELECT c.user_id FROM sessions c WHERE c.id_hash = $1)
   AND s.id_hash <> $1;
+
+-- name: ListIdentities :many
+-- A user's provider accounts, oldest link first.
+SELECT provider, subject, login, status, linked_at
+FROM identities
+WHERE user_id = $1
+ORDER BY linked_at, provider;
+
+-- name: LockUser :one
+-- Linking and unlinking take this lock first, so each decides on a set of
+-- accounts no other request is changing.
+SELECT id FROM users WHERE id = $1 FOR UPDATE;
+
+-- name: SetIdentityLogin :exec
+UPDATE identities SET login = $3 WHERE provider = $1 AND subject = $2;
+
+-- name: DeleteIdentity :exec
+DELETE FROM identities WHERE user_id = $1 AND provider = $2;
+
+-- name: DeleteSessionsByProvider :execrows
+-- Sessions signed in with an account end when that account is unlinked.
+DELETE FROM sessions WHERE user_id = $1 AND auth_provider = $2;
