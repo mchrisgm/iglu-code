@@ -111,6 +111,9 @@ func run(ctx context.Context) error {
 		return err
 	}
 	config := settings.New(pool)
+	if problems := config.Seed(ctx, os.Getenv); len(problems) > 0 {
+		return fmt.Errorf("configuration problems: %s", strings.Join(problems, "; "))
+	}
 	if err := config.Load(ctx); err != nil {
 		return err
 	}
@@ -142,7 +145,15 @@ func run(ctx context.Context) error {
 		UI:             webui.Files(),
 		Identity:       sessions,
 		Providers:      providers,
-		Mock:           cfg.mock,
+		AllowedProviders: func() []identity.Provider {
+			var allowed []identity.Provider
+			if err := config.Decode("identity.login_providers", &allowed); err != nil {
+				// Fail closed: with the setting unreadable, nobody new signs in.
+				slog.Error("cannot read identity.login_providers", "error", err.Error())
+			}
+			return allowed
+		},
+		Mock: cfg.mock,
 	}))
 }
 

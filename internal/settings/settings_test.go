@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -138,5 +139,65 @@ func TestRunPicksUpChangesMadeByAnotherInstance(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not stop when its context was cancelled")
+	}
+}
+
+const providersKey = "identity.login_providers" // seeded by LOGIN_PROVIDERS
+
+func providers(t *testing.T, s *Service) []string {
+	t.Helper()
+	var got []string
+	if err := s.Decode(providersKey, &got); err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func env(values map[string]string) func(string) string {
+	return func(k string) string { return values[k] }
+}
+
+func TestSeedStoresAnEnvironmentValueOnFirstStartOnly(t *testing.T) {
+	pool := newPool(t)
+	ctx := context.Background()
+
+	s := New(pool)
+	if problems := s.Seed(ctx, env(map[string]string{"LOGIN_PROVIDERS": "github"})); len(problems) != 0 {
+		t.Fatalf("Seed: %q", problems)
+	}
+	if got := providers(t, loaded(t, pool)); len(got) != 1 || got[0] != "github" {
+		t.Fatalf("after the first start: %q, want [github]", got)
+	}
+
+	// Later starts: the database wins, whatever the environment says now.
+	if err := s.Set(ctx, providersKey, json.RawMessage(`["microsoft"]`)); err != nil {
+		t.Fatal(err)
+	}
+	if problems := New(pool).Seed(ctx, env(map[string]string{"LOGIN_PROVIDERS": "github"})); len(problems) != 0 {
+		t.Fatalf("second Seed: %q", problems)
+	}
+	if got := providers(t, loaded(t, pool)); len(got) != 1 || got[0] != "microsoft" {
+		t.Errorf("after a later start: %q, want the stored [microsoft]", got)
+	}
+}
+
+func TestSeedLeavesTheDefaultWhenTheVariableIsUnset(t *testing.T) {
+	pool := newPool(t)
+	if problems := New(pool).Seed(context.Background(), env(nil)); len(problems) != 0 {
+		t.Fatalf("Seed: %q", problems)
+	}
+	if got := providers(t, loaded(t, pool)); len(got) != 2 {
+		t.Errorf("providers = %q, want the default of both", got)
+	}
+}
+
+func TestSeedReportsAnInvalidValueAndStoresNothing(t *testing.T) {
+	pool := newPool(t)
+	problems := New(pool).Seed(context.Background(), env(map[string]string{"LOGIN_PROVIDERS": "microsoft,okta"}))
+	if len(problems) != 1 || !strings.Contains(problems[0], "LOGIN_PROVIDERS") {
+		t.Fatalf("problems = %q, want one naming LOGIN_PROVIDERS", problems)
+	}
+	if got := providers(t, loaded(t, pool)); len(got) != 2 {
+		t.Errorf("providers = %q, want the default: nothing should be stored", got)
 	}
 }

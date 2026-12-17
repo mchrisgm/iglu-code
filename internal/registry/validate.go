@@ -168,3 +168,44 @@ func validDomain(s string) bool {
 	}
 	return true
 }
+
+// ParseSeed turns the text of an environment variable into the setting's JSON
+// value and validates it. Lists are comma-separated; text values are taken
+// as they are, without JSON quoting.
+func (d Definition) ParseSeed(text string) (json.RawMessage, error) {
+	raw, err := seedJSON(d.Type, d.Elem, text)
+	if err != nil {
+		return nil, err
+	}
+	if err := d.Validate(raw); err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+
+func seedJSON(typ, elem Type, text string) (json.RawMessage, error) {
+	text = strings.TrimSpace(text)
+	switch typ {
+	case TypeBool:
+		if text != "true" && text != "false" {
+			return nil, errors.New("must be true or false")
+		}
+		return json.RawMessage(text), nil
+	case TypeInt, TypeNumber:
+		if !json.Valid([]byte(text)) {
+			return nil, errors.New("must be a number")
+		}
+		return json.RawMessage(text), nil
+	case TypeList:
+		items := make([]json.RawMessage, 0)
+		for i, part := range strings.Split(text, ",") {
+			item, err := seedJSON(elem, "", part)
+			if err != nil {
+				return nil, fmt.Errorf("item %d: %w", i+1, err)
+			}
+			items = append(items, item)
+		}
+		return json.Marshal(items)
+	}
+	return json.Marshal(text)
+}

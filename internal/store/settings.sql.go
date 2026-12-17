@@ -59,6 +59,23 @@ func (q *Queries) ListSettings(ctx context.Context) ([]ListSettingsRow, error) {
 	return items, nil
 }
 
+const seedSetting = `-- name: SeedSetting :exec
+INSERT INTO settings (key, value_json)
+VALUES ($1, $2)
+ON CONFLICT (key) DO NOTHING
+`
+
+type SeedSettingParams struct {
+	Key       string
+	ValueJson []byte
+}
+
+// Stores a first-start value; a value that is already stored wins.
+func (q *Queries) SeedSetting(ctx context.Context, arg SeedSettingParams) error {
+	_, err := q.db.Exec(ctx, seedSetting, arg.Key, arg.ValueJson)
+	return err
+}
+
 const upsertSetting = `-- name: UpsertSetting :exec
 INSERT INTO settings (key, value_json)
 VALUES ($1, $2)

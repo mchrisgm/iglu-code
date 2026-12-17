@@ -234,8 +234,7 @@ because settings such as the trusted proxy list are read on every request.
   requests and history wrap it when roles (§4.1) and governance (§13) land; nothing
   exposes it over HTTP yet, so `updated_by` and `change_request_id` stay empty.
 - **Environment seeds** (§5.7: an upper-case name seeds a value on first start) are
-  added with the first setting that has such a name in the spec, `MIN_ADMINS` and its
-  neighbours in the roles work. Neither setting registered so far has one.
+  described in D-028.
 
 ## D-020: Client IP and the global rate limit (§31)
 
@@ -434,3 +433,22 @@ because settings such as the trusted proxy list are read on every request.
   value sealed before a restart is simply unreadable after it.
 - `iglu-admin rotate-keys` lands with the first table that stores sealed values
   (Microsoft sign-in, next).
+
+## D-028: First-start values from the environment (§5.7)
+
+- **A setting's definition names its environment variable** (`EnvSeed`), using the
+  upper-case name the spec gives it. At startup, before values are loaded, each such
+  variable that is set is parsed, validated and stored **only if nothing is stored for
+  that setting yet** (one `INSERT … ON CONFLICT DO NOTHING`, so two instances starting
+  together cannot disagree). After that the database wins, as the spec says.
+- **Text format.** Lists are comma-separated, `true`/`false` for switches, numbers as
+  written, everything else as plain text with no JSON quoting.
+- **A seed that does not validate stops startup** with the variable named. Skipping it
+  would leave the operator believing a value is in force when the default is.
+- The "Differs from environment seed" badge belongs to the Admin Settings area (row 7).
+- **`identity.login_providers`** (seed `LOGIN_PROVIDERS`) is the first seeded setting.
+  It lists the providers people may use; a provider is offered only if it is listed
+  **and** configured, so the default of both is safe. The API reads it on each
+  request: turning a provider off stops new sign-ins at once, including one already
+  at the provider's page. Sessions that exist are not ended by this setting.
+  If the setting cannot be read, no provider is offered.

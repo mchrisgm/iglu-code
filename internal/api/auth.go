@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -107,6 +108,16 @@ func setCookie(ctx context.Context, name, value string, maxAge int) {
 	})
 }
 
+// provider returns a sign-in provider if it is configured and the
+// identity.login_providers setting allows it at this moment.
+func (s *Server) provider(id identity.Provider) (identity.Authenticator, bool) {
+	p, configured := s.providers[id]
+	if !configured || (s.allowed != nil && !slices.Contains(s.allowed(), id)) {
+		return nil, false
+	}
+	return p, true
+}
+
 // GetAuthProviders lists the enabled providers for the sign-in page.
 func (s *Server) GetAuthProviders(context.Context, GetAuthProvidersRequestObject) (GetAuthProvidersResponseObject, error) {
 	out := AuthProviders{Mock: s.mock}
@@ -115,7 +126,7 @@ func (s *Server) GetAuthProviders(context.Context, GetAuthProvidersRequestObject
 		Name string     `json:"name"`
 	}{}
 	for _, p := range providerNames {
-		if _, enabled := s.providers[p.id]; enabled {
+		if _, enabled := s.provider(p.id); enabled {
 			out.Providers = append(out.Providers, struct {
 				Id   ProviderID `json:"id"`
 				Name string     `json:"name"`
@@ -128,7 +139,7 @@ func (s *Server) GetAuthProviders(context.Context, GetAuthProvidersRequestObject
 // StartLogin sends the browser to the provider with a fresh random state,
 // which it also keeps in a cookie for the callback to compare (spec §4).
 func (s *Server) StartLogin(ctx context.Context, request StartLoginRequestObject) (StartLoginResponseObject, error) {
-	provider, enabled := s.providers[identity.Provider(request.Provider)]
+	provider, enabled := s.provider(identity.Provider(request.Provider))
 	if !enabled {
 		return StartLogin404JSONResponse{ErrorJSONResponse{Error: "not_found", Message: "That sign-in provider is not enabled."}}, nil
 	}
@@ -162,7 +173,7 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 	sent, _ := x.r.Cookie(loginCookie)
 	setCookie(ctx, loginCookie, "", -1)
 
-	provider, enabled := s.providers[identity.Provider(request.Provider)]
+	provider, enabled := s.provider(identity.Provider(request.Provider))
 	state, code := deref(request.Params.State), deref(request.Params.Code)
 	switch {
 	case !enabled || s.identity == nil:

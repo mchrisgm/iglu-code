@@ -308,3 +308,39 @@ func TestMockPeopleOnlyExistInMockMode(t *testing.T) {
 		t.Errorf("outside mock mode = %d, want 404", rec.Code)
 	}
 }
+
+func TestOnlyProvidersTheSettingAllowsAreOffered(t *testing.T) {
+	allowed := []identity.Provider{identity.GitHub}
+	s := New(Config{
+		Providers: map[identity.Provider]identity.Authenticator{
+			identity.Microsoft: mock.IdP(identity.Microsoft),
+			identity.GitHub:    mock.IdP(identity.GitHub),
+		},
+		AllowedProviders: func() []identity.Provider { return allowed },
+	})
+	listed := func() []string {
+		var ids []string
+		for _, p := range decode[AuthProviders](t, call(s, http.MethodGet, "/auth/providers")).Providers {
+			ids = append(ids, string(p.Id))
+		}
+		return ids
+	}
+
+	if got := listed(); len(got) != 1 || got[0] != "github" {
+		t.Errorf("providers = %q, want [github]", got)
+	}
+	if rec := call(s, http.MethodGet, "/auth/login/microsoft"); rec.Code != http.StatusNotFound {
+		t.Errorf("login start for a provider that is not allowed = %d, want 404", rec.Code)
+	}
+	// A sign-in already under way must not finish once the provider is turned off.
+	start := call(s, http.MethodGet, "/auth/login/github")
+	state := cookie(start, loginCookie)
+	allowed = nil
+	rec := call(s, http.MethodGet, "/auth/callback/github?code=hugo&state="+state.Value, state)
+	if loc := rec.Header().Get("Location"); loc != "/sign-in?error=sign_in_failed" {
+		t.Errorf("callback after the provider was turned off went to %q", loc)
+	}
+	if got := listed(); len(got) != 0 {
+		t.Errorf("providers = %q after the change, want none: the setting applies at once", got)
+	}
+}
