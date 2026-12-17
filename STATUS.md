@@ -8,10 +8,8 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 ## Open pull requests
 
-- [#11](https://github.com/mchrisgm/iglu-code/pull/11) `feat/p0-31-client-ip-rate-limits`: client IP behind trusted proxies, the
-  `system.trusted_proxy_cidrs` setting, global per-client rate limit (§31).
-- `feat/p0-29-design-system`: `web/` scaffold, design tokens with measured contrast, core
-  components, reference page, Vitest, Playwright and `npm audit` in the gate (§29). Stacked on #11.
+- [#12](https://github.com/mchrisgm/iglu-code/pull/12) `feat/p0-29-design-system`: `web/` scaffold, design tokens with measured contrast, core
+  components, reference page, Vitest, Playwright and `npm audit` in the gate (§29).
 
 ## Merged pull requests
 
@@ -24,6 +22,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#8](https://github.com/mchrisgm/iglu-code/pull/8) Request IDs, access log, panic recovery, security headers, body limit (§3, §31).
 - [#9](https://github.com/mchrisgm/iglu-code/pull/9) Settings registry: definitions, categories, validation, generated reference (§5.7).
 - [#10](https://github.com/mchrisgm/iglu-code/pull/10) `internal/settings`: global values served from memory, validated writes, reload across instances (§5.7).
+- [#11](https://github.com/mchrisgm/iglu-code/pull/11) Client IP behind trusted proxies, `system.trusted_proxy_cidrs`, global per-client rate limit (§31).
 
 ## P0 order of work
 
@@ -37,8 +36,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 4 | HTTP middleware: request ID, logging, recovery, security headers, size limits | §3, §31 | merged (#8) |
 | 5 | Settings registry: definitions, validation, generated reference | §5.7, §3 | merged (#9) |
 | 5b | Setting values: storage, validated writes, reload across instances | §5.7 | merged (#10) |
-| 4b | Client IP behind trusted proxies, global rate limit | §31 | in review (#11) |
-| 6 | Design system: tokens and core components (first UI PR) | §29 | in review |
+| 4b | Client IP behind trusted proxies, global rate limit | §31 | merged (#11) |
+| 6 | Design system: tokens and core components (first UI PR) | §29 | in review (#12) |
 | 7 | Admin Settings area | §5.7 | |
 | 8 | Mock mode foundations and `make demo` | §30 | |
 | 9 | Microsoft and GitHub login | §4 | |
