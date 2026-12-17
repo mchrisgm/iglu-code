@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -29,6 +30,9 @@ type Config struct {
 	// TrustedProxies returns the current system.trusted_proxy_cidrs setting.
 	// It is called on every request; nil means no proxy is trusted.
 	TrustedProxies func() []netip.Prefix
+	// UI is the built web app (index.html and its assets). Nil serves the API
+	// alone.
+	UI fs.FS
 }
 
 // Server serves every route in api/openapi.yaml.
@@ -36,6 +40,7 @@ type Server struct {
 	checks         map[string]Check
 	trustedProxies func() []netip.Prefix
 	limiter        *rateLimiter
+	ui             fs.FS
 	mux            *http.ServeMux
 	handler        http.Handler // mux behind the standard middleware
 	routes         []string     // registered "METHOD /path" patterns, for the route check
@@ -47,6 +52,7 @@ func New(cfg Config) *Server {
 		checks:         cfg.Checks,
 		trustedProxies: cfg.TrustedProxies,
 		limiter:        newRateLimiter(globalRatePerMinute),
+		ui:             cfg.UI,
 		mux:            http.NewServeMux(),
 	}
 	strict := NewStrictHandlerWithOptions(s, nil, StrictHTTPServerOptions{
@@ -99,6 +105,9 @@ func (s *Server) fallback(w http.ResponseWriter, r *http.Request) {
 	if len(allowed) > 0 {
 		w.Header().Set("Allow", strings.Join(allowed, ", "))
 		WriteError(w, http.StatusMethodNotAllowed, "method_not_allowed", "This address does not accept that method.", nil)
+		return
+	}
+	if s.serveUI(w, r) {
 		return
 	}
 	WriteError(w, http.StatusNotFound, "not_found", "There is nothing at this address.", nil)

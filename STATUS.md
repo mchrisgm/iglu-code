@@ -4,12 +4,12 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 7 below: the Admin Settings area, which also brings the app shell, routing, generated API types and the embedded build (§5.7, §29)
+**Next task:** row 7 below: mock mode foundations and `make demo` (§30), then sign-in (§4). The Admin Settings area (row 7) needs roles first, so it follows row 10
 
 ## Open pull requests
 
-- [#12](https://github.com/mchrisgm/iglu-code/pull/12) `feat/p0-29-design-system`: `web/` scaffold, design tokens with measured contrast, core
-  components, reference page, Vitest, Playwright and `npm audit` in the gate (§29).
+- [#13](https://github.com/mchrisgm/iglu-code/pull/13) `feat/p0-3-embedded-web`: the web build embedded in the server binary and served with
+  deep-link fallback and cache headers (§3).
 
 ## Merged pull requests
 
@@ -23,6 +23,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#9](https://github.com/mchrisgm/iglu-code/pull/9) Settings registry: definitions, categories, validation, generated reference (§5.7).
 - [#10](https://github.com/mchrisgm/iglu-code/pull/10) `internal/settings`: global values served from memory, validated writes, reload across instances (§5.7).
 - [#11](https://github.com/mchrisgm/iglu-code/pull/11) Client IP behind trusted proxies, `system.trusted_proxy_cidrs`, global per-client rate limit (§31).
+- [#12](https://github.com/mchrisgm/iglu-code/pull/12) Design system: `web/` scaffold, tokens with measured contrast, core components, Vitest, Playwright and `npm audit` in the gate (§29).
 
 ## P0 order of work
 
@@ -37,7 +38,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 5 | Settings registry: definitions, validation, generated reference | §5.7, §3 | merged (#9) |
 | 5b | Setting values: storage, validated writes, reload across instances | §5.7 | merged (#10) |
 | 4b | Client IP behind trusted proxies, global rate limit | §31 | merged (#11) |
-| 6 | Design system: tokens and core components (first UI PR) | §29 | in review (#12) |
+| 6 | Design system: tokens and core components (first UI PR) | §29 | merged (#12) |
+| 6b | Web app embedded in the server binary and served by it | §3 | in review (#13) |
 | 7 | Admin Settings area | §5.7 | |
 | 8 | Mock mode foundations and `make demo` | §30 | |
 | 9 | Microsoft and GitHub login | §4 | |
@@ -72,8 +74,8 @@ for each feature lands in that feature's PR (§30).
   Origin checks land with sessions (§4). Both are noted in `api/openapi.yaml` or
   DECISIONS and need no issue until a route needs them.
 
-- Design system (D-021): no dark theme; React Router, `openapi-typescript` types and
-  the build embedded in the server binary arrive with row 7. The `impeccable` skill
+- Design system (D-021): no dark theme; React Router and `openapi-typescript` types arrive with
+  the first screen that needs them. The `impeccable` skill
   is not installed in the build environment; its published craft checklist was read
   from its repository and applied by hand.
 

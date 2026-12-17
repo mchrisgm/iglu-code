@@ -35,7 +35,9 @@ make db-up build
 IGLU_DATABASE_URL='postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable' ./bin/iglu-server
 ```
 
-It applies its migrations on startup and listens on port 8787. The tables are
+It applies its migrations on startup and listens on port 8787. Open
+<http://localhost:8787/> for the web app, which is built into the binary. A plain
+`go build` needs `make web-build` once first, because the build output is not committed. The tables are
 described in [docs/data-model.md](docs/data-model.md).
 
 ```sh

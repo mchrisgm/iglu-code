@@ -13,9 +13,9 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 TEST_DB_DEFAULT := postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable
 export IGLU_TEST_DATABASE_URL ?= $(TEST_DB_DEFAULT)
 
-.PHONY: build lint test audit generate db-up db-down web-deps
+.PHONY: build lint test audit generate db-up db-down web-deps web-build
 
-build: ## Static binaries in ./bin
+build: web-build ## Static binaries in ./bin, with the web app embedded
 	go build $(GOFLAGS_BUILD) -o bin/ ./cmd/...
 
 generate: ## Regenerate code (sqlc); the result is committed
@@ -27,7 +27,11 @@ web-deps: web/node_modules/.package-lock.json
 web/node_modules/.package-lock.json: web/package-lock.json
 	npm --prefix web ci
 
-lint: generate web-deps ## golangci-lint (with gosec and gofmt); generated code must be current
+# The Go code embeds this build, so anything that compiles Go needs it first.
+web-build: web-deps ## Compile web/ into internal/webui/dist
+	npm --prefix web run build
+
+lint: generate web-build ## golangci-lint (with gosec and gofmt); generated code must be current
 	@git diff --exit-code -- '*.gen.go' '*.sql.go' internal/store/db.go internal/store/models.go docs/settings-reference.md || \
 		{ echo "generated code is out of date: commit the result of 'make generate'"; exit 1; }
 	@golangci-lint version 2>/dev/null | grep -q "version $(GOLANGCI_LINT_VERSION) " || \
@@ -44,7 +48,7 @@ db-down: ## Stop the development Postgres and discard its data
 ifeq ($(IGLU_TEST_DATABASE_URL),$(TEST_DB_DEFAULT))
 test: db-up
 endif
-test: web-deps ## Go tests with the race detector (which needs cgo) against real Postgres, then Vitest and Playwright
+test: web-build ## Go tests with the race detector (which needs cgo) against real Postgres, then Vitest and Playwright
 	CGO_ENABLED=1 go test -race ./...
 	npm --prefix web test
 	npm --prefix web run e2e

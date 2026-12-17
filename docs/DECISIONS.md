@@ -290,7 +290,26 @@ because settings such as the trusted proxy list are read on every request.
   both. No ESLint: `tsc` in strict mode is the lint step until a rule is needed.
 - **The reference page is the whole app for now.** It moves behind its own route when
   the first real screen lands. React Router, the generated API types
-  (`openapi-typescript`) and embedding the build in the server binary arrive with the
-  first screen that needs them (row 7). The `data-tour` check arrives with the
+  (`openapi-typescript`) arrive with the first screen that needs them; the build is
+  embedded in the server binary in D-022. The `data-tour` check arrives with the
   first tutorial, since it compares tutorial targets with the ids in the build;
   components already pass `data-tour` through.
+
+## D-022: The web app is embedded in the server binary (§3)
+
+- `web/` builds into `internal/webui/dist`, which `internal/webui` embeds. The build
+  output is not committed, so anything that compiles Go needs `make web-build` first;
+  `make build`, `lint` and `test` do that themselves. The Go package sits outside
+  `web/` so the Go tools never walk `node_modules`.
+- **Routing**: API routes win. `/api` and everything under it never falls through to
+  the app, so API clients always get the JSON error shape. A path that names an
+  embedded file gets the file. The root gets `index.html`. Any other read gets
+  `index.html` only when the browser asks for `text/html` (a navigation), which makes
+  deep links and reloads work, even for addresses with a dot in them such as a user's
+  e-mail. A missing script or image gets a 404 instead of a page of HTML.
+- **Caching**: files under `assets/` carry a content hash in their name and are served
+  as immutable for a year; everything else, `index.html` included, is `no-cache`, so a
+  new server version is picked up on the next load.
+- The app runs under the existing Content-Security-Policy unchanged
+  (`script-src 'self'; style-src 'self'`). This was checked in a browser against the
+  built binary: no blocked resource, and the bundled font loads.

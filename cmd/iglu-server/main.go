@@ -19,6 +19,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/webui"
 )
 
 // mainAddr is the main origin's listener (spec §2, "Listeners and ports").
@@ -88,6 +89,7 @@ func run(ctx context.Context) error {
 			"migrations": func(ctx context.Context) error { return store.CheckMigrations(ctx, pool) },
 		},
 		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
+		UI:             webui.Files(),
 	}))
 }
 

@@ -1,0 +1,106 @@
+package api
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+func uiServer() *Server {
+	return New(Config{UI: fstest.MapFS{
+		"index.html":          {Data: []byte("<!doctype html><title>Iglu</title>")},
+		"assets/app-abc12.js": {Data: []byte("console.log('iglu')")},
+	}})
+}
+
+// browse makes the request a browser makes when someone opens an address.
+func browse(t *testing.T, method, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(method, path, nil)
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+	rec := httptest.NewRecorder()
+	uiServer().ServeHTTP(rec, req)
+	return rec
+}
+
+func TestUIServesTheAppAtTheRootAndOnDeepLinks(t *testing.T) {
+	// A deep link is a client-side route: the server has no file for it, and
+	// the app works out what to show.
+	for _, path := range []string{"/", "/igloos/risk-model-q3", "/users/ada.lovelace@firm.example"} {
+		rec := browse(t, http.MethodGet, path)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<title>Iglu</title>") {
+			t.Errorf("GET %s = %d %q, want the app page", path, rec.Code, rec.Body.String())
+		}
+		if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+			t.Errorf("GET %s Content-Type = %q, want text/html", path, ct)
+		}
+		// The page names the current asset files, so it must never be stale.
+		if cc := rec.Header().Get("Cache-Control"); cc != "no-cache" {
+			t.Errorf("GET %s Cache-Control = %q, want no-cache", path, cc)
+		}
+		if rec.Header().Get("Content-Security-Policy") == "" {
+			t.Errorf("GET %s has no Content-Security-Policy", path)
+		}
+	}
+}
+
+func TestUIServesTheAppAtTheRootToAnyClient(t *testing.T) {
+	rec := do(t, uiServer(), http.MethodGet, "/")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<title>Iglu</title>") {
+		t.Errorf("GET / without an Accept header = %d, want the app page", rec.Code)
+	}
+}
+
+func TestUIServesHashedAssetsAsImmutable(t *testing.T) {
+	rec := do(t, uiServer(), http.MethodGet, "/assets/app-abc12.js")
+	if rec.Code != http.StatusOK || rec.Body.String() != "console.log('iglu')" {
+		t.Fatalf("asset = %d %q", rec.Code, rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "javascript") {
+		t.Errorf("Content-Type = %q, want javascript", ct)
+	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "public, max-age=31536000, immutable" {
+		t.Errorf("Cache-Control = %q", cc)
+	}
+}
+
+func TestUINeverAnswersForAMissingFileOrTheAPI(t *testing.T) {
+	// A missing script answered with HTML fails confusingly in the browser, and
+	// API clients must always get the error shape.
+	for _, path := range []string{"/assets/gone-123.js", "/favicon.ico"} {
+		if rec := do(t, uiServer(), http.MethodGet, path); rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", path, rec.Code)
+		}
+	}
+	for _, path := range []string{"/api/no-such-thing", "/api"} {
+		rec := browse(t, http.MethodGet, path)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", path, rec.Code)
+			continue
+		}
+		if got := decode[Error](t, rec); got.Error != "not_found" {
+			t.Errorf("GET %s error = %q", path, got.Error)
+		}
+	}
+}
+
+func TestUIOnlyAnswersReads(t *testing.T) {
+	rec := browse(t, http.MethodPost, "/igloos")
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("POST /igloos = %d, want 404", rec.Code)
+	}
+	if rec := browse(t, http.MethodHead, "/"); rec.Code != http.StatusOK || rec.Body.Len() != 0 {
+		t.Errorf("HEAD / = %d with %d body bytes, want 200 and none", rec.Code, rec.Body.Len())
+	}
+}
+
+func TestUIKeepsAPIRoutesAndTheir405(t *testing.T) {
+	if rec := do(t, uiServer(), http.MethodGet, "/healthz"); !strings.Contains(rec.Body.String(), `"ok"`) {
+		t.Errorf("GET /healthz = %q, want the health JSON", rec.Body.String())
+	}
+	if rec := do(t, uiServer(), http.MethodPost, "/healthz"); rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST /healthz = %d, want 405", rec.Code)
+	}
+}
