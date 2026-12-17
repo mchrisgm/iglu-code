@@ -111,9 +111,9 @@ const (
 	PrincipalUser       = "user"
 	PrincipalIgluGroup  = "iglu_group"
 	PrincipalEntraGroup = "entra_group"
-	// principalBootstrap marks what the emergency admin list gave. It is
+	// PrincipalBootstrap marks what the emergency admin list gave. It is
 	// never stored.
-	principalBootstrap = "bootstrap"
+	PrincipalBootstrap = "bootstrap"
 )
 
 // Grant is one permission a person holds, and how they came to hold it.
@@ -223,7 +223,7 @@ func (s *Service) Effective(ctx context.Context, userID string, microsoft bool) 
 	if listed {
 		for key, r := range set {
 			if r.Builtin && r.Name == "admin" {
-				give(key, Grant{PrincipalType: principalBootstrap, Scope: Scope{Type: ScopeGlobal}})
+				give(key, Grant{PrincipalType: PrincipalBootstrap, Scope: Scope{Type: ScopeGlobal}})
 			}
 		}
 		slog.WarnContext(ctx, "IGLU_BOOTSTRAP_ADMIN_UPNS gave this person the admin role. The list is for first setup and emergencies: assign roles in Iglu, then remove it from the environment.",
@@ -274,6 +274,29 @@ type Decision struct {
 	Why     string
 }
 
+// How says in words how the grant came about: the role, what it inherits the
+// permission from, who the role was given to, and for which scope.
+func (g Grant) How() string {
+	via := fmt.Sprintf("via role %q", g.Role)
+	if !slices.Contains(g.From, g.Role) {
+		via += fmt.Sprintf(" (inherits %q)", strings.Join(g.From, `", "`))
+	}
+	to := "assigned directly"
+	switch g.PrincipalType {
+	case PrincipalEntraGroup:
+		to = "assigned to Entra group " + g.PrincipalID
+	case PrincipalIgluGroup:
+		to = "assigned to group " + g.PrincipalID
+	case PrincipalBootstrap:
+		to = "through the emergency admin list (IGLU_BOOTSTRAP_ADMIN_UPNS)"
+	}
+	return fmt.Sprintf("%s, %s, scope %s", via, to, g.Scope)
+}
+
+// OffRule says whether the person has assignments that the admin account
+// rule switched off.
+func (p Permissions) OffRule() bool { return p.offRule }
+
 // Authorize says whether the permissions allow the action on the resource.
 // Routes ask this and never look at role names.
 func (p Permissions) Authorize(permission Permission, on Resource) Decision {
@@ -289,20 +312,7 @@ func (p Permissions) Authorize(permission Permission, on Resource) Decision {
 			outside = append(outside, g.Scope.String())
 			continue
 		}
-		via := fmt.Sprintf("via role %q", g.Role)
-		if !slices.Contains(g.From, g.Role) {
-			via += fmt.Sprintf(" (inherits %q)", strings.Join(g.From, `", "`))
-		}
-		to := "assigned directly"
-		switch g.PrincipalType {
-		case PrincipalEntraGroup:
-			to = "assigned to Entra group " + g.PrincipalID
-		case PrincipalIgluGroup:
-			to = "assigned to group " + g.PrincipalID
-		case principalBootstrap:
-			to = "through the emergency admin list (IGLU_BOOTSTRAP_ADMIN_UPNS)"
-		}
-		return Decision{Allowed: true, Why: fmt.Sprintf("Allowed: %s %s, %s, scope %s.", permission, via, to, g.Scope)}
+		return Decision{Allowed: true, Why: fmt.Sprintf("Allowed: %s %s.", permission, g.How())}
 	}
 	if p.offRule {
 		return Decision{Why: "Denied: the roles assigned to this account are inactive: account does not match the admin account rule (ADMIN_UPN_PATTERN)."}

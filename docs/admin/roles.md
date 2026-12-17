@@ -283,6 +283,21 @@ A role's page lists every permission it gives by category, marked **Own** or
 
 ![The roles list](../screenshots/roles-desktop.png)
 
+## Seeing what you can do
+
+Your own **Profile** has **What you can do**: every admin permission you hold, by
+category. Open a category to see each permission with the role it comes from, the
+role it is inherited from if any, whether the role was given to you or to an Entra
+group you are in, and whether it covers the whole organisation or only some cost
+centres. A permission you hold in two ways shows both.
+
+![What you can do, on Profile](../screenshots/profile-permissions-desktop.png)
+
+The section is there only if you hold something. A just-in-time role appears in it
+while it is active. If you have been given roles but signed in with an account that
+does not match the [admin account rule](#separate-admin-accounts), the section says
+so instead. Scripts can read the same answer from `GET /api/me/permissions`.
+
 ## Making and changing roles in Iglu
 
 With `roles.manage` you also see **New role** on the list, and **Edit** and

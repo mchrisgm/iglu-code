@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { endedMessage, groupsRefreshed, hours, isActivation, profileNotice, roleActivated } from './profileCopy'
+import type { HeldWay } from '../api/client'
+import { endedMessage, givenTo, groupsRefreshed, hours, inheritedFrom, isActivation, permissionCount, profileNotice, roleActivated } from './profileCopy'
 
 it('says how many other sessions were signed out', () => {
   expect(endedMessage(0)).toBe('No other sessions were signed in.')
@@ -52,4 +53,20 @@ it('takes back only an activation it kept itself across a sign-in', () => {
   expect(isActivation({ assignmentId: 7, reason: 'On call', hours: 2 })).toBe(false)
   expect(isActivation({ roleId: 'r1' })).toBe(false)
   expect(isActivation(undefined)).toBe(false)
+})
+
+it('says who a role was given to and what it was inherited from', () => {
+  const way: HeldWay = { role: 'admin', from: ['admin'], principal_type: 'user', scope: { type: 'global' }, how: '' }
+  expect(givenTo(way)).toBe('Given to you')
+  expect(givenTo({ ...way, principal_type: 'entra_group', principal_id: 'g-1' })).toBe('Given to Entra group g-1')
+  expect(givenTo({ ...way, principal_type: 'iglu_group', principal_id: 'analysts' })).toBe('Given to group analysts')
+  expect(givenTo({ ...way, principal_type: 'emergency_list' })).toBe('From the emergency admin list')
+  expect(inheritedFrom(way)).toEqual([])
+  expect(inheritedFrom({ ...way, from: ['helpdesk', 'viewer'] })).toEqual(['helpdesk', 'viewer'])
+  expect(inheritedFrom({ ...way, from: ['admin', 'helpdesk'] })).toEqual(['helpdesk'])
+})
+
+it('counts the permissions in a category', () => {
+  expect(permissionCount(1)).toBe('1 permission')
+  expect(permissionCount(12)).toBe('12 permissions')
 })

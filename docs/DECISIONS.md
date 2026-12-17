@@ -1309,3 +1309,28 @@ and the two REST calls. A real sign-in needs a GitHub App.
   an earlier removal was still showing; with several leftovers it raced. It now
   waits for the row to go.
 
+## D-060: Your own permissions on Profile (§4.1)
+
+- **Row 10f is three slices**: your own permissions (10f1), the admin directory
+  with session revocation (10f2) and Check access (10f3). They share nothing but
+  the explanation wording, and each is a screen of its own.
+- **One wording.** `roles.Grant.How` writes "via role `admin` (inherits
+  `helpdesk`), assigned to Entra group …, scope global", the spec's example.
+  `Authorize` uses it for "Allowed: …", and `GET /api/me/permissions` returns it
+  as `how` beside the same facts as fields, so screens do not parse a sentence.
+- **Who can ask.** Anyone signed in. A GitHub session gets an empty answer,
+  because roles count only with Microsoft (D-040); so does someone with no role.
+- **The admin account rule.** Someone whose roles the rule switched off gets an
+  empty list and a `note` that says why and what to do. Without it the person
+  would see a role on the assignments list and nothing on Profile.
+- **The emergency admin list** is its own `principal_type`, `emergency_list`, so
+  the page can say where the role came from. It is never a stored assignment.
+- **The tree** on Profile is category, then permission, then each way it is
+  held: the role, the role it is inherited from, who it was given to and its
+  scope. Categories are closed at first; an admin holds about 60 permissions and
+  Profile has other sections. The section is headed **What you can do** and
+  appears only for someone who holds something or has the note.
+- **A group is named by its Entra Object ID**, as on the assignments list
+  (D-054), until Iglu can look names up.
+- **An eligible role that is not active** gives nothing, so it is not in the
+  tree; it is under **Roles you can activate** on the same page.

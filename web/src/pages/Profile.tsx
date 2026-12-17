@@ -11,17 +11,21 @@ import {
   type EligibleRole,
   type Identity,
   type Me,
+  type MyPermissions,
   type ProviderID,
   type SessionInfo,
 } from '../api/client'
-import { Button, Dialog, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { scopeText } from './assignmentView'
 import {
   endedMessage,
+  givenTo,
   groupsRefreshed,
   hours,
+  inheritedFrom,
   isActivation,
   linkReason,
+  permissionCount,
   profileNotice,
   providerName,
   roleActivated,
@@ -71,6 +75,7 @@ export function Profile() {
         {me.auth_provider === 'microsoft' && <RefreshGroups done={result.refreshed} />}
       </section>
       {me.auth_provider === 'microsoft' && <EligibleRoles activated={result.activated} />}
+      {me.auth_provider === 'microsoft' && <Permissions />}
       <Accounts me={me} notice={result.notice} />
       <Sessions />
     </main>
@@ -139,6 +144,69 @@ function Until({ at }: { at: string }) {
   const when = new Date(at)
   const today = when.toDateString() === new Date().toDateString()
   return <time dateTime={at}>{(today ? timeOnly : dateTime).format(when)}</time>
+}
+
+/**
+ * What you can do in the admin area, as a tree: category, permission, and
+ * the role each one comes from (spec §4.1, "Explanations"). Most people hold
+ * nothing, so the section appears only for someone who does, or whose roles
+ * the admin account rule switched off. Roles count only in a Microsoft
+ * session, so only such a session asks.
+ */
+function Permissions() {
+  const list = useLoad(() => getJSON<MyPermissions>('/api/me/permissions'))
+  if (list.status === 'loading') return null
+  // The Shell sends a signed-out person to sign in.
+  if (list.status === 'error' && list.error.status === 401) return null
+  if (list.status === 'ready' && list.data.categories.length === 0 && !list.data.note) return null
+  return (
+    <section aria-labelledby="permissions-heading" data-tour="profile-permissions">
+      <h2 id="permissions-heading">What you can do</h2>
+      {list.status === 'error' ? (
+        <ErrorState title="Can’t load what you can do" onRetry={list.retry}>
+          Check your connection and try again.
+        </ErrorState>
+      ) : (
+        <>
+          {list.data.note ? (
+            <p className="notice">{list.data.note}</p>
+          ) : (
+            <p className="page__hint">The admin permissions you hold, and the role each one comes from.</p>
+          )}
+          <div>
+            {list.data.categories.map((category) => (
+              <details key={category.name} className="tree">
+                <summary>
+                  <Icon name="chevron" className="tree__chevron" />
+                  <span className="tree__name">{category.name}</span>
+                  <span className="rows__source">{permissionCount(category.permissions.length)}</span>
+                </summary>
+                <ul className="rows" aria-label={`${category.name} permissions`}>
+                  {category.permissions.map((p) => (
+                    <li key={p.name}>
+                      <div>
+                        <code>{p.name}</code> <span className="rows__source">{p.description}</span>
+                      </div>
+                      {p.held.map((way) => (
+                        <div key={way.how} className="rows__meta">
+                          <span>
+                            Role {way.role}
+                            {inheritedFrom(way).length > 0 && `, inherited from ${inheritedFrom(way).join(', ')}`}
+                          </span>
+                          <span>{givenTo(way)}</span>
+                          <span>{scopeText(way.scope)}</span>
+                        </div>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  )
 }
 
 /**

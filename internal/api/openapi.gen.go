@@ -195,6 +195,43 @@ type Health struct {
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
 
+// HeldCategory defines model for HeldCategory.
+type HeldCategory struct {
+	Name        string           `json:"name"`
+	Permissions []HeldPermission `json:"permissions"`
+}
+
+// HeldPermission defines model for HeldPermission.
+type HeldPermission struct {
+	// Description Completes "Allows the holder to …".
+	Description string `json:"description"`
+
+	// Held Every way the permission is held; never empty.
+	Held []HeldWay `json:"held"`
+	Name string    `json:"name"`
+}
+
+// HeldWay defines model for HeldWay.
+type HeldWay struct {
+	// From The roles that hold the permission as their own: `role` itself, or roles it inherits from.
+	From []string `json:"from"`
+
+	// How The same in words, as Check access explains it.
+	How string `json:"how"`
+
+	// PrincipalId The group's id; absent for `user` and `emergency_list`.
+	PrincipalId *string `json:"principal_id,omitempty"`
+
+	// PrincipalType `user` (given to the person), `entra_group`, `iglu_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS.
+	PrincipalType string `json:"principal_type"`
+
+	// Role The assigned role.
+	Role string `json:"role"`
+
+	// Scope The part of the organisation an assignment covers.
+	Scope AssignmentScope `json:"scope"`
+}
+
 // Identity defines model for Identity.
 type Identity struct {
 	// Active False once the account can no longer sign in.
@@ -232,6 +269,14 @@ type MockPerson struct {
 
 	// Note What this person demonstrates.
 	Note string `json:"note"`
+}
+
+// MyPermissions defines model for MyPermissions.
+type MyPermissions struct {
+	Categories []HeldCategory `json:"categories"`
+
+	// Note Why roles given to this account are not in effect, when that is so.
+	Note *string `json:"note,omitempty"`
 }
 
 // NewRoleAssignment defines model for NewRoleAssignment.
@@ -527,6 +572,9 @@ type ServerInterface interface {
 	// StartLink Start linking another provider's account to the signed-in person.
 	// (POST /api/me/link/{provider})
 	StartLink(w http.ResponseWriter, r *http.Request, provider Provider)
+	// ListMyPermissions What the signed-in person may do in the admin area, and why.
+	// (GET /api/me/permissions)
+	ListMyPermissions(w http.ResponseWriter, r *http.Request)
 	// ListMyEligibleRoles The roles the signed-in person can activate.
 	// (GET /api/me/role-activations)
 	ListMyEligibleRoles(w http.ResponseWriter, r *http.Request)
@@ -918,6 +966,20 @@ func (siw *ServerInterfaceWrapper) StartLink(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StartLink(w, r, provider)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyPermissions operation middleware
+func (siw *ServerInterfaceWrapper) ListMyPermissions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyPermissions(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1325,6 +1387,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/link/{provider}", wrapper.StartLink)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/identities/{id}", wrapper.UnlinkIdentity)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/groups/refresh", wrapper.RefreshMyGroups)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/permissions", wrapper.ListMyPermissions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/role-activations", wrapper.ListMyEligibleRoles)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/role-activations", wrapper.ActivateMyRole)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/sessions", wrapper.EndMyOtherSessions)
@@ -2407,6 +2470,41 @@ func (response StartLink429JSONResponse) VisitStartLinkResponse(w http.ResponseW
 	return err
 }
 
+type ListMyPermissionsRequestObject struct {
+}
+
+type ListMyPermissionsResponseObject interface {
+	VisitListMyPermissionsResponse(w http.ResponseWriter) error
+}
+
+type ListMyPermissions200JSONResponse MyPermissions
+
+func (response ListMyPermissions200JSONResponse) VisitListMyPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyPermissions401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListMyPermissions401JSONResponse) VisitListMyPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMyEligibleRolesRequestObject struct {
 }
 
@@ -2908,6 +3006,9 @@ type StrictServerInterface interface {
 	// StartLink Start linking another provider's account to the signed-in person.
 	// (POST /api/me/link/{provider})
 	StartLink(ctx context.Context, request StartLinkRequestObject) (StartLinkResponseObject, error)
+	// ListMyPermissions What the signed-in person may do in the admin area, and why.
+	// (GET /api/me/permissions)
+	ListMyPermissions(ctx context.Context, request ListMyPermissionsRequestObject) (ListMyPermissionsResponseObject, error)
 	// ListMyEligibleRoles The roles the signed-in person can activate.
 	// (GET /api/me/role-activations)
 	ListMyEligibleRoles(ctx context.Context, request ListMyEligibleRolesRequestObject) (ListMyEligibleRolesResponseObject, error)
@@ -3400,6 +3501,30 @@ func (sh *strictHandler) StartLink(w http.ResponseWriter, r *http.Request, provi
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StartLinkResponseObject); ok {
 		if err := validResponse.VisitStartLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyPermissions operation middleware
+func (sh *strictHandler) ListMyPermissions(w http.ResponseWriter, r *http.Request) {
+	var request ListMyPermissionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMyPermissions(ctx, request.(ListMyPermissionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyPermissions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyPermissionsResponseObject); ok {
+		if err := validResponse.VisitListMyPermissionsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
