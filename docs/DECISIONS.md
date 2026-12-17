@@ -325,3 +325,25 @@ because settings such as the trusted proxy list are read on every request.
   feature adds its fake and its seed data in its own pull request (project rule), the
   first being the mock identity provider with sign-in. `make demo-fresh` arrives with
   the setup wizard it demonstrates.
+
+## D-024: Users, identities and sessions (§4)
+
+- **Sign-in is built in slices** (STATUS.md rows 9a to 9f). This first one is the
+  storage and the rules with no HTTP: `internal/identity` starts from a profile a
+  provider has already verified.
+- **The session cookie value is 256 random bits; the database stores only its
+  SHA-256.** A leaked backup or a SQL injection elsewhere then cannot be turned into
+  live sessions. Plain SHA-256 is enough because the input is random, not a password.
+- **Absolute lifetime is fixed at sign-in** (`expires_at`); the **idle timeout is
+  read at each check**, so shortening it applies to existing sessions at once. If a
+  session setting cannot be read, the built-in default applies, never a longer value.
+- `last_seen_at` is written at most once a minute per session, so the idle timeout is
+  accurate to a minute and an active page does not write on every request.
+- A session ends when its user is suspended; `Session` checks the user's status on
+  every request, so no separate "end their sessions" step can be forgotten.
+- Ended sessions are deleted when next presented, and a sweep every 15 minutes removes
+  the ones never presented again.
+- First sign-in creates the user. Accounts are never matched by e-mail, name or login:
+  a test signs in with the same e-mail from both providers and requires two users.
+- The built-in group `Everyone`, pending groups and external-group mapping join
+  first sign-in when groups exist (row 11).
