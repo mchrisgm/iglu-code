@@ -12,6 +12,9 @@ test('has no WCAG 2.2 AA violations', async ({ page }) => {
 
   await page.getByRole('button', { name: 'New igloo' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
+  // The dialog fades in. Scanned mid-fade, its colours are blended with the
+  // page behind and fail contrast by chance, so wait for it to settle.
+  await page.getByRole('dialog').evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)))
   expect((await scan()).violations).toEqual([])
 })
 
