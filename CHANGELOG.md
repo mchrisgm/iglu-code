@@ -14,3 +14,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Licence, contribution guide, security policy and code of conduct.
 - The server connects to Postgres (`IGLU_DATABASE_URL`) and applies its schema
   migrations on startup. Set `system.auto_migrate` to `false` to apply them yourself.
+- `GET /healthz` (liveness) and `GET /readyz` (readiness, 503 with the failing checks
+  named), and the API description in `api/openapi.yaml`.

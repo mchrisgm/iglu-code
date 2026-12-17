@@ -17,7 +17,7 @@ with Compose for the development Postgres.
 ```sh
 make lint test audit   # what CI runs; `test` starts Postgres for you
 make build             # static binaries in ./bin
-make generate          # after editing migrations/ or internal/store/queries/
+make generate          # after editing api/openapi.yaml, migrations/ or internal/store/queries/
 make db-down           # stop Postgres and discard its data
 ```
 
@@ -30,6 +30,14 @@ IGLU_DATABASE_URL='postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable' ./b
 
 It applies its migrations on startup and listens on port 8787. The tables are
 described in [docs/data-model.md](docs/data-model.md).
+
+```sh
+curl localhost:8787/healthz   # {"status":"ok"}: the process is up
+curl localhost:8787/readyz    # 200 or 503, with each dependency check by name
+```
+
+Every route is defined first in [api/openapi.yaml](api/openapi.yaml). After editing
+it, run `make generate`; a test fails if the code and that file disagree.
 
 ### Environment
 
@@ -50,7 +58,7 @@ Recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Not implemented
 
-Everything beyond the server skeleton and its database layer. The order of work is in [STATUS.md](STATUS.md).
+Everything beyond the server skeleton, its database layer and the health endpoints. The order of work is in [STATUS.md](STATUS.md).
 
 ## Licence
 
