@@ -220,3 +220,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   `/api/notifications`; see [Notifications](docs/admin/notifications.md).
 - A bell in the top bar counts unread notifications and opens the Notifications page,
   where people read them, mark them read and choose which kinds they hear about.
+- Timed notifications: a role assignment about to end (7 days and 1 day before), a
+  temporary grant ending within a day, and a request group owners left for two
+  business days, which goes to helpdesk.

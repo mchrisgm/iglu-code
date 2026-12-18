@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/mchrisgm/iglu-code/internal/notify"
-	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
@@ -32,12 +31,4 @@ func (s *Server) holders(ctx context.Context, permission roles.Permission, excep
 		return nil
 	}
 	return slices.DeleteFunc(got, func(id string) bool { return id == except })
-}
-
-// fieldLabel names a setting as the screens do.
-func fieldLabel(key string) string {
-	if d, ok := registry.Lookup(key); ok && d.Label != "" {
-		return d.Label
-	}
-	return key
 }

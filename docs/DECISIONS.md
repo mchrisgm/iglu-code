@@ -2667,3 +2667,28 @@ themselves, "including nested groups". It does not say what
   Critical the danger tone. The warm accent stays reserved for "running".
 - **Notice text.** Access request notices say the value in words ("Docker: On, for
   1 day."), as the screens do, instead of raw JSON.
+
+## D-116: Timed notices (§22, §4.1, §5.5)
+
+- **One pass every 15 minutes** (`internal/reminders`) on every instance. Each
+  notice is claimed under a key such as `role_assignment:<id>/7d` in
+  `notification_reminders`, in the same transaction as the notices, so it goes out
+  once however many instances run. A notice that fails to send leaves no claim and
+  is tried again on the next pass.
+- **Role assignments** (§4.1 "Iglu warns 7 days and 1 day before expiry"): one
+  notice when 7 days or fewer remain and one when a day or less remains. They go to
+  the person holding a user assignment and to whoever gave the assignment. For an
+  assignment to an Iglu or Entra group they go to the giver only: telling every
+  member of a large group that a role ends would be noise, and the giver is who can
+  renew it. A role given with less than a week left gets the first notice at once.
+- **Temporary grants** (§5.5 "an in-app warning 24 h before"): one notice to the
+  person once a day or less remains.
+- **Escalated requests:** when group owners leave a request for two business days
+  (the same `EscalatesAt` the routing uses), everyone holding
+  `access_requests.decide` for the whole organisation is told, as a second
+  `access_request.pending` notice. A request with no owner to decide went to them
+  when it was made, so it is not repeated.
+- **Nobody to tell** claims nothing, so a person who gets the role later still
+  hears.
+- New kinds `role.expiring` and `grant.expiring` can be muted. Public holidays and
+  igloo reconcile stay open on #108.

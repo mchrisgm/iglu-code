@@ -346,6 +346,9 @@ them cannot be saved by you.
 an Iglu group or an Entra group, with its scope, when it ends and the reason. An assignment that ends
 within 7 days is marked **Ends in N days**; one that has ended is marked **Expired**,
 and one for an account that does not match the admin account rule **Not in effect**.
+Iglu also sends a notification 7 days and 1 day before an assignment ends: to the
+person who holds it (for an assignment to a person) and to whoever gave it (see
+[Notifications](notifications.md)).
 
 ![The assignments list](../screenshots/assignments-desktop.png)
 

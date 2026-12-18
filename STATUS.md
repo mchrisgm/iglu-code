@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** timed notices (row 13c).
+**Next task:** Proxmox client and provisioning (row 14), once it is planned and split.
 
 ## Open pull requests
 
-- `feat/p0-22-notifications-ui`: bell, Notifications page and mute settings (§22).
+- `feat/p0-22-timed-notices`: role and grant expiry notices, escalation reminder (§22).
 
 ## Merged pull requests
 
@@ -118,6 +118,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#120](https://github.com/mchrisgm/iglu-code/pull/120) Audit file sink and nightly chain check (§21).
 - [#121](https://github.com/mchrisgm/iglu-code/pull/121) Audit retention, signed checkpoints and archives (§21).
 - [#122](https://github.com/mchrisgm/iglu-code/pull/122) Notifications store, API, mutes and the first notices (§22).
+- [#123](https://github.com/mchrisgm/iglu-code/pull/123) Notifications bell, page and mute settings (§22).
 
 ## P0 order of work
 
@@ -227,8 +228,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 12e1 | JSONL file sink (`AUDIT_LOG_FILE`) and nightly chain check (D-112) | §21 | done (#120) |
 | 12e2 | Retention (`AUDIT_RETENTION_DAYS`, `AUDIT_ARCHIVE_DIR`) with signed checkpoints and archive (D-113) | §21 | done (#121) |
 | 13a | Notifications store and API, mutes, notices for access requests, role activations and a broken audit chain (D-114) | §22 | done (#122) |
-| 13b | Bell with unread count, Notifications page, mark read, mute settings (D-115) | §22 | in review |
-| 13c | Timed notices: role assignment expiry (7 days, 1 day), grant ending in 24 h, escalated access requests ([#108](https://github.com/mchrisgm/iglu-code/issues/108)) | §22, §4.1, §5.5 | |
+| 13b | Bell with unread count, Notifications page, mark read, mute settings (D-115) | §22 | done (#123) |
+| 13c | Timed notices: role assignment expiry (7 days, 1 day), grant ending in 24 h, escalated access requests (D-116) | §22, §4.1, §5.5 | in review |
 | 14 | Proxmox client, provisioning, enrolment, agent, reconcile, actions | §12.1–12.6 | |
 | 15 | Cloning existing repos | §10 | |
 | 16 | New-igloo setup dialog with "Start from" | §6 | |
@@ -250,10 +251,9 @@ for each feature lands in that feature's PR (§30).
   ([#117](https://github.com/mchrisgm/iglu-code/issues/117), D-111).
 - Audit events are written after the change, in their own transaction, so a crash
   between the two loses the event ([#113](https://github.com/mchrisgm/iglu-code/issues/113), D-108).
-- Access requests: no 24 h warning before a grant ends and no reminder when a request
-  escalates (row 13c), no igloo reconcile and no public holidays in the escalation,
-  until timed notices and igloos exist
-  ([#108](https://github.com/mchrisgm/iglu-code/issues/108), D-104, D-114).
+- Access requests: no igloo reconcile and no public holidays in the escalation, until
+  igloos and a holiday calendar exist
+  ([#108](https://github.com/mchrisgm/iglu-code/issues/108), D-104).
 - Data access restrict entries (§8.3) are collected in entitlements but applied to
   the grant rules they match only once data sources exist (§8, P1), because a
   selector can only be matched against real sources (D-093).

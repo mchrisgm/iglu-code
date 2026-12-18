@@ -11,6 +11,115 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const claimReminder = `-- name: ClaimReminder :execrows
+INSERT INTO notification_reminders (key) VALUES ($1) ON CONFLICT DO NOTHING
+`
+
+// Records that a timed notice is being sent; 0 rows means it was sent before.
+func (q *Queries) ClaimReminder(ctx context.Context, key string) (int64, error) {
+	result, err := q.db.Exec(ctx, claimReminder, key)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const endingGrants = `-- name: EndingGrants :many
+SELECT g.id, g.user_id, g.field, g.value, g.expires_at
+FROM grants g
+WHERE g.expires_at > $1::timestamptz AND g.expires_at <= $2::timestamptz
+ORDER BY g.expires_at, g.id
+`
+
+type EndingGrantsParams struct {
+	Now   pgtype.Timestamptz
+	Until pgtype.Timestamptz
+}
+
+type EndingGrantsRow struct {
+	ID        pgtype.UUID
+	UserID    pgtype.UUID
+	Field     string
+	Value     []byte
+	ExpiresAt pgtype.Timestamptz
+}
+
+// Temporary grants that end within the window.
+func (q *Queries) EndingGrants(ctx context.Context, arg EndingGrantsParams) ([]EndingGrantsRow, error) {
+	rows, err := q.db.Query(ctx, endingGrants, arg.Now, arg.Until)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EndingGrantsRow
+	for rows.Next() {
+		var i EndingGrantsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Field,
+			&i.Value,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const expiringAssignments = `-- name: ExpiringAssignments :many
+SELECT a.id, r.name AS role_name, a.principal_type, a.principal_id, a.created_by, a.expires_at::timestamptz AS expires_at
+FROM role_assignments a JOIN roles r ON r.id = a.role_id
+WHERE a.expires_at > $1::timestamptz AND a.expires_at <= $2::timestamptz
+ORDER BY a.expires_at, a.id
+`
+
+type ExpiringAssignmentsParams struct {
+	Now   pgtype.Timestamptz
+	Until pgtype.Timestamptz
+}
+
+type ExpiringAssignmentsRow struct {
+	ID            pgtype.UUID
+	RoleName      string
+	PrincipalType string
+	PrincipalID   string
+	CreatedBy     pgtype.UUID
+	ExpiresAt     pgtype.Timestamptz
+}
+
+// Role assignments that end within the window, with who holds and who gave them.
+func (q *Queries) ExpiringAssignments(ctx context.Context, arg ExpiringAssignmentsParams) ([]ExpiringAssignmentsRow, error) {
+	rows, err := q.db.Query(ctx, expiringAssignments, arg.Now, arg.Until)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExpiringAssignmentsRow
+	for rows.Next() {
+		var i ExpiringAssignmentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RoleName,
+			&i.PrincipalType,
+			&i.PrincipalID,
+			&i.CreatedBy,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertNotifications = `-- name: InsertNotifications :execrows
 INSERT INTO notifications (user_id, kind, title, body, link, severity)
 SELECT u.id, $1, $2, $3, $4, $5
@@ -150,6 +259,55 @@ func (q *Queries) NotificationsOf(ctx context.Context, arg NotificationsOfParams
 			&i.Severity,
 			&i.CreatedAt,
 			&i.ReadAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const openRequestsWithOwners = `-- name: OpenRequestsWithOwners :many
+SELECT r.id, r.user_id, u.display_name AS user_name, r.field, r.value, r.days, r.created_at
+FROM access_requests r JOIN users u ON u.id = r.user_id
+WHERE r.status = 'pending'
+  AND EXISTS (SELECT 1 FROM group_owners o JOIN users ou ON ou.id = o.user_id AND ou.status = 'active'
+              WHERE o.user_id <> r.user_id AND o.group_id IN (SELECT member_groups_of(r.user_id)))
+ORDER BY r.created_at, r.id
+`
+
+type OpenRequestsWithOwnersRow struct {
+	ID        pgtype.UUID
+	UserID    pgtype.UUID
+	UserName  string
+	Field     string
+	Value     []byte
+	Days      int32
+	CreatedAt pgtype.Timestamptz
+}
+
+// Open access requests whose requester has an active group owner other than
+// themselves: those go to helpdesk only after two business days (spec §5.5).
+func (q *Queries) OpenRequestsWithOwners(ctx context.Context) ([]OpenRequestsWithOwnersRow, error) {
+	rows, err := q.db.Query(ctx, openRequestsWithOwners)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OpenRequestsWithOwnersRow
+	for rows.Next() {
+		var i OpenRequestsWithOwnersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.UserName,
+			&i.Field,
+			&i.Value,
+			&i.Days,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
