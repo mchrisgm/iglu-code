@@ -135,6 +135,9 @@ func TestIglooActionsAreForTheOwnerAndWhoeverControlsIgloos(t *testing.T) {
 	if status := settled(t, pool, id, "stopping"); status != "stopped" {
 		t.Fatalf("after the stop: %s", status)
 	}
+	if rec := call(s, http.MethodPost, "/api/igloos/"+id+"/restart", alice); rec.Code != http.StatusConflict {
+		t.Errorf("restarting a stopped igloo = %d %s", rec.Code, rec.Body)
+	}
 	again := sendKeyed(s, stop, "stop-1", alice)
 	if again.Code != http.StatusAccepted || again.Body.String() != first.Body.String() {
 		t.Errorf("the repeat = %d %s, want the first answer", again.Code, again.Body)

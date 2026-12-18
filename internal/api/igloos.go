@@ -79,6 +79,12 @@ func (s *Server) StopIgloo(ctx context.Context, request StopIglooRequestObject) 
 	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "stop", s.stopIgloo)
 }
 
+// RestartIgloo restarts a running igloo, so that settings waiting for a
+// restart apply (spec §12.5).
+func (s *Server) RestartIgloo(ctx context.Context, request RestartIglooRequestObject) (RestartIglooResponseObject, error) {
+	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "restart", s.igloos.Restart)
+}
+
 // unconfirmed stops a destructive action that was not confirmed, saying
 // what it would discard.
 type unconfirmed struct {
@@ -388,6 +394,7 @@ func (a answer) write(w http.ResponseWriter) error {
 
 func (a answer) VisitStartIglooResponse(w http.ResponseWriter) error      { return a.write(w) }
 func (a answer) VisitStopIglooResponse(w http.ResponseWriter) error       { return a.write(w) }
+func (a answer) VisitRestartIglooResponse(w http.ResponseWriter) error    { return a.write(w) }
 func (a answer) VisitSnapshotIglooResponse(w http.ResponseWriter) error   { return a.write(w) }
 func (a answer) VisitDeleteSavePointResponse(w http.ResponseWriter) error { return a.write(w) }
 func (a answer) VisitRestoreIglooResponse(w http.ResponseWriter) error    { return a.write(w) }

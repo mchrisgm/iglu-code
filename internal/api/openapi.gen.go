@@ -1889,6 +1889,14 @@ type ResetIglooParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// RestartIglooParams defines parameters for RestartIgloo.
+type RestartIglooParams struct {
+	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
+	// the person means. For 24 hours, the same key from the same person
+	// returns the first answer instead of acting again (spec §12.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // RestoreIglooJSONBody defines body for RestoreIgloo for application/json ContentType.
 type RestoreIglooJSONBody struct {
 	Confirm *bool  `json:"confirm,omitempty"`
@@ -2263,6 +2271,9 @@ type ServerInterface interface {
 	// ResetIgloo Return an igloo to its base snapshot.
 	// (POST /api/igloos/{id}/reset)
 	ResetIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params ResetIglooParams)
+	// RestartIgloo Restart a running igloo.
+	// (POST /api/igloos/{id}/restart)
+	RestartIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params RestartIglooParams)
 	// RestoreIgloo Return an igloo's disk to a save point.
 	// (POST /api/igloos/{id}/restore)
 	RestoreIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params RestoreIglooParams)
@@ -4147,6 +4158,56 @@ func (siw *ServerInterfaceWrapper) ResetIgloo(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// RestartIgloo operation middleware
+func (siw *ServerInterfaceWrapper) RestartIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RestartIglooParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestartIgloo(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RestoreIgloo operation middleware
 func (siw *ServerInterfaceWrapper) RestoreIgloo(w http.ResponseWriter, r *http.Request) {
 
@@ -5076,6 +5137,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/reset", wrapper.ResetIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/start", wrapper.StartIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/stop", wrapper.StopIgloo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/restart", wrapper.RestartIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/validate-settings", wrapper.ValidateSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/link/{provider}", wrapper.StartLink)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/identities/{id}", wrapper.UnlinkIdentity)
@@ -9422,6 +9484,113 @@ func (response ResetIgloo422JSONResponse) VisitResetIglooResponse(w http.Respons
 	return err
 }
 
+type RestartIglooRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params RestartIglooParams
+}
+
+type RestartIglooResponseObject interface {
+	VisitRestartIglooResponse(w http.ResponseWriter) error
+}
+
+type RestartIgloo202JSONResponse Igloo
+
+func (response RestartIgloo202JSONResponse) VisitRestartIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestartIgloo400JSONResponse struct{ ErrorJSONResponse }
+
+func (response RestartIgloo400JSONResponse) VisitRestartIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestartIgloo401JSONResponse Error
+
+func (response RestartIgloo401JSONResponse) VisitRestartIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestartIgloo403JSONResponse Error
+
+func (response RestartIgloo403JSONResponse) VisitRestartIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestartIgloo404JSONResponse Error
+
+func (response RestartIgloo404JSONResponse) VisitRestartIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestartIgloo409JSONResponse Error
+
+func (response RestartIgloo409JSONResponse) VisitRestartIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestartIgloo422JSONResponse Error
+
+func (response RestartIgloo422JSONResponse) VisitRestartIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RestoreIglooRequestObject struct {
 	Id     IglooId `json:"id"`
 	Params RestoreIglooParams
@@ -11299,6 +11468,9 @@ type StrictServerInterface interface {
 	// ResetIgloo Return an igloo to its base snapshot.
 	// (POST /api/igloos/{id}/reset)
 	ResetIgloo(ctx context.Context, request ResetIglooRequestObject) (ResetIglooResponseObject, error)
+	// RestartIgloo Restart a running igloo.
+	// (POST /api/igloos/{id}/restart)
+	RestartIgloo(ctx context.Context, request RestartIglooRequestObject) (RestartIglooResponseObject, error)
 	// RestoreIgloo Return an igloo's disk to a save point.
 	// (POST /api/igloos/{id}/restore)
 	RestoreIgloo(ctx context.Context, request RestoreIglooRequestObject) (RestoreIglooResponseObject, error)
@@ -13158,6 +13330,33 @@ func (sh *strictHandler) ResetIgloo(w http.ResponseWriter, r *http.Request, id I
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ResetIglooResponseObject); ok {
 		if err := validResponse.VisitResetIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RestartIgloo operation middleware
+func (sh *strictHandler) RestartIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params RestartIglooParams) {
+	var request RestartIglooRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RestartIgloo(ctx, request.(RestartIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestartIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestartIglooResponseObject); ok {
+		if err := validResponse.VisitRestartIglooResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

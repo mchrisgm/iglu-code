@@ -30,11 +30,10 @@ type Entitlements interface {
 
 // Reconciler keeps running igloos as their settings and their owners'
 // entitlements say (spec §12.5).
-// shortcut: settings re-clamping, the agent configuration and the baseline
-// firewall only. Resources, docker and drive mounts (applied on the next
-// safe restart with a "Restart now" notice), idle stop, lifetime, suspended
-// users, blocked templates and the rest join the loop with igloo actions
-// (row 14g) and their own features.
+// shortcut: settings re-clamping, the agent configuration, the baseline
+// firewall and resources waiting for a restart only. Drive mounts (§8.5,
+// P1), idle stop, lifetime, suspended users, blocked templates and the rest
+// join the loop with their own features (STATUS row 14f2b and later).
 type Reconciler struct {
 	svc     *Service
 	network network.Config
@@ -123,9 +122,46 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 		return fmt.Errorf("firewall: %w", err)
 	}
 	if changed {
-		return r.fixed(ctx, t, "firewall", map[string]any{"rules": "the baseline firewall was restored"})
+		if err := r.fixed(ctx, t, "firewall", map[string]any{"rules": "the baseline firewall was restored"}); err != nil {
+			return err
+		}
 	}
-	return nil
+	return r.restartNeeded(ctx, t, settings)
+}
+
+// restartNeeded tells the owner, once for each new set of limits, that the
+// igloo's cores, memory or docker change at its next restart; a running
+// container is left as it is until then (spec §12.5).
+func (r *Reconciler) restartNeeded(ctx context.Context, t store.ReconcileTargetsRow, settings []byte) error {
+	size, err := readSizes(settings)
+	if err != nil {
+		return err
+	}
+	have, err := r.svc.pve.Config(ctx, t.Node, int(t.Vmid.Int32))
+	if err != nil {
+		return err
+	}
+	want := sizeConfig(size, have)
+	if len(want) == 0 {
+		return nil
+	}
+	changes := map[string]any{}
+	for key := range want {
+		after := want.Get(key)
+		if key == "delete" {
+			key, after = want.Get(key), ""
+		}
+		changes[key] = map[string]string{"before": have[key], "after": after}
+	}
+	sent, err := r.notices.SendOnce(ctx, "igloo:"+t.ID.String()+"/restart:"+want.Encode(), []string{t.OwnerID.String()}, notify.Notice{
+		Kind: notify.IglooRestartNeeded, Severity: "warning", Link: "/?igloo=" + t.ID.String(),
+		Title: "An igloo needs a restart",
+		Body:  "Its new limits on processors, memory or docker apply when it restarts. Restart it when your work is saved.",
+	})
+	if err != nil || !sent {
+		return err
+	}
+	return r.fixed(ctx, t, "restart_needed", changes)
 }
 
 // reclamp holds the igloo's settings to its owner's entitlements (spec §5.4:

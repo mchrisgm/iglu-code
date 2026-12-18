@@ -533,6 +533,40 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/restart:
+    post:
+      operationId: restartIgloo
+      summary: Restart a running igloo.
+      description: |
+        The "Restart now" of spec §12.5: moves the igloo to `stopping` at
+        once and answers 202. In the background it stops as for stop, takes
+        the processors, memory and docker its settings ask for, starts and
+        waits for its agent, and is `running` again. Only a running igloo
+        restarts; any other status is 409. Who may, and `Idempotency-Key`,
+        as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/igloos/validate-settings:
     post:
       operationId: validateSettings
