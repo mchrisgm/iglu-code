@@ -33,6 +33,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/policies"
@@ -308,8 +309,9 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	var iglooNet network.Config
 	if pve != nil {
-		if _, err := loadNetwork(config.Decode); err != nil {
+		if iglooNet, err = loadNetwork(config.Decode); err != nil {
 			return err
 		}
 	}
@@ -369,7 +371,22 @@ func run(ctx context.Context) error {
 		}
 		first, last, _ := proxmox.ParseVMIDRange(vmids) // checked by connectProxmox
 		iglooRecords = igloos.New(pool, pve, auditLog, first, last)
-		go recoverIgloos(ctx, iglooRecords)
+		var pvePool, storage string
+		if err := errors.Join(config.Decode("cluster.pve_pool", &pvePool), config.Decode("cluster.pve_storage", &storage)); err != nil {
+			return err
+		}
+		if cfg.mock {
+			if err := registerMockTemplate(ctx, pool); err != nil {
+				return err
+			}
+		}
+		provisioner := igloos.NewProvisioner(iglooRecords, iglooNet, pvePool, storage)
+		// The queue starts once recovery has run, so recovery never judges an
+		// igloo this instance is building.
+		go func() {
+			recoverIgloos(ctx, iglooRecords)
+			provisioner.Run(ctx)
+		}()
 	}
 	if cfg.auditRetention.Dir == "" {
 		slog.Warn("AUDIT_ARCHIVE_DIR is not set, so old audit events are kept forever")

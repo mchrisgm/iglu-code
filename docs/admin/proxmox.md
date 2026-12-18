@@ -77,6 +77,20 @@ Each change is in the igloo's event log and the audit log (`igloo.recover`).
 Container ids come from `cluster.pve_vmid_range`. One id is given at a time across all
 Iglu instances, and the cluster is asked first, so an id another guest uses is skipped.
 
+## Building igloos
+
+New igloos wait in a queue and are built oldest first, four at a time per Iglu
+instance. Each is cloned from its template container (a full clone into
+`cluster.pve_pool`, on `cluster.pve_storage`, on the node the template is on), given its
+size, address, MAC and tags, its disk grown, its firewall closed and started. It then
+waits in "starting" until it checks in. Each step's duration is in the igloo's event
+log; a step that fails puts the igloo in error with the reason.
+
+Templates must be unprivileged containers: Iglu refuses a privileged one. Proxmox lets
+an API token set only the `nesting` feature flag, so igloos with docker get
+`nesting=1` and not yet `keyctl=1`
+([#128](https://github.com/mchrisgm/iglu-code/issues/128)).
+
 ## Bind mounts, snapshots and backups
 
 Checked against the Proxmox VE 9 container documentation:
@@ -94,4 +108,5 @@ Checked against the Proxmox VE 9 container documentation:
 ## Mock mode
 
 In mock mode (`IGLU_MOCK=1`) Iglu uses an in-memory Proxmox with one node (`pve-mock`),
-a ZFS storage (`local-zfs`) and a template container `9000`. Its tasks take 0.3 seconds.
+a ZFS storage (`local-zfs`) and a template container `9000`, registered as template
+`base` version `2026.12.1`. Its tasks take 0.3 seconds.

@@ -60,6 +60,12 @@ func TestTheFakeRefusesWhatProxmoxRefuses(t *testing.T) {
 	if _, err := f.Start(ctx, FakeNode, 1); !errors.As(err, &pe) || pe.Kind != Failed {
 		t.Errorf("starting a missing container gave %v", err)
 	}
+	if err := f.Configure(ctx, FakeNode, 9000, url.Values{"features": {"nesting=1,keyctl=1"}}); !errors.As(err, &pe) || pe.Kind != Denied {
+		t.Errorf("an API token set keyctl: %v", err)
+	}
+	if err := f.Configure(ctx, FakeNode, 9000, url.Values{"features": {"nesting=1"}}); err != nil {
+		t.Errorf("nesting refused: %v", err)
+	}
 	if err := CheckStorage(ctx, f, "local-zfs"); err != nil {
 		t.Error(err)
 	}

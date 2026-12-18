@@ -1,0 +1,335 @@
+package igloos
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/network"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// maxSwapMB caps swap at 4 GB (spec §12.2).
+const maxSwapMB = 4096
+
+// Provisioner builds the igloos waiting in the provision queue (spec §12.2):
+// first in, first out, each on its own worker, and any number of Iglu
+// instances can share the queue.
+type Provisioner struct {
+	svc     *Service
+	network network.Config
+	// pool and storage are the Proxmox resource pool igloos join and the
+	// storage their disks go on ("" keeps the template's).
+	pool, storage string
+	// Workers is how many igloos are built at once by this instance.
+	Workers int
+	wake    chan struct{}
+}
+
+// NewProvisioner returns a Provisioner with four workers.
+func NewProvisioner(svc *Service, net network.Config, pool, storage string) *Provisioner {
+	return &Provisioner{svc: svc, network: net, pool: pool, storage: storage, Workers: 4, wake: make(chan struct{}, 1)}
+}
+
+// Wake tells an idle worker that an igloo was queued.
+func (p *Provisioner) Wake() {
+	select {
+	case p.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Run builds queued igloos until ctx ends. Idle workers look at the queue
+// every five seconds, or at once when woken.
+// shortcut: no admission control or placement yet; every queued igloo is
+// built on its template's node as soon as a worker is free. Capacity
+// admission (§12.9) and the placement scheduler (§15.3) replace this in P1.
+func (p *Provisioner) Run(ctx context.Context) {
+	for range p.Workers {
+		go func() {
+			for ctx.Err() == nil {
+				took, err := p.Next(ctx)
+				if err != nil {
+					slog.Error("the provision queue cannot be read", "error", err.Error())
+				}
+				if took {
+					continue
+				}
+				select {
+				case <-ctx.Done():
+				case <-p.wake:
+				case <-time.After(5 * time.Second):
+				}
+			}
+		}()
+	}
+}
+
+// Next takes the igloo that has waited longest and builds it up to starting,
+// where it waits to enrol (§12.3). It reports whether there was one. A build
+// that fails leaves the igloo in error with a readable reason, not an error
+// here.
+func (p *Provisioner) Next(ctx context.Context) (bool, error) {
+	id, err := store.New(p.svc.pool).ClaimQueuedIgloo(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	b := &build{p: p, id: id, status: "creating", step: "plan"}
+	if err := b.run(ctx); err != nil {
+		b.fail(ctx, err)
+	}
+	return true, nil
+}
+
+// build is one igloo on its way through the steps.
+type build struct {
+	p      *Provisioner
+	id     pgtype.UUID
+	status string
+	step   string
+}
+
+// errStopped means the igloo's status moved on without us (for example it was
+// deleted or recovery gave up on it), so the build ends quietly.
+var errStopped = errors.New("the igloo moved on")
+
+// do runs one step and records how long it took (spec §12.2: provision-time
+// histogram).
+func (b *build) do(ctx context.Context, step, detail string, f func() error) error {
+	b.step = step
+	q := store.New(b.p.svc.pool)
+	if err := q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: b.id, Status: b.status, Detail: detail}); err != nil {
+		return err
+	}
+	start := time.Now()
+	if err := f(); err != nil {
+		return err
+	}
+	return b.event(ctx, "provision.step", map[string]any{"step": step, "ms": time.Since(start).Milliseconds()})
+}
+
+func (b *build) event(ctx context.Context, kind string, data map[string]any) error {
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return err
+	}
+	return store.New(b.p.svc.pool).InsertIglooEvent(ctx, store.InsertIglooEventParams{IglooID: b.id, Kind: kind, DataJson: raw})
+}
+
+func (b *build) move(ctx context.Context, to string) error {
+	n, err := store.New(b.p.svc.pool).MoveIglooStatus(ctx, store.MoveIglooStatusParams{ID: b.id, Status: to, ExpectedStatus: b.status})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return errStopped
+	}
+	b.status = to
+	return nil
+}
+
+// fail puts the igloo in error with the reason, and records which step broke.
+func (b *build) fail(ctx context.Context, err error) {
+	if errors.Is(err, errStopped) {
+		return
+	}
+	reason := err.Error()
+	slog.Error("an igloo could not be built", "igloo", b.id.String(), "step", b.step, "error", reason)
+	q := store.New(b.p.svc.pool)
+	n, dbErr := q.MarkIglooError(ctx, store.MarkIglooErrorParams{ID: b.id, Error: reason, ExpectedStatus: b.status})
+	if dbErr == nil && n > 0 {
+		dbErr = b.event(ctx, "provision.failed", map[string]any{"step": b.step, "error": reason})
+	}
+	if dbErr != nil {
+		slog.Error("the igloo's failure was not recorded; recovery will catch it", "igloo", b.id.String(), "error", dbErr.Error())
+	}
+}
+
+// sizes are the settings provisioning applies to the container.
+type sizes struct {
+	Cores    int  `json:"igloos.cores"`
+	MemoryMB int  `json:"igloos.memory_mb"`
+	DiskGB   int  `json:"igloos.disk_gb"`
+	Docker   bool `json:"features.docker"`
+}
+
+func readSizes(raw []byte) (sizes, error) {
+	var s sizes
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return s, fmt.Errorf("the igloo's settings cannot be read: %w", err)
+	}
+	for key, v := range map[string]int{"igloos.cores": s.Cores, "igloos.memory_mb": s.MemoryMB, "igloos.disk_gb": s.DiskGB} {
+		if v <= 0 {
+			return s, fmt.Errorf("the igloo's settings have no %s", key)
+		}
+	}
+	return s, nil
+}
+
+func (b *build) run(ctx context.Context) error {
+	svc, pve := b.p.svc, b.p.svc.pve
+	q := store.New(svc.pool)
+	plan, err := q.ProvisionPlan(ctx, b.id)
+	if err != nil {
+		return err
+	}
+	size, err := readSizes(plan.SettingsJson)
+	if err != nil {
+		return err
+	}
+	tpl := "Template " + plan.TemplateID + " " + plan.TemplateVersion
+	switch {
+	case !plan.TemplateVmid.Valid:
+		return errors.New(tpl + " is not registered")
+	case plan.TemplateStatus.String == "blocked":
+		return errors.New(tpl + " is blocked, so no new igloo can be made from it")
+	}
+	from := int(plan.TemplateVmid.Int32)
+
+	var node string
+	err = b.do(ctx, "address", "Choosing a container id and an address", func() error {
+		guests, err := pve.Resources(ctx, "vm")
+		if err != nil {
+			return err
+		}
+		for _, g := range guests {
+			if g.VMID == from {
+				node = g.Node
+			}
+		}
+		if node == "" {
+			return fmt.Errorf("%s: its container %d is not on the cluster", tpl, from)
+		}
+		if !plan.Vmid.Valid {
+			vmid, err := svc.AllocateVMID(ctx, b.id)
+			if err != nil {
+				return err
+			}
+			plan.Vmid = pgtype.Int4{Int32: int32(vmid), Valid: true} //nolint:gosec // within the configured range
+		}
+		if plan.Ip == nil {
+			ip, mac, err := network.Allocate(ctx, svc.pool, b.p.network, b.id)
+			if err != nil {
+				return err
+			}
+			plan.Ip, plan.Mac = &ip, mac
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	vmid := int(plan.Vmid.Int32)
+
+	err = b.do(ctx, "clone", "Copying the template", func() error {
+		upid, err := pve.Clone(ctx, proxmox.CloneRequest{
+			Node: node, Template: from, NewID: vmid, Hostname: "iglu-" + plan.Name,
+			Pool: b.p.pool, Storage: b.p.storage, Description: description(b.id, plan.Upn),
+		})
+		if err != nil {
+			return err
+		}
+		if err := q.SetIglooNode(ctx, store.SetIglooNodeParams{ID: b.id, Node: node}); err != nil {
+			return err
+		}
+		return pve.Wait(ctx, upid)
+	})
+	if err != nil {
+		return err
+	}
+
+	err = b.do(ctx, "configure", "Setting size, network and tags", func() error {
+		have, err := pve.Config(ctx, node, vmid)
+		if err != nil {
+			return err
+		}
+		// Proxmox says unprivileged must not be changed after creation, so a
+		// privileged template is refused rather than converted.
+		if have["unprivileged"] != "1" {
+			return errors.New(tpl + " is a privileged container; igloos must be unprivileged")
+		}
+		return pve.Configure(ctx, node, vmid, containerConfig(b.p.network, plan, size, have))
+	})
+	if err != nil {
+		return err
+	}
+
+	err = b.do(ctx, "resize", "Growing the disk", func() error {
+		upid, err := pve.Resize(ctx, node, vmid, "rootfs", strconv.Itoa(size.DiskGB)+"G")
+		if err != nil {
+			return err
+		}
+		return pve.Wait(ctx, upid)
+	})
+	if err != nil {
+		return err
+	}
+
+	// shortcut: no drive mounts yet; iglu-hostd and attached drives (§8.5)
+	// come with data sources in P1, and add their mounts in this step.
+	err = b.do(ctx, "firewall", "Closing the firewall", func() error {
+		_, err := network.Apply(ctx, pve, node, vmid, network.Baseline(b.p.network, b.id))
+		return err
+	})
+	if err != nil {
+		return err
+	}
+
+	if err := b.move(ctx, "starting"); err != nil {
+		return err
+	}
+	err = b.do(ctx, "start", "Starting", func() error {
+		upid, err := pve.Start(ctx, node, vmid)
+		if err != nil {
+			return err
+		}
+		return pve.Wait(ctx, upid)
+	})
+	if err != nil {
+		return err
+	}
+	// The igloo now enrols itself (§12.3); until it does it stays starting.
+	return q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: b.id, Status: b.status, Detail: "Waiting for the igloo to check in"})
+}
+
+// description names the igloo and its owner on Proxmox, and nothing secret.
+func description(id pgtype.UUID, upn string) string {
+	return "Iglu igloo " + id.String() + " owner " + upn
+}
+
+// containerConfig is everything step 2 of spec §12.2 sets on the container.
+func containerConfig(net network.Config, plan store.ProvisionPlanRow, size sizes, have map[string]string) url.Values {
+	owner := strings.ReplaceAll(plan.OwnerID.String(), "-", "")[:8]
+	v := url.Values{
+		"cores":  {strconv.Itoa(size.Cores)},
+		"memory": {strconv.Itoa(size.MemoryMB)},
+		"swap":   {strconv.Itoa(min(size.MemoryMB/2, maxSwapMB))},
+		"net0":   {network.Net0(net, *plan.Ip, plan.Mac)},
+		"onboot": {"0"},
+		"tags":   {"iglu;iglu-" + plan.ShortID.String + ";owner-" + owner},
+	}
+	switch {
+	case size.Docker:
+		// Proxmox lets only root@pam change feature flags other than nesting.
+		// shortcut: no keyctl=1 yet (spec §12.2 asks for it with docker, #128); it
+		// needs iglu-hostd, which runs as root on the node and arrives with
+		// drive mounts (§8.5, P1). Until then docker gets nesting only.
+		v.Set("features", "nesting=1")
+	case have["features"] != "":
+		v.Set("delete", "features")
+	}
+	return v
+}

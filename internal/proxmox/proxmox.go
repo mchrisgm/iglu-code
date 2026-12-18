@@ -34,6 +34,8 @@ type API interface {
 	// Configure changes a container's configuration. Proxmox applies it at
 	// once and starts no task.
 	Configure(ctx context.Context, node string, vmid int, values url.Values) error
+	// Config reads a container's current configuration, each value as text.
+	Config(ctx context.Context, node string, vmid int) (map[string]string, error)
 	// Resize grows a container disk (rootfs or mpN) to size, such as "20G".
 	Resize(ctx context.Context, node string, vmid int, disk, size string) (string, error)
 	Start(ctx context.Context, node string, vmid int) (string, error)
@@ -246,6 +248,19 @@ func (c *Client) Clone(ctx context.Context, req CloneRequest) (string, error) {
 // Configure implements API.
 func (c *Client) Configure(ctx context.Context, node string, vmid int, values url.Values) error {
 	return c.call(ctx, http.MethodPut, lxc(node, vmid)+"/config", values, nil)
+}
+
+// Config implements API.
+func (c *Client) Config(ctx context.Context, node string, vmid int) (map[string]string, error) {
+	var raw map[string]any
+	if err := c.call(ctx, http.MethodGet, lxc(node, vmid)+"/config", nil, &raw); err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(raw))
+	for k, v := range raw {
+		out[k] = fmt.Sprint(v)
+	}
+	return out, nil
 }
 
 // Resize implements API.
