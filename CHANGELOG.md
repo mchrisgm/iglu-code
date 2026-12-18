@@ -262,3 +262,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   be finished by deleting again; igloos on legal hold are kept.
 - Restarting an igloo. When an owner's access shrinks, smaller processors, memory or
   docker wait for the igloo's next restart, and the owner is told once.
+- Igloos whose owner is suspended, or that reach their maximum lifetime, are saved and
+  stopped automatically, with a warning a day before the lifetime ends. The three
+  newest autosaves are kept. Saved igloos can be started again.

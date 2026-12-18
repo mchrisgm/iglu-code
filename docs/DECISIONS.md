@@ -3151,3 +3151,29 @@ themselves, "including nested groups". It does not say what
   limit holds for new igloos only. Drive mounts join this with §8.5 (P1).
 - **Raising.** Settings are never raised by the loop (§5.4); a larger setting the owner
   chose applies at the next start the same way.
+
+## D-129: Saving and stopping igloos by rule: lifetime and suspension (§12.5, §12.8, §4)
+
+- **Park.** One internal action for every stop a rule makes (lifetime and suspension
+  now; idle, budget and blocked template later): `running` → `saving` "Saving and
+  stopping" → stop as for stop → autosave `auto-<UTC time>` of the **stopped** disk →
+  `saved`. §12.8 says the snapshot is taken "before" the stop; taking it of the stopped
+  disk makes it consistent instead of crash-consistent, and nothing runs in between.
+  Audited as `igloo.park` with `reason`, no actor.
+- **Autosave retention.** After each autosave, autosaves beyond the newest three are
+  deleted oldest first, each audited as `igloo.save_point.prune`. Legal hold keeps all.
+- **Lifetime.** `igloos.max_lifetime_days` from the igloo's settings (already held to
+  the entitlement), counted from `created_at`. One `igloo.expiring` warning (mutable)
+  in the last 24 hours, through `notify.SendOnce` (key `igloo:<id>/lifetime-24h`). At
+  the end the igloo is parked and may not start again (409 `expired`); its files stay
+  in its save points until it is deleted or archived. The setting's help said "removed";
+  §12.8 says a lifetime-expiry *stop*, so the help now says so.
+- **Suspension.** A running igloo whose owner is suspended is parked within a reconcile
+  pass (60 s); starting it is refused (409 `owner_suspended`) until the owner is active
+  again. Deleting the igloos after `SUSPENDED_DELETE_DAYS` comes next (row 14f2c), with
+  the timestamp of the suspension it needs.
+- **Resume.** Start now begins from `saved` as well as `stopped` (resume from the
+  current disk). Resume from a chosen save point is restore plus start, as today.
+- **Idle stop** moves to row 18: `last_active_at` is written only by the workspace
+  proxy (§20), and stopping on a value nobody updates would stop every igloo an hour
+  after it was made.

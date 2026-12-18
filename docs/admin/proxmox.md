@@ -213,6 +213,19 @@ their features.
 
 While Iglu works the igloo is `saving` or `restoring`, and other actions wait.
 
+## Rules that save and stop igloos
+
+The reconcile loop saves and stops a running igloo, without anyone asking, when its
+owner is suspended or when it reaches its maximum lifetime (`igloos.max_lifetime_days`,
+counted from when it was made). The owner is warned once, a day before the lifetime
+ends. Iglu shuts the igloo down, takes an autosave (`auto-<time>`) of the stopped disk,
+keeps the newest three autosaves (older ones are deleted and audited, unless the igloo
+is on legal hold) and leaves the igloo `saved`, audited as `igloo.park`.
+
+A saved igloo starts again like a stopped one, unless its owner is still suspended or
+its lifetime is over: then the start is refused with 409 `owner_suspended` or
+`expired`. Idle stop waits for the workspace proxy, which is what records activity.
+
 ## Deleting igloos
 
 `DELETE /api/igloos/{id}?confirm=<name>` needs the igloo's name typed. Iglu renames the
