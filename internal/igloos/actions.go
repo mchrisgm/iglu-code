@@ -55,6 +55,20 @@ func (s *Service) Of(ctx context.Context, owner string) ([]Igloo, error) {
 	return store.New(s.pool).IgloosOf(ctx, uid)
 }
 
+// Restart shuts a running igloo down and starts it again, which applies
+// settings that wait for a restart (the "Restart now" of spec §12.5).
+func (s *Service) Restart(ctx context.Context, id string, by audit.Event) (Igloo, error) {
+	return s.act(ctx, id, by, &action{
+		name: "restart", from: []string{"running"}, to: "stopping", detail: "Restarting",
+		work: func(ctx context.Context, ig Igloo, _ string) error {
+			if err := s.stopWork(ctx, ig); err != nil {
+				return err
+			}
+			return s.startWork(ctx, ig)
+		},
+	})
+}
+
 // action is one thing done to an existing igloo: it moves the igloo from
 // one of the statuses it starts from to a transitional one at once, does its
 // work in the background and then moves it on.
@@ -93,6 +107,9 @@ func (s *Service) Stop(ctx context.Context, id string, by audit.Event) (Igloo, e
 }
 
 func (s *Service) startWork(ctx context.Context, ig Igloo) error {
+	if err := s.resize(ctx, ig); err != nil {
+		return err
+	}
 	if err := s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) }); err != nil {
 		return fmt.Errorf("the container did not start: %w", err)
 	}
@@ -102,6 +119,26 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 	}
 	if err := s.awaitAgent(ctx, ig.ID, agent); err != nil {
 		return fmt.Errorf("the agent did not answer after the start: %w", err)
+	}
+	return nil
+}
+
+// resize gives the stopped container the cores, memory and docker its
+// settings ask for. A start is the safe restart at which smaller resources
+// take effect (spec §12.5).
+func (s *Service) resize(ctx context.Context, ig Igloo) error {
+	size, err := readSizes(ig.SettingsJson)
+	if err != nil {
+		return err
+	}
+	have, err := s.pve.Config(ctx, ig.Node, int(ig.Vmid.Int32))
+	if err != nil {
+		return err
+	}
+	if v := sizeConfig(size, have); len(v) > 0 {
+		if err := s.pve.Configure(ctx, ig.Node, int(ig.Vmid.Int32), v); err != nil {
+			return fmt.Errorf("the container's size was not changed: %w", err)
+		}
 	}
 	return nil
 }

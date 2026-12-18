@@ -260,3 +260,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   and audited.
 - Deleting an igloo, with its name typed to confirm. A delete that breaks part way can
   be finished by deleting again; igloos on legal hold are kept.
+- Restarting an igloo. When an owner's access shrinks, smaller processors, memory or
+  docker wait for the igloo's next restart, and the owner is told once.

@@ -3130,3 +3130,24 @@ themselves, "including nested groups". It does not say what
   that is already gone. The renamed container marks a leftover on the cluster. No
   tombstone row: the audit log is the record of what existed.
 - **Legal hold** refuses with 409 `kept`. The dirty-work warning comes with row 17.
+
+## D-128: Resources that wait for a restart (§12.5)
+
+- **When.** Every start (a plain start, a restart, a restore or reset of a running
+  igloo) first sets the container's `cores`, `memory`, `swap` and docker (`features`) to
+  what the igloo's settings say, while it is stopped. That is the "next safe restart"
+  of §12.5. A running container is never resized in place, even where Proxmox could.
+- **Telling the owner.** Each reconcile pass compares the running container with the
+  settings. If they differ, the owner gets one `igloo.restart_needed` notice (warning,
+  mutable) for that exact change, claimed through `notify.SendOnce` with the key
+  `igloo:<id>/restart:<the change>`, and the loop records a `restart_needed` reconcile
+  fix with before and after. A later, different change gets its own notice.
+- **"Restart now".** `POST /api/igloos/{id}/restart` (who may, step-up and
+  `Idempotency-Key` as for start): `running` → `stopping` "Restarting" → stop as for stop
+  → start → `running`; audited as `igloo.restart`. The spec names the button, not an
+  action, so the action is added for it. The notice links to the dashboard
+  (`/?igloo=<id>`) until the igloo page exists (row 17 UI).
+- **Disk.** Not compared: Proxmox grows a rootfs but cannot shrink one, so a lower disk
+  limit holds for new igloos only. Drive mounts join this with §8.5 (P1).
+- **Raising.** Settings are never raised by the loop (§5.4); a larger setting the owner
+  chose applies at the next start the same way.

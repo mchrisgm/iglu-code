@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/url"
 	"strconv"
 	"strings"
@@ -330,21 +331,32 @@ func description(id pgtype.UUID, upn string) string {
 func containerConfig(net network.Config, plan store.ProvisionPlanRow, size sizes, have map[string]string) url.Values {
 	owner := strings.ReplaceAll(plan.OwnerID.String(), "-", "")[:8]
 	v := url.Values{
-		"cores":  {strconv.Itoa(size.Cores)},
-		"memory": {strconv.Itoa(size.MemoryMB)},
-		"swap":   {strconv.Itoa(min(size.MemoryMB/2, maxSwapMB))},
 		"net0":   {network.Net0(net, *plan.Ip, plan.Mac)},
 		"onboot": {"0"},
 		"tags":   {"iglu;iglu-" + plan.ShortID.String + ";owner-" + owner},
 	}
+	maps.Copy(v, sizeConfig(size, have))
+	return v
+}
+
+// sizeConfig is what the container needs changed for its cores, memory and
+// docker to match the settings; empty when they already do. The disk is not
+// here: Proxmox can grow a disk but never shrink one.
+func sizeConfig(size sizes, have map[string]string) url.Values {
+	v := url.Values{}
+	for key, want := range map[string]int{"cores": size.Cores, "memory": size.MemoryMB, "swap": min(size.MemoryMB/2, maxSwapMB)} {
+		if have[key] != strconv.Itoa(want) {
+			v.Set(key, strconv.Itoa(want))
+		}
+	}
 	switch {
-	case size.Docker:
+	case size.Docker && have["features"] != "nesting=1":
 		// Proxmox lets only root@pam change feature flags other than nesting.
 		// shortcut: no keyctl=1 yet (spec §12.2 asks for it with docker, #128); it
 		// needs iglu-hostd, which runs as root on the node and arrives with
 		// drive mounts (§8.5, P1). Until then docker gets nesting only.
 		v.Set("features", "nesting=1")
-	case have["features"] != "":
+	case !size.Docker && have["features"] != "":
 		v.Set("delete", "features")
 	}
 	return v

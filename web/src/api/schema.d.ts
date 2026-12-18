@@ -384,6 +384,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restart a running igloo.
+         * @description The "Restart now" of spec §12.5: moves the igloo to `stopping` at
+         *     once and answers 202. In the background it stops as for stop, takes
+         *     the processors, memory and docker its settings ask for, starts and
+         *     waits for its agent, and is `running` again. Only a running igloo
+         *     restarts; any other status is 409. Who may, and `Idempotency-Key`,
+         *     as for start.
+         */
+        post: operations["restartIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/validate-settings": {
         parameters: {
             query?: never;
@@ -3203,6 +3228,41 @@ export interface operations {
         };
     };
     stopIgloo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    restartIgloo: {
         parameters: {
             query?: never;
             header?: {

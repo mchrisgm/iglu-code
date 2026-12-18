@@ -182,6 +182,14 @@ Send an `Idempotency-Key` header to make a retry safe: for 24 hours the same key
 the same person returns the first answer instead of acting again. A key reused for a
 different action or igloo is refused with 422.
 
+`POST /api/igloos/{id}/restart` stops a running igloo and starts it again. Every start
+first gives the container the processors, memory and docker its settings ask for, so a
+restart is when smaller limits take effect: when an owner's access shrinks, the reconcile
+loop lowers the igloo's settings at once but leaves a running container as it is, and
+tells the owner once that a restart is needed (an `igloo.restart_needed` notice and a
+`restart_needed` reconcile entry). The disk is never made smaller, because Proxmox can
+only grow a disk; a lower disk limit holds for new igloos.
+
 ## Save points
 
 A save point is a Proxmox snapshot of the igloo's disk: files, installed tools and

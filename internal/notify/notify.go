@@ -26,6 +26,7 @@ const (
 	GrantExpiring        = "grant.expiring"
 	AuditChainBroken     = "alert.audit_chain"
 	IglooTightened       = "igloo.settings_tightened"
+	IglooRestartNeeded   = "igloo.restart_needed"
 )
 
 // Kind describes one kind of notice for the mute settings.
@@ -44,6 +45,7 @@ var Kinds = []Kind{
 	{RoleExpiring, "Roles about to end", false},
 	{GrantExpiring, "Temporary access about to end", false},
 	{IglooTightened, "Igloo settings tightened after your access changed", false},
+	{IglooRestartNeeded, "An igloo needs a restart to take new limits", false},
 	{AuditChainBroken, "A broken audit chain", true},
 }
 
