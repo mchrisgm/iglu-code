@@ -1179,6 +1179,24 @@ type SettingDefinitionScopes string
 // SettingDefinitionType defines model for SettingDefinition.Type.
 type SettingDefinitionType string
 
+// SettingGroupValue defines model for SettingGroupValue.
+type SettingGroupValue struct {
+	Group   string             `json:"group"`
+	GroupId openapi_types.UUID `json:"group_id"`
+
+	// Kind A grant policy adds what people may do; a restrict policy caps it.
+	Kind     PolicyKind         `json:"kind"`
+	Policy   string             `json:"policy"`
+	PolicyId openapi_types.UUID `json:"policy_id"`
+
+	// Users Active people the policy reaches through this group.
+	Users int `json:"users"`
+
+	// Value The value the policy sets.
+	Value   any `json:"value"`
+	Version int `json:"version"`
+}
+
 // SettingValue defines model for SettingValue.
 type SettingValue struct {
 	// Ceiling The global ceiling, which caps what any policy gives. Absent when there is none.
@@ -1240,6 +1258,9 @@ type SettingsRegistry struct {
 
 // Provider defines model for Provider.
 type Provider = ProviderID
+
+// SettingKey defines model for SettingKey.
+type SettingKey = string
 
 // AddGroupMembersJSONBody defines body for AddGroupMembers for application/json ContentType.
 type AddGroupMembersJSONBody struct {
@@ -1312,6 +1333,20 @@ type ListSettingsParams struct {
 // ChangeSettingsJSONBody defines body for ChangeSettings for application/json ContentType.
 type ChangeSettingsJSONBody struct {
 	Changes []SettingChange `json:"changes"`
+}
+
+// SetGroupValueJSONBody defines body for SetGroupValue for application/json ContentType.
+type SetGroupValueJSONBody struct {
+	Group openapi_types.UUID `json:"group"`
+
+	// Policy An attached policy to change instead of making one.
+	Policy *openapi_types.UUID `json:"policy,omitempty"`
+
+	// Value The value, as the field's type allows.
+	Value any `json:"value"`
+
+	// Version The version of `policy` the caller read.
+	Version *int `json:"version,omitempty"`
 }
 
 // ListUsersParams defines parameters for ListUsers.
@@ -1400,6 +1435,9 @@ type ChangeRoleJSONRequestBody = RoleChange
 
 // ChangeSettingsJSONRequestBody defines body for ChangeSettings for application/json ContentType.
 type ChangeSettingsJSONRequestBody ChangeSettingsJSONBody
+
+// SetGroupValueJSONRequestBody defines body for SetGroupValue for application/json ContentType.
+type SetGroupValueJSONRequestBody SetGroupValueJSONBody
 
 // ValidateSettingsJSONRequestBody defines body for ValidateSettings for application/json ContentType.
 type ValidateSettingsJSONRequestBody = SettingsCheck
@@ -1532,6 +1570,12 @@ type ServerInterface interface {
 	// GetSystemSettings The values Iglu takes from its environment, without the values.
 	// (GET /api/admin/settings/system)
 	GetSystemSettings(w http.ResponseWriter, r *http.Request)
+	// SetGroupValue Give a group its own value for a policy field.
+	// (POST /api/admin/settings/{key}/group-values)
+	SetGroupValue(w http.ResponseWriter, r *http.Request, key SettingKey)
+	// GetSettingUsage The groups that set a policy field, and whom each value reaches.
+	// (GET /api/admin/settings/{key}/usage)
+	GetSettingUsage(w http.ResponseWriter, r *http.Request, key SettingKey)
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
@@ -2562,6 +2606,58 @@ func (siw *ServerInterfaceWrapper) GetSystemSettings(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// SetGroupValue operation middleware
+func (siw *ServerInterfaceWrapper) SetGroupValue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key SettingKey
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetGroupValue(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSettingUsage operation middleware
+func (siw *ServerInterfaceWrapper) GetSettingUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key SettingKey
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSettingUsage(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListUsers operation middleware
 func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Request) {
 
@@ -3256,6 +3352,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/permissions", wrapper.ListPermissions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings", wrapper.ListSettings)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/settings", wrapper.ChangeSettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/{key}/usage", wrapper.GetSettingUsage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/settings/{key}/group-values", wrapper.SetGroupValue)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/registry", wrapper.GetSettingsRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/system", wrapper.GetSystemSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/people", wrapper.ListMockPeople)
@@ -6062,6 +6160,165 @@ func (response GetSystemSettings403JSONResponse) VisitGetSystemSettingsResponse(
 	return err
 }
 
+type SetGroupValueRequestObject struct {
+	Key  SettingKey `json:"key"`
+	Body *SetGroupValueJSONRequestBody
+}
+
+type SetGroupValueResponseObject interface {
+	VisitSetGroupValueResponse(w http.ResponseWriter) error
+}
+
+type SetGroupValue200JSONResponse Policy
+
+func (response SetGroupValue200JSONResponse) VisitSetGroupValueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetGroupValue401JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetGroupValue401JSONResponse) VisitSetGroupValueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetGroupValue403JSONResponse Error
+
+func (response SetGroupValue403JSONResponse) VisitSetGroupValueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetGroupValue404JSONResponse Error
+
+func (response SetGroupValue404JSONResponse) VisitSetGroupValueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetGroupValue409JSONResponse Error
+
+func (response SetGroupValue409JSONResponse) VisitSetGroupValueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetGroupValue422JSONResponse Error
+
+func (response SetGroupValue422JSONResponse) VisitSetGroupValueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSettingUsageRequestObject struct {
+	Key SettingKey `json:"key"`
+}
+
+type GetSettingUsageResponseObject interface {
+	VisitGetSettingUsageResponse(w http.ResponseWriter) error
+}
+
+type GetSettingUsage200JSONResponse struct {
+	Values []SettingGroupValue `json:"values"`
+}
+
+func (response GetSettingUsage200JSONResponse) VisitGetSettingUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSettingUsage401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetSettingUsage401JSONResponse) VisitGetSettingUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSettingUsage403JSONResponse Error
+
+func (response GetSettingUsage403JSONResponse) VisitGetSettingUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSettingUsage404JSONResponse Error
+
+func (response GetSettingUsage404JSONResponse) VisitGetSettingUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListUsersRequestObject struct {
 	Params ListUsersParams
 }
@@ -7294,6 +7551,12 @@ type StrictServerInterface interface {
 	// GetSystemSettings The values Iglu takes from its environment, without the values.
 	// (GET /api/admin/settings/system)
 	GetSystemSettings(ctx context.Context, request GetSystemSettingsRequestObject) (GetSystemSettingsResponseObject, error)
+	// SetGroupValue Give a group its own value for a policy field.
+	// (POST /api/admin/settings/{key}/group-values)
+	SetGroupValue(ctx context.Context, request SetGroupValueRequestObject) (SetGroupValueResponseObject, error)
+	// GetSettingUsage The groups that set a policy field, and whom each value reaches.
+	// (GET /api/admin/settings/{key}/usage)
+	GetSettingUsage(ctx context.Context, request GetSettingUsageRequestObject) (GetSettingUsageResponseObject, error)
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
@@ -8534,6 +8797,65 @@ func (sh *strictHandler) GetSystemSettings(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetSystemSettingsResponseObject); ok {
 		if err := validResponse.VisitGetSystemSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetGroupValue operation middleware
+func (sh *strictHandler) SetGroupValue(w http.ResponseWriter, r *http.Request, key SettingKey) {
+	var request SetGroupValueRequestObject
+
+	request.Key = key
+
+	var body SetGroupValueJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetGroupValue(ctx, request.(SetGroupValueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetGroupValue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetGroupValueResponseObject); ok {
+		if err := validResponse.VisitSetGroupValueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSettingUsage operation middleware
+func (sh *strictHandler) GetSettingUsage(w http.ResponseWriter, r *http.Request, key SettingKey) {
+	var request GetSettingUsageRequestObject
+
+	request.Key = key
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSettingUsage(ctx, request.(GetSettingUsageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSettingUsage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSettingUsageResponseObject); ok {
+		if err := validResponse.VisitGetSettingUsageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -74,6 +74,8 @@ var adminOperations = map[string]roles.Permission{
 	"GetGroupEffectiveSettings": "policies.read",
 	"AttachGroupPolicy":         "policies.propose",
 	"DetachGroupPolicy":         "policies.propose",
+	"GetSettingUsage":           "policies.read",
+	"SetGroupValue":             "policies.propose",
 }
 
 // reachLists are the lists that show each caller what their role reaches,

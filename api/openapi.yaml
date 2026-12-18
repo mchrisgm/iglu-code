@@ -1855,6 +1855,90 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/settings/{key}/usage:
+    get:
+      operationId: getSettingUsage
+      summary: The groups that set a policy field, and whom each value reaches.
+      description: |
+        Needs `policies.read` for the whole organisation. One row per policy
+        attached to a group itself that sets the field (spec §5.7,
+        Per-group values), by group name. `users` counts the active people
+        the policy reaches through the group: its members and those of every
+        group below it. 404 `unknown_setting` for a key a policy cannot set.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/SettingKey"
+      responses:
+        "200":
+          description: The per-group values.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [values]
+                properties:
+                  values:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SettingGroupValue"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/settings/{key}/group-values:
+    post:
+      operationId: setGroupValue
+      summary: Give a group its own value for a policy field.
+      description: |
+        Needs `policies.propose` for the whole organisation and a sign-in
+        from the last few minutes (spec §5.7, Add a value for a group). With
+        `policy`, changes that policy, which must be attached to the group,
+        from `version`. Without, creates a policy named
+        `<group> · <setting>` holding only the value and attaches it to the
+        group, both or neither. 404 `not_attached` when the policy is not on
+        the group; 409 `name_taken` when a policy has the name already.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/SettingKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group, value]
+              properties:
+                group:
+                  type: string
+                  format: uuid
+                value:
+                  description: The value, as the field's type allows.
+                policy:
+                  type: string
+                  format: uuid
+                  description: An attached policy to change instead of making one.
+                version:
+                  type: integer
+                  description: The version of `policy` the caller read.
+      responses:
+        "200":
+          description: The policy that holds the value now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Policy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/settings/registry:
     get:
       operationId: getSettingsRegistry
@@ -1946,6 +2030,14 @@ components:
       required: true
       schema:
         $ref: "#/components/schemas/ProviderID"
+    SettingKey:
+      name: key
+      in: path
+      required: true
+      description: A registry key, such as `igloos.max_running_igloos`.
+      schema:
+        type: string
+        maxLength: 128
   responses:
     Error:
       description: The request was refused. The body says why.
@@ -2546,6 +2638,29 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/EntitlementStep"
+    SettingGroupValue:
+      type: object
+      required: [group_id, group, policy_id, policy, kind, version, value, users]
+      properties:
+        group_id:
+          type: string
+          format: uuid
+        group:
+          type: string
+        policy_id:
+          type: string
+          format: uuid
+        policy:
+          type: string
+        kind:
+          $ref: "#/components/schemas/PolicyKind"
+        version:
+          type: integer
+        value:
+          description: The value the policy sets.
+        users:
+          type: integer
+          description: Active people the policy reaches through this group.
     EntitlementStep:
       type: object
       required: [layer, value, changed]

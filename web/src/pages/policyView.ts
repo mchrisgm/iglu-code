@@ -1,4 +1,4 @@
-import type { Entitlement, EntitlementStep, PolicyKind, SettingCategory, SettingDefinition } from '../api/client'
+import type { Entitlement, EntitlementStep, PolicyKind, SettingCategory, SettingDefinition, SettingGroupValue } from '../api/client'
 
 /** A policy as the editor holds it until it is saved. */
 export type PolicyDraft = { name: string; description: string; kind: PolicyKind; fields: Record<string, unknown> }
@@ -43,3 +43,14 @@ export function fromWords(step: EntitlementStep): string {
       return step.layer === 'global' ? 'The global value' : 'The default'
   }
 }
+
+const plural = new Intl.PluralRules('en')
+
+/** A group's value for a setting: the policy that holds it and whom it reaches (spec §5.7). */
+export function groupValueWords(row: SettingGroupValue): string {
+  const reach = row.users === 0 ? 'nobody yet' : `${row.users} ${plural.select(row.users) === 'one' ? 'person' : 'people'}`
+  return `Through ${row.policy} v${row.version} · ${reach}`
+}
+
+/** The name the server gives a policy made for one group's value, cut as it cuts it. */
+export const newPolicyName = (group: string, setting: string) => [...`${group} · ${setting}`].slice(0, 80).join('')

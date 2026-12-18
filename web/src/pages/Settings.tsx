@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams }
 import { ApiError, getJSON, sendJSON, type EnvironmentSetting, type Me, type SettingCategory, type SettingDefinition, type SettingValue } from '../api/client'
 import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { stepUp } from './roleDraft'
+import { GroupValues } from './GroupValues'
 import { ceilingOf, counted, EditSetting, newValue, ReviewChanges } from './SettingsEdit'
 import { draftKey, restored, withCeiling, withChange, type Change, type Draft } from './settingsEdit'
 import { found, otherScopes, settingsHome, showValue } from './settingsView'
@@ -68,6 +69,7 @@ export function Settings() {
   const count = (id: string) => registry.filter((d) => d.category === id).length
   const narrowed = changed || fourEyes
   const canEdit = me.permissions.includes('settings.manage')
+  const readsPolicies = me.permissions.includes('policies.read')
   const draft = changes ?? restored(back, registry)
   const unsaved = Object.keys(draft).length
   const editingAt = editing && draftKey({ key: editing.def.key, reset: true, ...(editing.ceiling && { ceiling: true as const }) })
@@ -239,6 +241,7 @@ export function Settings() {
                         </Button>
                       </p>
                     )}
+                    {readsPolicies && d.scopes.includes('policy') && <GroupValues def={d} keep={draft} />}
                     <div className="rows__meta">
                       <code>{d.key}</code>
                       {search && <span>{categories.find((c) => c.id === d.category)?.name}</span>}
