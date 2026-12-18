@@ -45,6 +45,8 @@ const (
 	LayerGrant    Layer = "grant"
 	LayerRestrict Layer = "restrict"
 	LayerCeiling  Layer = "ceiling"
+	// LayerRule is a cross-field rule (spec §5.3 step 6).
+	LayerRule Layer = "rule"
 )
 
 // Step is one layer's say on a field. Changed is true when it moved the
@@ -56,6 +58,8 @@ type Step struct {
 	Group, GroupID   string
 	Value            json.RawMessage
 	Changed          bool
+	// Reason says in words why a cross-field rule changed the value.
+	Reason string
 }
 
 // Field is one entitlement: its value and how it was reached.
@@ -91,7 +95,7 @@ func Compute(defs []registry.Definition, in Input) (map[string]Field, error) {
 		}
 		out[def.Key] = f
 	}
-	return out, nil
+	return out, crossField(out)
 }
 
 // ordered sorts sources nearest group first, so a preference is the first
@@ -258,8 +262,9 @@ func capWith(def registry.Definition, v, c any, numeric bool) any {
 	case registry.MergeFieldwise:
 		return parts(def, v, c, false, func(d registry.Definition, x, y any) any { return capWith(d, x, y, numeric) })
 	case registry.MergeRules:
-		// shortcut: restrict entries are collected but not yet applied to
-		// matching rules (spec §8.3); that lands with the data access rules in 11g2.
+		// shortcut: restrict entries are collected but not applied to the
+		// rules they match (spec §8.3): matching needs the data sources
+		// (spec §8, P1), so it lands with them (D-093).
 		return union(registry.Definition{}, v, c)
 	}
 	return v // a preference is never capped

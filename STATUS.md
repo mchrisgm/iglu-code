@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** cross-field rules and data access restrictions (row 11g2).
+**Next task:** stored global ceilings (row 11g3).
 
 ## Open pull requests
 
-- `feat/p0-5.3-entitlements-merge`: the entitlements merge (§5.3).
+- `feat/p0-5.3-cross-field-rules`: cross-field rules in entitlements (§5.3).
 
 ## Merged pull requests
 
@@ -95,6 +95,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#92](https://github.com/mchrisgm/iglu-code/pull/92) Stored policies and the built-in no-access policy (§5.1).
 - [#93](https://github.com/mchrisgm/iglu-code/pull/93) Attaching policies to groups (§5.1).
 - [#94](https://github.com/mchrisgm/iglu-code/pull/94) The policies API (§5.1, §28).
+- [#95](https://github.com/mchrisgm/iglu-code/pull/95) The entitlements merge (§5.3).
 
 ## P0 order of work
 
@@ -181,8 +182,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 11f1 | Stored policies (grant and restrict, versioned), fields checked against the registry and kind; built-in `no-access` on `Everyone` (D-089) | §5.1, §5.2 | done (#92) |
 | 11f2 | Attaching policies to groups and taking them off (D-090) | §5.1 | done (#93) |
 | 11f3 | Policies API: `/api/admin/policies`, `/api/admin/groups/{id}/policies` (D-091) | §28 | done (#94) |
-| 11g1 | Entitlements merge: grants by each field's rule, restrictions and ceilings as caps, preferences from the nearest group, the steps behind each value (D-092) | §5.3, §5.7 | in review |
-| 11g2 | Cross-field rules and data access restrict entries applied to rules | §5.3, §8.3 | |
+| 11g1 | Entitlements merge: grants by each field's rule, restrictions and ceilings as caps, preferences from the nearest group, the steps behind each value (D-092) | §5.3, §5.7 | done (#95) |
+| 11g2 | Cross-field rules: local editor, export and local forwarding off unless file transfer allows them (D-093) | §5.3 | in review |
 | 11g3 | Stored global ceilings, edited in Admin → Settings | §5.3, §5.7 | |
 | 11g4 | A person's groups and policies from the database, cache with invalidation, `GET /api/entitlements` with the explanation map | §5.3 | |
 | 11h | `validate_settings(entitlements, settings)` | §5.4 | |
@@ -207,6 +208,10 @@ for each feature lands in that feature's PR (§30).
   started. Each gets its own table here when P0 closes.
 
 ## Known gaps
+
+- Data access restrict entries (§8.3) are collected in entitlements but applied to
+  the grant rules they match only once data sources exist (§8, P1), because a
+  selector can only be matched against real sources (D-093).
 
 - Gate that has nothing to check yet (`data-tour` check, with the first tutorial):
   [#1](https://github.com/mchrisgm/iglu-code/issues/1), decision D-004.
