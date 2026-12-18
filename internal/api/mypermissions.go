@@ -24,16 +24,13 @@ func (s *Server) ListMyPermissions(ctx context.Context, _ ListMyPermissionsReque
 	}
 	ways := map[roles.Permission][]HeldWay{}
 	for _, g := range held.Grants {
-		way := HeldWay{Role: g.Role, From: g.From, PrincipalType: g.PrincipalType, Scope: AssignmentScope{Type: AssignmentScopeType(g.Scope.Type)}, How: g.How()}
+		way := HeldWay{Role: g.Role, From: g.From, PrincipalType: g.PrincipalType, Scope: scopeOut(g.Scope), How: g.How()}
 		switch g.PrincipalType {
 		case roles.PrincipalBootstrap:
 			way.PrincipalType = "emergency_list"
 		case roles.PrincipalUser: // the person themselves
 		default:
 			way.PrincipalId = &g.PrincipalID
-		}
-		if g.Scope.Type == roles.ScopeCostCentres {
-			way.Scope.Values = &g.Scope.Values
 		}
 		ways[g.Permission] = append(ways[g.Permission], way)
 	}

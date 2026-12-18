@@ -97,5 +97,36 @@ func (s *Service) ResourceOf(ctx context.Context, userID string) (Resource, erro
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return Resource{}, fmt.Errorf("roles: resource of a person: %w", err)
 	}
-	return Resource{CostCentre: person.CostCentre}, nil
+	q := store.New(s.pool)
+	in, err := q.MemberGroupsOf(ctx, id)
+	if err != nil {
+		return Resource{}, fmt.Errorf("roles: resource of a person: %w", err)
+	}
+	above, err := q.GroupsAbove(ctx, uuids(in))
+	if err != nil {
+		return Resource{}, fmt.Errorf("roles: resource of a person: %w", err)
+	}
+	return Resource{CostCentre: person.CostCentre, GroupIDs: in, Above: above}, nil
+}
+
+// GroupResource is an Iglu group, for a permission check on something done
+// to it: its cost centre, itself and the groups above it.
+func (s *Service) GroupResource(ctx context.Context, id, costCentre string) (Resource, error) {
+	above, err := store.New(s.pool).GroupsAbove(ctx, uuids([]string{id}))
+	if err != nil {
+		return Resource{}, fmt.Errorf("roles: resource of a group: %w", err)
+	}
+	return Resource{CostCentre: costCentre, GroupIDs: []string{id}, Above: above}, nil
+}
+
+// uuids parses ids, leaving out what is not one.
+func uuids(ids []string) []pgtype.UUID {
+	out := make([]pgtype.UUID, 0, len(ids))
+	for _, id := range ids {
+		var key pgtype.UUID
+		if key.Scan(id) == nil {
+			out = append(out, key)
+		}
+	}
+	return out
 }

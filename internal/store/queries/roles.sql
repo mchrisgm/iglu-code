@@ -249,3 +249,27 @@ FROM role_assignments a
 WHERE a.principal_type = 'iglu_group' AND a.principal_id IN (SELECT up.id::text FROM up)
   AND (a.expires_at IS NULL OR a.expires_at > sqlc.arg(at))
 ORDER BY a.created_at, a.id;
+
+-- name: MemberGroupsOf :many
+SELECT g::text AS id FROM member_groups_of(sqlc.arg(person)::uuid) AS g ORDER BY 1;
+
+-- name: GroupsAbove :many
+-- Every group above these, not these themselves.
+WITH RECURSIVE up(id) AS (
+    SELECT p.parent_group_id FROM group_parents p WHERE p.group_id = ANY(sqlc.arg(groups)::uuid[])
+    UNION
+    SELECT p.parent_group_id FROM up JOIN group_parents p ON p.group_id = up.id
+)
+SELECT id::text FROM up ORDER BY 1;
+
+-- name: GroupsBelow :many
+-- These groups and every group below them.
+WITH RECURSIVE down(id) AS (
+    SELECT g.id FROM groups g WHERE g.id = ANY(sqlc.arg(groups)::uuid[])
+    UNION
+    SELECT p.group_id FROM down JOIN group_parents p ON p.parent_group_id = down.id
+)
+SELECT id::text FROM down ORDER BY 1;
+
+-- name: GroupsForScope :many
+SELECT id::text, is_builtin FROM groups WHERE id = ANY(sqlc.arg(groups)::uuid[]);

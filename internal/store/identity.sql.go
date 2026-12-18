@@ -539,18 +539,20 @@ SELECT u.id, u.display_name, u.status, coalesce(u.suspended_reason, '')::text AS
        coalesce(u.department, '')::text AS department, coalesce(u.job_title, '')::text AS job_title,
        coalesce(u.cost_centre, '')::text AS cost_centre, u.last_login_at
 FROM users u
-WHERE ($1::bool OR u.cost_centre = ANY($2::text[]))
-  AND ($3::text = '' OR u.status = $3::text)
-  AND ($4::text = ''
-       OR position(lower($4::text) in lower(u.display_name)) > 0
-       OR EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND position(lower($4::text) in lower(i.login)) > 0))
+WHERE ($1::bool OR u.cost_centre = ANY($2::text[])
+       OR EXISTS (SELECT 1 FROM member_groups_of(u.id) AS g WHERE g = ANY($3::uuid[])))
+  AND ($4::text = '' OR u.status = $4::text)
+  AND ($5::text = ''
+       OR position(lower($5::text) in lower(u.display_name)) > 0
+       OR EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND position(lower($5::text) in lower(i.login)) > 0))
 ORDER BY u.display_name, u.id
-LIMIT $5
+LIMIT $6
 `
 
 type ListUsersParams struct {
 	Everywhere  bool
 	CostCentres []string
+	Groups      []pgtype.UUID
 	Status      string
 	Query       string
 	MaxRows     int32
@@ -576,6 +578,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 	rows, err := q.db.Query(ctx, listUsers,
 		arg.Everywhere,
 		arg.CostCentres,
+		arg.Groups,
 		arg.Status,
 		arg.Query,
 		arg.MaxRows,

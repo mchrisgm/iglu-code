@@ -86,7 +86,8 @@ func (s Scope) covers(on Resource) bool {
 	case ScopeCostCentres:
 		return on.CostCentre != "" && slices.Contains(s.Values, on.CostCentre)
 	case ScopeGroups:
-		return slices.ContainsFunc(on.GroupIDs, func(id string) bool { return slices.Contains(s.GroupIDs, id) })
+		in := func(id string) bool { return slices.Contains(s.GroupIDs, id) }
+		return slices.ContainsFunc(on.GroupIDs, in) || (s.IncludeDescendants && slices.ContainsFunc(on.Above, in))
 	}
 	return false
 }
@@ -263,8 +264,11 @@ func (s *Service) matchesAccountRule(ctx context.Context, login string) bool {
 type Resource struct {
 	// CostCentre is the cost centre of the user the resource is or belongs to.
 	CostCentre string
-	// GroupIDs are the groups that user is in, or the group itself.
+	// GroupIDs are the groups that user is in directly, or the group itself.
 	GroupIDs []string
+	// Above are the groups above those, which a scope that includes
+	// descendants reaches down from.
+	Above []string
 }
 
 // Decision is the answer to "may they?", with the reason in words an admin
@@ -341,11 +345,11 @@ func (s *Service) SessionLimits(ctx context.Context, userID string, microsoft bo
 }
 
 // Reach says where the permission is held: for the whole organisation, or
-// for some cost centres. A list route uses it to show only what its caller
+// for some cost centres or groups. A list route uses it to show only what its caller
 // may see.
-func (p Permissions) Reach(permission Permission) (everywhere bool, costCentres []string) {
+func (p Permissions) Reach(permission Permission) (everywhere bool, costCentres []string, groups []Scope) {
 	if !p.microsoft {
-		return false, nil
+		return false, nil, nil
 	}
 	for _, g := range p.Grants {
 		if g.Permission != permission {
@@ -353,11 +357,33 @@ func (p Permissions) Reach(permission Permission) (everywhere bool, costCentres 
 		}
 		switch g.Scope.Type {
 		case ScopeGlobal:
-			return true, nil
+			return true, nil, nil
 		case ScopeCostCentres:
 			costCentres = append(costCentres, g.Scope.Values...)
+		case ScopeGroups:
+			groups = append(groups, g.Scope)
 		}
 	}
 	slices.Sort(costCentres)
-	return false, slices.Compact(costCentres)
+	return false, slices.Compact(costCentres), groups
+}
+
+// GroupsIn are the ids of the groups these group scopes cover: their own,
+// and those below the ones that include descendants.
+func (s *Service) GroupsIn(ctx context.Context, scopes []Scope) ([]string, error) {
+	var only, below []string
+	for _, sc := range scopes {
+		if sc.IncludeDescendants {
+			below = append(below, sc.GroupIDs...)
+		} else {
+			only = append(only, sc.GroupIDs...)
+		}
+	}
+	down, err := store.New(s.pool).GroupsBelow(ctx, uuids(below))
+	if err != nil {
+		return nil, fmt.Errorf("roles: groups in scope: %w", err)
+	}
+	out := slices.Concat(only, down)
+	slices.Sort(out)
+	return slices.Compact(out), nil
 }

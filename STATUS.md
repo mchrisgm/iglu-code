@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** the `groups` scope of a role assignment (row 11c2).
+**Next task:** the Give-role screen for groups (row 11c3).
 
 ## Open pull requests
 
-- `feat/p0-4.1-roles-iglu-groups`: roles given to Iglu groups (§4.1, §5.1).
+- `feat/p0-4.1-group-scopes`: roles scoped to Iglu groups (§4.1).
 
 ## Merged pull requests
 
@@ -81,6 +81,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#75](https://github.com/mchrisgm/iglu-code/pull/75) Group members API: adding by hand, importing a pasted list or a CSV file with a preview, removing (§5.1, §28).
 - [#76](https://github.com/mchrisgm/iglu-code/pull/76) Group owners and external links routes (§5.1, §28).
 - [#77](https://github.com/mchrisgm/iglu-code/pull/77) What a group's owners may see and do without an admin role (§5.1).
+- [#79](https://github.com/mchrisgm/iglu-code/pull/79) Roles given to Iglu groups (§4.1, §5.1).
 
 ## P0 order of work
 
@@ -153,8 +154,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 11b3 | Group members API: `POST /groups/{group}/members`, `/members/import` (a pasted list of UPNs, emails or GitHub logins, or a CSV file; a preview without `apply`), `DELETE /members/{user}` (D-075). Pending members wait for §4.2 | §5.1, §28 | merged (#75) |
 | 11b4 | Group `PUT /owners`, `POST /external-links` and `DELETE /external-links/{provider}/{ref}`, all needing `groups.manage` (D-076) | §5.1, §28 | merged (#76) |
 | 11b5 | Group owners without an admin role: see the groups they own and the groups below, manage the members of the groups they own; everything else needs `groups.manage` (D-077) | §5.1 | merged (#77) |
-| 11c1 | A role given to an Iglu group reaches its members and the groups nested under it; GitHub-team membership does not count; a group that holds a role cannot be deleted (D-078). Gap: the fewest-admins guard on group changes ([#78](https://github.com/mchrisgm/iglu-code/issues/78)) | §4.1, §5.1 | in review |
-| 11c2 | The `groups` scope of an assignment: checked group ids, descendants, and the lists it opens | §4.1, §5.1 | |
+| 11c1 | A role given to an Iglu group reaches its members and the groups nested under it; GitHub-team membership does not count; a group that holds a role cannot be deleted (D-078). Gap: the fewest-admins guard on group changes ([#78](https://github.com/mchrisgm/iglu-code/issues/78)) | §4.1, §5.1 | merged (#79) |
+| 11c2 | The `groups` scope of an assignment: checked group ids, `include_descendants`, the Users and Groups lists it opens (D-079) | §4.1, §5.1 | in review |
 | 11c3 | Give-role screen: pick an Iglu group as the holder and as the scope; group names in the admin directory and "my permissions" | §4.1, §29 | |
 | 11d | **Admin → Groups**: list, a group's page (parents, children, members marked direct, via external link or inherited), adding members | §5.1, §29 | |
 | 11e | Policy fields in the settings registry: types, defaults, merge rules, enum order, hard or advisory | §5.2, §5.6 | |

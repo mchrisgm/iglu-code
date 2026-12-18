@@ -1802,3 +1802,30 @@ kinds of membership count for a role.
   someone is removed from a group that holds `admin` (issue #78). The admin
   directory and "my permissions" show such a group by its id; names come with
   the Give-role screen (row 11c3).
+
+## D-079: Roles scoped to Iglu groups (§4.1)
+
+The spec gives the scope `{"type":"groups","group_ids":[…],"include_descendants":true}`
+and says it covers the users who are members of those groups and the groups
+themselves, "including nested groups". It does not say what
+`include_descendants: false` leaves out.
+
+- **Without descendants** a scope covers the named groups and the people in
+  them directly. **With descendants** it also covers every group below and
+  their people. This is the plain reading of the flag; the spec's "including
+  nested groups" is the case with the flag on.
+- **Who is in a group, for a scope**: people added by hand whose membership
+  has not ended, and people who hold a linked Entra group or GitHub team by an
+  account that is switched on (SQL `member_groups_of`). GitHub counts here,
+  unlike for holding a role (D-078): a scope only says whom a role acts on.
+- **Giving a group-scoped role**: the groups must exist and not be
+  `Everyone` (use the whole organisation; 422 `invalid`). The giver must hold
+  each permission for each group, and, with descendants, for whatever lies
+  below: a giver scoped to a group alone cannot give it with descendants, nor
+  a group below it. A giver scoped to cost centres cannot give group scopes.
+- **Lists**: a group-scoped `users.read` or `groups.read` opens the Users and
+  Groups lists, showing only what the scope covers.
+- **Changing a group** is checked against the groups it is under now; being
+  put under another needs `groups.manage` there as before (D-074).
+- `shortcut:` the Users list works out who may be suspended with one query per
+  person listed (at most 50).

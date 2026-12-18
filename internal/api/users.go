@@ -59,7 +59,11 @@ func (s *Server) ListUsers(ctx context.Context, request ListUsersRequestObject) 
 		return nil, err
 	}
 	filter := identity.UserFilter{Query: deref(request.Params.Q), Status: string(deref(request.Params.Status))}
-	filter.Everywhere, filter.CostCentres = held.Reach("users.read")
+	var scopes []roles.Scope
+	filter.Everywhere, filter.CostCentres, scopes = held.Reach("users.read")
+	if filter.Groups, err = s.roles.GroupsIn(ctx, scopes); err != nil {
+		return nil, err
+	}
 	if filter.Status != "" && filter.Status != "active" && filter.Status != "suspended" {
 		r := refusals["invalid"]
 		r.body.Message = "status is active or suspended."
@@ -78,8 +82,14 @@ func (s *Server) ListUsers(ctx context.Context, request ListUsersRequestObject) 
 		row := AdminUser{
 			Name: u.Name, Status: AdminUserStatus(u.Status), LastLoginAt: u.LastLoginAt, Accounts: make([]Identity, len(u.Accounts)),
 			Department: optional(u.Department), JobTitle: optional(u.JobTitle), CostCentre: optional(u.CostCentre),
-			CanSuspend: u.ID != me.UserID && held.Authorize("users.suspend", roles.Resource{CostCentre: u.CostCentre}).Allowed,
 		}
+		// shortcut: one query per person listed (at most 50); fold the
+		// groups into the list query if this shows up in profiles.
+		on, err := s.roles.ResourceOf(ctx, u.ID)
+		if err != nil {
+			return nil, err
+		}
+		row.CanSuspend = u.ID != me.UserID && held.Authorize("users.suspend", on).Allowed
 		if err := row.Id.UnmarshalText([]byte(u.ID)); err != nil {
 			return nil, err
 		}

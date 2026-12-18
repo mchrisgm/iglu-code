@@ -439,7 +439,12 @@ type AdminUserSuspendedBy string
 
 // AssignmentScope The part of the organisation an assignment covers.
 type AssignmentScope struct {
-	Type AssignmentScopeType `json:"type"`
+	// GroupIds The Iglu groups, for `groups`. The scope covers their direct members and the groups themselves.
+	GroupIds *[]openapi_types.UUID `json:"group_ids,omitempty"`
+
+	// IncludeDescendants For `groups`: also the groups below them, and their members. Defaults to false.
+	IncludeDescendants *bool               `json:"include_descendants,omitempty"`
+	Type               AssignmentScopeType `json:"type"`
 
 	// Values The cost centres, for `cost_centres`.
 	Values *[]string `json:"values,omitempty"`

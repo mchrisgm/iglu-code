@@ -43,14 +43,11 @@ func (s *Server) ListAdmins(ctx context.Context, _ ListAdminsRequestObject) (Lis
 		for j, r := range a.Roles {
 			role := AdminRole{
 				Role: RoleRef{Name: r.RoleName}, Inherits: r.Inherits, PrincipalType: r.PrincipalType,
-				Scope: AssignmentScope{Type: AssignmentScopeType(r.Scope.Type)}, ExpiresAt: r.ExpiresAt,
+				Scope: scopeOut(r.Scope), ExpiresAt: r.ExpiresAt,
 				Eligible: r.Eligible, ActiveUntil: r.ActiveUntil, InEffect: r.InEffect,
 			}
 			if role.Inherits == nil {
 				role.Inherits = []string{} // never null in JSON
-			}
-			if r.Scope.Type == roles.ScopeCostCentres {
-				role.Scope.Values = &r.Scope.Values
 			}
 			switch r.PrincipalType {
 			case roles.PrincipalBootstrap:

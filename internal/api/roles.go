@@ -136,7 +136,11 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 		switch {
 		case err == nil:
 			group = g.ID
-			on = roles.Resource{CostCentre: g.CostCentre, GroupIDs: []string{g.ID}}
+			if on, err = s.roles.GroupResource(ctx, g.ID, g.CostCentre); err != nil {
+				slog.ErrorContext(ctx, "permission check failed", "error", err.Error())
+				WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
+				return false
+			}
 		case !errors.As(err, &none):
 			slog.ErrorContext(ctx, "permission check failed", "error", err.Error())
 			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
@@ -144,7 +148,7 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 		}
 	}
 	decision := held.Authorize(permission, on)
-	if _, somewhere := held.Reach(permission); reachLists[operation] && len(somewhere) > 0 {
+	if _, centres, groups := held.Reach(permission); reachLists[operation] && len(centres)+len(groups) > 0 {
 		decision.Allowed = true
 	}
 	if !decision.Allowed {
@@ -311,6 +315,25 @@ func (s *Server) actor(ctx context.Context) (identity.Session, roles.Permissions
 	return session, held, err
 }
 
+// scopeOut is an assignment's scope as the API shows it.
+func scopeOut(sc roles.Scope) AssignmentScope {
+	out := AssignmentScope{Type: AssignmentScopeType(sc.Type)}
+	switch sc.Type {
+	case roles.ScopeCostCentres:
+		out.Values = &sc.Values
+	case roles.ScopeGroups:
+		groups := make([]openapi_types.UUID, 0, len(sc.GroupIDs))
+		for _, id := range sc.GroupIDs {
+			var g openapi_types.UUID
+			if g.UnmarshalText([]byte(id)) == nil {
+				groups = append(groups, g)
+			}
+		}
+		out.GroupIds, out.IncludeDescendants = &groups, &sc.IncludeDescendants
+	}
+	return out
+}
+
 // ids turns role ids from a request into the text the roles package takes.
 func ids(in *[]openapi_types.UUID) *[]string {
 	if in == nil {
@@ -449,11 +472,8 @@ func (s *Server) ListRoleAssignments(ctx context.Context, _ ListRoleAssignmentsR
 func assignment(a roles.Assignment) (RoleAssignment, error) {
 	out := RoleAssignment{
 		Role: RoleRef{Name: a.RoleName}, PrincipalType: a.PrincipalType, PrincipalId: a.PrincipalID, PrincipalName: a.PrincipalName,
-		Scope: AssignmentScope{Type: AssignmentScopeType(a.Scope.Type)}, Eligible: a.Eligible, ExpiresAt: a.ExpiresAt,
+		Scope: scopeOut(a.Scope), Eligible: a.Eligible, ExpiresAt: a.ExpiresAt,
 		Reason: a.Reason, CreatedAt: a.CreatedAt, Status: RoleAssignmentStatus(a.Status),
-	}
-	if a.Scope.Type == roles.ScopeCostCentres {
-		out.Scope.Values = &a.Scope.Values
 	}
 	if a.Eligible {
 		out.MaxActivationHours = &a.MaxActivationHours
@@ -479,6 +499,10 @@ func (s *Server) CreateRoleAssignment(ctx context.Context, request CreateRoleAss
 	n := roles.NewAssignment{
 		RoleID: request.Body.RoleId.String(), PrincipalType: request.Body.PrincipalType, PrincipalID: request.Body.PrincipalId,
 		Scope: roles.Scope{Type: string(request.Body.Scope.Type)}, ExpiresAt: request.Body.ExpiresAt,
+	}
+	n.Scope.IncludeDescendants = deref(request.Body.Scope.IncludeDescendants)
+	if request.Body.Scope.GroupIds != nil {
+		n.Scope.GroupIDs = *ids(request.Body.Scope.GroupIds)
 	}
 	if request.Body.Scope.Values != nil {
 		n.Scope.Values = *request.Body.Scope.Values

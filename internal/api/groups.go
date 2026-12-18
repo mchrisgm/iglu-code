@@ -30,9 +30,14 @@ func (s *Server) ListGroups(ctx context.Context, _ ListGroupsRequestObject) (Lis
 	if err != nil {
 		return nil, err
 	}
+	parents := map[string][]string{}
+	for _, g := range all {
+		parents[g.ID] = refIDs(g.Parents)
+	}
 	out := ListGroups200JSONResponse{Groups: []Group{}} // never null in JSON
 	for _, g := range all {
-		if !visible[g.ID] && !held.Authorize("groups.read", roles.Resource{CostCentre: g.CostCentre, GroupIDs: []string{g.ID}}).Allowed {
+		on := roles.Resource{CostCentre: g.CostCentre, GroupIDs: []string{g.ID}, Above: above(parents, g.ID)}
+		if !visible[g.ID] && !held.Authorize("groups.read", on).Allowed {
 			continue
 		}
 		row, err := group(g)
@@ -197,7 +202,9 @@ func (s *Server) mayNest(ctx context.Context, held roles.Permissions, parents []
 		g, err := s.groups.Get(ctx, id)
 		switch {
 		case err == nil:
-			on = roles.Resource{CostCentre: g.CostCentre, GroupIDs: []string{g.ID}}
+			if on, err = s.roles.GroupResource(ctx, g.ID, g.CostCentre); err != nil {
+				return false, err
+			}
 		case !notFound(err):
 			return false, err
 		}
@@ -274,7 +281,13 @@ func (s *Server) ChangeGroup(ctx context.Context, request ChangeGroupRequestObje
 		d.Parents = *ids(body.Parents)
 	}
 	// The guard checked the group as it is; this checks where it is going.
-	if decision := held.Authorize("groups.manage", roles.Resource{CostCentre: d.CostCentre, GroupIDs: []string{now.ID}}); !decision.Allowed {
+	// shortcut: the groups above are those it has now, not those it is
+	// put under; nesting itself is checked by mayNest.
+	on, err := s.roles.GroupResource(ctx, now.ID, d.CostCentre)
+	if err != nil {
+		return nil, err
+	}
+	if decision := held.Authorize("groups.manage", on); !decision.Allowed {
 		return denied(decision.Why), nil
 	}
 	var moved []string // parents added or taken away
@@ -461,6 +474,20 @@ func (s *Server) RemoveGroupLink(ctx context.Context, request RemoveGroupLinkReq
 	}
 	slog.InfoContext(ctx, "group unlinked", "group_id", request.Group.String(), "provider", string(request.Provider), "ref", request.Ref, "by", session.UserID)
 	return RemoveGroupLink204Response{}, nil
+}
+
+// above is every group above id, from each group's parents.
+func above(parents map[string][]string, id string) []string {
+	var out []string
+	for next := parents[id]; len(next) > 0; {
+		p := next[0]
+		next = next[1:]
+		if !slices.Contains(out, p) {
+			out = append(out, p)
+			next = append(next, parents[p]...)
+		}
+	}
+	return out
 }
 
 func refIDs(refs []groups.Ref) []string {
