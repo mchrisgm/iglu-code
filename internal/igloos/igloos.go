@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -44,12 +45,22 @@ type Service struct {
 	// Enrolled, if set, is called after an igloo enrols, so its first
 	// configure starts at once.
 	Enrolled func()
+	// Dial reaches an igloo's agent (DialAgent outside tests and mock mode).
+	Dial Dialer
+	// agentWait is how long Iglu waits for an agent that has just started to
+	// answer, asking every retry.
+	agentWait, retry time.Duration
+	// actions counts igloo actions still working in the background.
+	actions sync.WaitGroup
 }
 
 // New returns a Service for the given container id range. keys seal the
 // tokens Iglu presents to agents.
 func New(pool *pgxpool.Pool, pve proxmox.API, log *audit.Log, keys *keyring.Keyring, first, last int) *Service {
-	return &Service{pool: pool, pve: pve, audit: log, keys: keys, First: first, Last: last, Now: time.Now}
+	return &Service{
+		pool: pool, pve: pve, audit: log, keys: keys, First: first, Last: last, Now: time.Now,
+		Dial: DialAgent, agentWait: time.Minute, retry: 2 * time.Second,
+	}
 }
 
 // AllocateVMID gives an igloo the lowest container id in the range that no

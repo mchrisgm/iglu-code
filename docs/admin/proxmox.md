@@ -157,6 +157,31 @@ applies the igloo's settings, takes the `base` snapshot (what Reset goes back to
 marks the igloo running. An agent
 that does not answer within a minute puts the igloo in error.
 
+## Starting and stopping igloos
+
+`POST /api/igloos/{id}/start` and `/stop` answer at once with the igloo in `starting` or
+`stopping`, and do the work in the background. A stop asks the agent to flush the disks,
+then shuts the container down, forcing it after 30 seconds, and the igloo is `stopped`.
+A start starts the container and waits up to a minute for the agent to answer, and the
+igloo is `running`. A failure puts the igloo in `error` with the reason.
+
+An igloo's status is its lock: an action begins only from the status it expects
+(`running` for a stop, `stopped` for a start), checked in the same database update that
+moves it, so two requests on any Iglu instances never both act. Starting an igloo that
+is already starting or running, or stopping one that is stopping or stopped, changes
+nothing; any other status is refused with 409. If Iglu stops part way through, the
+igloo stays in its transitional status until the recovery pass puts it in `error`
+after 15 minutes.
+
+Owners act on their own igloos. Admins with `igloos.control` act on igloos of people in
+their part of the organisation, after a sign-in in the last 10 minutes; `igloos.read_all`
+lets them see those igloos. Each start and stop is an `igloo.start` or `igloo.stop`
+audit entry and an igloo event.
+
+Send an `Idempotency-Key` header to make a retry safe: for 24 hours the same key from
+the same person returns the first answer instead of acting again. A key reused for a
+different action or igloo is refused with 422.
+
 ## Bind mounts, snapshots and backups
 
 Checked against the Proxmox VE 9 container documentation:

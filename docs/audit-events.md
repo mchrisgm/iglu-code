@@ -50,3 +50,6 @@ changes nothing and records nothing, except a refused sign-in.
 | `audit.verify` | | The nightly check of the chain. `failure` means it found a break. | `checked`, or `broken_at` |
 | `audit.export` | | Someone downloads the audit log. | `format` and the filters used (`actor_upn` only as `given`) |
 | `igloo.recover` | igloo | The startup recovery pass puts an igloo in error because its container is missing or it was stuck in a transitional state for over 15 minutes. No actor (Iglu itself). | `from`, `to` (`error`), `reason` (`container_missing` or `stuck`) |
+| `igloo.enrol` | igloo | An igloo's agent enrols (`success`) or its enrolment is refused (`denied`). The actor is the agent's address. | `source`, `build_id`, `reason` on a refusal |
+| `igloo.reconcile` | igloo | The reconcile loop fixes drift: settings lowered to the owner's entitlements, the agent configuration pushed, or the firewall put back. No actor. | `what` (`settings`, `agent_config` or `firewall`), `changes` |
+| `igloo.start`, `igloo.stop` | igloo | Someone starts or stops an igloo: its owner, or an admin with `igloos.control`. Recorded when the action begins; how it ends is in the igloo's events. | `owner`, `from` |

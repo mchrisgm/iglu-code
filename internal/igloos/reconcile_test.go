@@ -30,18 +30,11 @@ var generous = ents{"igloos.cores": "8", "igloos.memory_mb": "8192", "igloos.dis
 func (f *fixture) running(t *testing.T, e ents) (pgtype.UUID, *dialled, *Reconciler) {
 	t.Helper()
 	d := &dialled{}
-	id, _, p := f.enrolled(t, d)
-	if _, err := p.Next(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if status, reason := f.statusOf(t, id); status != "running" {
-		t.Fatalf("status %s (%s)", status, reason)
-	}
+	id := f.built(t, d)
 	if _, err := f.pool.Exec(context.Background(), `UPDATE igloos SET settings_json = settings_json || '{"features.sudo": true}' WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
 	r := NewReconciler(f.Service, testNetwork, e, notify.New(f.pool))
-	r.Dial = d.dial
 	return id, d, r
 }
 

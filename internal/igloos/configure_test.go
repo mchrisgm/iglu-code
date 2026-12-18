@@ -23,6 +23,15 @@ type dialled struct {
 	down          bool
 	statusAnswers int
 	applied       []agentapi.Config
+	synced        int
+}
+
+func (d *dialled) Sync(context.Context) error {
+	if d.down {
+		return errors.New("connection refused")
+	}
+	d.synced++
+	return nil
 }
 
 func (d *dialled) ApplyConfig(_ context.Context, cfg agentapi.Config) (agentapi.Applied, error) {
@@ -53,7 +62,7 @@ func (f *fixture) enrolled(t *testing.T, d *dialled) (pgtype.UUID, agentapi.Cred
 		t.Fatal(err)
 	}
 	p := NewProvisioner(f.Service, testNetwork, "iglu", "local-zfs")
-	p.Dial, p.agentWait, p.retry = d.dial, 50*time.Millisecond, 10*time.Millisecond
+	f.Dial, f.agentWait, f.retry = d.dial, 50*time.Millisecond, 10*time.Millisecond
 	return id, creds, p
 }
 

@@ -252,3 +252,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - The reconcile loop: every minute and on every entitlement change, running igloos are
   held to their owners' entitlements (owners are told), their agent configuration and
   their baseline firewall. New notification kind `igloo.settings_tightened`.
+- `GET /api/igloos`, `GET /api/igloos/{id}`, and starting and stopping igloos
+  (`POST /api/igloos/{id}/start` and `/stop`): owners, or admins with `igloos.control`.
+  One action at a time per igloo, and `Idempotency-Key` makes retries safe.
