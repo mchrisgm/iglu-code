@@ -47,13 +47,13 @@ const testKeys = "test:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
 func TestLoadConfigReportsEveryMissingValueAtOnce(t *testing.T) {
 	_, problems := loadConfig(func(string) string { return "" })
 	all := strings.Join(problems, "\n")
-	if len(problems) != 3 || !strings.Contains(all, "IGLU_DATABASE_URL") || !strings.Contains(all, "IGLU_ENC_KEYS") || !strings.Contains(all, "IGLU_BASE_URL") {
-		t.Errorf("problems = %q, want one each for IGLU_DATABASE_URL, IGLU_ENC_KEYS and IGLU_BASE_URL", problems)
+	if len(problems) != 4 || !strings.Contains(all, "IGLU_WORKSPACE_DOMAIN") || !strings.Contains(all, "IGLU_DATABASE_URL") || !strings.Contains(all, "IGLU_ENC_KEYS") || !strings.Contains(all, "IGLU_BASE_URL") {
+		t.Errorf("problems = %q, want one each for IGLU_DATABASE_URL, IGLU_ENC_KEYS, IGLU_BASE_URL and IGLU_WORKSPACE_DOMAIN", problems)
 	}
 }
 
 func TestLoadConfigRefusesBadEncryptionKeysWithoutRepeatingThem(t *testing.T) {
-	env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": "test:c2hvcnQ=", "IGLU_BASE_URL": "https://iglu.firm.example"}
+	env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": "test:c2hvcnQ=", "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example", "IGLU_BASE_URL": "https://iglu.firm.example"}
 	cfg, problems := loadConfig(func(k string) string { return env[k] })
 	if len(problems) != 1 || !strings.Contains(problems[0], "IGLU_ENC_KEYS") || cfg.keys != nil {
 		t.Fatalf("problems = %q, keys = %v; want one problem naming IGLU_ENC_KEYS", problems, cfg.keys)
@@ -84,7 +84,7 @@ func TestLoadConfigUsesAFixedKeyInMockModeOnly(t *testing.T) {
 }
 
 func TestLoadConfigAcceptsACompleteEnvironment(t *testing.T) {
-	env := map[string]string{"IGLU_DATABASE_URL": "postgres://iglu@db/iglu", "IGLU_ENC_KEYS": testKeys, "IGLU_BASE_URL": "https://iglu.firm.example"}
+	env := map[string]string{"IGLU_DATABASE_URL": "postgres://iglu@db/iglu", "IGLU_ENC_KEYS": testKeys, "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example", "IGLU_BASE_URL": "https://iglu.firm.example"}
 	cfg, problems := loadConfig(func(k string) string { return env[k] })
 	if len(problems) != 0 {
 		t.Fatalf("unexpected problems: %q", problems)
@@ -97,7 +97,7 @@ func TestLoadConfigAcceptsACompleteEnvironment(t *testing.T) {
 func TestLoadConfigReadsMockMode(t *testing.T) {
 	env := func(mock string) func(string) string {
 		return func(k string) string {
-			return map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys, "IGLU_BASE_URL": "https://iglu.firm.example", "IGLU_MOCK": mock}[k]
+			return map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys, "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example", "IGLU_BASE_URL": "https://iglu.firm.example", "IGLU_MOCK": mock}[k]
 		}
 	}
 	for value, want := range map[string]bool{"": false, "0": false, "1": true} {
@@ -114,7 +114,7 @@ func TestLoadConfigReadsMockMode(t *testing.T) {
 
 func TestLoadConfigChecksTheBaseURL(t *testing.T) {
 	load := func(extra map[string]string) (config, []string) {
-		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys}
+		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys, "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example"}
 		for k, v := range extra {
 			env[k] = v
 		}
@@ -213,7 +213,7 @@ func TestLoadConfigReadsTheProviderSecrets(t *testing.T) {
 
 func TestLoadConfigReadsTheRoleMap(t *testing.T) {
 	load := func(extra map[string]string) (config, []string) {
-		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys, "IGLU_BASE_URL": "https://iglu.firm.example"}
+		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys, "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example", "IGLU_BASE_URL": "https://iglu.firm.example"}
 		for k, v := range extra {
 			env[k] = v
 		}
@@ -240,7 +240,7 @@ func TestLoadConfigReadsTheRoleMap(t *testing.T) {
 }
 
 func TestLoadConfigReadsTheBootstrapAdmins(t *testing.T) {
-	env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys, "IGLU_BASE_URL": "https://iglu.firm.example",
+	env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys, "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example", "IGLU_BASE_URL": "https://iglu.firm.example",
 		"IGLU_BOOTSTRAP_ADMIN_UPNS": " adm-lucy@firm.example, ,carol@firm.example,"}
 	cfg, problems := loadConfig(func(k string) string { return env[k] })
 	if len(problems) != 0 || !slices.Equal(cfg.bootstrapAdmins, []string{"adm-lucy@firm.example", "carol@firm.example"}) {
@@ -291,5 +291,37 @@ func TestLoadConfigReadsAuditRetention(t *testing.T) {
 		if cfg.auditRetention.Days != tc.want || (len(problems) > 0) != tc.problem {
 			t.Errorf("days %q dir %q: got %+v, problems %q", tc.days, tc.dir, cfg.auditRetention, problems)
 		}
+	}
+}
+
+func TestWorkspaceConfigNeedsADomainOutsideDevelopment(t *testing.T) {
+	load := func(env map[string]string, mock, dev bool) (config, []string) {
+		cfg := config{mock: mock, insecureDev: dev, baseURL: "https://iglu.firm.example"}
+		problems := workspaceConfig(&cfg, func(k string) string { return env[k] })
+		return cfg, problems
+	}
+	cfg, problems := load(map[string]string{"IGLU_WORKSPACE_DOMAIN": "WS.Iglu.Firm.Example."}, false, false)
+	if len(problems) != 0 || cfg.workspace.Domain != "ws.iglu.firm.example" || cfg.workspace.PathMode || cfg.workspace.BaseURL != "https://iglu.firm.example" {
+		t.Errorf("domain: %+v %q", cfg.workspace, problems)
+	}
+	for _, bad := range []string{"ws", "ws..firm.example", "-ws.firm.example", "ws.firm.example/x", "*.ws.firm.example"} {
+		if _, problems := load(map[string]string{"IGLU_WORKSPACE_DOMAIN": bad}, false, false); len(problems) != 1 {
+			t.Errorf("%q: problems = %q, want one", bad, problems)
+		}
+	}
+	if _, problems := load(nil, false, false); len(problems) != 1 || !strings.Contains(problems[0], "IGLU_WORKSPACE_DOMAIN") {
+		t.Errorf("no domain: problems = %q", problems)
+	}
+	paths := map[string]string{"IGLU_ALLOW_PATH_WORKSPACES": "1"}
+	if _, problems := load(paths, false, false); len(problems) != 1 || !strings.Contains(problems[0], "IGLU_ALLOW_PATH_WORKSPACES") {
+		t.Errorf("path mode in production: problems = %q", problems)
+	}
+	for _, c := range []struct{ mock, dev bool }{{true, false}, {false, true}} {
+		if cfg, problems := load(paths, c.mock, c.dev); len(problems) != 0 || !cfg.workspace.PathMode {
+			t.Errorf("path mode %+v: %+v %q", c, cfg.workspace, problems)
+		}
+	}
+	if cfg, problems := load(nil, true, false); len(problems) != 0 || cfg.workspace.PathMode || cfg.workspace.Domain != "" {
+		t.Errorf("mock with neither: %+v %q", cfg.workspace, problems)
 	}
 }

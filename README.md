@@ -35,7 +35,7 @@ To run the server against the development database:
 ```sh
 make db-up build
 export IGLU_ENC_KEYS="k1:$(openssl rand -base64 32)"   # keep this value: see Environment
-export IGLU_BASE_URL=http://localhost:8787 IGLU_ALLOW_INSECURE_DEV=1   # local development only
+export IGLU_BASE_URL=http://localhost:8787 IGLU_ALLOW_INSECURE_DEV=1 IGLU_ALLOW_PATH_WORKSPACES=1   # local development only
 IGLU_DATABASE_URL='postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable' ./bin/iglu-server
 ```
 
@@ -79,6 +79,8 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `AUDIT_LOG_FILE` | none | An absolute path, such as `/var/log/iglu/audit.jsonl`, that receives a copy of every audit event as one JSON line, for a SIEM to pick up. Lines carry user IDs, not names or addresses. Each day the file is renamed with its date (`audit-2026-12-18.jsonl`). Give each Iglu instance its own path. See [Audit log](docs/admin/audit.md). |
 | `AUDIT_RETENTION_DAYS` | `2555` (about 7 years) | How long audit events are kept, in days, at least 30. Older events are archived and then removed each night, but only when `AUDIT_ARCHIVE_DIR` is set. |
 | `AUDIT_ARCHIVE_DIR` | none | An absolute path to an existing folder for audit archive files. Unset, old audit events are kept forever. Back this folder up: it is the only copy of purged events. See [Audit log](docs/admin/audit.md). |
+| `IGLU_WORKSPACE_DOMAIN` | none (required, except in mock mode and with `IGLU_ALLOW_INSECURE_DEV`) | The domain igloos' workspaces are served under, such as `ws.iglu.firm.example`: each igloo opens at `https://<short id>.ws.iglu.firm.example/`. It needs a wildcard DNS record (`*.ws.iglu.firm.example`) pointing at Iglu's reverse proxy and a wildcard TLS certificate for it. Keep it off the main address's cookie scope: not a parent of `IGLU_BASE_URL`'s host. See [Workspaces](docs/admin/workspaces.md). |
+| `IGLU_ALLOW_PATH_WORKSPACES` | off | `1` serves workspaces at `/w/<short id>/` on Iglu's own address instead. Only with `IGLU_MOCK=1` or `IGLU_ALLOW_INSECURE_DEV=1`: a workspace on the main origin runs its JavaScript next to Iglu's, so it could call Iglu's API as you. Never with real users or data. |
 | `IGLU_ALLOW_INSECURE_DEV` | off | `1` accepts a plain-HTTP `IGLU_BASE_URL`. For local development only, never with real users or data. |
 | `IGLU_MOCK` | off | `1` simulates every external system (identity provider, Proxmox, source control and the rest). For demos and tests only, never with real users or data. |
 | `IGLU_TEST_DATABASE_URL` | the compose database | Tests only. A Postgres server on which the tests may create and drop databases. |

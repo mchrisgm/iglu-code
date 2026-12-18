@@ -273,6 +273,8 @@ var environment = []EnvironmentSetting{
 	{Name: "IGLU_PVE_TOKEN_SECRET", Label: "Proxmox token secret", Help: "The secret of the Proxmox API token Iglu creates and runs igloos with."},
 	{Name: "IGLU_BOOTSTRAP_ADMIN_UPNS", Label: "Emergency admin list", Help: "Microsoft accounts that are admins whatever roles are stored. For first setup and emergencies; remove it once roles are assigned."},
 	{Name: "ROLE_MAP", Label: "Role map", Help: "Gives built-in roles to Entra groups at the first start only. After that the stored assignments count."},
+	{Name: "IGLU_WORKSPACE_DOMAIN", Label: "Workspace domain", Help: "The domain igloos' workspaces are served under, each at its own address, so their pages can never act as you in Iglu."},
+	{Name: "IGLU_ALLOW_PATH_WORKSPACES", Label: "Workspaces on Iglu's address", Help: "Serves workspaces under /w/ on Iglu's own address instead. For development and mock mode only."},
 	{Name: "IGLU_MOCK", Label: "Mock mode", Help: "Runs Iglu with made-up people and no real sign-in. Never set it with real users or data."},
 	{Name: "IGLU_ALLOW_INSECURE_DEV", Label: "Allow plain HTTP", Help: "Lets Iglu run at an address without TLS, for local development only."},
 }

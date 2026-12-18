@@ -66,7 +66,11 @@ func TestADeleteThatBreaksLeavesARenamedContainerToFinishLater(t *testing.T) {
 	f.actions.Wait()
 	status, reason := f.statusOf(t, uid)
 	c, _ := f.fake.Container(vmid)
-	if status != "error" || c.Config.Get("hostname") != "iglu-deleting-"+uid.String()[:8] || c.Status != "stopped" {
+	var short string
+	if err := f.pool.QueryRow(ctx, "SELECT short_id FROM igloos WHERE id = $1", uid).Scan(&short); err != nil {
+		t.Fatal(err)
+	}
+	if status != "error" || c.Config.Get("hostname") != "iglu-deleting-"+short || c.Status != "stopped" {
 		t.Fatalf("status %s (%s), container %q %s", status, reason, c.Config.Get("hostname"), c.Status)
 	}
 

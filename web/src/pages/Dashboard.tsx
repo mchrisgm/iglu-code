@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router'
 import { ApiError, deleteJSON, getJSON, postJSON, sendJSON, type Me } from '../api/client'
 import type { components } from '../api/schema'
-import { Button, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { NewIgloo } from './NewIgloo'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
 import { actions, busy, lifetimeText, repoText, sizeText, startLabel, statusLabel, statusTone, type Igloo } from './iglooView'
@@ -156,8 +156,21 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
             {startLabel(igloo.status)}
           </Button>
         )}
+        {can.open && (
+          <ButtonLink
+            variant="primary"
+            icon="open"
+            href={`/api/igloos/${igloo.id}/open`}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Open ${igloo.name} in a new tab`}
+            data-tour="igloo-open"
+          >
+            Open
+          </ButtonLink>
+        )}
         {can.finish && (
-          <Button variant="primary" icon="check" onClick={() => setFinishing(true)} data-tour="igloo-finish">
+          <Button icon="check" onClick={() => setFinishing(true)} data-tour="igloo-finish">
             Finish work
           </Button>
         )}

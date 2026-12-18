@@ -3472,3 +3472,51 @@ themselves, "including nested groups". It does not say what
 - **Crash consistency is said once** at the top of the list ("like after a power cut")
   rather than per row: Proxmox does not record whether a snapshot was live, and the
   names do not either.
+
+## D-142: Workspace origin, ticket handshake and proxy (§20)
+
+- **Short id.** §20 asks for a 12-character lowercase base32 short id. Migration
+  `00035` replaces the 8-hex generated column with `iglu_short_id(id)`: the first 60
+  bits of the UUID in the RFC 4648 alphabet. The UUID's version nibble falls inside,
+  so 56 bits are random; the column stays unique, so a collision fails the insert
+  rather than sharing a host. Containers made before keep their old `iglu-<short>`
+  tag: no release exists yet.
+- **Ticket.** `GET /api/igloos/{id}/open` (owner only, running only, else 404; audited
+  `igloo.open`) stores the SHA-256 of a 32-byte random ticket with the person, the main
+  session's key, the igloo and the SHA-256 of the User-Agent, for 30 seconds. The
+  workspace host deletes it in the same statement that reads it, so a ticket works once.
+- **Workspace cookie.** `__Host-iglu-ws` (HttpOnly, Secure, SameSite=Lax, Path=/, 8 h)
+  holds a new random token; `workspace_sessions` keeps its hash with the main session's
+  key, and is deleted with that session. Each cookie is checked against the session
+  store at most every 5 minutes (sign-out, expiry, idle end and suspension all end the
+  main session), and the igloo is read on every request so a stopped or reassigned
+  igloo answers at once. In path mode the cookie is `__Host-iglu-ws-<short>`, because
+  igloos share the origin.
+- **404 everywhere.** No cookie, a wrong one, someone else's igloo and an unknown host
+  all get the same "Nothing to open here" page. A stopped or saved igloo of the
+  owner's shows "is stopped" with "Start it?" (to the dashboard); a busy one refreshes
+  every 5 seconds; code-server not answering shows "Can't reach" (502).
+- **Proxy.** `httputil.ReverseProxy` with `Rewrite`: strips `Cookie` and
+  `Authorization`, sets `X-Forwarded-*`, and proxies WebSocket upgrades (the standard
+  library copies both ways with its own buffers). Upgrades need `Origin` equal to the
+  workspace origin. code-server checks a WebSocket's `Origin` against `Forwarded`, then
+  `X-Forwarded-Host`, then `Host` (`authenticateOrigin` and `getHost` in
+  `src/node/http.ts`, checked 2026-12-18); `SetXForwarded` sets `X-Forwarded-Host` to
+  the workspace host, so its check passes without `--trusted-origins`. Every response gets `X-Frame-Options: DENY`, a second
+  `Content-Security-Policy` header holding only `frame-ancestors 'none'` (code-server's
+  own CSP is left as is; browsers enforce both), `nosniff`, `no-referrer` and, on the
+  workspace domain, HSTS.
+- **Routing.** The server sends a request to the workspace host before the API's
+  middleware when its host is `<short>.<IGLU_WORKSPACE_DOMAIN>` (or, in path mode, its
+  path is `/w/<short>/…`), so the API's CSP, rate limit and routes never apply there.
+- **Configuration.** Outside mock mode and `IGLU_ALLOW_INSECURE_DEV`, Iglu refuses to
+  start without `IGLU_WORKSPACE_DOMAIN` (§31). `IGLU_ALLOW_PATH_WORKSPACES=1` is accepted
+  only with one of those two; a domain wins over it. `make demo` and the Playwright
+  server set it. In mock mode the upstream is a page naming the igloo.
+- **Open in a new tab**, as the primary action of a running card (Finish work becomes
+  secondary), with `noopener noreferrer`.
+- **Split.** Row 18a is the above. Row 18b: user-activity `last_active_at` (§20's rules,
+  once a minute), idle stop through Park with its warning, and blocking code-server's
+  upload and download endpoints and `/proxy/`, `/absproxy/` by setting. Support access
+  grants the read-only viewer first, which comes with read-only sharing (§12.14, P2);
+  port preview needs hosting (§24, P1). Each moves to the tier of what it needs.

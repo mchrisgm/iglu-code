@@ -40,8 +40,22 @@ test('an igloo shows as a card that can be stopped, started and deleted', async 
   expect(await overflow(page)).toBe(0)
   await shot(page, 'dashboard-igloo', project)
 
+  // Open takes the owner to the workspace, on its own address, in a new tab.
+  const [workspace] = await Promise.all([page.waitForEvent('popup'), card.getByRole('link', { name: 'Open risk-model in a new tab' }).click()])
+  await expect(workspace.getByRole('heading', { name: 'risk-model' })).toBeVisible()
+  expect(new URL(workspace.url()).pathname).toMatch(/^\/w\/[a-z2-7]{12}\/$/)
+  expect((await scan(workspace)).violations).toEqual([])
+  await shot(workspace, 'workspace-mock', project)
+
   await card.getByRole('button', { name: 'Stop' }).click()
   await expect(card).toContainText('Stopped', { timeout: 20_000 })
+  // The workspace tab says so, and offers the way back.
+  await workspace.reload()
+  await expect(workspace.getByRole('heading', { name: 'risk-model is stopped' })).toBeVisible()
+  await expect(workspace.getByRole('link', { name: 'Start it?' })).toBeVisible()
+  expect((await scan(workspace)).violations).toEqual([])
+  await shot(workspace, 'workspace-stopped', project)
+  await workspace.close()
   await expect(page.getByRole('status').filter({ hasText: 'risk-model is stopped.' })).toBeAttached()
   await card.getByRole('button', { name: 'Start' }).click()
   await expect(card).toContainText('Running', { timeout: 20_000 })

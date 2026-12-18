@@ -15,6 +15,7 @@ const paths = {
   bell: 'M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 13.5a1.5 1.5 0 0 0 3 0',
   plus: 'M8 3v10M3 8h10',
   check: 'M3.5 8.5l3 3 6-7',
+  open: 'M9 3h4v4M13 3 7.5 8.5M11.5 9.5v3.5h-8.5v-8.5h3.5',
 } as const
 
 /** Names of the icons in the set. */

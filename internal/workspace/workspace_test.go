@@ -1,0 +1,245 @@
+package workspace
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/store/storetest"
+)
+
+// sessions stands in for the session store: a key lasts while it is listed.
+type sessions map[string]identity.Session
+
+func (m sessions) SessionByKey(_ context.Context, key []byte) (identity.Session, error) {
+	if s, ok := m[string(key)]; ok {
+		return s, nil
+	}
+	return identity.Session{}, identity.ErrNoSession
+}
+
+type fixture struct {
+	*Service
+	pool     *pgxpool.Pool
+	sessions sessions
+	clock    time.Time
+	seen     []*http.Request // what reached the upstream
+}
+
+func newFixture(t *testing.T, cfg Config) *fixture {
+	t.Helper()
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	f := &fixture{pool: pool, sessions: sessions{}, clock: time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)}
+	f.Service = New(pool, f.sessions, cfg)
+	f.Now = func() time.Time { return f.clock }
+	f.Upstream = func(store.Igloo) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			f.seen = append(f.seen, r)
+			_, _ = w.Write([]byte("code-server"))
+		})
+	}
+	return f
+}
+
+// person adds someone with a live session and a running igloo, and returns
+// the session and the igloo's id and short id.
+func (f *fixture) person(t *testing.T, name string) (identity.Session, string, string) {
+	t.Helper()
+	ctx := context.Background()
+	key := sha256.Sum256([]byte(name))
+	var user, id, short string
+	err := f.pool.QueryRow(ctx, `WITH u AS (INSERT INTO users (display_name) VALUES ($1) RETURNING id),
+		s AS (INSERT INTO sessions (id_hash, user_id, auth_provider, user_agent, created_at, last_seen_at, expires_at)
+			SELECT $2, id, 'microsoft', 'test', now(), now(), now() + interval '8 hours' FROM u)
+		INSERT INTO igloos (owner_id, name, status, ip) SELECT id, lower($1), 'running', '10.77.0.9' FROM u
+		RETURNING owner_id::text, id::text, short_id`, name, key[:]).Scan(&user, &id, &short)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := identity.Session{UserID: user, Key: key[:]}
+	f.sessions[string(key[:])] = s
+	return s, id, short
+}
+
+const browser = "Mozilla/5.0 (test)"
+
+func (f *fixture) do(method, target string, header http.Header) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, target, nil)
+	r.Header = header.Clone()
+	if r.Header == nil {
+		r.Header = http.Header{}
+	}
+	if r.Header.Get("User-Agent") == "" {
+		r.Header.Set("User-Agent", browser)
+	}
+	rec := httptest.NewRecorder()
+	f.ServeHTTP(rec, r)
+	return rec
+}
+
+func TestShortIDsAreTwelveCharactersOfBase32(t *testing.T) {
+	f := newFixture(t, Config{Domain: "ws.example", BaseURL: "https://iglu.example"})
+	_, _, short := f.person(t, "Ada")
+	if !shortID.MatchString(short) {
+		t.Errorf("short id %q", short)
+	}
+}
+
+func TestOpeningTakesATicketToTheWorkspaceAndSetsItsCookie(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, Config{Domain: "ws.example", BaseURL: "https://iglu.example"})
+	ada, id, short := f.person(t, "Ada")
+	bob, _, bobShort := f.person(t, "Bob")
+
+	if _, err := f.Open(ctx, bob, id, browser); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Bob opening Ada's igloo: %v", err)
+	}
+	link, err := f.Open(ctx, ada, id, browser)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(link)
+	if u.Scheme != "https" || u.Host != short+".ws.example" || u.Path != "/__iglu/auth" || u.Query().Get("ticket") == "" {
+		t.Fatalf("open link %s", link)
+	}
+	host := "https://" + u.Host
+
+	// Another browser cannot use the ticket.
+	if rec := f.do("GET", link, http.Header{"User-Agent": {"curl/8"}}); rec.Code != http.StatusNotFound {
+		t.Errorf("a ticket from another browser = %d", rec.Code)
+	}
+	link, _ = f.Open(ctx, ada, id, browser)
+	rec := f.do("GET", link, nil)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" {
+		t.Fatalf("exchange = %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	cookie := rec.Result().Cookies()[0]
+	if cookie.Name != "__Host-iglu-ws" || !cookie.HttpOnly || !cookie.Secure || cookie.SameSite != http.SameSiteLaxMode || cookie.Path != "/" || cookie.MaxAge != 8*3600 {
+		t.Errorf("cookie %+v", cookie)
+	}
+	if rec := f.do("GET", link, nil); rec.Code != http.StatusNotFound {
+		t.Errorf("a ticket used twice = %d", rec.Code)
+	}
+	if rec.Header().Get("X-Frame-Options") != "DENY" {
+		t.Error("no framing protection")
+	}
+
+	// The cookie reaches code-server's pages, without the browser's credentials.
+	jar := http.Header{"Cookie": {cookie.Name + "=" + cookie.Value}, "Authorization": {"Bearer x"}}
+	if rec := f.do("GET", host+"/static/app.js", jar); rec.Code != http.StatusOK || rec.Body.String() != "code-server" {
+		t.Fatalf("proxied = %d %s", rec.Code, rec.Body)
+	}
+	got := f.seen[len(f.seen)-1]
+	if got.URL.Path != "/static/app.js" {
+		t.Errorf("upstream path %s", got.URL.Path)
+	}
+	if rec := f.do("GET", "https://"+bobShort+".ws.example/", jar); rec.Code != http.StatusNotFound {
+		t.Errorf("Ada's cookie on Bob's igloo = %d", rec.Code)
+	}
+
+	// A WebSocket must come from the workspace's own page.
+	ws := jar.Clone()
+	ws.Set("Connection", "Upgrade")
+	ws.Set("Upgrade", "websocket")
+	ws.Set("Origin", "https://evil.example")
+	if rec := f.do("GET", host+"/socket", ws); rec.Code != http.StatusForbidden {
+		t.Errorf("a WebSocket from another origin = %d", rec.Code)
+	}
+	ws.Set("Origin", host)
+	if rec := f.do("GET", host+"/socket", ws); rec.Code != http.StatusOK {
+		t.Errorf("a WebSocket from the workspace = %d", rec.Code)
+	}
+
+	// A stopped igloo shows a page that offers to start it.
+	if _, err := f.pool.Exec(ctx, "UPDATE igloos SET status = 'stopped' WHERE id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	if rec := f.do("GET", host+"/", jar); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "Start it?") {
+		t.Errorf("stopped = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := f.pool.Exec(ctx, "UPDATE igloos SET status = 'running' WHERE id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+
+	// Signing out ends the workspace cookie at the next check, five minutes on.
+	delete(f.sessions, string(ada.Key))
+	if rec := f.do("GET", host+"/", jar); rec.Code != http.StatusOK {
+		t.Errorf("within five minutes of the check = %d", rec.Code)
+	}
+	f.clock = f.clock.Add(5 * time.Minute)
+	if rec := f.do("GET", host+"/", jar); rec.Code != http.StatusNotFound {
+		t.Errorf("after the session ended = %d", rec.Code)
+	}
+}
+
+func TestPathWorkspacesLiveUnderTheMainOrigin(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, Config{PathMode: true, BaseURL: "http://localhost:8787"})
+	ada, id, short := f.person(t, "Ada")
+	link, err := f.Open(ctx, ada, id, browser)
+	if err != nil || !strings.HasPrefix(link, "http://localhost:8787/w/"+short+"/__iglu/auth?ticket=") {
+		t.Fatalf("open = %s, %v", link, err)
+	}
+	rec := f.do("GET", link, nil)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/w/"+short+"/" {
+		t.Fatalf("exchange = %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	cookie := rec.Result().Cookies()[0]
+	if cookie.Name != "__Host-iglu-ws-"+short {
+		t.Errorf("cookie %s", cookie.Name)
+	}
+	jar := http.Header{"Cookie": {cookie.Name + "=" + cookie.Value}}
+	if rec := f.do("GET", "http://localhost:8787/w/"+short+"/out/main.js", jar); rec.Code != http.StatusOK || f.seen[0].URL.Path != "/out/main.js" {
+		t.Errorf("proxied = %d", rec.Code)
+	}
+	if _, _, ok := f.Route(httptest.NewRequest("GET", "/api/igloos", nil)); ok {
+		t.Error("the API is not a workspace")
+	}
+}
+
+func TestNoWorkspaceOriginMeansNoOpen(t *testing.T) {
+	f := newFixture(t, Config{BaseURL: "https://iglu.example"})
+	ada, id, _ := f.person(t, "Ada")
+	if _, err := f.Open(context.Background(), ada, id, browser); !errors.Is(err, ErrNoOrigin) {
+		t.Errorf("open = %v", err)
+	}
+}
+
+func TestCodeServerProxyDropsCredentials(t *testing.T) {
+	var got http.Header
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = r.Header.Clone() }))
+	defer upstream.Close()
+	addr, _ := url.Parse(upstream.URL)
+	h := proxyTo(addr, store.Igloo{Name: "alpha"})
+	r := httptest.NewRequest("GET", "https://abc.ws.example/x", nil)
+	r.Header.Set("Cookie", "__Host-iglu-ws=secret")
+	r.Header.Set("Authorization", "Bearer secret")
+	h.ServeHTTP(httptest.NewRecorder(), r)
+	if got.Get("Cookie") != "" || got.Get("Authorization") != "" || got.Get("X-Forwarded-Host") != "abc.ws.example" || got.Get("X-Forwarded-Proto") != "https" {
+		t.Errorf("upstream saw %v", got)
+	}
+	rec := httptest.NewRecorder()
+	proxyTo(&url.URL{Scheme: "http", Host: "127.0.0.1:1"}, store.Igloo{Name: "alpha"}).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	if rec.Code != http.StatusBadGateway || !bytes.Contains(rec.Body.Bytes(), []byte("Can’t reach alpha")) {
+		t.Errorf("unreachable = %d %s", rec.Code, rec.Body)
+	}
+}

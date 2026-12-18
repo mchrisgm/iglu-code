@@ -46,7 +46,7 @@ func (q *Queries) AgentControls(ctx context.Context) ([]AgentControlsRow, error)
 const beginIglooAction = `-- name: BeginIglooAction :one
 UPDATE igloos SET status = $1, status_detail = $2, status_at = now(), error = ''
 WHERE id = $3 AND status = $4
-RETURNING id, short_id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed
+RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id
 `
 
 type BeginIglooActionParams struct {
@@ -69,7 +69,6 @@ func (q *Queries) BeginIglooAction(ctx context.Context, arg BeginIglooActionPara
 	var i Igloo
 	err := row.Scan(
 		&i.ID,
-		&i.ShortID,
 		&i.OwnerID,
 		&i.Name,
 		&i.Description,
@@ -103,6 +102,7 @@ func (q *Queries) BeginIglooAction(ctx context.Context, arg BeginIglooActionPara
 		&i.LastActiveAt,
 		&i.ExpiresAt,
 		&i.AgentControlSealed,
+		&i.ShortID,
 	)
 	return i, err
 }
@@ -398,7 +398,7 @@ func (q *Queries) IdempotencyKey(ctx context.Context, arg IdempotencyKeyParams) 
 }
 
 const iglooByID = `-- name: IglooByID :one
-SELECT id, short_id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed FROM igloos WHERE id = $1
+SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id FROM igloos WHERE id = $1
 `
 
 func (q *Queries) IglooByID(ctx context.Context, id pgtype.UUID) (Igloo, error) {
@@ -406,7 +406,6 @@ func (q *Queries) IglooByID(ctx context.Context, id pgtype.UUID) (Igloo, error) 
 	var i Igloo
 	err := row.Scan(
 		&i.ID,
-		&i.ShortID,
 		&i.OwnerID,
 		&i.Name,
 		&i.Description,
@@ -440,6 +439,7 @@ func (q *Queries) IglooByID(ctx context.Context, id pgtype.UUID) (Igloo, error) 
 		&i.LastActiveAt,
 		&i.ExpiresAt,
 		&i.AgentControlSealed,
+		&i.ShortID,
 	)
 	return i, err
 }
@@ -476,7 +476,7 @@ func (q *Queries) IglooOrphans(ctx context.Context) ([]IglooOrphan, error) {
 }
 
 const igloosOf = `-- name: IgloosOf :many
-SELECT id, short_id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed FROM igloos WHERE owner_id = $1 ORDER BY created_at DESC, id
+SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id FROM igloos WHERE owner_id = $1 ORDER BY created_at DESC, id
 `
 
 // A person's igloos, newest first.
@@ -491,7 +491,6 @@ func (q *Queries) IgloosOf(ctx context.Context, ownerID pgtype.UUID) ([]Igloo, e
 		var i Igloo
 		if err := rows.Scan(
 			&i.ID,
-			&i.ShortID,
 			&i.OwnerID,
 			&i.Name,
 			&i.Description,
@@ -525,6 +524,7 @@ func (q *Queries) IgloosOf(ctx context.Context, ownerID pgtype.UUID) ([]Igloo, e
 			&i.LastActiveAt,
 			&i.ExpiresAt,
 			&i.AgentControlSealed,
+			&i.ShortID,
 		); err != nil {
 			return nil, err
 		}

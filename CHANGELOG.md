@@ -307,5 +307,13 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - **Save points** on an igloo's card list its save points, newest first, to restore,
   reset to how it was first set up, or delete, each confirmed with what is lost. On a
   saved igloo, **Resume from here** resumes it from the save point you choose.
+- **Open** on a running igloo's card opens its workspace in a new tab, at its own address
+  (`https://<short id>.<IGLU_WORKSPACE_DOMAIN>/`) so its pages can never act as you in
+  Iglu. Only the owner gets in: anyone else sees "Nothing to open here", and a stopped
+  igloo's tab says so and links back. Set `IGLU_WORKSPACE_DOMAIN` (with wildcard DNS and
+  TLS); Iglu now refuses to start without it, except in mock mode and with
+  `IGLU_ALLOW_INSECURE_DEV`. `IGLU_ALLOW_PATH_WORKSPACES=1` serves workspaces under
+  `/w/` on Iglu's own address, for development and mock mode only. See
+  [Workspaces](docs/admin/workspaces.md).
 - Running igloos are saved automatically every `saving.autosave_interval_hours`
   (off by default), keeping the newest three autosaves.

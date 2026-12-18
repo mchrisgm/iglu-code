@@ -1,0 +1,222 @@
+package workspace
+
+import (
+	"bytes"
+	"context"
+	"crypto/subtle"
+	"errors"
+	"html/template"
+	"log/slog"
+	"net/http"
+	"net/http/httputil"
+	"net/netip"
+	"net/url"
+	"strconv"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// codeServerPort is where code-server listens in every igloo (D-123).
+const codeServerPort = 8080
+
+// ServeHTTP serves a workspace request that Route accepted.
+func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	short, rest, ok := s.Route(r)
+	if !ok {
+		s.page(w, http.StatusNotFound, notFound, nil)
+		return
+	}
+	h := w.Header()
+	// code-server's own CSP is left as it is; this one only forbids framing.
+	h.Add("Content-Security-Policy", "frame-ancestors 'none'")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	if s.cfg.Domain != "" {
+		h.Set("Strict-Transport-Security", "max-age=31536000")
+	}
+	if rest == authPath {
+		s.exchange(w, r, short)
+		return
+	}
+	ig, ok := s.visitor(r, short)
+	if !ok {
+		s.page(w, http.StatusNotFound, notFound, nil)
+		return
+	}
+	if ig.Status != "running" || ig.Ip == nil {
+		s.page(w, http.StatusServiceUnavailable, notRunning, s.about(ig))
+		return
+	}
+	if isUpgrade(r) && r.Header.Get("Origin") != s.origin(short) {
+		http.Error(w, "This connection must come from the workspace's own page.", http.StatusForbidden)
+		return
+	}
+	r.URL.Path, r.URL.RawPath = rest, ""
+	s.Upstream(ig).ServeHTTP(w, r)
+}
+
+// exchange burns a ticket from Open and gives the browser the workspace
+// cookie for it (spec §20, step 3).
+func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short string) {
+	ctx := r.Context()
+	q := store.New(s.pool)
+	now := s.Now()
+	t, err := q.BurnWorkspaceTicket(ctx, store.BurnWorkspaceTicketParams{Hash: hashOf(r.URL.Query().Get("ticket")), Now: at(now)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		s.page(w, http.StatusNotFound, notFound, nil)
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	ig, err := q.IglooByID(ctx, t.IglooID)
+	if err != nil || ig.ShortID.String != short || subtle.ConstantTimeCompare(t.AgentHash, hashOf(r.UserAgent())) != 1 {
+		s.page(w, http.StatusNotFound, notFound, nil)
+		return
+	}
+	if session, err := s.sessions.SessionByKey(ctx, t.SessionHash); err != nil || session.UserID != t.UserID.String() {
+		s.page(w, http.StatusNotFound, notFound, nil)
+		return
+	}
+	token, sum, err := secret()
+	if err == nil {
+		err = q.DeleteExpiredWorkspaceSessions(ctx, at(now))
+	}
+	if err == nil {
+		err = q.InsertWorkspaceSession(ctx, store.InsertWorkspaceSessionParams{
+			Hash: sum, UserID: t.UserID, SessionHash: t.SessionHash, IglooID: t.IglooID, ExpiresAt: at(now.Add(sessionLife)),
+		})
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: s.cookieName(short), Value: token, Path: "/", MaxAge: int(sessionLife.Seconds()),
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
+	})
+	http.Redirect(w, r, s.prefix(short)+"/", http.StatusSeeOther)
+}
+
+// visitor returns the igloo a workspace cookie lets its holder into: their
+// own, through a workspace session whose main session still lasts, checked
+// again every recheck interval.
+func (s *Service) visitor(r *http.Request, short string) (store.Igloo, bool) {
+	c, err := r.Cookie(s.cookieName(short))
+	if err != nil {
+		return store.Igloo{}, false
+	}
+	ctx := r.Context()
+	key := string(hashOf(c.Value))
+	now := s.Now()
+	s.mu.Lock()
+	v := s.known[key]
+	s.mu.Unlock()
+	if v == nil || now.Sub(v.checked) >= recheck {
+		if v, err = s.check(ctx, []byte(key)); err != nil {
+			s.mu.Lock()
+			delete(s.known, key)
+			s.mu.Unlock()
+			if !errors.Is(err, pgx.ErrNoRows) {
+				slog.ErrorContext(ctx, "a workspace cookie could not be checked", "error", err.Error())
+			}
+			return store.Igloo{}, false
+		}
+		s.mu.Lock()
+		s.known[key] = v
+		s.mu.Unlock()
+	}
+	ig, err := store.New(s.pool).IglooByShortID(ctx, pgtype.Text{String: short, Valid: true})
+	if err != nil || ig.ID != v.iglooID || ig.OwnerID != v.userID {
+		return store.Igloo{}, false
+	}
+	return ig, true
+}
+
+// check looks a workspace cookie up and asks the session store whether the
+// session it came from still lasts.
+func (s *Service) check(ctx context.Context, key []byte) (*visit, error) {
+	row, err := store.New(s.pool).WorkspaceSession(ctx, store.WorkspaceSessionParams{Hash: key, Now: at(s.Now())})
+	if err != nil {
+		return nil, err
+	}
+	session, err := s.sessions.SessionByKey(ctx, row.SessionHash)
+	if err != nil || session.UserID != row.UserID.String() {
+		return nil, pgx.ErrNoRows
+	}
+	return &visit{userID: row.UserID, iglooID: row.IglooID, checked: s.Now()}, nil
+}
+
+func isUpgrade(r *http.Request) bool {
+	return r.Header.Get("Upgrade") != "" && lists(r.Header.Values("Connection"), "upgrade")
+}
+
+// lists says whether a comma-separated header lists token.
+func lists(values []string, token string) bool {
+	for _, v := range values {
+		for _, part := range bytes.Split([]byte(v), []byte(",")) {
+			if bytes.EqualFold(bytes.TrimSpace(part), []byte(token)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// CodeServer proxies to the igloo's code-server, HTTP and WebSocket, without
+// the browser's cookies or credentials (spec §20).
+func CodeServer(ig store.Igloo) http.Handler {
+	return proxyTo(&url.URL{Scheme: "http", Host: netip.AddrPortFrom(*ig.Ip, codeServerPort).String()}, ig)
+}
+
+func proxyTo(target *url.URL, ig store.Igloo) http.Handler {
+	return &httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.SetURL(target)
+			pr.SetXForwarded()
+			pr.Out.Header.Del("Cookie")
+			pr.Out.Header.Del("Authorization")
+		},
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			slog.WarnContext(r.Context(), "a workspace could not be reached", "igloo", ig.ID.String(), "error", err.Error())
+			render(w, http.StatusBadGateway, unreachable, map[string]string{"Name": ig.Name})
+		},
+	}
+}
+
+func (s *Service) about(ig store.Igloo) map[string]string {
+	return map[string]string{"Name": ig.Name, "Status": ig.Status, "Dashboard": s.cfg.BaseURL + "/?igloo=" + ig.ID.String()}
+}
+
+func (s *Service) fail(w http.ResponseWriter, r *http.Request, err error) {
+	slog.ErrorContext(r.Context(), "the workspace host failed", "error", err.Error())
+	s.page(w, http.StatusInternalServerError, unreachable, map[string]string{"Name": "this igloo"})
+}
+
+func (s *Service) page(w http.ResponseWriter, status int, t *template.Template, data map[string]string) {
+	if data == nil {
+		data = map[string]string{}
+	}
+	data["Iglu"] = s.cfg.BaseURL
+	render(w, status, t, data)
+}
+
+func render(w http.ResponseWriter, status int, t *template.Template, data map[string]string) {
+	var body bytes.Buffer
+	if err := t.Execute(&body, data); err != nil {
+		http.Error(w, http.StatusText(status), status)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Content-Length", strconv.Itoa(body.Len()))
+	h.Set("Cache-Control", "no-store")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+	w.WriteHeader(status)
+	_, _ = w.Write(body.Bytes())
+}

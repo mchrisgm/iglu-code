@@ -25,6 +25,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
+	"github.com/mchrisgm/iglu-code/internal/workspace"
 )
 
 //go:generate go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0 -config oapi-codegen.yaml ../../api/openapi.yaml
@@ -85,6 +86,9 @@ type Config struct {
 	// AllowedProviders returns the providers the identity.login_providers
 	// setting allows right now. Nil allows every configured provider.
 	AllowedProviders func() []identity.Provider
+	// Workspace opens igloos' workspaces (spec §20). Nil means none can be
+	// opened.
+	Workspace *workspace.Service
 	// Mock is true when every external system is simulated (spec §30).
 	Mock bool
 }
@@ -109,6 +113,7 @@ type Server struct {
 	notify         *notify.Service
 	igloos         *igloos.Service
 	source         *source.Service
+	workspace      *workspace.Service
 	providers      map[identity.Provider]identity.Authenticator
 	allowed        func() []identity.Provider
 	mock           bool
@@ -140,6 +145,7 @@ func New(cfg Config) *Server {
 		notify:         cfg.Notify,
 		igloos:         cfg.Igloos,
 		source:         cfg.Source,
+		workspace:      cfg.Workspace,
 		environment:    cfg.Environment,
 		stepUpWindow:   cfg.StepUpWindow,
 		providers:      cfg.Providers,

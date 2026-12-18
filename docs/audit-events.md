@@ -58,6 +58,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `igloo.snapshot`, `igloo.save_point.delete` | igloo | Someone takes a named save point of an igloo, or deletes one. Who may, as for start. | `owner`, `from`, `save_point` |
 | `igloo.restore`, `igloo.reset` | igloo | Someone returns an igloo to a save point, or to `base`; on a saved igloo this resumes it from there. | `owner`, `from`, `save_point`, `discarded` (the later save points deleted with it) |
 | `igloo.finish` | igloo | Someone finishes work on a running igloo: it saves (a named save point, or an autosave when the policy allows none) and stops. Who may, as for start. | `owner`, `from`, `save_point`, `replaced` (the named save point it took the place of, if any) |
+| `igloo.open` | igloo | The igloo's owner opens its workspace: Iglu mints a one-time ticket and sends them to the workspace host. | |
 | `igloo.autosave` | igloo | Iglu takes the live autosave of a running igloo every `saving.autosave_interval_hours`. No actor. | `owner`, `from`, `save_point` |
 | `igloo.park` | igloo | Iglu saves and stops a running igloo because a rule says so: its owner is suspended, it reached its maximum lifetime, or its blocked template's grace period ended. No actor. | `owner`, `from`, `reason`, `save_point` (the autosave) |
 | `igloo.save_point.prune` | igloo | Iglu deletes an autosave beyond the newest three. No actor. | `owner`, `save_point` |

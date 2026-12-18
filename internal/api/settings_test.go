@@ -352,7 +352,7 @@ func TestEnvironmentValuesAreListedWithoutTheirValues(t *testing.T) {
 	}
 	want := []string{
 		"IGLU_BASE_URL", "IGLU_DATABASE_URL", "IGLU_ENC_KEYS", "IGLU_ENTRA_CLIENT_SECRET", "IGLU_GITHUB_CLIENT_SECRET", "IGLU_PVE_TOKEN_SECRET",
-		"IGLU_BOOTSTRAP_ADMIN_UPNS", "ROLE_MAP", "IGLU_MOCK", "IGLU_ALLOW_INSECURE_DEV",
+		"IGLU_BOOTSTRAP_ADMIN_UPNS", "ROLE_MAP", "IGLU_WORKSPACE_DOMAIN", "IGLU_ALLOW_PATH_WORKSPACES", "IGLU_MOCK", "IGLU_ALLOW_INSECURE_DEV",
 	}
 	if !slices.Equal(names, want) {
 		t.Errorf("names = %v, want %v", names, want)
