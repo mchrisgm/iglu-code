@@ -134,6 +134,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/entitlements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the signed-in person may do, with how each value was reached.
+         * @description Every policy field's value for the signed-in person (spec §5.3): the
+         *     policies on their groups and the groups above them, merged, then
+         *     restrictions, global ceilings and cross-field rules. Each field lists
+         *     the steps that led to it, the explanation map; the last step that
+         *     changed the value decided it.
+         */
+        get: operations["getEntitlements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/link/{provider}": {
         parameters: {
             query?: never;
@@ -1442,6 +1466,40 @@ export interface components {
              */
             ceiling?: boolean;
         };
+        Entitlements: {
+            /** @description One entry per policy field, by key. */
+            fields: components["schemas"]["Entitlement"][];
+        };
+        Entitlement: {
+            key: string;
+            /** @description The value the person has. */
+            value: unknown;
+            steps: components["schemas"]["EntitlementStep"][];
+        };
+        EntitlementStep: {
+            /**
+             * @description Where the value came from: the built-in default, the global value,
+             *     a grant or restrict policy, a global ceiling, or a cross-field rule.
+             * @enum {string}
+             */
+            layer: "default" | "global" | "grant" | "restrict" | "ceiling" | "rule";
+            /** @description What this layer offered, which is not always the result. */
+            value: unknown;
+            /** @description This step moved the value. */
+            changed: boolean;
+            /** @description For a policy step, the policy's name. */
+            policy?: string;
+            /** Format: uuid */
+            policy_id?: string;
+            /** @description The policy's version when it was read. */
+            version?: number;
+            /** @description For a policy step, the group it reached the person through. */
+            group?: string;
+            /** Format: uuid */
+            group_id?: string;
+            /** @description For a cross-field rule, why it changed the value. */
+            reason?: string;
+        };
         SettingValue: {
             key: string;
             /** @description The value in force. Left out for a sensitive setting. */
@@ -1857,6 +1915,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getEntitlements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person's entitlements, by field key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entitlements"];
                 };
             };
             401: components["responses"]["Error"];

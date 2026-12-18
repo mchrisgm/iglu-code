@@ -74,6 +74,36 @@ func (e AssignmentScopeType) Valid() bool {
 	}
 }
 
+// Defines values for EntitlementStepLayer.
+const (
+	EntitlementStepLayerCeiling  EntitlementStepLayer = "ceiling"
+	EntitlementStepLayerDefault  EntitlementStepLayer = "default"
+	EntitlementStepLayerGlobal   EntitlementStepLayer = "global"
+	EntitlementStepLayerGrant    EntitlementStepLayer = "grant"
+	EntitlementStepLayerRestrict EntitlementStepLayer = "restrict"
+	EntitlementStepLayerRule     EntitlementStepLayer = "rule"
+)
+
+// Valid indicates whether the value is a known member of the EntitlementStepLayer enum.
+func (e EntitlementStepLayer) Valid() bool {
+	switch e {
+	case EntitlementStepLayerCeiling:
+		return true
+	case EntitlementStepLayerDefault:
+		return true
+	case EntitlementStepLayerGlobal:
+		return true
+	case EntitlementStepLayerGrant:
+		return true
+	case EntitlementStepLayerRestrict:
+		return true
+	case EntitlementStepLayerRule:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GroupImportRowStatus.
 const (
 	GroupImportRowStatusAlreadyMember GroupImportRowStatus = "already_member"
@@ -118,16 +148,16 @@ func (e HealthStatus) Valid() bool {
 
 // Defines values for PolicyKind.
 const (
-	Grant    PolicyKind = "grant"
-	Restrict PolicyKind = "restrict"
+	PolicyKindGrant    PolicyKind = "grant"
+	PolicyKindRestrict PolicyKind = "restrict"
 )
 
 // Valid indicates whether the value is a known member of the PolicyKind enum.
 func (e PolicyKind) Valid() bool {
 	switch e {
-	case Grant:
+	case PolicyKindGrant:
 		return true
-	case Restrict:
+	case PolicyKindRestrict:
 		return true
 	default:
 		return false
@@ -505,6 +535,52 @@ type EligibleRole struct {
 
 	// Scope The part of the organisation an assignment covers.
 	Scope AssignmentScope `json:"scope"`
+}
+
+// Entitlement defines model for Entitlement.
+type Entitlement struct {
+	Key   string            `json:"key"`
+	Steps []EntitlementStep `json:"steps"`
+
+	// Value The value the person has.
+	Value any `json:"value"`
+}
+
+// EntitlementStep defines model for EntitlementStep.
+type EntitlementStep struct {
+	// Changed This step moved the value.
+	Changed bool `json:"changed"`
+
+	// Group For a policy step, the group it reached the person through.
+	Group   *string             `json:"group,omitempty"`
+	GroupId *openapi_types.UUID `json:"group_id,omitempty"`
+
+	// Layer Where the value came from: the built-in default, the global value,
+	// a grant or restrict policy, a global ceiling, or a cross-field rule.
+	Layer EntitlementStepLayer `json:"layer"`
+
+	// Policy For a policy step, the policy's name.
+	Policy   *string             `json:"policy,omitempty"`
+	PolicyId *openapi_types.UUID `json:"policy_id,omitempty"`
+
+	// Reason For a cross-field rule, why it changed the value.
+	Reason *string `json:"reason,omitempty"`
+
+	// Value What this layer offered, which is not always the result.
+	Value any `json:"value"`
+
+	// Version The policy's version when it was read.
+	Version *int `json:"version,omitempty"`
+}
+
+// EntitlementStepLayer Where the value came from: the built-in default, the global value,
+// a grant or restrict policy, a global ceiling, or a cross-field rule.
+type EntitlementStepLayer string
+
+// Entitlements defines model for Entitlements.
+type Entitlements struct {
+	// Fields One entry per policy field, by key.
+	Fields []Entitlement `json:"fields"`
 }
 
 // EnvironmentSetting A value Iglu reads from its environment at start (spec §5.7).
@@ -1402,6 +1478,9 @@ type ServerInterface interface {
 	// SuspendUser Suspend a person by hand.
 	// (POST /api/admin/users/{user}/suspend)
 	SuspendUser(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
+	// GetEntitlements What the signed-in person may do, with how each value was reached.
+	// (GET /api/entitlements)
+	GetEntitlements(w http.ResponseWriter, r *http.Request)
 	// GetMe The signed-in person.
 	// (GET /api/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -2498,6 +2577,20 @@ func (siw *ServerInterfaceWrapper) SuspendUser(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// GetEntitlements operation middleware
+func (siw *ServerInterfaceWrapper) GetEntitlements(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetEntitlements(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
 
@@ -2987,6 +3080,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/callback/{provider}", wrapper.FinishLogin)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me", wrapper.GetMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/entitlements", wrapper.GetEntitlements)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/link/{provider}", wrapper.StartLink)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/identities/{id}", wrapper.UnlinkIdentity)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/groups/refresh", wrapper.RefreshMyGroups)
@@ -6002,6 +6096,41 @@ func (response SuspendUser409JSONResponse) VisitSuspendUserResponse(w http.Respo
 	return err
 }
 
+type GetEntitlementsRequestObject struct {
+}
+
+type GetEntitlementsResponseObject interface {
+	VisitGetEntitlementsResponse(w http.ResponseWriter) error
+}
+
+type GetEntitlements200JSONResponse Entitlements
+
+func (response GetEntitlements200JSONResponse) VisitGetEntitlementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEntitlements401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetEntitlements401JSONResponse) VisitGetEntitlementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMeRequestObject struct {
 }
 
@@ -6886,6 +7015,9 @@ type StrictServerInterface interface {
 	// SuspendUser Suspend a person by hand.
 	// (POST /api/admin/users/{user}/suspend)
 	SuspendUser(ctx context.Context, request SuspendUserRequestObject) (SuspendUserResponseObject, error)
+	// GetEntitlements What the signed-in person may do, with how each value was reached.
+	// (GET /api/entitlements)
+	GetEntitlements(ctx context.Context, request GetEntitlementsRequestObject) (GetEntitlementsResponseObject, error)
 	// GetMe The signed-in person.
 	// (GET /api/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -8162,6 +8294,30 @@ func (sh *strictHandler) SuspendUser(w http.ResponseWriter, r *http.Request, use
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SuspendUserResponseObject); ok {
 		if err := validResponse.VisitSuspendUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetEntitlements operation middleware
+func (sh *strictHandler) GetEntitlements(w http.ResponseWriter, r *http.Request) {
+	var request GetEntitlementsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetEntitlements(ctx, request.(GetEntitlementsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetEntitlements")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetEntitlementsResponseObject); ok {
+		if err := validResponse.VisitGetEntitlementsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

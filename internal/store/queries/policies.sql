@@ -42,3 +42,31 @@ SELECT policy_id FROM group_policies WHERE group_id = $1;
 
 -- name: GroupExists :one
 SELECT EXISTS (SELECT 1 FROM groups WHERE id = $1);
+
+-- name: PolicySourcesOf :many
+-- Every policy that reaches a person (spec §5.3 step 1): through the groups
+-- they are in, every group above those, and Everyone, which counts as
+-- farther than any nesting. A policy on several of those groups comes once,
+-- from the nearest.
+WITH RECURSIVE reach (group_id, depth) AS (
+    SELECT g, 0 FROM member_groups_of(sqlc.arg(person)::uuid) AS g
+    UNION
+    SELECT p.parent_group_id, r.depth + 1
+    FROM reach r JOIN group_parents p ON p.group_id = r.group_id
+    WHERE r.depth < 10
+), near AS (
+    SELECT group_id, min(depth)::int AS depth FROM (
+        SELECT group_id, depth FROM reach
+        UNION ALL
+        SELECT id, 6 FROM groups WHERE is_builtin AND name = 'Everyone'
+    ) AS all_groups
+    GROUP BY group_id
+)
+SELECT DISTINCT ON (p.id)
+    p.id AS policy_id, p.name AS policy, p.kind, p.version, p.fields,
+    g.id AS group_id, g.name AS group_name, near.depth
+FROM near
+JOIN group_policies gp ON gp.group_id = near.group_id
+JOIN policies p ON p.id = gp.policy_id
+JOIN groups g ON g.id = near.group_id
+ORDER BY p.id, near.depth, g.name;
