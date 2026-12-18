@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router'
 import { getJSON, post, type Me } from '../api/client'
 import { Button, EmptyState, ErrorState, Logo, Skeleton } from '../components'
+import { decidesRequests } from './accessView'
 import { returnPath } from './roleDraft'
 import './shell.css'
 import { useLoad } from './useLoad'
@@ -40,16 +41,23 @@ export function Shell() {
           <Logo title="" />
           <span className="topbar__name">Iglu</span>
         </Link>
-        {me.status === 'ready' && adminHome(me.data) && (
+        {me.status === 'ready' && (adminHome(me.data) || decidesRequests(me.data)) && (
           <nav aria-label="Main">
-            <Link
-              to={adminHome(me.data)!}
-              className="topbar__link"
-              aria-current={pathname.startsWith('/admin/') ? 'page' : undefined}
-              data-tour="admin-link"
-            >
-              Admin
-            </Link>
+            {decidesRequests(me.data) && (
+              <Link to="/requests" className="topbar__link" aria-current={pathname === '/requests' ? 'page' : undefined} data-tour="requests-link">
+                Requests
+              </Link>
+            )}
+            {adminHome(me.data) && (
+              <Link
+                to={adminHome(me.data)!}
+                className="topbar__link"
+                aria-current={pathname.startsWith('/admin/') ? 'page' : undefined}
+                data-tour="admin-link"
+              >
+                Admin
+              </Link>
+            )}
           </nav>
         )}
         {me.status === 'ready' && (
