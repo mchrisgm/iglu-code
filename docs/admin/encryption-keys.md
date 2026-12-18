@@ -19,7 +19,8 @@ Iglu encrypts with the first key and can read anything encrypted with any key in
 list. Each stored value records the `id` of its key.
 
 Back the keys up apart from the database. A database backup without them cannot give
-back the stored tokens; people would have to sign in again.
+back the stored tokens, so people would have to sign in again, nor the internal CA's
+key, so every template would need the new CA and a rebuild.
 
 ## Rotating a key
 
@@ -39,7 +40,8 @@ Rotate on your own schedule, and at once if a key may have leaked.
    iglu-admin rotate-keys
    ```
 
-   It prints how many stored tokens it sealed again. Run it a second time: it should
+   It prints how many stored secrets (sign-in tokens and the internal CA key) it sealed
+   again. Run it a second time: it should
    answer `Nothing to do`.
 
 3. **Remove the old key** from `IGLU_ENC_KEYS` on every server and restart them.
@@ -51,7 +53,7 @@ tokens it protected as exposed too if the database could also have been read.
 
 | What you see | What it means | What to do |
 |---|---|---|
-| `Left 3 stored tokens unchanged, because no key in IGLU_ENC_KEYS opens what is stored` (exit code 1) | An old key was removed before step 2, or a stored value is damaged. Nothing was deleted. | Put the old key back after the newest and run `iglu-admin rotate-keys` again. If the key is lost, those people sign in again and the token is replaced. |
+| `Left 3 stored secrets unchanged, because no key in IGLU_ENC_KEYS opens what is stored` (exit code 1) | An old key was removed before step 2, or a stored value is damaged. Nothing was deleted. | Put the old key back after the newest and run `iglu-admin rotate-keys` again. If the key is lost, those people sign in again and the token is replaced. |
 | `store: … migrations …` and "Start this version of iglu-server once" | The database has not been upgraded to this version yet. | Start the new `iglu-server` once, then run the command again. |
 | `IGLU_ENC_KEYS: entry 2 (k1): the key must be 32 bytes in base64` (exit code 2) | The variable is malformed. The message names the entry, never the key. | Fix the entry. |
 

@@ -31,6 +31,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/internalapi"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/network"
@@ -380,6 +381,17 @@ func run(ctx context.Context) error {
 				return err
 			}
 		}
+		// Igloos enrol and fetch credentials on the internal listener (spec §12.3).
+		internal, err := listenInternal(ctx, pool, cfg.keys, cfg.mock, iglooNet.Internal)
+		if err != nil {
+			return err
+		}
+		_, internalHandler := internalapi.New(iglooRecords)
+		go func() {
+			if err := serve(ctx, internal, internalHandler); err != nil {
+				slog.Error("the internal listener stopped", "error", err.Error())
+			}
+		}()
 		provisioner := igloos.NewProvisioner(iglooRecords, iglooNet, pvePool, storage)
 		// The queue starts once recovery has run, so recovery never judges an
 		// igloo this instance is building.
@@ -562,7 +574,7 @@ func trustedProxies(config *settings.Service) []netip.Prefix {
 	return cidrs
 }
 
-// serve runs the main-origin HTTP server on ln until ctx is cancelled, then
+// serve runs an HTTP server on ln until ctx is cancelled, then
 // shuts it down gracefully. It returns nil on a clean shutdown.
 func serve(ctx context.Context, ln net.Listener, handler http.Handler) error {
 	srv := &http.Server{

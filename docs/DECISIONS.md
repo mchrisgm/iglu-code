@@ -2876,3 +2876,54 @@ themselves, "including nested groups". It does not say what
   check catches it. The provision queue starts only after this instance's recovery pass.
 - **Drive mounts.** Step 2's bind mounts and step 4's host mounts need iglu-hostd and
   drives (§8.5, P1); marked `shortcut:` in the firewall step.
+
+## D-121: The internal CA, the internal listener and enrolment (§12.3)
+
+- **Internal CA.** One ECDSA P-256 CA, valid 10 years, made by the first instance that
+  needs it and stored in `internal_ca` (one row) with its private key sealed by
+  `IGLU_ENC_KEYS` (context `internal_ca.key_sealed`). Every instance reads the same CA;
+  `iglu-admin rotate-keys` reseals its key with the others. The CA can sign leaves only
+  (path length 0). Losing the encryption keys means a new CA and rebuilt templates, which
+  the encryption-keys guide now says.
+- **Listener certificate.** Issued in memory from the CA for Iglu's address on the igloo
+  subnet (`network.iglu_internal_ip`, as an IP SAN), valid a year and replaced 30 days
+  before it ends, so no certificate file needs handling. TLS 1.3 only: the agent and
+  helpers are ours.
+- **Listener.** `:8788` bound to `network.iglu_internal_ip` alone, as §2 and §31 ask
+  (in mock mode, to `127.0.0.1`). Iglu refuses to start if it cannot bind there, with a
+  message saying the address must be one of the host's. It runs the main API's chain
+  (request ID, access log, recovery, headers, body limit) through `api.Internal`, with
+  no trusted proxies and 60 requests per minute per igloo address (§31: rate-limited
+  per igloo).
+- **Spec-first, one file.** §28 lists `/internal/*` with the other routes and §3 wants
+  every route in `api/openapi.yaml`, but these must never be served on the main origin.
+  So they live in `api/openapi.yaml` with the tag `internal`: the main server's
+  generator excludes that tag, `internal/internalapi`'s includes only it, and each
+  package's route check covers its own half.
+- **Enrolment checks.** As §12.3: the key's hash matches the igloo's template version
+  and its build ID matches; the calling address (the TCP peer, never a header) and the
+  MAC match an igloo in `starting` that has no token yet (the row is locked, so two
+  calls cannot both enrol); the call is under 10 minutes after the igloo entered
+  `starting`. §12.3 says "of creation"; an igloo can wait in the queue longer than
+  that, so the clock starts when its container starts.
+- **The agent's certificate pin.** §12.4 pins the agent's self-signed certificate "at
+  enrolment" but §12.3's body has only `{mac, enrol_key, template_build_id}`. The agent
+  therefore also sends `cert_sha256`, the SHA-256 of its certificate, stored as
+  `igloos.agent_cert_fingerprint`. Iglu checks it on every call to the agent (14e).
+- **Answer and record.** Success returns a token of 32 random bytes (base64url); only
+  its SHA-256 is stored, as with the enrolment key, since both are long random values.
+  The igloo moves to `configuring` ("Waiting for the agent") with an `agent.enrolled`
+  event and an `igloo.enrol` audit success. Every refusal is a bare 403 "Enrolment
+  refused." to the caller, and an `igloo.enrol` audit `denied` with the reason and the
+  source address, plus a warning log line. Comparisons of key hash and build ID are
+  constant-time.
+- **Template registration.** `iglu-admin template register --id --version --vmid
+  --build-id --name [--flavour --description --agent-version]` reads the enrolment key
+  from stdin (kept out of shell history and the process list), refuses keys under 32
+  characters, and stores only its hash. §12.7 puts template changes under change
+  approval (§13, P1); until then registration is a host-side command, like key
+  rotation. `iglu-admin internal-ca` prints the CA certificate for `build-template.sh`
+  to put in the template's trust store.
+- **Not yet.** Token rotation on resume and revocation on quarantine come with resume
+  (§12.8) and quarantine (§15, P1). Mock mode gets a mock agent that enrols with the
+  agent slice (14e).

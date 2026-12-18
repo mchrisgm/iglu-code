@@ -239,3 +239,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
   from their template (clone, size, network, tags, disk, firewall) and started. A
   privileged or blocked template is refused. Docker igloos get `nesting=1`; `keyctl=1`
   follows ([#128](https://github.com/mchrisgm/iglu-code/issues/128)).
+- The internal listener (port 8788 on the igloo subnet, HTTPS with Iglu's own internal
+  CA) and agent enrolment (`POST /internal/enrol`). New commands:
+  `iglu-admin template register` and `iglu-admin internal-ca`. `iglu-admin rotate-keys`
+  also reseals the CA key.

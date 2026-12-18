@@ -91,6 +91,30 @@ an API token set only the `nesting` feature flag, so igloos with docker get
 `nesting=1` and not yet `keyctl=1`
 ([#128](https://github.com/mchrisgm/iglu-code/issues/128)).
 
+## Templates and enrolment
+
+Igloos reach Iglu on the internal listener: port 8788 on `network.iglu_internal_ip`,
+HTTPS with a certificate from Iglu's own internal CA. Iglu makes the CA the first time
+it starts and keeps its key encrypted with `IGLU_ENC_KEYS`. Templates must trust it:
+
+```sh
+iglu-admin internal-ca > iglu-internal-ca.pem   # goes into the template's trust store
+```
+
+Each template build has a random enrolment key. Register the build with the key on
+stdin, so it stays out of your shell history:
+
+```sh
+iglu-admin template register --id base --version 2026.12.1 --vmid 9000 \
+  --build-id <build id> --name "Base" < enrol-key.txt
+```
+
+Iglu keeps only a hash of the key. When a new igloo first boots, its agent calls
+`POST /internal/enrol` with its MAC, the key and the build ID. Iglu accepts it only from
+the igloo's own address and MAC, while the igloo is starting, within 10 minutes of its
+container starting, and once. The agent then gets its own token. Every refusal is in
+the audit log (`igloo.enrol`, denied, with the reason).
+
 ## Bind mounts, snapshots and backups
 
 Checked against the Proxmox VE 9 container documentation:

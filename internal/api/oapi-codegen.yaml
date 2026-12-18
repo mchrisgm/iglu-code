@@ -7,3 +7,5 @@ generate:
   strict-server: true
 output-options:
   skip-prune: true # keep the shared Error schema, which no route references by name
+  # The internal listener's routes are served by internal/internalapi.
+  exclude-tags: [internal]

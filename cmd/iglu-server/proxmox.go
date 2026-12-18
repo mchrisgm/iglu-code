@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/netip"
 	"sync"
 	"time"
@@ -13,7 +15,9 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/network"
+	"github.com/mchrisgm/iglu-code/internal/pki"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -28,6 +32,29 @@ func registerMockTemplate(ctx context.Context, pool *pgxpool.Pool) error {
 		ID: "base", Version: "2026.12.1", Name: "Base", Description: "Debian with code-server and the Iglu agent.",
 		Flavour: "base", Status: "current", Vmid: mockTemplate,
 	})
+}
+
+// internalPort is the internal listener's port (spec §2, "Listeners and ports").
+const internalPort = 8788
+
+// listenInternal opens the internal listener: HTTPS with a certificate from
+// Iglu's internal CA, bound to Iglu's address on the igloo subnet only, or to
+// the loopback address in mock mode.
+func listenInternal(ctx context.Context, pool *pgxpool.Pool, keys *keyring.Keyring, mock bool, ip netip.Addr) (net.Listener, error) {
+	ca, err := pki.Load(ctx, pool, keys)
+	if err != nil {
+		return nil, err
+	}
+	if mock {
+		ip = netip.MustParseAddr("127.0.0.1")
+	}
+	addr := netip.AddrPortFrom(ip, internalPort).String()
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, fmt.Errorf("the internal listener cannot open %s (network.iglu_internal_ip must be an address of this host): %w", addr, err)
+	}
+	slog.Info("internal listener", "addr", addr)
+	return tls.NewListener(ln, ca.ServerTLS(ip)), nil
 }
 
 // connectProxmox returns the Proxmox API igloos run on, or nil while

@@ -81,8 +81,10 @@ it, run `make generate`; a test fails if the code and that file disagree.
 
 `make build` also builds `bin/iglu-admin`, the host-side tool. It reads
 `IGLU_DATABASE_URL` and `IGLU_ENC_KEYS` like the server. Its commands are
-`iglu-admin rotate-keys` ([Encryption keys](docs/admin/encryption-keys.md)) and
-`iglu-admin verify-audit-archive FILE...` ([Audit log](docs/admin/audit.md)).
+`iglu-admin rotate-keys` ([Encryption keys](docs/admin/encryption-keys.md)),
+`iglu-admin verify-audit-archive FILE...` ([Audit log](docs/admin/audit.md)), and
+`iglu-admin template register` and `iglu-admin internal-ca`
+([Proxmox](docs/admin/proxmox.md#templates-and-enrolment)).
 
 Everything else is a setting stored in the database
 ([settings reference](docs/settings-reference.md)). Some settings can take their

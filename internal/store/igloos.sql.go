@@ -40,6 +40,65 @@ func (q *Queries) DeleteIglooOrphansExcept(ctx context.Context, vmids []int32) e
 	return err
 }
 
+const enrolCandidate = `-- name: EnrolCandidate :one
+SELECT i.id, i.status_at, i.template_id, i.template_version,
+       t.build_id AS template_build_id, t.enrol_key_hash AS template_key_hash
+FROM igloos i
+LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
+WHERE i.ip = $1 AND i.mac = $2 AND i.status = 'starting' AND i.agent_token_hash IS NULL
+FOR UPDATE OF i
+`
+
+type EnrolCandidateParams struct {
+	Ip  *netip.Addr
+	Mac net.HardwareAddr
+}
+
+type EnrolCandidateRow struct {
+	ID              pgtype.UUID
+	StatusAt        pgtype.Timestamptz
+	TemplateID      string
+	TemplateVersion string
+	TemplateBuildID pgtype.Text
+	TemplateKeyHash []byte
+}
+
+// The igloo that may enrol from an address and MAC: starting, and not yet
+// enrolled. Locked, so one enrolment wins.
+func (q *Queries) EnrolCandidate(ctx context.Context, arg EnrolCandidateParams) (EnrolCandidateRow, error) {
+	row := q.db.QueryRow(ctx, enrolCandidate, arg.Ip, arg.Mac)
+	var i EnrolCandidateRow
+	err := row.Scan(
+		&i.ID,
+		&i.StatusAt,
+		&i.TemplateID,
+		&i.TemplateVersion,
+		&i.TemplateBuildID,
+		&i.TemplateKeyHash,
+	)
+	return i, err
+}
+
+const enrolIgloo = `-- name: EnrolIgloo :execrows
+UPDATE igloos SET agent_token_hash = $1, agent_cert_fingerprint = $2,
+    status = 'configuring', status_detail = 'Waiting for the agent', status_at = now()
+WHERE id = $3 AND status = 'starting' AND agent_token_hash IS NULL
+`
+
+type EnrolIglooParams struct {
+	TokenHash       []byte
+	CertFingerprint string
+	ID              pgtype.UUID
+}
+
+func (q *Queries) EnrolIgloo(ctx context.Context, arg EnrolIglooParams) (int64, error) {
+	result, err := q.db.Exec(ctx, enrolIgloo, arg.TokenHash, arg.CertFingerprint, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const iglooOrphans = `-- name: IglooOrphans :many
 SELECT vmid, node, name, tags, first_seen, last_seen FROM igloo_orphans ORDER BY vmid
 `
@@ -252,6 +311,39 @@ func (q *Queries) ProvisionPlan(ctx context.Context, id pgtype.UUID) (ProvisionP
 		&i.TemplateStatus,
 	)
 	return i, err
+}
+
+const registerTemplate = `-- name: RegisterTemplate :exec
+INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+`
+
+type RegisterTemplateParams struct {
+	ID           string
+	Version      string
+	Name         string
+	Description  string
+	Flavour      string
+	Vmid         int32
+	BuildID      string
+	EnrolKeyHash []byte
+	AgentVersion string
+}
+
+// Registers a built template version with its enrolment key (spec §12.7).
+func (q *Queries) RegisterTemplate(ctx context.Context, arg RegisterTemplateParams) error {
+	_, err := q.db.Exec(ctx, registerTemplate,
+		arg.ID,
+		arg.Version,
+		arg.Name,
+		arg.Description,
+		arg.Flavour,
+		arg.Vmid,
+		arg.BuildID,
+		arg.EnrolKeyHash,
+		arg.AgentVersion,
+	)
+	return err
 }
 
 const setIglooDetail = `-- name: SetIglooDetail :exec

@@ -524,6 +524,17 @@ igloo owns it.
 | `node`, `name`, `tags` | `text` | no | As Proxmox reports them. |
 | `first_seen`, `last_seen` | `timestamptz` | no | |
 
+### `internal_ca`
+
+Iglu's internal certificate authority (migration `00029`, spec §12.3). One row.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `smallint` | no | Always 1. |
+| `cert_pem` | `text` | no | The CA certificate; `iglu-admin internal-ca` prints it. |
+| `key_sealed` | `bytea` | no | The private key, sealed with `IGLU_ENC_KEYS`. |
+| `created_at` | `timestamptz` | no | |
+
 ### `templates`
 
 Igloo templates (migration `00028`, spec §12.7), one row per built version. Key
@@ -544,7 +555,7 @@ policy name.
 | `sbom_ref` | `text` | no | |
 | `scanned_at` | `timestamptz` | yes | |
 | `min_role` | `text` | no | |
-| `enrol_key_hash` | `bytea` | yes | Set at registration (§12.3). |
+| `enrol_key_hash` | `bytea` | yes | SHA-256 of the enrolment key, set by `iglu-admin template register` (§12.3). |
 
 ### `ip_allocations`
 

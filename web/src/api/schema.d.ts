@@ -525,6 +525,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/enrol": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A new igloo's agent enrols and gets its token.
+         * @description Served only on the internal listener (`:8788`, the igloo subnet, HTTPS
+         *     with Iglu's internal CA), never on the main origin; the `internal` tag
+         *     keeps it out of the main server (spec §12.3, §28). Accepted only if the
+         *     key matches the igloo's template build, the calling address and the MAC
+         *     match an igloo that is starting, the igloo started under 10 minutes
+         *     ago, and it has not enrolled before. Any refusal is a bare 403; the
+         *     reason is logged and audited.
+         */
+        post: operations["enrolIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/igloos/orphans": {
         parameters: {
             query?: never;
@@ -2364,6 +2390,15 @@ export interface components {
             /** @description What this person demonstrates. */
             note: string;
         };
+        EnrolRequest: {
+            /** @description The igloo's MAC address, as the agent reads it. */
+            mac: string;
+            /** @description The template-build enrolment key baked into the template. */
+            enrol_key: string;
+            template_build_id: string;
+            /** @description SHA-256 of the agent's self-signed TLS certificate (DER), which Iglu pins. */
+            cert_sha256: string;
+        };
         /** @description The shape of every API error. */
         Error: {
             /** @description A stable, machine-readable code, for example `not_found`. */
@@ -3116,6 +3151,36 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    enrolIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnrolRequest"];
+            };
+        };
+        responses: {
+            /** @description Enrolled. The token is shown once; Iglu keeps only its hash. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 32 random bytes, base64url without padding. Sent as a bearer token on every later agent call. */
+                        token: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
         };
     };
     listIglooOrphans: {
