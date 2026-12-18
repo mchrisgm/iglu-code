@@ -1,0 +1,145 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/policies"
+)
+
+// mockGroup is a seed group of spec §30: its parent and its policies.
+type mockGroup struct {
+	name, parent, costCentre, owner string
+	policies                        []string
+}
+
+// The seed organisation of spec §30, parents before children. Members come
+// from mock.Teams through their Entra group or GitHub team.
+var mockGroups = []mockGroup{
+	{name: "All Staff", owner: "carol", policies: []string{"Firm-Ceilings"}},
+	{name: "Technology", owner: "carol", parent: "All Staff", costCentre: "CC-300"},
+	{name: "Developers", owner: "carol", parent: "Technology", costCentre: "CC-300", policies: []string{"Dev-Standard", "AI-Pilot", "Jobs-Scheduled", "Hosting-Firm"}},
+	{name: "Research", owner: "fiona", parent: "All Staff", costCentre: "CC-100"},
+	{name: "Analysts", owner: "jane", parent: "Research", costCentre: "CC-100", policies: []string{"Analyst-Notebook"}},
+	{name: "Trading", owner: "carol", parent: "All Staff", costCentre: "CC-110"},
+	{name: "Contractors", owner: "carol", costCentre: "CC-900", policies: []string{"Contractor-Basic", "No-Download-No-AI"}},
+}
+
+// mockPolicies are the seed policies of spec §30, with the fields whose
+// features exist so far; each policy grows as its features land.
+var mockPolicies = []struct {
+	name, description string
+	kind              policies.Kind
+	fields            map[string]any
+}{
+	{"Firm-Ceilings", "The most any igloo may have, firm-wide.", policies.Restrict, map[string]any{
+		"igloos.cores": 16, "igloos.memory_mb": 65536, "igloos.disk_gb": 500, "igloos.max_lifetime_days": 90}},
+	{"Dev-Standard", "What developers work with every day.", policies.Grant, map[string]any{
+		"igloos.max_igloos": 4, "igloos.max_running_igloos": 2, "igloos.cores": 8, "igloos.memory_mb": 16384, "igloos.disk_gb": 100,
+		"igloos.allowed_templates": []string{"base"}, "network.network_mode": "allowlist",
+		"features.terminal": true, "features.sudo": true, "features.docker": true, "features.snapshots": true, "features.reset": true,
+		"features.file_upload": "on", "features.file_download": "on", "saving.save_points_max": 5,
+		"source.providers": []string{"github", "azure_devops"}}},
+	{"AI-Pilot", "The AI assistant pilot.", policies.Grant, map[string]any{"ai.ai_providers": []string{"firm-gateway"}}},
+	{"Jobs-Scheduled", "Scheduled jobs.", policies.Grant, map[string]any{"jobs.jobs": "scheduled", "jobs.max_schedules": 5}},
+	{"Hosting-Firm", "Sites visible across the firm.", policies.Grant, map[string]any{"hosting.enabled": true, "hosting.max_exposure": "firm"}},
+	{"Analyst-Notebook", "Notebooks for analysts.", policies.Grant, map[string]any{
+		"igloos.max_igloos": 2, "igloos.max_running_igloos": 1, "igloos.cores": 4, "igloos.memory_mb": 8192, "igloos.disk_gb": 50,
+		"igloos.allowed_templates": []string{"base"}, "network.network_mode": "allowlist",
+		"features.terminal": true, "features.snapshots": true, "features.reset": true, "features.file_upload": "on",
+		"features.file_download": "approval", "saving.save_points_max": 3, "source.providers": []string{"azure_devops"}}},
+	{"Contractor-Basic", "A small igloo for contractors.", policies.Grant, map[string]any{
+		"igloos.max_igloos": 1, "igloos.max_running_igloos": 1, "igloos.cores": 2, "igloos.memory_mb": 4096, "igloos.disk_gb": 20,
+		"igloos.allowed_templates": []string{"base"}, "features.terminal": true, "source.providers": []string{"github"}}},
+	{"No-Download-No-AI", "Contractors take nothing out and use no AI assistant.", policies.Restrict, map[string]any{
+		"features.file_download": "off", "ai.ai_providers": []string{}}},
+}
+
+// seedMockOrganisation writes the groups and policies of spec §30 the first
+// time mock mode starts on a database; after that they are the admin's.
+func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool) error {
+	g, p := groups.New(pool), policies.New(pool)
+	existing, err := g.List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, e := range existing {
+		if e.Name == "All Staff" {
+			return nil
+		}
+	}
+	policyIDs := map[string]string{}
+	for _, mp := range mockPolicies {
+		fields := map[string]json.RawMessage{}
+		for k, v := range mp.fields {
+			raw, err := json.Marshal(v)
+			if err != nil {
+				return err
+			}
+			fields[k] = raw
+		}
+		made, err := p.Create(ctx, policies.Draft{Name: mp.name, Description: mp.description, Kind: mp.kind, Fields: fields})
+		if err != nil {
+			return fmt.Errorf("mock policy %s: %w", mp.name, err)
+		}
+		policyIDs[mp.name] = made.ID
+	}
+	groupIDs := map[string]string{}
+	for _, mg := range mockGroups {
+		owner, err := mockPerson(ctx, pool, mg.owner)
+		if err != nil {
+			return err
+		}
+		d := groups.Draft{Name: mg.name, CostCentre: mg.costCentre, Owners: []string{owner}, Parents: []string{}}
+		if mg.parent != "" {
+			d.Parents = []string{groupIDs[mg.parent]}
+		}
+		made, err := g.Create(ctx, d)
+		if err != nil {
+			return fmt.Errorf("mock group %s: %w", mg.name, err)
+		}
+		groupIDs[mg.name] = made.ID
+		for _, name := range mg.policies {
+			if err := p.Attach(ctx, made.ID, policyIDs[name]); err != nil {
+				return fmt.Errorf("mock group %s, policy %s: %w", mg.name, name, err)
+			}
+		}
+	}
+	for _, t := range mock.Teams {
+		l := groups.Link{Provider: "microsoft", Ref: t.Entra, Name: t.Name}
+		if t.GitHub != "" {
+			l = groups.Link{Provider: "github", Ref: t.GitHub, Name: "firm/" + t.Name}
+		}
+		if err := g.AddLink(ctx, groupIDs[t.Name], l); err != nil {
+			return fmt.Errorf("mock group %s link: %w", t.Name, err)
+		}
+	}
+	return nil
+}
+
+// mockPerson is the user a mock person signs in as with Microsoft, made
+// ahead of their first sign-in so they can own a seed group.
+func mockPerson(ctx context.Context, pool *pgxpool.Pool, code string) (string, error) {
+	for _, p := range mock.People(identity.Microsoft) {
+		if p.Code != code {
+			continue
+		}
+		var id string
+		err := pool.QueryRow(ctx, `SELECT user_id::text FROM identities WHERE provider = 'microsoft' AND subject = $1`, "mock-oid-"+code).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = pool.QueryRow(ctx, `WITH u AS (INSERT INTO users (display_name) VALUES ($1) RETURNING id)
+				INSERT INTO identities (provider, subject, user_id, login) SELECT 'microsoft', $2, id, $3 FROM u RETURNING user_id::text`,
+				p.Name, "mock-oid-"+code, p.Login).Scan(&id)
+		}
+		return id, err
+	}
+	return "", fmt.Errorf("no mock person %s", code)
+}

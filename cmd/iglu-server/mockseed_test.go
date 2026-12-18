@@ -1,0 +1,62 @@
+package main
+
+import (
+	"context"
+	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/settings"
+	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/store/storetest"
+)
+
+func TestTheMockOrganisationIsSeededOnceAndGrantsWhatSection30Says(t *testing.T) {
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if err := groups.Sync(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if err := policies.Sync(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := seedMockOrganisation(ctx, pool); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := groups.New(pool).List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := map[string]string{}
+	for _, g := range all {
+		if id[g.Name] != "" {
+			t.Fatalf("%s seeded twice", g.Name)
+		}
+		id[g.Name] = g.ID
+	}
+	ents := entitlements.NewService(pool, settings.New(pool))
+	for _, c := range []struct{ group, key, want string }{
+		{"Developers", "igloos.cores", "8"},
+		{"Developers", "igloos.max_running_igloos", "2"},
+		{"Analysts", "igloos.allowed_templates", `["base"]`},
+		{"Contractors", "features.file_download", `"off"`},
+	} {
+		got, err := ents.ForGroup(ctx, id[c.group])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v := string(got[c.key].Value); v != c.want {
+			t.Errorf("%s %s = %s, want %s", c.group, c.key, v, c.want)
+		}
+	}
+}

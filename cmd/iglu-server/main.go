@@ -298,6 +298,9 @@ func run(ctx context.Context) error {
 		if err := roles.GiveEligibleOnce(ctx, pool, "mock_on_call", "security", mock.OnCallGroup); err != nil {
 			return err
 		}
+		if err := seedMockOrganisation(ctx, pool); err != nil {
+			return err
+		}
 	}
 	config := settings.New(pool)
 	if problems := config.Seed(ctx, os.Getenv); len(problems) > 0 {
