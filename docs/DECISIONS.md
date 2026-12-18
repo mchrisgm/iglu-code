@@ -3450,3 +3450,25 @@ themselves, "including nested groups". It does not say what
   the agent has no endpoint to take a new control token; it comes with agent updates
   and quarantine, §15). Mock mode: the mock agent reports one repository, `notes`, with
   two changed files, so the warning can be seen in `make demo`.
+
+## D-141: Resume from a save point and the save-point list (§12.8)
+
+- **Restore on a saved igloo is Resume from that save point.** §12.8 has Resume "restore
+  a chosen save point first". Rather than a new endpoint, `restore` and `reset` on a
+  `saved` igloo roll back, then start it with its current settings and end `running`.
+  The start rules apply as for Start: the owner's running limit (checked in the API)
+  and suspension, lifetime and blocked templates (checked in the action). The action is
+  built for the status read first; the status CAS refuses it if the igloo moved
+  meanwhile, so a stopped igloo is never started by a restore. Audited as
+  `igloo.restore` or `igloo.reset`, as before.
+- **The list lives in a dialog on the card** ("Save points"), not a new page: igloo
+  detail pages come later. Newest first; each row shows the note (or the time), the
+  kind and the snapshot name. Restore and Delete are offered for saves and autosaves,
+  Reset (Resume, when saved) for `base`; forensic snapshots and ones taken outside Iglu
+  only show.
+- **Confirmation names what is lost.** The dialog asks the server first (restore without
+  `confirm`), shows the later save points that `details.discards` lists and the
+  unsaved-work warning of a running igloo, then confirms with an Idempotency-Key.
+- **Crash consistency is said once** at the top of the list ("like after a power cut")
+  rather than per row: Proxmox does not record whether a snapshot was live, and the
+  names do not either.

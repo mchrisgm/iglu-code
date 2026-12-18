@@ -44,6 +44,7 @@ export const actions = (s: IglooStatus) => ({
   start: s === 'stopped' || s === 'saved',
   stop: s === 'running',
   finish: s === 'running',
+  savePoints: s === 'running' || s === 'stopped' || s === 'saved',
   remove: !busy(s),
 })
 
@@ -88,3 +89,22 @@ export function lifetimeText(createdAt: string, settings: Settings, now: Date): 
   }
   return `Ends in ${Math.floor(left / (24 * hour))} days`
 }
+
+type SavePoint = components['schemas']['SavePoint']
+
+const kinds: Record<SavePoint['kind'], string> = {
+  base: 'As first set up',
+  save: 'Saved',
+  auto: 'Autosave',
+  forensic: 'Kept for review',
+  other: 'Taken outside Iglu',
+}
+
+/** What a save point is, in words. */
+export const savePointKind = (k: SavePoint['kind']) => kinds[k]
+
+/** Save points newest first, as a person looks for the latest. */
+export const savePointRows = (points: SavePoint[]) => [...points].reverse()
+
+/** Only named saves and autosaves can be deleted; the server keeps the rest. */
+export const deletable = (k: SavePoint['kind']) => k === 'save' || k === 'auto'

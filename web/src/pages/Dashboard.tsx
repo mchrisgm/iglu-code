@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router'
 import { ApiError, deleteJSON, getJSON, postJSON, sendJSON, type Me } from '../api/client'
 import type { components } from '../api/schema'
-import { Button, Card, Dialog, EmptyState, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { NewIgloo } from './NewIgloo'
-import { actions, busy, lifetimeText, repoText, sizeText, startLabel, statusLabel, statusTone, unsavedText, type Igloo } from './iglooView'
+import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
+import { actions, busy, lifetimeText, repoText, sizeText, startLabel, statusLabel, statusTone, type Igloo } from './iglooView'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
@@ -98,6 +99,7 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
   const [problem, setProblem] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [finishing, setFinishing] = useState(false)
+  const [points, setPoints] = useState(false)
   const can = actions(igloo.status)
   const size = sizeText(igloo.settings)
 
@@ -164,12 +166,27 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
             Stop
           </Button>
         )}
+        {can.savePoints && (
+          <Button variant="ghost" onClick={() => setPoints(true)} data-tour="igloo-save-points">
+            Save points
+          </Button>
+        )}
         {can.remove && (
           <Button variant="ghost" onClick={() => setDeleting(true)} data-tour="igloo-delete">
             Delete
           </Button>
         )}
       </div>
+      {points && (
+        <SavePoints
+          igloo={igloo}
+          onClose={() => setPoints(false)}
+          onChanged={(i) => {
+            setPoints(false)
+            onChanged(i)
+          }}
+        />
+      )}
       {finishing && (
         <FinishWork
           igloo={igloo}
@@ -319,46 +336,5 @@ function FinishWork({ igloo, onClose, onFinished }: { igloo: Igloo; onClose: () 
         </p>
       )}
     </Dialog>
-  )
-}
-
-/** The repositories of a running igloo holding work on no remote, once asked (spec §12.8). */
-function useUnsaved(igloo: Igloo) {
-  const [repos, setRepos] = useState<UnsavedRepo[] | undefined>(igloo.status === 'running' ? undefined : [])
-  useEffect(() => {
-    if (igloo.status !== 'running') return
-    getJSON<{ repos: UnsavedRepo[] }>(`/api/igloos/${igloo.id}/unsaved-work`).then(
-      (w) => setRepos(w.repos),
-      () => setRepos([]), // Finish asks the agent again when it saves
-    )
-  }, [igloo.id, igloo.status])
-  return [repos, setRepos] as const
-}
-
-/** Warns about work on no remote, listing the repositories and their changed files. */
-function Unsaved({ repos, advice }: { repos?: UnsavedRepo[]; advice: string }) {
-  if (!repos) return <Skeleton label="Checking for work that is not pushed" />
-  if (repos.length === 0) return null
-  return (
-    <div className="callout" role="alert" data-tour="igloo-unsaved-work">
-      <Icon name="alert" />
-      <div>
-        <p>Some work is not pushed to a remote:</p>
-        <ul className="finish__repos">
-          {repos.map((r) => (
-            <li key={r.dir}>
-              {unsavedText(r)}
-              {r.files.length > 0 && (
-                <span className="finish__files">
-                  {r.files.join(', ')}
-                  {r.changed > r.files.length && ' …'}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-        <p>{advice}</p>
-      </div>
-    </div>
   )
 }

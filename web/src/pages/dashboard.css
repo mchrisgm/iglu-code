@@ -75,3 +75,9 @@
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
+
+.rows__split > .save-point__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

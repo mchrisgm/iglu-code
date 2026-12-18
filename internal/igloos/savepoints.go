@@ -165,13 +165,28 @@ func (s *Service) Later(ctx context.Context, ig Igloo, name string) ([]string, e
 	return later, nil
 }
 
+// rollback restores a running or stopped igloo, which then runs or stays
+// stopped as before; a saved one is resumed from the save point (spec §12.8),
+// so it must be startable and ends running.
 func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.Event) (Igloo, error) {
+	now, err := s.Get(ctx, id)
+	if err != nil {
+		return now, err
+	}
 	var later []string
 	a := &action{
 		name: verb, from: savable, to: "restoring", detail: "Restoring " + name,
 		details: map[string]any{"save_point": name},
 	}
+	if now.Status == "saved" {
+		a.from, a.done = []string{"saved"}, "running" // the CAS refuses if it moved meanwhile
+	}
 	a.check = func(ctx context.Context, ig Igloo) error {
+		if a.done == "running" {
+			if err := s.startable(ctx, ig); err != nil {
+				return err
+			}
+		}
 		var err error
 		if later, err = s.Later(ctx, ig, name); err != nil {
 			return err
@@ -200,7 +215,7 @@ func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.
 		if err := s.task(ctx, func() (string, error) { return s.pve.Rollback(ctx, ig.Node, vmid, name) }); err != nil {
 			return fmt.Errorf("the igloo could not go back to %s: %w", name, err)
 		}
-		if was != "running" {
+		if was == "stopped" {
 			return nil
 		}
 		// The disk holds the agent's configuration as it was then; the start pushes today's.

@@ -175,3 +175,42 @@ func TestRestoreKeepsForensicSnapshotsAndLegalHolds(t *testing.T) {
 		t.Errorf("deleting %s on legal hold = %v", saved, err)
 	}
 }
+
+func TestRestoringASavedIglooResumesItFromThatSavePoint(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	d := &dialled{}
+	uid := f.built(t, d)
+	id := uid.String()
+	if _, err := f.Finish(ctx, id, Finish{Keep: 3, Anyway: true}, audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	applied := len(d.applied)
+
+	if _, err := f.Restore(ctx, id, BaseSnapshot, audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if status, reason := f.statusOf(t, uid); status != "running" {
+		t.Fatalf("after resuming from base: %s (%s)", status, reason)
+	}
+	c, _ := f.fake.Container(f.vmidOf(t, uid))
+	if !slices.Equal(c.Snapshots, []string{"base"}) || c.Status != "running" {
+		t.Errorf("container: snapshots %v, %s", c.Snapshots, c.Status)
+	}
+	if len(d.applied) != applied+1 {
+		t.Errorf("the configuration was pushed %d times on resume", len(d.applied)-applied)
+	}
+
+	// A saved igloo of a suspended owner is not resumed this way either.
+	if _, err := f.Finish(ctx, id, Finish{Anyway: true}, audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	f.exec(t, `UPDATE users SET status = 'suspended', suspended_reason = 'manual' WHERE id = $1`, f.owner)
+	var refused *Refusal
+	if _, err := f.Restore(ctx, id, BaseSnapshot, audit.Event{}); !errors.As(err, &refused) || refused.Code != "owner_suspended" {
+		t.Errorf("resuming a suspended owner's igloo = %v", err)
+	}
+}

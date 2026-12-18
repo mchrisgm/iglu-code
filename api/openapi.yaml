@@ -609,9 +609,13 @@ paths:
         `confirmation_required` with `details.discards` listing those save
         points. With it, 202 and the igloo in `restoring`: a running igloo is
         stopped, the later save points deleted, the disk rolled back, and it
-        is started again with its current settings. Refused with 409 `kept`
-        if a later snapshot is one Iglu keeps (forensic, not Iglu's, or legal
-        hold). Who may, and `Idempotency-Key`, as for start.
+        is started again with its current settings; a stopped one stays
+        stopped. A `saved` igloo is resumed from the save point (spec §12.8):
+        it ends `running`, refused as start is (409 `running_limit`,
+        `owner_suspended`, `expired`, `template_blocked`). Refused with 409
+        `kept` if a later snapshot is one Iglu keeps (forensic, not Iglu's,
+        or legal hold). Reset behaves the same way. Who may, and
+        `Idempotency-Key`, as for start.
       tags: [igloos]
       parameters:
         - $ref: "#/components/parameters/IglooId"
