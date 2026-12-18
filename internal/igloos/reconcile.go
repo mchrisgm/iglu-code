@@ -203,9 +203,14 @@ func (r *Reconciler) rules(ctx context.Context, t store.ReconcileTargetsRow) (bo
 	if err != nil {
 		return false, err
 	}
+	idle, idleMinutes, err := idleEnd(t.SettingsJson, t.LastActiveAt.Time, t.StatusAt.Time)
+	if err != nil {
+		return false, err
+	}
 	blocked := t.TemplateBlockedAt.Valid
 	grace := r.svc.graceEnd(t.TemplateBlockedAt.Time)
 	now := r.svc.Now()
+	owner, link := []string{t.OwnerID.String()}, "/?igloo="+t.ID.String()
 	why := ""
 	switch {
 	case t.OwnerStatus != "active":
@@ -214,12 +219,31 @@ func (r *Reconciler) rules(ctx context.Context, t store.ReconcileTargetsRow) (bo
 		why = "the igloo reached its maximum lifetime"
 	case blocked && !now.Before(grace):
 		why = "the igloo's template version is blocked"
+	case idleMinutes > 0 && !now.Before(idle):
+		why = fmt.Sprintf("the igloo was idle for %d minutes", idleMinutes)
+		if _, err := r.svc.Park(ctx, t.ID.String(), why); err != nil {
+			return true, err
+		}
+		_, err := r.notices.Send(ctx, owner, notify.Notice{
+			Kind: notify.IglooIdleStopped, Severity: "info", Link: link,
+			Title: "An idle igloo was saved and stopped",
+			Body:  fmt.Sprintf("Nobody used it for %d minutes. Its files are kept: Resume starts it again where it was.", idleMinutes),
+		})
+		return true, err
 	}
 	if why != "" {
 		_, err = r.svc.Park(ctx, t.ID.String(), why)
 		return true, err
 	}
-	owner, link := []string{t.OwnerID.String()}, "/?igloo="+t.ID.String()
+	if idleMinutes > 0 && now.After(idle.Add(-idleWarning)) {
+		if _, err := r.notices.SendOnce(ctx, "igloo:"+t.ID.String()+"/idle:"+idle.UTC().Format(time.RFC3339), owner, notify.Notice{
+			Kind: notify.IglooIdleSoon, Severity: "warning", Link: link,
+			Title: "An idle igloo stops soon",
+			Body:  "Nobody has used it for a while, so Iglu saves it and stops it at " + idle.UTC().Format("15:04 UTC") + ". Open it to keep it running.",
+		}); err != nil {
+			return false, err
+		}
+	}
 	if limited && now.After(end.Add(-24*time.Hour)) {
 		if _, err := r.notices.SendOnce(ctx, "igloo:"+t.ID.String()+"/lifetime-24h", owner, notify.Notice{
 			Kind: notify.IglooExpiring, Severity: "warning", Link: link,
@@ -240,6 +264,9 @@ func (r *Reconciler) rules(ctx context.Context, t store.ReconcileTargetsRow) (bo
 	}
 	return false, nil
 }
+
+// idleWarning is how long before an idle stop the owner is told.
+const idleWarning = 10 * time.Minute
 
 // noticeTime is how notices name a moment.
 const noticeTime = "2 January 2006 at 15:04 UTC"

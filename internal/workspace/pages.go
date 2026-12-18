@@ -40,6 +40,9 @@ var (
 <a href="">Try again</a>{{end}}`)
 )
 
+var blocked = page(`{{define "title"}}Not available{{end}}{{define "body"}}<h1>Not available here</h1>
+<p>{{.Why}}</p>{{end}}`)
+
 var mockPage = page(`{{define "title"}}{{.Name}}{{end}}{{define "body"}}<h1 data-tour="workspace-mock">{{.Name}}</h1>
 <p>This is mock mode, so no editor runs here. A real igloo shows its code-server at this address.</p>
 <p>You asked for <code>{{.Path}}</code>.</p>{{end}}`)

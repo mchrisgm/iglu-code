@@ -22,3 +22,8 @@ SELECT user_id, session_hash, igloo_id, expires_at FROM workspace_sessions WHERE
 
 -- name: IglooByShortID :one
 SELECT * FROM igloos WHERE short_id = @short_id;
+
+-- name: MarkIglooActive :exec
+-- Someone used the igloo's workspace (spec §20). Each instance writes at
+-- most once a minute per igloo; a later time never goes back.
+UPDATE igloos SET last_active_at = @at WHERE id = @id AND last_active_at < @at;

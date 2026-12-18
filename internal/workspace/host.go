@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -54,6 +55,18 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if isUpgrade(r) && r.Header.Get("Origin") != s.origin(short) {
 		http.Error(w, "This connection must come from the workspace's own page.", http.StatusForbidden)
 		return
+	}
+	if why := s.refusal(r.Context(), ig, rest, r.URL.Query()); why != "" {
+		s.page(w, http.StatusForbidden, blocked, map[string]string{"Why": why})
+		return
+	}
+	switch {
+	case isUpgrade(r):
+		// A WebSocket counts once someone sends more than heartbeats on it.
+		ctx := context.WithoutCancel(r.Context())
+		w = hijackWatch{ResponseWriter: w, active: func() { s.touch(ctx, ig) }}
+	case !polls(rest):
+		s.touch(r.Context(), ig)
 	}
 	r.URL.Path, r.URL.RawPath = rest, ""
 	s.Upstream(ig).ServeHTTP(w, r)
@@ -182,12 +195,25 @@ func proxyTo(target *url.URL, ig store.Igloo) http.Handler {
 			pr.Out.Header.Del("Cookie")
 			pr.Out.Header.Del("Authorization")
 		},
+		ModifyResponse: func(res *http.Response) error {
+			if !downloads(ig) && strings.HasPrefix(strings.ToLower(strings.TrimSpace(res.Header.Get("Content-Disposition"))), "attachment") {
+				return errDownload
+			}
+			return nil
+		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			if errors.Is(err, errDownload) {
+				render(w, http.StatusForbidden, blocked, map[string]string{"Why": "Downloading files is not part of your access."})
+				return
+			}
 			slog.WarnContext(r.Context(), "a workspace could not be reached", "igloo", ig.ID.String(), "error", err.Error())
 			render(w, http.StatusBadGateway, unreachable, map[string]string{"Name": ig.Name})
 		},
 	}
 }
+
+// errDownload stops a download that the igloo's settings forbid.
+var errDownload = errors.New("workspace: downloads are off")
 
 func (s *Service) about(ig store.Igloo) map[string]string {
 	return map[string]string{"Name": ig.Name, "Status": ig.Status, "Dashboard": s.cfg.BaseURL + "/?igloo=" + ig.ID.String()}

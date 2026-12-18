@@ -879,7 +879,7 @@ func (q *Queries) ReclampIglooSettings(ctx context.Context, arg ReclampIglooSett
 
 const reconcileTargets = `-- name: ReconcileTargets :many
 SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent_control_sealed, i.settings_json, i.settings_hash,
-       i.created_at, i.status_at, u.status AS owner_status,
+       i.created_at, i.status_at, i.last_active_at, u.status AS owner_status,
        (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at
 FROM igloos i JOIN users u ON u.id = i.owner_id
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
@@ -899,6 +899,7 @@ type ReconcileTargetsRow struct {
 	SettingsHash         string
 	CreatedAt            pgtype.Timestamptz
 	StatusAt             pgtype.Timestamptz
+	LastActiveAt         pgtype.Timestamptz
 	OwnerStatus          string
 	TemplateBlockedAt    pgtype.Timestamptz
 }
@@ -925,6 +926,7 @@ func (q *Queries) ReconcileTargets(ctx context.Context) ([]ReconcileTargetsRow, 
 			&i.SettingsHash,
 			&i.CreatedAt,
 			&i.StatusAt,
+			&i.LastActiveAt,
 			&i.OwnerStatus,
 			&i.TemplateBlockedAt,
 		); err != nil {

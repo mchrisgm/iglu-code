@@ -546,6 +546,14 @@ func run(ctx context.Context) error {
 		checks["proxmox"] = proxmoxReady(pve)
 	}
 	workspaces := workspace.New(pool, sessions, cfg.workspace)
+	workspaces.Hosting = func(ctx context.Context, userID string) bool {
+		held, err := ents.For(ctx, userID)
+		if err != nil {
+			slog.ErrorContext(ctx, "entitlements unknown; port preview refused", "error", err.Error())
+			return false
+		}
+		return string(held["hosting.enabled"].Value) == "true"
+	}
 	if cfg.mock {
 		workspaces.Upstream = workspace.Mock
 	}

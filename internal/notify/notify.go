@@ -30,6 +30,8 @@ const (
 	IglooExpiring        = "igloo.expiring"
 	IglooTemplateBlocked = "igloo.template_blocked"
 	IglooCloneFailed     = "igloo.clone_failed"
+	IglooIdleSoon        = "igloo.idle_soon"
+	IglooIdleStopped     = "igloo.idle_stopped"
 )
 
 // Kind describes one kind of notice for the mute settings.
@@ -52,6 +54,8 @@ var Kinds = []Kind{
 	{IglooExpiring, "An igloo about to reach its lifetime", false},
 	{IglooTemplateBlocked, "An igloo built from a blocked template", false},
 	{IglooCloneFailed, "A repository that could not be cloned", false},
+	{IglooIdleSoon, "An idle igloo about to be stopped", false},
+	{IglooIdleStopped, "An igloo stopped for being idle", false},
 	{AuditChainBroken, "A broken audit chain", true},
 }
 

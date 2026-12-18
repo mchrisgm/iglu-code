@@ -3520,3 +3520,35 @@ themselves, "including nested groups". It does not say what
   upload and download endpoints and `/proxy/`, `/absproxy/` by setting. Support access
   grants the read-only viewer first, which comes with read-only sharing (§12.14, P2);
   port preview needs hosting (§24, P1). Each moves to the tier of what it needs.
+
+## D-143: Workspace activity, idle stop and proxy refusals (§20, §12.5)
+
+- **Activity.** The workspace host marks an igloo active on every request it passes on
+  except health polls (`/healthz`, `…/api/status`) and WebSocket upgrades, and on every
+  client-to-server WebSocket data frame larger than 24 bytes. Pings, pongs and closes
+  never count. `shortcut:` the heartbeat rule is by size: VS Code's keep-alive and
+  acknowledgement messages are 13-byte headers with no body, a keystroke or command is
+  larger; decode each app's protocol if one sends bigger heartbeats. Frames are read
+  from the browser's side of the hijacked connection, without buffering or changing
+  them. `last_active_at` is written at most once a minute per igloo per instance and
+  never moves back.
+- **Idle stop** runs in the reconcile pass with the other rules: past
+  `igloos.idle_stop_minutes` after the later of `last_active_at` and `status_at`, the
+  igloo is parked (`the igloo was idle for N minutes`) and the owner gets
+  `igloo.idle_stopped`. Counting from `status_at` too means a resumed igloo gets the
+  full time. Idle is not a rule against starting again. Ten minutes before, one
+  `igloo.idle_soon` notice per idle stretch; §12.20's status-bar warning with Keep
+  working comes with the extension (P1). Jobs, SSH, tunnels, collaboration and sites
+  counting as activity come with those features.
+- **Port preview** paths (`/proxy/`, `/absproxy/`, compared after cleaning and
+  lower-casing, as Express matches routes without case) are refused with a 403 page
+  unless the owner's `hosting.enabled` entitlement is on.
+- **Downloads.** code-server has no download route of its own (checked in
+  `src/node/routes/index.ts` and VS Code's `remoteExtensionHostAgentServer.ts`,
+  2026-12-18), but VS Code's `/vscode-remote-resource?path=` serves any file. With
+  `features.file_download` other than `on`, it may serve only paths under
+  `/usr/lib/code-server/` (one `path`, cleaned), and responses with
+  `Content-Disposition: attachment` become a 403 page. Workspace images in Markdown
+  previews and user-installed extensions' icons do not show then. Uploads go over the
+  WebSocket, so code-server's `disable-file-uploads` (already set, D-123) is the
+  control; there is nothing to block over HTTP.

@@ -43,6 +43,34 @@ Iglu refuses to start without `IGLU_WORKSPACE_DOMAIN`, except in mock mode and w
 - Iglu's own cookies and `Authorization` headers never reach the igloo. Workspace pages
   cannot be framed by another site.
 
+## Activity and idle stop
+
+Iglu records when someone last used a workspace, at most once a minute per igloo:
+any request other than an app's own health polls, and any WebSocket message larger
+than a heartbeat. code-server keeps its WebSocket busy with keep-alives even when
+nobody is there, so those do not count.
+
+When an igloo's `igloos.idle_stop_minutes` is set, the owner gets a notice 10 minutes
+before the limit ("An idle igloo stops soon"); opening the workspace counts as use.
+At the limit Iglu saves and stops it (`igloo.park`, with the reason) and tells the
+owner. Resume starts it again where it was. The time counts from the later of the
+last use and the igloo's start, so an igloo that was just started is never stopped
+straight away.
+
+## What the proxy refuses
+
+- **Port preview** (`/proxy/<port>/` and `/absproxy/<port>/`) unless the owner's
+  `hosting.enabled` is on.
+- **Reading files through code-server** when `features.file_download` is not `on`:
+  VS Code's `/vscode-remote-resource` serves any file by path, so then it may serve only
+  code-server's own files (such as built-in extensions' icons), and any response
+  marked as a download (`Content-Disposition: attachment`) is refused. code-server's
+  own download and upload switches are set from the same settings
+  (`disable-file-downloads`, `disable-file-uploads`).
+
+Uploads have no HTTP route of their own in code-server: they go over VS Code's
+WebSocket, so code-server's `disable-file-uploads` is what stops them.
+
 ## Path workspaces (development only)
 
 `IGLU_ALLOW_PATH_WORKSPACES=1` serves workspaces at `/w/<short id>/` on Iglu's own

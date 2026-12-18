@@ -120,6 +120,22 @@ func lifetimeEnd(settings []byte, created time.Time) (time.Time, bool, error) {
 	return created.AddDate(0, 0, s.Days), s.Days > 0, nil
 }
 
+// idleEnd is when a running igloo is stopped for being idle (spec §12.5,
+// igloos.idle_stop_minutes): that long after the later of its last use and
+// its start. minutes is 0 when it is never stopped for that.
+func idleEnd(settings []byte, lastActive, started time.Time) (end time.Time, minutes int, err error) {
+	var s struct {
+		Minutes int `json:"igloos.idle_stop_minutes"`
+	}
+	if err := json.Unmarshal(settings, &s); err != nil {
+		return time.Time{}, 0, fmt.Errorf("the igloo's settings cannot be read: %w", err)
+	}
+	if started.After(lastActive) {
+		lastActive = started
+	}
+	return lastActive.Add(time.Duration(s.Minutes) * time.Minute), s.Minutes, nil
+}
+
 // days reads a global setting counted in days, or its default.
 func (s *Service) days(key string) int {
 	if s.Settings != nil {
