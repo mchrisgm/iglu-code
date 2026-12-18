@@ -5,6 +5,7 @@
 package store
 
 import (
+	"net"
 	"net/netip"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -117,6 +118,60 @@ type Identity struct {
 	LinkedAt       pgtype.Timestamptz
 	RefreshToken   []byte
 	TokenCheckedAt pgtype.Timestamptz
+}
+
+type Igloo struct {
+	ID                   pgtype.UUID
+	ShortID              pgtype.Text
+	OwnerID              pgtype.UUID
+	Name                 string
+	Description          string
+	Kind                 string
+	WorkspaceKind        string
+	Node                 string
+	AppsJson             []byte
+	GpuJson              []byte
+	PrRefJson            []byte
+	TemplateID           string
+	TemplateVersion      string
+	Vmid                 pgtype.Int4
+	Ip                   *netip.Addr
+	Mac                  net.HardwareAddr
+	Status               string
+	StatusAt             pgtype.Timestamptz
+	StatusDetail         string
+	Error                string
+	SettingsJson         []byte
+	SettingsHash         string
+	BillingGroupID       pgtype.UUID
+	AgentTokenHash       []byte
+	AgentCertFingerprint string
+	AgentVersion         string
+	RepoRefsJson         []byte
+	LegalHold            bool
+	QuarantineJson       []byte
+	SavedAt              pgtype.Timestamptz
+	ArchiveRef           string
+	CreatedAt            pgtype.Timestamptz
+	LastActiveAt         pgtype.Timestamptz
+	ExpiresAt            pgtype.Timestamptz
+}
+
+type IglooEvent struct {
+	ID       int64
+	IglooID  pgtype.UUID
+	Ts       pgtype.Timestamptz
+	Kind     string
+	DataJson []byte
+}
+
+type IglooOrphan struct {
+	Vmid      int32
+	Node      string
+	Name      string
+	Tags      string
+	FirstSeen pgtype.Timestamptz
+	LastSeen  pgtype.Timestamptz
 }
 
 type Notification struct {

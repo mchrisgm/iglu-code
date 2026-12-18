@@ -39,6 +39,8 @@ var adminOperations = map[string]roles.Permission{
 	"GetRoleMapStatus":   "roles.read",
 
 	"ListAdmins": "roles.read",
+	// Orphan containers are the cluster's business, not a person's.
+	"ListIglooOrphans": "cluster.manage",
 	// Signing someone out everywhere is part of what users.suspend allows.
 	"RevokeAdminSessions": "users.suspend",
 	"ListUsers":           "users.read",

@@ -228,3 +228,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
   save points, and `/readyz` reports whether Proxmox answers.
   `scripts/create-pve-token.sh` creates the token with only the privileges Iglu needs.
   See [Proxmox](docs/admin/proxmox.md).
+- Igloo records and container ids. At each start Iglu lists containers tagged `iglu`
+  that no igloo owns (`GET /api/admin/igloos/orphans`, never deleted), and puts igloos
+  whose container is missing, or that are stuck mid-change for over 15 minutes, in
+  error.

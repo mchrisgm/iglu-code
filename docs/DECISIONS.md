@@ -2751,3 +2751,34 @@ themselves, "including nested groups". It does not say what
   template `9000`, tasks that end after `Delay` (0.3 s in mock mode). It refuses what
   Proxmox refuses: a taken id, starting a template, deleting a running container, an
   unknown snapshot. Firewall rules, rrddata and capacity arrive with their features.
+
+## D-118: Igloo records, container ids and startup recovery (§12.1, §27)
+
+- **The whole `igloos` row now.** Migration `00026` has every column of §27's list,
+  with empty defaults for features not built yet, so later slices add behaviour, not
+  migrations. Two additions: `status_at` (when the status last changed, which "stuck
+  for over 15 minutes" needs) and the `igloo_orphans` table (what the admin page lists).
+  `short_id` is generated from `id`, so the container tag `iglu-<short_id>` can never
+  drift from the record. Status values are the states of §12.2 and §12.8 plus
+  `stopping`, `stopped`, `restoring` and `deleting`, the transitional and resting
+  states the actions of §12.6 need.
+- **Container ids.** The lowest free id in `cluster.pve_vmid_range`, chosen inside a
+  transaction holding a Postgres advisory lock, after asking `/cluster/resources` for
+  every guest's id, then written with `vmid IS NULL` as a guard. The unique constraint
+  backs it up. Asking Proxmox inside the lock keeps a guest created on the side from
+  being reused.
+- **Recovery at startup** runs in the background once Proxmox answers, retrying every
+  minute, so a Proxmox outage never stops Iglu from starting. Orphans: guests tagged
+  `iglu` (tags split on `;`, `,` or space, as Proxmox accepts) whose id no igloo holds.
+  They are stored and logged, never deleted. Missing: an igloo with a container id, not
+  `queued`, `archived` or already `error`, whose id is not on the cluster. Stuck: in a
+  transitional state with `status_at` older than 15 minutes. Both go to `error` with a
+  readable reason, an `igloo_events` row and an `igloo.recover` audit event in one
+  transaction, and only if the status has not moved on meanwhile. "Reconciled or marked
+  error": until the reconcile loop exists (14f) recovery marks them error, and the
+  owner's Retry (14g) is the way back.
+- **Orphans on the admin page** are served by `GET /api/admin/igloos/orphans`, needing
+  `cluster.manage`: they are the cluster's business. The Cluster page (§15.3) will show
+  them.
+- **Moved to 14g:** the per-igloo lock and `Idempotency-Key`, which only matter once
+  there are actions to run.

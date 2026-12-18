@@ -18,6 +18,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/policies"
@@ -66,6 +67,9 @@ type Config struct {
 	Audit *audit.Log
 	// Notify keeps in-app notifications (spec §22).
 	Notify *notify.Service
+	// Igloos keeps igloo records in step with Proxmox (spec §12). Nil while
+	// Proxmox is not connected.
+	Igloos *igloos.Service
 	// Environment says which bootstrap values the server was started with
 	// (see Environment). Their values never reach this package.
 	Environment map[string]bool
@@ -100,6 +104,7 @@ type Server struct {
 	entitlements   *entitlements.Service
 	audit          *audit.Log
 	notify         *notify.Service
+	igloos         *igloos.Service
 	providers      map[identity.Provider]identity.Authenticator
 	allowed        func() []identity.Provider
 	mock           bool
@@ -129,6 +134,7 @@ func New(cfg Config) *Server {
 		entitlements:   cfg.Entitlements,
 		audit:          cfg.Audit,
 		notify:         cfg.Notify,
+		igloos:         cfg.Igloos,
 		environment:    cfg.Environment,
 		stepUpWindow:   cfg.StepUpWindow,
 		providers:      cfg.Providers,

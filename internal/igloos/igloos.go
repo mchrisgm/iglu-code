@@ -1,0 +1,232 @@
+// Package igloos keeps igloo records in step with their containers on
+// Proxmox (spec §12): container ids, and the recovery pass at startup.
+package igloos
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// vmidKey names the advisory lock that serialises container id allocation:
+// "iglvmid" in ASCII.
+const vmidKey int64 = 0x69676c766d6964
+
+// StuckAfter is how long an igloo may sit in a transitional state before
+// recovery gives up on it (spec §12.1).
+const StuckAfter = 15 * time.Minute
+
+// ErrNoVMID means every container id in cluster.pve_vmid_range is taken.
+var ErrNoVMID = errors.New("no free container id is left in cluster.pve_vmid_range")
+
+// Service manages igloo records against Proxmox.
+type Service struct {
+	pool  *pgxpool.Pool
+	pve   proxmox.API
+	audit *audit.Log
+	// First and Last bound the container ids igloos may use.
+	First, Last int
+	Now         func() time.Time
+}
+
+// New returns a Service for the given container id range.
+func New(pool *pgxpool.Pool, pve proxmox.API, log *audit.Log, first, last int) *Service {
+	return &Service{pool: pool, pve: pve, audit: log, First: first, Last: last, Now: time.Now}
+}
+
+// AllocateVMID gives an igloo the lowest container id in the range that no
+// igloo holds and no guest on the cluster uses. One allocation runs at a time
+// across every Iglu instance, and the cluster is asked inside that lock, so
+// two igloos never get the same id (spec §12.1).
+func (s *Service) AllocateVMID(ctx context.Context, iglooID pgtype.UUID) (int, error) {
+	var vmid int
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", vmidKey); err != nil {
+			return err
+		}
+		q := store.New(tx)
+		held, err := q.UsedVMIDs(ctx, store.UsedVMIDsParams{First: int32(s.First), Last: int32(s.Last)}) //nolint:gosec // the range is checked to fit Proxmox ids
+		if err != nil {
+			return err
+		}
+		guests, err := s.pve.Resources(ctx, "vm")
+		if err != nil {
+			return err
+		}
+		taken := make(map[int]bool, len(held)+len(guests))
+		for _, id := range held {
+			taken[int(id)] = true
+		}
+		for _, g := range guests {
+			taken[g.VMID] = true
+		}
+		for id := s.First; id <= s.Last; id++ {
+			if !taken[id] {
+				vmid = id
+				break
+			}
+		}
+		if vmid == 0 {
+			return ErrNoVMID
+		}
+		n, err := q.SetIglooVMID(ctx, store.SetIglooVMIDParams{ID: iglooID, Vmid: int32(vmid)}) //nolint:gosec // within the range above
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return fmt.Errorf("igloo %s already has a container id, or does not exist", iglooID.String())
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return vmid, nil
+}
+
+// Report is what one recovery pass found.
+type Report struct {
+	// Orphans are containers tagged iglu that no igloo owns.
+	Orphans []proxmox.Resource
+	// Missing are igloos whose container is gone; Stuck sat in a transitional
+	// state too long. Both are now in error.
+	Missing, Stuck []string
+}
+
+// Recover compares the cluster with the igloo records once, at startup
+// (spec §12.1): it records orphans, puts igloos whose container is missing
+// in error, and does the same for igloos stuck in a transitional state for
+// over 15 minutes. It never deletes a container.
+func (s *Service) Recover(ctx context.Context) (Report, error) {
+	var r Report
+	guests, err := s.pve.Resources(ctx, "vm")
+	if err != nil {
+		return r, err
+	}
+	q := store.New(s.pool)
+	held, err := q.UsedVMIDs(ctx, store.UsedVMIDsParams{First: 100, Last: 999999999})
+	if err != nil {
+		return r, err
+	}
+	owned := map[int]bool{}
+	for _, id := range held {
+		owned[int(id)] = true
+	}
+	onCluster := map[int]bool{}
+	var orphanIDs []int32
+	for _, g := range guests {
+		onCluster[g.VMID] = true
+		if !tagged(g.Tags) || owned[g.VMID] {
+			continue
+		}
+		r.Orphans = append(r.Orphans, g)
+		orphanIDs = append(orphanIDs, int32(g.VMID))                                                                                                   //nolint:gosec // Proxmox ids fit
+		if err := q.UpsertIglooOrphan(ctx, store.UpsertIglooOrphanParams{Vmid: int32(g.VMID), Node: g.Node, Name: g.Name, Tags: g.Tags}); err != nil { //nolint:gosec // Proxmox ids fit
+			return r, err
+		}
+	}
+	if err := q.DeleteIglooOrphansExcept(ctx, orphanIDs); err != nil {
+		return r, err
+	}
+	for _, g := range r.Orphans {
+		slog.Warn("a container tagged iglu belongs to no igloo; Iglu leaves it alone", "vmid", g.VMID, "node", g.Node, "name", g.Name)
+	}
+
+	live, err := q.IgloosWithContainers(ctx)
+	if err != nil {
+		return r, err
+	}
+	for _, ig := range live {
+		if onCluster[int(ig.Vmid)] {
+			continue
+		}
+		ok, err := s.fail(ctx, ig.ID, ig.Status, "container missing", "container_missing")
+		if err != nil {
+			return r, err
+		}
+		if ok {
+			r.Missing = append(r.Missing, ig.ID.String())
+		}
+	}
+
+	stuck, err := q.StuckIgloos(ctx, pgtype.Timestamptz{Time: s.Now().Add(-StuckAfter), Valid: true})
+	if err != nil {
+		return r, err
+	}
+	for _, ig := range stuck {
+		ok, err := s.fail(ctx, ig.ID, ig.Status, fmt.Sprintf("stuck %s for over 15 minutes", ig.Status), "stuck")
+		if err != nil {
+			return r, err
+		}
+		if ok {
+			r.Stuck = append(r.Stuck, ig.ID.String())
+		}
+	}
+	return r, nil
+}
+
+// fail puts an igloo in error, with an event and an audit record in the same
+// transaction. It does nothing if the igloo's status has moved on.
+func (s *Service) fail(ctx context.Context, id pgtype.UUID, was, reason, code string) (bool, error) {
+	changed := false
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		n, err := q.MarkIglooError(ctx, store.MarkIglooErrorParams{ID: id, Error: reason, ExpectedStatus: was})
+		if err != nil || n == 0 {
+			return err
+		}
+		changed = true
+		data, _ := json.Marshal(map[string]string{"from": was, "reason": code})
+		if err := q.InsertIglooEvent(ctx, store.InsertIglooEventParams{IglooID: id, Kind: "recovery.error", DataJson: data}); err != nil {
+			return err
+		}
+		return s.audit.Record(ctx, tx, audit.Event{
+			Action: "igloo.recover", TargetType: "igloo", TargetID: id.String(), Outcome: audit.Success,
+			Details: map[string]any{"from": was, "to": "error", "reason": code},
+		})
+	})
+	return changed, err
+}
+
+// tagged reports whether a guest carries the iglu tag. Proxmox separates
+// tags with semicolons; commas and spaces are accepted when setting them.
+func tagged(tags string) bool {
+	for _, t := range strings.FieldsFunc(tags, func(r rune) bool { return r == ';' || r == ',' || r == ' ' }) {
+		if t == "iglu" {
+			return true
+		}
+	}
+	return false
+}
+
+// Orphan is a container tagged iglu that no igloo owns.
+type Orphan struct {
+	VMID                int
+	Node, Name, Tags    string
+	FirstSeen, LastSeen time.Time
+}
+
+// Orphans lists the containers the last recovery pass found unowned.
+func (s *Service) Orphans(ctx context.Context) ([]Orphan, error) {
+	rows, err := store.New(s.pool).IglooOrphans(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Orphan, len(rows))
+	for i, r := range rows {
+		out[i] = Orphan{VMID: int(r.Vmid), Node: r.Node, Name: r.Name, Tags: r.Tags, FirstSeen: r.FirstSeen.Time, LastSeen: r.LastSeen.Time}
+	}
+	return out, nil
+}

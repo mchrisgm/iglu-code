@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/api"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
@@ -90,5 +91,23 @@ func cached(ttl time.Duration, check api.Check) api.Check {
 		}
 		last, at = check(ctx), time.Now()
 		return last
+	}
+}
+
+// recoverIgloos runs the startup recovery pass (spec §12.1). Proxmox being
+// down only delays it: it is tried again every minute until it succeeds.
+func recoverIgloos(ctx context.Context, svc *igloos.Service) {
+	for {
+		r, err := svc.Recover(ctx)
+		if err == nil {
+			slog.Info("igloo recovery done", "orphans", len(r.Orphans), "missing", len(r.Missing), "stuck", len(r.Stuck))
+			return
+		}
+		slog.Error("igloo recovery failed; trying again in a minute", "error", err.Error())
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Minute):
+		}
 	}
 }

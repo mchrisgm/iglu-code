@@ -60,6 +60,23 @@ Iglu keeps running. `/readyz` lists `proxmox` as failing (it asks Proxmox at mos
 call times out after 10 seconds; reads are tried three times, and a call that could
 have started something on Proxmox is never sent twice.
 
+## At startup
+
+Each time Iglu starts it compares the cluster with its igloo records, once Proxmox
+answers (it tries again every minute until then):
+
+- A container tagged `iglu` that no igloo owns is an **orphan**. Iglu lists it
+  (`GET /api/admin/igloos/orphans`, needs `cluster.manage`) and logs it, and never
+  deletes it. Decide on Proxmox whether to keep or remove it.
+- An igloo whose container is gone is put in error with "container missing".
+- An igloo stuck in a transitional state (creating, starting, stopping and so on) for
+  over 15 minutes is put in error.
+
+Each change is in the igloo's event log and the audit log (`igloo.recover`).
+
+Container ids come from `cluster.pve_vmid_range`. One id is given at a time across all
+Iglu instances, and the cluster is asked first, so an id another guest uses is skipped.
+
 ## Bind mounts, snapshots and backups
 
 Checked against the Proxmox VE 9 container documentation:
