@@ -271,3 +271,25 @@ func TestLoadConfigReadsTheAuditFile(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadConfigReadsAuditRetention(t *testing.T) {
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		days, dir string
+		want      int
+		problem   bool
+	}{
+		{"", "", 2555, false},
+		{"365", dir, 365, false},
+		{"29", "", 29, true},
+		{"seven years", "", 0, true},
+		{"", "relative/dir", 2555, true},
+		{"", dir + "/missing", 2555, true},
+	} {
+		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_MOCK": "1", "AUDIT_RETENTION_DAYS": tc.days, "AUDIT_ARCHIVE_DIR": tc.dir}
+		cfg, problems := loadConfig(func(k string) string { return env[k] })
+		if cfg.auditRetention.Days != tc.want || (len(problems) > 0) != tc.problem {
+			t.Errorf("days %q dir %q: got %+v, problems %q", tc.days, tc.dir, cfg.auditRetention, problems)
+		}
+	}
+}

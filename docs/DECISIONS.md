@@ -2569,3 +2569,40 @@ themselves, "including nested groups". It does not say what
   `broken_at`. The alert is an error log line until notifications land (#119).
 - **`AUDIT_LOG_FILE`** keeps the spec's name, without the `IGLU_` prefix. It must be
   an absolute path in a folder that exists, and Iglu refuses to start otherwise.
+
+## D-113: Audit retention, checkpoints and archives (§21)
+
+- **Settings.** `AUDIT_RETENTION_DAYS` is the spec's name, default 2555, at least
+  30. The spec names no setting for the archive's location, so
+  `AUDIT_ARCHIVE_DIR` is added. Without it nothing is purged, and Iglu warns at
+  startup. Purging with no archive would lose events, so it is never done.
+- **No DELETE for the app.** The app's database user still has no `DELETE` on
+  `audit_events`. It purges through `audit_purge(upto)`, a `SECURITY DEFINER`
+  function owned by the table owner. The function deletes only up to an
+  `audit.checkpoint` that names `upto`, and refuses rows newer than 30 days. A
+  compromised app can still forge a checkpoint (it holds the key), but it cannot
+  quietly remove recent events.
+- **Order.** The purge runs nightly, after the chain check, on the instance that ran
+  the check, and only when the chain was whole. Its steps:
+  1. Take a transaction-level try-lock, so only one instance purges.
+  2. Read the expired prefix of the chain, at most 100,000 rows: every row before
+     the first one that is not expired, so clock skew can't leave a gap.
+  3. Write and sync the archive file.
+  4. Record the checkpoint (under the chain lock) and call `audit_purge`.
+  5. Commit.
+
+  If the commit fails, the rows stay and the file is written again under the same
+  name next time.
+- **The checkpoint** records `last_id`, `last_hash`, `count`, `archive`,
+  `archive_sha256`, and an HMAC-SHA256 `signature` over them. The HMAC uses a new
+  server key, `audit.checkpoint`, sealed by the keyring like the UPN index key. HMAC
+  rather than a public-key signature: only Iglu checks it, and it needs no new key
+  management. `Verify` starts at the newest checkpoint before the first remaining
+  row. It breaks at that row if the checkpoint is missing, its signature fails or its
+  hash differs.
+- **Archives** hold every stored field (ciphertexts in base64), so each line's hash
+  can be recomputed. `iglu-admin verify-audit-archive` checks a file's own chain
+  and prints both end links for comparing by hand. Iglu never deletes archive files.
+- **Settings screen.** §21.1's Privacy & records screen, which sets retention per
+  data type, comes with the privacy work (P1). Until then the environment value
+  governs the audit log.

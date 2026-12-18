@@ -3,10 +3,13 @@ package main
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -94,5 +97,50 @@ func TestUnknownCommandsPrintUsage(t *testing.T) {
 		if code, _, errs := admin(nil, args...); code != 2 || !strings.Contains(errs, "rotate-keys") {
 			t.Errorf("args %q: exit %d, stderr %q; want exit 2 and the usage", args, code, errs)
 		}
+	}
+}
+
+func TestVerifyAuditArchiveChecksEachFile(t *testing.T) {
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	keys, err := keyring.Parse(oldKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := audit.New(pool, keys)
+	l.Now = func() time.Time { return time.Now().AddDate(0, 0, -100) }
+	if err := l.Write(ctx, audit.Event{Action: "settings.change", Outcome: audit.Success}, audit.Event{Action: "settings.change", Outcome: audit.Success}); err != nil {
+		t.Fatal(err)
+	}
+	l.Now = time.Now
+	dir := t.TempDir()
+	if n, err := l.Purge(ctx, 30, dir); err != nil || n != 2 {
+		t.Fatalf("purge = %d %v", n, err)
+	}
+	good := filepath.Join(dir, "audit-archive-1-2.jsonl")
+	if code, out, errs := admin(nil, "verify-audit-archive", good); code != 0 || !strings.Contains(out, "2 events, chain intact") {
+		t.Fatalf("exit %d, out %q, err %q", code, out, errs)
+	}
+	raw, err := os.ReadFile(good) // #nosec G304 -- the test's own temporary file
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := filepath.Join(dir, "changed.jsonl")
+	changed := bytes.Replace(raw, []byte("settings.change"), []byte("settings.chango"), 1)
+	if err := os.WriteFile(bad, changed, 0o600); err != nil { // #nosec G703 -- the test's own temporary file
+		t.Fatal(err)
+	}
+	if code, out, _ := admin(nil, "verify-audit-archive", good, bad); code != 1 || !strings.Contains(out, "broken at event 1") {
+		t.Fatalf("exit %d, out %q; want 1 and the break", code, out)
+	}
+	if code, _, _ := admin(nil, "verify-audit-archive"); code != 2 {
+		t.Fatalf("no file: exit %d, want 2", code)
 	}
 }

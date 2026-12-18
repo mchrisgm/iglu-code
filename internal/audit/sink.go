@@ -219,15 +219,20 @@ func lastID(path string) (int64, error) {
 // CheckDaily verifies the chain unless that was already done today (UTC),
 // and records the result as audit.verify. It says whether it ran.
 func (l *Log) CheckDaily(ctx context.Context) (bool, error) {
+	ran, _, err := l.checkDaily(ctx)
+	return ran, err
+}
+
+func (l *Log) checkDaily(ctx context.Context) (bool, Verification, error) {
 	now := l.Now().UTC()
 	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	done, err := l.Find(ctx, Filter{ActionPrefix: "audit.verify", From: &midnight}, 0, 1)
 	if err != nil || len(done) > 0 {
-		return false, err
+		return false, Verification{}, err
 	}
 	v, err := l.Verify(ctx)
 	if err != nil {
-		return false, err
+		return false, v, err
 	}
 	e := Event{Action: "audit.verify", Outcome: Success, Details: map[string]any{"checked": v.Checked}}
 	if v.BrokenAt != 0 {
@@ -235,11 +240,21 @@ func (l *Log) CheckDaily(ctx context.Context) (bool, error) {
 		// shortcut: the alert is an error log line until notifications land (row 13, #119).
 		slog.Error("the audit chain is broken: events from here on may have been changed", "broken_at", v.BrokenAt)
 	}
-	return true, l.Write(ctx, e)
+	return true, v, l.Write(ctx, e)
 }
 
-// RunDaily checks the chain at about 03:00 UTC every day until ctx ends.
-func (l *Log) RunDaily(ctx context.Context) {
+// Retention says how long events are kept and where purged ones are archived
+// (spec §21: AUDIT_RETENTION_DAYS, AUDIT_ARCHIVE_DIR). Without a folder nothing
+// is purged.
+type Retention struct {
+	Days int
+	Dir  string
+}
+
+// RunDaily checks the chain at about 03:00 UTC every day until ctx ends. The
+// instance that checked then purges expired events, but only from a whole
+// chain: a broken one is evidence and stays as it is.
+func (l *Log) RunDaily(ctx context.Context, keep Retention) {
 	for {
 		now := l.Now().UTC()
 		next := time.Date(now.Year(), now.Month(), now.Day(), 3, 0, 0, 0, time.UTC)
@@ -251,8 +266,17 @@ func (l *Log) RunDaily(ctx context.Context) {
 			return
 		case <-time.After(next.Sub(now)):
 		}
-		if _, err := l.CheckDaily(ctx); err != nil && ctx.Err() == nil {
+		ran, v, err := l.checkDaily(ctx)
+		if err != nil && ctx.Err() == nil {
 			slog.Error("daily audit chain check failed", "error", err)
+		}
+		if err != nil || !ran || v.BrokenAt != 0 || keep.Dir == "" {
+			continue
+		}
+		if n, err := l.Purge(ctx, keep.Days, keep.Dir); err != nil && ctx.Err() == nil {
+			slog.Error("audit retention failed; it will try again tomorrow", "error", err)
+		} else if n > 0 {
+			slog.Info("audit events archived and purged", "count", n)
 		}
 	}
 }

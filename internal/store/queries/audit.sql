@@ -65,3 +65,22 @@ WHERE (sqlc.narg(actor)::uuid IS NULL OR actor_user_id = sqlc.narg(actor))
   AND (sqlc.narg(after_id)::bigint IS NULL OR id > sqlc.narg(after_id))
 ORDER BY id
 LIMIT @max_rows;
+
+-- name: ExpiredAuditEvents :many
+-- The oldest events, up to the first one that is not yet expired: always a
+-- prefix of the chain, even if clocks put a later row slightly earlier.
+SELECT * FROM audit_events
+WHERE id < coalesce((SELECT min(e.id) FROM audit_events e WHERE e.ts >= @before), 9223372036854775807)
+ORDER BY id LIMIT @max_rows;
+
+-- name: AuditCheckpointBefore :one
+-- The newest checkpoint for events purged before the given one.
+SELECT * FROM audit_events
+WHERE action = 'audit.checkpoint' AND (details_json ->> 'last_id')::bigint < @first_id::bigint
+ORDER BY id DESC LIMIT 1;
+
+-- name: PurgeAuditEvents :one
+SELECT audit_purge(@upto)::bigint;
+
+-- name: TryAuditPurgeLock :one
+SELECT pg_try_advisory_xact_lock(@key::bigint);

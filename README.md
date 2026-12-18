@@ -70,13 +70,16 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `MIN_ADMINS` | `2` | Seeds `admins.min_admins` at the first start: how many people must hold the admin role at all times. See [Roles and admins](docs/admin/roles.md). |
 | `IGLU_BOOTSTRAP_ADMIN_UPNS` | none | Emergency admin list: comma-separated Microsoft sign-in names (UPNs) that hold the `admin` role whatever roles are stored. For first setup and for getting back in; Iglu logs a warning at every use. Remove it afterwards. See [Roles and admins](docs/admin/roles.md). |
 | `AUDIT_LOG_FILE` | none | An absolute path, such as `/var/log/iglu/audit.jsonl`, that receives a copy of every audit event as one JSON line, for a SIEM to pick up. Lines carry user IDs, not names or addresses. Each day the file is renamed with its date (`audit-2026-12-18.jsonl`). Give each Iglu instance its own path. See [Audit log](docs/admin/audit.md). |
+| `AUDIT_RETENTION_DAYS` | `2555` (about 7 years) | How long audit events are kept, in days, at least 30. Older events are archived and then removed each night, but only when `AUDIT_ARCHIVE_DIR` is set. |
+| `AUDIT_ARCHIVE_DIR` | none | An absolute path to an existing folder for audit archive files. Unset, old audit events are kept forever. Back this folder up: it is the only copy of purged events. See [Audit log](docs/admin/audit.md). |
 | `IGLU_ALLOW_INSECURE_DEV` | off | `1` accepts a plain-HTTP `IGLU_BASE_URL`. For local development only, never with real users or data. |
 | `IGLU_MOCK` | off | `1` simulates every external system (identity provider, Proxmox, source control and the rest). For demos and tests only, never with real users or data. |
 | `IGLU_TEST_DATABASE_URL` | the compose database | Tests only. A Postgres server on which the tests may create and drop databases. |
 
 `make build` also builds `bin/iglu-admin`, the host-side tool. It reads
-`IGLU_DATABASE_URL` and `IGLU_ENC_KEYS` like the server. Its one command so far is
-`iglu-admin rotate-keys` ([Encryption keys](docs/admin/encryption-keys.md)).
+`IGLU_DATABASE_URL` and `IGLU_ENC_KEYS` like the server. Its commands are
+`iglu-admin rotate-keys` ([Encryption keys](docs/admin/encryption-keys.md)) and
+`iglu-admin verify-audit-archive FILE...` ([Audit log](docs/admin/audit.md)).
 
 Everything else is a setting stored in the database
 ([settings reference](docs/settings-reference.md)). Some settings can take their

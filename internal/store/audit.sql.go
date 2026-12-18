@@ -60,6 +60,39 @@ func (q *Queries) AuditChainPage(ctx context.Context, arg AuditChainPageParams) 
 	return items, nil
 }
 
+const auditCheckpointBefore = `-- name: AuditCheckpointBefore :one
+SELECT id, ts, actor_user_id, actor_display_enc, actor_upn_hmac, actor_roles, auth_provider, session_id, action, target_type, target_id, outcome, ip_enc, user_agent_enc, request_id, details_json, prev_hash, hash FROM audit_events
+WHERE action = 'audit.checkpoint' AND (details_json ->> 'last_id')::bigint < $1::bigint
+ORDER BY id DESC LIMIT 1
+`
+
+// The newest checkpoint for events purged before the given one.
+func (q *Queries) AuditCheckpointBefore(ctx context.Context, firstID int64) (AuditEvent, error) {
+	row := q.db.QueryRow(ctx, auditCheckpointBefore, firstID)
+	var i AuditEvent
+	err := row.Scan(
+		&i.ID,
+		&i.Ts,
+		&i.ActorUserID,
+		&i.ActorDisplayEnc,
+		&i.ActorUpnHmac,
+		&i.ActorRoles,
+		&i.AuthProvider,
+		&i.SessionID,
+		&i.Action,
+		&i.TargetType,
+		&i.TargetID,
+		&i.Outcome,
+		&i.IpEnc,
+		&i.UserAgentEnc,
+		&i.RequestID,
+		&i.DetailsJson,
+		&i.PrevHash,
+		&i.Hash,
+	)
+	return i, err
+}
+
 const deleteUserDataKey = `-- name: DeleteUserDataKey :execrows
 DELETE FROM user_data_keys WHERE user_id = $1
 `
@@ -70,6 +103,58 @@ func (q *Queries) DeleteUserDataKey(ctx context.Context, userID pgtype.UUID) (in
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const expiredAuditEvents = `-- name: ExpiredAuditEvents :many
+SELECT id, ts, actor_user_id, actor_display_enc, actor_upn_hmac, actor_roles, auth_provider, session_id, action, target_type, target_id, outcome, ip_enc, user_agent_enc, request_id, details_json, prev_hash, hash FROM audit_events
+WHERE id < coalesce((SELECT min(e.id) FROM audit_events e WHERE e.ts >= $1), 9223372036854775807)
+ORDER BY id LIMIT $2
+`
+
+type ExpiredAuditEventsParams struct {
+	Before  pgtype.Timestamptz
+	MaxRows int32
+}
+
+// The oldest events, up to the first one that is not yet expired: always a
+// prefix of the chain, even if clocks put a later row slightly earlier.
+func (q *Queries) ExpiredAuditEvents(ctx context.Context, arg ExpiredAuditEventsParams) ([]AuditEvent, error) {
+	rows, err := q.db.Query(ctx, expiredAuditEvents, arg.Before, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AuditEvent
+	for rows.Next() {
+		var i AuditEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.Ts,
+			&i.ActorUserID,
+			&i.ActorDisplayEnc,
+			&i.ActorUpnHmac,
+			&i.ActorRoles,
+			&i.AuthProvider,
+			&i.SessionID,
+			&i.Action,
+			&i.TargetType,
+			&i.TargetID,
+			&i.Outcome,
+			&i.IpEnc,
+			&i.UserAgentEnc,
+			&i.RequestID,
+			&i.DetailsJson,
+			&i.PrevHash,
+			&i.Hash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const findAuditEventsNewest = `-- name: FindAuditEventsNewest :many
@@ -341,6 +426,17 @@ func (q *Queries) LockAuditChain(ctx context.Context, chainKey int64) error {
 	return err
 }
 
+const purgeAuditEvents = `-- name: PurgeAuditEvents :one
+SELECT audit_purge($1)::bigint
+`
+
+func (q *Queries) PurgeAuditEvents(ctx context.Context, upto int64) (int64, error) {
+	row := q.db.QueryRow(ctx, purgeAuditEvents, upto)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const serverKey = `-- name: ServerKey :one
 SELECT key_enc FROM server_keys WHERE name = $1
 `
@@ -350,6 +446,17 @@ func (q *Queries) ServerKey(ctx context.Context, name string) ([]byte, error) {
 	var key_enc []byte
 	err := row.Scan(&key_enc)
 	return key_enc, err
+}
+
+const tryAuditPurgeLock = `-- name: TryAuditPurgeLock :one
+SELECT pg_try_advisory_xact_lock($1::bigint)
+`
+
+func (q *Queries) TryAuditPurgeLock(ctx context.Context, key int64) (bool, error) {
+	row := q.db.QueryRow(ctx, tryAuditPurgeLock, key)
+	var pg_try_advisory_xact_lock bool
+	err := row.Scan(&pg_try_advisory_xact_lock)
+	return pg_try_advisory_xact_lock, err
 }
 
 const userDataKey = `-- name: UserDataKey :one

@@ -361,6 +361,9 @@ The audit log (migration `00022`, spec §21). Append-only: a trigger refuses eve
 (`docs/ops/audit-grants.sql`). Rows form one SHA-256 chain:
 `hash = SHA-256(prev_hash || canonical JSON of the row)`, written under
 `pg_advisory_xact_lock`, so a changed, removed or reordered row breaks it.
+Retention deletes old rows only through `audit_purge(upto)` (migration `00023`), a
+`SECURITY DEFINER` function that refuses unless an `audit.checkpoint` event names
+`upto` as its `last_id`, and never deletes a row newer than 30 days.
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
