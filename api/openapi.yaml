@@ -981,6 +981,130 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/groups/{group}/owners:
+    put:
+      operationId: setGroupOwners
+      summary: Replace a group's owners.
+      description: |
+        Needs `groups.manage` for the group and a sign-in from the last few
+        minutes. A group keeps at least one owner (422 `no_owner`). 409
+        `stale` when the group changed since `version` was read.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, owners]
+              properties:
+                version:
+                  type: integer
+                  description: The group's version when it was read.
+                owners:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        "200":
+          description: The group after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Group"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/groups/{group}/external-links:
+    post:
+      operationId: addGroupLink
+      summary: Link a group to an Entra group or a GitHub team.
+      description: |
+        Needs `groups.manage` for the group and a sign-in from the last few
+        minutes. Whoever holds the linked group is a member while they hold
+        it. `ref` is the provider's permanent id: the Entra group's object
+        ID, or the GitHub team's numeric ID. Linking the same one again only
+        replaces its name.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GroupLink"
+      responses:
+        "204":
+          description: Linked.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/groups/{group}/external-links/{provider}/{ref}:
+    delete:
+      operationId: removeGroupLink
+      summary: Remove a group's link to an external group.
+      description: |
+        Needs `groups.manage` for the group and a sign-in from the last few
+        minutes. The people who were members through this link alone stop
+        being members at once.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: provider
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/ProviderID"
+        - name: ref
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        "204":
+          description: Removed.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/groups/{group}/members:
     get:
       operationId: listGroupMembers
