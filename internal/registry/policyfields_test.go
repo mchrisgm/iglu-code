@@ -19,7 +19,25 @@ var specPolicyFields = strings.Fields(`
 	sharing.share_view sharing.share_scope sharing.share_max_days
 	hygiene.secret_scanning
 	sync.settings_sync sync.dotfiles sync.local_ide
-	budget.hard_budget_stop`)
+	budget.hard_budget_stop
+	packages.package_profiles packages.package_config_locked packages.allow_public_registries
+	source.providers source.git_push source.repo_allow_patterns source.pr_environments source.repo_config
+	projects.enabled projects.max_projects projects.create_repos projects.repo_locations projects.repo_templates
+	projects.naming_rules projects.allowed_visibility projects.collaborators
+	workspace.apps workspace.kinds workspace.windows_templates
+	gpu.mode gpu.models gpu.max_per_igloo gpu.max_running_hours
+	templates.publish_team templates.max_team_templates
+	collab.collaboration collab.audience collab.pair_terminal collab.max_minutes
+	saving.autosave_interval_hours saving.save_points_max saving.archive_after_days saving.archive_retention_days saving.vm_ram_snapshots
+	jobs.jobs jobs.max_concurrent_jobs jobs.max_job_runtime_hours jobs.max_schedules
+	hosting.enabled hosting.site_types hosting.managed_processes hosting.max_exposure hosting.audience hosting.audience_groups
+	hosting.max_sites hosting.keep_awake hosting.wake_on_request hosting.naming_rule hosting.local_forward
+	ai.ai_providers ai.mcp ai.mcp_logs
+	secrets.secret_names secrets.personal secrets.max_personal`)
+
+// specDefaults are the policy fields whose default the spec names, which may
+// then grant something.
+var specDefaults = map[string]bool{"collab.max_minutes": true}
 
 func TestTheSpecsPlainPolicyFieldsAreDeclared(t *testing.T) {
 	for _, key := range specPolicyFields {
@@ -54,13 +72,16 @@ func TestPolicyMergeRulesFitTheirType(t *testing.T) {
 		if d.ZeroIsUnlimited && d.Merge != MergeMax {
 			t.Errorf("%s: zero-means-unlimited needs merge max, got %s", d.Key, d.Merge)
 		}
+		if d.EmptyMeansAll && d.Merge != MergeUnion {
+			t.Errorf("%s: empty-means-all needs merge union, got %s", d.Key, d.Merge)
+		}
 	}
 }
 
 // Requirements (spec §5.3) merge to the strictest value and are advisory or hard
 // like any field; the ones the spec names must say so.
 func TestRequirementsMergeToTheStrictest(t *testing.T) {
-	for _, key := range []string{"audit.command_audit", "audit.session_recording", "hygiene.secret_scanning"} {
+	for _, key := range []string{"audit.command_audit", "audit.session_recording", "hygiene.secret_scanning", "ai.mcp_logs"} {
 		if d, _ := Lookup(key); d.Merge != MergeStrictest {
 			t.Errorf("%s: merge = %q, want strictest", key, d.Merge)
 		}
@@ -71,7 +92,7 @@ func TestRequirementsMergeToTheStrictest(t *testing.T) {
 // grants nothing: off, none, zero, empty (spec §5.1: Everyone starts with no access).
 func TestPolicyFieldDefaultsGrantNothing(t *testing.T) {
 	for _, d := range All() {
-		if !slices.Contains(d.Scopes, ScopePolicy) || d.Merge == MergeStrictest {
+		if !slices.Contains(d.Scopes, ScopePolicy) || d.Merge == MergeStrictest || specDefaults[d.Key] {
 			continue
 		}
 		var ok bool
@@ -83,6 +104,8 @@ func TestPolicyFieldDefaultsGrantNothing(t *testing.T) {
 		case string:
 			ok = len(d.Allowed) > 0 && v == d.Allowed[0]
 		case []string:
+			// Where empty means "all" (repo patterns), another field grants
+			// first (the providers), so empty still opens nothing alone.
 			ok = len(v) == 0
 		}
 		if !ok {

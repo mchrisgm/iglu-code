@@ -91,7 +91,9 @@ type Definition struct {
 	// lists enum values in order: for a policy field, from least to most
 	// permissive, or for a requirement (merge strictest) from least to most
 	// strict, so a merge can compare them (spec §5.2). ZeroIsUnlimited marks a
-	// number where 0 means no limit, such as a lifetime of 0 days.
+	// number where 0 means no limit, such as a lifetime of 0 days, and
+	// EmptyMeansAll a list where empty means every value, such as repo
+	// patterns (an empty list then wins a union).
 	Type    Type
 	Default any
 	Min     *float64
@@ -102,6 +104,7 @@ type Definition struct {
 	Unit    string
 
 	ZeroIsUnlimited bool
+	EmptyMeansAll   bool
 
 	// Placement in the dashboard.
 	Category    string // a Category ID

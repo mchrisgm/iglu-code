@@ -170,3 +170,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   file transfer, sharing, requirements such as command audit) are in the settings
   registry with their merge rules, and the README lists which are hard controls
   and which are advisory.
+- The rest of the plain policy fields are in the registry too: packages, source
+  control, projects, workspace apps, GPUs, team templates, collaboration,
+  saving, jobs, hosting, AI assistants and secrets.

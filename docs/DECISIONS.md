@@ -1924,3 +1924,26 @@ themselves, "including nested groups". It does not say what
   (data access rules, download approval and the like) in 11e3 with the object
   validators they need.
 
+## D-085: The other plain policy fields (§5.2)
+
+- **Collaboration keys** follow the block name: `collab.collaboration`,
+  `collab.audience`, `collab.pair_terminal`, `collab.max_minutes` (§12.19 writes
+  them as `collaboration.*`; §5.2's block is `collab`). `collab.max_minutes`
+  keeps the spec's default of 240.
+- **GPU order** is `none < shared < mig < dedicated`: a MIG slice is a reserved
+  share of one GPU, so it sits between sharing a GPU and owning a whole one.
+  (§5.2 lists the values in another order without ranking them.)
+- **Repo patterns**: empty means every repository the person can see (§5.2), so
+  the field carries `EmptyMeansAll` and an empty list wins a union. It opens
+  nothing alone: `source.providers` defaults to none.
+- **Saving**: `archive_after_days` keeps the spec's 14 and 0 means never;
+  `archive_retention_days` defaults to 90 and 0 means for ever.
+  `autosave_interval_hours` merges with max like every number (§5.3), 0 being off.
+- **`ai.mcp_logs`** is a requirement (logging is imposed), so it merges to the
+  strictest value.
+- **Booleans that lock** (`packages.package_config_locked`) merge with OR as §5.3
+  says for booleans: any policy that locks, locks.
+- **Left for 11e3**, because their values are objects, ranges or preferences
+  rather than permissions: `workspace.default_app` and the VM size ranges,
+  `hosting.ports` and `hosting.max_days`, and the whole `learning` block.
+
