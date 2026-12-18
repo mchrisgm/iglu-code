@@ -17,6 +17,30 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AccessRequestStatus.
+const (
+	Approved  AccessRequestStatus = "approved"
+	Denied    AccessRequestStatus = "denied"
+	Pending   AccessRequestStatus = "pending"
+	Withdrawn AccessRequestStatus = "withdrawn"
+)
+
+// Valid indicates whether the value is a known member of the AccessRequestStatus enum.
+func (e AccessRequestStatus) Valid() bool {
+	switch e {
+	case Approved:
+		return true
+	case Denied:
+		return true
+	case Pending:
+		return true
+	case Withdrawn:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdminUserStatus.
 const (
 	AdminUserStatusActive    AdminUserStatus = "active"
@@ -76,13 +100,14 @@ func (e AssignmentScopeType) Valid() bool {
 
 // Defines values for EntitlementStepLayer.
 const (
-	EntitlementStepLayerCeiling  EntitlementStepLayer = "ceiling"
-	EntitlementStepLayerDefault  EntitlementStepLayer = "default"
-	EntitlementStepLayerGlobal   EntitlementStepLayer = "global"
-	EntitlementStepLayerGrant    EntitlementStepLayer = "grant"
-	EntitlementStepLayerOverride EntitlementStepLayer = "override"
-	EntitlementStepLayerRestrict EntitlementStepLayer = "restrict"
-	EntitlementStepLayerRule     EntitlementStepLayer = "rule"
+	EntitlementStepLayerCeiling        EntitlementStepLayer = "ceiling"
+	EntitlementStepLayerDefault        EntitlementStepLayer = "default"
+	EntitlementStepLayerGlobal         EntitlementStepLayer = "global"
+	EntitlementStepLayerGrant          EntitlementStepLayer = "grant"
+	EntitlementStepLayerOverride       EntitlementStepLayer = "override"
+	EntitlementStepLayerRestrict       EntitlementStepLayer = "restrict"
+	EntitlementStepLayerRule           EntitlementStepLayer = "rule"
+	EntitlementStepLayerTemporaryGrant EntitlementStepLayer = "temporary_grant"
 )
 
 // Valid indicates whether the value is a known member of the EntitlementStepLayer enum.
@@ -101,6 +126,8 @@ func (e EntitlementStepLayer) Valid() bool {
 	case EntitlementStepLayerRestrict:
 		return true
 	case EntitlementStepLayerRule:
+		return true
+	case EntitlementStepLayerTemporaryGrant:
 		return true
 	default:
 		return false
@@ -436,6 +463,34 @@ type AccessQuestion struct {
 	UserId openapi_types.UUID `json:"user_id"`
 }
 
+// AccessRequest defines model for AccessRequest.
+type AccessRequest struct {
+	CreatedAt time.Time `json:"created_at"`
+	Days      int       `json:"days"`
+
+	// DecidedAt When it was decided or withdrawn; absent while pending.
+	DecidedAt *time.Time `json:"decided_at,omitempty"`
+
+	// DecidedBy Who decided; empty while pending, after a withdrawal or when unknown.
+	DecidedBy string `json:"decided_by"`
+	Field     string `json:"field"`
+
+	// GrantExpiresAt Only when approved; when the temporary grant ends.
+	GrantExpiresAt *time.Time         `json:"grant_expires_at,omitempty"`
+	Id             openapi_types.UUID `json:"id"`
+	Justification  string             `json:"justification"`
+
+	// Note The decider's note; empty when none.
+	Note   string              `json:"note"`
+	Status AccessRequestStatus `json:"status"`
+
+	// Value The value asked for.
+	Value any `json:"value"`
+}
+
+// AccessRequestStatus defines model for AccessRequest.Status.
+type AccessRequestStatus string
+
 // Admin defines model for Admin.
 type Admin struct {
 	// AdminSessions Their live sessions signed in with Microsoft, the only ones roles count in.
@@ -580,7 +635,8 @@ type EntitlementStep struct {
 	GroupId *openapi_types.UUID `json:"group_id,omitempty"`
 
 	// Layer Where the value came from: the built-in default, the global value,
-	// a grant or restrict policy, the person's user override, a global
+	// a grant or restrict policy, the person's user override, a
+	// temporary grant from an approved access request, a global
 	// ceiling, or a cross-field rule.
 	Layer EntitlementStepLayer `json:"layer"`
 
@@ -599,7 +655,8 @@ type EntitlementStep struct {
 }
 
 // EntitlementStepLayer Where the value came from: the built-in default, the global value,
-// a grant or restrict policy, the person's user override, a global
+// a grant or restrict policy, the person's user override, a
+// temporary grant from an approved access request, a global
 // ceiling, or a cross-field rule.
 type EntitlementStepLayer string
 
@@ -898,6 +955,23 @@ type NewRoleAssignment struct {
 
 	// Scope The part of the organisation an assignment covers.
 	Scope AssignmentScope `json:"scope"`
+}
+
+// PendingAccessRequest defines model for PendingAccessRequest.
+type PendingAccessRequest struct {
+	CreatedAt time.Time `json:"created_at"`
+	Days      int       `json:"days"`
+
+	// Escalated Helpdesk may decide it too.
+	Escalated     bool               `json:"escalated"`
+	Field         string             `json:"field"`
+	Id            openapi_types.UUID `json:"id"`
+	Justification string             `json:"justification"`
+
+	// User The requester's display name.
+	User   string             `json:"user"`
+	UserId openapi_types.UUID `json:"user_id"`
+	Value  any                `json:"value"`
 }
 
 // PermissionCategory defines model for PermissionCategory.
@@ -1281,11 +1355,22 @@ type UserOverride struct {
 	Version int                `json:"version"`
 }
 
+// AccessRequestId defines model for AccessRequestId.
+type AccessRequestId = openapi_types.UUID
+
 // Provider defines model for Provider.
 type Provider = ProviderID
 
 // SettingKey defines model for SettingKey.
 type SettingKey = string
+
+// DecideAccessRequestJSONBody defines body for DecideAccessRequest for application/json ContentType.
+type DecideAccessRequestJSONBody struct {
+	Approve bool `json:"approve"`
+
+	// Note Shown to the requester.
+	Note *string `json:"note,omitempty"`
+}
 
 // AddGroupMembersJSONBody defines body for AddGroupMembers for application/json ContentType.
 type AddGroupMembersJSONBody struct {
@@ -1393,6 +1478,18 @@ type ListUsersParams struct {
 // ListUsersParamsStatus defines parameters for ListUsers.
 type ListUsersParamsStatus string
 
+// CreateAccessRequestJSONBody defines body for CreateAccessRequest for application/json ContentType.
+type CreateAccessRequestJSONBody struct {
+	Days int `json:"days"`
+
+	// Field A policy field's key, such as `igloos.cores`.
+	Field         string `json:"field"`
+	Justification string `json:"justification"`
+
+	// Value The value asked for.
+	Value any `json:"value"`
+}
+
 // ActivateMyRoleJSONBody defines body for ActivateMyRole for application/json ContentType.
 type ActivateMyRoleJSONBody struct {
 	AssignmentId openapi_types.UUID `json:"assignment_id"`
@@ -1428,6 +1525,9 @@ type StartLoginParams struct {
 	// admin actions. A provider that cannot do this signs in as usual.
 	Fresh *bool `form:"fresh,omitempty" json:"fresh,omitempty"`
 }
+
+// DecideAccessRequestJSONRequestBody defines body for DecideAccessRequest for application/json ContentType.
+type DecideAccessRequestJSONRequestBody DecideAccessRequestJSONBody
 
 // CheckAccessJSONRequestBody defines body for CheckAccess for application/json ContentType.
 type CheckAccessJSONRequestBody = AccessQuestion
@@ -1480,11 +1580,20 @@ type SetGroupValueJSONRequestBody SetGroupValueJSONBody
 // ValidateSettingsJSONRequestBody defines body for ValidateSettings for application/json ContentType.
 type ValidateSettingsJSONRequestBody = SettingsCheck
 
+// CreateAccessRequestJSONRequestBody defines body for CreateAccessRequest for application/json ContentType.
+type CreateAccessRequestJSONRequestBody CreateAccessRequestJSONBody
+
 // ActivateMyRoleJSONRequestBody defines body for ActivateMyRole for application/json ContentType.
 type ActivateMyRoleJSONRequestBody ActivateMyRoleJSONBody
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// ListAccessRequestsToDecide The open requests the signed-in person may decide now.
+	// (GET /api/access-requests)
+	ListAccessRequestsToDecide(w http.ResponseWriter, r *http.Request)
+	// DecideAccessRequest Approve or deny an open request.
+	// (POST /api/access-requests/{id}/decision)
+	DecideAccessRequest(w http.ResponseWriter, r *http.Request, id AccessRequestId)
 	// ListAdmins The admin directory: everyone who holds a role, and how.
 	// (GET /api/admin/admins)
 	ListAdmins(w http.ResponseWriter, r *http.Request)
@@ -1647,6 +1756,15 @@ type ServerInterface interface {
 	// GetMe The signed-in person.
 	// (GET /api/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// ListMyAccessRequests The signed-in person's access requests.
+	// (GET /api/me/access-requests)
+	ListMyAccessRequests(w http.ResponseWriter, r *http.Request)
+	// CreateAccessRequest Ask for a locked feature for some days.
+	// (POST /api/me/access-requests)
+	CreateAccessRequest(w http.ResponseWriter, r *http.Request)
+	// WithdrawAccessRequest Withdraw one's own open request.
+	// (POST /api/me/access-requests/{id}/withdraw)
+	WithdrawAccessRequest(w http.ResponseWriter, r *http.Request, id AccessRequestId)
 	// RefreshMyGroups Ask the provider now which groups the signed-in person holds.
 	// (POST /api/me/groups/refresh)
 	RefreshMyGroups(w http.ResponseWriter, r *http.Request)
@@ -1702,6 +1820,46 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ListAccessRequestsToDecide operation middleware
+func (siw *ServerInterfaceWrapper) ListAccessRequestsToDecide(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAccessRequestsToDecide(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DecideAccessRequest operation middleware
+func (siw *ServerInterfaceWrapper) DecideAccessRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id AccessRequestId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DecideAccessRequest(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // ListAdmins operation middleware
 func (siw *ServerInterfaceWrapper) ListAdmins(w http.ResponseWriter, r *http.Request) {
@@ -2966,6 +3124,60 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 	handler.ServeHTTP(w, r)
 }
 
+// ListMyAccessRequests operation middleware
+func (siw *ServerInterfaceWrapper) ListMyAccessRequests(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyAccessRequests(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateAccessRequest operation middleware
+func (siw *ServerInterfaceWrapper) CreateAccessRequest(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateAccessRequest(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WithdrawAccessRequest operation middleware
+func (siw *ServerInterfaceWrapper) WithdrawAccessRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id AccessRequestId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WithdrawAccessRequest(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RefreshMyGroups operation middleware
 func (siw *ServerInterfaceWrapper) RefreshMyGroups(w http.ResponseWriter, r *http.Request) {
 
@@ -3494,6 +3706,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/permissions", wrapper.ListPermissions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings", wrapper.ListSettings)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/settings", wrapper.ChangeSettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/access-requests", wrapper.ListMyAccessRequests)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/access-requests", wrapper.CreateAccessRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/access-requests/{id}/withdraw", wrapper.WithdrawAccessRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/access-requests", wrapper.ListAccessRequestsToDecide)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/access-requests/{id}/decision", wrapper.DecideAccessRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/overrides", wrapper.ListOverrides)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/overrides/{user}", wrapper.DeleteOverride)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/overrides/{user}", wrapper.GetOverride)
@@ -3508,6 +3725,136 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 }
 
 type ErrorJSONResponse Error
+
+type ListAccessRequestsToDecideRequestObject struct {
+}
+
+type ListAccessRequestsToDecideResponseObject interface {
+	VisitListAccessRequestsToDecideResponse(w http.ResponseWriter) error
+}
+
+type ListAccessRequestsToDecide200JSONResponse struct {
+	Requests []PendingAccessRequest `json:"requests"`
+}
+
+func (response ListAccessRequestsToDecide200JSONResponse) VisitListAccessRequestsToDecideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAccessRequestsToDecide401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListAccessRequestsToDecide401JSONResponse) VisitListAccessRequestsToDecideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideAccessRequestRequestObject struct {
+	Id   AccessRequestId `json:"id"`
+	Body *DecideAccessRequestJSONRequestBody
+}
+
+type DecideAccessRequestResponseObject interface {
+	VisitDecideAccessRequestResponse(w http.ResponseWriter) error
+}
+
+type DecideAccessRequest200JSONResponse AccessRequest
+
+func (response DecideAccessRequest200JSONResponse) VisitDecideAccessRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideAccessRequest401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DecideAccessRequest401JSONResponse) VisitDecideAccessRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideAccessRequest403JSONResponse Error
+
+func (response DecideAccessRequest403JSONResponse) VisitDecideAccessRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideAccessRequest404JSONResponse Error
+
+func (response DecideAccessRequest404JSONResponse) VisitDecideAccessRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideAccessRequest409JSONResponse Error
+
+func (response DecideAccessRequest409JSONResponse) VisitDecideAccessRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideAccessRequest422JSONResponse Error
+
+func (response DecideAccessRequest422JSONResponse) VisitDecideAccessRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type ListAdminsRequestObject struct {
 }
@@ -7120,6 +7467,151 @@ func (response GetMe401JSONResponse) VisitGetMeResponse(w http.ResponseWriter) e
 	return err
 }
 
+type ListMyAccessRequestsRequestObject struct {
+}
+
+type ListMyAccessRequestsResponseObject interface {
+	VisitListMyAccessRequestsResponse(w http.ResponseWriter) error
+}
+
+type ListMyAccessRequests200JSONResponse struct {
+	Requests []AccessRequest `json:"requests"`
+}
+
+func (response ListMyAccessRequests200JSONResponse) VisitListMyAccessRequestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyAccessRequests401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListMyAccessRequests401JSONResponse) VisitListMyAccessRequestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAccessRequestRequestObject struct {
+	Body *CreateAccessRequestJSONRequestBody
+}
+
+type CreateAccessRequestResponseObject interface {
+	VisitCreateAccessRequestResponse(w http.ResponseWriter) error
+}
+
+type CreateAccessRequest201JSONResponse AccessRequest
+
+func (response CreateAccessRequest201JSONResponse) VisitCreateAccessRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAccessRequest401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateAccessRequest401JSONResponse) VisitCreateAccessRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAccessRequest409JSONResponse Error
+
+func (response CreateAccessRequest409JSONResponse) VisitCreateAccessRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAccessRequest422JSONResponse Error
+
+func (response CreateAccessRequest422JSONResponse) VisitCreateAccessRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawAccessRequestRequestObject struct {
+	Id AccessRequestId `json:"id"`
+}
+
+type WithdrawAccessRequestResponseObject interface {
+	VisitWithdrawAccessRequestResponse(w http.ResponseWriter) error
+}
+
+type WithdrawAccessRequest204Response struct {
+}
+
+func (response WithdrawAccessRequest204Response) VisitWithdrawAccessRequestResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type WithdrawAccessRequest401JSONResponse struct{ ErrorJSONResponse }
+
+func (response WithdrawAccessRequest401JSONResponse) VisitWithdrawAccessRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawAccessRequest404JSONResponse Error
+
+func (response WithdrawAccessRequest404JSONResponse) VisitWithdrawAccessRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RefreshMyGroupsRequestObject struct {
 }
 
@@ -7840,6 +8332,12 @@ func (response GetReadyz503JSONResponse) VisitGetReadyzResponse(w http.ResponseW
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// ListAccessRequestsToDecide The open requests the signed-in person may decide now.
+	// (GET /api/access-requests)
+	ListAccessRequestsToDecide(ctx context.Context, request ListAccessRequestsToDecideRequestObject) (ListAccessRequestsToDecideResponseObject, error)
+	// DecideAccessRequest Approve or deny an open request.
+	// (POST /api/access-requests/{id}/decision)
+	DecideAccessRequest(ctx context.Context, request DecideAccessRequestRequestObject) (DecideAccessRequestResponseObject, error)
 	// ListAdmins The admin directory: everyone who holds a role, and how.
 	// (GET /api/admin/admins)
 	ListAdmins(ctx context.Context, request ListAdminsRequestObject) (ListAdminsResponseObject, error)
@@ -8002,6 +8500,15 @@ type StrictServerInterface interface {
 	// GetMe The signed-in person.
 	// (GET /api/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// ListMyAccessRequests The signed-in person's access requests.
+	// (GET /api/me/access-requests)
+	ListMyAccessRequests(ctx context.Context, request ListMyAccessRequestsRequestObject) (ListMyAccessRequestsResponseObject, error)
+	// CreateAccessRequest Ask for a locked feature for some days.
+	// (POST /api/me/access-requests)
+	CreateAccessRequest(ctx context.Context, request CreateAccessRequestRequestObject) (CreateAccessRequestResponseObject, error)
+	// WithdrawAccessRequest Withdraw one's own open request.
+	// (POST /api/me/access-requests/{id}/withdraw)
+	WithdrawAccessRequest(ctx context.Context, request WithdrawAccessRequestRequestObject) (WithdrawAccessRequestResponseObject, error)
 	// RefreshMyGroups Ask the provider now which groups the signed-in person holds.
 	// (POST /api/me/groups/refresh)
 	RefreshMyGroups(ctx context.Context, request RefreshMyGroupsRequestObject) (RefreshMyGroupsResponseObject, error)
@@ -8089,6 +8596,63 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// ListAccessRequestsToDecide operation middleware
+func (sh *strictHandler) ListAccessRequestsToDecide(w http.ResponseWriter, r *http.Request) {
+	var request ListAccessRequestsToDecideRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAccessRequestsToDecide(ctx, request.(ListAccessRequestsToDecideRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAccessRequestsToDecide")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAccessRequestsToDecideResponseObject); ok {
+		if err := validResponse.VisitListAccessRequestsToDecideResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DecideAccessRequest operation middleware
+func (sh *strictHandler) DecideAccessRequest(w http.ResponseWriter, r *http.Request, id AccessRequestId) {
+	var request DecideAccessRequestRequestObject
+
+	request.Id = id
+
+	var body DecideAccessRequestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DecideAccessRequest(ctx, request.(DecideAccessRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DecideAccessRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DecideAccessRequestResponseObject); ok {
+		if err := validResponse.VisitDecideAccessRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // ListAdmins operation middleware
@@ -9572,6 +10136,87 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMeResponseObject); ok {
 		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyAccessRequests operation middleware
+func (sh *strictHandler) ListMyAccessRequests(w http.ResponseWriter, r *http.Request) {
+	var request ListMyAccessRequestsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMyAccessRequests(ctx, request.(ListMyAccessRequestsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyAccessRequests")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyAccessRequestsResponseObject); ok {
+		if err := validResponse.VisitListMyAccessRequestsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateAccessRequest operation middleware
+func (sh *strictHandler) CreateAccessRequest(w http.ResponseWriter, r *http.Request) {
+	var request CreateAccessRequestRequestObject
+
+	var body CreateAccessRequestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateAccessRequest(ctx, request.(CreateAccessRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateAccessRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateAccessRequestResponseObject); ok {
+		if err := validResponse.VisitCreateAccessRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// WithdrawAccessRequest operation middleware
+func (sh *strictHandler) WithdrawAccessRequest(w http.ResponseWriter, r *http.Request, id AccessRequestId) {
+	var request WithdrawAccessRequestRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.WithdrawAccessRequest(ctx, request.(WithdrawAccessRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "WithdrawAccessRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(WithdrawAccessRequestResponseObject); ok {
+		if err := validResponse.VisitWithdrawAccessRequestResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

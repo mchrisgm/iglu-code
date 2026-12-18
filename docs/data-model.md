@@ -305,12 +305,52 @@ a change replaces it.
 | `updated_by` | `uuid` | yes | Who made the last change; set to null if they are deleted. |
 | `created_at`, `updated_at` | `timestamptz` | no | |
 
+### `access_requests`
+
+A person's request for a locked feature (spec §5.5): one policy field's value for
+some days (migration `00021`).
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key. |
+| `user_id` | `uuid` | no | Who asked; foreign key to `users`, deleted with them. |
+| `field` | `text` | no | A registry key; checked in code. |
+| `value` | `jsonb` | no | The value asked for; checked against the registry in code. |
+| `justification` | `text` | no | 1 to 1000 characters after trimming. |
+| `days` | `integer` | no | 1 to 365; code also holds it to `access_requests.max_days`. |
+| `status` | `text` | no | `pending`, `approved`, `denied` or `withdrawn`. |
+| `decided_by` | `uuid` | yes | Who decided; set to null if they are deleted. |
+| `decided_at` | `timestamptz` | yes | Set exactly when the request is no longer pending. |
+| `note` | `text` | no | The decider's note, up to 500 characters; empty by default. |
+| `created_at` | `timestamptz` | no | |
+
+A unique index on `(user_id, field)` where `status = 'pending'` allows one open
+request per person and field. An index on `created_at` of pending requests serves
+the deciders' queue.
+
+### `grants`
+
+A temporary grant, created when an access request is approved (migration `00021`).
+It counts in the person's entitlements until `expires_at`.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key. |
+| `user_id` | `uuid` | no | Foreign key to `users`, deleted with them. |
+| `request_id` | `uuid` | no | Unique; foreign key to `access_requests`, deleted with it. |
+| `field`, `value` | `text`, `jsonb` | no | Copied from the request. |
+| `granted_by` | `uuid` | yes | Who approved; set to null if they are deleted. |
+| `created_at` | `timestamptz` | no | |
+| `expires_at` | `timestamptz` | no | After `created_at`: the approval time plus the request's days. |
+
+Index on `(user_id, expires_at)`.
+
 ### `notify_entitlements()`
 
 A trigger function (migration `00019`). After any statement that changes `groups`,
 `group_parents`, `group_members`, `group_external_links`, `external_groups`,
 `identities`, `policies`, `group_policies`, `settings`, `setting_ceilings` or
-`user_overrides` (added in `00020`), it sends
+`user_overrides` (added in `00020`) or `grants` (added in `00021`), it sends
 a notice on the channel `iglu_entitlements`. Every server instance listens there and
 drops the entitlements it has cached (spec §5.3, §26).
 

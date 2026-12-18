@@ -207,3 +207,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   and adds a value for a group in one step.
 - User overrides set policy fields for one person, with a reason and an optional end
   date, through `/api/admin/overrides` and Admin → Overrides.
+- Access requests: a person asks for a locked feature for some days; the owners of
+  their groups decide, then helpdesk after two business days. An approval gives a
+  temporary grant that ends by itself. New setting `access_requests.max_days`.

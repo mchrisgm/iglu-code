@@ -32,7 +32,7 @@ func NewService(pool *pgxpool.Pool, s *settings.Service) *Service {
 
 // For returns a person's entitlements by field key (spec §5.3). While Run
 // listens, results are cached until a related change, or the end of one of
-// the person's memberships or of their override. Callers must not change what it returns.
+// the person's memberships, of their override or of a temporary grant. Callers must not change what it returns.
 func (s *Service) For(ctx context.Context, userID string) (map[string]Field, error) {
 	now := time.Now()
 	cached, gen, ok := s.cache.get(userID, now)
@@ -58,11 +58,26 @@ func (s *Service) For(ctx context.Context, userID string) (map[string]Field, err
 	case !errors.Is(err, pgx.ErrNoRows):
 		return nil, fmt.Errorf("entitlements: override: %w", err)
 	}
-	fields, err := s.compute(ctx, rows, mine)
+	grants, err := s.queries.ActiveGrantsOf(ctx, person)
+	if err != nil {
+		return nil, fmt.Errorf("entitlements: temporary grants: %w", err)
+	}
+	until := now.Add(maxAge)
+	var temporary []Temporary
+	for _, g := range grants {
+		// A grant whose value its field no longer accepts is left out, as a
+		// stored policy's is.
+		if def, ok := registry.Lookup(g.Field); ok && def.Validate(g.Value) == nil {
+			temporary = append(temporary, Temporary{Field: g.Field, Value: g.Value, Reason: g.Justification})
+		}
+		if g.ExpiresAt.Time.Before(until) { // an ending fires no trigger
+			until = g.ExpiresAt.Time
+		}
+	}
+	fields, err := s.compute(ctx, rows, mine, temporary)
 	if err != nil {
 		return nil, err
 	}
-	until := now.Add(maxAge)
 	if mine != nil && override.ExpiresAt.Valid && override.ExpiresAt.Time.Before(until) { // an ending fires no trigger either
 		until = override.ExpiresAt.Time
 	}
@@ -93,14 +108,14 @@ func (s *Service) ForGroup(ctx context.Context, groupID string) (map[string]Fiel
 	for i, row := range rows {
 		same[i] = store.PolicySourcesOfRow(row)
 	}
-	return s.compute(ctx, same, nil)
+	return s.compute(ctx, same, nil, nil)
 }
 
-// compute merges policy rows and a person's override with the stored
-// global values and ceilings.
-func (s *Service) compute(ctx context.Context, rows []store.PolicySourcesOfRow, override *Override) (map[string]Field, error) {
+// compute merges policy rows, a person's override and their temporary
+// grants with the stored global values and ceilings.
+func (s *Service) compute(ctx context.Context, rows []store.PolicySourcesOfRow, override *Override, temporary []Temporary) (map[string]Field, error) {
 	var err error
-	in := Input{Override: override}
+	in := Input{Override: override, Temporary: temporary}
 	for _, row := range rows {
 		src := Source{Policy: row.Policy, PolicyID: row.PolicyID.String(), Version: int(row.Version), Group: row.GroupName, GroupID: row.GroupID.String(), Depth: int(row.Depth)}
 		if src.Fields, err = valid(row.Fields); err != nil {

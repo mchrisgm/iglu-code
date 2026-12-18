@@ -1855,6 +1855,164 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/me/access-requests:
+    get:
+      operationId: listMyAccessRequests
+      summary: The signed-in person's access requests.
+      description: Newest first, decided and withdrawn ones included (spec §5.5).
+      tags: [me]
+      responses:
+        "200":
+          description: The requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [requests]
+                properties:
+                  requests:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AccessRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createAccessRequest
+      summary: Ask for a locked feature for some days.
+      description: |
+        Asks for one policy field's value (spec §5.5). The owners of the
+        person's groups decide first; helpdesk (`access_requests.decide`)
+        after two business days, or at once when no one else owns any of
+        their groups. An approval gives the value for `days`, then it ends
+        by itself.
+
+        422 `invalid_field` (`details.field` is `field` or `value`): not
+        something a person can request, or a value the field refuses. 422
+        `invalid` (`justification` or `days`): no justification, or more
+        days than the `access_requests.max_days` setting. 409 `duplicate`:
+        they already have an open request for the field.
+      tags: [me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [field, value, justification, days]
+              properties:
+                field:
+                  type: string
+                  description: A policy field's key, such as `igloos.cores`.
+                value:
+                  description: The value asked for.
+                justification:
+                  type: string
+                  maxLength: 1000
+                days:
+                  type: integer
+                  minimum: 1
+                  maximum: 365
+      responses:
+        "201":
+          description: The request, pending.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/me/access-requests/{id}/withdraw:
+    post:
+      operationId: withdrawAccessRequest
+      summary: Withdraw one's own open request.
+      description: 404 `not_found` when the caller has no open request with that id.
+      tags: [me]
+      parameters:
+        - $ref: "#/components/parameters/AccessRequestId"
+      responses:
+        "204":
+          description: Withdrawn.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/access-requests:
+    get:
+      operationId: listAccessRequestsToDecide
+      summary: The open requests the signed-in person may decide now.
+      description: |
+        Oldest first. A group owner sees the requests of the members of the
+        groups they own; a holder of `access_requests.decide` sees those
+        whose two business days have passed, or whose requester no one
+        else owns a group of (`escalated`). Never one's own. Owning groups
+        and roles count only in a session signed in with Microsoft.
+      tags: [access-requests]
+      responses:
+        "200":
+          description: The requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [requests]
+                properties:
+                  requests:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PendingAccessRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/access-requests/{id}/decision:
+    post:
+      operationId: decideAccessRequest
+      summary: Approve or deny an open request.
+      description: |
+        Needs a recent sign-in (403 `step_up_required`). An approval gives
+        the requester the value at once, as a temporary grant that ends
+        after the request's days.
+
+        403 `own_request`: requesters never decide their own requests. 403
+        `not_routed`: helpdesk is asked to wait for the owners' two business
+        days. 403 `forbidden`: nothing lets the caller decide it. 404: no
+        such request. 409 `decided`: it is no longer open.
+      tags: [access-requests]
+      parameters:
+        - $ref: "#/components/parameters/AccessRequestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approve]
+              properties:
+                approve:
+                  type: boolean
+                note:
+                  type: string
+                  maxLength: 500
+                  description: Shown to the requester.
+      responses:
+        "200":
+          description: The request as decided.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/overrides:
     get:
       operationId: listOverrides
@@ -2158,6 +2316,13 @@ components:
         The server-side session (spec §4). Requests that change something must
         also carry an `Origin` header naming this server, and JSON bodies.
   parameters:
+    AccessRequestId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     Provider:
       name: provider
       in: path
@@ -2772,6 +2937,67 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/EntitlementStep"
+    AccessRequest:
+      type: object
+      required: [id, field, value, justification, days, status, note, created_at, decided_by]
+      properties:
+        id:
+          type: string
+          format: uuid
+        field:
+          type: string
+        value:
+          description: The value asked for.
+        justification:
+          type: string
+        days:
+          type: integer
+        status:
+          type: string
+          enum: [pending, approved, denied, withdrawn]
+        note:
+          type: string
+          description: The decider's note; empty when none.
+        created_at:
+          type: string
+          format: date-time
+        decided_at:
+          type: string
+          format: date-time
+          description: When it was decided or withdrawn; absent while pending.
+        decided_by:
+          type: string
+          description: Who decided; empty while pending, after a withdrawal or when unknown.
+        grant_expires_at:
+          type: string
+          format: date-time
+          description: Only when approved; when the temporary grant ends.
+    PendingAccessRequest:
+      type: object
+      required: [id, user_id, user, field, value, justification, days, created_at, escalated]
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        user:
+          type: string
+          description: The requester's display name.
+        field:
+          type: string
+        value: {}
+        justification:
+          type: string
+        days:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        escalated:
+          type: boolean
+          description: Helpdesk may decide it too.
     UserOverride:
       type: object
       required: [user_id, user, fields, reason, version, updated_by, updated_at, active]
@@ -2831,10 +3057,11 @@ components:
       properties:
         layer:
           type: string
-          enum: [default, global, grant, restrict, override, ceiling, rule]
+          enum: [default, global, grant, restrict, override, temporary_grant, ceiling, rule]
           description: |
             Where the value came from: the built-in default, the global value,
-            a grant or restrict policy, the person's user override, a global
+            a grant or restrict policy, the person's user override, a
+            temporary grant from an approved access request, a global
             ceiling, or a cross-field rule.
         value:
           description: What this layer offered, which is not always the result.

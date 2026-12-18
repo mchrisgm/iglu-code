@@ -1,0 +1,184 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/accessrequests"
+	"github.com/mchrisgm/iglu-code/internal/identity"
+)
+
+// ListMyAccessRequests lists the signed-in person's requests (spec §5.5).
+func (s *Server) ListMyAccessRequests(ctx context.Context, _ ListMyAccessRequestsRequestObject) (ListMyAccessRequestsResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return ListMyAccessRequests401JSONResponse{unauthenticated}, nil
+	}
+	mine, err := s.accessRequests.Mine(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]AccessRequest, len(mine)) // never null in JSON
+	for i, r := range mine {
+		if out[i], err = accessRequest(r); err != nil {
+			return nil, err
+		}
+	}
+	return ListMyAccessRequests200JSONResponse{Requests: out}, nil
+}
+
+// CreateAccessRequest asks for a locked feature for some days.
+func (s *Server) CreateAccessRequest(ctx context.Context, request CreateAccessRequestRequestObject) (CreateAccessRequestResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return CreateAccessRequest401JSONResponse{unauthenticated}, nil
+	}
+	b := request.Body
+	value, err := json.Marshal(b.Value)
+	if err != nil {
+		return nil, err
+	}
+	r, err := s.accessRequests.Create(ctx, session.UserID, accessrequests.Draft{Field: b.Field, Value: value, Justification: b.Justification, Days: b.Days})
+	if refused, ok := accessRefusal(err); ok {
+		return refused, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	// shortcut: a log line stands in for the audit event and the notice to
+	// deciders until those exist (STATUS rows 12 and 13, issue #54).
+	slog.InfoContext(ctx, "access requested", "request_id", r.ID, "field", r.Field, "days", r.Days, "by", session.UserID)
+	out, err := accessRequest(r)
+	return CreateAccessRequest201JSONResponse(out), err
+}
+
+// WithdrawAccessRequest closes one's own open request.
+func (s *Server) WithdrawAccessRequest(ctx context.Context, request WithdrawAccessRequestRequestObject) (WithdrawAccessRequestResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return WithdrawAccessRequest401JSONResponse{unauthenticated}, nil
+	}
+	err := s.accessRequests.Withdraw(ctx, session.UserID, request.Id.String())
+	if refused, ok := accessRefusal(err); ok {
+		return refused, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return WithdrawAccessRequest204Response{}, nil
+}
+
+// ListAccessRequestsToDecide lists the open requests the caller may decide.
+func (s *Server) ListAccessRequestsToDecide(ctx context.Context, _ ListAccessRequestsToDecideRequestObject) (ListAccessRequestsToDecideResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return ListAccessRequestsToDecide401JSONResponse{unauthenticated}, nil
+	}
+	open, err := s.accessRequests.Pending(ctx, s.decider(session))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PendingAccessRequest, len(open))
+	for i, p := range open {
+		out[i] = PendingAccessRequest{User: p.User, Field: p.Field, Justification: p.Justification, Days: p.Days, CreatedAt: p.CreatedAt, Escalated: p.Escalated}
+		if err := json.Unmarshal(p.Value, &out[i].Value); err != nil {
+			return nil, err
+		}
+		if err := out[i].Id.UnmarshalText([]byte(p.ID)); err != nil {
+			return nil, err
+		}
+		if err := out[i].UserId.UnmarshalText([]byte(p.UserID)); err != nil {
+			return nil, err
+		}
+	}
+	return ListAccessRequestsToDecide200JSONResponse{Requests: out}, nil
+}
+
+// DecideAccessRequest approves or denies an open request.
+func (s *Server) DecideAccessRequest(ctx context.Context, request DecideAccessRequestRequestObject) (DecideAccessRequestResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return DecideAccessRequest401JSONResponse{unauthenticated}, nil
+	}
+	// A decision changes what someone may do, so it is a change like an
+	// admin's (spec §4, step-up). Only a Microsoft session can decide at
+	// all, so any other is told why instead of being sent to sign in again.
+	if session.AuthProvider == identity.Microsoft && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
+		return stepUpRequired, nil
+	}
+	r, err := s.accessRequests.Decide(ctx, request.Id.String(), s.decider(session), request.Body.Approve, deref(request.Body.Note))
+	if refused, ok := accessRefusal(err); ok {
+		return refused, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	// shortcut: a log line stands in for the audit event, the notice to the
+	// requester and the reconcile of their igloos until those exist (STATUS
+	// rows 12, 13 and the igloo rows, issue #54).
+	slog.InfoContext(ctx, "access request decided", "request_id", r.ID, "status", r.Status, "by", session.UserID)
+	out, err := accessRequest(r)
+	return DecideAccessRequest200JSONResponse(out), err
+}
+
+// decider is the session as someone deciding access requests: owning groups
+// and holding access_requests.decide both count only with Microsoft.
+func (s *Server) decider(session identity.Session) accessrequests.Decider {
+	microsoft := session.AuthProvider == identity.Microsoft
+	return accessrequests.Decider{UserID: session.UserID, Owner: microsoft, Holds: func(ctx context.Context, requester string) (bool, error) {
+		if !microsoft || s.roles == nil {
+			return false, nil
+		}
+		held, err := s.roles.Effective(ctx, session.UserID, true)
+		if err != nil {
+			return false, err
+		}
+		on, err := s.roles.ResourceOf(ctx, requester)
+		if err != nil {
+			return false, err
+		}
+		return held.Authorize("access_requests.decide", on).Allowed, nil
+	}}
+}
+
+func accessRequest(r accessrequests.Request) (AccessRequest, error) {
+	out := AccessRequest{Field: r.Field, Justification: r.Justification, Days: r.Days, Status: AccessRequestStatus(r.Status), Note: r.Note,
+		CreatedAt: r.CreatedAt, DecidedAt: r.DecidedAt, DecidedBy: r.DecidedBy, GrantExpiresAt: r.GrantExpiresAt}
+	if err := json.Unmarshal(r.Value, &out.Value); err != nil {
+		return out, err
+	}
+	return out, out.Id.UnmarshalText([]byte(r.ID))
+}
+
+// accessRefusals are the answers to what the accessrequests package refuses.
+var accessRefusals = map[string]int{
+	"not_found":     http.StatusNotFound,
+	"duplicate":     http.StatusConflict,
+	"decided":       http.StatusConflict,
+	"own_request":   http.StatusForbidden,
+	"not_routed":    http.StatusForbidden,
+	"forbidden":     http.StatusForbidden,
+	"invalid":       http.StatusUnprocessableEntity,
+	"invalid_field": http.StatusUnprocessableEntity,
+}
+
+func accessRefusal(err error) (refused, bool) {
+	var p *accessrequests.Problem
+	if !errors.As(err, &p) {
+		return refused{}, false
+	}
+	status, ok := accessRefusals[p.Code]
+	r := refused{status: status, body: Error{Error: p.Code, Message: p.Message}}
+	if p.Field != "" {
+		r.details = map[string]any{"field": p.Field}
+	}
+	return r, ok
+}
+
+func (r refused) VisitCreateAccessRequestResponse(w http.ResponseWriter) error   { return r.write(w) }
+func (r refused) VisitWithdrawAccessRequestResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitDecideAccessRequestResponse(w http.ResponseWriter) error   { return r.write(w) }

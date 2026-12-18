@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/entra"
@@ -284,6 +285,15 @@ func run(ctx context.Context) error {
 		}
 		return hours
 	}
+	requests := accessrequests.New(pool)
+	requests.MaxDays = func() int {
+		days := 30 // the built-in default, if the setting cannot be read
+		if err := config.Decode("access_requests.max_days", &days); err != nil {
+			slog.Error("cannot read a setting; using the default", "key", "access_requests.max_days", "error", err.Error())
+			return 30
+		}
+		return days
+	}
 	sessions := identity.New(pool, cfg.keys, func() (time.Duration, time.Duration) { return sessionTimeouts(config) })
 	// A session that holds a role is an admin session, with stricter limits.
 	sessions.Limits = func(ctx context.Context, userID string, provider identity.Provider) (time.Duration, time.Duration, error) {
@@ -370,6 +380,7 @@ func run(ctx context.Context) error {
 		Groups:         groups.New(pool),
 		Policies:       policies.New(pool),
 		Overrides:      overrides.New(pool),
+		AccessRequests: requests,
 		Entitlements:   ents,
 		StepUpWindow:   func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
 		Providers:      providers,

@@ -33,6 +33,8 @@ type Input struct {
 	Grants, Restricts []Source
 	// Override is the person's user override, if they have one in force.
 	Override *Override
+	// Temporary are the person's temporary grants in force, oldest first.
+	Temporary []Temporary
 	// Ceilings cap numbers and enums whatever a policy says (spec §5.3 step 5).
 	Ceilings map[string]json.RawMessage
 }
@@ -45,6 +47,15 @@ type Override struct {
 	Reason string
 }
 
+// Temporary is one temporary grant from an approved access request (spec
+// §5.5). It comes after the override and merges with what the person has by
+// the field's grant rule, so it only ever adds; only the global ceilings cap it.
+type Temporary struct {
+	Field  string
+	Value  json.RawMessage
+	Reason string // the request's justification
+}
+
 // Layer names where a step's value came from.
 type Layer string
 
@@ -55,7 +66,9 @@ const (
 	LayerGrant    Layer = "grant"
 	LayerRestrict Layer = "restrict"
 	LayerOverride Layer = "override"
-	LayerCeiling  Layer = "ceiling"
+	// LayerTemporary is a temporary grant (spec §5.5).
+	LayerTemporary Layer = "temporary_grant"
+	LayerCeiling   Layer = "ceiling"
 	// LayerRule is a cross-field rule (spec §5.3 step 6).
 	LayerRule Layer = "rule"
 )
@@ -174,6 +187,16 @@ func field(def registry.Definition, in Input, grants, restricts []Source) (Field
 			return f, err
 		}
 		v = f.step(Step{Layer: LayerOverride, Value: value, Reason: in.Override.Reason}, v, fill(def, next, v))
+	}
+	for _, t := range in.Temporary {
+		if t.Field != def.Key {
+			continue
+		}
+		next, err := decode(t.Value)
+		if err != nil {
+			return f, err
+		}
+		v = f.step(Step{Layer: LayerTemporary, Value: t.Value, Reason: t.Reason}, v, grant(def, v, next))
 	}
 	if c, ok := in.Ceilings[def.Key]; ok {
 		next, err := decode(c)

@@ -220,6 +220,21 @@ var globalSettings = []Definition{
 		Restart:     RestartNone,
 		Since:       "0.1.0",
 	},
+	{
+		Key:         "access_requests.max_days",
+		Label:       "Longest temporary grant",
+		Help:        "How many days a person can ask for when they request access to a locked feature. An approved request gives them the feature for that long, then it ends by itself. Lowering this does not shorten grants already given.",
+		Type:        TypeInt,
+		Default:     30,
+		Min:         new(1.0),
+		Max:         new(365.0),
+		Category:    "admins_roles",
+		Subcategory: "Access requests",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		Since:       "0.1.0",
+	},
 }
 
 var (

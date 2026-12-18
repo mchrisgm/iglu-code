@@ -52,6 +52,36 @@ Reading needs `policies.read` and changing needs `policies.propose`, both for th
 person's part of the organisation. In P0 a change applies at once; approval by a
 second person comes with change requests (spec §13.1).
 
+## Access requests and temporary grants
+
+A person who lacks a feature can **request access**: one policy field, the value they
+need, a justification and a number of days, at most the `access_requests.max_days`
+setting (30 by default, in Admin → Settings → Admins & roles). They can have one open
+request per field, and can withdraw it while it is open.
+
+The owners of the person's groups decide first. If none of them acts within two
+business days (Saturdays and Sundays do not count), the request also goes to
+helpdesk: anyone whose role gives `access_requests.decide` for the person's part of
+the organisation. A person no one else owns a group of goes to helpdesk at once.
+Nobody decides their own request. Owning groups and roles count only when signed in
+with Microsoft, and a decision needs a sign-in from the last few minutes.
+
+An approval gives the value at once as a **temporary grant**, which ends by itself
+after the days asked for. Like an override it counts after every policy, so it can
+loosen a restriction for that person, and only the global ceilings cap it. It never
+takes away what the person already has: it merges with their value by the field's
+grant rule. The explanation of their entitlements names it as an approved access
+request, with its justification.
+
+- `GET /api/me/access-requests` lists one's own requests; `POST` makes one with
+  `{"field": "igloos.cores", "value": 16, "justification": "…", "days": 7}`.
+- `POST /api/me/access-requests/{id}/withdraw` withdraws one's own open request.
+- `GET /api/access-requests` lists the open requests the caller may decide now.
+- `POST /api/access-requests/{id}/decision` with `{"approve": true, "note": "…"}`.
+
+Fields a person can request are those an override can set, except suggested values,
+requirements and data source rules (asked for through data access requests, §8).
+
 ## Ceilings
 
 An admin can give a policy field a **ceiling** in Admin → Settings: the most any
@@ -66,8 +96,8 @@ removing a ceiling is reviewed and saved with the other settings changes, and ne
 A person gets the policies on every group they are in (added by hand, or through a
 linked Microsoft Entra group or GitHub team), on every group above those, and on
 Everyone. Grants are merged by each field's rule, then restrictions cap the result,
-then the person's user override sets its fields, then the global ceilings cap
-everything and cross-field rules apply (spec §5.3). Where policies only
+then the person's user override sets its fields, then their temporary grants add
+theirs, then the global ceilings cap everything and cross-field rules apply (spec §5.3). Where policies only
 suggest a value, the nearest group's suggestion wins; Everyone is the farthest.
 
 Anyone signed in can see their own result at `GET /api/entitlements`: each field's
@@ -84,6 +114,7 @@ came through.
 | Attach a policy to a group, or take it off | `policies.propose` for that group. |
 | See a setting's per-group values | `policies.read` for the whole organisation. |
 | Add a value for a group | `policies.propose` for the whole organisation. |
+| Decide an access request | Owning a group the requester is in; or, once it has waited two business days or no one else owns their groups, `access_requests.decide` for the requester. |
 
 The `viewer` role reads policies and `policy_admin` changes them. Every change needs
 a sign-in from the last few minutes, like other admin changes. In P0 a change

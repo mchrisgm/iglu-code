@@ -10,6 +10,20 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AccessRequest struct {
+	ID            pgtype.UUID
+	UserID        pgtype.UUID
+	Field         string
+	Value         []byte
+	Justification string
+	Days          int32
+	Status        string
+	DecidedBy     pgtype.UUID
+	DecidedAt     pgtype.Timestamptz
+	Note          string
+	CreatedAt     pgtype.Timestamptz
+}
+
 type ExternalGroup struct {
 	Provider string
 	Subject  string
@@ -20,6 +34,17 @@ type ExternalGroup struct {
 type FirstStartImport struct {
 	Name       string
 	ImportedAt pgtype.Timestamptz
+}
+
+type Grant struct {
+	ID        pgtype.UUID
+	UserID    pgtype.UUID
+	RequestID pgtype.UUID
+	Field     string
+	Value     []byte
+	GrantedBy pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
 }
 
 type Group struct {

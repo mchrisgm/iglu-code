@@ -1112,6 +1112,111 @@ export interface paths {
         patch: operations["changeSettings"];
         trace?: never;
     };
+    "/api/me/access-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in person's access requests.
+         * @description Newest first, decided and withdrawn ones included (spec §5.5).
+         */
+        get: operations["listMyAccessRequests"];
+        put?: never;
+        /**
+         * Ask for a locked feature for some days.
+         * @description Asks for one policy field's value (spec §5.5). The owners of the
+         *     person's groups decide first; helpdesk (`access_requests.decide`)
+         *     after two business days, or at once when no one else owns any of
+         *     their groups. An approval gives the value for `days`, then it ends
+         *     by itself.
+         *
+         *     422 `invalid_field` (`details.field` is `field` or `value`): not
+         *     something a person can request, or a value the field refuses. 422
+         *     `invalid` (`justification` or `days`): no justification, or more
+         *     days than the `access_requests.max_days` setting. 409 `duplicate`:
+         *     they already have an open request for the field.
+         */
+        post: operations["createAccessRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/access-requests/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw one's own open request.
+         * @description 404 `not_found` when the caller has no open request with that id.
+         */
+        post: operations["withdrawAccessRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/access-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The open requests the signed-in person may decide now.
+         * @description Oldest first. A group owner sees the requests of the members of the
+         *     groups they own; a holder of `access_requests.decide` sees those
+         *     whose two business days have passed, or whose requester no one
+         *     else owns a group of (`escalated`). Never one's own. Owning groups
+         *     and roles count only in a session signed in with Microsoft.
+         */
+        get: operations["listAccessRequestsToDecide"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/access-requests/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or deny an open request.
+         * @description Needs a recent sign-in (403 `step_up_required`). An approval gives
+         *     the requester the value at once, as a temporary grant that ends
+         *     after the request's days.
+         *
+         *     403 `own_request`: requesters never decide their own requests. 403
+         *     `not_routed`: helpdesk is asked to wait for the owners' two business
+         *     days. 403 `forbidden`: nothing lets the caller decide it. 404: no
+         *     such request. 409 `decided`: it is no longer open.
+         */
+        post: operations["decideAccessRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/overrides": {
         parameters: {
             query?: never;
@@ -1654,6 +1759,49 @@ export interface components {
             value: unknown;
             steps: components["schemas"]["EntitlementStep"][];
         };
+        AccessRequest: {
+            /** Format: uuid */
+            id: string;
+            field: string;
+            /** @description The value asked for. */
+            value: unknown;
+            justification: string;
+            days: number;
+            /** @enum {string} */
+            status: "pending" | "approved" | "denied" | "withdrawn";
+            /** @description The decider's note; empty when none. */
+            note: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When it was decided or withdrawn; absent while pending.
+             */
+            decided_at?: string;
+            /** @description Who decided; empty while pending, after a withdrawal or when unknown. */
+            decided_by: string;
+            /**
+             * Format: date-time
+             * @description Only when approved; when the temporary grant ends.
+             */
+            grant_expires_at?: string;
+        };
+        PendingAccessRequest: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            user_id: string;
+            /** @description The requester's display name. */
+            user: string;
+            field: string;
+            value: unknown;
+            justification: string;
+            days: number;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Helpdesk may decide it too. */
+            escalated: boolean;
+        };
         UserOverride: {
             /** Format: uuid */
             user_id: string;
@@ -1693,11 +1841,12 @@ export interface components {
         EntitlementStep: {
             /**
              * @description Where the value came from: the built-in default, the global value,
-             *     a grant or restrict policy, the person's user override, a global
+             *     a grant or restrict policy, the person's user override, a
+             *     temporary grant from an approved access request, a global
              *     ceiling, or a cross-field rule.
              * @enum {string}
              */
-            layer: "default" | "global" | "grant" | "restrict" | "override" | "ceiling" | "rule";
+            layer: "default" | "global" | "grant" | "restrict" | "override" | "temporary_grant" | "ceiling" | "rule";
             /** @description What this layer offered, which is not always the result. */
             value: unknown;
             /** @description This step moved the value. */
@@ -1990,6 +2139,7 @@ export interface components {
         };
     };
     parameters: {
+        AccessRequestId: string;
         Provider: components["schemas"]["ProviderID"];
         /** @description A registry key, such as `igloos.max_running_igloos`. */
         SettingKey: string;
@@ -3577,6 +3727,143 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listMyAccessRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        requests: components["schemas"]["AccessRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    createAccessRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description A policy field's key, such as `igloos.cores`. */
+                    field: string;
+                    /** @description The value asked for. */
+                    value: unknown;
+                    justification: string;
+                    days: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The request, pending. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    withdrawAccessRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["AccessRequestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Withdrawn. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listAccessRequestsToDecide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        requests: components["schemas"]["PendingAccessRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    decideAccessRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["AccessRequestId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    approve: boolean;
+                    /** @description Shown to the requester. */
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The request as decided. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };
     };

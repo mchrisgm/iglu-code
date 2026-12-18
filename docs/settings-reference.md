@@ -283,6 +283,22 @@ Longest activation of an eligible role. How many hours an eligible role can stay
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `access_requests.max_days`
+
+Longest temporary grant. How many days a person can ask for when they request access to a locked feature. An approved request gives them the feature for that long, then it ends by itself. Lowering this does not shorten grants already given.
+
+| | |
+|---|---|
+| Type | int, min 1, max 365 |
+| Default | `30` |
+| Subcategory | Access requests |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Igloos & resources
 
 ### `igloos.max_igloos`

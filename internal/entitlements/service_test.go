@@ -268,3 +268,37 @@ func TestAPersonsOverrideCountsUntilItEnds(t *testing.T) {
 	// An ending fires no trigger; the cache does not outlive it.
 	eventually(t, "the override ending", func() bool { return coresOf(t, s, anna) == 4.0 })
 }
+
+func TestATemporaryGrantCountsUntilItEnds(t *testing.T) {
+	s, pool := newService(t)
+	listening, stop := context.WithCancel(context.Background())
+	defer stop()
+	anna := sql(t, pool, `INSERT INTO users (display_name) VALUES ('Anna')`)
+	devs := sql(t, pool, `INSERT INTO groups (name) VALUES ('Developers')`)
+	exec(t, pool, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, devs, anna)
+	policy(t, pool, "Big", "grant", `{"igloos.cores": 8}`, devs)
+	policy(t, pool, "Cap", "restrict", `{"igloos.cores": 4}`, devs)
+	go s.Run(listening)
+	eventually(t, "listening", s.cache.listening)
+	if got := coresOf(t, s, anna); got != 4.0 {
+		t.Fatalf("cores = %v, want 4 under the cap", got)
+	}
+	ask := func(cores int, justification string) string {
+		return sql(t, pool, `INSERT INTO access_requests (user_id, field, value, justification, days, status, decided_at)
+			VALUES ($1, 'igloos.cores', to_jsonb($2::int), $3, 1, 'approved', now())`, anna, cores, justification)
+	}
+	exec(t, pool, `INSERT INTO grants (user_id, request_id, field, value, expires_at)
+		SELECT user_id, id, field, value, now() + interval '700 milliseconds' FROM access_requests WHERE id = $1`, ask(16, "Model training"))
+	exec(t, pool, `INSERT INTO grants (user_id, request_id, field, value, created_at, expires_at)
+		SELECT user_id, id, field, value, now() - interval '2 days', now() - interval '1 day' FROM access_requests WHERE id = $1`, ask(32, "Ended"))
+	eventually(t, "the grant reaching the cache", func() bool { return coresOf(t, s, anna) == 16.0 })
+	got, err := s.For(context.Background(), anna)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if from := got["igloos.cores"].From(); from.Layer != LayerTemporary || from.Reason != "Model training" {
+		t.Errorf("cores from %+v, want the temporary grant", from)
+	}
+	// An ending fires no trigger; the cache does not outlive it.
+	eventually(t, "the grant ending", func() bool { return coresOf(t, s, anna) == 4.0 })
+}

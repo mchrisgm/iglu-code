@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** access requests and temporary grants (row 11k).
+**Next task:** the access request screens (row 11k2).
 
 ## Open pull requests
 
-- `feat/p0-5.1-overrides-screen`: Admin → Overrides, the list and editor (§5.1).
+- `feat/p0-5.5-access-requests`: access requests and temporary grants, backend (§5.5).
 
 ## Merged pull requests
 
@@ -106,6 +106,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#104](https://github.com/mchrisgm/iglu-code/pull/104) Policies and effective settings on a group's page (§5.1, §5.7).
 - [#105](https://github.com/mchrisgm/iglu-code/pull/105) Per-group values on a setting in Admin → Settings (§5.7).
 - [#106](https://github.com/mchrisgm/iglu-code/pull/106) User overrides: storage, merge and API (§5.1).
+- [#107](https://github.com/mchrisgm/iglu-code/pull/107) Admin → Overrides: the list and the editor (§5.1).
 
 ## P0 order of work
 
@@ -203,8 +204,9 @@ One feature is one branch and one pull request. Dependencies first.
 | 11i2 | Attach and detach policies on a group's page; the group's **Effective settings** (D-100) | §5.1, §5.7 | done (#104) |
 | 11i3 | Per-group values on a setting in Admin → Settings, with **Add a value for a group** (D-101) | §5.7 | done (#105) |
 | 11j1 | User overrides: storage, the merge, the API (D-102) | §5.1, §5.3 | done (#106) |
-| 11j2 | Admin → Overrides: the list and the editor (D-103) | §5.1 | in review |
-| 11k | Access requests and temporary grants | §5.5 | |
+| 11j2 | Admin → Overrides: the list and the editor (D-103) | §5.1 | done (#107) |
+| 11k1 | Access requests and temporary grants: storage, routing, the merge, the API (D-104) | §5.5 | in review |
+| 11k2 | Request access, My requests and the deciders' queue screens | §5.5 | |
 | 12 | Audit log | §21 | |
 | 13 | In-app notifications | §22 | |
 | 14 | Proxmox client, provisioning, enrolment, agent, reconcile, actions | §12.1–12.6 | |
@@ -224,6 +226,10 @@ for each feature lands in that feature's PR (§30).
 
 ## Known gaps
 
+- Access requests: no 24 h warning before a grant ends, no notices to deciders or
+  requesters, a log line for audit, no igloo reconcile and no public holidays in the
+  escalation, until notifications, the audit log and igloos exist
+  ([#108](https://github.com/mchrisgm/iglu-code/issues/108), D-104).
 - Data access restrict entries (§8.3) are collected in entitlements but applied to
   the grant rules they match only once data sources exist (§8, P1), because a
   selector can only be matched against real sources (D-093).
