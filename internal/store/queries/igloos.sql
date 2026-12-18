@@ -144,10 +144,14 @@ WHERE id = @id AND version = @version;
 
 -- name: ReconcileTargets :many
 -- Running igloos, for the reconcile loop (spec §12.5).
-SELECT id, owner_id, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, settings_hash
-FROM igloos
-WHERE status = 'running' AND vmid IS NOT NULL AND ip IS NOT NULL AND node <> ''
-ORDER BY id;
+SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent_control_sealed, i.settings_json, i.settings_hash,
+       i.created_at, u.status AS owner_status
+FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.status = 'running' AND i.vmid IS NOT NULL AND i.ip IS NOT NULL AND i.node <> ''
+ORDER BY i.id;
+
+-- name: UserStatus :one
+SELECT status FROM users WHERE id = $1;
 
 -- name: ReclampIglooSettings :execrows
 -- Stores settings re-clamped to shrunk entitlements, unless they changed

@@ -1,0 +1,138 @@
+package igloos
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/notify"
+)
+
+func (f *fixture) exec(t *testing.T, sql string, args ...any) {
+	t.Helper()
+	if _, err := f.pool.Exec(context.Background(), sql, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *fixture) autosaves(t *testing.T, ig Igloo) []string {
+	t.Helper()
+	points, err := f.SavePoints(context.Background(), ig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, p := range points {
+		if p.Kind == "auto" {
+			out = append(out, p.Name)
+		}
+	}
+	return out
+}
+
+func (f *fixture) refusedStart(t *testing.T, id pgtype.UUID) string {
+	t.Helper()
+	_, err := f.Start(context.Background(), id.String(), audit.Event{Actor: audit.Actor{UserID: f.owner}})
+	var r *Refusal
+	if !errors.As(err, &r) {
+		t.Fatalf("Start = %v, want a refusal", err)
+	}
+	return r.Code
+}
+
+func TestAnIglooPastItsLifetimeIsWarnedThenSavedAndStopped(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, _, r := f.running(t, generous)
+	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"igloos.max_lifetime_days": 1}', created_at = now() - interval '23 hours' WHERE id = $1`, id)
+
+	for range 2 {
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var warned int
+	if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM notifications WHERE kind = $1", notify.IglooExpiring).Scan(&warned); err != nil || warned != 1 {
+		t.Errorf("lifetime warnings %d, %v", warned, err)
+	}
+	if status, _ := f.statusOf(t, id); status != "running" {
+		t.Fatalf("an igloo with an hour to go is %s", status)
+	}
+
+	f.exec(t, `UPDATE igloos SET created_at = now() - interval '25 hours' WHERE id = $1`, id)
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if status, reason := f.statusOf(t, id); status != "saved" {
+		t.Fatalf("after its lifetime: %s (%s)", status, reason)
+	}
+	ig, _ := f.Get(ctx, id.String())
+	if autos := f.autosaves(t, ig); len(autos) != 1 {
+		t.Errorf("autosaves %v", autos)
+	}
+	if ct, _ := f.fake.Container(f.vmidOf(t, id)); ct.Status != "stopped" {
+		t.Errorf("container %s", ct.Status)
+	}
+	if code := f.refusedStart(t, id); code != "expired" {
+		t.Errorf("starting an expired igloo: %s", code)
+	}
+	if f.audits(t, "igloo.park", "success") != 1 {
+		t.Error("the stop was not audited")
+	}
+}
+
+func TestASuspendedOwnersIglooIsSavedStoppedAndKeptFromStarting(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, _, r := f.running(t, generous)
+	f.exec(t, `UPDATE users SET status = 'suspended', suspended_reason = 'manual' WHERE id = $1`, f.owner)
+
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if status, reason := f.statusOf(t, id); status != "saved" {
+		t.Fatalf("after the suspension: %s (%s)", status, reason)
+	}
+	if code := f.refusedStart(t, id); code != "owner_suspended" {
+		t.Errorf("starting a suspended person's igloo: %s", code)
+	}
+
+	f.exec(t, `UPDATE users SET status = 'active', suspended_reason = NULL WHERE id = $1`, f.owner)
+	if _, err := f.Start(ctx, id.String(), audit.Event{Actor: audit.Actor{UserID: f.owner}}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if status, reason := f.statusOf(t, id); status != "running" {
+		t.Errorf("resumed from saved: %s (%s)", status, reason)
+	}
+}
+
+func TestOnlyTheThreeNewestAutosavesAreKept(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, _, _ := f.running(t, generous)
+	vmid := f.vmidOf(t, id)
+	for _, name := range []string{"auto-a", "auto-b", "auto-c"} {
+		if _, err := f.fake.Snapshot(ctx, "pve-mock", vmid, name, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := f.Park(ctx, id.String(), "idle"); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	ig, _ := f.Get(ctx, id.String())
+	autos := f.autosaves(t, ig)
+	if len(autos) != 3 || autos[0] != "auto-b" {
+		t.Errorf("autosaves %v, want auto-b, auto-c and the new one", autos)
+	}
+	if f.audits(t, "igloo.save_point.prune", "success") != 1 {
+		t.Error("the pruning was not audited")
+	}
+}

@@ -468,12 +468,14 @@ paths:
   /api/igloos/{id}/start:
     post:
       operationId: startIgloo
-      summary: Start a stopped igloo.
+      summary: Start a stopped or saved igloo.
       description: |
         Moves the igloo to `starting` at once and answers 202; the container
-        starts and the agent is checked in the background, then the igloo is
-        `running` (spec §12.6). Starting an igloo that is starting or running
-        changes nothing. Open to the owner and to holders of
+        takes the size its settings ask for, starts and the agent is checked
+        in the background, then the igloo is `running` (spec §12.6). Starting
+        an igloo that is starting or running changes nothing. An igloo whose
+        owner is suspended (`owner_suspended`) or that has reached its
+        maximum lifetime (`expired`) stays stopped: 409. Open to the owner and to holders of
         `igloos.control` (with a fresh sign-in) for the owner's part of the
         organisation. Repeating a request with the same `Idempotency-Key`
         returns the first answer.

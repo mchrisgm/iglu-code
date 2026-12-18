@@ -2286,7 +2286,7 @@ type ServerInterface interface {
 	// SnapshotIgloo Take a named save point of a running or stopped igloo.
 	// (POST /api/igloos/{id}/snapshot)
 	SnapshotIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params SnapshotIglooParams)
-	// StartIgloo Start a stopped igloo.
+	// StartIgloo Start a stopped or saved igloo.
 	// (POST /api/igloos/{id}/start)
 	StartIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params StartIglooParams)
 	// StopIgloo Stop a running igloo.
@@ -11483,7 +11483,7 @@ type StrictServerInterface interface {
 	// SnapshotIgloo Take a named save point of a running or stopped igloo.
 	// (POST /api/igloos/{id}/snapshot)
 	SnapshotIgloo(ctx context.Context, request SnapshotIglooRequestObject) (SnapshotIglooResponseObject, error)
-	// StartIgloo Start a stopped igloo.
+	// StartIgloo Start a stopped or saved igloo.
 	// (POST /api/igloos/{id}/start)
 	StartIgloo(ctx context.Context, request StartIglooRequestObject) (StartIglooResponseObject, error)
 	// StopIgloo Stop a running igloo.

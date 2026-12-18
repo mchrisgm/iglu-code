@@ -36,7 +36,7 @@ var policyFields = []Definition{
 		Type: TypeInt, Default: 0, Min: zero, Unit: "MB", Category: "igloos_resources", Subcategory: "Size", Merge: MergeMax, Control: ControlHard, Restart: RestartIgloo, Scopes: igloo}),
 	policy(Definition{Key: "igloos.disk_gb", Label: "Disk per igloo", Help: "The largest disk one igloo may have.",
 		Type: TypeInt, Default: 0, Min: zero, Unit: "GB", Category: "igloos_resources", Subcategory: "Size", Merge: MergeMax, Control: ControlHard, Restart: RestartIgloo, Scopes: igloo}),
-	policy(Definition{Key: "igloos.max_lifetime_days", Label: "Igloo lifetime", Help: "How long an igloo may exist before it is removed. 0 means it may live for ever.",
+	policy(Definition{Key: "igloos.max_lifetime_days", Label: "Igloo lifetime", Help: "How long an igloo may run after it is made. A day before the end its owner is warned; at the end Iglu saves it and stops it, and it cannot start again. 0 means no limit.",
 		Type: TypeInt, Default: 30, Min: zero, Unit: "days", ZeroIsUnlimited: true, Category: "igloos_resources", Subcategory: "Lifetime", Merge: MergeMax, Control: ControlHard, Scopes: igloo}),
 	policy(Definition{Key: "igloos.idle_stop_minutes", Label: "Stop when idle after", Help: "How long an igloo may sit unused before Iglu stops it. 0 means it is never stopped for being idle.",
 		Type: TypeInt, Default: 60, Min: zero, Unit: "minutes", ZeroIsUnlimited: true, Category: "igloos_resources", Subcategory: "Lifetime", Merge: MergeMax, Control: ControlHard, Scopes: igloo}),

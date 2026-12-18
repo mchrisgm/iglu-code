@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** reconcile: idle stop, lifetime, suspended users, blocked templates (row 14f2b).
+**Next task:** suspended owners' igloos deleted, blocked templates' grace (row 14f2c).
 
 ## Open pull requests
 
-- `feat/p0-12.5-restart-resources`: resources on the next restart (§12.5).
+- `feat/p0-12.5-lifecycle-rules`: saving and stopping by rule (§12.5, §12.8).
 
 ## Merged pull requests
 
@@ -131,6 +131,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#134](https://github.com/mchrisgm/iglu-code/pull/134) Listing igloos, start and stop, the per-igloo lock and `Idempotency-Key` (§12.6, §12.1).
 - [#135](https://github.com/mchrisgm/iglu-code/pull/135) Save points: list, snapshot, delete, restore and reset with confirmation (§12.6, §12.8).
 - [#136](https://github.com/mchrisgm/iglu-code/pull/136) Deleting an igloo after its name is typed (§12.6).
+- [#137](https://github.com/mchrisgm/iglu-code/pull/137) Smaller resources on the next restart, restart action (§12.5).
 
 ## P0 order of work
 
@@ -254,12 +255,13 @@ One feature is one branch and one pull request. Dependencies first.
 | 14g1 | `GET /api/igloos`, `GET /api/igloos/{id}`, start and stop (owner or `igloos.control` with step-up), the status as the per-igloo lock, `Idempotency-Key` (D-125) | §12.6, §12.1 | done (#134) |
 | 14g2a | Save points: list, snapshot (`saving.save_points_max`), delete, restore and reset with confirmation and later save points discarded (D-126) | §12.6, §12.8 | done (#135) |
 | 14g2b | Delete an igloo (typed name, `iglu-deleting-…` rename first, address released, `igloos.delete_any`) (D-127) | §12.6 | done (#136) |
-| 14f2a | Smaller resources and docker on the next restart, the owner told once, `POST /api/igloos/{id}/restart` (D-128) | §12.5 | in review |
-| 14f2b | Reconcile: idle stop, max lifetime (24 h warning), suspended users, blocked templates' grace period | §12.5, §12.7 | |
+| 14f2a | Smaller resources and docker on the next restart, the owner told once, `POST /api/igloos/{id}/restart` (D-128) | §12.5 | done (#137) |
+| 14f2b | Saving and stopping by rule: max lifetime (24 h warning), suspended owners; autosaves kept to three; start from `saved` (D-129) | §12.5, §12.8 | in review |
+| 14f2c | Deleting suspended owners' igloos after `SUSPENDED_DELETE_DAYS`; blocked templates' grace period | §4, §12.7 | |
 | 15 | Cloning existing repos | §10 | |
 | 16 | New-igloo setup dialog with "Start from" | §6 | |
 | 17 | Save state ("Finish work"), with the dirty-work warning on delete, reset, restore and transfer (needs git status, row 15) | §12.8 | |
-| 18 | Workspace proxy | §20 | |
+| 18 | Workspace proxy, with `last_active_at` and idle stop (D-129) | §20, §12.5 | |
 | 19 | P0 close: `ponytail-audit`, ship checklist, fixes, tier summary | | |
 
 Large rows (11, 14) will be split into several PRs when they are planned. Mock mode

@@ -86,13 +86,13 @@ type action struct {
 	work    func(ctx context.Context, ig Igloo, was string) error
 }
 
-// Start starts a stopped igloo's container and waits for its agent (spec
+// Start starts a stopped or saved igloo's container and waits for its agent (spec
 // §12.6). by says who asked, for the audit record.
 func (s *Service) Start(ctx context.Context, id string, by audit.Event) (Igloo, error) {
 	return s.act(ctx, id, by, &action{
-		name: "start", from: []string{"stopped"}, to: "starting", detail: "Starting the container", done: "running",
-		already: []string{"starting", "running"},
-		work:    func(ctx context.Context, ig Igloo, _ string) error { return s.startWork(ctx, ig) },
+		name: "start", from: []string{"stopped", "saved"}, to: "starting", detail: "Starting the container", done: "running",
+		already: []string{"starting", "running"}, check: s.startable,
+		work: func(ctx context.Context, ig Igloo, _ string) error { return s.startWork(ctx, ig) },
 	})
 }
 

@@ -31,9 +31,10 @@ type Entitlements interface {
 // Reconciler keeps running igloos as their settings and their owners'
 // entitlements say (spec §12.5).
 // shortcut: settings re-clamping, the agent configuration, the baseline
-// firewall and resources waiting for a restart only. Drive mounts (§8.5,
-// P1), idle stop, lifetime, suspended users, blocked templates and the rest
-// join the loop with their own features (STATUS row 14f2b and later).
+// firewall, resources waiting for a restart, lifetime and suspended owners
+// only. Drive mounts (§8.5, P1), idle stop (row 18), blocked templates and
+// deleting suspended owners' igloos (row 14f2c), budgets and the rest join
+// the loop with their own features.
 type Reconciler struct {
 	svc     *Service
 	network network.Config
@@ -110,6 +111,9 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 // entitlements, the agent configured as they say, the baseline firewall in
 // place. Each fix is audited with what it changed.
 func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error {
+	if parked, err := r.rules(ctx, t); err != nil || parked {
+		return err
+	}
 	settings, err := r.reclamp(ctx, t)
 	if err != nil {
 		return err
@@ -162,6 +166,36 @@ func (r *Reconciler) restartNeeded(ctx context.Context, t store.ReconcileTargets
 		return err
 	}
 	return r.fixed(ctx, t, "restart_needed", changes)
+}
+
+// rules saves and stops an igloo whose owner is suspended or that has
+// reached its maximum lifetime, and warns the owner 24 hours before the
+// lifetime ends (spec §4, §12.5, §12.8). It says whether it stopped the igloo.
+func (r *Reconciler) rules(ctx context.Context, t store.ReconcileTargetsRow) (bool, error) {
+	why := ""
+	end, limited, err := lifetimeEnd(t.SettingsJson, t.CreatedAt.Time)
+	if err != nil {
+		return false, err
+	}
+	now := r.svc.Now()
+	switch {
+	case t.OwnerStatus != "active":
+		why = "the owner is suspended"
+	case limited && !now.Before(end):
+		why = "the igloo reached its maximum lifetime"
+	case limited && now.After(end.Add(-24*time.Hour)):
+		_, err := r.notices.SendOnce(ctx, "igloo:"+t.ID.String()+"/lifetime-24h", []string{t.OwnerID.String()}, notify.Notice{
+			Kind: notify.IglooExpiring, Severity: "warning", Link: "/?igloo=" + t.ID.String(),
+			Title: "An igloo stops tomorrow",
+			Body:  "It reaches its maximum lifetime on " + end.UTC().Format("2 January 2006 at 15:04 UTC") + ". Iglu then saves it and stops it for good. Push any work you want to keep.",
+		})
+		return false, err
+	}
+	if why == "" {
+		return false, nil
+	}
+	_, err = r.svc.Park(ctx, t.ID.String(), why)
+	return true, err
 }
 
 // reclamp holds the igloo's settings to its owner's entitlements (spec §5.4:

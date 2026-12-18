@@ -405,7 +405,7 @@ Disk per igloo. The largest disk one igloo may have.
 
 ### `igloos.max_lifetime_days`
 
-Igloo lifetime. How long an igloo may exist before it is removed. 0 means it may live for ever.
+Igloo lifetime. How long an igloo may run after it is made. A day before the end its owner is warned; at the end Iglu saves it and stops it, and it cannot start again. 0 means no limit.
 
 | | |
 |---|---|
