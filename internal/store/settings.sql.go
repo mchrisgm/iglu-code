@@ -11,6 +11,15 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteCeiling = `-- name: DeleteCeiling :exec
+DELETE FROM setting_ceilings WHERE key = $1
+`
+
+func (q *Queries) DeleteCeiling(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, deleteCeiling, key)
+	return err
+}
+
 const deleteSetting = `-- name: DeleteSetting :exec
 DELETE FROM settings WHERE key = $1
 `
@@ -38,6 +47,37 @@ func (q *Queries) GetSetting(ctx context.Context, key string) (Setting, error) {
 		&i.ChangeRequestID,
 	)
 	return i, err
+}
+
+const listCeilings = `-- name: ListCeilings :many
+SELECT key, value_json
+FROM setting_ceilings
+ORDER BY key
+`
+
+type ListCeilingsRow struct {
+	Key       string
+	ValueJson []byte
+}
+
+func (q *Queries) ListCeilings(ctx context.Context) ([]ListCeilingsRow, error) {
+	rows, err := q.db.Query(ctx, listCeilings)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCeilingsRow
+	for rows.Next() {
+		var i ListCeilingsRow
+		if err := rows.Scan(&i.Key, &i.ValueJson); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listSettingValues = `-- name: ListSettingValues :many
@@ -125,6 +165,24 @@ type SeedSettingParams struct {
 // Stores a first-start value; a value that is already stored wins.
 func (q *Queries) SeedSetting(ctx context.Context, arg SeedSettingParams) error {
 	_, err := q.db.Exec(ctx, seedSetting, arg.Key, arg.ValueJson)
+	return err
+}
+
+const upsertCeiling = `-- name: UpsertCeiling :exec
+INSERT INTO setting_ceilings (key, value_json, updated_by)
+VALUES ($1, $2, $3)
+ON CONFLICT (key) DO UPDATE
+SET value_json = EXCLUDED.value_json, updated_by = EXCLUDED.updated_by, updated_at = now()
+`
+
+type UpsertCeilingParams struct {
+	Key       string
+	ValueJson []byte
+	UpdatedBy pgtype.UUID
+}
+
+func (q *Queries) UpsertCeiling(ctx context.Context, arg UpsertCeilingParams) error {
+	_, err := q.db.Exec(ctx, upsertCeiling, arg.Key, arg.ValueJson, arg.UpdatedBy)
 	return err
 }
 

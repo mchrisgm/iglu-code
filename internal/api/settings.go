@@ -43,7 +43,7 @@ func (s *Server) ChangeSettings(ctx context.Context, request ChangeSettingsReque
 	}
 	changes := make([]settings.Change, 0, len(request.Body.Changes))
 	for _, c := range request.Body.Changes {
-		change := settings.Change{Key: c.Key, Reset: deref(c.Reset)}
+		change := settings.Change{Key: c.Key, Reset: deref(c.Reset), Ceiling: deref(c.Ceiling)}
 		if c.Value != nil {
 			raw, err := json.Marshal(c.Value)
 			if err != nil {
@@ -79,9 +79,11 @@ func (s *Server) ChangeSettings(ctx context.Context, request ChangeSettingsReque
 		return nil, err
 	}
 	out := ChangeSettings200JSONResponse{Applied: []SettingValue{}}
+	sent := map[string]bool{}   // a value and a ceiling change show the setting once
 	for _, c := range changes { // in the order they were sent
 		for _, v := range values {
-			if v.Key == c.Key {
+			if v.Key == c.Key && !sent[c.Key] {
+				sent[c.Key] = true
 				def, _ := registry.Lookup(v.Key)
 				out.Applied = append(out.Applied, settingValue(def, v))
 			}
@@ -142,6 +144,11 @@ func settingValue(def registry.Definition, v settings.Value) SettingValue {
 	}
 	if !def.Sensitive {
 		_ = json.Unmarshal(v.Value, &out.Value) // validated when stored; null if not
+		if v.Ceiling != nil {
+			var c any
+			_ = json.Unmarshal(v.Ceiling, &c) // validated when read
+			out.Ceiling = c
+		}
 	}
 	return out
 }
@@ -178,6 +185,7 @@ func (s *Server) GetSettingsRegistry(_ context.Context, _ GetSettingsRegistryReq
 			Sensitive:   d.Sensitive,
 			FourEyes:    d.RequiresFourEyes(),
 			Since:       d.Since,
+			HasCeiling:  d.HasCeiling(),
 			EnvSeed:     optional(d.EnvSeed),
 		}
 		if len(d.Allowed) > 0 {

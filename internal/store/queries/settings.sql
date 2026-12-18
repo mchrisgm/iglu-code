@@ -31,3 +31,17 @@ SELECT s.key, s.value_json, s.updated_at, COALESCE(u.display_name, '')::text AS 
 FROM settings s
 LEFT JOIN users u ON u.id = s.updated_by
 ORDER BY s.key;
+
+-- name: UpsertCeiling :exec
+INSERT INTO setting_ceilings (key, value_json, updated_by)
+VALUES ($1, $2, $3)
+ON CONFLICT (key) DO UPDATE
+SET value_json = EXCLUDED.value_json, updated_by = EXCLUDED.updated_by, updated_at = now();
+
+-- name: DeleteCeiling :exec
+DELETE FROM setting_ceilings WHERE key = $1;
+
+-- name: ListCeilings :many
+SELECT key, value_json
+FROM setting_ceilings
+ORDER BY key;

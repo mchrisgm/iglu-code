@@ -188,3 +188,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Policies can be read, created, changed, deleted and attached to groups through
   `/api/admin/policies` and `/api/admin/groups/{group}/policies`. See
   [Policies](docs/admin/policies.md).
+- Settings that policies set can have a global ceiling, kept apart from the global
+  value, that caps what any policy gives: `PATCH /api/admin/settings` with
+  `"ceiling": true`.

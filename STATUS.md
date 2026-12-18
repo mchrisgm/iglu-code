@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** stored global ceilings (row 11g3).
+**Next task:** ceilings in Admin → Settings (row 11g3b).
 
 ## Open pull requests
 
-- `feat/p0-5.3-cross-field-rules`: cross-field rules in entitlements (§5.3).
+- `feat/p0-5.3-ceilings`: stored global ceilings (§5.3, §5.7).
 
 ## Merged pull requests
 
@@ -96,6 +96,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#93](https://github.com/mchrisgm/iglu-code/pull/93) Attaching policies to groups (§5.1).
 - [#94](https://github.com/mchrisgm/iglu-code/pull/94) The policies API (§5.1, §28).
 - [#95](https://github.com/mchrisgm/iglu-code/pull/95) The entitlements merge (§5.3).
+- [#96](https://github.com/mchrisgm/iglu-code/pull/96) Cross-field rules in entitlements (§5.3).
 
 ## P0 order of work
 
@@ -183,8 +184,9 @@ One feature is one branch and one pull request. Dependencies first.
 | 11f2 | Attaching policies to groups and taking them off (D-090) | §5.1 | done (#93) |
 | 11f3 | Policies API: `/api/admin/policies`, `/api/admin/groups/{id}/policies` (D-091) | §28 | done (#94) |
 | 11g1 | Entitlements merge: grants by each field's rule, restrictions and ceilings as caps, preferences from the nearest group, the steps behind each value (D-092) | §5.3, §5.7 | done (#95) |
-| 11g2 | Cross-field rules: local editor, export and local forwarding off unless file transfer allows them (D-093) | §5.3 | in review |
-| 11g3 | Stored global ceilings, edited in Admin → Settings | §5.3, §5.7 | |
+| 11g2 | Cross-field rules: local editor, export and local forwarding off unless file transfer allows them (D-093) | §5.3 | done (#96) |
+| 11g3a | Stored global ceilings and the settings API for them (D-094) | §5.3, §5.7 | in review |
+| 11g3b | Ceilings shown and edited in Admin → Settings | §5.7 | |
 | 11g4 | A person's groups and policies from the database, cache with invalidation, `GET /api/entitlements` with the explanation map | §5.3 | |
 | 11h | `validate_settings(entitlements, settings)` | §5.4 | |
 | 11i | Policy editor, a group's **Effective settings**, per-group values on Admin → Settings | §5.2, §5.7, §29 | |

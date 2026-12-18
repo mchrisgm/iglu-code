@@ -23,6 +23,21 @@ registry, not in the database. Created by migration `00001`.
 
 Indexes: the primary key on `key`.
 
+### `setting_ceilings`
+
+Global ceilings: a cap on what any policy gives, for the numbers, enums and objects
+of them that policies set (§5.3 step 5). Kept apart from `settings`, whose value is
+only what people get when no policy sets the field (D-092, D-094). Created by
+migration `00018`.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `key` | `text` | no | Primary key. The registry key, for example `igloos.cores`. |
+| `value_json` | `jsonb` | no | The ceiling, validated against the registry definition. |
+| `updated_by` | `uuid` | yes | Foreign key to `users`, set to null if the user is deleted. |
+| `updated_at` | `timestamptz` | no | Defaults to `now()`. |
+| `change_request_id` | `uuid` | yes | Becomes a foreign key to `change_requests`. |
+
 ## Identity
 
 Created by migration `00002` (spec §4).

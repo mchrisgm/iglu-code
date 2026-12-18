@@ -270,3 +270,19 @@ func TestEnvironmentSeedNamesAreUniqueAndUpperCase(t *testing.T) {
 		t.Errorf("LOGIN_PROVIDERS seeds %q, want identity.login_providers (spec §4)", seen["LOGIN_PROVIDERS"])
 	}
 }
+
+func TestOnlyNumbersAndEnumsSetInPoliciesHaveCeilings(t *testing.T) {
+	for key, want := range map[string]bool{
+		"igloos.cores": true, "network.network_mode": true, "audit.command_audit": true, "workspace.vm_sizes": true,
+		"features.docker": false, "network.egress_sets": false, "workspace.default_app": false, "admins.min_admins": false,
+		"data.data_access_restrict": false, "runtimes.allowed": false, "defaults.dialog": false,
+	} {
+		def, ok := Lookup(key)
+		if !ok {
+			t.Fatalf("%s is not in the registry", key)
+		}
+		if def.HasCeiling() != want {
+			t.Errorf("%s: HasCeiling = %v, want %v", key, def.HasCeiling(), want)
+		}
+	}
+}
