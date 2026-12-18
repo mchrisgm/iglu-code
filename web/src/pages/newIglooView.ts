@@ -126,3 +126,9 @@ export function progress(status: IglooStatus, cloning: boolean): { steps: string
   const steps = statuses.map((s) => (s === 'running' ? 'Ready' : choiceWord(s)))
   return { steps, at: statuses.indexOf(status), done: status === 'running', failed: status === 'error' }
 }
+
+/** The labels of the settings an edit changes, and of those among them that wait for the igloo's next start (spec §5.4). */
+export function changedSettings(defs: SettingDefinition[], before: Record<string, unknown>, after: Record<string, unknown>): { changed: string[]; restart: string[] } {
+  const changed = defs.filter((d) => d.key in after && JSON.stringify(before[d.key]) !== JSON.stringify(after[d.key]))
+  return { changed: changed.map((d) => d.label), restart: changed.filter((d) => d.restart === 'igloo').map((d) => d.label) }
+}

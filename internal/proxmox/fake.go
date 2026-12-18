@@ -206,6 +206,9 @@ func (f *Fake) Config(_ context.Context, node string, vmid int) (map[string]stri
 	for k := range c.Config {
 		out[k] = c.Config.Get(k)
 	}
+	for disk, size := range c.Disks { // as pct.conf lists a disk: volume,size=…
+		out[disk] = "local:vm-" + strconv.Itoa(vmid) + "-" + disk + ",size=" + size
+	}
 	return out, nil
 }
 

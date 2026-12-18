@@ -110,32 +110,15 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 	if err != nil {
 		return answer{}, err
 	}
-	settings := make(map[string]json.RawMessage, len(asked))
-	for key, v := range asked {
-		if settings[key], err = json.Marshal(v); err != nil {
-			return answer{}, err
-		}
-	}
-	normalised, violations, err := entitlements.ValidateSettings(registry.All(), ents, settings)
-	if err != nil {
-		return answer{}, err
-	}
 	allowed := entitled[[]string](ents, "igloos.allowed_templates")
+	var wrong []entitlements.Violation
 	if !slices.Contains(allowed, n.Template) {
 		list, _ := json.Marshal(allowed)
-		violations = append(violations, entitlements.Violation{Field: "template_id", Code: "not_entitled", Message: "You may not use this template.", Allowed: list})
+		wrong = append(wrong, entitlements.Violation{Field: "template_id", Code: "not_entitled", Message: "You may not use this template.", Allowed: list})
 	}
-	if len(violations) > 0 {
-		// The dialog never offers these, so the request was changed on the way.
-		fields := make([]string, len(violations))
-		for i, v := range violations {
-			fields[i] = v.Field
-		}
-		s.record(ctx, audit.Event{Action: "settings.tamper", TargetType: "user", TargetID: n.Owner, Outcome: audit.Denied,
-			Details: map[string]any{"fields": fields}})
-		return refusedAnswer(refused{status: http.StatusUnprocessableEntity,
-			body:    Error{Error: "settings_not_allowed", Message: "Some settings are beyond what you may choose."},
-			details: map[string]any{"violations": violationsOut(violations)}})
+	normalised, refusal, err := s.checkSettings(ctx, n.Owner, ents, asked, wrong...)
+	if refusal != nil || err != nil {
+		return *refusal, err
 	}
 	n.Settings = normalised
 	n.MaxIgloos, n.MaxRunning = entitled[int](ents, "igloos.max_igloos"), entitled[int](ents, "igloos.max_running_igloos")
@@ -154,6 +137,40 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 	}
 	body, err := json.Marshal(igloo(ig))
 	return answer{http.StatusAccepted, body}, err
+}
+
+// checkSettings checks settings asked for against the owner's entitlements,
+// with any other violations found, and normalises them (spec §6). A
+// violation answers 422 and records settings.tamper: the dialog never offers
+// one, so the request was changed on the way.
+func (s *Server) checkSettings(ctx context.Context, owner string, ents map[string]entitlements.Field, asked map[string]any,
+	wrong ...entitlements.Violation) (map[string]json.RawMessage, *answer, error) {
+	settings := make(map[string]json.RawMessage, len(asked))
+	for key, v := range asked {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return nil, &answer{}, err
+		}
+		settings[key] = raw
+	}
+	normalised, violations, err := entitlements.ValidateSettings(registry.All(), ents, settings)
+	if err != nil {
+		return nil, &answer{}, err
+	}
+	violations = append(violations, wrong...)
+	if len(violations) == 0 {
+		return normalised, nil, nil
+	}
+	fields := make([]string, len(violations))
+	for i, v := range violations {
+		fields[i] = v.Field
+	}
+	s.record(ctx, audit.Event{Action: "settings.tamper", TargetType: "user", TargetID: owner, Outcome: audit.Denied,
+		Details: map[string]any{"fields": fields}})
+	a, err := refusedAnswer(refused{status: http.StatusUnprocessableEntity,
+		body:    Error{Error: "settings_not_allowed", Message: "Some settings are beyond what you may choose."},
+		details: map[string]any{"violations": violationsOut(violations)}})
+	return nil, &a, err
 }
 
 func violationsOut(vs []entitlements.Violation) []SettingViolation {

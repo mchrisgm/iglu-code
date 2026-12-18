@@ -2138,6 +2138,12 @@ type DeleteIglooParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// EditIglooSettingsJSONBody defines body for EditIglooSettings for application/json ContentType.
+type EditIglooSettingsJSONBody struct {
+	// Settings Its igloo settings (key → value), as the dialog shows them.
+	Settings map[string]any `json:"settings"`
+}
+
 // CloneIntoIglooParams defines parameters for CloneIntoIgloo.
 type CloneIntoIglooParams struct {
 	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
@@ -2367,6 +2373,9 @@ type CreateIglooJSONRequestBody = NewIgloo
 
 // ValidateSettingsJSONRequestBody defines body for ValidateSettings for application/json ContentType.
 type ValidateSettingsJSONRequestBody = SettingsCheck
+
+// EditIglooSettingsJSONRequestBody defines body for EditIglooSettings for application/json ContentType.
+type EditIglooSettingsJSONRequestBody EditIglooSettingsJSONBody
 
 // CloneIntoIglooJSONRequestBody defines body for CloneIntoIgloo for application/json ContentType.
 type CloneIntoIglooJSONRequestBody = CloneRequest
@@ -2601,6 +2610,9 @@ type ServerInterface interface {
 	// GetIgloo One igloo.
 	// (GET /api/igloos/{id})
 	GetIgloo(w http.ResponseWriter, r *http.Request, id IglooId)
+	// EditIglooSettings Edit a running, stopped or saved igloo's settings.
+	// (PATCH /api/igloos/{id})
+	EditIglooSettings(w http.ResponseWriter, r *http.Request, id IglooId)
 	// CloneIntoIgloo Clone a repository into a running igloo.
 	// (POST /api/igloos/{id}/clone)
 	CloneIntoIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params CloneIntoIglooParams)
@@ -4566,6 +4578,32 @@ func (siw *ServerInterfaceWrapper) GetIgloo(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// EditIglooSettings operation middleware
+func (siw *ServerInterfaceWrapper) EditIglooSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EditIglooSettings(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CloneIntoIgloo operation middleware
 func (siw *ServerInterfaceWrapper) CloneIntoIgloo(w http.ResponseWriter, r *http.Request) {
 
@@ -5892,6 +5930,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/choices", wrapper.GetIglooChoices)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}", wrapper.DeleteIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}", wrapper.GetIgloo)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/igloos/{id}", wrapper.EditIglooSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/save-points", wrapper.ListSavePoints)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}/save-points/{name}", wrapper.DeleteSavePoint)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/snapshot", wrapper.SnapshotIgloo)
@@ -10419,6 +10458,118 @@ func (response GetIgloo404JSONResponse) VisitGetIglooResponse(w http.ResponseWri
 	return err
 }
 
+type EditIglooSettingsRequestObject struct {
+	Id   IglooId `json:"id"`
+	Body *EditIglooSettingsJSONRequestBody
+}
+
+type EditIglooSettingsResponseObject interface {
+	VisitEditIglooSettingsResponse(w http.ResponseWriter) error
+}
+
+type EditIglooSettings200JSONResponse struct {
+	Igloo Igloo `json:"igloo"`
+
+	// Restart The changed setting keys that wait for a restart.
+	Restart []string `json:"restart"`
+}
+
+func (response EditIglooSettings200JSONResponse) VisitEditIglooSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditIglooSettings400JSONResponse struct{ ErrorJSONResponse }
+
+func (response EditIglooSettings400JSONResponse) VisitEditIglooSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditIglooSettings401JSONResponse Error
+
+func (response EditIglooSettings401JSONResponse) VisitEditIglooSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditIglooSettings403JSONResponse Error
+
+func (response EditIglooSettings403JSONResponse) VisitEditIglooSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditIglooSettings404JSONResponse Error
+
+func (response EditIglooSettings404JSONResponse) VisitEditIglooSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditIglooSettings409JSONResponse Error
+
+func (response EditIglooSettings409JSONResponse) VisitEditIglooSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditIglooSettings422JSONResponse Error
+
+func (response EditIglooSettings422JSONResponse) VisitEditIglooSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CloneIntoIglooRequestObject struct {
 	Id     IglooId `json:"id"`
 	Params CloneIntoIglooParams
@@ -13183,6 +13334,9 @@ type StrictServerInterface interface {
 	// GetIgloo One igloo.
 	// (GET /api/igloos/{id})
 	GetIgloo(ctx context.Context, request GetIglooRequestObject) (GetIglooResponseObject, error)
+	// EditIglooSettings Edit a running, stopped or saved igloo's settings.
+	// (PATCH /api/igloos/{id})
+	EditIglooSettings(ctx context.Context, request EditIglooSettingsRequestObject) (EditIglooSettingsResponseObject, error)
 	// CloneIntoIgloo Clone a repository into a running igloo.
 	// (POST /api/igloos/{id}/clone)
 	CloneIntoIgloo(ctx context.Context, request CloneIntoIglooRequestObject) (CloneIntoIglooResponseObject, error)
@@ -15158,6 +15312,39 @@ func (sh *strictHandler) GetIgloo(w http.ResponseWriter, r *http.Request, id Igl
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetIglooResponseObject); ok {
 		if err := validResponse.VisitGetIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EditIglooSettings operation middleware
+func (sh *strictHandler) EditIglooSettings(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request EditIglooSettingsRequestObject
+
+	request.Id = id
+
+	var body EditIglooSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.EditIglooSettings(ctx, request.(EditIglooSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EditIglooSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EditIglooSettingsResponseObject); ok {
+		if err := validResponse.VisitEditIglooSettingsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

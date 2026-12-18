@@ -3671,3 +3671,40 @@ four-eyes approval (§13.1) is impossible because only one person holds
   warning that nobody can approve changes that need no approval would only confuse.
 - A failed check shows nothing rather than an error: the page itself says when Iglu
   cannot be reached.
+
+## D-148: Editing an igloo's settings (§5.4, §12.6)
+
+The spec: "The owner can open **Edit settings** on a saved or running igloo, which
+reopens the dialog with current values. Some changes, such as size and docker, need a
+restart, and the dialog says which."
+
+- **`PATCH /api/igloos/{id}` with `{settings}`, owner only.** An admin who may see the
+  igloo is answered 403 `owner_only`, anyone else 404. Admins already shape other
+  people's igloos through policies and overrides, which the reconciler applies; a
+  second way in would need its own approval rules.
+- **Running, stopped and saved igloos.** The spec names saved and running; a stopped
+  igloo is the same case as a saved one (its changes wait for the next start), so it
+  is offered too. Other statuses answer 409 `busy`.
+- **Checked as at create.** The settings asked for are laid over the stored ones (so
+  settings the dialog does not draw keep their values rather than falling back to
+  defaults), then checked against the owner's entitlements with the create path's
+  code: a violation answers 422 and records `settings.tamper`. Entitlements that grew
+  since the igloo was made apply only through an edit, as §5.4 says.
+- **"Needs a restart" is the registry's `restart: igloo`.** The dialog lists the
+  changed settings that carry it while the igloo runs; a stopped or saved igloo takes
+  every change at its next start. The answer's `restart` lists the same keys, and the
+  card then offers Restart now. Changes without the flag reach a running igloo on the
+  reconciler's next pass, which compares the agent configuration's hash.
+- **The disk grows at the next start and never shrinks.** Proxmox cannot shrink a
+  container disk, so an edit below the stored size answers 409 `disk_shrink`. Every
+  start reads the size from the container's `rootfs` entry (`…,size=20G`, pct.conf)
+  and grows it when the settings ask for more.
+- **One audit record per edit,** `igloo.settings`, with each changed key before and
+  after, in the same transaction as the update; an edit that changes nothing writes
+  nothing. The update only applies while the settings are still those the edit
+  started from and the igloo is in an editable status, so two edits cannot silently
+  overwrite each other.
+- **The dialog is the new-igloo dialog in an edit mode**: no Start from, name,
+  template or repositories (fixed once made), no presets or counts, "Undo my changes"
+  instead of "Reset to my defaults", and Save settings stays off until something
+  changed.

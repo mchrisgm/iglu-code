@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -146,7 +148,36 @@ func (s *Service) resize(ctx context.Context, ig Igloo) error {
 			return fmt.Errorf("the container's size was not changed: %w", err)
 		}
 	}
+	// An edit may have grown the disk (spec §5.4); it never shrinks one.
+	if mb, ok := diskMB(have["rootfs"]); ok && mb < int64(size.DiskGB)*1024 {
+		if err := s.task(ctx, func() (string, error) {
+			return s.pve.Resize(ctx, ig.Node, int(ig.Vmid.Int32), "rootfs", strconv.Itoa(size.DiskGB)+"G")
+		}); err != nil {
+			return fmt.Errorf("the disk did not grow: %w", err)
+		}
+	}
 	return nil
+}
+
+// diskMB reads the size from a Proxmox disk entry such as
+// "local-zfs:subvol-101-disk-0,size=10G" (pct.conf), in MB.
+func diskMB(entry string) (int64, bool) {
+	for part := range strings.SplitSeq(entry, ",") {
+		v, ok := strings.CutPrefix(part, "size=")
+		if !ok || v == "" {
+			continue
+		}
+		unit := map[byte]int64{'K': -1, 'M': 1, 'G': 1024, 'T': 1024 * 1024}[v[len(v)-1]]
+		n, err := strconv.ParseInt(v[:len(v)-1], 10, 64)
+		switch {
+		case err != nil || unit == 0:
+			return 0, false
+		case unit < 0:
+			return n / 1024, true
+		}
+		return n * unit, true
+	}
+	return 0, false
 }
 
 func (s *Service) stopWork(ctx context.Context, ig Igloo) error {

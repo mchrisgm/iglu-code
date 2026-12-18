@@ -246,3 +246,10 @@ RETURNING *;
 
 -- name: DeletePreset :execrows
 DELETE FROM igloo_presets WHERE id = @id AND user_id = @user_id;
+
+-- name: EditIglooSettings :one
+-- Stores an igloo's edited settings while it is running, stopped or saved
+-- and its settings are still those the edit started from (spec §5.4).
+UPDATE igloos SET settings_json = @settings_json
+WHERE id = @id AND settings_json = @was AND status IN ('running', 'stopped', 'saved')
+RETURNING *;

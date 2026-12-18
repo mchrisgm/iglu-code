@@ -95,17 +95,20 @@ export function Dashboard() {
 }
 
 function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) => void }) {
-  const [doing, setDoing] = useState<'start' | 'stop'>()
+  const [doing, setDoing] = useState<'start' | 'stop' | 'restart'>()
   const [problem, setProblem] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [finishing, setFinishing] = useState(false)
   const [points, setPoints] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [waiting, setWaiting] = useState<string[]>([])
   const can = actions(igloo.status)
   const size = sizeText(igloo.settings)
 
-  const act = (what: 'start' | 'stop') => {
+  const act = (what: 'start' | 'stop' | 'restart') => {
     setDoing(what)
     setProblem('')
+    setWaiting([])
     postJSON<Igloo>(`/api/igloos/${igloo.id}/${what}`).then(
       (i) => {
         setDoing(undefined)
@@ -150,6 +153,14 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
           {problem}
         </p>
       )}
+      {waiting.length > 0 && igloo.status === 'running' && (
+        <div className="notice igloo__waiting" role="status" data-tour="igloo-restart-needed">
+          <p>Settings saved. {waiting.length === 1 ? 'One change waits' : `${waiting.length} changes wait`} for a restart.</p>
+          <Button loading={doing === 'restart'} onClick={() => act('restart')} data-tour="igloo-restart">
+            Restart now
+          </Button>
+        </div>
+      )}
       <div className="igloo__actions">
         {can.start && (
           <Button variant="primary" icon="play" loading={doing === 'start'} onClick={() => act('start')} data-tour="igloo-start">
@@ -179,6 +190,11 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
             Stop
           </Button>
         )}
+        {can.edit && (
+          <Button variant="ghost" onClick={() => setEditing(true)} data-tour="igloo-edit">
+            Edit settings
+          </Button>
+        )}
         {can.savePoints && (
           <Button variant="ghost" onClick={() => setPoints(true)} data-tour="igloo-save-points">
             Save points
@@ -190,6 +206,16 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
           </Button>
         )}
       </div>
+      {editing && (
+        <NewIgloo
+          editing={igloo}
+          onClose={() => setEditing(false)}
+          onSaved={(i, restart) => {
+            setWaiting(restart)
+            onChanged(i)
+          }}
+        />
+      )}
       {points && (
         <SavePoints
           igloo={igloo}

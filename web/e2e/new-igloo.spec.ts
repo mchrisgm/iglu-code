@@ -19,6 +19,7 @@ const removeAll = (page: Page) =>
   })
 
 test('the new-igloo dialog offers only what the person may choose and follows the igloo to Ready', async ({ page }, testInfo) => {
+  test.slow()
   const project = testInfo.project.name
   await signInAs(page, 'Microsoft', people[project])
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
@@ -88,5 +89,28 @@ test('the new-igloo dialog offers only what the person may choose and follows th
   await expect(card).toContainText('Running')
   await expect(card).toContainText('2 cores · 4 GB memory · 20 GB disk')
   await expect(card).toContainText('firm/QuantResearch/pricing')
+
+  // Edit settings (spec §5.4): the dialog reopens with the current values and says what waits for a restart.
+  await card.getByRole('button', { name: 'Edit settings' }).click()
+  const edit = page.getByRole('dialog', { name: 'Edit settings of pricing' })
+  const editCores = edit.getByRole('spinbutton', { name: 'Cores per igloo' })
+  await expect(editCores).toHaveValue('2')
+  await expect(edit.getByRole('textbox', { name: 'Name' })).toHaveCount(0)
+  const saveSettings = edit.getByRole('button', { name: 'Save settings' })
+  await expect(saveSettings).toBeDisabled()
+  await editCores.fill('3')
+  await expect(edit.getByText('Cores per igloo takes effect when pricing restarts.')).toBeVisible()
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  await shot(page, 'edit-igloo', project)
+  await saveSettings.click()
+  await expect(edit).toBeHidden()
+  await expect(card).toContainText('3 cores · 4 GB memory · 20 GB disk')
+  await expect(card.getByText('Settings saved. One change waits for a restart.')).toBeVisible()
+  await shot(page, 'edit-igloo-saved', project)
+  await card.getByRole('button', { name: 'Restart now' }).click()
+  await expect(card.getByText('Settings saved.')).toBeHidden()
+  await expect(card).toContainText('Running', { timeout: 30_000 })
   await removeAll(page)
 })

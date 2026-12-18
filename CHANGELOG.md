@@ -336,3 +336,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
   [When someone leaves](docs/admin/offboarding.md#merging-two-records-of-one-person).
 - The admin area warns on every page while fewer than two people (or
   `admins.min_admins`, if higher) can use the admin role.
+- Owners can edit a running, stopped or saved igloo's settings (Edit settings on its
+  card). The dialog reopens with the current values, held to the owner's
+  entitlements, and says which changes wait for a restart; the card then offers
+  Restart now. A disk can grow but not shrink. Each edit is audited as
+  `igloo.settings`.
