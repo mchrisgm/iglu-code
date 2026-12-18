@@ -289,3 +289,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Mock mode seeds the demo organisation of the spec (§30) at its first start:
   nested groups linked to the mock directory's Entra groups and GitHub team, with
   their grant and restrict policies, so the demo people can make igloos.
+- The Dashboard shows each igloo as a card with its status, template,
+  repositories, size and time left, kept current while it changes, with Start, Stop
+  and Delete.

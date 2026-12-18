@@ -3526,7 +3526,7 @@ components:
           description: Absent when Proxmox does not say.
     Igloo:
       type: object
-      required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at]
+      required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings]
       properties:
         id:
           type: string
@@ -3558,6 +3558,15 @@ components:
           type: string
           format: date-time
           description: When the status last changed.
+        repos:
+          type: array
+          description: The repositories it was made with, cloned at its first start.
+          items:
+            $ref: "#/components/schemas/CloneRequest"
+        settings:
+          type: object
+          description: Its igloo settings, as stored (key → value).
+          additionalProperties: true
     ProviderID:
       type: string
       enum: [microsoft, github]

@@ -1,0 +1,77 @@
+import type { components } from '../api/schema'
+
+export type Igloo = components['schemas']['Igloo']
+export type IglooStatus = Igloo['status']
+type Repo = components['schemas']['CloneRequest']
+type Settings = Record<string, unknown>
+
+const labels: Record<IglooStatus, string> = {
+  queued: 'Queued',
+  creating: 'Creating',
+  starting: 'Starting',
+  configuring: 'Configuring',
+  cloning: 'Cloning',
+  running: 'Running',
+  stopping: 'Stopping',
+  stopped: 'Stopped',
+  saving: 'Saving',
+  saved: 'Saved',
+  restoring: 'Restoring',
+  archived: 'Archived',
+  quarantined: 'Quarantined',
+  error: 'Error',
+  deleting: 'Deleting',
+}
+
+/** The status in words, shown beside its icon. */
+export const statusLabel = (s: IglooStatus) => labels[s]
+
+/** Warm for running, red for trouble, blue while something is happening. */
+export function statusTone(s: IglooStatus): 'running' | 'neutral' | 'info' | 'danger' {
+  if (s === 'running') return 'running'
+  if (s === 'error' || s === 'quarantined') return 'danger'
+  return busy(s) ? 'info' : 'neutral'
+}
+
+const settled: IglooStatus[] = ['running', 'stopped', 'saved', 'archived', 'quarantined', 'error']
+
+/** Whether the igloo is on its way somewhere, so its card should be refreshed. */
+export const busy = (s: IglooStatus) => !settled.includes(s)
+
+/** Which card buttons apply: the server refuses the rest anyway. */
+export const actions = (s: IglooStatus) => ({
+  start: s === 'stopped' || s === 'saved',
+  stop: s === 'running',
+  remove: !busy(s),
+})
+
+const gb = (mb: number) => `${Number((mb / 1024).toFixed(1))} GB`
+
+/** "2 cores · 4 GB memory · 20 GB disk", from the stored settings. */
+export function sizeText(settings: Settings): string {
+  const cores = settings['igloos.cores'], memory = settings['igloos.memory_mb'], disk = settings['igloos.disk_gb']
+  if (typeof cores !== 'number' || typeof memory !== 'number' || typeof disk !== 'number') return ''
+  return `${cores} ${cores === 1 ? 'core' : 'cores'} · ${gb(memory)} memory · ${disk} GB disk`
+}
+
+/** The repositories it was made with, in a few words. */
+export function repoText(repos: Repo[]): string {
+  if (repos.length === 0) return 'Blank workspace'
+  const first = repos[0].branch ? `${repos[0].repo} (${repos[0].branch})` : repos[0].repo
+  return repos.length === 1 ? first : `${repos[0].repo} and ${repos.length - 1} more`
+}
+
+const hour = 3_600_000
+
+/** How long is left before Iglu saves and stops it for good (spec §12.5). */
+export function lifetimeText(createdAt: string, settings: Settings, now: Date): string {
+  const days = settings['igloos.max_lifetime_days']
+  if (typeof days !== 'number' || days <= 0) return 'No time limit'
+  const left = new Date(createdAt).getTime() + days * 24 * hour - now.getTime()
+  if (left <= 0) return 'Lifetime over'
+  if (left < 48 * hour) {
+    const hours = Math.max(1, Math.round(left / hour))
+    return `Ends in ${hours} ${hours === 1 ? 'hour' : 'hours'}`
+  }
+  return `Ends in ${Math.floor(left / (24 * hour))} days`
+}

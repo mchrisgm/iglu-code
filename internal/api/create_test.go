@@ -54,7 +54,8 @@ func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
 	body := `{"name":"risk-model","template_id":"base","repos":[{"provider":"github","repo":"firm/app"}],"settings":{"igloos.cores":2}}`
 	rec = sendJSONKeyed(s, "/api/igloos", "new-1", body, dave)
 	made := decode[Igloo](t, rec)
-	if rec.Code != http.StatusAccepted || made.Status != IglooStatusQueued || made.TemplateId != "base" {
+	if rec.Code != http.StatusAccepted || made.Status != IglooStatusQueued || made.TemplateId != "base" ||
+		len(made.Repos) != 1 || made.Repos[0].Repo != "firm/app" || made.Settings["igloos.cores"] != 2.0 {
 		t.Fatalf("create = %d %s", rec.Code, rec.Body)
 	}
 	if again := sendJSONKeyed(s, "/api/igloos", "new-1", body, dave); again.Code != http.StatusAccepted || decode[Igloo](t, again).Id != made.Id {
