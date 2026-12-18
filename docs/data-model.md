@@ -524,6 +524,28 @@ igloo owns it.
 | `node`, `name`, `tags` | `text` | no | As Proxmox reports them. |
 | `first_seen`, `last_seen` | `timestamptz` | no | |
 
+### `templates`
+
+Igloo templates (migration `00028`, spec §12.7), one row per built version. Key
+`(id, version)`; `id` is what `igloos.template_id` and the `igloos.allowed_templates`
+policy name.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `text` | no | Lower-case letters, digits and hyphens. |
+| `version` | `text` | no | Such as `2026.12.1`. |
+| `name`, `description`, `flavour` | `text` | no | |
+| `build_id` | `text` | no | Empty until registration (14d). |
+| `status` | `text` | no | `current`, `deprecated` or `blocked`; no new igloo from a blocked one. |
+| `vmid` | `integer` | no | The template container on Proxmox. |
+| `built_at` | `timestamptz` | no | |
+| `agent_version` | `text` | no | |
+| `package_manifest_json`, `vuln_summary_json` | `jsonb` | no | `{}` until scanned. |
+| `sbom_ref` | `text` | no | |
+| `scanned_at` | `timestamptz` | yes | |
+| `min_role` | `text` | no | |
+| `enrol_key_hash` | `bytea` | yes | Set at registration (§12.3). |
+
 ### `ip_allocations`
 
 Static igloo addresses (migration `00027`, spec §7.1). A row is active until

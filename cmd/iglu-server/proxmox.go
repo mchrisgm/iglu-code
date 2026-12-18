@@ -9,14 +9,26 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 // mockTemplate is the template container the mock Proxmox starts with.
 const mockTemplate = 9000
+
+// registerMockTemplate makes the mock Proxmox's template container the
+// "base" template, so mock igloos can be built (spec §30).
+func registerMockTemplate(ctx context.Context, pool *pgxpool.Pool) error {
+	return store.New(pool).UpsertTemplate(ctx, store.UpsertTemplateParams{
+		ID: "base", Version: "2026.12.1", Name: "Base", Description: "Debian with code-server and the Iglu agent.",
+		Flavour: "base", Status: "current", Vmid: mockTemplate,
+	})
+}
 
 // connectProxmox returns the Proxmox API igloos run on, or nil while
 // cluster.pve_url is empty (spec §12.1). It refuses settings that cannot work,

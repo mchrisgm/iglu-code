@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -62,7 +63,7 @@ func NewFake(templates ...int) *Fake {
 		tasks:      map[string]fakeTask{},
 	}
 	for _, id := range templates {
-		f.containers[id] = &FakeContainer{VMID: id, Name: "template-" + strconv.Itoa(id), Status: "stopped", Template: true, Config: url.Values{}, Disks: map[string]string{"rootfs": "8G"}}
+		f.containers[id] = &FakeContainer{VMID: id, Name: "template-" + strconv.Itoa(id), Status: "stopped", Template: true, Config: url.Values{"unprivileged": {"1"}}, Disks: map[string]string{"rootfs": "8G"}}
 	}
 	return f
 }
@@ -142,7 +143,12 @@ func (f *Fake) Clone(_ context.Context, req CloneRequest) (string, error) {
 	if _, taken := f.containers[req.NewID]; taken {
 		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: fmt.Sprintf("CT %d already exists on node '%s'", req.NewID, f.node)}
 	}
-	cfg := url.Values{"hostname": {req.Hostname}, "description": {req.Description}}
+	cfg := url.Values{}
+	for k, v := range tpl.Config {
+		cfg[k] = append([]string(nil), v...)
+	}
+	cfg.Set("hostname", req.Hostname)
+	cfg.Set("description", req.Description)
 	disks := map[string]string{}
 	for k, v := range tpl.Disks {
 		disks[k] = v
@@ -159,6 +165,13 @@ func (f *Fake) Configure(_ context.Context, node string, vmid int, values url.Va
 	if err != nil {
 		return err
 	}
+	// Like Proxmox for an API token: feature flags other than nesting are
+	// root@pam's alone.
+	for _, flag := range strings.Split(values.Get("features"), ",") {
+		if name, _, _ := strings.Cut(flag, "="); flag != "" && name != "nesting" {
+			return &Error{Kind: Denied, Op: "PUT config", Status: http.StatusForbidden, Message: "changing feature flags (except nesting) is only allowed for root@pam"}
+		}
+	}
 	for k, v := range values {
 		if k == "delete" {
 			for _, gone := range v {
@@ -169,6 +182,21 @@ func (f *Fake) Configure(_ context.Context, node string, vmid int, values url.Va
 		c.Config[k] = append([]string(nil), v...)
 	}
 	return nil
+}
+
+// Config implements API.
+func (f *Fake) Config(_ context.Context, node string, vmid int) (map[string]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, err := f.container("GET config", node, vmid)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(c.Config))
+	for k := range c.Config {
+		out[k] = c.Config.Get(k)
+	}
+	return out, nil
 }
 
 // Resize implements API.

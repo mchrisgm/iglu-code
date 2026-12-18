@@ -7,9 +7,28 @@ package store
 
 import (
 	"context"
+	"net"
+	"net/netip"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const claimQueuedIgloo = `-- name: ClaimQueuedIgloo :one
+UPDATE igloos SET status = 'creating', status_detail = '', error = '', status_at = now()
+WHERE id = (
+    SELECT id FROM igloos WHERE status = 'queued' ORDER BY created_at, id
+    FOR UPDATE SKIP LOCKED LIMIT 1)
+RETURNING id
+`
+
+// Takes the igloo that has waited longest off the provision queue. SKIP
+// LOCKED lets every Iglu instance take a different one.
+func (q *Queries) ClaimQueuedIgloo(ctx context.Context) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, claimQueuedIgloo)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
 
 const deleteIglooOrphansExcept = `-- name: DeleteIglooOrphansExcept :exec
 DELETE FROM igloo_orphans WHERE NOT (vmid = ANY(coalesce($1::int[], '{}')))
@@ -54,7 +73,7 @@ func (q *Queries) IglooOrphans(ctx context.Context) ([]IglooOrphan, error) {
 
 const igloosWithContainers = `-- name: IgloosWithContainers :many
 SELECT id, vmid::int AS vmid, status, owner_id FROM igloos
-WHERE vmid IS NOT NULL AND status NOT IN ('queued', 'archived', 'error')
+WHERE vmid IS NOT NULL AND status NOT IN ('queued', 'creating', 'archived', 'error')
 `
 
 type IgloosWithContainersRow struct {
@@ -65,6 +84,8 @@ type IgloosWithContainersRow struct {
 }
 
 // Igloos that should have a container on Proxmox.
+// An igloo still being created may not have its container yet; if it never
+// gets one, the stuck check catches it.
 func (q *Queries) IgloosWithContainers(ctx context.Context) ([]IgloosWithContainersRow, error) {
 	rows, err := q.db.Query(ctx, igloosWithContainers)
 	if err != nil {
@@ -88,6 +109,36 @@ func (q *Queries) IgloosWithContainers(ctx context.Context) ([]IgloosWithContain
 		return nil, err
 	}
 	return items, nil
+}
+
+const insertIgloo = `-- name: InsertIgloo :one
+INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id
+`
+
+type InsertIglooParams struct {
+	OwnerID         pgtype.UUID
+	Name            string
+	Description     string
+	TemplateID      string
+	TemplateVersion string
+	SettingsJson    []byte
+}
+
+// A new igloo waits in the provision queue.
+func (q *Queries) InsertIgloo(ctx context.Context, arg InsertIglooParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, insertIgloo,
+		arg.OwnerID,
+		arg.Name,
+		arg.Description,
+		arg.TemplateID,
+		arg.TemplateVersion,
+		arg.SettingsJson,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertIglooEvent = `-- name: InsertIglooEvent :exec
@@ -123,6 +174,114 @@ func (q *Queries) MarkIglooError(ctx context.Context, arg MarkIglooErrorParams) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const moveIglooStatus = `-- name: MoveIglooStatus :execrows
+UPDATE igloos SET status = $1, status_detail = $2, status_at = now()
+WHERE id = $3 AND status = $4
+`
+
+type MoveIglooStatusParams struct {
+	Status         string
+	Detail         string
+	ID             pgtype.UUID
+	ExpectedStatus string
+}
+
+// Moves an igloo on to its next status, unless something else moved it.
+func (q *Queries) MoveIglooStatus(ctx context.Context, arg MoveIglooStatusParams) (int64, error) {
+	result, err := q.db.Exec(ctx, moveIglooStatus,
+		arg.Status,
+		arg.Detail,
+		arg.ID,
+		arg.ExpectedStatus,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const provisionPlan = `-- name: ProvisionPlan :one
+SELECT i.id, i.short_id, i.owner_id, i.name, i.settings_json, i.vmid, i.node, i.ip, i.mac,
+       -- The owner's sign-in name: the Microsoft UPN, else the GitHub login.
+       coalesce((SELECT login FROM identities d WHERE d.user_id = i.owner_id
+                 ORDER BY d.provider <> 'microsoft', d.linked_at LIMIT 1), '')::text AS upn,
+       i.template_id, i.template_version,
+       t.vmid AS template_vmid, t.status AS template_status
+FROM igloos i
+LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
+WHERE i.id = $1
+`
+
+type ProvisionPlanRow struct {
+	ID              pgtype.UUID
+	ShortID         pgtype.Text
+	OwnerID         pgtype.UUID
+	Name            string
+	SettingsJson    []byte
+	Vmid            pgtype.Int4
+	Node            string
+	Ip              *netip.Addr
+	Mac             net.HardwareAddr
+	Upn             string
+	TemplateID      string
+	TemplateVersion string
+	TemplateVmid    pgtype.Int4
+	TemplateStatus  pgtype.Text
+}
+
+// What provisioning needs to know about one igloo and its template.
+func (q *Queries) ProvisionPlan(ctx context.Context, id pgtype.UUID) (ProvisionPlanRow, error) {
+	row := q.db.QueryRow(ctx, provisionPlan, id)
+	var i ProvisionPlanRow
+	err := row.Scan(
+		&i.ID,
+		&i.ShortID,
+		&i.OwnerID,
+		&i.Name,
+		&i.SettingsJson,
+		&i.Vmid,
+		&i.Node,
+		&i.Ip,
+		&i.Mac,
+		&i.Upn,
+		&i.TemplateID,
+		&i.TemplateVersion,
+		&i.TemplateVmid,
+		&i.TemplateStatus,
+	)
+	return i, err
+}
+
+const setIglooDetail = `-- name: SetIglooDetail :exec
+UPDATE igloos SET status_detail = $1 WHERE id = $2 AND status = $3
+`
+
+type SetIglooDetailParams struct {
+	Detail string
+	ID     pgtype.UUID
+	Status string
+}
+
+// Says which step an igloo is on, without restarting its stuck timer.
+func (q *Queries) SetIglooDetail(ctx context.Context, arg SetIglooDetailParams) error {
+	_, err := q.db.Exec(ctx, setIglooDetail, arg.Detail, arg.ID, arg.Status)
+	return err
+}
+
+const setIglooNode = `-- name: SetIglooNode :exec
+UPDATE igloos SET node = $1 WHERE id = $2
+`
+
+type SetIglooNodeParams struct {
+	Node string
+	ID   pgtype.UUID
+}
+
+func (q *Queries) SetIglooNode(ctx context.Context, arg SetIglooNodeParams) error {
+	_, err := q.db.Exec(ctx, setIglooNode, arg.Node, arg.ID)
+	return err
 }
 
 const setIglooVMID = `-- name: SetIglooVMID :execrows
@@ -194,6 +353,35 @@ func (q *Queries) UpsertIglooOrphan(ctx context.Context, arg UpsertIglooOrphanPa
 		arg.Node,
 		arg.Name,
 		arg.Tags,
+	)
+	return err
+}
+
+const upsertTemplate = `-- name: UpsertTemplate :exec
+INSERT INTO templates (id, version, name, description, flavour, status, vmid)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (id, version) DO NOTHING
+`
+
+type UpsertTemplateParams struct {
+	ID          string
+	Version     string
+	Name        string
+	Description string
+	Flavour     string
+	Status      string
+	Vmid        int32
+}
+
+func (q *Queries) UpsertTemplate(ctx context.Context, arg UpsertTemplateParams) error {
+	_, err := q.db.Exec(ctx, upsertTemplate,
+		arg.ID,
+		arg.Version,
+		arg.Name,
+		arg.Description,
+		arg.Flavour,
+		arg.Status,
+		arg.Vmid,
 	)
 	return err
 }

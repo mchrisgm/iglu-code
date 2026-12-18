@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** provisioning queue and steps (row 14c2).
+**Next task:** internal CA and agent enrolment (row 14d).
 
 ## Open pull requests
 
-- `feat/p0-7-igloo-network`: igloo addresses and the baseline firewall (§7.1, §7.3).
+- `feat/p0-12.2-provisioning`: templates table and the provision queue and steps (§12.2).
 
 ## Merged pull requests
 
@@ -122,6 +122,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#124](https://github.com/mchrisgm/iglu-code/pull/124) Timed notices for roles, grants and escalated requests (§22).
 - [#125](https://github.com/mchrisgm/iglu-code/pull/125) Proxmox client, mock Proxmox, settings and startup checks (§12.1).
 - [#126](https://github.com/mchrisgm/iglu-code/pull/126) Igloo records, container ids under a lock, startup recovery and the orphans list (§12.1).
+- [#127](https://github.com/mchrisgm/iglu-code/pull/127) Igloo addresses, fixed MACs and the baseline firewall (§7.1, §7.3).
 
 ## P0 order of work
 
@@ -236,10 +237,10 @@ One feature is one branch and one pull request. Dependencies first.
 | 14 | Igloo lifecycle on Proxmox, in slices: | §12.1–12.6 | |
 | 14a | Proxmox client: API token, TLS, timeouts, retries that never repeat a write, typed errors, task waits, storage check at startup, `/readyz`, mock Proxmox, `cluster.pve_*` settings, token script (D-117) | §12.1 | done (#125) |
 | 14b | Igloo records (`igloos`, `igloo_events`, `igloo_orphans`), container ids under a DB lock checked against the cluster, startup recovery (orphans, missing containers, stuck states), `GET /api/admin/igloos/orphans` (D-118) | §12.1, §27 | done (#126) |
-| 14c1 | Igloo network: `network.*` settings, static addresses with cool-down, fixed MACs, Proxmox firewall calls, the baseline firewall and applying it (D-119) | §7.1, §7.3 | in review |
-| 14c2 | Provisioning queue and steps: clone, configure, resize, firewall, start, statuses, `base` snapshot, step durations | §12.2 | |
-| 14d | Internal CA and agent enrolment (`POST /internal/enrol`, per-igloo token) | §12.3 | |
-| 14e | The agent (`iglu-agent`): fixed actions, pinned TLS, token and timestamp checks | §12.4 | |
+| 14c1 | Igloo network: `network.*` settings, static addresses with cool-down, fixed MACs, Proxmox firewall calls, the baseline firewall and applying it (D-119) | §7.1, §7.3 | done (#127) |
+| 14c2 | Provisioning queue and steps: `templates` table, FIFO queue shared by instances, clone, configure, resize, firewall, start, statuses, step durations as events (D-120) | §12.2, §12.7 | in review |
+| 14d | Internal CA and agent enrolment (`POST /internal/enrol`, per-igloo token), `iglu-admin template register` | §12.3, §12.7 | |
+| 14e | The agent (`iglu-agent`): fixed actions, pinned TLS, token and timestamp checks; `configuring`, then the `base` snapshot (D-120) | §12.4, §12.2 | |
 | 14f | Reconcile loop (60 s and on change), drift fixes, bounded workers | §12.5 | |
 | 14g | Actions: start, stop, snapshot, restore, reset, delete and the rest, each authorised and audited; the per-igloo lock and `Idempotency-Key` | §12.6, §12.1 | |
 | 15 | Cloning existing repos | §10 | |
@@ -258,6 +259,8 @@ for each feature lands in that feature's PR (§30).
 
 ## Known gaps
 
+- Docker igloos get `nesting=1` but not `keyctl=1`, which Proxmox reserves for
+  `root@pam`; it needs iglu-hostd ([#128](https://github.com/mchrisgm/iglu-code/issues/128), D-120).
 - Audit events are not written when the keyring cannot open a stored audit key
   ([#117](https://github.com/mchrisgm/iglu-code/issues/117), D-111).
 - Audit events are written after the change, in their own transaction, so a crash

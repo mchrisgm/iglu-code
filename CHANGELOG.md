@@ -235,3 +235,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Igloo network settings (`network.igloo_subnet` and four more). Each igloo will get a
   fixed address and MAC, and a Proxmox firewall that drops everything except Iglu's
   listener, its proxy and the resolver. See [Igloo network](docs/admin/network.md).
+- Igloo templates (`templates`) and the provision queue: igloos are built oldest first
+  from their template (clone, size, network, tags, disk, firewall) and started. A
+  privileged or blocked template is refused. Docker igloos get `nesting=1`; `keyctl=1`
+  follows ([#128](https://github.com/mchrisgm/iglu-code/issues/128)).

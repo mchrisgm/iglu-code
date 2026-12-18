@@ -2818,3 +2818,61 @@ themselves, "including nested groups". It does not say what
 - **Not yet:** the cluster IPSets `iglu_infra` and `iglu_services`, the gateway's
   nftables config and `scripts/verify-network.sh` (§7.2) need the deploy docs; data
   source rules come with §8; hosted-site and SSH rules with §24 and local IDE.
+
+## D-120: The provision queue and its steps (§12.2)
+
+- **Queue.** The queue is the `igloos` table itself: igloos in `queued`, oldest first.
+  A worker takes one with `UPDATE … WHERE id = (SELECT … FOR UPDATE SKIP LOCKED)` and
+  moves it to `creating` in the same statement, so any number of Iglu instances share
+  the queue and never build the same igloo twice. Each instance runs four workers; an
+  idle worker looks again every five seconds. Capacity admission (§12.9) and the
+  placement scheduler (§15.3) are P1, so for now every queued igloo is built as soon as
+  a worker is free, on the node its template container is on (a full clone of a
+  local-storage template has to start on that node anyway). Marked `shortcut:` in
+  `Provisioner.Run`.
+- **Templates.** Provisioning needs to know which container to clone, so the
+  `templates` table of §12.7 arrives now, with all its columns. Its key is
+  `(id, version)`: `id` names the template, as `igloos.template_id` and the
+  `igloos.allowed_templates` policy already do, and several versions of one template
+  can exist. Registration (`iglu-admin template register`, with the enrolment key) comes
+  with enrolment (14d). Mock mode registers the mock template container 9000 as
+  `base 2026.12.1`. A template that is not registered or is `blocked` puts the igloo in
+  error before anything is made.
+- **Steps.** `address` (container id, then address and MAC), `clone`, `configure`,
+  `resize`, `firewall`, then the igloo moves to `starting` and `start`. Afterwards the
+  igloo waits in `starting` ("Waiting for the igloo to check in") for enrolment (§12.3,
+  14d). `status_detail` names the current step; it does not restart the 15-minute stuck
+  timer, which only a status change does.
+- **Configure.** Cores, memory, swap (memory / 2, at most 4 GB), `net0`, `onboot=0` and
+  the tags `iglu;iglu-<short id>;owner-<first 8 hex of the owner id>`. Hostname
+  `iglu-<name>` and the description `Iglu igloo <id> owner <UPN>` are set by the clone.
+  The UPN is the Microsoft sign-in name, else the GitHub login.
+- **Unprivileged.** Proxmox documents `unprivileged` as "should not be modified
+  manually" after creation, and clones inherit it from the template. So instead of
+  setting it, provisioning reads the clone's config and refuses a privileged template
+  with a readable error. `GET /nodes/{node}/lxc/{vmid}/config` (needs `VM.Audit`, in
+  the token's role) is added to the Proxmox client and mock as `Config`.
+- **Docker.** Proxmox lets an API token change only the `nesting` feature flag; `keyctl`
+  and every other flag are `root@pam`'s alone (checked in pve-container's
+  `check_ct_modify_config_perm`). Iglu never runs as `root@pam`, so docker igloos get
+  `nesting=1` now, and `keyctl=1` waits for iglu-hostd, which runs as root on the node
+  and arrives with drive mounts (§8.5) ([#128](https://github.com/mchrisgm/iglu-code/issues/128)).
+  The mock Proxmox refuses those flags the same way. A template that carries feature
+  flags has them removed when docker is off; Proxmox allows that for `nesting` only.
+- **Failures.** A failed step puts the igloo in `error` with the reason as `error`, an
+  `igloo_events` row `provision.failed` with the step, and a log line. Provisioning is
+  a system action with no actor, so it writes no audit event; creating, retrying and
+  deleting an igloo are audited by their API calls (14g). If the igloo's status moved on
+  during the build (for example recovery gave up on it), the build stops quietly.
+- **Step durations.** Each step writes `provision.step` with its duration in
+  milliseconds. Iglu has no metrics endpoint until §19 (P1); the provision-time
+  histogram is built from these events then.
+- **`base` snapshot.** §12.2 takes it "after the first successful configure, before
+  repo setup". That configure is the agent's (step 7, status `configuring`), so the
+  snapshot moves to the agent slice (14e) instead of being taken on a container that
+  has not yet enrolled.
+- **Recovery.** An igloo still in `creating` is no longer judged "container missing" at
+  startup, because its container may not exist yet; if it never gets one, the stuck
+  check catches it. The provision queue starts only after this instance's recovery pass.
+- **Drive mounts.** Step 2's bind mounts and step 4's host mounts need iglu-hostd and
+  drives (§8.5, P1); marked `shortcut:` in the firewall step.

@@ -9,7 +9,9 @@ UPDATE igloos SET vmid = @vmid::int WHERE id = @id AND vmid IS NULL;
 -- name: IgloosWithContainers :many
 -- Igloos that should have a container on Proxmox.
 SELECT id, vmid::int AS vmid, status, owner_id FROM igloos
-WHERE vmid IS NOT NULL AND status NOT IN ('queued', 'archived', 'error');
+-- An igloo still being created may not have its container yet; if it never
+-- gets one, the stuck check catches it.
+WHERE vmid IS NOT NULL AND status NOT IN ('queued', 'creating', 'archived', 'error');
 
 -- name: StuckIgloos :many
 -- Igloos in a transitional state since before a time.
@@ -35,3 +37,47 @@ DELETE FROM igloo_orphans WHERE NOT (vmid = ANY(coalesce(@vmids::int[], '{}')));
 
 -- name: IglooOrphans :many
 SELECT vmid, node, name, tags, first_seen, last_seen FROM igloo_orphans ORDER BY vmid;
+
+-- name: InsertIgloo :one
+-- A new igloo waits in the provision queue.
+INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json)
+VALUES (@owner_id, @name, @description, @template_id, @template_version, @settings_json)
+RETURNING id;
+
+-- name: ClaimQueuedIgloo :one
+-- Takes the igloo that has waited longest off the provision queue. SKIP
+-- LOCKED lets every Iglu instance take a different one.
+UPDATE igloos SET status = 'creating', status_detail = '', error = '', status_at = now()
+WHERE id = (
+    SELECT id FROM igloos WHERE status = 'queued' ORDER BY created_at, id
+    FOR UPDATE SKIP LOCKED LIMIT 1)
+RETURNING id;
+
+-- name: ProvisionPlan :one
+-- What provisioning needs to know about one igloo and its template.
+SELECT i.id, i.short_id, i.owner_id, i.name, i.settings_json, i.vmid, i.node, i.ip, i.mac,
+       -- The owner's sign-in name: the Microsoft UPN, else the GitHub login.
+       coalesce((SELECT login FROM identities d WHERE d.user_id = i.owner_id
+                 ORDER BY d.provider <> 'microsoft', d.linked_at LIMIT 1), '')::text AS upn,
+       i.template_id, i.template_version,
+       t.vmid AS template_vmid, t.status AS template_status
+FROM igloos i
+LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
+WHERE i.id = @id;
+
+-- name: SetIglooNode :exec
+UPDATE igloos SET node = @node WHERE id = @id;
+
+-- name: SetIglooDetail :exec
+-- Says which step an igloo is on, without restarting its stuck timer.
+UPDATE igloos SET status_detail = @detail WHERE id = @id AND status = @status;
+
+-- name: MoveIglooStatus :execrows
+-- Moves an igloo on to its next status, unless something else moved it.
+UPDATE igloos SET status = @status, status_detail = @detail, status_at = now()
+WHERE id = @id AND status = @expected_status;
+
+-- name: UpsertTemplate :exec
+INSERT INTO templates (id, version, name, description, flavour, status, vmid)
+VALUES (@id, @version, @name, @description, @flavour, @status, @vmid)
+ON CONFLICT (id, version) DO NOTHING;

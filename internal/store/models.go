@@ -288,6 +288,25 @@ type SettingCeiling struct {
 	ChangeRequestID pgtype.UUID
 }
 
+type Template struct {
+	ID                  string
+	Version             string
+	Name                string
+	Description         string
+	Flavour             string
+	BuildID             string
+	Status              string
+	Vmid                int32
+	BuiltAt             pgtype.Timestamptz
+	AgentVersion        string
+	PackageManifestJson []byte
+	SbomRef             string
+	VulnSummaryJson     []byte
+	ScannedAt           pgtype.Timestamptz
+	MinRole             string
+	EnrolKeyHash        []byte
+}
+
 type User struct {
 	ID              pgtype.UUID
 	DisplayName     string

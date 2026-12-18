@@ -257,3 +257,16 @@ func TestFirewallRulesRoundTrip(t *testing.T) {
 		t.Errorf("deleted %q, %v", deleted, err)
 	}
 }
+
+func TestConfigReadsEveryValueAsText(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api2/json/nodes/pve1/lxc/20001/config" {
+			t.Errorf("path %s", r.URL.Path)
+		}
+		_, _ = io.WriteString(w, `{"data":{"unprivileged":1,"hostname":"iglu-demo","memory":4096}}`)
+	})
+	cfg, err := c.Config(context.Background(), "pve1", 20001)
+	if err != nil || cfg["unprivileged"] != "1" || cfg["hostname"] != "iglu-demo" || cfg["memory"] != "4096" {
+		t.Fatalf("config = %v, %v", cfg, err)
+	}
+}
