@@ -722,6 +722,11 @@ type Me struct {
 	// Identities The accounts this person can sign in with, oldest link first.
 	Identities []Identity `json:"identities"`
 
+	// OwnsGroups Whether this session owns an Iglu group, which opens the Groups
+	// screens without an admin role (counted in Microsoft sessions only,
+	// like roles). For showing screens only: every route checks again.
+	OwnsGroups bool `json:"owns_groups"`
+
 	// Permissions The admin permissions this session holds, for the whole
 	// organisation or a part of it, sorted. Empty for most people and
 	// for every session not signed in with Microsoft. For showing and

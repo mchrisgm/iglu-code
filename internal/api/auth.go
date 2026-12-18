@@ -323,6 +323,9 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 		}
 		me.Permissions = held.Names()
 	}
+	if me.OwnsGroups, err = s.owns(ctx, session, "ListGroups", ""); err != nil {
+		return nil, err
+	}
 	return GetMe200JSONResponse(me), nil
 }
 

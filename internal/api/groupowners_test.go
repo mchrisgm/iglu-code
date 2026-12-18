@@ -53,6 +53,15 @@ func TestAnOwnerSeesTheirGroupsAndManagesTheirMembersWithoutARole(t *testing.T) 
 		want("GET members of "+id, call(s, http.MethodGet, base+"/"+id+"/members", dave), status)
 	}
 
+	// /api/me tells the screens that Dave owns groups, so they offer Groups.
+	ownsGroups := func(session *http.Cookie) bool {
+		t.Helper()
+		return decode[Me](t, call(s, http.MethodGet, "/api/me", session)).OwnsGroups
+	}
+	if !ownsGroups(dave) || ownsGroups(signIn(t, s, "microsoft", "bob")) {
+		t.Errorf("owns groups = Dave %v, Bob %v; want true, false", ownsGroups(dave), ownsGroups(signIn(t, s, "microsoft", "bob")))
+	}
+
 	// The group's page says whether its members can be managed from it.
 	manages := func(id string, session *http.Cookie) bool {
 		t.Helper()
@@ -101,6 +110,9 @@ func TestAnOwnerSeesTheirGroupsAndManagesTheirMembersWithoutARole(t *testing.T) 
 	want("an owner signed in with GitHub", call(s, http.MethodGet, base+"/"+risk, hub), http.StatusForbidden)
 	want("an owner signed in with GitHub, the list", call(s, http.MethodGet, base, hub), http.StatusForbidden)
 	want("an owner signed in with GitHub, adding", send(s, http.MethodPost, base+"/"+risk+"/members", add, hub), http.StatusForbidden)
+	if ownsGroups(hub) {
+		t.Error("a GitHub session is told it owns groups")
+	}
 
 	// Adding still needs a sign-in from the last few minutes.
 	if _, err := pool.Exec(ctx, `UPDATE sessions SET authenticated_at = now() - interval '1 hour'`); err != nil {

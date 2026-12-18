@@ -143,3 +143,32 @@ test('someone who reads groups but cannot manage members gets no buttons for it'
   await expect(page.getByRole('button', { name: 'Add people' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Remove / })).toHaveCount(0)
 })
+
+test('an owner without a role reaches their groups from the Admin link and manages members', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const team = `Analysts team ${project}`
+  await signInAs(page, 'Microsoft', 'Maya Moore') // team lead, no role
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/groups')
+  await expect(page.getByRole('list', { name: 'Groups' })).toBeVisible()
+  await page.evaluate(async (team) => {
+    const { groups } = (await (await fetch('/api/admin/groups')).json()) as { groups: { name: string }[] }
+    if (groups.some((g) => g.name === team)) return
+    const { users } = (await (await fetch('/api/admin/users?q=Maya')).json()) as { users: { id: string; name: string }[] }
+    const maya = users.find((u) => u.name === 'Maya Moore')!
+    await fetch('/api/admin/groups', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: team, owners: [maya.id], parents: [] }) })
+  }, team)
+
+  await signInAs(page, 'Microsoft', 'Maya Moore')
+  await expect(page.locator('[data-tour="admin-mode-bar"]')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Admin' }).click()
+  const sections = page.getByRole('navigation', { name: 'Admin' })
+  await expect(sections.getByRole('link')).toHaveText(['Groups'])
+  await page.getByRole('list', { name: 'Groups' }).getByRole('link', { name: team }).click()
+  await expect(page.getByRole('heading', { level: 1, name: team })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add people' })).toBeVisible()
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  await shot(page, 'group-owner', project)
+})
