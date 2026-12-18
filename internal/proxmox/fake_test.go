@@ -1,0 +1,69 @@
+package proxmox
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"testing"
+	"time"
+)
+
+func TestTheFakeRunsAContainerThroughItsLife(t *testing.T) {
+	ctx := context.Background()
+	f := NewFake(9000)
+	must := func(upid string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Wait(ctx, upid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(f.Clone(ctx, CloneRequest{Node: FakeNode, Template: 9000, NewID: 20001, Hostname: "iglu-demo", Pool: "iglu"}))
+	if err := f.Configure(ctx, FakeNode, 20001, url.Values{"memory": {"4096"}, "tags": {"iglu;iglu-1234abcd"}}); err != nil {
+		t.Fatal(err)
+	}
+	must(f.Resize(ctx, FakeNode, 20001, "rootfs", "20G"))
+	must(f.Start(ctx, FakeNode, 20001))
+	must(f.Snapshot(ctx, FakeNode, 20001, "base", ""))
+	if _, err := f.Delete(ctx, FakeNode, 20001); err == nil {
+		t.Error("a running container was deleted")
+	}
+	must(f.Shutdown(ctx, FakeNode, 20001, 30*time.Second))
+	must(f.Rollback(ctx, FakeNode, 20001, "base"))
+
+	c, ok := f.Container(20001)
+	if !ok || c.Config.Get("memory") != "4096" || c.Disks["rootfs"] != "20G" || len(c.Snapshots) != 1 || c.Pool != "iglu" {
+		t.Fatalf("container = %+v", c)
+	}
+	vms, _ := f.Resources(ctx, "vm")
+	if len(vms) != 2 || vms[1].Tags != "iglu;iglu-1234abcd" || vms[1].Status != "stopped" {
+		t.Errorf("resources = %+v", vms)
+	}
+	must(f.Delete(ctx, FakeNode, 20001))
+	if _, ok := f.Container(20001); ok {
+		t.Error("the container is still there")
+	}
+}
+
+func TestTheFakeRefusesWhatProxmoxRefuses(t *testing.T) {
+	ctx := context.Background()
+	f := NewFake(9000)
+	if _, err := f.Clone(ctx, CloneRequest{Node: FakeNode, Template: 9000, NewID: 9000}); err == nil {
+		t.Error("cloned onto a taken id")
+	}
+	if _, err := f.Start(ctx, FakeNode, 9000); err == nil {
+		t.Error("started a template")
+	}
+	var pe *Error
+	if _, err := f.Start(ctx, FakeNode, 1); !errors.As(err, &pe) || pe.Kind != Failed {
+		t.Errorf("starting a missing container gave %v", err)
+	}
+	if err := CheckStorage(ctx, f, "local-zfs"); err != nil {
+		t.Error(err)
+	}
+	if err := CheckStorage(ctx, f, "local"); err == nil {
+		t.Error("directory storage accepted")
+	}
+}

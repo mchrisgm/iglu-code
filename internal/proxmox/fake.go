@@ -1,0 +1,272 @@
+package proxmox
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"sort"
+	"strconv"
+	"sync"
+	"time"
+)
+
+// Fake is an in-memory Proxmox for mock mode and tests (spec §30): one node,
+// a snapshot-capable storage, and containers whose tasks finish after Delay.
+type Fake struct {
+	// Delay is how long each task takes; mock mode sets a short one so the
+	// dashboard shows the steps.
+	Delay time.Duration
+
+	mu         sync.Mutex
+	node       string
+	storages   []Resource
+	containers map[int]*FakeContainer
+	tasks      map[string]fakeTask
+	seq        int
+}
+
+// FakeContainer is what the Fake knows of one container.
+type FakeContainer struct {
+	VMID      int
+	Name      string
+	Pool      string
+	Status    string // running or stopped
+	Template  bool
+	Config    url.Values
+	Disks     map[string]string
+	Snapshots []string
+}
+
+type fakeTask struct {
+	done time.Time
+	err  string
+}
+
+// FakeNode is the Fake's one node.
+const FakeNode = "pve-mock"
+
+// NewFake returns a Fake with storage "local-zfs" (zfspool) and "local"
+// (dir), and the given template container ids.
+func NewFake(templates ...int) *Fake {
+	f := &Fake{
+		node: FakeNode,
+		storages: []Resource{
+			{ID: "storage/" + FakeNode + "/local-zfs", Type: "storage", Node: FakeNode, Storage: "local-zfs", PluginType: "zfspool"},
+			{ID: "storage/" + FakeNode + "/local", Type: "storage", Node: FakeNode, Storage: "local", PluginType: "dir"},
+		},
+		containers: map[int]*FakeContainer{},
+		tasks:      map[string]fakeTask{},
+	}
+	for _, id := range templates {
+		f.containers[id] = &FakeContainer{VMID: id, Name: "template-" + strconv.Itoa(id), Status: "stopped", Template: true, Config: url.Values{}, Disks: map[string]string{"rootfs": "8G"}}
+	}
+	return f
+}
+
+// Container returns a copy of one container, if it exists.
+func (f *Fake) Container(vmid int) (FakeContainer, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, ok := f.containers[vmid]
+	if !ok {
+		return FakeContainer{}, false
+	}
+	out := *c
+	out.Config = url.Values{}
+	for k, v := range c.Config {
+		out.Config[k] = append([]string(nil), v...)
+	}
+	out.Disks = map[string]string{}
+	for k, v := range c.Disks {
+		out.Disks[k] = v
+	}
+	out.Snapshots = append([]string(nil), c.Snapshots...)
+	return out, true
+}
+
+// Resources implements API.
+func (f *Fake) Resources(_ context.Context, kind string) ([]Resource, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch kind {
+	case "storage":
+		return append([]Resource(nil), f.storages...), nil
+	case "node":
+		return []Resource{{ID: "node/" + f.node, Type: "node", Node: f.node, Status: "online"}}, nil
+	case "vm":
+		out := make([]Resource, 0, len(f.containers))
+		for _, c := range f.containers {
+			out = append(out, Resource{ID: "lxc/" + strconv.Itoa(c.VMID), Type: "lxc", Node: f.node, VMID: c.VMID, Name: c.Name, Status: c.Status, Tags: c.Config.Get("tags"), Pool: c.Pool})
+		}
+		sort.Slice(out, func(i, j int) bool { return out[i].VMID < out[j].VMID })
+		return out, nil
+	}
+	return nil, &Error{Kind: Invalid, Op: "GET /cluster/resources", Fields: map[string]string{"type": "unknown kind " + kind}}
+}
+
+// container finds a container on the Fake's node. Call with mu held.
+func (f *Fake) container(op, node string, vmid int) (*FakeContainer, error) {
+	c, ok := f.containers[vmid]
+	if node != f.node || !ok {
+		return nil, &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: fmt.Sprintf("Configuration file 'nodes/%s/lxc/%d.conf' does not exist", node, vmid)}
+	}
+	return c, nil
+}
+
+// startTask records a task that finishes after Delay. Call with mu held.
+func (f *Fake) startTask(kind string, vmid int, failure string) string {
+	f.seq++
+	upid := fmt.Sprintf("UPID:%s:%08X:00000000:%08X:%s:%d:mock@pve!iglu:", f.node, f.seq, f.seq, kind, vmid)
+	f.tasks[upid] = fakeTask{done: time.Now().Add(f.Delay), err: failure}
+	return upid
+}
+
+// Clone implements API.
+func (f *Fake) Clone(_ context.Context, req CloneRequest) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	op := "POST clone"
+	tpl, err := f.container(op, req.Node, req.Template)
+	if err != nil {
+		return "", err
+	}
+	if _, taken := f.containers[req.NewID]; taken {
+		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: fmt.Sprintf("CT %d already exists on node '%s'", req.NewID, f.node)}
+	}
+	cfg := url.Values{"hostname": {req.Hostname}, "description": {req.Description}}
+	disks := map[string]string{}
+	for k, v := range tpl.Disks {
+		disks[k] = v
+	}
+	f.containers[req.NewID] = &FakeContainer{VMID: req.NewID, Name: req.Hostname, Pool: req.Pool, Status: "stopped", Config: cfg, Disks: disks}
+	return f.startTask("vzclone", req.Template, ""), nil
+}
+
+// Configure implements API.
+func (f *Fake) Configure(_ context.Context, node string, vmid int, values url.Values) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, err := f.container("PUT config", node, vmid)
+	if err != nil {
+		return err
+	}
+	for k, v := range values {
+		if k == "delete" {
+			for _, gone := range v {
+				c.Config.Del(gone)
+			}
+			continue
+		}
+		c.Config[k] = append([]string(nil), v...)
+	}
+	return nil
+}
+
+// Resize implements API.
+func (f *Fake) Resize(_ context.Context, node string, vmid int, disk, size string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, err := f.container("PUT resize", node, vmid)
+	if err != nil {
+		return "", err
+	}
+	c.Disks[disk] = size
+	return f.startTask("resize", vmid, ""), nil
+}
+
+// Start implements API.
+func (f *Fake) Start(_ context.Context, node string, vmid int) (string, error) {
+	return f.setStatus("POST start", "vzstart", node, vmid, "running")
+}
+
+// Shutdown implements API.
+func (f *Fake) Shutdown(_ context.Context, node string, vmid int, _ time.Duration) (string, error) {
+	return f.setStatus("POST shutdown", "vzshutdown", node, vmid, "stopped")
+}
+
+func (f *Fake) setStatus(op, kind, node string, vmid int, status string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, err := f.container(op, node, vmid)
+	if err != nil {
+		return "", err
+	}
+	if c.Template {
+		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: "you can't start a CT if it's a template"}
+	}
+	c.Status = status
+	return f.startTask(kind, vmid, ""), nil
+}
+
+// Snapshot implements API.
+func (f *Fake) Snapshot(_ context.Context, node string, vmid int, name, _ string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, err := f.container("POST snapshot", node, vmid)
+	if err != nil {
+		return "", err
+	}
+	for _, s := range c.Snapshots {
+		if s == name {
+			return "", &Error{Kind: Failed, Op: "POST snapshot", Status: http.StatusInternalServerError, Message: fmt.Sprintf("snapshot name '%s' already used", name)}
+		}
+	}
+	c.Snapshots = append(c.Snapshots, name)
+	return f.startTask("vzsnapshot", vmid, ""), nil
+}
+
+// Rollback implements API.
+func (f *Fake) Rollback(_ context.Context, node string, vmid int, name string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, err := f.container("POST rollback", node, vmid)
+	if err != nil {
+		return "", err
+	}
+	for i, s := range c.Snapshots {
+		if s == name {
+			c.Snapshots = c.Snapshots[:i+1] // later snapshots go, as with ZFS
+			c.Status = "stopped"
+			return f.startTask("vzrollback", vmid, ""), nil
+		}
+	}
+	return "", &Error{Kind: Failed, Op: "POST rollback", Status: http.StatusInternalServerError, Message: fmt.Sprintf("snapshot '%s' does not exist", name)}
+}
+
+// Delete implements API.
+func (f *Fake) Delete(_ context.Context, node string, vmid int) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, err := f.container("DELETE", node, vmid)
+	if err != nil {
+		return "", err
+	}
+	if c.Status == "running" {
+		return "", &Error{Kind: Failed, Op: "DELETE", Status: http.StatusInternalServerError, Message: fmt.Sprintf("CT %d is running - destroy failed", vmid)}
+	}
+	delete(f.containers, vmid)
+	return f.startTask("vzdestroy", vmid, ""), nil
+}
+
+// Wait implements API.
+func (f *Fake) Wait(ctx context.Context, upid string) error {
+	f.mu.Lock()
+	t, ok := f.tasks[upid]
+	f.mu.Unlock()
+	if !ok {
+		return &Error{Kind: NotFound, Op: "task " + upid, Status: http.StatusNotFound}
+	}
+	select {
+	case <-ctx.Done():
+		return &Error{Kind: Unavailable, Op: "task " + upid, Err: ctx.Err()}
+	case <-time.After(time.Until(t.done)):
+	}
+	if t.err != "" {
+		return &Error{Kind: TaskFailed, Op: "task " + upid, Message: t.err}
+	}
+	return nil
+}
+
+var _ API = (*Fake)(nil)
+var _ API = (*Client)(nil)

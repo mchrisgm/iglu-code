@@ -1995,6 +1995,125 @@ Stop at the budget. Whether going over a group's budget blocks new igloo starts 
 
 ## Cluster, backup & DR
 
+### `cluster.pve_url`
+
+Proxmox API address. The address of the Proxmox VE API, such as https://pve1.firm.example:8006. Iglu creates and runs igloos through it. The API token's secret is set in the environment as IGLU_PVE_TOKEN_SECRET. Leave empty until Proxmox is connected; no igloo can be created before.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Proxmox |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `PVE_URL` environment variable |
+
+### `cluster.pve_token_id`
+
+Proxmox API token. The API token Iglu signs in to Proxmox with, written user@realm!token-name. Give it only the privileges in the admin guide, on the igloo pool.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Proxmox |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `PVE_TOKEN_ID` environment variable |
+
+### `cluster.pve_verify_tls`
+
+Check the Proxmox certificate. When on, Iglu checks the Proxmox API's certificate against the system's trusted roots, or against the CA bundle below if one is set. Turn it off only on a test cluster: anyone between Iglu and Proxmox could then read the API token.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `true` |
+| Subcategory | Proxmox |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `PVE_VERIFY_TLS` environment variable |
+
+### `cluster.pve_ca_file`
+
+Proxmox CA bundle. Path, on the Iglu server, of a PEM file with the certificate authority that signed the Proxmox API's certificate. Leave empty to use the system's trusted roots.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Proxmox |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `PVE_CA_BUNDLE` environment variable |
+
+### `cluster.pve_storage`
+
+Igloo storage. The Proxmox storage igloo disks are created on. It must hold snapshots and clones, as save points need: ZFS, LVM-thin or Ceph RBD. Iglu refuses to start with any other kind.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Proxmox |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `PVE_STORAGE` environment variable |
+
+### `cluster.pve_pool`
+
+Igloo resource pool. The Proxmox resource pool igloos are created in. Iglu's API token should have rights on this pool only.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"iglu"` |
+| Subcategory | Proxmox |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `PVE_POOL` environment variable |
+
+### `cluster.pve_vmid_range`
+
+Igloo container ids. The Proxmox VM ids Iglu may give igloos, written first-last. Keep the range clear of other guests on the cluster.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"20000-29999"` |
+| Subcategory | Proxmox |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `PVE_VMID_RANGE` environment variable |
+
 ### `backup.schedule`
 
 Igloo backups. How often a person's igloos are backed up: never, weekly or daily.

@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** Proxmox client and provisioning (row 14), once it is planned and split.
+**Next task:** igloo records, container ids and startup recovery (row 14b).
 
 ## Open pull requests
 
-- `feat/p0-22-timed-notices`: role and grant expiry notices, escalation reminder (§22).
+- `feat/p0-12.1-proxmox-client`: Proxmox client, mock Proxmox, settings and startup checks (§12.1).
 
 ## Merged pull requests
 
@@ -119,6 +119,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#121](https://github.com/mchrisgm/iglu-code/pull/121) Audit retention, signed checkpoints and archives (§21).
 - [#122](https://github.com/mchrisgm/iglu-code/pull/122) Notifications store, API, mutes and the first notices (§22).
 - [#123](https://github.com/mchrisgm/iglu-code/pull/123) Notifications bell, page and mute settings (§22).
+- [#124](https://github.com/mchrisgm/iglu-code/pull/124) Timed notices for roles, grants and escalated requests (§22).
 
 ## P0 order of work
 
@@ -229,8 +230,15 @@ One feature is one branch and one pull request. Dependencies first.
 | 12e2 | Retention (`AUDIT_RETENTION_DAYS`, `AUDIT_ARCHIVE_DIR`) with signed checkpoints and archive (D-113) | §21 | done (#121) |
 | 13a | Notifications store and API, mutes, notices for access requests, role activations and a broken audit chain (D-114) | §22 | done (#122) |
 | 13b | Bell with unread count, Notifications page, mark read, mute settings (D-115) | §22 | done (#123) |
-| 13c | Timed notices: role assignment expiry (7 days, 1 day), grant ending in 24 h, escalated access requests (D-116) | §22, §4.1, §5.5 | in review |
-| 14 | Proxmox client, provisioning, enrolment, agent, reconcile, actions | §12.1–12.6 | |
+| 13c | Timed notices: role assignment expiry (7 days, 1 day), grant ending in 24 h, escalated access requests (D-116) | §22, §4.1, §5.5 | done (#124) |
+| 14 | Igloo lifecycle on Proxmox, in slices: | §12.1–12.6 | |
+| 14a | Proxmox client: API token, TLS, timeouts, retries that never repeat a write, typed errors, task waits, storage check at startup, `/readyz`, mock Proxmox, `cluster.pve_*` settings, token script (D-117) | §12.1 | in review |
+| 14b | Igloo records, VMID allocation under a DB lock checked against the cluster, per-igloo lock and `Idempotency-Key`, startup recovery (orphans, missing containers, stuck states) | §12.1 | |
+| 14c | Provisioning queue and steps: clone, configure, resize, start, statuses, `base` snapshot, step durations | §12.2 | |
+| 14d | Internal CA and agent enrolment (`POST /internal/enrol`, per-igloo token) | §12.3 | |
+| 14e | The agent (`iglu-agent`): fixed actions, pinned TLS, token and timestamp checks | §12.4 | |
+| 14f | Reconcile loop (60 s and on change), drift fixes, bounded workers | §12.5 | |
+| 14g | Actions: start, stop, snapshot, restore, reset, delete and the rest, each authorised and audited | §12.6 | |
 | 15 | Cloning existing repos | §10 | |
 | 16 | New-igloo setup dialog with "Start from" | §6 | |
 | 17 | Save state ("Finish work") | §12.8 | |

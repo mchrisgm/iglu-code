@@ -135,6 +135,8 @@ type config struct {
 	// githubClientSecret is the GitHub App's client secret, kept in the
 	// environment for the same reason.
 	githubClientSecret string
+	// pveTokenSecret is the Proxmox API token's secret (spec §12.1).
+	pveTokenSecret string
 	// roleMap gives built-in roles to Entra groups at the first start
 	// (spec §4.1).
 	roleMap []roles.RoleMapEntry
@@ -167,6 +169,7 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	cfg.insecureDev = getenv("IGLU_ALLOW_INSECURE_DEV") == "1"
 	cfg.entraClientSecret = getenv("IGLU_ENTRA_CLIENT_SECRET")
 	cfg.githubClientSecret = getenv("IGLU_GITHUB_CLIENT_SECRET")
+	cfg.pveTokenSecret = getenv("IGLU_PVE_TOKEN_SECRET")
 	switch raw := getenv("IGLU_BASE_URL"); {
 	case raw != "":
 		origin, err := baseOrigin(raw, cfg.mock || cfg.insecureDev)
@@ -299,6 +302,10 @@ func run(ctx context.Context) error {
 		return err
 	}
 	go config.Run(ctx, settingsReload)
+	pve, err := connectProxmox(ctx, cfg.mock, cfg.pveTokenSecret, config.Decode)
+	if err != nil {
+		return err
+	}
 
 	access := roles.New(pool, cfg.bootstrapAdmins...)
 	access.RoleMap = cfg.roleMap
@@ -415,11 +422,15 @@ func run(ctx context.Context) error {
 		return err
 	}
 	slog.Info("listening", "addr", ln.Addr().String())
+	checks := map[string]api.Check{
+		"database":   pool.Ping,
+		"migrations": func(ctx context.Context) error { return store.CheckMigrations(ctx, pool) },
+	}
+	if pve != nil {
+		checks["proxmox"] = proxmoxReady(pve)
+	}
 	return serve(ctx, ln, api.New(api.Config{
-		Checks: map[string]api.Check{
-			"database":   pool.Ping,
-			"migrations": func(ctx context.Context) error { return store.CheckMigrations(ctx, pool) },
-		},
+		Checks:         checks,
 		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
 		UI:             webui.Files(),
 		Identity:       sessions,
