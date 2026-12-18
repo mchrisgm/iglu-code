@@ -60,13 +60,27 @@ var adminOperations = map[string]roles.Permission{
 	"SetGroupOwners":     "groups.manage",
 	"AddGroupLink":       "groups.manage",
 	"RemoveGroupLink":    "groups.manage",
+
+	// A policy is the same wherever it is attached, so reading one needs
+	// policies.read anywhere and writing one needs policies.propose for the
+	// whole organisation; attaching is checked against the group.
+	"ListPolicies":      "policies.read",
+	"GetPolicy":         "policies.read",
+	"CreatePolicy":      "policies.propose",
+	"ChangePolicy":      "policies.propose",
+	"DeletePolicy":      "policies.propose",
+	"ListGroupPolicies": "policies.read",
+	"AttachGroupPolicy": "policies.propose",
+	"DetachGroupPolicy": "policies.propose",
 }
 
 // reachLists are the lists that show each caller what their role reaches,
 // so holding the permission for any part of the organisation opens them.
 // Setting definitions are the same for everyone and hold no values. A new
 // group is nowhere until its body says where, so CreateGroup checks that itself.
-var reachLists = map[string]bool{"ListUsers": true, "GetSettingsRegistry": true, "ListGroups": true, "CreateGroup": true}
+// A policy holds the same values wherever it is attached.
+var reachLists = map[string]bool{"ListUsers": true, "GetSettingsRegistry": true, "ListGroups": true, "CreateGroup": true,
+	"ListPolicies": true, "GetPolicy": true}
 
 // ownerOperations are what owning a group opens without any role (spec
 // §5.1): seeing the group and the groups below it (false), and managing the

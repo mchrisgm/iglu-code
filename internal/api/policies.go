@@ -1,0 +1,192 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/mchrisgm/iglu-code/internal/policies"
+)
+
+// ListPolicies lists every policy (spec §5.1).
+func (s *Server) ListPolicies(ctx context.Context, _ ListPoliciesRequestObject) (ListPoliciesResponseObject, error) {
+	all, err := s.policies.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out, err := policyRows(all)
+	return ListPolicies200JSONResponse{Policies: out}, err
+}
+
+// GetPolicy returns one policy.
+func (s *Server) GetPolicy(ctx context.Context, request GetPolicyRequestObject) (GetPolicyResponseObject, error) {
+	p, err := s.policies.Get(ctx, request.Policy.String())
+	if r, ok := policyRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out, err := policyRow(p)
+	return GetPolicy200JSONResponse(out), err
+}
+
+// CreatePolicy stores a new policy.
+func (s *Server) CreatePolicy(ctx context.Context, request CreatePolicyRequestObject) (CreatePolicyResponseObject, error) {
+	d, err := policyDraft(request.Body.Name, request.Body.Description, request.Body.Kind, request.Body.Fields)
+	if err != nil {
+		return nil, err
+	}
+	p, err := s.policies.Create(ctx, d)
+	if r, ok := policyRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out, err := policyRow(p)
+	return CreatePolicy201JSONResponse(out), err
+}
+
+// ChangePolicy replaces a policy.
+func (s *Server) ChangePolicy(ctx context.Context, request ChangePolicyRequestObject) (ChangePolicyResponseObject, error) {
+	b := request.Body
+	d, err := policyDraft(b.Name, b.Description, b.Kind, b.Fields)
+	if err != nil {
+		return nil, err
+	}
+	p, err := s.policies.Change(ctx, request.Policy.String(), b.Version, d)
+	if r, ok := policyRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out, err := policyRow(p)
+	return ChangePolicy200JSONResponse(out), err
+}
+
+// DeletePolicy removes a policy no group has.
+func (s *Server) DeletePolicy(ctx context.Context, request DeletePolicyRequestObject) (DeletePolicyResponseObject, error) {
+	err := s.policies.Delete(ctx, request.Policy.String())
+	if r, ok := policyRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return DeletePolicy204Response{}, nil
+}
+
+// ListGroupPolicies lists the policies on a group itself.
+func (s *Server) ListGroupPolicies(ctx context.Context, request ListGroupPoliciesRequestObject) (ListGroupPoliciesResponseObject, error) {
+	on, err := s.policies.OfGroup(ctx, request.Group.String())
+	if r, ok := policyRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out, err := policyRows(on)
+	return ListGroupPolicies200JSONResponse{Policies: out}, err
+}
+
+// AttachGroupPolicy puts a policy on a group.
+func (s *Server) AttachGroupPolicy(ctx context.Context, request AttachGroupPolicyRequestObject) (AttachGroupPolicyResponseObject, error) {
+	err := s.policies.Attach(ctx, request.Group.String(), request.Body.Policy.String())
+	if r, ok := policyRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return AttachGroupPolicy204Response{}, nil
+}
+
+// DetachGroupPolicy takes a policy off a group.
+func (s *Server) DetachGroupPolicy(ctx context.Context, request DetachGroupPolicyRequestObject) (DetachGroupPolicyResponseObject, error) {
+	err := s.policies.Detach(ctx, request.Group.String(), request.Policy.String())
+	if r, ok := policyRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return DetachGroupPolicy204Response{}, nil
+}
+
+func policyDraft(name string, description *string, kind PolicyKind, fields *map[string]any) (policies.Draft, error) {
+	d := policies.Draft{Name: name, Description: deref(description), Kind: policies.Kind(kind), Fields: map[string]json.RawMessage{}}
+	for key, value := range deref(fields) {
+		raw, err := json.Marshal(value)
+		if err != nil {
+			return d, err
+		}
+		d.Fields[key] = raw
+	}
+	return d, nil
+}
+
+func policyRow(p policies.Policy) (Policy, error) {
+	out := Policy{Name: p.Name, Description: p.Description, Kind: PolicyKind(p.Kind), Builtin: p.Builtin, Version: p.Version,
+		UpdatedAt: p.UpdatedAt, Attached: p.Attached, Fields: make(map[string]any, len(p.Fields))}
+	for key, raw := range p.Fields {
+		var v any
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return out, err
+		}
+		out.Fields[key] = v
+	}
+	return out, out.Id.UnmarshalText([]byte(p.ID))
+}
+
+func policyRows(list []policies.Policy) ([]Policy, error) {
+	out := make([]Policy, len(list)) // never null in JSON
+	for i, p := range list {
+		var err error
+		if out[i], err = policyRow(p); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// policyRefusals are the answers to what the policies package refuses.
+var policyRefusals = map[string]int{
+	"not_found": http.StatusNotFound, "group_not_found": http.StatusNotFound, "not_attached": http.StatusNotFound,
+	"conflict": http.StatusConflict, "builtin": http.StatusConflict, "name_taken": http.StatusConflict, "attached": http.StatusConflict,
+	"invalid": http.StatusUnprocessableEntity, "invalid_field": http.StatusUnprocessableEntity, "wrong_kind": http.StatusUnprocessableEntity,
+}
+
+// policyRefusal turns a *policies.Problem into its answer, using the codes
+// the groups and roles API already use for the same things.
+func policyRefusal(err error) (refused, bool) {
+	var p *policies.Problem
+	if !errors.As(err, &p) {
+		return refused{}, false
+	}
+	status, ok := policyRefusals[p.Code]
+	code := p.Code
+	switch code {
+	case "conflict":
+		code = "stale"
+	case "builtin":
+		code = "builtin_policy"
+	case "group_not_found":
+		code = "not_found"
+	}
+	r := refused{status: status, body: Error{Error: code, Message: p.Message}}
+	if p.Field != "" {
+		r.details = map[string]any{"field": p.Field}
+	}
+	return r, ok
+}
+
+func (r refused) VisitGetPolicyResponse(w http.ResponseWriter) error         { return r.write(w) }
+func (r refused) VisitCreatePolicyResponse(w http.ResponseWriter) error      { return r.write(w) }
+func (r refused) VisitChangePolicyResponse(w http.ResponseWriter) error      { return r.write(w) }
+func (r refused) VisitDeletePolicyResponse(w http.ResponseWriter) error      { return r.write(w) }
+func (r refused) VisitListGroupPoliciesResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitAttachGroupPolicyResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitDetachGroupPolicyResponse(w http.ResponseWriter) error { return r.write(w) }
