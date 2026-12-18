@@ -8,6 +8,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/pki"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -57,8 +58,16 @@ func rotateKeys(ctx context.Context, getenv func(string) string, stdout, stderr 
 		say(stderr, "%v\nNothing was changed.", err)
 		return 1
 	}
+	// The internal CA's key (spec §12.3).
+	resealed, err := pki.Reseal(ctx, pool, keys)
+	if err != nil {
+		say(stderr, "%v", err)
+		failed++
+	} else if resealed {
+		done++
+	}
 	if done == 0 && failed == 0 {
-		say(stdout, "Nothing to do: every stored token already uses the newest key.")
+		say(stdout, "Nothing to do: every stored secret already uses the newest key.")
 		return 0
 	}
 	if done > 0 {
@@ -74,7 +83,7 @@ func rotateKeys(ctx context.Context, getenv func(string) string, stdout, stderr 
 
 func count(n int) string {
 	if n == 1 {
-		return "1 stored token"
+		return "1 stored secret"
 	}
-	return fmt.Sprintf("%d stored tokens", n)
+	return fmt.Sprintf("%d stored secrets", n)
 }

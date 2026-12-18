@@ -751,6 +751,19 @@ type EligibleRole struct {
 	Scope AssignmentScope `json:"scope"`
 }
 
+// EnrolRequest defines model for EnrolRequest.
+type EnrolRequest struct {
+	// CertSha256 SHA-256 of the agent's self-signed TLS certificate (DER), which Iglu pins.
+	CertSha256 string `json:"cert_sha256"`
+
+	// EnrolKey The template-build enrolment key baked into the template.
+	EnrolKey string `json:"enrol_key"`
+
+	// Mac The igloo's MAC address, as the agent reads it.
+	Mac             string `json:"mac"`
+	TemplateBuildId string `json:"template_build_id"`
+}
+
 // Entitlement defines model for Entitlement.
 type Entitlement struct {
 	Key   string            `json:"key"`

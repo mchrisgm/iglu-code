@@ -174,6 +174,13 @@ type IglooOrphan struct {
 	LastSeen  pgtype.Timestamptz
 }
 
+type InternalCa struct {
+	ID        int16
+	CertPem   string
+	KeySealed []byte
+	CreatedAt pgtype.Timestamptz
+}
+
 type IpAllocation struct {
 	ID          int64
 	Ip          netip.Addr

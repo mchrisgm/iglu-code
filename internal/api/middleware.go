@@ -30,6 +30,14 @@ func (s *Server) chain(next http.Handler) http.Handler {
 		withSecurityHeaders(s.withRateLimit(withBodyLimit(next)))))))
 }
 
+// Internal wraps another listener's handler (the internal listener, spec
+// §12.3) in the same chain as the main API, limited to perMinute requests per
+// address. Igloos call it directly, so no proxy is trusted.
+func Internal(next http.Handler, perMinute int) http.Handler {
+	s := &Server{limiter: newRateLimiter(perMinute)}
+	return s.chain(next)
+}
+
 type requestIDKey struct{}
 
 // RequestID returns the ID of the request ctx belongs to, or "" outside a

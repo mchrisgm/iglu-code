@@ -81,3 +81,23 @@ WHERE id = @id AND status = @expected_status;
 INSERT INTO templates (id, version, name, description, flavour, status, vmid)
 VALUES (@id, @version, @name, @description, @flavour, @status, @vmid)
 ON CONFLICT (id, version) DO NOTHING;
+
+-- name: EnrolCandidate :one
+-- The igloo that may enrol from an address and MAC: starting, and not yet
+-- enrolled. Locked, so one enrolment wins.
+SELECT i.id, i.status_at, i.template_id, i.template_version,
+       t.build_id AS template_build_id, t.enrol_key_hash AS template_key_hash
+FROM igloos i
+LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
+WHERE i.ip = @ip AND i.mac = @mac AND i.status = 'starting' AND i.agent_token_hash IS NULL
+FOR UPDATE OF i;
+
+-- name: EnrolIgloo :execrows
+UPDATE igloos SET agent_token_hash = @token_hash, agent_cert_fingerprint = @cert_fingerprint,
+    status = 'configuring', status_detail = 'Waiting for the agent', status_at = now()
+WHERE id = @id AND status = 'starting' AND agent_token_hash IS NULL;
+
+-- name: RegisterTemplate :exec
+-- Registers a built template version with its enrolment key (spec §12.7).
+INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version)
+VALUES (@id, @version, @name, @description, @flavour, @vmid, @build_id, @enrol_key_hash, @agent_version);

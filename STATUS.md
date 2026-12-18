@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** internal CA and agent enrolment (row 14d).
+**Next task:** the igloo agent and the `base` snapshot (row 14e).
 
 ## Open pull requests
 
-- `feat/p0-12.2-provisioning`: templates table and the provision queue and steps (§12.2).
+- `feat/p0-12.3-enrolment`: internal CA, internal listener, enrolment, template registration (§12.3).
 
 ## Merged pull requests
 
@@ -123,6 +123,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#125](https://github.com/mchrisgm/iglu-code/pull/125) Proxmox client, mock Proxmox, settings and startup checks (§12.1).
 - [#126](https://github.com/mchrisgm/iglu-code/pull/126) Igloo records, container ids under a lock, startup recovery and the orphans list (§12.1).
 - [#127](https://github.com/mchrisgm/iglu-code/pull/127) Igloo addresses, fixed MACs and the baseline firewall (§7.1, §7.3).
+- [#129](https://github.com/mchrisgm/iglu-code/pull/129) Templates table, the provision queue and its steps (§12.2).
 
 ## P0 order of work
 
@@ -238,8 +239,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 14a | Proxmox client: API token, TLS, timeouts, retries that never repeat a write, typed errors, task waits, storage check at startup, `/readyz`, mock Proxmox, `cluster.pve_*` settings, token script (D-117) | §12.1 | done (#125) |
 | 14b | Igloo records (`igloos`, `igloo_events`, `igloo_orphans`), container ids under a DB lock checked against the cluster, startup recovery (orphans, missing containers, stuck states), `GET /api/admin/igloos/orphans` (D-118) | §12.1, §27 | done (#126) |
 | 14c1 | Igloo network: `network.*` settings, static addresses with cool-down, fixed MACs, Proxmox firewall calls, the baseline firewall and applying it (D-119) | §7.1, §7.3 | done (#127) |
-| 14c2 | Provisioning queue and steps: `templates` table, FIFO queue shared by instances, clone, configure, resize, firewall, start, statuses, step durations as events (D-120) | §12.2, §12.7 | in review |
-| 14d | Internal CA and agent enrolment (`POST /internal/enrol`, per-igloo token), `iglu-admin template register` | §12.3, §12.7 | |
+| 14c2 | Provisioning queue and steps: `templates` table, FIFO queue shared by instances, clone, configure, resize, firewall, start, statuses, step durations as events (D-120) | §12.2, §12.7 | done (#129) |
+| 14d | Internal CA, internal listener on `:8788`, agent enrolment (`POST /internal/enrol`, per-igloo token), `iglu-admin template register` and `internal-ca` (D-121) | §12.3, §12.7 | in review |
 | 14e | The agent (`iglu-agent`): fixed actions, pinned TLS, token and timestamp checks; `configuring`, then the `base` snapshot (D-120) | §12.4, §12.2 | |
 | 14f | Reconcile loop (60 s and on change), drift fixes, bounded workers | §12.5 | |
 | 14g | Actions: start, stop, snapshot, restore, reset, delete and the rest, each authorised and audited; the per-igloo lock and `Idempotency-Key` | §12.6, §12.1 | |

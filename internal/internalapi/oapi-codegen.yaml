@@ -1,0 +1,10 @@
+# oapi-codegen configuration for the internal listener (spec §12.3): only the
+# routes tagged internal in api/openapi.yaml.
+package: internalapi
+output: openapi.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+output-options:
+  include-tags: [internal]

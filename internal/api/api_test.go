@@ -49,7 +49,12 @@ func TestRoutesMatchOpenAPI(t *testing.T) {
 	methods := []string{"get", "put", "post", "delete", "options", "head", "patch", "trace"}
 	var inSpec []string
 	for path, item := range doc.Paths {
-		for key := range item {
+		for key, op := range item {
+			// Routes tagged internal are served by internal/internalapi.
+			fields, _ := op.(map[string]any)
+			if tags, _ := fields["tags"].([]any); slices.Contains(tags, any("internal")) {
+				continue
+			}
 			if slices.Contains(methods, key) {
 				inSpec = append(inSpec, strings.ToUpper(key)+" "+path)
 			}

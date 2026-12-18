@@ -784,6 +784,44 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /internal/enrol:
+    post:
+      operationId: enrolIgloo
+      summary: A new igloo's agent enrols and gets its token.
+      description: |
+        Served only on the internal listener (`:8788`, the igloo subnet, HTTPS
+        with Iglu's internal CA), never on the main origin; the `internal` tag
+        keeps it out of the main server (spec §12.3, §28). Accepted only if the
+        key matches the igloo's template build, the calling address and the MAC
+        match an igloo that is starting, the igloo started under 10 minutes
+        ago, and it has not enrolled before. Any refusal is a bare 403; the
+        reason is logged and audited.
+      tags: [internal]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EnrolRequest"
+      responses:
+        "200":
+          description: Enrolled. The token is shown once; Iglu keeps only its hash.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token]
+                properties:
+                  token:
+                    type: string
+                    description: 32 random bytes, base64url without padding. Sent as a bearer token on every later agent call.
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/orphans:
     get:
       operationId: listIglooOrphans
@@ -4021,6 +4059,26 @@ components:
         note:
           type: string
           description: What this person demonstrates.
+    EnrolRequest:
+      type: object
+      required: [mac, enrol_key, template_build_id, cert_sha256]
+      additionalProperties: false
+      properties:
+        mac:
+          type: string
+          maxLength: 32
+          description: The igloo's MAC address, as the agent reads it.
+        enrol_key:
+          type: string
+          maxLength: 256
+          description: The template-build enrolment key baked into the template.
+        template_build_id:
+          type: string
+          maxLength: 128
+        cert_sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: SHA-256 of the agent's self-signed TLS certificate (DER), which Iglu pins.
     Error:
       type: object
       description: The shape of every API error.
