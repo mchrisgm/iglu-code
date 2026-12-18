@@ -8,7 +8,6 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 ## Open pull requests
 
-- `fix/p0-20-workspace-hardening`: P0 audit fixes: WebSockets close on sign-out, cookie cache sweep, workspace edge middleware (D-144).
 - `docs/p0-not-implemented`: README "Not implemented" by section, stale known gaps removed, rows 19a to 19g.
 
 ## Merged pull requests
@@ -148,6 +147,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#150](https://github.com/mchrisgm/iglu-code/pull/150) Save points on the card, resume from a save point (§12.8).
 - [#151](https://github.com/mchrisgm/iglu-code/pull/151) Open a workspace on its own origin: ticket, cookie, proxy (§20).
 - [#152](https://github.com/mchrisgm/iglu-code/pull/152) Workspace activity, idle stop, port preview and file-read refusals (§20, §12.5).
+- [#153](https://github.com/mchrisgm/iglu-code/pull/153) P0 audit fixes: WebSockets close on sign-out, cookie cache sweep, workspace edge middleware (§20, §31).
 
 ## P0 order of work
 
@@ -287,7 +287,7 @@ One feature is one branch and one pull request. Dependencies first.
 | 17b | Resume from a chosen save point, the igloo's save-point list (live saves said to be crash-consistent), restore, reset and delete there with the warning on reset and restore (D-141) | §12.8 | done (#150) |
 | 18a | Workspace origin: 12-character short id, `IGLU_WORKSPACE_DOMAIN` (required outside dev) and path mode, Open with a one-time ticket, `__Host-iglu-ws` cookie re-checked every 5 min, 404 for anyone else, HTTP and WebSocket proxy with credentials stripped and Origin checked, friendly pages, mock workspace (D-142) | §20 | done (#151) |
 | 18b | User-activity `last_active_at` (once a minute), idle stop through Park with its warning, blocking code-server upload/download and `/proxy/`, `/absproxy/` by setting (D-129, D-142, D-143) | §20, §12.5 | done (#152) |
-| 19 | P0 close: `ponytail-audit`, ship checklist, fixes, tier summary | §31, §33 | in progress: audit fixes in review (D-144); the ship checklist found rows 19a to 19g |
+| 19 | P0 close: `ponytail-audit`, ship checklist, fixes, tier summary | §31, §33 | in progress: audit fixes done (#153, D-144); the ship checklist found rows 19a to 19g |
 | 19a | README "Not implemented" by section; stale "Known gaps" removed | §0 | in review |
 | 19b | Break-glass account: `iglu-admin breakglass enable --minutes 60`, one-time password plus TOTP, red banner, alert to all admins, audited | §4, §31 | |
 | 19c | Merge users (`users.merge`), audited | §4 | |
