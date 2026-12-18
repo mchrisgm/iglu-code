@@ -6,8 +6,8 @@ for Iglu under `/srv/iglu/drives/`; Proxmox then bind-mounts them into igloos (s
 §8.5). It serves a fixed list of actions to Iglu alone, over mutual TLS, on the
 node's management address, and logs every action to journald.
 
-> Status: the daemon, its certificates, credentials and mounting are built.
-> Conntrack, suspending mounts for data hours windows and Iglu's side (which nodes to
+> Status: the daemon, its certificates, credentials, mounting and conntrack are
+> built. Suspending mounts for data hours windows and Iglu's side (which nodes to
 > call, health checks) arrive in later slices of P1.
 
 ## Certificates
@@ -61,13 +61,14 @@ Proxmox cluster firewall, and from nowhere else.
 | `drop_credential` | Removes a credentials file; one already gone is fine. |
 | `mount_source` | Mounts an SMB or NFS drive. Iglu names the source, mode (`ro` or `rw`), and for per-user mounts the igloo; iglu-hostd works out the path: `/srv/iglu/drives/shared/<source>/<mode>`, or `/srv/iglu/drives/igloo-<igloo>/<source>`. A drive already mounted there is left as it is. |
 | `unmount_source` | Unmounts a drive and removes its empty mount point; one not mounted is fine. |
+| `conntrack_flush` | Ends the established flows from one igloo address to one target address, optionally only one TCP or UDP port, after Iglu removes the firewall rule that allowed them (§8.6). Nothing to end is fine. |
 
 SMB mounts use `vers=` (3.1.1 unless the source allows an older SMB 3), `seal` when
 asked, `ro` or `rw`, the credentials file, `uid=101000,gid=101000` (the igloo's dev
 user through the unprivileged offset), `file_mode=0640,dir_mode=0750` (`0660` and
 `0770` for rw) and `nosuid,nodev,noexec`. NFS mounts use `ro` or `rw` with
 `nosuid,nodev,noexec`. The credentials file is dropped as soon as the mount has been
-tried, whether it worked or not. The node needs `cifs-utils` and `nfs-common`.
+tried, whether it worked or not. The node needs `cifs-utils`, `nfs-common` and `conntrack`.
 
 Every action is `POST /<action>` with a JSON body; unknown actions and unknown
 fields are refused. Read what it did with `journalctl -u iglu-hostd`.

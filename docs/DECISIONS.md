@@ -3831,3 +3831,24 @@ with §18 (P2), which is what it serves.
   windows (§8.4) they serve. How to block access through a live bind mount (a
   remount, or permissions on the mount root) needs checking against real CIFS and
   NFS behaviour before it is built.
+
+## D-154: iglu-hostd `conntrack_flush` (§8.6)
+
+- **One igloo address, one target address,** both IPv4 or both IPv6, and optionally
+  `tcp` or `udp` with one port. No networks, names or other filters: the reconcile
+  loop removes rules per target, so it ends flows per target.
+- **It runs `conntrack -D -f <family> -s <igloo> -d <target> [-p <proto> --dport
+  <port>]`** with argv. The man page (conntrack 1.4.8) gives these options and says
+  only that exit 0 is success, 2 a bad command line and 1 any other error. Run here,
+  a delete that matches nothing exits 1 and prints `0 flow entries have been
+  deleted.`, so hostd treats exactly that as success; any other failure answers 502
+  with conntrack's message. `--dport` without `-p` is refused by conntrack (exit 2),
+  so hostd requires the protocol with a port.
+- **Iglu's side of hostd waits for its first caller.** Row 1d (node addresses, the
+  client certificate, a fake for mock mode) would add settings and a worker that
+  nothing uses yet. It lands with row 2, whose firewall rule removal is the first
+  call (`conntrack_flush`); mount health, the 60-second report and "Drive
+  unavailable" land with drives in row 6. `/readyz` gets no hostd check: §19.1 does
+  not list one, and one node's helper being down should not take Iglu out of a load
+  balancer. `keyctl=1` (#128) stays open: §8.5 lists hostd's actions, and changing a
+  container's features is not one of them.
