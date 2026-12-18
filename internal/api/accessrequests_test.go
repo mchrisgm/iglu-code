@@ -33,7 +33,7 @@ func TestAnAccessRequestIsMadeAndDecidedByWhoMay(t *testing.T) {
 	}
 	rec := send(s, http.MethodPost, "/api/me/access-requests", `{"field":"igloos.cores","value":8,"justification":"Model training","days":3}`, nina)
 	made := decode[AccessRequest](t, rec)
-	if rec.Code != http.StatusCreated || made.Status != Pending || made.Value != 8.0 || made.Days != 3 {
+	if rec.Code != http.StatusCreated || made.Status != AccessRequestStatusPending || made.Value != 8.0 || made.Days != 3 {
 		t.Fatalf("create = %d %s", rec.Code, rec.Body)
 	}
 	if rec := send(s, http.MethodPost, "/api/me/access-requests", `{"field":"igloos.cores","value":4,"justification":"again","days":1}`, nina); rec.Code != http.StatusConflict {
@@ -80,7 +80,7 @@ func TestAnAccessRequestIsMadeAndDecidedByWhoMay(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec = send(s, http.MethodPost, decision, `{"approve":true,"note":"Until Friday"}`, jane)
-	if got := decode[AccessRequest](t, rec); rec.Code != http.StatusOK || got.Status != Approved || got.DecidedBy != "Jane Jones" ||
+	if got := decode[AccessRequest](t, rec); rec.Code != http.StatusOK || got.Status != AccessRequestStatusApproved || got.DecidedBy != "Jane Jones" ||
 		got.GrantExpiresAt == nil || got.Note != "Until Friday" {
 		t.Fatalf("approve = %d %s", rec.Code, rec.Body)
 	}
@@ -102,7 +102,7 @@ func TestAnAccessRequestIsMadeAndDecidedByWhoMay(t *testing.T) {
 		t.Error("no igloos.cores in Nina's entitlements")
 	}
 	rec = send(s, http.MethodGet, "/api/me/access-requests", "", nina)
-	if got := decode[struct{ Requests []AccessRequest }](t, rec).Requests; rec.Code != http.StatusOK || len(got) != 1 || got[0].Status != Approved {
+	if got := decode[struct{ Requests []AccessRequest }](t, rec).Requests; rec.Code != http.StatusOK || len(got) != 1 || got[0].Status != AccessRequestStatusApproved {
 		t.Errorf("mine = %d %s", rec.Code, rec.Body)
 	}
 }

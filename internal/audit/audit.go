@@ -245,35 +245,6 @@ func (l *Log) Shred(ctx context.Context, userID string) error {
 	return err
 }
 
-// open reads a personal field of a person's event. ok is false when their key
-// has been shredded.
-func (l *Log) open(ctx context.Context, user pgtype.UUID, field string, sealed []byte) (value string, ok bool, err error) {
-	if len(sealed) == 0 {
-		return "", true, nil
-	}
-	q := store.New(l.pool)
-	enc, err := q.UserDataKey(ctx, user)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, err
-	}
-	raw, err := l.keys.Open(enc, []byte("user_data_keys.key:"+user.String()))
-	if err != nil {
-		return "", false, err
-	}
-	key, err := keyring.Parse("u:" + base64.StdEncoding.EncodeToString(raw))
-	if err != nil {
-		return "", false, err
-	}
-	plain, err := key.Open(sealed, []byte("audit_events."+field))
-	if err != nil {
-		return "", false, err
-	}
-	return string(plain), true, nil
-}
-
 // chained is the canonical form of a row that the hash covers: every stored
 // column but id, prev_hash and hash, with fixed field order and sorted
 // detail keys, so it reads the same before insert and after a round trip.

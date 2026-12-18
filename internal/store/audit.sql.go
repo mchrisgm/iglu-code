@@ -72,6 +72,172 @@ func (q *Queries) DeleteUserDataKey(ctx context.Context, userID pgtype.UUID) (in
 	return result.RowsAffected(), nil
 }
 
+const findAuditEventsNewest = `-- name: FindAuditEventsNewest :many
+SELECT id, ts, actor_user_id, actor_display_enc, actor_upn_hmac, actor_roles, auth_provider, session_id, action, target_type, target_id, outcome, ip_enc, user_agent_enc, request_id, details_json, prev_hash, hash FROM audit_events
+WHERE ($1::uuid IS NULL OR actor_user_id = $1)
+  AND ($2::bytea IS NULL OR actor_upn_hmac = $2)
+  AND ($3::text IS NULL OR action LIKE $3 || '%')
+  AND ($4::text IS NULL OR target_type = $4)
+  AND ($5::text IS NULL OR target_id = $5)
+  AND ($6::text IS NULL OR outcome = $6)
+  AND ($7::timestamptz IS NULL OR ts >= $7)
+  AND ($8::timestamptz IS NULL OR ts < $8)
+  AND ($9::text IS NULL OR details_json::text ILIKE '%' || $9 || '%')
+  AND ($10::bigint IS NULL OR id < $10)
+ORDER BY id DESC
+LIMIT $11
+`
+
+type FindAuditEventsNewestParams struct {
+	Actor        pgtype.UUID
+	UpnHmac      []byte
+	ActionPrefix pgtype.Text
+	TargetType   pgtype.Text
+	TargetID     pgtype.Text
+	Outcome      pgtype.Text
+	FromTs       pgtype.Timestamptz
+	ToTs         pgtype.Timestamptz
+	Text         pgtype.Text
+	BeforeID     pgtype.Int8
+	MaxRows      int32
+}
+
+// Events matching every filter given, newest first, older than the cursor.
+// LIKE patterns arrive escaped with backslashes. Two queries, not one with
+// a computed ORDER BY, so each walks the primary key without sorting.
+func (q *Queries) FindAuditEventsNewest(ctx context.Context, arg FindAuditEventsNewestParams) ([]AuditEvent, error) {
+	rows, err := q.db.Query(ctx, findAuditEventsNewest,
+		arg.Actor,
+		arg.UpnHmac,
+		arg.ActionPrefix,
+		arg.TargetType,
+		arg.TargetID,
+		arg.Outcome,
+		arg.FromTs,
+		arg.ToTs,
+		arg.Text,
+		arg.BeforeID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AuditEvent
+	for rows.Next() {
+		var i AuditEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.Ts,
+			&i.ActorUserID,
+			&i.ActorDisplayEnc,
+			&i.ActorUpnHmac,
+			&i.ActorRoles,
+			&i.AuthProvider,
+			&i.SessionID,
+			&i.Action,
+			&i.TargetType,
+			&i.TargetID,
+			&i.Outcome,
+			&i.IpEnc,
+			&i.UserAgentEnc,
+			&i.RequestID,
+			&i.DetailsJson,
+			&i.PrevHash,
+			&i.Hash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const findAuditEventsOldest = `-- name: FindAuditEventsOldest :many
+SELECT id, ts, actor_user_id, actor_display_enc, actor_upn_hmac, actor_roles, auth_provider, session_id, action, target_type, target_id, outcome, ip_enc, user_agent_enc, request_id, details_json, prev_hash, hash FROM audit_events
+WHERE ($1::uuid IS NULL OR actor_user_id = $1)
+  AND ($2::bytea IS NULL OR actor_upn_hmac = $2)
+  AND ($3::text IS NULL OR action LIKE $3 || '%')
+  AND ($4::text IS NULL OR target_type = $4)
+  AND ($5::text IS NULL OR target_id = $5)
+  AND ($6::text IS NULL OR outcome = $6)
+  AND ($7::timestamptz IS NULL OR ts >= $7)
+  AND ($8::timestamptz IS NULL OR ts < $8)
+  AND ($9::text IS NULL OR details_json::text ILIKE '%' || $9 || '%')
+  AND ($10::bigint IS NULL OR id > $10)
+ORDER BY id
+LIMIT $11
+`
+
+type FindAuditEventsOldestParams struct {
+	Actor        pgtype.UUID
+	UpnHmac      []byte
+	ActionPrefix pgtype.Text
+	TargetType   pgtype.Text
+	TargetID     pgtype.Text
+	Outcome      pgtype.Text
+	FromTs       pgtype.Timestamptz
+	ToTs         pgtype.Timestamptz
+	Text         pgtype.Text
+	AfterID      pgtype.Int8
+	MaxRows      int32
+}
+
+// As FindAuditEventsNewest, oldest first, newer than the cursor (exports).
+func (q *Queries) FindAuditEventsOldest(ctx context.Context, arg FindAuditEventsOldestParams) ([]AuditEvent, error) {
+	rows, err := q.db.Query(ctx, findAuditEventsOldest,
+		arg.Actor,
+		arg.UpnHmac,
+		arg.ActionPrefix,
+		arg.TargetType,
+		arg.TargetID,
+		arg.Outcome,
+		arg.FromTs,
+		arg.ToTs,
+		arg.Text,
+		arg.AfterID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AuditEvent
+	for rows.Next() {
+		var i AuditEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.Ts,
+			&i.ActorUserID,
+			&i.ActorDisplayEnc,
+			&i.ActorUpnHmac,
+			&i.ActorRoles,
+			&i.AuthProvider,
+			&i.SessionID,
+			&i.Action,
+			&i.TargetType,
+			&i.TargetID,
+			&i.Outcome,
+			&i.IpEnc,
+			&i.UserAgentEnc,
+			&i.RequestID,
+			&i.DetailsJson,
+			&i.PrevHash,
+			&i.Hash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertAuditEvent = `-- name: InsertAuditEvent :one
 INSERT INTO audit_events (ts, actor_user_id, actor_display_enc, actor_upn_hmac, actor_roles,
     auth_provider, session_id, action, target_type, target_id, outcome, ip_enc, user_agent_enc,

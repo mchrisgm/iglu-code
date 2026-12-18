@@ -46,3 +46,4 @@ changes nothing and records nothing, except a refused sign-in.
 | `access_request.withdraw` | access_request | They withdraw it. | |
 | `access_request.decide` | access_request | An owner or helpdesk approves or denies it; an approval is the grant. | `status`, `field`, `value`, `days`, `note`, `grant_expires_at` |
 | `settings.change`, `settings.ceiling.change` | setting | An admin changes a setting's value or its ceiling. | `before`, `after` (`masked` for sensitive settings), `reset` |
+| `audit.export` | | Someone downloads the audit log. | `format` and the filters used (`actor_upn` only as `given`) |

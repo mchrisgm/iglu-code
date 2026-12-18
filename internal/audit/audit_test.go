@@ -7,8 +7,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/keyring"
@@ -89,10 +89,13 @@ func TestEventsChainAndVerify(t *testing.T) {
 			t.Fatalf("plain text stored: %q", sealed)
 		}
 	}
-	var id pgtype.UUID
-	_ = id.Scan(anna)
-	if got, ok, err := l.open(ctx, id, "actor_display", display); err != nil || !ok || got != "Anna Ash" {
-		t.Fatalf("open display = %q %v %v", got, ok, err)
+	// An auditor reads them opened, newest first.
+	found, err := l.Find(ctx, Filter{Actor: anna}, 0, 10)
+	if err != nil || len(found) != 2 {
+		t.Fatalf("find = %d %v", len(found), err)
+	}
+	if e := found[0]; e.ActorName != "Anna Ash" || e.IP != "203.0.113.9" || e.UserAgent != "Firefox" || e.ID <= found[1].ID {
+		t.Fatalf("entry = %+v", e)
 	}
 	// The UPN index ignores case, and the system's own event has no actor.
 	same, err := l.UPNIndex(ctx, store.New(pool), "anna@FIRM.example")
@@ -114,14 +117,12 @@ func TestShreddingKeepsTheChainButHidesThePerson(t *testing.T) {
 	if err := l.Shred(ctx, anna); err != nil {
 		t.Fatal(err)
 	}
-	var display []byte
-	if err := pool.QueryRow(ctx, `SELECT actor_display_enc FROM audit_events`).Scan(&display); err != nil {
-		t.Fatal(err)
+	found, err := l.Find(ctx, Filter{}, 0, 10)
+	if err != nil || len(found) != 1 {
+		t.Fatalf("find = %d %v", len(found), err)
 	}
-	var id pgtype.UUID
-	_ = id.Scan(anna)
-	if got, ok, err := l.open(ctx, id, "actor_display", display); err != nil || ok || got != "" {
-		t.Fatalf("after shredding open = %q %v %v, want unreadable", got, ok, err)
+	if e := found[0]; e.ActorName != "Former user #"+anna[:8] || e.IP != "" || e.UserAgent != "" || e.ActorUserID != anna {
+		t.Fatalf("after shredding = %+v", e)
 	}
 	if v := verify(t, l); v.Checked != 1 || v.BrokenAt != 0 {
 		t.Fatalf("verify after shredding = %+v", v)
@@ -199,5 +200,77 @@ func TestMalformedEventsAreRefusedAndWriteNothing(t *testing.T) {
 	var n int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("rows = %d %v, want none from a refused batch", n, err)
+	}
+}
+
+func TestFiltersNarrowTheLogAndExportWalksItAll(t *testing.T) {
+	l, pool := newLog(t)
+	ctx := context.Background()
+	anna, ben := person(t, pool, "Anna Ash"), person(t, pool, "Ben Bell")
+	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	step := 0
+	l.Now = func() time.Time { step++; return at.Add(time.Duration(step) * time.Hour) }
+	write := func(e Event) {
+		t.Helper()
+		if err := l.Write(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(login(anna))                                                                                                                                                                             // 10:00
+	write(Event{Actor: Actor{UserID: ben, UPN: "ben@firm.example"}, Action: "group.create", TargetType: "group", TargetID: "g1", Outcome: Success, Details: map[string]any{"name": "Quant_Desk"}}) // 11:00
+	write(Event{Action: "groups.sync", Outcome: Failure})                                                                                                                                          // 12:00
+	write(Event{Actor: Actor{UserID: anna}, Action: "group.delete", TargetType: "group", TargetID: "g1", Outcome: Denied})                                                                         // 13:00
+
+	ids := func(f Filter) string {
+		t.Helper()
+		found, err := l.Find(ctx, f, 0, 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, e := range found {
+			out = append(out, e.Action)
+		}
+		return strings.Join(out, ",")
+	}
+	from, to := at.Add(2*time.Hour), at.Add(4*time.Hour)
+	for _, c := range []struct {
+		f    Filter
+		want string
+	}{
+		{Filter{}, "group.delete,groups.sync,group.create,auth.login"},
+		{Filter{Actor: anna}, "group.delete,auth.login"},
+		{Filter{ActorUPN: "BEN@firm.example"}, "group.create"},
+		{Filter{ActionPrefix: "group."}, "group.delete,group.create"}, // not groups.sync
+		{Filter{ActionPrefix: "group_"}, ""},                          // _ is not a wildcard
+		{Filter{TargetType: "group", TargetID: "g1"}, "group.delete,group.create"},
+		{Filter{Outcome: Failure}, "groups.sync"},
+		{Filter{From: &from, To: &to}, "groups.sync,group.create"},
+		{Filter{Text: "quant_desk"}, "group.create"},
+		{Filter{Text: "%"}, ""},
+	} {
+		if got := ids(c.f); got != c.want {
+			t.Errorf("%+v = %q, want %q", c.f, got, c.want)
+		}
+	}
+	// Paging: older than the newest two.
+	page, err := l.Find(ctx, Filter{}, 0, 2)
+	if err != nil || len(page) != 2 {
+		t.Fatal(err)
+	}
+	rest, err := l.Find(ctx, Filter{}, page[1].ID, 2)
+	if err != nil || len(rest) != 2 || rest[0].Action != "group.create" {
+		t.Fatalf("second page = %+v %v", rest, err)
+	}
+	// The system's own event and a failed sign-in have their own names.
+	if all, _ := l.Find(ctx, Filter{Outcome: Failure}, 0, 1); all[0].ActorName != "Iglu" {
+		t.Errorf("system actor = %q", all[0].ActorName)
+	}
+	var walked []string
+	if err := l.Each(ctx, Filter{ActionPrefix: "group"}, func(e Entry) error { walked = append(walked, e.Action); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(walked, ",") != "group.create,groups.sync,group.delete" {
+		t.Errorf("each = %v", walked)
 	}
 }

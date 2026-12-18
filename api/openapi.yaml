@@ -837,6 +837,223 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/admin/audit:
+    get:
+      operationId: listAuditEvents
+      summary: Search the audit log.
+      description: |
+        Needs `audit.read`. Newest first, up to `limit` events; pass the
+        `next_before` of one page as `before` to get the next. Every filter
+        narrows the list. The actor's name, address and browser are shown
+        while their data key exists; once it is shredded the actor reads
+        "Former user #" and the start of their ID (spec §21.1).
+      tags: [admin]
+      parameters:
+        - name: actor
+          in: query
+          description: The user ID of the person who acted.
+          schema:
+            type: string
+            format: uuid
+        - name: actor_upn
+          in: query
+          description: The Microsoft sign-in name of the person who acted, any case.
+          schema:
+            type: string
+            maxLength: 320
+        - name: action
+          in: query
+          description: An action or the start of one, such as `group.` or `auth.login`.
+          schema:
+            type: string
+            maxLength: 100
+            pattern: '^[a-z_.]+$'
+        - name: target_type
+          in: query
+          schema:
+            type: string
+            maxLength: 50
+        - name: target_id
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+        - name: outcome
+          in: query
+          schema:
+            type: string
+            enum: [success, failure, denied]
+        - name: from
+          in: query
+          description: Events at or after this time.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Events before this time.
+          schema:
+            type: string
+            format: date-time
+        - name: q
+          in: query
+          description: Text to find in the event's details, any case.
+          schema:
+            type: string
+            maxLength: 200
+        - name: before
+          in: query
+          description: Only events older than this event ID.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: The events found.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events]
+                properties:
+                  events:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AuditEvent"
+                  next_before:
+                    type: integer
+                    format: int64
+                    description: Absent on the last page.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/audit/export:
+    get:
+      operationId: exportAuditEvents
+      summary: Download the audit log.
+      description: |
+        Needs `audit.export`. Every event the filters match, oldest first, as
+        CSV or as a JSON array of `AuditEvent`. The export is itself audited.
+      tags: [admin]
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [csv, json]
+        - name: actor
+          in: query
+          description: The user ID of the person who acted.
+          schema:
+            type: string
+            format: uuid
+        - name: actor_upn
+          in: query
+          description: The Microsoft sign-in name of the person who acted, any case.
+          schema:
+            type: string
+            maxLength: 320
+        - name: action
+          in: query
+          description: An action or the start of one, such as `group.` or `auth.login`.
+          schema:
+            type: string
+            maxLength: 100
+            pattern: '^[a-z_.]+$'
+        - name: target_type
+          in: query
+          schema:
+            type: string
+            maxLength: 50
+        - name: target_id
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+        - name: outcome
+          in: query
+          schema:
+            type: string
+            enum: [success, failure, denied]
+        - name: from
+          in: query
+          description: Events at or after this time.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Events before this time.
+          schema:
+            type: string
+            format: date-time
+        - name: q
+          in: query
+          description: Text to find in the event's details, any case.
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        "200":
+          description: The events, as a file to save.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+            application/json:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/audit/verify:
+    get:
+      operationId: verifyAuditChain
+      summary: Check the audit chain.
+      description: |
+        Needs `audit.read`. Recomputes every event's hash in order. `broken_at`
+        is the first event whose hash or link to the one before is wrong;
+        everything from there on can no longer be trusted.
+      tags: [admin]
+      responses:
+        "200":
+          description: The result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, checked]
+                properties:
+                  ok:
+                    type: boolean
+                  checked:
+                    type: integer
+                    format: int64
+                    description: Events checked before the end or the break.
+                  broken_at:
+                    type: integer
+                    format: int64
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/admin/users:
     get:
       operationId: listUsers
@@ -2792,6 +3009,57 @@ components:
           type: string
           enum: [active, expired, inactive]
           description: "`inactive`: the account does not match the admin account rule."
+    AuditEvent:
+      type: object
+      required: [id, ts, actor, action, target_type, target_id, outcome, request_id, details]
+      properties:
+        id:
+          type: integer
+          format: int64
+        ts:
+          type: string
+          format: date-time
+        actor:
+          $ref: "#/components/schemas/AuditActor"
+        action:
+          type: string
+        target_type:
+          type: string
+        target_id:
+          type: string
+        outcome:
+          type: string
+          enum: [success, failure, denied]
+        request_id:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+    AuditActor:
+      type: object
+      required: [name, roles, provider, session_id]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          description: Absent when Iglu acted itself, or nobody signed in.
+        name:
+          type: string
+          description: |
+            The person's name; "Former user #…" once their data key is
+            shredded; "Iglu" for Iglu itself; "Unknown" for a failed sign-in.
+        roles:
+          type: array
+          items:
+            type: string
+        provider:
+          type: string
+        session_id:
+          type: string
+        ip:
+          type: string
+        user_agent:
+          type: string
     AdminUser:
       type: object
       required: [id, name, status, accounts, can_suspend]

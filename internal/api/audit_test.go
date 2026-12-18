@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -131,5 +132,77 @@ func TestControlPlaneChangesAreAudited(t *testing.T) {
 	}
 	if v, err := s.audit.Verify(context.Background()); err != nil || v.BrokenAt != 0 {
 		t.Errorf("verify = %+v %v", v, err)
+	}
+}
+
+func TestAuditorsSearchExportAndVerifyTheLog(t *testing.T) {
+	s, pool := authServer(t)
+	erin := signIn(t, s, "microsoft", "erin") // auditor: audit.read, audit.export
+	dave := signIn(t, s, "microsoft", "dave") // no role
+	jane := signIn(t, s, "microsoft", "jane") // helpdesk
+	daveID := userID(t, pool, "Dave Diaz")
+	if code := call(s, http.MethodGet, "/api/admin/audit", dave).Code; code != http.StatusForbidden {
+		t.Errorf("no role = %d", code)
+	}
+	send(s, http.MethodPost, "/api/admin/users/"+daveID+"/suspend", "", jane)
+
+	for _, path := range []string{"/api/admin/audit", "/api/admin/audit/verify", "/api/admin/audit/export?format=csv"} {
+		if code := call(s, http.MethodGet, path, jane).Code; code != http.StatusForbidden {
+			t.Errorf("helpdesk %s = %d, want 403", path, code)
+		}
+		if code := call(s, http.MethodGet, path).Code; code != http.StatusUnauthorized {
+			t.Errorf("signed out %s = %d, want 401", path, code)
+		}
+	}
+
+	rec := call(s, http.MethodGet, "/api/admin/audit?action=user.&limit=10", erin)
+	page := decode[ListAuditEvents200JSONResponse](t, rec)
+	if rec.Code != http.StatusOK || len(page.Events) != 1 || page.NextBefore != nil {
+		t.Fatalf("search = %d %s", rec.Code, rec.Body)
+	}
+	e := page.Events[0]
+	if e.Action != "user.suspend" || e.Actor.Name != "Jane Jones" || e.TargetId != daveID || e.Actor.Roles[0] != "helpdesk" || e.Actor.Ip == nil {
+		t.Errorf("event = %+v", e)
+	}
+	for _, bad := range []string{"?limit=0", "?limit=201", "?action=User", "?action=a%25"} {
+		if code := call(s, http.MethodGet, "/api/admin/audit"+bad, erin).Code; code != http.StatusUnprocessableEntity {
+			t.Errorf("%s = %d, want 422", bad, code)
+		}
+	}
+	if v := decode[VerifyAuditChain200JSONResponse](t, call(s, http.MethodGet, "/api/admin/audit/verify", erin)); !v.Ok || v.Checked != 4 {
+		t.Errorf("verify = %+v", v)
+	}
+
+	rec = call(s, http.MethodGet, "/api/admin/audit/export?format=csv&action=user.", erin)
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/csv") ||
+		!strings.Contains(rec.Header().Get("Content-Disposition"), "attachment") {
+		t.Fatalf("csv = %d %v", rec.Code, rec.Header())
+	}
+	lines := strings.Split(strings.TrimSpace(rec.Body.String()), "\n")
+	if len(lines) != 2 || !strings.HasPrefix(lines[0], "id,ts,actor_user_id,actor_name") || !strings.Contains(lines[1], "user.suspend") {
+		t.Errorf("csv body:\n%s", rec.Body)
+	}
+	rec = call(s, http.MethodGet, "/api/admin/audit/export?format=json&action=auth.login", erin)
+	var all []AuditEvent
+	if err := json.Unmarshal(rec.Body.Bytes(), &all); err != nil || len(all) != 3 || all[0].Id > all[1].Id {
+		t.Fatalf("json = %d %v %s", len(all), err, rec.Body)
+	}
+	// Exporting is itself audited.
+	found := 0
+	for _, line := range events(t, pool) {
+		if strings.HasPrefix(line, "audit.export success") {
+			found++
+		}
+	}
+	if found != 2 {
+		t.Errorf("audit.export events = %d, want 2", found)
+	}
+}
+
+func TestCSVCellsNeverStartAFormula(t *testing.T) {
+	for in, want := range map[string]string{"=SUM(A1)": "'=SUM(A1)", "+1": "'+1", "-1": "'-1", "@x": "'@x", "plain": "plain", "": ""} {
+		if got := csvSafe(in); got != want {
+			t.Errorf("csvSafe(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

@@ -571,6 +571,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search the audit log.
+         * @description Needs `audit.read`. Newest first, up to `limit` events; pass the
+         *     `next_before` of one page as `before` to get the next. Every filter
+         *     narrows the list. The actor's name, address and browser are shown
+         *     while their data key exists; once it is shredded the actor reads
+         *     "Former user #" and the start of their ID (spec §21.1).
+         */
+        get: operations["listAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/audit/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the audit log.
+         * @description Needs `audit.export`. Every event the filters match, oldest first, as
+         *     CSV or as a JSON array of `AuditEvent`. The export is itself audited.
+         */
+        get: operations["exportAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/audit/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check the audit chain.
+         * @description Needs `audit.read`. Recomputes every event's hash in order. `broken_at`
+         *     is the first event whose hash or link to the one before is wrong;
+         *     everything from there on can no longer be trusted.
+         */
+        get: operations["verifyAuditChain"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users": {
         parameters: {
             query?: never;
@@ -1664,6 +1731,39 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "expired" | "inactive";
+        };
+        AuditEvent: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            ts: string;
+            actor: components["schemas"]["AuditActor"];
+            action: string;
+            target_type: string;
+            target_id: string;
+            /** @enum {string} */
+            outcome: "success" | "failure" | "denied";
+            request_id: string;
+            details: {
+                [key: string]: unknown;
+            };
+        };
+        AuditActor: {
+            /**
+             * Format: uuid
+             * @description Absent when Iglu acted itself, or nobody signed in.
+             */
+            user_id?: string;
+            /**
+             * @description The person's name; "Former user #…" once their data key is
+             *     shredded; "Iglu" for Iglu itself; "Unknown" for a failed sign-in.
+             */
+            name: string;
+            roles: string[];
+            provider: string;
+            session_id: string;
+            ip?: string;
+            user_agent?: string;
         };
         AdminUser: {
             /** Format: uuid */
@@ -2928,6 +3028,126 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listAuditEvents: {
+        parameters: {
+            query?: {
+                /** @description The user ID of the person who acted. */
+                actor?: string;
+                /** @description The Microsoft sign-in name of the person who acted, any case. */
+                actor_upn?: string;
+                /** @description An action or the start of one, such as `group.` or `auth.login`. */
+                action?: string;
+                target_type?: string;
+                target_id?: string;
+                outcome?: "success" | "failure" | "denied";
+                /** @description Events at or after this time. */
+                from?: string;
+                /** @description Events before this time. */
+                to?: string;
+                /** @description Text to find in the event's details, any case. */
+                q?: string;
+                /** @description Only events older than this event ID. */
+                before?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The events found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        events: components["schemas"]["AuditEvent"][];
+                        /**
+                         * Format: int64
+                         * @description Absent on the last page.
+                         */
+                        next_before?: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    exportAuditEvents: {
+        parameters: {
+            query: {
+                format: "csv" | "json";
+                /** @description The user ID of the person who acted. */
+                actor?: string;
+                /** @description The Microsoft sign-in name of the person who acted, any case. */
+                actor_upn?: string;
+                /** @description An action or the start of one, such as `group.` or `auth.login`. */
+                action?: string;
+                target_type?: string;
+                target_id?: string;
+                outcome?: "success" | "failure" | "denied";
+                /** @description Events at or after this time. */
+                from?: string;
+                /** @description Events before this time. */
+                to?: string;
+                /** @description Text to find in the event's details, any case. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The events, as a file to save. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                    "application/json": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    verifyAuditChain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                        /**
+                         * Format: int64
+                         * @description Events checked before the end or the break.
+                         */
+                        checked: number;
+                        /** Format: int64 */
+                        broken_at?: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     listUsers: {
