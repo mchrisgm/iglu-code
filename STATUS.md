@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** git status of cloned repositories (row 15d).
+**Next task:** the new-igloo setup dialog (row 16).
 
 ## Open pull requests
 
-- `feat/p0-10-clone`: cloning into an igloo (§10, §12.2).
+- `feat/p0-12.4-git-status`: git status of an igloo's repositories (§12.4).
 
 ## Merged pull requests
 
@@ -136,6 +136,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#139](https://github.com/mchrisgm/iglu-code/pull/139) Suspended owners' igloos deleted after `identity.suspended_delete_days`; blocked templates' grace period (§4, §12.7).
 - [#140](https://github.com/mchrisgm/iglu-code/pull/140) Repositories and branches a person may clone, GitHub and mock (§10).
 - [#141](https://github.com/mchrisgm/iglu-code/pull/141) Azure DevOps repositories with the person's `vso.code` token (§10).
+- [#142](https://github.com/mchrisgm/iglu-code/pull/142) Cloning into an igloo through the agent with the owner's token (§10, §12.2).
 
 ## P0 order of work
 
@@ -264,8 +265,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 14f2c | Deleting suspended owners' igloos after `SUSPENDED_DELETE_DAYS`; blocked templates' grace period (D-130) | §4, §12.7 | done (#139) |
 | 15a | Listing the repositories and branches a person may clone; GitHub and mock providers (D-131) | §10 | done (#140) |
 | 15b | Azure DevOps repository provider, `vso.code` consent at sign-in (D-132) | §10 | done (#141) |
-| 15c | Clone into an igloo through the agent with the owner's token; clones at first configure (D-133) | §10, §12.2 | in review |
-| 15d | Agent git status of cloned repositories, for the dirty-work warning (row 17) | §12.4 | |
+| 15c | Clone into an igloo through the agent with the owner's token; clones at first configure (D-133) | §10, §12.2 | done (#142) |
+| 15d | Agent git status of cloned repositories, for the dirty-work warning (row 17) (D-134) | §12.4 | in review |
 | 16 | New-igloo setup dialog with "Start from" | §6 | |
 | 17 | Save state ("Finish work"), with the dirty-work warning on delete, reset, restore and transfer (needs git status, row 15) | §12.8 | |
 | 18 | Workspace proxy, with `last_active_at` and idle stop (D-129) | §20, §12.5 | |
