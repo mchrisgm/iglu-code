@@ -136,6 +136,11 @@ type NotificationMute struct {
 	Kind   string
 }
 
+type NotificationReminder struct {
+	Key    string
+	SentAt pgtype.Timestamptz
+}
+
 type Policy struct {
 	ID          pgtype.UUID
 	Name        string

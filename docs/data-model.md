@@ -455,6 +455,17 @@ kind, and a critical notice is delivered whatever this table says.
 | `user_id` | `uuid` | no | Foreign key to `users`, deleted with them. |
 | `kind` | `text` | no | Primary key with `user_id`. |
 
+### `notification_reminders`
+
+Timed notices already sent (migration `00025`): one row per subject and stage, such
+as `role_assignment:<id>/7d` or `grant:<id>/24h`. The row and the notices are written
+in one transaction, so each timed notice goes out once across instances.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `key` | `text` | no | Primary key, 1 to 200 characters. |
+| `sent_at` | `timestamptz` | no | |
+
 ## Internal
 
 ### `first_start_imports`

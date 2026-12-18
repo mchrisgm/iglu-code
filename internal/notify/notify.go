@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -21,6 +22,8 @@ const (
 	AccessRequestPending = "access_request.pending"
 	AccessRequestDecided = "access_request.decided"
 	RoleActivated        = "role.activated"
+	RoleExpiring         = "role.expiring"
+	GrantExpiring        = "grant.expiring"
 	AuditChainBroken     = "alert.audit_chain"
 )
 
@@ -37,6 +40,8 @@ var Kinds = []Kind{
 	{AccessRequestPending, "Access requests waiting for your decision", false},
 	{AccessRequestDecided, "Decisions on your access requests", false},
 	{RoleActivated, "Admin roles activated", false},
+	{RoleExpiring, "Roles about to end", false},
+	{GrantExpiring, "Temporary access about to end", false},
 	{AuditChainBroken, "A broken audit chain", true},
 }
 
@@ -97,6 +102,31 @@ func uuids(ids []string) ([]pgtype.UUID, error) {
 // Send gives n to each listed person who is active and has not muted its
 // kind, and returns how many got it.
 func (s *Service) Send(ctx context.Context, users []string, n Notice) (int, error) {
+	return send(ctx, store.New(s.pool), users, n)
+}
+
+// SendOnce sends n unless a notice with the same key was sent before, and
+// says whether it sent it. The key and the notices are written together, so
+// two instances running the same timed pass send it once.
+func (s *Service) SendOnce(ctx context.Context, key string, users []string, n Notice) (bool, error) {
+	sent := false
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		claimed, err := q.ClaimReminder(ctx, key)
+		if err != nil || claimed == 0 {
+			return err
+		}
+		sent = true
+		_, err = send(ctx, q, users, n)
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("notify: send once %s: %w", key, err)
+	}
+	return sent, nil
+}
+
+func send(ctx context.Context, q *store.Queries, users []string, n Notice) (int, error) {
 	k, ok := kind(n.Kind)
 	switch {
 	case !ok:
@@ -116,7 +146,7 @@ func (s *Service) Send(ctx context.Context, users []string, n Notice) (int, erro
 	if err != nil || len(ids) == 0 {
 		return 0, err
 	}
-	sent, err := store.New(s.pool).InsertNotifications(ctx, store.InsertNotificationsParams{
+	sent, err := q.InsertNotifications(ctx, store.InsertNotificationsParams{
 		Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link, Severity: severity, UserIds: ids,
 	})
 	if err != nil {

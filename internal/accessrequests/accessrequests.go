@@ -365,3 +365,23 @@ func EscalatesAt(t time.Time) time.Time {
 	}
 	return t
 }
+
+// Summary names a field and a value in words, as the screens do:
+// "Docker: On", "Cores per igloo: 8".
+func Summary(field string, value json.RawMessage) string {
+	label := field
+	if d, ok := registry.Lookup(field); ok && d.Label != "" {
+		label = d.Label
+	}
+	words := string(value)
+	var v any
+	if json.Unmarshal(value, &v) == nil {
+		switch v := v.(type) {
+		case bool:
+			words = map[bool]string{true: "On", false: "Off"}[v]
+		case string:
+			words = v
+		}
+	}
+	return label + ": " + words
+}

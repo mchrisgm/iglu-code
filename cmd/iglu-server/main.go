@@ -35,6 +35,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/reminders"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -343,6 +344,8 @@ func run(ctx context.Context) error {
 	auditLog := audit.New(pool, cfg.keys)
 	notices := notify.New(pool)
 	auditLog.Broken = alertBrokenChain(access, notices)
+	// Timed notices: roles and grants about to end, requests owners left (spec §22).
+	go reminders.New(pool, notices, access).Run(ctx, 15*time.Minute)
 	go auditLog.RunDaily(ctx, cfg.auditRetention)
 	if cfg.auditRetention.Dir == "" {
 		slog.Warn("AUDIT_ARCHIVE_DIR is not set, so old audit events are kept forever")

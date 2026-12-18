@@ -130,3 +130,26 @@ func TestSuspendedPeopleAndBadNoticesGetNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestATimedNoticeGoesOutOnce(t *testing.T) {
+	s, pool := newService(t)
+	ctx := context.Background()
+	ann := person(t, pool, "Ann")
+	n := Notice{Kind: GrantExpiring, Title: "Your temporary access ends tomorrow"}
+	for i, want := range []bool{true, false} {
+		sent, err := s.SendOnce(ctx, "grant:1/24h", []string{ann}, n)
+		if err != nil || sent != want {
+			t.Fatalf("send %d: sent = %v %v, want %v", i, sent, err, want)
+		}
+	}
+	if got, _ := s.List(ctx, ann, "", 10); len(got) != 1 {
+		t.Errorf("Ann got %d notices, want 1", len(got))
+	}
+	// A bad notice claims nothing, so it can go out once it is fixed.
+	if _, err := s.SendOnce(ctx, "grant:2/24h", []string{ann}, Notice{Kind: "no.such", Title: "x"}); err == nil {
+		t.Fatal("an unknown kind was sent")
+	}
+	if sent, err := s.SendOnce(ctx, "grant:2/24h", []string{ann}, n); err != nil || !sent {
+		t.Errorf("after a failed send: sent = %v %v", sent, err)
+	}
+}

@@ -41,3 +41,31 @@ DELETE FROM notification_mutes WHERE user_id = $1 AND kind = $2;
 SELECT DISTINCT o.user_id
 FROM group_owners o JOIN users u ON u.id = o.user_id AND u.status = 'active'
 WHERE o.user_id <> @user_id::uuid AND o.group_id IN (SELECT member_groups_of(@user_id::uuid));
+
+-- name: ClaimReminder :execrows
+-- Records that a timed notice is being sent; 0 rows means it was sent before.
+INSERT INTO notification_reminders (key) VALUES ($1) ON CONFLICT DO NOTHING;
+
+-- name: ExpiringAssignments :many
+-- Role assignments that end within the window, with who holds and who gave them.
+SELECT a.id, r.name AS role_name, a.principal_type, a.principal_id, a.created_by, a.expires_at::timestamptz AS expires_at
+FROM role_assignments a JOIN roles r ON r.id = a.role_id
+WHERE a.expires_at > @now::timestamptz AND a.expires_at <= @until::timestamptz
+ORDER BY a.expires_at, a.id;
+
+-- name: EndingGrants :many
+-- Temporary grants that end within the window.
+SELECT g.id, g.user_id, g.field, g.value, g.expires_at
+FROM grants g
+WHERE g.expires_at > @now::timestamptz AND g.expires_at <= @until::timestamptz
+ORDER BY g.expires_at, g.id;
+
+-- name: OpenRequestsWithOwners :many
+-- Open access requests whose requester has an active group owner other than
+-- themselves: those go to helpdesk only after two business days (spec §5.5).
+SELECT r.id, r.user_id, u.display_name AS user_name, r.field, r.value, r.days, r.created_at
+FROM access_requests r JOIN users u ON u.id = r.user_id
+WHERE r.status = 'pending'
+  AND EXISTS (SELECT 1 FROM group_owners o JOIN users ou ON ou.id = o.user_id AND ou.status = 'active'
+              WHERE o.user_id <> r.user_id AND o.group_id IN (SELECT member_groups_of(r.user_id)))
+ORDER BY r.created_at, r.id;

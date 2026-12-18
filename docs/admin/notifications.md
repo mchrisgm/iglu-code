@@ -10,7 +10,10 @@ delivery are not part of Iglu.
 | Kind | Sent to | When |
 |---|---|---|
 | `access_request.pending` | The owners of the requester's groups; when the requester is in no group that someone else owns, everyone whose role gives `access_requests.decide` for the whole organisation | A person asks for access |
+| `access_request.pending` | Everyone whose role gives `access_requests.decide` for the whole organisation | Again, when the group owners have left a request for two business days |
 | `access_request.decided` | The requester | Their request is approved (info) or denied (warning) |
+| `role.expiring` | The person an assignment gives the role to, and whoever gave it; for a group's assignment, whoever gave it | 7 days and again 1 day before a role assignment ends |
+| `grant.expiring` | The person | A day before a temporary grant from an access request ends |
 | `role.activated` | Everyone holding the `admin` role (`roles.manage`), apart from the person who activated | Someone activates an eligible role |
 | `alert.audit_chain` | Everyone whose role gives `audit.read` or `alerts.read` for the whole organisation | The nightly check finds the audit chain broken |
 
@@ -19,8 +22,9 @@ while activated, and a role scoped to some cost centres or groups does not make 
 holder a recipient of organisation-wide notices. People who are suspended or
 offboarded get nothing.
 
-More kinds arrive with the features that send them (igloo lifecycle, hosted sites,
-expiry warnings and the others listed in spec §22).
+Timed notices are checked every 15 minutes, and each goes out once, however many
+Iglu instances run. More kinds arrive with the features that send them (igloo
+lifecycle, hosted sites and the others listed in spec §22).
 
 ## The bell and the Notifications page
 

@@ -199,10 +199,8 @@ func (r refused) VisitDecideAccessRequestResponse(w http.ResponseWriter) error  
 
 // tellDeciders tells who decides a new request first: the owners of the
 // requester's groups, or, when they have none, everyone who may decide any
-// request (spec §5.5, §22).
-//
-// shortcut: deciders with the role are not told again when a request goes
-// to them after two business days; the reminder job comes with issue #108.
+// request (spec §5.5, §22). Helpdesk hears about a request the owners left
+// for two business days from internal/reminders.
 func (s *Server) tellDeciders(ctx context.Context, session identity.Session, r accessrequests.Request) {
 	if s.notify == nil {
 		return
@@ -239,19 +237,9 @@ func (s *Server) tellRequester(ctx context.Context, r accessrequests.Request) {
 
 // requestSummary says what was asked for in words: "Docker: On, for 1 day."
 func requestSummary(r accessrequests.Request) string {
-	value := string(r.Value)
-	var v any
-	if json.Unmarshal(r.Value, &v) == nil {
-		switch v := v.(type) {
-		case bool:
-			value = map[bool]string{true: "On", false: "Off"}[v]
-		case string:
-			value = v
-		}
-	}
 	days := fmt.Sprintf("%d days", r.Days)
 	if r.Days == 1 {
 		days = "1 day"
 	}
-	return fmt.Sprintf("%s: %s, for %s.", fieldLabel(r.Field), value, days)
+	return fmt.Sprintf("%s, for %s.", accessrequests.Summary(r.Field, r.Value), days)
 }
