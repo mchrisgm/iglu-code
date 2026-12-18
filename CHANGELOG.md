@@ -223,3 +223,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Timed notifications: a role assignment about to end (7 days and 1 day before), a
   temporary grant ending within a day, and a request group owners left for two
   business days, which goes to helpdesk.
+- Iglu connects to Proxmox VE with an API token (`cluster.pve_*` settings and
+  `IGLU_PVE_TOKEN_SECRET`). It refuses to start with an igloo storage that cannot hold
+  save points, and `/readyz` reports whether Proxmox answers.
+  `scripts/create-pve-token.sh` creates the token with only the privileges Iglu needs.
+  See [Proxmox](docs/admin/proxmox.md).

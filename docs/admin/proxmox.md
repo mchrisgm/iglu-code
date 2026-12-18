@@ -1,0 +1,80 @@
+# Proxmox
+
+Iglu creates and runs igloos as LXC containers on a Proxmox VE cluster, through the
+Proxmox API with an API token (spec §12.1). This page covers connecting Iglu to the
+cluster. Until `cluster.pve_url` is set Iglu runs, but no igloo can be created.
+
+## Before you start
+
+- **Storage.** Igloo disks need a storage that holds snapshots and clones, because save
+  points are snapshots: ZFS (`zfspool`), LVM-thin (`lvmthin`) or Ceph RBD (`rbd`).
+  Directory storage and plain NFS cannot. Iglu checks the storage's type when it starts
+  and refuses to start with any other kind.
+- **A resource pool** for igloos, `iglu` unless you choose another name. Put the igloo
+  templates in it too, so the token can clone them.
+- **A range of container ids** kept clear of other guests, `20000-29999` by default.
+
+## Create the API token
+
+On any node, as root:
+
+```sh
+scripts/create-pve-token.sh iglu local-zfs vmbr1   # pool, storage, igloo bridge
+```
+
+It creates the user `iglu@pve`, the role `IgluProvisioner` and the token
+`iglu@pve!iglu`, and prints the token's secret once. The role holds only:
+
+`VM.Allocate VM.Clone VM.Audit VM.Config.CPU VM.Config.Memory VM.Config.Disk
+VM.Config.Network VM.Config.Options VM.PowerMgmt VM.Snapshot VM.Snapshot.Rollback
+Datastore.AllocateSpace Datastore.Audit SDN.Use`
+
+and it is granted on three paths only: the pool (`/pool/iglu`), the igloo storage
+(`/storage/<storage>`) and the igloo bridge (`/sdn/zones/localnetwork/<bridge>`). If
+igloos use an SDN VNet instead of a plain bridge, grant the role on
+`/sdn/zones/<zone>/<vnet>` instead. Iglu reads the cluster's resource list, which every
+token may read, and follows only the tasks it started itself.
+
+Proxmox lets only `root@pam` set bind mounts, which a token cannot do, so drive mounts
+(§8.5) are set by `iglu-hostd` on the node, not through this token.
+
+## Settings
+
+Set these in **Admin → Settings → Cluster, backup & DR → Proxmox**, or seed them from
+the environment at the first start. Each needs a server restart.
+
+| Setting | Environment seed | What it is |
+|---|---|---|
+| `cluster.pve_url` | `PVE_URL` | The API address, such as `https://pve1.firm.example:8006`. |
+| `cluster.pve_token_id` | `PVE_TOKEN_ID` | The token, `iglu@pve!iglu`. Its secret goes in `IGLU_PVE_TOKEN_SECRET`, never in the database. |
+| `cluster.pve_verify_tls` | `PVE_VERIFY_TLS` | Check the API's certificate (on by default). Turning it off needs two-person approval. |
+| `cluster.pve_ca_file` | `PVE_CA_BUNDLE` | A PEM file on the Iglu server with the CA that signed the API's certificate. |
+| `cluster.pve_storage` | `PVE_STORAGE` | The igloo storage. |
+| `cluster.pve_pool` | `PVE_POOL` | The igloo pool, `iglu` by default. |
+| `cluster.pve_vmid_range` | `PVE_VMID_RANGE` | Container ids Iglu may use, `20000-29999` by default. |
+
+## When Proxmox is down
+
+Iglu keeps running. `/readyz` lists `proxmox` as failing (it asks Proxmox at most every
+30 seconds), and igloo actions fail with a message until Proxmox answers again. Every
+call times out after 10 seconds; reads are tried three times, and a call that could
+have started something on Proxmox is never sent twice.
+
+## Bind mounts, snapshots and backups
+
+Checked against the Proxmox VE 9 container documentation:
+
+- `vzdump` never backs up the contents of bind mounts, so drive contents are not in igloo
+  backups. They stay on the file servers they come from.
+- Snapshots (save points) cover the container's own volumes only. Bind mounts are not
+  managed by the storage layer, so their contents are never in a save point; Iglu also
+  marks drive mounts `backup=0` (§8.5), which keeps them out of the snapshot check.
+  Iglu's tests run against a simulated Proxmox: confirm on your cluster that a snapshot
+  of a container with a drive attached succeeds before relying on it.
+- Migration: a bind mount must be marked `shared=1` to move with the container, which
+  only says the path exists on every node; Proxmox does not copy it.
+
+## Mock mode
+
+In mock mode (`IGLU_MOCK=1`) Iglu uses an in-memory Proxmox with one node (`pve-mock`),
+a ZFS storage (`local-zfs`) and a template container `9000`. Its tasks take 0.3 seconds.

@@ -2692,3 +2692,62 @@ themselves, "including nested groups". It does not say what
   hears.
 - New kinds `role.expiring` and `grant.expiring` can be muted. Public holidays and
   igloo reconcile stay open on #108.
+
+## D-117: Proxmox client (§12.1)
+
+- **Checked sources.** The Proxmox VE API wiki page (token header
+  `PVEAPIToken=USER@REALM!TOKENID=SECRET`, no CSRF token with API tokens, answers wrapped
+  in `data`) and the API schema behind the API viewer (`pve-docs/api-viewer/apidoc.js`,
+  Proxmox VE 9) for every call used: clone, config, resize, start, shutdown, snapshot,
+  rollback, delete, task status (`status` `running|stopped`, `exitstatus` `OK` on
+  success) and `/cluster/resources` (with `plugintype` for storage). The container
+  chapter (`chapter-pct`) for bind mounts, and `chapter-pveum` for privileges.
+- **One interface, two implementations.** `proxmox.API` with the HTTP `Client` and the
+  in-memory `Fake` for mock mode and tests. Calls that start a task return its UPID, and
+  `Wait` polls `/nodes/{node}/tasks/{upid}/status` every second for up to 10 minutes; the
+  node is read from the UPID. `Configure` takes form values, because each later feature
+  sets different container options and a struct per option would only mirror the API.
+- **Retries without doing anything twice.** Spec: retry 5xx and connection errors, 3
+  tries. Proxmox answers many refusals with 500 (an id already taken, a lock), and a
+  repeated POST could clone or start twice. So GET, PUT and DELETE are tried three times
+  (backoff 0.5 s, then 1 s) on a 5xx answer or a lost connection; a POST is repeated only
+  when the connection was refused, so it cannot have reached Proxmox.
+- **Typed errors.** `*proxmox.Error` with `Kind`: Unavailable, Denied (401/403),
+  NotFound (404), Invalid (400, with Proxmox's per-field `errors`), Failed (any other
+  refusal, with Proxmox's message from the body or status line) and TaskFailed (a task
+  whose exit status is not `OK`).
+- **Settings.** `cluster.pve_url`, `pve_token_id`, `pve_verify_tls` (default on; turning
+  it off needs two-person approval because it exposes the token), `pve_ca_file` (a PEM
+  path on the server), `pve_storage`, `pve_pool` (default `iglu`), `pve_vmid_range`
+  (default `20000-29999`), all seeded from the spec's `PVE_*` names and applied at
+  restart. The token secret stays in the environment as `IGLU_PVE_TOKEN_SECRET`, like the
+  other master secrets.
+- **Startup.** No `cluster.pve_url`: Iglu runs, logs that no igloo can be created, and
+  has no `proxmox` readiness check (a fresh install would otherwise never be ready). Set
+  but missing the secret or storage, or a bad id range: Iglu refuses to start. A storage
+  that is not `zfspool`, `lvmthin` or `rbd`, or does not exist: refuses to start, naming
+  the type. Proxmox unreachable: starts, logs, and `/readyz` reports `proxmox` failing
+  (checked at most every 30 s, as §19.1 asks). The Cluster page check comes with that
+  page (§15.3).
+- **Token privileges** (`scripts/create-pve-token.sh`, from each endpoint's permission
+  check in the schema): VM.Allocate, VM.Clone, VM.Audit, VM.Config.CPU/Memory/Disk/
+  Network/Options, VM.PowerMgmt, VM.Snapshot, VM.Snapshot.Rollback,
+  Datastore.AllocateSpace, Datastore.Audit, SDN.Use; granted on the pool, the storage and
+  the bridge (`/sdn/zones/localnetwork/<bridge>`, the local-bridge path added with
+  bridge permission checks in Proxmox VE 8) only, with `privsep 0`.
+- **Bind mounts need root.** The schema says non-volume mount points (`mpN` bind
+  mounts) can be set by `root@pam` only, which an API token is not. Drive mounts (§8.5)
+  will therefore be written by `iglu-hostd` on the node (`pct set`), which already runs as
+  root for the host mounts, not through the token.
+- **Bind mounts and snapshots, backups, migration** (§12.1 asks to record this):
+  `vzdump` never backs up bind mount contents; bind mounts are not managed by the
+  storage layer, so save points never include drive contents, and drive mounts carry
+  `backup=0`, which keeps them out of the snapshot feature check; a bind mount moves with
+  a migration only when marked `shared=1`, which asserts the path exists on every node.
+  shortcut: the snapshot-with-bind-mount behaviour is read from the docs and Proxmox's
+  container config code paths, not run on a cluster; the admin guide asks operators to
+  confirm it, and the first real-cluster test should.
+- **Fake.** One node `pve-mock`, storages `local-zfs` (zfspool) and `local` (dir),
+  template `9000`, tasks that end after `Delay` (0.3 s in mock mode). It refuses what
+  Proxmox refuses: a taken id, starting a template, deleting a running container, an
+  unknown snapshot. Firewall rules, rrddata and capacity arrive with their features.

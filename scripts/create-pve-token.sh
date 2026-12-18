@@ -1,0 +1,26 @@
+#!/bin/sh
+# Creates the Proxmox user, role and API token Iglu uses (spec §12.1, §31).
+# Run it once as root on any node of the cluster:
+#   scripts/create-pve-token.sh [pool] [storage] [bridge]
+# It prints the token secret once; put it in Iglu's environment as
+# IGLU_PVE_TOKEN_SECRET and set cluster.pve_token_id to iglu@pve!iglu.
+set -eu
+
+POOL=${1:-iglu}
+STORAGE=${2:-local-zfs}
+BRIDGE=${3:-vmbr1}
+ROLE=IgluProvisioner
+PRIVS="VM.Allocate VM.Clone VM.Audit VM.Config.CPU VM.Config.Memory VM.Config.Disk VM.Config.Network VM.Config.Options VM.PowerMgmt VM.Snapshot VM.Snapshot.Rollback Datastore.AllocateSpace Datastore.Audit SDN.Use"
+
+pveum pool add "$POOL" -comment "Iglu igloos" 2>/dev/null || true
+pveum role add "$ROLE" -privs "$PRIVS" 2>/dev/null || pveum role modify "$ROLE" -privs "$PRIVS"
+pveum user add iglu@pve -comment "Iglu" 2>/dev/null || true
+
+# Privileges reach the token only through these paths: the igloo pool (its
+# containers and templates), the igloo storage and the igloo bridge.
+pveum acl modify "/pool/$POOL" -user iglu@pve -role "$ROLE"
+pveum acl modify "/storage/$STORAGE" -user iglu@pve -role "$ROLE"
+pveum acl modify "/sdn/zones/localnetwork/$BRIDGE" -user iglu@pve -role "$ROLE"
+
+# privsep 0: the token has exactly the user's privileges above.
+pveum user token add iglu@pve iglu -privsep 0 -comment "Iglu server"

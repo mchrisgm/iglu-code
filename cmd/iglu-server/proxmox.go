@@ -1,0 +1,94 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/api"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
+)
+
+// mockTemplate is the template container the mock Proxmox starts with.
+const mockTemplate = 9000
+
+// connectProxmox returns the Proxmox API igloos run on, or nil while
+// cluster.pve_url is empty (spec §12.1). It refuses settings that cannot work,
+// including a storage that cannot hold save points; Proxmox being
+// unreachable is not fatal, and shows on /readyz instead.
+func connectProxmox(ctx context.Context, mock bool, secret string, read func(key string, into any) error) (proxmox.API, error) {
+	var (
+		cfg              proxmox.Config
+		storage, vmidSet string
+	)
+	for key, into := range map[string]any{
+		"cluster.pve_url": &cfg.URL, "cluster.pve_token_id": &cfg.TokenID, "cluster.pve_verify_tls": &cfg.VerifyTLS,
+		"cluster.pve_ca_file": &cfg.CAFile, "cluster.pve_storage": &storage, "cluster.pve_vmid_range": &vmidSet,
+	} {
+		if err := read(key, into); err != nil {
+			return nil, err
+		}
+	}
+	if _, _, err := proxmox.ParseVMIDRange(vmidSet); err != nil {
+		return nil, fmt.Errorf("cluster.pve_vmid_range: %w", err)
+	}
+	if mock {
+		fake := proxmox.NewFake(mockTemplate)
+		fake.Delay = 300 * time.Millisecond
+		return fake, nil
+	}
+	if cfg.URL == "" {
+		slog.Warn("Proxmox is not connected (cluster.pve_url is empty), so no igloo can be created yet.")
+		return nil, nil
+	}
+	cfg.Secret = secret
+	if cfg.Secret == "" {
+		return nil, errors.New("cluster.pve_url is set but IGLU_PVE_TOKEN_SECRET is not (the secret of the Proxmox API token)")
+	}
+	if storage == "" {
+		return nil, errors.New("cluster.pve_url is set but cluster.pve_storage is not (the storage igloo disks go on)")
+	}
+	client, err := proxmox.New(cfg)
+	if err != nil {
+		return nil, err
+	}
+	if err := proxmox.CheckStorage(ctx, client, storage); err != nil {
+		var pe *proxmox.Error
+		if errors.As(err, &pe) {
+			slog.Error("cannot check the igloo storage now; Iglu will report Proxmox as not ready", "error", err.Error())
+			return client, nil
+		}
+		return nil, fmt.Errorf("cluster.pve_storage: %w", err)
+	}
+	return client, nil
+}
+
+// proxmoxReady checks that Proxmox answers, at most once every 30 seconds
+// (spec §19.1).
+func proxmoxReady(pve proxmox.API) api.Check {
+	return cached(30*time.Second, func(ctx context.Context) error {
+		_, err := pve.Resources(ctx, "node")
+		return err
+	})
+}
+
+// cached runs check at most once per ttl and repeats its answer in between.
+func cached(ttl time.Duration, check api.Check) api.Check {
+	var (
+		mu   sync.Mutex
+		at   time.Time
+		last error
+	)
+	return func(ctx context.Context) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if !at.IsZero() && time.Since(at) < ttl {
+			return last
+		}
+		last, at = check(ctx), time.Now()
+		return last
+	}
+}

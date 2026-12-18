@@ -1,0 +1,227 @@
+package proxmox
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// newTestClient points a client at handler, with no waits between retries.
+func newTestClient(t *testing.T, handler http.HandlerFunc) *Client {
+	t.Helper()
+	srv := httptest.NewTLSServer(handler)
+	t.Cleanup(srv.Close)
+	c, err := New(Config{URL: srv.URL, TokenID: "iglu@pve!api", Secret: "s3cret", VerifyTLS: false}) //nolint:gosec // a test token
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.backoff = 0
+	c.poll = time.Millisecond
+	return c
+}
+
+func TestEveryCallCarriesTheAPIToken(t *testing.T) {
+	var got string
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("Authorization")
+		if r.URL.Path != "/api2/json/cluster/resources" || r.URL.Query().Get("type") != "vm" {
+			t.Errorf("asked for %s", r.URL)
+		}
+		_, _ = io.WriteString(w, `{"data":[{"id":"lxc/20001","type":"lxc","node":"pve1","vmid":20001,"name":"iglu-demo","status":"running","tags":"iglu;owner-1234abcd","pool":"iglu"}]}`)
+	})
+	got2, err := c.Resources(context.Background(), "vm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "PVEAPIToken=iglu@pve!api=s3cret" {
+		t.Errorf("Authorization = %q", got)
+	}
+	want := Resource{ID: "lxc/20001", Type: "lxc", Node: "pve1", VMID: 20001, Name: "iglu-demo", Status: "running", Tags: "iglu;owner-1234abcd", Pool: "iglu"}
+	if len(got2) != 1 || got2[0] != want {
+		t.Errorf("resources = %+v", got2)
+	}
+}
+
+func TestTheTLSCertificateIsCheckedByDefault(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"data":[]}`)
+	}))
+	defer srv.Close()
+	c, err := New(Config{URL: srv.URL, TokenID: "iglu@pve!api", Secret: "x", VerifyTLS: true}) //nolint:gosec // a test token
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.backoff = 0
+	_, err = c.Resources(context.Background(), "vm")
+	var pe *Error
+	if !errors.As(err, &pe) || pe.Kind != Unavailable {
+		t.Fatalf("an unknown certificate gave %v, want Unavailable", err)
+	}
+}
+
+func TestAServerErrorIsRetriedThreeTimesForReads(t *testing.T) {
+	var calls atomic.Int32
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) < 3 {
+			http.Error(w, "busy", http.StatusInternalServerError)
+			return
+		}
+		_, _ = io.WriteString(w, `{"data":[]}`)
+	})
+	if _, err := c.Resources(context.Background(), "vm"); err != nil {
+		t.Fatalf("third try should succeed: %v", err)
+	}
+	if calls.Load() != 3 {
+		t.Errorf("calls = %d", calls.Load())
+	}
+}
+
+func TestAServerErrorOnAWriteIsNotRepeated(t *testing.T) {
+	var calls atomic.Int32
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = io.WriteString(w, `{"data":null,"message":"CT 20001 already exists on node 'pve1'\n"}`)
+	})
+	_, err := c.Clone(context.Background(), CloneRequest{Node: "pve1", Template: 9000, NewID: 20001, Hostname: "iglu-a", Pool: "iglu"})
+	var pe *Error
+	if !errors.As(err, &pe) || pe.Kind != Failed || pe.Status != 500 {
+		t.Fatalf("err = %v", err)
+	}
+	if calls.Load() != 1 {
+		t.Errorf("a clone was sent %d times", calls.Load())
+	}
+	if !strings.Contains(pe.Error(), "already exists") {
+		t.Errorf("message lost: %q", pe.Error())
+	}
+}
+
+func TestErrorsAreTyped(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		body   string
+		kind   Kind
+	}{
+		{401, `{"data":null}`, Denied},
+		{403, `{"data":null}`, Denied},
+		{404, `{"data":null}`, NotFound},
+		{400, `{"data":null,"errors":{"memory":"value must be at least 16"}}`, Invalid},
+	} {
+		c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(tc.status)
+			_, _ = io.WriteString(w, tc.body)
+		})
+		err := c.Configure(context.Background(), "pve1", 20001, url.Values{"memory": {"1"}})
+		var pe *Error
+		if !errors.As(err, &pe) || pe.Kind != tc.kind {
+			t.Errorf("%d gave %v, want kind %v", tc.status, err, tc.kind)
+		}
+		if tc.kind == Invalid && pe.Fields["memory"] == "" {
+			t.Errorf("field errors lost: %+v", pe)
+		}
+	}
+}
+
+func TestWritesAreFormEncoded(t *testing.T) {
+	var form url.Values
+	var path, method string
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		method, path = r.Method, r.URL.Path
+		_ = r.ParseForm()
+		form = r.PostForm
+		_, _ = io.WriteString(w, `{"data":"UPID:pve1:0000ABCD:00000001:65000000:vzclone:9000:iglu@pve!api:"}`)
+	})
+	task, err := c.Clone(context.Background(), CloneRequest{Node: "pve1", Template: 9000, NewID: 20001, Hostname: "iglu-a", Pool: "iglu", Storage: "tank", Description: "Iglu igloo x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if method != http.MethodPost || path != "/api2/json/nodes/pve1/lxc/9000/clone" {
+		t.Errorf("%s %s", method, path)
+	}
+	for k, v := range map[string]string{"newid": "20001", "full": "1", "hostname": "iglu-a", "pool": "iglu", "storage": "tank", "description": "Iglu igloo x"} {
+		if form.Get(k) != v {
+			t.Errorf("%s = %q, want %q", k, form.Get(k), v)
+		}
+	}
+	if task != "UPID:pve1:0000ABCD:00000001:65000000:vzclone:9000:iglu@pve!api:" {
+		t.Errorf("task = %q", task)
+	}
+}
+
+func TestWaitFollowsATaskToItsEnd(t *testing.T) {
+	var polls atomic.Int32
+	upid := "UPID:pve1:0000ABCD:00000001:65000000:vzstart:20001:iglu@pve!api:"
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.EscapedPath() != "/api2/json/nodes/pve1/tasks/"+url.PathEscape(upid)+"/status" {
+			t.Errorf("polled %s", r.URL.EscapedPath())
+		}
+		if polls.Add(1) < 3 {
+			_, _ = io.WriteString(w, `{"data":{"status":"running"}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"data":{"status":"stopped","exitstatus":"OK"}}`)
+	})
+	if err := c.Wait(context.Background(), upid); err != nil {
+		t.Fatal(err)
+	}
+	if polls.Load() != 3 {
+		t.Errorf("polls = %d", polls.Load())
+	}
+}
+
+func TestAFailedTaskIsAnError(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"data":{"status":"stopped","exitstatus":"command 'lxc-start' failed: exit code 1"}}`)
+	})
+	err := c.Wait(context.Background(), "UPID:pve1:1:1:1:vzstart:20001:iglu@pve!api:")
+	var pe *Error
+	if !errors.As(err, &pe) || pe.Kind != TaskFailed || !strings.Contains(err.Error(), "lxc-start") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestStorageMustHoldSavePoints(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"data":[
+			{"id":"storage/pve1/tank","type":"storage","node":"pve1","storage":"tank","plugintype":"zfspool"},
+			{"id":"storage/pve1/local","type":"storage","node":"pve1","storage":"local","plugintype":"dir"}]}`)
+	})
+	if err := CheckStorage(context.Background(), c, "tank"); err != nil {
+		t.Errorf("zfspool refused: %v", err)
+	}
+	err := CheckStorage(context.Background(), c, "local")
+	if err == nil || !strings.Contains(err.Error(), "dir") || !strings.Contains(err.Error(), "ZFS") {
+		t.Errorf("directory storage gave %v", err)
+	}
+	if err := CheckStorage(context.Background(), c, "missing"); err == nil {
+		t.Error("an unknown storage was accepted")
+	}
+}
+
+func TestNodeOfUPID(t *testing.T) {
+	if n, err := nodeOf("UPID:pve-2:0000ABCD:1:2:vzstart:1:root@pam:"); err != nil || n != "pve-2" {
+		t.Errorf("node = %q, %v", n, err)
+	}
+	if _, err := nodeOf("nonsense"); err == nil {
+		t.Error("a malformed task id was accepted")
+	}
+}
+
+func TestParseVMIDRange(t *testing.T) {
+	if a, b, err := ParseVMIDRange("20000-29999"); err != nil || a != 20000 || b != 29999 {
+		t.Errorf("got %d %d %v", a, b, err)
+	}
+	for _, bad := range []string{"", "20000", "29999-20000", "50-60", "a-b", "100-1000000000"} {
+		if _, _, err := ParseVMIDRange(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}

@@ -1,0 +1,422 @@
+// Package proxmox is Iglu's only way to the Proxmox VE API (spec §12.1).
+// Everything else uses the API interface, so no other package builds Proxmox
+// URLs, and mock mode swaps in the Fake.
+//
+// The calls were checked against the Proxmox VE 9 API schema
+// (pve-docs/api-viewer/apidoc.js) and the API wiki page; see D-117.
+package proxmox
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// API is what Iglu asks of Proxmox. Calls that start a Proxmox task return its
+// UPID; Wait follows one to its end.
+type API interface {
+	// Resources lists cluster resources of one kind: vm, storage or node.
+	Resources(ctx context.Context, kind string) ([]Resource, error)
+	// Clone full-clones a template container into a new one.
+	Clone(ctx context.Context, req CloneRequest) (string, error)
+	// Configure changes a container's configuration. Proxmox applies it at
+	// once and starts no task.
+	Configure(ctx context.Context, node string, vmid int, values url.Values) error
+	// Resize grows a container disk (rootfs or mpN) to size, such as "20G".
+	Resize(ctx context.Context, node string, vmid int, disk, size string) (string, error)
+	Start(ctx context.Context, node string, vmid int) (string, error)
+	// Shutdown asks the container to shut down, and stops it after timeout.
+	Shutdown(ctx context.Context, node string, vmid int, timeout time.Duration) (string, error)
+	Snapshot(ctx context.Context, node string, vmid int, name, description string) (string, error)
+	Rollback(ctx context.Context, node string, vmid int, name string) (string, error)
+	// Delete destroys a stopped container and removes it from every job.
+	Delete(ctx context.Context, node string, vmid int) (string, error)
+	// Wait returns once the task has ended, with an error if it failed.
+	Wait(ctx context.Context, upid string) error
+}
+
+// Resource is one entry of /cluster/resources.
+type Resource struct {
+	ID     string `json:"id"`
+	Type   string `json:"type"`
+	Node   string `json:"node,omitempty"`
+	VMID   int    `json:"vmid,omitempty"`
+	Name   string `json:"name,omitempty"`
+	Status string `json:"status,omitempty"`
+	// Tags is the guest's tags separated by semicolons, as Proxmox gives them.
+	Tags string `json:"tags,omitempty"`
+	Pool string `json:"pool,omitempty"`
+	// Storage and PluginType describe a storage: its id and its kind.
+	Storage    string `json:"storage,omitempty"`
+	PluginType string `json:"plugintype,omitempty"`
+}
+
+// CloneRequest is a full clone of a template into a pool.
+type CloneRequest struct {
+	Node     string
+	Template int
+	NewID    int
+	Hostname string
+	Pool     string
+	// Storage is the target storage; empty keeps the template's.
+	Storage     string
+	Description string
+}
+
+// Kind says what went wrong, so callers can act without reading messages.
+type Kind int
+
+const (
+	// Unavailable means Proxmox could not be reached, or kept failing, after the
+	// retries.
+	Unavailable Kind = iota + 1
+	// Denied means the API token is wrong or lacks a privilege.
+	Denied
+	// NotFound means no such node, container, storage or task.
+	NotFound
+	// Invalid means Proxmox refused a parameter; Fields says which.
+	Invalid
+	// Failed means Proxmox refused the call for another reason, such as a lock
+	// or an id already taken.
+	Failed
+	// TaskFailed means a task ended without success.
+	TaskFailed
+)
+
+// Error is every error this package returns.
+type Error struct {
+	Kind   Kind
+	Op     string
+	Status int // the HTTP status, when Proxmox answered
+	// Message is Proxmox's own wording, or the task's exit status.
+	Message string
+	Fields  map[string]string
+	Err     error
+}
+
+func (e *Error) Error() string {
+	var b strings.Builder
+	b.WriteString("proxmox " + e.Op + ": ")
+	switch {
+	case e.Message != "":
+		b.WriteString(e.Message)
+	case e.Err != nil:
+		b.WriteString(e.Err.Error())
+	default:
+		b.WriteString(http.StatusText(e.Status))
+	}
+	for k, v := range e.Fields {
+		fmt.Fprintf(&b, "; %s: %s", k, v)
+	}
+	return b.String()
+}
+
+func (e *Error) Unwrap() error { return e.Err }
+
+// Config is how to reach Proxmox.
+type Config struct {
+	// URL is the API's address, such as https://pve1.firm.example:8006.
+	URL string
+	// TokenID is <user>@<realm>!<token name>; Secret is its value.
+	TokenID, Secret string
+	VerifyTLS       bool
+	// CAFile, if set, is a PEM bundle trusted for Proxmox's certificate
+	// instead of the system roots.
+	CAFile string
+}
+
+const (
+	callTimeout = 10 * time.Second
+	taskTimeout = 10 * time.Minute
+	tries       = 3
+)
+
+// Client talks to the Proxmox API over HTTPS with an API token.
+type Client struct {
+	base string
+	auth string
+	http *http.Client
+	// backoff is the wait before the second try, doubled before the third;
+	// poll is the wait between task status checks. Tests shorten both.
+	backoff, poll time.Duration
+}
+
+// New returns a client. It does not contact Proxmox.
+func New(cfg Config) (*Client, error) {
+	u, err := url.Parse(cfg.URL)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+		return nil, fmt.Errorf("proxmox: the API address must be an https URL such as https://pve1.firm.example:8006")
+	}
+	if cfg.TokenID == "" || cfg.Secret == "" {
+		return nil, errors.New("proxmox: an API token id and secret are needed")
+	}
+	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
+	if !cfg.VerifyTLS {
+		tlsConfig.InsecureSkipVerify = true //nolint:gosec // the admin turned off cluster.pve_verify_tls, a four-eyes setting (D-117)
+	}
+	if cfg.CAFile != "" {
+		pem, err := os.ReadFile(cfg.CAFile)
+		if err != nil {
+			return nil, fmt.Errorf("proxmox: reading the CA bundle: %w", err)
+		}
+		roots := x509.NewCertPool()
+		if !roots.AppendCertsFromPEM(pem) {
+			return nil, errors.New("proxmox: the CA bundle holds no PEM certificate")
+		}
+		tlsConfig.RootCAs = roots
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = tlsConfig
+	return &Client{
+		base:    strings.TrimRight(u.String(), "/") + "/api2/json",
+		auth:    "PVEAPIToken=" + cfg.TokenID + "=" + cfg.Secret,
+		http:    &http.Client{Timeout: callTimeout, Transport: transport},
+		backoff: 500 * time.Millisecond,
+		poll:    time.Second,
+	}, nil
+}
+
+// lxc is the path of one container.
+func lxc(node string, vmid int) string {
+	return "/nodes/" + url.PathEscape(node) + "/lxc/" + strconv.Itoa(vmid)
+}
+
+// Resources implements API.
+func (c *Client) Resources(ctx context.Context, kind string) ([]Resource, error) {
+	var out []Resource
+	err := c.call(ctx, http.MethodGet, "/cluster/resources", url.Values{"type": {kind}}, &out)
+	return out, err
+}
+
+// Clone implements API.
+func (c *Client) Clone(ctx context.Context, req CloneRequest) (string, error) {
+	form := url.Values{"newid": {strconv.Itoa(req.NewID)}, "full": {"1"}, "hostname": {req.Hostname}}
+	for k, v := range map[string]string{"pool": req.Pool, "storage": req.Storage, "description": req.Description} {
+		if v != "" {
+			form.Set(k, v)
+		}
+	}
+	return c.task(ctx, http.MethodPost, lxc(req.Node, req.Template)+"/clone", form)
+}
+
+// Configure implements API.
+func (c *Client) Configure(ctx context.Context, node string, vmid int, values url.Values) error {
+	return c.call(ctx, http.MethodPut, lxc(node, vmid)+"/config", values, nil)
+}
+
+// Resize implements API.
+func (c *Client) Resize(ctx context.Context, node string, vmid int, disk, size string) (string, error) {
+	return c.task(ctx, http.MethodPut, lxc(node, vmid)+"/resize", url.Values{"disk": {disk}, "size": {size}})
+}
+
+// Start implements API.
+func (c *Client) Start(ctx context.Context, node string, vmid int) (string, error) {
+	return c.task(ctx, http.MethodPost, lxc(node, vmid)+"/status/start", nil)
+}
+
+// Shutdown implements API.
+func (c *Client) Shutdown(ctx context.Context, node string, vmid int, timeout time.Duration) (string, error) {
+	form := url.Values{"timeout": {strconv.Itoa(int(timeout.Seconds()))}, "forceStop": {"1"}}
+	return c.task(ctx, http.MethodPost, lxc(node, vmid)+"/status/shutdown", form)
+}
+
+// Snapshot implements API.
+func (c *Client) Snapshot(ctx context.Context, node string, vmid int, name, description string) (string, error) {
+	return c.task(ctx, http.MethodPost, lxc(node, vmid)+"/snapshot", url.Values{"snapname": {name}, "description": {description}})
+}
+
+// Rollback implements API.
+func (c *Client) Rollback(ctx context.Context, node string, vmid int, name string) (string, error) {
+	return c.task(ctx, http.MethodPost, lxc(node, vmid)+"/snapshot/"+url.PathEscape(name)+"/rollback", nil)
+}
+
+// Delete implements API.
+func (c *Client) Delete(ctx context.Context, node string, vmid int) (string, error) {
+	return c.task(ctx, http.MethodDelete, lxc(node, vmid), url.Values{"purge": {"1"}})
+}
+
+// Wait polls the task until it stops, for at most ten minutes.
+func (c *Client) Wait(ctx context.Context, upid string) error {
+	node, err := nodeOf(upid)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, taskTimeout)
+	defer cancel()
+	path := "/nodes/" + url.PathEscape(node) + "/tasks/" + url.PathEscape(upid) + "/status"
+	for {
+		var st struct{ Status, ExitStatus string }
+		if err := c.call(ctx, http.MethodGet, path, nil, &st); err != nil {
+			return err
+		}
+		if st.Status == "stopped" {
+			if st.ExitStatus == "OK" {
+				return nil
+			}
+			return &Error{Kind: TaskFailed, Op: "task " + upid, Message: st.ExitStatus}
+		}
+		select {
+		case <-ctx.Done():
+			return &Error{Kind: Unavailable, Op: "task " + upid, Message: "still running after the wait", Err: ctx.Err()}
+		case <-time.After(c.poll):
+		}
+	}
+}
+
+// nodeOf reads the node from a UPID (UPID:<node>:<pid>:...).
+func nodeOf(upid string) (string, error) {
+	parts := strings.Split(upid, ":")
+	if len(parts) < 8 || parts[0] != "UPID" || parts[1] == "" {
+		return "", &Error{Kind: Invalid, Op: "task", Message: fmt.Sprintf("%q is not a task id", upid)}
+	}
+	return parts[1], nil
+}
+
+// task makes a call that answers with a UPID.
+func (c *Client) task(ctx context.Context, method, path string, form url.Values) (string, error) {
+	var upid string
+	if err := c.call(ctx, method, path, form, &upid); err != nil {
+		return "", err
+	}
+	return upid, nil
+}
+
+// call sends one request, retrying failures that cannot have changed
+// anything twice more: a refused connection always, and a 5xx answer or a
+// lost connection only for GET, PUT and DELETE. A POST that may have reached
+// Proxmox is not repeated, so a clone or start never runs twice (D-117).
+func (c *Client) call(ctx context.Context, method, path string, params url.Values, out any) error {
+	op := method + " " + path
+	var lastErr error
+	wait := c.backoff
+	for try := 1; try <= tries; try++ {
+		if try > 1 {
+			select {
+			case <-ctx.Done():
+				return &Error{Kind: Unavailable, Op: op, Err: ctx.Err()}
+			case <-time.After(wait):
+			}
+			wait *= 2
+		}
+		retry, err := c.once(ctx, method, path, params, out)
+		if err == nil {
+			return nil
+		}
+		lastErr = err
+		if !retry {
+			break
+		}
+	}
+	return lastErr
+}
+
+func (c *Client) once(ctx context.Context, method, path string, params url.Values, out any) (retry bool, err error) {
+	op := method + " " + path
+	target := c.base + path
+	var body io.Reader
+	if method == http.MethodGet || method == http.MethodDelete {
+		if len(params) > 0 {
+			target += "?" + params.Encode()
+		}
+	} else {
+		body = strings.NewReader(params.Encode())
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target, body)
+	if err != nil {
+		return false, &Error{Kind: Invalid, Op: op, Err: err}
+	}
+	req.Header.Set("Authorization", c.auth)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		var dial *net.OpError
+		refused := errors.As(err, &dial) && dial.Op == "dial"
+		return ctx.Err() == nil && (refused || method != http.MethodPost), &Error{Kind: Unavailable, Op: op, Err: err}
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return method != http.MethodPost, &Error{Kind: Unavailable, Op: op, Err: err}
+	}
+	var envelope struct {
+		Data    json.RawMessage   `json:"data"`
+		Message string            `json:"message"`
+		Errors  map[string]string `json:"errors"`
+	}
+	_ = json.Unmarshal(raw, &envelope) // an error page is not JSON; the status still says what happened
+	if resp.StatusCode >= 300 {
+		e := &Error{Op: op, Status: resp.StatusCode, Message: strings.TrimSpace(envelope.Message), Fields: envelope.Errors}
+		if e.Message == "" {
+			// Proxmox puts its reason in the status line.
+			e.Message = strings.TrimSpace(strings.TrimPrefix(resp.Status, strconv.Itoa(resp.StatusCode)))
+		}
+		switch {
+		case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+			e.Kind = Denied
+		case resp.StatusCode == http.StatusNotFound:
+			e.Kind = NotFound
+		case resp.StatusCode == http.StatusBadRequest:
+			e.Kind = Invalid
+		case resp.StatusCode >= 500 && method != http.MethodPost:
+			e.Kind = Unavailable
+			return true, e
+		default:
+			e.Kind = Failed
+		}
+		return false, e
+	}
+	if out == nil {
+		return false, nil
+	}
+	if err := json.Unmarshal(bytes.TrimSpace(envelope.Data), out); err != nil {
+		return false, &Error{Kind: Failed, Op: op, Message: "unexpected answer", Err: err}
+	}
+	return false, nil
+}
+
+// snapshotKinds are the storage plugins that hold snapshots and clones, as
+// save points need (spec §12.1).
+var snapshotKinds = map[string]bool{"zfspool": true, "lvmthin": true, "rbd": true}
+
+// CheckStorage refuses a storage that cannot hold save points.
+func CheckStorage(ctx context.Context, api API, storage string) error {
+	all, err := api.Resources(ctx, "storage")
+	if err != nil {
+		return err
+	}
+	for _, r := range all {
+		if r.Storage != storage {
+			continue
+		}
+		if !snapshotKinds[r.PluginType] {
+			return fmt.Errorf("storage %q is of type %q, which cannot hold save points; use ZFS (zfspool), LVM-thin (lvmthin) or Ceph RBD (rbd)", storage, r.PluginType)
+		}
+		return nil
+	}
+	return fmt.Errorf("storage %q does not exist in the Proxmox cluster", storage)
+}
+
+// ParseVMIDRange reads cluster.pve_vmid_range, written first-last.
+func ParseVMIDRange(s string) (first, last int, err error) {
+	a, b, ok := strings.Cut(s, "-")
+	first, err1 := strconv.Atoi(a)
+	last, err2 := strconv.Atoi(b)
+	if !ok || err1 != nil || err2 != nil || first < 100 || last > 999999999 || first > last {
+		return 0, 0, fmt.Errorf("%q is not a VM id range such as 20000-29999 (ids run from 100, first not above last)", s)
+	}
+	return first, last, nil
+}
