@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { SettingCategory, SettingDefinition } from '../api/client'
-import { addable, keptDraft, newDraft } from './policyView'
+import type { Entitlement, EntitlementStep, SettingCategory, SettingDefinition } from '../api/client'
+import { addable, decided, fromWords, keptDraft, newDraft } from './policyView'
 
 const def = (key: string, category: string, scopes: SettingDefinition['scopes'] = ['global', 'policy']): SettingDefinition =>
   ({ key, label: key, help: '', type: 'int', default: 0, category, subcategory: '', scopes, control: 'hard', restart: 'none', sensitive: false, four_eyes: false, since: '0.1.0', has_ceiling: false }) as SettingDefinition
@@ -39,5 +39,25 @@ describe('keptDraft', () => {
 describe('newDraft', () => {
   it('starts as an empty grant', () => {
     expect(newDraft()).toEqual({ name: '', description: '', kind: 'grant', fields: {} })
+  })
+})
+
+describe('decided', () => {
+  const step = (layer: EntitlementStep['layer'], changed: boolean, more: Partial<EntitlementStep> = {}): EntitlementStep => ({ layer, changed, value: 1, ...more })
+  it('keeps the fields a policy, ceiling or rule decides, with the deciding step', () => {
+    const fields: Entitlement[] = [
+      { key: 'a', value: 0, steps: [step('default', true)] },
+      { key: 'b', value: 2, steps: [step('default', true), step('global', true)] },
+      { key: 'c', value: 8, steps: [step('default', true), step('grant', true, { policy: 'Big', version: 2, group: 'Quants' }), step('grant', false, { policy: 'Small', version: 1, group: 'Everyone' })] },
+      { key: 'd', value: 4, steps: [step('default', true), step('grant', true), step('ceiling', true)] },
+    ]
+    expect(decided(fields).map(({ field, step }) => [field.key, fromWords(step)])).toEqual([
+      ['c', 'Granted by Big v2, through Quants'],
+      ['d', 'Held to the global ceiling'],
+    ])
+  })
+  it('names restrictions and rules', () => {
+    expect(fromWords(step('restrict', true, { policy: 'Cap', version: 3, group: 'Everyone' }))).toBe('Capped by Cap v3, through Everyone')
+    expect(fromWords(step('rule', true, { reason: 'would bypass file transfer controls' }))).toBe('Turned off: would bypass file transfer controls')
   })
 })

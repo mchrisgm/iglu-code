@@ -1332,6 +1332,36 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/groups/{group}/effective-settings:
+    get:
+      operationId: getGroupEffectiveSettings
+      summary: What a member of the group gets through it.
+      description: |
+        Needs `policies.read` for the group. Every policy field as the
+        group's own policies, those of every group above it and Everyone's
+        make it (spec §5.7, a group's Effective settings), with the steps
+        that led to each value. A person in other groups too may get more.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The group's effective settings, by field key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Entitlements"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/groups/{group}/policies:
     get:
       operationId: listGroupPolicies

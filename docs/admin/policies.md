@@ -10,8 +10,12 @@ Policies are managed in Admin → Policies, or through the API described in
 `api/openapi.yaml`. The editor shows only the fields a policy sets; **Add a field**
 offers the rest by category. Fields marked **Advisory** are best effort, because the
 person controls their own igloo (spec §5.6). A policy on a group cannot be deleted;
-take it off its groups first. Attaching policies to groups from a group's page comes
-next; until then use `POST /api/admin/groups/{group}/policies`.
+take it off its groups first.
+
+A group's page lists the policies on it, with **Attach a policy** and **Take off**
+for policy admins, and its **Effective settings**: what a member gets through that
+group, the groups above it and Everyone, and where each value came from. Someone in
+other groups too may get more.
 
 ## Ceilings
 

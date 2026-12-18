@@ -201,3 +201,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   person's entitlements: settings may be stricter, never wider.
 - Admin → Policies lists policies and lets a policy admin create, change and delete
   them, choosing fields from the settings registry.
+- A group's page lists its policies, lets a policy admin attach and take them off,
+  and shows its effective settings: what a member gets through the group.

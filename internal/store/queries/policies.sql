@@ -76,3 +76,30 @@ ORDER BY p.id, near.depth, g.name;
 -- cached entitlement must not outlive it, since an ending fires no trigger.
 SELECT min(expires_at)::timestamptz FROM group_members
 WHERE user_id = $1 AND expires_at > now();
+
+-- name: PolicySourcesOfGroup :many
+-- The policies a member of one group gets through it (spec §5.7, a group's
+-- Effective settings): the group's own, every group above it, and Everyone,
+-- each policy once from the nearest, as in PolicySourcesOf.
+WITH RECURSIVE reach (group_id, depth) AS (
+    SELECT sqlc.arg(group_id)::uuid, 0
+    UNION
+    SELECT p.parent_group_id, r.depth + 1
+    FROM reach r JOIN group_parents p ON p.group_id = r.group_id
+    WHERE r.depth < 10
+), near AS (
+    SELECT group_id, min(depth)::int AS depth FROM (
+        SELECT group_id, depth FROM reach
+        UNION ALL
+        SELECT id, 6 FROM groups WHERE is_builtin AND name = 'Everyone'
+    ) AS all_groups
+    GROUP BY group_id
+)
+SELECT DISTINCT ON (p.id)
+    p.id AS policy_id, p.name AS policy, p.kind, p.version, p.fields,
+    g.id AS group_id, g.name AS group_name, near.depth
+FROM near
+JOIN group_policies gp ON gp.group_id = near.group_id
+JOIN policies p ON p.id = gp.policy_id
+JOIN groups g ON g.id = near.group_id
+ORDER BY p.id, near.depth, g.name;

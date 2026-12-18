@@ -65,14 +65,15 @@ var adminOperations = map[string]roles.Permission{
 	// A policy is the same wherever it is attached, so reading one needs
 	// policies.read anywhere and writing one needs policies.propose for the
 	// whole organisation; attaching is checked against the group.
-	"ListPolicies":      "policies.read",
-	"GetPolicy":         "policies.read",
-	"CreatePolicy":      "policies.propose",
-	"ChangePolicy":      "policies.propose",
-	"DeletePolicy":      "policies.propose",
-	"ListGroupPolicies": "policies.read",
-	"AttachGroupPolicy": "policies.propose",
-	"DetachGroupPolicy": "policies.propose",
+	"ListPolicies":              "policies.read",
+	"GetPolicy":                 "policies.read",
+	"CreatePolicy":              "policies.propose",
+	"ChangePolicy":              "policies.propose",
+	"DeletePolicy":              "policies.propose",
+	"ListGroupPolicies":         "policies.read",
+	"GetGroupEffectiveSettings": "policies.read",
+	"AttachGroupPolicy":         "policies.propose",
+	"DetachGroupPolicy":         "policies.propose",
 }
 
 // reachLists are the lists that show each caller what their role reaches,

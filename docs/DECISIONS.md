@@ -2265,3 +2265,21 @@ themselves, "including nested groups". It does not say what
   again on return, like role and settings drafts.
 - **Split**: 11i1 the list and editor, 11i2 attaching on a group's page with
   its effective settings, 11i3 per-group values in Admin → Settings.
+
+## D-100: Policies and Effective settings on a group's page (§5.1, §5.7)
+
+- **What "effective" means for a group**: what a member gets through that
+  group alone: its own policies, those of every group above it and
+  Everyone's, merged as for a person (D-092, D-096), with global values and
+  ceilings. A person in other groups too may get more; the page says so.
+  Served by `GET /api/admin/groups/{group}/effective-settings` under
+  `policies.read` for the group, in the same shape as `/api/entitlements`.
+- **Listed**: only the fields a policy, ceiling or rule decides, each with
+  where its value came from ("Granted by Quant v4, through Technology"); the
+  defaults and global values are in Admin → Settings.
+- **Attach and take off** on the group page for holders of
+  `policies.propose`; the server checks it against the group. People
+  without `policies.read` for the group (an owner without a role) do not see
+  the section.
+- **Users affected** per value (§5.7's table) comes with 11i3, where the
+  table lists groups for one setting.

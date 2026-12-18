@@ -22,6 +22,27 @@ func (s *Server) GetEntitlements(ctx context.Context, _ GetEntitlementsRequestOb
 	if err != nil {
 		return nil, err
 	}
+	return GetEntitlements200JSONResponse(entitlementsOf(got)), nil
+}
+
+// GetGroupEffectiveSettings answers with what a member gets through one group.
+func (s *Server) GetGroupEffectiveSettings(ctx context.Context, request GetGroupEffectiveSettingsRequestObject) (GetGroupEffectiveSettingsResponseObject, error) {
+	// Refuses a group that does not exist, as the other group routes do.
+	if _, err := s.policies.OfGroup(ctx, request.Group.String()); err != nil {
+		if r, ok := policyRefusal(err); ok {
+			return r, nil
+		}
+		return nil, err
+	}
+	got, err := s.entitlements.ForGroup(ctx, request.Group.String())
+	if err != nil {
+		return nil, err
+	}
+	return GetGroupEffectiveSettings200JSONResponse(entitlementsOf(got)), nil
+}
+
+// entitlementsOf lists fields by key, each with its steps.
+func entitlementsOf(got map[string]entitlements.Field) Entitlements {
 	keys := make([]string, 0, len(got))
 	for key := range got {
 		keys = append(keys, key)
@@ -36,7 +57,7 @@ func (s *Server) GetEntitlements(ctx context.Context, _ GetEntitlementsRequestOb
 		}
 		out.Fields[i] = e
 	}
-	return GetEntitlements200JSONResponse(out), nil
+	return out
 }
 
 func step(st entitlements.Step) EntitlementStep {
