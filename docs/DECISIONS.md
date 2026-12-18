@@ -3747,3 +3747,18 @@ run of each background worker".
   it (§12.7, P1).
 - The admin section links gained a 24 px minimum height, as the new link made them
   wrap at 360 px where axe found the targets too close (WCAG 2.5.8).
+
+## D-150: Igloo "ready" and "error" notices (§22)
+
+- **Ready is sent once, when a new igloo finishes its first build** (configure reaches
+  running). Starts and restarts answer on the card within seconds while the owner is
+  watching, so a notice each time would only be noise. A build takes minutes and the
+  owner often leaves; that is the case the notice is for.
+- **Error is sent whenever an igloo moves into error:** a failed build step, a failed
+  action (start, stop, finish and the rest), and recovery marking it broken (container
+  missing, stuck). The body gives the same reason the card shows, which the owner may
+  already see; it holds nothing the owner cannot.
+- Both are non-critical kinds (`igloo.ready` info, `igloo.error` warning), so owners can
+  mute them in notification settings.
+- A notice that cannot be sent is logged and never fails or rolls back the igloo's
+  own work; the status change is what matters, the notice tells about it.

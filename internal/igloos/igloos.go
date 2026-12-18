@@ -57,7 +57,8 @@ type Service struct {
 	}
 	// Repos, if set, says which repositories an owner may clone and how.
 	Repos RepoSource
-	// Notices, if set, tells owners about clones that failed.
+	// Notices, if set, tells owners about igloos that are ready or broke,
+	// and clones that failed.
 	Notices interface {
 		Send(ctx context.Context, users []string, n notify.Notice) (int, error)
 	}
@@ -228,6 +229,9 @@ func (s *Service) fail(ctx context.Context, id pgtype.UUID, was, reason, code st
 			Details: map[string]any{"from": was, "to": "error", "reason": code},
 		})
 	})
+	if err == nil && changed {
+		s.broke(ctx, id, reason)
+	}
 	return changed, err
 }
 

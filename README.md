@@ -285,10 +285,8 @@ could work around it (spec §5.6). The table is generated from the settings regi
 
 ## Not implemented
 
-Iglu is built in three tiers (spec §0). The core tier (P0) is nearly done. These parts
-of it are still missing and are being built now:
-
-- "ready" and "error" notices for igloos (§22).
+Iglu is built in three tiers (spec §0). The core tier (P0) is built; the gaps it
+leaves for later tiers are listed under "Known gaps" in [STATUS.md](STATUS.md).
 
 **Governed use (P1), not started:** pre-provisioning and first-day paths (§4.2),
 projects and new repositories (§10.1), configuration export and import (§13.4), network
