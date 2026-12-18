@@ -26,7 +26,9 @@ import (
 
 // Request is one access request as its requester sees it.
 type Request struct {
-	ID            string
+	ID string
+	// UserID is who asked.
+	UserID        string
 	Field         string
 	Value         json.RawMessage
 	Justification string
@@ -178,7 +180,7 @@ func (s *Service) Mine(ctx context.Context, userID string) ([]Request, error) {
 	}
 	out := make([]Request, len(rows))
 	for i, r := range rows {
-		out[i] = Request{ID: r.ID.String(), Field: r.Field, Value: r.Value, Justification: r.Justification, Days: int(r.Days), Status: r.Status,
+		out[i] = Request{ID: r.ID.String(), UserID: userID, Field: r.Field, Value: r.Value, Justification: r.Justification, Days: int(r.Days), Status: r.Status,
 			Note: r.Note, CreatedAt: r.CreatedAt.Time, DecidedBy: r.DecidedBy, DecidedAt: when(r.DecidedAt), GrantExpiresAt: when(r.GrantExpiresAt)}
 	}
 	return out, nil

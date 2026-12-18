@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -31,6 +32,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/roles"
@@ -339,6 +341,8 @@ func run(ctx context.Context) error {
 	go ents.Run(ctx)
 	// The audit chain is checked every night, and copied to a file when asked (spec §21).
 	auditLog := audit.New(pool, cfg.keys)
+	notices := notify.New(pool)
+	auditLog.Broken = alertBrokenChain(access, notices)
 	go auditLog.RunDaily(ctx, cfg.auditRetention)
 	if cfg.auditRetention.Dir == "" {
 		slog.Warn("AUDIT_ARCHIVE_DIR is not set, so old audit events are kept forever")
@@ -424,6 +428,7 @@ func run(ctx context.Context) error {
 		Overrides:      overrides.New(pool),
 		AccessRequests: requests,
 		Audit:          auditLog,
+		Notify:         notices,
 		Entitlements:   ents,
 		StepUpWindow:   func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
 		Providers:      providers,
@@ -437,6 +442,31 @@ func run(ctx context.Context) error {
 		},
 		Mock: cfg.mock,
 	}))
+}
+
+// alertBrokenChain tells everyone who reads the audit log or handles alerts
+// that the nightly check found the chain broken (spec §21, §22).
+func alertBrokenChain(access *roles.Service, notices *notify.Service) func(context.Context, int64) {
+	return func(ctx context.Context, at int64) {
+		var to []string
+		for _, p := range []roles.Permission{"audit.read", "alerts.read"} {
+			got, err := access.Holders(ctx, p)
+			if err != nil {
+				slog.Error("cannot list who to alert", "permission", string(p), "error", err.Error())
+			}
+			to = append(to, got...)
+		}
+		slices.Sort(to)
+		_, err := notices.Send(ctx, slices.Compact(to), notify.Notice{
+			Kind:  notify.AuditChainBroken,
+			Title: "The audit chain is broken",
+			Body:  fmt.Sprintf("The nightly check found event #%d changed or missing. Events from there on may have been altered.", at),
+			Link:  "/admin/audit",
+		})
+		if err != nil {
+			slog.Error("audit chain alert not sent", "error", err.Error())
+		}
+	}
 }
 
 // sessionTimeouts reads the session lifetime and idle timeout. If a setting

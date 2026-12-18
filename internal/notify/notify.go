@@ -1,0 +1,238 @@
+// Package notify keeps in-app notifications (spec §22): notices for one
+// person each, a count of unread ones, and kinds a person has muted.
+// Critical kinds cannot be muted.
+package notify
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// The kinds of notice. More arrive with the features that send them.
+const (
+	AccessRequestPending = "access_request.pending"
+	AccessRequestDecided = "access_request.decided"
+	RoleActivated        = "role.activated"
+	AuditChainBroken     = "alert.audit_chain"
+)
+
+// Kind describes one kind of notice for the mute settings.
+type Kind struct {
+	ID    string
+	Label string
+	// Critical notices arrive whatever is muted.
+	Critical bool
+}
+
+// Kinds lists every kind, in the order the settings show them.
+var Kinds = []Kind{
+	{AccessRequestPending, "Access requests waiting for your decision", false},
+	{AccessRequestDecided, "Decisions on your access requests", false},
+	{RoleActivated, "Admin roles activated", false},
+	{AuditChainBroken, "A broken audit chain", true},
+}
+
+func kind(id string) (Kind, bool) {
+	for _, k := range Kinds {
+		if k.ID == id {
+			return k, true
+		}
+	}
+	return Kind{}, false
+}
+
+// Notice is what to tell people. Name people by name in Title or Body only
+// when every recipient may know it.
+type Notice struct {
+	Kind  string
+	Title string
+	Body  string
+	// Link is a path inside Iglu, such as /requests, or empty.
+	Link string
+	// Severity is info or warning; a critical kind is always critical.
+	Severity string
+}
+
+// Notification is a notice as its recipient reads it.
+type Notification struct {
+	ID        string
+	Kind      string
+	Title     string
+	Body      string
+	Link      string
+	Severity  string
+	CreatedAt time.Time
+	ReadAt    *time.Time
+}
+
+// Service stores and reads notices.
+type Service struct{ pool *pgxpool.Pool }
+
+// New returns a Service.
+func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+
+// ErrInvalid means a notice or a mute names something Iglu does not allow.
+var ErrInvalid = errors.New("notify: invalid")
+
+func uuids(ids []string) ([]pgtype.UUID, error) {
+	out := make([]pgtype.UUID, 0, len(ids))
+	for _, id := range ids {
+		var u pgtype.UUID
+		if err := u.Scan(id); err != nil {
+			return nil, fmt.Errorf("%w: id %q", ErrInvalid, id)
+		}
+		out = append(out, u)
+	}
+	return out, nil
+}
+
+// Send gives n to each listed person who is active and has not muted its
+// kind, and returns how many got it.
+func (s *Service) Send(ctx context.Context, users []string, n Notice) (int, error) {
+	k, ok := kind(n.Kind)
+	switch {
+	case !ok:
+		return 0, fmt.Errorf("%w: unknown kind %q", ErrInvalid, n.Kind)
+	case n.Title == "":
+		return 0, fmt.Errorf("%w: no title", ErrInvalid)
+	case n.Link != "" && (!strings.HasPrefix(n.Link, "/") || strings.HasPrefix(n.Link, "//")):
+		return 0, fmt.Errorf("%w: link %q leaves Iglu", ErrInvalid, n.Link)
+	}
+	severity := n.Severity
+	if k.Critical {
+		severity = "critical"
+	} else if severity != "warning" {
+		severity = "info"
+	}
+	ids, err := uuids(users)
+	if err != nil || len(ids) == 0 {
+		return 0, err
+	}
+	sent, err := store.New(s.pool).InsertNotifications(ctx, store.InsertNotificationsParams{
+		Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link, Severity: severity, UserIds: ids,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("notify: send %s: %w", n.Kind, err)
+	}
+	return int(sent), nil
+}
+
+// List returns up to limit of a person's notices, newest first, older than
+// the notice before ("" for the newest).
+func (s *Service) List(ctx context.Context, user, before string, limit int) ([]Notification, error) {
+	ids, err := uuids([]string{user})
+	if err != nil {
+		return nil, err
+	}
+	var cursor pgtype.UUID
+	if before != "" {
+		if err := cursor.Scan(before); err != nil {
+			return nil, fmt.Errorf("%w: cursor %q", ErrInvalid, before)
+		}
+	}
+	rows, err := store.New(s.pool).NotificationsOf(ctx, store.NotificationsOfParams{UserID: ids[0], Before: cursor, MaxRows: int32(min(max(limit, 1), 200))}) // #nosec G115 -- clamped to 1..200
+	if err != nil {
+		return nil, fmt.Errorf("notify: list: %w", err)
+	}
+	out := make([]Notification, 0, len(rows))
+	for _, r := range rows {
+		n := Notification{ID: r.ID.String(), Kind: r.Kind, Title: r.Title, Body: r.Body, Link: r.Link, Severity: r.Severity, CreatedAt: r.CreatedAt.Time}
+		if r.ReadAt.Valid {
+			n.ReadAt = &r.ReadAt.Time
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
+
+// Unread counts a person's unread notices.
+func (s *Service) Unread(ctx context.Context, user string) (int, error) {
+	ids, err := uuids([]string{user})
+	if err != nil {
+		return 0, err
+	}
+	n, err := store.New(s.pool).UnreadNotifications(ctx, ids[0])
+	if err != nil {
+		return 0, fmt.Errorf("notify: unread: %w", err)
+	}
+	return int(n), nil
+}
+
+// MarkRead marks the listed notices of a person read, or all of them when
+// none are listed, and returns how many changed.
+func (s *Service) MarkRead(ctx context.Context, user string, notices []string) (int, error) {
+	owner, err := uuids([]string{user})
+	if err != nil {
+		return 0, err
+	}
+	ids, err := uuids(notices)
+	if err != nil {
+		return 0, err
+	}
+	n, err := store.New(s.pool).MarkNotificationsRead(ctx, store.MarkNotificationsReadParams{UserID: owner[0], Ids: ids})
+	if err != nil {
+		return 0, fmt.Errorf("notify: mark read: %w", err)
+	}
+	return int(n), nil
+}
+
+// Mutes lists the kinds a person has muted.
+func (s *Service) Mutes(ctx context.Context, user string) ([]string, error) {
+	ids, err := uuids([]string{user})
+	if err != nil {
+		return nil, err
+	}
+	kinds, err := store.New(s.pool).NotificationMutes(ctx, ids[0])
+	if err != nil {
+		return nil, fmt.Errorf("notify: mutes: %w", err)
+	}
+	return kinds, nil
+}
+
+// SetMute mutes or unmutes a kind for a person. Critical kinds cannot be muted.
+func (s *Service) SetMute(ctx context.Context, user, id string, muted bool) error {
+	k, ok := kind(id)
+	if !ok || k.Critical {
+		return fmt.Errorf("%w: kind %q cannot be muted", ErrInvalid, id)
+	}
+	ids, err := uuids([]string{user})
+	if err != nil {
+		return err
+	}
+	q := store.New(s.pool)
+	if muted {
+		err = q.MuteNotifications(ctx, store.MuteNotificationsParams{UserID: ids[0], Kind: id})
+	} else {
+		err = q.UnmuteNotifications(ctx, store.UnmuteNotificationsParams{UserID: ids[0], Kind: id})
+	}
+	if err != nil {
+		return fmt.Errorf("notify: mute: %w", err)
+	}
+	return nil
+}
+
+// OwnersOfGroupsOf lists the active owners of a person's groups, apart from
+// them: who decides their access requests first (spec §5.5).
+func (s *Service) OwnersOfGroupsOf(ctx context.Context, user string) ([]string, error) {
+	ids, err := uuids([]string{user})
+	if err != nil {
+		return nil, err
+	}
+	rows, err := store.New(s.pool).OwnersOfGroupsOf(ctx, ids[0])
+	if err != nil {
+		return nil, fmt.Errorf("notify: owners: %w", err)
+	}
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.String())
+	}
+	return out, nil
+}

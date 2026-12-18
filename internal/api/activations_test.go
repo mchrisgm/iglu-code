@@ -107,6 +107,13 @@ func TestSomeoneActivatesAnEligibleRoleForAFewHours(t *testing.T) {
 	if !holds() {
 		t.Error("the activated role does not count")
 	}
+	// Admins are told; Alice is not told of her own activation.
+	if got := notices(t, s, carol, ""); got.Unread != 1 || got.Notifications[0].Kind != "role.activated" {
+		t.Errorf("Carol's notices = %+v", got)
+	}
+	if got := notices(t, s, alice, ""); got.Unread != 0 {
+		t.Errorf("Alice's notices = %+v", got)
+	}
 	if list = eligible(alice); len(list) != 1 || list[0].ActiveUntil == nil {
 		t.Errorf("while active, the list = %+v", list)
 	}

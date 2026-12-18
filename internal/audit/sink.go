@@ -237,10 +237,14 @@ func (l *Log) checkDaily(ctx context.Context) (bool, Verification, error) {
 	e := Event{Action: "audit.verify", Outcome: Success, Details: map[string]any{"checked": v.Checked}}
 	if v.BrokenAt != 0 {
 		e = Event{Action: "audit.verify", Outcome: Failure, Details: map[string]any{"broken_at": v.BrokenAt}}
-		// shortcut: the alert is an error log line until notifications land (row 13, #119).
 		slog.Error("the audit chain is broken: events from here on may have been changed", "broken_at", v.BrokenAt)
 	}
-	return true, v, l.Write(ctx, e)
+	err = l.Write(ctx, e)
+	// The alert goes out even if the result could not be recorded.
+	if v.BrokenAt != 0 && l.Broken != nil {
+		l.Broken(ctx, v.BrokenAt)
+	}
+	return true, v, err
 }
 
 // Retention says how long events are kept and where purged ones are archived

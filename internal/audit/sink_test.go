@@ -112,6 +112,8 @@ func TestTheDailyCheckRunsOnceADayAndRecordsItsResult(t *testing.T) {
 	}
 	now := time.Date(2026, 12, 18, 3, 0, 0, 0, time.UTC)
 	l.Now = func() time.Time { return now }
+	var alerted []int64
+	l.Broken = func(_ context.Context, at int64) { alerted = append(alerted, at) }
 	for i, want := range []bool{true, false} {
 		ran, err := l.CheckDaily(ctx)
 		if err != nil || ran != want {
@@ -137,5 +139,8 @@ func TestTheDailyCheckRunsOnceADayAndRecordsItsResult(t *testing.T) {
 	found, err = l.Find(ctx, Filter{ActionPrefix: "audit.verify", Outcome: Failure}, 0, 10)
 	if err != nil || len(found) != 1 || string(found[0].Details) != `{"broken_at": 1}` {
 		t.Fatalf("recorded = %+v %v", found, err)
+	}
+	if len(alerted) != 1 || alerted[0] != 1 {
+		t.Errorf("alerts = %v, want one at row 1", alerted)
 	}
 }

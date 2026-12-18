@@ -2606,3 +2606,44 @@ themselves, "including nested groups". It does not say what
 - **Settings screen.** §21.1's Privacy & records screen, which sets retention per
   data type, comes with the privacy work (P1). Until then the environment value
   governs the audit log.
+
+## D-114: In-app notifications (§22)
+
+- **Store.** `notifications` holds one row per person per notice, with the columns
+  §22 names; `notification_mutes` holds muted kinds. Kinds are dotted strings listed
+  in `internal/notify`, each with a label and whether it is critical. A critical kind
+  cannot be muted and its notices arrive whatever a person muted. Suspended and
+  offboarded people are skipped when a notice is sent.
+- **Links stay inside Iglu.** A link is empty or a path that starts with exactly one
+  `/`, checked in code and by a `CHECK`, so a notice can never send someone off-site.
+- **Sent after the change.** A notice is written after the change that caused it, in
+  its own statement. If it fails, the error is logged and the change stands: a lost
+  notice is better than refusing a decision because the bell could not be updated.
+- **Who hears what in this slice.**
+  - A new access request goes to the owners of the requester's groups (as §5.5
+    routes it); with no such owner, to everyone holding `access_requests.decide`
+    for the whole organisation, since those are the people it goes to at once.
+  - A decision goes to the requester; a denial is a warning.
+  - An eligible-role activation goes to holders of `roles.manage`, which only the
+    `admin` role gives: §4.1 says it "notifies all admins", and "admin" there is the
+    role, not every role holder (an auditor activating would otherwise page every
+    helpdesk member). The activator is left out.
+  - A broken audit chain goes, as critical, to holders of `audit.read` and
+    `alerts.read` (auditors and security, whom §22 names for alerts; admins hold
+    `alerts.read` through `security`). The audit package does not know roles, so
+    `audit.Log` takes a `Broken` callback that `main` fills in. The alert is raised
+    even if recording the failed check fails.
+  - "Holds for the whole organisation" means a global grant in effect now
+    (`roles.Holders`): an eligible role counts only while activated, and a scoped
+    role does not make its holder a recipient of organisation-wide notices.
+- **Names in notices.** A notice names a person only where every recipient may see
+  that name anyway: deciders see the requester in their queue, admins see who holds
+  roles.
+- **API.** Every route acts for the signed-in person only: list (newest first,
+  cursor `before`, at most 100), mark read (listed ids, or all), list kinds with mute
+  state, set a mute. No admin can read another person's notices.
+- **Later slices.** 13b adds the bell, the list page and mute settings. 13c adds the
+  timed notices: role assignment expiry (7 days and 1 day), the 24 h warning before a
+  temporary grant ends and the reminder when an access request escalates after two
+  business days ([#108](https://github.com/mchrisgm/iglu-code/issues/108)). Other
+  kinds in §22 arrive with the features that cause them.
