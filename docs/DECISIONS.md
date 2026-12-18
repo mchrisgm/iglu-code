@@ -2201,3 +2201,20 @@ themselves, "including nested groups". It does not say what
   overrides (11j) and temporary grants (11k) join the steps when they land.
 - **Split**: computed on every request here; the per-person cache with
   `LISTEN/NOTIFY` invalidation is 11g5.
+
+## D-097: Entitlements cached per person, dropped on every change (§5.3, §26)
+
+- **Notices from triggers**: statement-level triggers on every table that
+  entitlements read send `pg_notify('iglu_entitlements', table)`. A trigger
+  cannot be forgotten by a new code path the way an explicit notify call can,
+  and Postgres sends notices only on commit.
+- **Drop everything**: any notice drops every cached entry on every instance.
+  Changes to groups, policies and settings are rare next to reads, so working
+  out which people a change touches is not worth its risk. Sign-ins touch
+  `identities` and `external_groups` too; a flush is cheap.
+- **Never staler than the database**: entries are kept only while the
+  listener is connected; while it is down or reconnecting (waits from 1 s to
+  1 min) every call reads fresh. A result worked out across a flush is not
+  kept. An entry also ends when the first of the person's memberships ends
+  (an end date fires no trigger), and after 5 minutes at most.
+- **Shared result**: callers get the cached map itself and must not change it.

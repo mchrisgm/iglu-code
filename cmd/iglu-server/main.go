@@ -290,6 +290,9 @@ func run(ctx context.Context) error {
 		return access.SessionLimits(ctx, userID, provider == identity.Microsoft, lifetime, idle, adminSessionLifetime(config))
 	}
 	go sessions.Run(ctx, sessionSweep)
+	// Entitlements are cached while this hears every change (spec §5.3, §26).
+	ents := entitlements.NewService(pool, config)
+	go ents.Run(ctx)
 
 	// Mock mode signs in its own cast; otherwise each provider is on once
 	// its configuration is complete.
@@ -365,7 +368,7 @@ func run(ctx context.Context) error {
 		Environment:    api.Environment(os.Getenv),
 		Groups:         groups.New(pool),
 		Policies:       policies.New(pool),
-		Entitlements:   entitlements.NewService(pool, config),
+		Entitlements:   ents,
 		StepUpWindow:   func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
 		Providers:      providers,
 		AllowedProviders: func() []identity.Provider {

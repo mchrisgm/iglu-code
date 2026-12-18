@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -15,19 +16,27 @@ import (
 
 // Service works out a person's entitlements from what the database holds.
 type Service struct {
+	pool     *pgxpool.Pool
 	queries  *store.Queries
 	settings *settings.Service
+	cache    cache
 }
 
 // NewService returns a Service that reads policies through pool and global
 // values and ceilings through settings.
 func NewService(pool *pgxpool.Pool, s *settings.Service) *Service {
-	return &Service{queries: store.New(pool), settings: s}
+	return &Service{pool: pool, queries: store.New(pool), settings: s, cache: cache{entries: map[string]entry{}}}
 }
 
-// For returns a person's entitlements by field key (spec §5.3).
-// shortcut: computed on every call; the per-person cache with invalidation is row 11g5.
+// For returns a person's entitlements by field key (spec §5.3). While Run
+// listens, results are cached until a related change or the end of one of
+// the person's memberships. Callers must not change what it returns.
 func (s *Service) For(ctx context.Context, userID string) (map[string]Field, error) {
+	now := time.Now()
+	cached, gen, ok := s.cache.get(userID, now)
+	if ok {
+		return cached, nil
+	}
 	var person pgtype.UUID
 	if err := person.Scan(userID); err != nil {
 		return nil, fmt.Errorf("entitlements: user id: %w", err)
@@ -61,7 +70,20 @@ func (s *Service) For(ctx context.Context, userID string) (map[string]Field, err
 	if in.Ceilings, err = s.settings.Ceilings(ctx); err != nil {
 		return nil, err
 	}
-	return Compute(registry.All(), in)
+	fields, err := Compute(registry.All(), in)
+	if err != nil {
+		return nil, err
+	}
+	until := now.Add(maxAge)
+	end, err := s.queries.NextMembershipEnd(ctx, person)
+	if err != nil {
+		return nil, fmt.Errorf("entitlements: memberships: %w", err)
+	}
+	if end.Valid && end.Time.Before(until) {
+		until = end.Time
+	}
+	s.cache.put(userID, gen, entry{fields: fields, until: until})
+	return fields, nil
 }
 
 // valid keeps the fields of a stored policy that still pass their field's

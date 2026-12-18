@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -130,5 +131,86 @@ func TestForMergesThePoliciesOnAPersonsGroups(t *testing.T) {
 	}
 	if v, from := value(t, got["igloos.max_igloos"]), got["igloos.max_igloos"].From(); v != 1.0 || from.Layer != LayerGlobal {
 		t.Errorf("Ben's max_igloos = %v from %+v, want the global 1", v, from)
+	}
+}
+
+// eventually waits up to two seconds for check to hold.
+func eventually(t *testing.T, what string, check func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if check() {
+			return
+		}
+	}
+	t.Fatalf("%s: not within two seconds", what)
+}
+
+func coresOf(t *testing.T, s *Service, person string) any {
+	t.Helper()
+	got, err := s.For(context.Background(), person)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return value(t, got["igloos.cores"])
+}
+
+func TestForIsCachedUntilARelatedChange(t *testing.T) {
+	s, pool := newService(t)
+	listening, stop := context.WithCancel(context.Background())
+	defer stop()
+	ctx := context.Background()
+	anna := sql(t, pool, `INSERT INTO users (display_name) VALUES ('Anna')`)
+	devs := sql(t, pool, `INSERT INTO groups (name) VALUES ('Developers')`)
+	everyone := sql(t, pool, `UPDATE groups SET name = name WHERE name = 'Everyone'`)
+	policy(t, pool, "Big", "grant", `{"igloos.cores": 8}`, devs)
+
+	// Before the listener is up nothing is cached, so nothing can go stale.
+	if got := coresOf(t, s, anna); got != 0.0 {
+		t.Fatalf("cores = %v, want 0 before Anna joins", got)
+	}
+	exec(t, pool, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, devs, anna)
+	if got := coresOf(t, s, anna); got != 8.0 {
+		t.Fatalf("cores = %v without a listener, want 8 at once", got)
+	}
+
+	go s.Run(listening)
+	eventually(t, "listening", s.cache.listening)
+	coresOf(t, s, anna)
+	// A change made with triggers off sends no notice: the cached value stays.
+	quiet := func(query string, args ...any) {
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	quiet(`DELETE FROM group_members WHERE user_id = $1`, anna)
+	if got := coresOf(t, s, anna); got != 8.0 {
+		t.Fatalf("cores = %v, want the cached 8", got)
+	}
+	// Any change to a table entitlements read drops the cache everywhere.
+	policy(t, pool, "Unrelated", "grant", `{}`, everyone)
+	eventually(t, "a policy change reaching the cache", func() bool { return coresOf(t, s, anna) == 0.0 })
+
+	// A membership that ends fires no trigger; the cache does not outlive it.
+	exec(t, pool, `INSERT INTO group_members (group_id, user_id, expires_at) VALUES ($1, $2, now() + interval '500 milliseconds')`, devs, anna)
+	eventually(t, "the new membership", func() bool { return coresOf(t, s, anna) == 8.0 })
+	eventually(t, "the membership ending", func() bool { return coresOf(t, s, anna) == 0.0 })
+
+	// Once the listener stops, nothing is cached again.
+	stop()
+	eventually(t, "not listening", func() bool { return !s.cache.listening() })
+	quiet(`UPDATE group_members SET expires_at = NULL WHERE group_id = $1 AND user_id = $2`, devs, anna)
+	if got := coresOf(t, s, anna); got != 8.0 {
+		t.Errorf("cores = %v after the listener stopped, want 8 read fresh", got)
 	}
 }

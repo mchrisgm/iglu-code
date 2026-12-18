@@ -195,3 +195,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   or remove it, reviewed and saved with the other changes.
 - `GET /api/entitlements` tells a signed-in person what they may do: every policy
   field's value from the policies on their groups, with the steps that led to it.
+- Entitlements are cached per person and dropped on every server instance within a
+  second of any change to groups, memberships, policies or settings.
