@@ -155,8 +155,8 @@ Indexes on `(principal_type, principal_id)` and on `role_id`.
 
 ## Groups
 
-Iglu's own groups (spec §5.1). Members, links to Entra groups and GitHub teams, and
-policies get their tables as those features are built.
+Iglu's own groups (spec §5.1), their members, links to Entra groups and GitHub teams,
+and the policies attached to them.
 
 ### `groups`
 
@@ -241,6 +241,38 @@ A SQL function (migration `00016`) that returns the ids of the groups a person i
 directly, for the scope of a role: groups they were added to by hand and whose
 membership has not ended, and groups linked to an Entra group or GitHub team that an
 active account of theirs holds. No groups above are included.
+
+## Policies
+
+### `policies`
+
+One row per policy (migration `00017`): a named bundle of policy-field values that
+grants or restricts (spec §5.1). The built-in policy `no-access` is written from code
+the first time the server starts and attached to `Everyone` then.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key, generated. |
+| `name` | `text` | no | 1 to 80 characters. Unique whatever the case (unique index on `lower(name)`). |
+| `description` | `text` | no | Empty when there is none. At most 500 characters. |
+| `kind` | `text` | no | `grant` or `restrict` (check constraint). |
+| `fields` | `jsonb` | no | Registry key → value, for only the fields the policy sets. Always an object (check constraint); each value is checked against the registry by the server before it saves. |
+| `is_builtin` | `boolean` | no | Built-in policies ship with Iglu and cannot be changed or deleted. |
+| `version` | `integer` | no | Starts at 1 and goes up by one with every change. |
+| `created_at` | `timestamptz` | no | Defaults to `now()`. |
+| `updated_at` | `timestamptz` | no | When it last changed. |
+
+### `group_policies`
+
+One row per policy attached to a group. It reaches the group's members and the members
+of every group nested below it.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `group_id` | `uuid` | no | Foreign key to `groups`, deleted with it. |
+| `policy_id` | `uuid` | no | Foreign key to `policies`; a policy attached to a group cannot be deleted. |
+
+Primary key `(group_id, policy_id)`. Index on `policy_id`.
 
 ## Internal
 

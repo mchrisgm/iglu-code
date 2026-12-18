@@ -182,3 +182,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   only what has a value for everyone; data access limits are set in policies.
 - Policies can pre-select values in the new-igloo dialog (the defaults block),
   one for each setting the dialog offers.
+- Policies are stored: named bundles of policy-field values that grant or
+  restrict, checked against the settings registry. Iglu creates the built-in
+  `no-access` policy and puts it on `Everyone` the first time it starts.
