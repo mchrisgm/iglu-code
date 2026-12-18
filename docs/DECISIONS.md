@@ -3762,3 +3762,15 @@ run of each background worker".
   mute them in notification settings.
 - A notice that cannot be sent is logged and never fails or rolls back the igloo's
   own work; the status change is what matters, the notice tells about it.
+
+## D-151: P1 order of work (§0)
+
+§0 lists P1's features but not their order, so STATUS orders them by dependency:
+`iglu-hostd` first, because network drives (§8.5), per-igloo conntrack for the network
+rules (§7) and Docker's `keyctl` (#128) all need a privileged helper on each node; then
+the egress proxy, which registries (§9), AI control (§12.11) and the readiness check
+sit on; then secrets and the credential broker, which data access (§8) uses; then
+governance (change approval, export, barriers, quotas), on which several P0 gaps wait;
+then capacity, templates and quarantine; then the user-facing features, with the
+tutorials last because they walk through everything else. Rows are split into slices
+when they start, as in P0.

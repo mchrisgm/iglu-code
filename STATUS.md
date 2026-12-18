@@ -3,12 +3,12 @@
 The working log for the Iglu build. Read this first in every session. The specification
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
-**Current tier:** P0 (core)
-**Next task:** P0 close: the tier summary, then plan the P1 table.
+**Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
+**Next task:** P1 row 1, `iglu-hostd` (plan its slices first).
 
 ## Open pull requests
 
-- `feat/p0-22-igloo-notices`: igloo ready and error notices for the owner (D-150).
+- `docs/p0-tier-summary`: P0 tier summary and the P1 order of work.
 
 ## Merged pull requests
 
@@ -154,6 +154,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#157](https://github.com/mchrisgm/iglu-code/pull/157) Too-few-admins warning in the admin area (§4.1).
 - [#158](https://github.com/mchrisgm/iglu-code/pull/158) Edit a running, stopped or saved igloo's settings, with restart notes (§5.4).
 - [#159](https://github.com/mchrisgm/iglu-code/pull/159) Worker heartbeats and Entra keys in `/readyz`, admin System status page (§19.1).
+- [#160](https://github.com/mchrisgm/iglu-code/pull/160) Igloo ready and error notices for the owner (§22).
 
 ## P0 order of work
 
@@ -293,22 +294,96 @@ One feature is one branch and one pull request. Dependencies first.
 | 17b | Resume from a chosen save point, the igloo's save-point list (live saves said to be crash-consistent), restore, reset and delete there with the warning on reset and restore (D-141) | §12.8 | done (#150) |
 | 18a | Workspace origin: 12-character short id, `IGLU_WORKSPACE_DOMAIN` (required outside dev) and path mode, Open with a one-time ticket, `__Host-iglu-ws` cookie re-checked every 5 min, 404 for anyone else, HTTP and WebSocket proxy with credentials stripped and Origin checked, friendly pages, mock workspace (D-142) | §20 | done (#151) |
 | 18b | User-activity `last_active_at` (once a minute), idle stop through Park with its warning, blocking code-server upload/download and `/proxy/`, `/absproxy/` by setting (D-129, D-142, D-143) | §20, §12.5 | done (#152) |
-| 19 | P0 close: `ponytail-audit`, ship checklist, fixes, tier summary | §31, §33 | in progress: audit fixes done (#153, D-144); the ship checklist found rows 19a to 19g |
+| 19 | P0 close: `ponytail-audit`, ship checklist, fixes, tier summary | §31, §33 | done: audit fixes (#153, D-144), ship-checklist rows 19a to 19g, tier summary below |
 | 19a | README "Not implemented" by section; stale "Known gaps" removed | §0 | done (#154) |
 | 19b | Break-glass account: `iglu-admin breakglass enable --minutes 60`, one-time password plus TOTP, red banner, alert to all admins, audited | §4, §31 | done (#155) |
 | 19c | Merge users (`users.merge`), audited | §4 | done (#156) |
 | 19d | Warning in the admin area when fewer than 2 active people hold `admin` | §4.1 | done (#157) |
 | 19e | Edit settings on a saved or running igloo, with restart notes | §5.4, §12.6 | done (#158) |
 | 19f | `/readyz` checks Entra JWKS and worker heartbeats; admin System status page | §19.1 | done (#159) |
-| 19g | Igloo "ready" and "error" notices | §22 | in review (D-150) |
+| 19g | Igloo "ready" and "error" notices | §22 | done (#160) |
 
 Large rows (11, 14) will be split into several PRs when they are planned. Mock mode
 for each feature lands in that feature's PR (§30).
 
-## Tiers after P0
+## P0 tier summary
 
-- **P1 (governed use)** and **P2 (scale and convenience)**: scope as listed in §0. Not
-  started. Each gets its own table here when P0 closes.
+P0 (core) closed on 2026-12-18 after roughly 160 pull requests. Everything §0 lists for
+P0 is built and works end to end in mock mode (`make demo`):
+
+- **Stack and platform:** Go server with the React app embedded, Postgres with goose
+  migrations and sqlc, spec-first OpenAPI with a route check, middleware (request ID,
+  logging, recovery, security headers, size and rate limits, trusted proxies), CI
+  (§3, §31).
+- **Settings:** the registry, validated values that reload across instances, the
+  admin Settings area and the generated reference (§5.7).
+- **Identity and admin:** Microsoft and GitHub sign-in, linking, stored tokens and
+  their refresh, offboarding, break-glass, merging users; roles, permissions,
+  inheritance, eligible roles and the too-few-admins warning (§4, §4.1).
+- **Groups and policy:** nested groups, policies, overrides, entitlements and access
+  requests (§5).
+- **Igloos:** the new-igloo dialog with Start from and presets, cloning, the Proxmox
+  lifecycle (create, enrol, configure, start, stop, restart, delete, recovery,
+  reconcile), edit settings, Finish and save points (§6, §10, §12.1–12.6, §12.8).
+- **Workspace proxy** with its own origin, tickets and idle stop (§20).
+- **Audit log** with its hash chain, archive and daily check (§21); **notifications**
+  with mutes, including igloo ready and error (§22); **health**: `/healthz`,
+  `/readyz` with Entra and worker checks, and the System status page (§19.1).
+- **Quality bar:** the last gate ran golangci-lint (with gosec) clean, Go tests with
+  `-race`, 175 Vitest and 165 Playwright tests (axe scans, desktop and 360 px),
+  govulncheck and npm audit with nothing found.
+
+How it closed: `ponytail-audit` over the repository and its fixes (#153, D-144), then
+the ship checklist, whose gaps became rows 19a to 19g (#154 to #160). What P0 leaves
+for later tiers is under "Known gaps", each with its section and decision or issue,
+and the README's "Not implemented" lists every later-tier feature by section.
+
+## P1 order of work
+
+Dependencies first: the node daemon and the network path that most P1 features sit
+on, then secrets and credentials, data, governance, then the features that build on
+them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
+
+| # | Slice | Spec | State |
+|---|---|---|---|
+| 1 | `iglu-hostd` on each Proxmox node: mTLS on the management network, drive mounts, conntrack, checks; `keyctl=1` for Docker igloos ([#128](https://github.com/mchrisgm/iglu-code/issues/128)) | §2, §7, §8.5 | |
+| 2 | Network control and the egress proxy: per-igloo allowlists, firewall rules, `/readyz` proxy check | §7, §19.1 | |
+| 3 | Package registries and mirrors through the proxy | §9 | |
+| 4 | Key Vault secrets and personal secrets | §12.10 | |
+| 5 | The credential broker | §10 | |
+| 6 | Data sources and data access policies, including restrict entries (D-093) | §8 | |
+| 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | |
+| 8 | Configuration export and import (not config-as-code) | §13.4 | |
+| 9 | Information barriers | §5.9 | |
+| 10 | Pooled team quotas | §5.8 | |
+| 11 | Capacity and admission control | §12.9 | |
+| 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | |
+| 13 | Template versioning, patching and vulnerability scanning | §12.7 | |
+| 14 | Kill switch and quarantine; agent token rotation and revocation (D-122) | §15 | |
+| 15 | Download approval | §16 | |
+| 16 | AI assistant control | §12.11 | |
+| 17 | Secret scanning | §12.12 | |
+| 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | |
+| 19 | Pre-provisioning users by email, first-day tutorial paths | §4.2 | |
+| 20 | Languages and runtimes managed from the dashboard | §12.22 | |
+| 21 | Workspace apps (JupyterLab, RStudio) | §12.15 | |
+| 22 | Iglu VS Code extension and JupyterLab sidebar | §12.20 | |
+| 23 | Firm code-quality hooks | §12.21 | |
+| 24 | LAN hosting with web names (not the CLI) | §24 | |
+| 25 | Metrics and per-igloo graphs | §19.1–19.4 | |
+| 26 | The live operations console | §19.5 | |
+| 27 | The status page | §19.6 | |
+| 28 | Privacy and retention tooling | §21.1 | |
+| 29 | Onboarding, tutorials with practice igloos, global search; the `data-tour` check ([#1](https://github.com/mchrisgm/iglu-code/issues/1)) | §29.1–29.3 | |
+| 30 | The installable PWA | §29.4 | |
+| 31 | P1 close: `ponytail-audit`, ship checklist, fixes, tier summary | §31, §33 | |
+
+Admin UI for each feature lands in that feature's row.
+
+## Tiers after P1
+
+- **P2 (scale and convenience):** scope as listed in §0. Not started. It gets its own
+  table here when P1 closes.
 
 ## Known gaps
 
