@@ -1,0 +1,53 @@
+package workspace
+
+import (
+	"html/template"
+	"net/http"
+
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// The workspace host's own pages, for when there is nothing to proxy to.
+// They are self-contained: the workspace origin serves none of Iglu's files.
+const frame = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{block "title" .}}{{end}} · Iglu</title>{{block "head" .}}{{end}}
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f8fafd;color:#0b1e33;font:16px/1.5 system-ui,sans-serif}
+main{max-width:28rem;margin:1.5rem;padding:2rem;background:#fff;border:1px solid #dde5ec;border-radius:12px}
+h1{margin:0 0 .5rem;font-size:1.375rem;line-height:1.3}p{margin:0 0 1rem;color:#5e7186}
+a{display:inline-block;padding:.625rem 1rem;border-radius:8px;background:#0b1e33;color:#fff;text-decoration:none;font-weight:500}
+a:focus-visible{outline:3px solid #2c8fc0;outline-offset:2px}
+</style></head><body><main>{{block "body" .}}{{end}}</main></body></html>`
+
+func page(body string) *template.Template {
+	return template.Must(template.Must(template.New("page").Parse(frame)).Parse(body))
+}
+
+var (
+	notFound = page(`{{define "title"}}Nothing to open{{end}}{{define "body"}}<h1>Nothing to open here</h1>
+<p>This workspace does not exist, is not yours, or your sign-in to it ended. Open it again from Iglu.</p>
+<a href="{{.Iglu}}/">Go to Iglu</a>{{end}}`)
+
+	notRunning = page(`{{define "title"}}{{.Name}}{{end}}{{define "head"}}{{if ne .Status "stopped"}}{{if ne .Status "saved"}}<meta http-equiv="refresh" content="5">{{end}}{{end}}{{end}}
+{{define "body"}}{{if or (eq .Status "stopped") (eq .Status "saved")}}<h1>{{.Name}} is {{.Status}}</h1>
+<p>Start it from your dashboard, then open it again.</p><a href="{{.Dashboard}}">Start it?</a>
+{{else}}<h1>{{.Name}} is not ready</h1><p>It is {{.Status}} just now. This page tries again every few seconds.</p>
+<a href="{{.Dashboard}}">Go to the dashboard</a>{{end}}{{end}}`)
+
+	unreachable = page(`{{define "title"}}Can’t reach {{.Name}}{{end}}{{define "body"}}<h1>Can’t reach {{.Name}}</h1>
+<p>Its workspace is not answering. It may still be starting; try again in a moment.</p>
+<a href="">Try again</a>{{end}}`)
+)
+
+var mockPage = page(`{{define "title"}}{{.Name}}{{end}}{{define "body"}}<h1 data-tour="workspace-mock">{{.Name}}</h1>
+<p>This is mock mode, so no editor runs here. A real igloo shows its code-server at this address.</p>
+<p>You asked for <code>{{.Path}}</code>.</p>{{end}}`)
+
+// Mock stands in for code-server in mock mode (spec §30): a page naming the
+// igloo and the path asked for.
+func Mock(ig store.Igloo) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		render(w, http.StatusOK, mockPage, map[string]string{"Name": ig.Name, "Path": r.URL.Path})
+	})
+}

@@ -368,6 +368,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open a running igloo's workspace.
+         * @description For the igloo's owner, while it runs (spec §20): mints a one-time
+         *     workspace ticket that lasts 30 seconds and is bound to the person,
+         *     their session, the igloo and the browser's User-Agent, and redirects
+         *     to the workspace host (`https://<short id>.<IGLU_WORKSPACE_DOMAIN>/`,
+         *     or `/w/<short id>/` in path mode), which burns it and sets its own
+         *     cookie. Anyone else, or an igloo that is not running, gets 404. 409
+         *     `no_workspace_origin` when Iglu has neither a workspace domain nor
+         *     path workspaces. Audited as `igloo.open`.
+         */
+        get: operations["openIgloo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/unsaved-work": {
         parameters: {
             query?: never;
@@ -3546,6 +3573,30 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    openIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Go to the workspace host with the ticket. */
+            303: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getUnsavedWork: {

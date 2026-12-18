@@ -163,7 +163,10 @@ type Client struct {
 type Session struct {
 	// Ref names the session in the audit log (spec §21) without being able
 	// to stand in for its cookie: see SessionRef.
-	Ref          string
+	Ref string
+	// Key is what the database keeps in place of the session's cookie token:
+	// it identifies the session but cannot be used as its cookie.
+	Key          []byte
 	UserID       string
 	DisplayName  string
 	Email        string
@@ -280,7 +283,13 @@ func (s *Service) SignIn(ctx context.Context, p Profile, c Client) (string, erro
 // session ends at its absolute lifetime, after the idle timeout, or when its
 // user is suspended; an ended session is deleted.
 func (s *Service) Session(ctx context.Context, token string) (Session, error) {
-	id := hash(token)
+	return s.SessionByKey(ctx, hash(token))
+}
+
+// SessionByKey is Session for the session whose Key is id: the workspace
+// host checks again, without the cookie, that the session it came from still
+// lasts (spec §20).
+func (s *Service) SessionByKey(ctx context.Context, id []byte) (Session, error) {
 	q := store.New(s.pool)
 	row, err := q.GetSession(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -306,7 +315,8 @@ func (s *Service) Session(ctx context.Context, token string) (Session, error) {
 		}
 	}
 	return Session{
-		Ref:          SessionRef(token),
+		Ref:          hex.EncodeToString(id[:8]),
+		Key:          id,
 		UserID:       row.UserID.String(),
 		DisplayName:  row.DisplayName,
 		Email:        row.Email.String,

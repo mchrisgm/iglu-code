@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -45,6 +46,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/webui"
+	"github.com/mchrisgm/iglu-code/internal/workspace"
 )
 
 // mainAddr is the main origin's listener (spec §2, "Listeners and ports").
@@ -74,6 +76,30 @@ func baseOrigin(raw string, allowHTTP bool) (string, error) {
 		return "", errors.New("must be https; for local development only, set IGLU_ALLOW_INSECURE_DEV=1")
 	}
 	return u.Scheme + "://" + u.Host, nil
+}
+
+// workspaceHost is a DNS name of lowercase labels, at least two of them.
+var workspaceHost = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// workspaceConfig reads where workspaces live (spec §20, §31): their own
+// domain, or path mode on the main origin for development and mock mode.
+func workspaceConfig(cfg *config, getenv func(string) string) []string {
+	cfg.workspace.BaseURL = cfg.baseURL
+	domain := strings.ToLower(strings.TrimSuffix(getenv("IGLU_WORKSPACE_DOMAIN"), "."))
+	paths := getenv("IGLU_ALLOW_PATH_WORKSPACES") == "1"
+	switch {
+	case domain != "" && (!workspaceHost.MatchString(domain) || len(domain) > 240):
+		return []string{"IGLU_WORKSPACE_DOMAIN must be a DNS name such as ws.iglu.firm.example, with wildcard DNS and a wildcard TLS certificate for it"}
+	case domain != "":
+		cfg.workspace.Domain = domain
+	case paths && !cfg.mock && !cfg.insecureDev:
+		return []string{"IGLU_ALLOW_PATH_WORKSPACES puts workspaces on the main origin, so it works only with IGLU_MOCK=1 or IGLU_ALLOW_INSECURE_DEV=1; set IGLU_WORKSPACE_DOMAIN instead"}
+	case paths:
+		cfg.workspace.PathMode = true
+	case !cfg.mock && !cfg.insecureDev:
+		return []string{"IGLU_WORKSPACE_DOMAIN is not set (the domain igloos' workspaces are served under, such as ws.iglu.firm.example)"}
+	}
+	return nil
 }
 
 // entraConfig assembles the Microsoft sign-in configuration and names what is
@@ -151,6 +177,8 @@ type config struct {
 	// auditFile, when set, receives a JSONL copy of the audit log for a
 	// SIEM, renamed with its date each day (spec §21).
 	auditFile string
+	// workspace says where igloos' workspaces are served (spec §20).
+	workspace workspace.Config
 	// auditRetention purges audit events older than its days into archive
 	// files in its folder (spec §21); with no folder nothing is purged.
 	auditRetention audit.Retention
@@ -187,6 +215,7 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	default:
 		problems = append(problems, "IGLU_BASE_URL is not set (the address people open Iglu at, such as https://iglu.firm.example)")
 	}
+	problems = append(problems, workspaceConfig(&cfg, getenv)...)
 	switch spec := getenv("IGLU_ENC_KEYS"); {
 	case spec != "":
 		keys, err := keyring.Parse(spec)
@@ -516,7 +545,11 @@ func run(ctx context.Context) error {
 	if pve != nil {
 		checks["proxmox"] = proxmoxReady(pve)
 	}
-	return serve(ctx, ln, api.New(api.Config{
+	workspaces := workspace.New(pool, sessions, cfg.workspace)
+	if cfg.mock {
+		workspaces.Upstream = workspace.Mock
+	}
+	app := api.New(api.Config{
 		Checks:         checks,
 		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
 		UI:             webui.Files(),
@@ -543,7 +576,16 @@ func run(ctx context.Context) error {
 			}
 			return allowed
 		},
-		Mock: cfg.mock,
+		Workspace: workspaces,
+		Mock:      cfg.mock,
+	})
+	// Workspace hosts never reach the API's routes or middleware (spec §20).
+	return serve(ctx, ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, _, ok := workspaces.Route(r); ok {
+			workspaces.ServeHTTP(w, r)
+			return
+		}
+		app.ServeHTTP(w, r)
 	}))
 }
 

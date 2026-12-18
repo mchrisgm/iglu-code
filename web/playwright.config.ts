@@ -16,7 +16,7 @@ export default defineConfig({
     // Trusting this machine as a reverse proxy lets each test come from its own
     // client address (e2e/helpers.ts), so the per-client rate limits stay on
     // and no test can use up another's allowance.
-    env: { IGLU_MOCK: '1', IGLU_DATABASE_URL: database, TRUSTED_PROXY_CIDRS: '127.0.0.1/32,::1/128' },
+    env: { IGLU_MOCK: '1', IGLU_ALLOW_PATH_WORKSPACES: '1', IGLU_DATABASE_URL: database, TRUSTED_PROXY_CIDRS: '127.0.0.1/32,::1/128' },
     url: 'http://localhost:8787/readyz',
     reuseExistingServer: !process.env.CI,
   },

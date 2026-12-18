@@ -132,7 +132,6 @@ type Identity struct {
 
 type Igloo struct {
 	ID                   pgtype.UUID
-	ShortID              pgtype.Text
 	OwnerID              pgtype.UUID
 	Name                 string
 	Description          string
@@ -166,6 +165,7 @@ type Igloo struct {
 	LastActiveAt         pgtype.Timestamptz
 	ExpiresAt            pgtype.Timestamptz
 	AgentControlSealed   []byte
+	ShortID              pgtype.Text
 }
 
 type IglooEvent struct {
@@ -365,4 +365,21 @@ type UserOverride struct {
 	UpdatedBy pgtype.UUID
 	CreatedAt pgtype.Timestamptz
 	UpdatedAt pgtype.Timestamptz
+}
+
+type WorkspaceSession struct {
+	Hash        []byte
+	UserID      pgtype.UUID
+	SessionHash []byte
+	IglooID     pgtype.UUID
+	ExpiresAt   pgtype.Timestamptz
+}
+
+type WorkspaceTicket struct {
+	Hash        []byte
+	UserID      pgtype.UUID
+	SessionHash []byte
+	IglooID     pgtype.UUID
+	AgentHash   []byte
+	ExpiresAt   pgtype.Timestamptz
 }

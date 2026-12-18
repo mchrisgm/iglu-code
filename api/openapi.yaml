@@ -517,6 +517,35 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/open:
+    get:
+      operationId: openIgloo
+      summary: Open a running igloo's workspace.
+      description: |
+        For the igloo's owner, while it runs (spec §20): mints a one-time
+        workspace ticket that lasts 30 seconds and is bound to the person,
+        their session, the igloo and the browser's User-Agent, and redirects
+        to the workspace host (`https://<short id>.<IGLU_WORKSPACE_DOMAIN>/`,
+        or `/w/<short id>/` in path mode), which burns it and sets its own
+        cookie. Anyone else, or an igloo that is not running, gets 404. 409
+        `no_workspace_origin` when Iglu has neither a workspace domain nor
+        path workspaces. Audited as `igloo.open`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "303":
+          description: Go to the workspace host with the ticket.
+          headers:
+            Location:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/unsaved-work:
     get:
       operationId: getUnsavedWork

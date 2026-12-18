@@ -19,11 +19,11 @@ describe('status', () => {
   })
 
   it('offers start when stopped or saved and stop when running', () => {
-    expect(actions('stopped')).toEqual({ start: true, stop: false, finish: false, savePoints: true, remove: true })
-    expect(actions('saved')).toEqual({ start: true, stop: false, finish: false, savePoints: true, remove: true })
-    expect(actions('running')).toEqual({ start: false, stop: true, finish: true, savePoints: true, remove: true })
-    expect(actions('creating')).toEqual({ start: false, stop: false, finish: false, savePoints: false, remove: false })
-    expect(actions('error')).toEqual({ start: false, stop: false, finish: false, savePoints: false, remove: true })
+    expect(actions('stopped')).toEqual({ start: true, open: false, stop: false, finish: false, savePoints: true, remove: true })
+    expect(actions('saved')).toEqual({ start: true, open: false, stop: false, finish: false, savePoints: true, remove: true })
+    expect(actions('running')).toEqual({ start: false, open: true, stop: true, finish: true, savePoints: true, remove: true })
+    expect(actions('creating')).toEqual({ start: false, open: false, stop: false, finish: false, savePoints: false, remove: false })
+    expect(actions('error')).toEqual({ start: false, open: false, stop: false, finish: false, savePoints: false, remove: true })
   })
 
   it('resumes a saved igloo and starts a stopped one', () => {

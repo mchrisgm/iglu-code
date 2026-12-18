@@ -27,6 +27,17 @@ export function Button({ variant = 'secondary', icon, loading = false, className
 }
 
 /** A link that looks like a button, for actions that navigate. */
-export function ButtonLink({ variant = 'secondary', className = '', ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { variant?: Props['variant'] }) {
-  return <a className={`btn btn--${variant} ${className}`} {...rest} />
+export function ButtonLink({
+  variant = 'secondary',
+  icon,
+  className = '',
+  children,
+  ...rest
+}: AnchorHTMLAttributes<HTMLAnchorElement> & { variant?: Props['variant']; icon?: IconName }) {
+  return (
+    <a className={`btn btn--${variant} ${className}`} {...rest}>
+      {icon && <Icon name={icon} />}
+      {children}
+    </a>
+  )
 }

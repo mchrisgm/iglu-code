@@ -42,6 +42,7 @@ export const busy = (s: IglooStatus) => !settled.includes(s)
 /** Which card buttons apply: the server refuses the rest anyway. */
 export const actions = (s: IglooStatus) => ({
   start: s === 'stopped' || s === 'saved',
+  open: s === 'running',
   stop: s === 'running',
   finish: s === 'running',
   savePoints: s === 'running' || s === 'stopped' || s === 'saved',
