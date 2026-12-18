@@ -3200,3 +3200,25 @@ themselves, "including nested groups". It does not say what
   template", later). The banner is UI work with the igloo page.
 - **Audit details.** An action's audit record now merges details the caller gives
   (here the `reason`) under the owner and previous status.
+
+## D-131: Listing the repositories a person may clone (§10)
+
+- **Whose token.** P0 clones existing repos; the credential broker is P1. Iglu lists
+  repositories with the person's own provider token, so it never shows what they could
+  not open themselves. GitHub: `GET /user/installations`, then each installation's
+  repositories (user-to-server tokens see the intersection of the person's access and
+  the app's installations; verified in GitHub's REST docs). Azure DevOps comes in 15b.
+- **Access tokens in memory only.** The refresh pass already gets a fresh access token
+  with each refresh; it is now kept in memory per person and provider until 5 minutes
+  before it expires, and a miss refreshes once. Only the refresh token is stored
+  (sealed). After a restart the first listing refreshes.
+- **Filtering.** `source.providers` decides which providers a person sees;
+  `source.repo_allow_patterns` (lower-case `path.Match` over `owner/repo`, or the full
+  ADO path) narrows them, empty meaning all; GitHub results also stay inside
+  `identity.github_orgs`. A provider that fails or needs sign-in is listed under
+  `problems` with a plain message instead of failing the whole list.
+- **Cache.** Each person's list is cached for 5 minutes (`?refresh=true` skips it);
+  `shortcut:` at most 50 pages of 100 repositories per installation.
+- **Mock.** A mock provider per source returns fixed repositories and branches
+  (`develop`, `main`) and checks the mock access token, so mock mode exercises the same
+  path.

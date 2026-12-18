@@ -127,6 +127,9 @@ func (s *Service) refreshAccount(ctx context.Context, q *store.Queries, provider
 		slog.WarnContext(ctx, "could not ask the provider about an account; trying again next interval",
 			"provider", row.Provider, "user_id", row.UserID.String(), "error", refreshErr.Error())
 	} else {
+		if got.AccessToken != "" {
+			s.keepAccess(row.UserID.String(), provider, got)
+		}
 		// Only a full answer replaces the groups and attributes: an
 		// outage must not look like leaving every group.
 		if err := setGroups(ctx, q, provider, row.Subject, got.Groups); err != nil {
@@ -284,4 +287,40 @@ func (s *Service) RefreshNow(ctx context.Context, providers map[Provider]Refresh
 		return ErrNoToken
 	}
 	return nil
+}
+
+// accessMargin is how long before its expiry an access token is replaced.
+const accessMargin = 5 * time.Minute
+
+func (s *Service) keepAccess(userID string, provider Provider, r Refreshed) {
+	s.accessMu.Lock()
+	defer s.accessMu.Unlock()
+	s.access[userID+"/"+string(provider)] = Refreshed{AccessToken: r.AccessToken, AccessExpiry: r.AccessExpiry}
+}
+
+// AccessToken returns a token that acts as the person at the provider, to
+// list what they may see there (spec §10). It asks the provider for a new
+// one, as RefreshNow does, when Iglu holds none valid for a few minutes
+// more. ErrNoToken means the provider gives none, or the person must sign
+// in with it again.
+func (s *Service) AccessToken(ctx context.Context, providers map[Provider]Refresher, userID string, provider Provider) (string, error) {
+	key := userID + "/" + string(provider)
+	held := func() string {
+		s.accessMu.Lock()
+		defer s.accessMu.Unlock()
+		if t := s.access[key]; s.now().Add(accessMargin).Before(t.AccessExpiry) {
+			return t.AccessToken
+		}
+		return ""
+	}
+	if t := held(); t != "" {
+		return t, nil
+	}
+	if err := s.RefreshNow(ctx, providers, userID, provider); err != nil {
+		return "", err
+	}
+	if t := held(); t != "" {
+		return t, nil
+	}
+	return "", ErrNoToken
 }

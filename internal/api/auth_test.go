@@ -144,7 +144,7 @@ func count(t *testing.T, pool *pgxpool.Pool, table string) (n int) {
 func TestAuthProvidersListsWhatIsEnabled(t *testing.T) {
 	s, _ := authServer(t)
 	got := decode[AuthProviders](t, call(s, http.MethodGet, "/auth/providers"))
-	if len(got.Providers) != 2 || got.Providers[0].Id != Microsoft || got.Providers[0].Name != "Microsoft" || got.Providers[1].Name != "GitHub" || !got.Mock {
+	if len(got.Providers) != 2 || got.Providers[0].Id != ProviderIDMicrosoft || got.Providers[0].Name != "Microsoft" || got.Providers[1].Name != "GitHub" || !got.Mock {
 		t.Errorf("providers = %+v", got)
 	}
 
@@ -220,7 +220,7 @@ func TestSignInSetsAHardenedSessionCookieAndMeAnswers(t *testing.T) {
 
 	rec := call(s, http.MethodGet, "/api/me", session)
 	me := decode[Me](t, rec)
-	if rec.Code != http.StatusOK || me.DisplayName != "Alice Adams" || me.AuthProvider != Microsoft || me.Email == nil || *me.Email != "alice@firm.example" {
+	if rec.Code != http.StatusOK || me.DisplayName != "Alice Adams" || me.AuthProvider != ProviderIDMicrosoft || me.Email == nil || *me.Email != "alice@firm.example" {
 		t.Errorf("GET /api/me = %d %+v", rec.Code, me)
 	}
 	if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {

@@ -183,6 +183,86 @@ paths:
                 $ref: "#/components/schemas/Entitlements"
         "401":
           $ref: "#/components/responses/Error"
+  /api/repos:
+    get:
+      operationId: listRepos
+      summary: The repositories the signed-in person may clone.
+      description: |
+        From every source provider the person is entitled to (spec §10),
+        listed with their own access at the provider, so they see only what
+        it already lets them see, then held to their `source.repo_allow_patterns`
+        and the firm's organisations. Kept for 5 minutes; `refresh` asks the
+        providers again. A provider that cannot be asked is named in
+        `problems` and the others still list.
+      tags: [repos]
+      parameters:
+        - name: refresh
+          in: query
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: The repositories, by provider and full name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [repos, problems]
+                properties:
+                  repos:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Repo"
+                  problems:
+                    type: array
+                    items:
+                      type: object
+                      required: [provider, message]
+                      properties:
+                        provider:
+                          $ref: "#/components/schemas/SourceProvider"
+                        message:
+                          type: string
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/repos/branches:
+    get:
+      operationId: listRepoBranches
+      summary: The branches of a repository the signed-in person may clone.
+      description: A repository outside what `GET /api/repos` lists is 404.
+      tags: [repos]
+      parameters:
+        - name: provider
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/SourceProvider"
+        - name: repo
+          in: query
+          required: true
+          description: The repository's full name, as listed.
+          schema:
+            type: string
+            maxLength: 300
+      responses:
+        "200":
+          description: Branch names, sorted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [branches]
+                properties:
+                  branches:
+                    type: array
+                    items:
+                      type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /api/igloos:
     get:
       operationId: listIgloos
@@ -3197,6 +3277,36 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
   schemas:
+    SourceProvider:
+      type: string
+      enum: [github, azure_devops]
+    Repo:
+      type: object
+      required: [provider, org, name, full_name, clone_url, web_url, default_branch, private, can_push]
+      properties:
+        provider:
+          $ref: "#/components/schemas/SourceProvider"
+        org:
+          type: string
+        project:
+          type: string
+          description: The Azure DevOps project; absent for GitHub.
+        name:
+          type: string
+        full_name:
+          type: string
+          description: org/repo, or org/project/repo for Azure DevOps.
+        clone_url:
+          type: string
+        web_url:
+          type: string
+        default_branch:
+          type: string
+        private:
+          type: boolean
+        can_push:
+          type: boolean
+          description: The provider lets the person push. Whether an igloo may is `source.git_push`.
     SavePoint:
       type: object
       required: [name, note, kind]

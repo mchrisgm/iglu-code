@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -141,6 +142,10 @@ type Refresher interface {
 type Refreshed struct {
 	// RefreshToken is the token to keep from now on.
 	RefreshToken string
+	// AccessToken, if the provider gives one, acts as the person at the
+	// provider until AccessExpiry. It is kept in memory only.
+	AccessToken  string
+	AccessExpiry time.Time
 	// Groups is every group the account holds; meaningful without an error.
 	Groups []ExternalGroup
 	// Directory is nil when the provider has no directory; meaningful
@@ -183,6 +188,11 @@ type Service struct {
 	// uses it to hold admin sessions to stricter limits (spec §4.1).
 	Limits func(ctx context.Context, userID string, provider Provider) (lifetime, idle time.Duration, err error)
 	now    func() time.Time
+
+	// access holds the newest access token of each account, by user and
+	// provider, in memory only.
+	accessMu sync.Mutex
+	access   map[string]Refreshed
 }
 
 // New returns a Service. keys seals provider tokens before they are stored
@@ -190,7 +200,7 @@ type Service struct {
 // lifetime and idle timeout; it is called on every sign-in and session check,
 // so a changed setting applies at once.
 func New(pool *pgxpool.Pool, keys *keyring.Keyring, timeouts func() (lifetime, idle time.Duration)) *Service {
-	return &Service{pool: pool, keys: keys, timeouts: timeouts, now: time.Now}
+	return &Service{pool: pool, keys: keys, timeouts: timeouts, now: time.Now, access: map[string]Refreshed{}}
 }
 
 // SignIn records a verified sign-in and returns the token for the session
