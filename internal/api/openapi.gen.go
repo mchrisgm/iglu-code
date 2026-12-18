@@ -399,10 +399,10 @@ type AdminRole struct {
 	// Inherits The roles this one inherits from, however far up.
 	Inherits []string `json:"inherits"`
 
-	// PrincipalId The Entra group's object ID. Only for a group.
+	// PrincipalId The Iglu group's id or the Entra group's object ID. Only for a group.
 	PrincipalId *string `json:"principal_id,omitempty"`
 
-	// PrincipalType `user` (given to the person), `entra_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS.
+	// PrincipalType `user` (given to the person), `iglu_group`, `entra_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS.
 	PrincipalType string  `json:"principal_type"`
 	Role          RoleRef `json:"role"`
 
@@ -753,10 +753,10 @@ type NewRoleAssignment struct {
 	// MaxActivationHours Only with `eligible`: how long one activation can last. At most, and when left out, the `admins.activation_max_hours` setting.
 	MaxActivationHours *int `json:"max_activation_hours,omitempty"`
 
-	// PrincipalId The person's id, or the Entra group's object ID.
+	// PrincipalId The person's id, the Iglu group's id, or the Entra group's object ID.
 	PrincipalId string `json:"principal_id"`
 
-	// PrincipalType `user` or `entra_group`.
+	// PrincipalType `user`, `iglu_group` or `entra_group`.
 	PrincipalType string             `json:"principal_type"`
 	Reason        *string            `json:"reason,omitempty"`
 	RoleId        openapi_types.UUID `json:"role_id"`
@@ -1209,7 +1209,7 @@ type ServerInterface interface {
 	// ListRoleAssignments Every role assignment, oldest first.
 	// (GET /api/admin/role-assignments)
 	ListRoleAssignments(w http.ResponseWriter, r *http.Request)
-	// CreateRoleAssignment Give a role to a person or an Entra group.
+	// CreateRoleAssignment Give a role to a person, an Iglu group or an Entra group.
 	// (POST /api/admin/role-assignments)
 	CreateRoleAssignment(w http.ResponseWriter, r *http.Request)
 	// FindPeopleForRoles Find a person to give a role to, or to check the access of.
@@ -5926,7 +5926,7 @@ type StrictServerInterface interface {
 	// ListRoleAssignments Every role assignment, oldest first.
 	// (GET /api/admin/role-assignments)
 	ListRoleAssignments(ctx context.Context, request ListRoleAssignmentsRequestObject) (ListRoleAssignmentsResponseObject, error)
-	// CreateRoleAssignment Give a role to a person or an Entra group.
+	// CreateRoleAssignment Give a role to a person, an Iglu group or an Entra group.
 	// (POST /api/admin/role-assignments)
 	CreateRoleAssignment(ctx context.Context, request CreateRoleAssignmentRequestObject) (CreateRoleAssignmentResponseObject, error)
 	// FindPeopleForRoles Find a person to give a role to, or to check the access of.

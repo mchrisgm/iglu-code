@@ -80,6 +80,19 @@ reads each person's groups when they sign in and every 15 minutes
 ([Sign in with Microsoft](sign-in-microsoft.md)), so adding someone to the group, or
 removing them, takes effect within 15 minutes or at their next sign-in.
 
+A role given to an Iglu group reaches its members and the members of the groups
+nested under it, at once. A member counts when they were added by hand and the
+membership has not ended, or when the group is linked to an Entra group they hold.
+Membership through a linked GitHub team never gives a role. A role cannot be given
+to `Everyone`, and a group cannot be deleted while it holds a role.
+
+Adding people to a group that holds a role, or to a group below one, gives them
+that role. So it needs what giving the role needs: `roles.assign` and every
+permission the role gives. That goes for adding members, applying an import,
+linking an Entra group and nesting one group under another, and nobody can put
+themselves in a group that way. A group's owners and `groups.members.manage`
+staff groups that hold no role as before.
+
 Roles count only in a session that **signed in with Microsoft**. A person who signs in
 with GitHub holds no role in that session, even if their Microsoft account has one.
 GitHub teams never give a role.
@@ -186,13 +199,14 @@ It changes nothing and needs `roles.manage`.
 [admin account rule](#separate-admin-accounts).
 
 `POST /api/admin/role-assignments` gives a role. It needs `roles.assign` and a recent
-sign-in. Name the role, the person (`user`, by id) or Entra group (`entra_group`, by
-object ID), and the scope: `{"type":"global"}` or
+sign-in. Name the role, the person (`user`, by id), Iglu group (`iglu_group`, by id) or
+Entra group (`entra_group`, by object ID), and the scope: `{"type":"global"}` or
 `{"type":"cost_centres","values":["CC-100"]}`. `expires_at` and `reason` are optional.
 
 Iglu refuses when:
 
-- you would give a role to yourself, or to an Entra group you are in;
+- you would give a role to yourself, or to a group you are in (for an Iglu group,
+  also a group above yours);
 - the role gives something you do not hold for that scope or wider. An admin does
   not hold the audit, barrier and privacy permissions, so `auditor`,
   `command_auditor`, `compliance` and `privacy_officer` cannot be given by an admin.

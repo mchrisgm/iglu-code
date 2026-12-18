@@ -31,7 +31,7 @@ export function Assignments() {
         )}
       </div>
       <RolesTabs />
-      <p className="page__hint">An assignment gives a role to a person or an Entra group, for the whole organisation or some cost centres.</p>
+      <p className="page__hint">An assignment gives a role to a person or a group, for the whole organisation or some cost centres.</p>
       {notice && (
         <p className="notice" role="status">
           {notice}

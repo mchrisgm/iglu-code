@@ -150,3 +150,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Settings → System also lists what Iglu takes from its environment, such as the
   database connection and the encryption keys: read-only, marked "Set in
   environment", and never with the value (`GET /api/admin/settings/system`).
+- A role can be given to an Iglu group. It reaches the group's members and the
+  members of the groups nested under it; membership through a GitHub team does not
+  count. Adding people to such a group needs what giving the role needs.

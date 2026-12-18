@@ -39,6 +39,17 @@ func (q *Queries) AddGroupParents(ctx context.Context, arg AddGroupParentsParams
 	return err
 }
 
+const countRolesGivenToGroup = `-- name: CountRolesGivenToGroup :one
+SELECT count(*) FROM role_assignments WHERE principal_type = 'iglu_group' AND principal_id = $1::uuid::text
+`
+
+func (q *Queries) CountRolesGivenToGroup(ctx context.Context, id pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countRolesGivenToGroup, id)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countUsersIn = `-- name: CountUsersIn :one
 SELECT count(*) FROM users WHERE id = ANY($1::uuid[])
 `

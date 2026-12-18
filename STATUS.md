@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** role assignments through Iglu groups and group scopes (row 11c).
+**Next task:** the `groups` scope of a role assignment (row 11c2).
 
 ## Open pull requests
 
-- `feat/p0-5.1-group-owners-reach`: what a group's owners may see and do without an admin role (§5.1).
+- `feat/p0-4.1-roles-iglu-groups`: roles given to Iglu groups (§4.1, §5.1).
 
 ## Merged pull requests
 
@@ -80,6 +80,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#74](https://github.com/mchrisgm/iglu-code/pull/74) Groups write API: creating, changing and deleting groups (§5.1, §28).
 - [#75](https://github.com/mchrisgm/iglu-code/pull/75) Group members API: adding by hand, importing a pasted list or a CSV file with a preview, removing (§5.1, §28).
 - [#76](https://github.com/mchrisgm/iglu-code/pull/76) Group owners and external links routes (§5.1, §28).
+- [#77](https://github.com/mchrisgm/iglu-code/pull/77) What a group's owners may see and do without an admin role (§5.1).
 
 ## P0 order of work
 
@@ -151,8 +152,10 @@ One feature is one branch and one pull request. Dependencies first.
 | 11b2 | Groups write API: `POST /api/admin/groups`, `PATCH` and `DELETE /groups/{group}`; `groups.manage` checked for the cost centre it leaves and enters and for every parent it is put under or taken out of (D-074) | §5.1, §28 | merged (#74) |
 | 11b3 | Group members API: `POST /groups/{group}/members`, `/members/import` (a pasted list of UPNs, emails or GitHub logins, or a CSV file; a preview without `apply`), `DELETE /members/{user}` (D-075). Pending members wait for §4.2 | §5.1, §28 | merged (#75) |
 | 11b4 | Group `PUT /owners`, `POST /external-links` and `DELETE /external-links/{provider}/{ref}`, all needing `groups.manage` (D-076) | §5.1, §28 | merged (#76) |
-| 11b5 | Group owners without an admin role: see the groups they own and the groups below, manage the members of the groups they own; everything else needs `groups.manage` (D-077) | §5.1 | in review |
-| 11c | Role assignments to Iglu groups reach members and nested groups; the `groups` scope of an assignment | §4.1, §5.1 | |
+| 11b5 | Group owners without an admin role: see the groups they own and the groups below, manage the members of the groups they own; everything else needs `groups.manage` (D-077) | §5.1 | merged (#77) |
+| 11c1 | A role given to an Iglu group reaches its members and the groups nested under it; GitHub-team membership does not count; a group that holds a role cannot be deleted (D-078). Gap: the fewest-admins guard on group changes ([#78](https://github.com/mchrisgm/iglu-code/issues/78)) | §4.1, §5.1 | in review |
+| 11c2 | The `groups` scope of an assignment: checked group ids, descendants, and the lists it opens | §4.1, §5.1 | |
+| 11c3 | Give-role screen: pick an Iglu group as the holder and as the scope; group names in the admin directory and "my permissions" | §4.1, §29 | |
 | 11d | **Admin → Groups**: list, a group's page (parents, children, members marked direct, via external link or inherited), adding members | §5.1, §29 | |
 | 11e | Policy fields in the settings registry: types, defaults, merge rules, enum order, hard or advisory | §5.2, §5.6 | |
 | 11f | Stored policies (grant and restrict, versioned), attached to groups; built-in `no-access` on `Everyone`; policies API | §5.1, §28 | |
@@ -227,6 +230,9 @@ for each feature lands in that feature's PR (§30).
   until the catalogues and configuration export (§13.4, P1) exist.
 - Settings screen (D-069): leaving with unsaved changes gives no warning
   ([#68](https://github.com/mchrisgm/iglu-code/issues/68)).
+- Roles given to Iglu groups (D-078): removing someone from a group that holds
+  `admin` is not checked against `admins.min_admins`
+  ([#78](https://github.com/mchrisgm/iglu-code/issues/78)).
 
 - Settings → System (D-070): listener addresses, TLS certificate paths and break-glass
   are not listed until the server reads them from its environment (rows 14, 18 and P1).

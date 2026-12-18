@@ -227,6 +227,14 @@ it, by a sign-in account that is switched on, is a member while they do.
 
 Primary key `(group_id, provider, group_ref)`. Index on `(provider, group_ref)`.
 
+### `role_groups_of(person uuid)`
+
+A SQL function (migration `00015`) that returns the ids of the groups a person
+counts in when a role is given to an Iglu group: groups they were added to by hand
+and whose membership has not ended, groups linked to an Entra group their active
+Microsoft account holds, and every group above those. Groups reached only through a
+GitHub team are left out.
+
 ## Internal
 
 ### `first_start_imports`

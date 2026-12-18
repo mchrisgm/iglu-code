@@ -397,6 +397,13 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	case len(g.Children) > 0:
 		return &Problem{"has_children", fmt.Sprintf("%s has groups nested under it. Move or delete them first.", g.Name)}
 	}
+	// An assignment names its group by id without a foreign key, so nothing
+	// else would clear it.
+	if n, err := q.CountRolesGivenToGroup(ctx, key); err != nil {
+		return fmt.Errorf("groups: %w", err)
+	} else if n > 0 {
+		return &Problem{"has_roles", fmt.Sprintf("%s holds a role. Take its roles away first.", all[key.String()].Name)}
+	}
 	if err := q.DeleteGroup(ctx, key); err != nil {
 		return fmt.Errorf("groups: %w", err)
 	}
