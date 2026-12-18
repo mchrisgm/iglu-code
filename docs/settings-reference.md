@@ -880,6 +880,23 @@ Virtual machine sizes. The largest virtual machine an igloo may be, apart from t
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `defaults.dialog`
+
+Pre-selected dialog values. Values the new-igloo dialog starts with, such as the size or the apps. A suggestion: the person can change them, and a value beyond what they are allowed is not offered.
+
+| | |
+|---|---|
+| Type | object: igloos.cores (int, min 0, merge preference); igloos.memory_mb (int, min 0, in MB, merge preference); igloos.disk_gb (int, min 0, in GB, merge preference); igloos.max_lifetime_days (int, min 0, in days, 0 means no limit, merge preference); igloos.idle_stop_minutes (int, min 0, in minutes, 0 means no limit, merge preference); igloos.allowed_templates (list of string, merge preference); network.network_mode (enum (none, allowlist, open), merge preference); network.egress_sets (list of string, merge preference); network.extra_domains (list of domain, merge preference); features.terminal (bool, merge preference); features.extensions (enum (none, allowlist, marketplace), merge preference); features.extension_allowlist (list of string, merge preference); features.sudo (bool, merge preference); features.docker (bool, merge preference); features.snapshots (bool, merge preference); features.reset (bool, merge preference); features.file_upload (enum (off, on), merge preference); features.file_download (enum (off, approval, on), merge preference); audit.command_audit (enum (off, commands), merge preference); audit.session_recording (enum (off, on), merge preference); hygiene.secret_scanning (enum (off, warn, block), merge preference); packages.package_profiles (list of string, merge preference); workspace.apps (list of enum (vscode, jupyterlab, rstudio, terminal, desktop), merge preference); workspace.kinds (list of enum (lxc, vm_linux, vm_windows), merge preference); workspace.windows_templates (list of string, merge preference); gpu.mode (enum (none, shared, mig, dedicated), merge preference); gpu.models (list of string, merge preference); gpu.max_per_igloo (int, min 0, merge preference); collab.collaboration (enum (off, watch, pair), merge preference); saving.autosave_interval_hours (int, min 0, in hours, merge preference); saving.vm_ram_snapshots (bool, merge preference); ai.ai_providers (list of string, merge preference); secrets.secret_names (list of string, merge preference); workspace.default_app (enum (vscode, jupyterlab, rstudio, terminal, desktop), merge preference); workspace.vm_sizes (object: cores (int, min 0, merge max); memory_mb (int, min 0, in MB, merge max); disk_gb (int, min 0, in GB, merge max), merge preference); runtimes.allowed (object of language name → list of string (merge union), merge preference) |
+| Default | `{}` |
+| Subcategory | Dialog defaults |
+| Scopes | global, policy, user_override |
+| Policy merge | fieldwise |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Templates
 
 ### `templates.publish_team`

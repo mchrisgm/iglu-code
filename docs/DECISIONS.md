@@ -2014,3 +2014,19 @@ themselves, "including nested groups". It does not say what
   default is the spec's example with `dlp_scan: secrets`; it opens nothing,
   since `file_download` defaults to off.
 
+## D-088: The defaults block (§5.2)
+
+- **One field, `defaults.dialog`**: an object with one part for each policy
+  field the new-igloo dialog picks (those with igloo scope), keyed by the
+  field's own key (`igloos.cores`, `workspace.apps`) and checked like that
+  field. The parts are built from the fields in code, so a new dialog field
+  gets its default part without another declaration. Data access rules are
+  left out: the dialog picks data sources, not rules.
+- **Merge**: part by part, each a preference (D-086): the person's override,
+  then the policy of the nearest group. A default grants nothing.
+- **Within the entitlement** (§5.2: "must lie within the entitlement") is
+  checked where the dialog's values are, by `validate_settings` (row 11h): a
+  default beyond what the person may have is not offered, rather than refused
+  when a policy is saved, since the same policy applies to people with
+  different entitlements.
+

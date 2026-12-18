@@ -1,7 +1,8 @@
 package registry
 
-// definitions is the registry: the global settings, then the policy fields.
-var definitions = append(globalSettings, policyFields...)
+// definitions is the registry: the global settings, then the policy fields,
+// then the defaults block built from them.
+var definitions = append(append(globalSettings, policyFields...), dialogDefaults(policyFields))
 
 // globalSettings are added by the feature that reads each one, with its key in
 // the spec's matching category (spec §5.7).
