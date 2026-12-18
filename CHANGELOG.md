@@ -351,3 +351,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - `iglu-hostd`, the helper for each Proxmox node, with `scripts/install-hostd.sh` to
   make its certificate authority and certificates and install it. It serves Iglu
   alone over mutual TLS on the management address; mounting drives comes next.
+- `iglu-hostd` mounts and unmounts SMB and NFS drives on the node with the options
+  §8.5 sets, under paths it works out itself.

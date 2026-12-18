@@ -10,6 +10,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -59,6 +60,62 @@ var credentialID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 // case letters, digits and hyphens, so it can never leave the directory.
 func ValidCredentialID(id string) bool { return credentialID.MatchString(id) }
 
+// Drive names one host mount (spec §8.5). Service auth shares one mount per
+// source, mode and subpath at shared/<source>/<mode>; user-password auth
+// gives each igloo its own at igloo-<igloo>/<source>, so the file server
+// applies that user's rights. iglu-hostd works the path out; Iglu never
+// sends one.
+type Drive struct {
+	Source string `json:"source"`
+	// Igloo is empty for a shared mount.
+	Igloo string `json:"igloo,omitempty"`
+	// Mode is ro or rw.
+	Mode string `json:"mode"`
+}
+
+// MountRequest is mount_source.
+type MountRequest struct {
+	Drive
+	// Type is smb or nfs.
+	Type string `json:"type"`
+	// Remote is //server/share[/subpath] for smb, server:/export[/subpath]
+	// for nfs.
+	Remote string `json:"remote"`
+	// Credential names the put_credential file an smb mount reads. It is
+	// dropped once the mount has been tried, whatever the result.
+	Credential string `json:"credential,omitempty"`
+	// SMBVersion is the vers= option: 3.1.1 unless the source allows older.
+	SMBVersion string `json:"smb_version,omitempty"`
+	// Seal asks for SMB encryption.
+	Seal bool `json:"seal,omitempty"`
+}
+
+// Mounted is the answer to mount_source.
+type Mounted struct {
+	Path string `json:"path"`
+}
+
+var (
+	slug  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+	igloo = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+)
+
+// Path is where the drive is mounted on the node, or an error saying which
+// field cannot be used.
+func (d Drive) Path() (string, error) {
+	switch {
+	case !slug.MatchString(d.Source):
+		return "", errors.New("the source must be lower-case letters, digits and hyphens")
+	case d.Mode != "ro" && d.Mode != "rw":
+		return "", errors.New("the mode must be ro or rw")
+	case d.Igloo == "":
+		return DrivesRoot + "/shared/" + d.Source + "/" + d.Mode, nil
+	case !igloo.MatchString(d.Igloo):
+		return "", errors.New("the igloo must be its id")
+	}
+	return DrivesRoot + "/igloo-" + d.Igloo + "/" + d.Source, nil
+}
+
 // Error is a refusal from iglu-hostd.
 type Error struct {
 	Status  int
@@ -101,6 +158,18 @@ func (c *Client) PutCredential(ctx context.Context, id, content string) error {
 // DropCredential removes a credentials file; one already gone is fine.
 func (c *Client) DropCredential(ctx context.Context, id string) error {
 	return c.call(ctx, "drop_credential", CredentialRef{ID: id}, nil)
+}
+
+// Mount mounts a drive on the node and says where.
+func (c *Client) Mount(ctx context.Context, m MountRequest) (string, error) {
+	var out Mounted
+	err := c.call(ctx, "mount_source", m, &out)
+	return out.Path, err
+}
+
+// Unmount unmounts a drive; one not mounted is fine.
+func (c *Client) Unmount(ctx context.Context, d Drive) error {
+	return c.call(ctx, "unmount_source", d, nil)
 }
 
 func (c *Client) call(ctx context.Context, action string, in, out any) error {

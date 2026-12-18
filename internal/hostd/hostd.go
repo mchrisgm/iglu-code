@@ -6,6 +6,7 @@ package hostd
 
 import (
 	"bufio"
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -16,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
 )
@@ -27,6 +29,12 @@ type Server struct {
 	Creds string
 	// MountInfo is read for list_mounts (/proc/self/mountinfo).
 	MountInfo string
+	// Root stands in for hostapi.DrivesRoot in tests; empty outside them.
+	Root string
+	// Run runs mount and umount (exec outside tests).
+	Run func(ctx context.Context, name string, args ...string) error
+
+	mu sync.Mutex
 }
 
 // Handler returns the fixed actions. Anything else is 404.
@@ -35,6 +43,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /list_mounts", s.listMounts)
 	mux.HandleFunc("POST /put_credential", s.putCredential)
 	mux.HandleFunc("POST /drop_credential", s.dropCredential)
+	mux.HandleFunc("POST /mount_source", s.mountSource)
+	mux.HandleFunc("POST /unmount_source", s.unmountSource)
 	return mux
 }
 
