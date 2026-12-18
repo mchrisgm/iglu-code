@@ -68,8 +68,11 @@ func (s *Server) Handler() http.Handler {
 	})
 }
 
-func (s *Server) status(w http.ResponseWriter, _ *http.Request) {
-	st := agentapi.Status{Version: s.Version, UptimeSeconds: int64(s.Now().Sub(s.Started).Seconds())}
+func (s *Server) status(w http.ResponseWriter, r *http.Request) {
+	st := agentapi.Status{Version: s.Version, UptimeSeconds: int64(s.Now().Sub(s.Started).Seconds()), Repos: []agentapi.RepoStatus{}}
+	if s.Git.Run != nil {
+		st.Repos = s.Git.status(r.Context())
+	}
 	var fs syscall.Statfs_t
 	if err := syscall.Statfs(s.Root, &fs); err == nil {
 		bsize := uint64(fs.Bsize) //nolint:gosec // block sizes are positive

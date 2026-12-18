@@ -50,13 +50,15 @@ type Credentials struct {
 }
 
 // Status is GET /status (spec §12.4).
-// shortcut: no repository git status, jobs or listening ports yet; they
-// arrive with cloning (row 15), jobs (§23) and hosting (§24).
+// shortcut: no running jobs or listening ports yet; they arrive with jobs
+// (§23) and hosting (§24).
 type Status struct {
 	Version       string `json:"version"`
 	UptimeSeconds int64  `json:"uptime_s"`
 	DiskTotal     uint64 `json:"disk_total_bytes"`
 	DiskUsed      uint64 `json:"disk_used_bytes"`
+	// Repos are the git repositories under the work folder.
+	Repos []RepoStatus `json:"repos"`
 }
 
 // Config is POST /apply-config (spec §12.4): what the igloo's settings say

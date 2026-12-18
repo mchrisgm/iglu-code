@@ -3280,3 +3280,14 @@ themselves, "including nested groups". It does not say what
   shortcut: no progress streaming and a 10-minute cap per clone; the progress bar
   comes with the setup dialog (row 16).
 
+## D-134: Git status of an igloo's repositories (§12.4)
+
+- `GET /status` now lists each git repository directly under `/home/dev/work` (at
+  most 50, within 10 seconds) with its branch, the number of changed, staged or
+  untracked files, whether the branch tracks a remote branch, and its unpushed
+  commits: ahead of the upstream, or with none, the commits on no remote at all
+  (`rev-list HEAD --not --remotes`). A repository with either count above zero holds
+  work that is on no remote, which the dirty-work warning (row 17) reads.
+- git runs as `dev` with `GIT_OPTIONAL_LOCKS=0`, so asking never writes the index.
+  A repository git cannot read is left out and logged.
+

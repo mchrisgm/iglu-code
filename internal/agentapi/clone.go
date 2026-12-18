@@ -98,3 +98,19 @@ func (c *Client) Clone(ctx context.Context, req CloneRequest) (Cloned, error) {
 	long.Timeout = CloneTimeout
 	return out, c.call(ctx, &long, http.MethodPost, "/clone", req, &out)
 }
+
+// RepoStatus is one repository under the work folder, as GET /status
+// reports it (spec §12.4): what saving, resetting or deleting would lose.
+type RepoStatus struct {
+	Dir    string `json:"dir"`
+	Branch string `json:"branch"`
+	// Changed counts files changed, staged or untracked.
+	Changed int `json:"changed"`
+	// Upstream says the branch tracks a remote branch; Unpushed counts its
+	// commits ahead of it, or without one, its commits on no remote.
+	Upstream bool `json:"upstream"`
+	Unpushed int  `json:"unpushed"`
+}
+
+// Dirty says the repository holds work that is on no remote.
+func (r RepoStatus) Dirty() bool { return r.Changed > 0 || r.Unpushed > 0 }
