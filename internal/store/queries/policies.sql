@@ -70,3 +70,9 @@ JOIN group_policies gp ON gp.group_id = near.group_id
 JOIN policies p ON p.id = gp.policy_id
 JOIN groups g ON g.id = near.group_id
 ORDER BY p.id, near.depth, g.name;
+
+-- name: NextMembershipEnd :one
+-- When the first of a person's memberships that has not ended yet ends; a
+-- cached entitlement must not outlive it, since an ending fires no trigger.
+SELECT min(expires_at)::timestamptz FROM group_members
+WHERE user_id = $1 AND expires_at > now();

@@ -193,6 +193,20 @@ func (q *Queries) ListPolicies(ctx context.Context) ([]ListPoliciesRow, error) {
 	return items, nil
 }
 
+const nextMembershipEnd = `-- name: NextMembershipEnd :one
+SELECT min(expires_at)::timestamptz FROM group_members
+WHERE user_id = $1 AND expires_at > now()
+`
+
+// When the first of a person's memberships that has not ended yet ends; a
+// cached entitlement must not outlive it, since an ending fires no trigger.
+func (q *Queries) NextMembershipEnd(ctx context.Context, userID pgtype.UUID) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, nextMembershipEnd, userID)
+	var column_1 pgtype.Timestamptz
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const policyIDsOfGroup = `-- name: PolicyIDsOfGroup :many
 SELECT policy_id FROM group_policies WHERE group_id = $1
 `

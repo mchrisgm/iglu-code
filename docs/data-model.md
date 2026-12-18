@@ -289,6 +289,14 @@ of every group nested below it.
 
 Primary key `(group_id, policy_id)`. Index on `policy_id`.
 
+### `notify_entitlements()`
+
+A trigger function (migration `00019`). After any statement that changes `groups`,
+`group_parents`, `group_members`, `group_external_links`, `external_groups`,
+`identities`, `policies`, `group_policies`, `settings` or `setting_ceilings`, it sends
+a notice on the channel `iglu_entitlements`. Every server instance listens there and
+drops the entitlements it has cached (spec §5.3, §26).
+
 ## Internal
 
 ### `first_start_imports`
