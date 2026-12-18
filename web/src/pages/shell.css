@@ -598,3 +598,65 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+/* Audit log: many filters that wrap into columns, then the tools beside one another. */
+.audit__filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.audit__filters > .page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-self: end;
+}
+
+.audit__tools,
+.audit__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block: var(--space-4);
+}
+
+.audit__action {
+  overflow-wrap: anywhere;
+}
+
+.audit__details > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: var(--color-text-secondary);
+}
+
+.audit__details dl {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.audit__details dl > div {
+  display: grid;
+  grid-template-columns: minmax(6rem, 10rem) 1fr;
+  gap: var(--space-2);
+}
+
+.audit__details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 30rem) {
+  .audit__details dl > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

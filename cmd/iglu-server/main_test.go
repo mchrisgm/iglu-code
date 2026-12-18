@@ -63,7 +63,7 @@ func TestLoadConfigRefusesBadEncryptionKeysWithoutRepeatingThem(t *testing.T) {
 	}
 }
 
-func TestLoadConfigMakesAThrowawayKeyInMockModeOnly(t *testing.T) {
+func TestLoadConfigUsesAFixedKeyInMockModeOnly(t *testing.T) {
 	env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_MOCK": "1"}
 	cfg, problems := loadConfig(func(k string) string { return env[k] })
 	if len(problems) != 0 || cfg.keys == nil {
@@ -74,7 +74,12 @@ func TestLoadConfigMakesAThrowawayKeyInMockModeOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := cfg.keys.Open(sealed, nil); err != nil {
-		t.Errorf("the throwaway key cannot open what it sealed: %v", err)
+		t.Errorf("the mock key cannot open what it sealed: %v", err)
+	}
+	// The database outlives the process, so the next run must open what this one sealed.
+	again, _ := loadConfig(func(k string) string { return env[k] })
+	if _, err := again.keys.Open(sealed, nil); err != nil {
+		t.Errorf("a second start cannot open what the first sealed: %v", err)
 	}
 }
 

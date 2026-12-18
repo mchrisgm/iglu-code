@@ -2520,3 +2520,24 @@ themselves, "including nested groups". It does not say what
   read `Iglu`, failed sign-ins `Unknown`.
 - shortcut: no size cap on an export and no rate limit beyond the global one;
   revisit with retention (12e) when the log can be years long.
+
+## D-111: The Audit log screen, and a fixed key for mock mode (§21)
+
+- **Admin → Audit log** at `/admin/audit`, shown in the admin nav with `audit.read`.
+  The filters are a form whose values live in the address, so a search survives a
+  reload and can be shared. Local dates are turned into `from` (start of day) and
+  `to` (start of the day after, exclusive). The less-used fields (sign-in name,
+  target, details text) sit in the same grid. They wrap into one column on a phone.
+- **Export links** carry the same filters and show only with `audit.export`. They
+  are plain links, so the browser downloads the file with the session cookie.
+- **Unreadable keys don't break the log.** If the keyring can't open a person's data
+  key, their events list as `Unreadable #<id>`. If one field can't be opened with
+  the current data key (the person was shredded and came back, so they have a new
+  key), the event shows them as `Former user #<id>`. Before this, either case failed
+  the whole page with a 500. Writes still fail in that case (#117).
+- **Mock mode uses a fixed, published key** (SHA-256 of a constant) in place of
+  a random one per start. The database outlives the process, and audit data keys
+  sealed in one demo run must open in the next. Mock mode holds no real secrets, so
+  this replaces the "key that dies with the process" choices in D-027 and D-034
+  for mock mode only. Real deployments still refuse to start without
+  `IGLU_ENC_KEYS`.

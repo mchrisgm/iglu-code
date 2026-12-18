@@ -10,6 +10,18 @@ The actions are listed in [audit-events.md](../audit-events.md).
 | `audit.read` | Search the log and check the chain. | auditor, command auditor, compliance, privacy officer |
 | `audit.export` | Download it as CSV or JSON. | auditor, command auditor |
 
+## The Audit log screen
+
+Admin → **Audit log** shows the events newest first. The filters live in the page
+address, so a search can be bookmarked or sent to a colleague. Dates are your local
+days, and the **To** day counts in full. Each event folds away its roles, sign-in
+provider, session, address, browser, request ID and details. **Show older events**
+loads the next 50. **Export CSV** and **Export JSON** download everything the current
+filters match; they appear only with `audit.export`. **Check the chain** runs the
+verification below and says what it found.
+
+![Audit log on a desktop](../screenshots/audit-desktop.png)
+
 ## Searching
 
 `GET /api/admin/audit` returns the newest events first, 50 at a time (`limit` up to
@@ -25,7 +37,9 @@ optional and combined:
 
 Names, addresses and browsers are sealed with each person's own key. Once that key
 is deleted (erasure, §21.1) the person shows as `Former user #` and the start of
-their ID. The chain still verifies.
+their ID. The chain still verifies. If the keyring no longer holds the key that
+sealed a person's data key, their events are still listed, with the person shown as
+`Unreadable #` and the start of their ID.
 
 ## Exporting
 

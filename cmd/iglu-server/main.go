@@ -4,7 +4,7 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -176,11 +176,12 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		}
 		cfg.keys = keys
 	case cfg.mock:
-		// Mock mode holds no real secrets, so a key that dies with the
-		// process keeps `make demo` free of setup.
-		raw := make([]byte, 32)
-		_, _ = rand.Read(raw) // never fails (crypto/rand)
-		cfg.keys, _ = keyring.Parse("mock:" + base64.StdEncoding.EncodeToString(raw))
+		// Mock mode holds no real secrets, so a fixed, published key keeps
+		// `make demo` free of setup. It must not change between runs: the
+		// database outlives the process, and audit data keys sealed in one
+		// run have to open in the next.
+		raw := sha256.Sum256([]byte("iglu mock mode: not a secret"))
+		cfg.keys, _ = keyring.Parse("mock:" + base64.StdEncoding.EncodeToString(raw[:]))
 	default:
 		problems = append(problems, "IGLU_ENC_KEYS is not set (encryption keys for stored secrets; make one with: echo \"k1:$(openssl rand -base64 32)\")")
 	}
