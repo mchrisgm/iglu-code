@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,19 +21,30 @@ import (
 )
 
 // sessions stands in for the session store: a key lasts while it is listed.
-type sessions map[string]identity.Session
+type sessions struct {
+	mu   sync.Mutex
+	keys map[string]identity.Session
+}
 
-func (m sessions) SessionByKey(_ context.Context, key []byte) (identity.Session, error) {
-	if s, ok := m[string(key)]; ok {
+func (m *sessions) SessionByKey(_ context.Context, key []byte) (identity.Session, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s, ok := m.keys[string(key)]; ok {
 		return s, nil
 	}
 	return identity.Session{}, identity.ErrNoSession
 }
 
+func (m *sessions) end(key []byte) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.keys, string(key))
+}
+
 type fixture struct {
 	*Service
 	pool     *pgxpool.Pool
-	sessions sessions
+	sessions *sessions
 	clock    time.Time
 	seen     []*http.Request // what reached the upstream
 }
@@ -48,7 +60,7 @@ func newFixture(t *testing.T, cfg Config) *fixture {
 	if err := store.Prepare(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{pool: pool, sessions: sessions{}, clock: time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)}
+	f := &fixture{pool: pool, sessions: &sessions{keys: map[string]identity.Session{}}, clock: time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)}
 	f.Service = New(pool, f.sessions, cfg)
 	f.Now = func() time.Time { return f.clock }
 	f.Upstream = func(store.Igloo) http.Handler {
@@ -76,7 +88,9 @@ func (f *fixture) person(t *testing.T, name string) (identity.Session, string, s
 		t.Fatal(err)
 	}
 	s := identity.Session{UserID: user, Key: key[:]}
-	f.sessions[string(key[:])] = s
+	f.sessions.mu.Lock()
+	f.sessions.keys[string(key[:])] = s
+	f.sessions.mu.Unlock()
 	return s, id, short
 }
 
@@ -181,7 +195,7 @@ func TestOpeningTakesATicketToTheWorkspaceAndSetsItsCookie(t *testing.T) {
 	}
 
 	// Signing out ends the workspace cookie at the next check, five minutes on.
-	delete(f.sessions, string(ada.Key))
+	f.sessions.end(ada.Key)
 	if rec := f.do("GET", host+"/", jar); rec.Code != http.StatusOK {
 		t.Errorf("within five minutes of the check = %d", rec.Code)
 	}

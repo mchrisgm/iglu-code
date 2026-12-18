@@ -587,15 +587,21 @@ func run(ctx context.Context) error {
 		Workspace: workspaces,
 		Mock:      cfg.mock,
 	})
-	// Workspace hosts never reach the API's routes or middleware (spec §20).
+	// Workspace hosts never reach the API's routes, only the edge of its
+	// middleware: request ID, access log, recovery, rate limit (spec §20).
+	edge := api.Edge(workspaces, workspaceRatePerMinute, func() []netip.Prefix { return trustedProxies(config) })
 	return serve(ctx, ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, _, ok := workspaces.Route(r); ok {
-			workspaces.ServeHTTP(w, r)
+			edge.ServeHTTP(w, r)
 			return
 		}
 		app.ServeHTTP(w, r)
 	}))
 }
+
+// workspaceRatePerMinute caps requests per address to workspace hosts. Opening
+// code-server loads a few hundred files, so it is well above the API's limit.
+const workspaceRatePerMinute = 3000
 
 // repoTokens acts as a person at a source provider with the account they
 // signed in with there: GitHub for GitHub; Azure DevOps joins with its own

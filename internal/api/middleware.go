@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"runtime/debug"
 	"time"
 )
@@ -36,6 +37,15 @@ func (s *Server) chain(next http.Handler) http.Handler {
 func Internal(next http.Handler, perMinute int) http.Handler {
 	s := &Server{limiter: newRateLimiter(perMinute)}
 	return s.chain(next)
+}
+
+// Edge wraps a handler that serves its own origin (the workspace host, spec
+// §20) in the outer part of the chain: request ID, client address, access
+// log, recovery and a perMinute rate limit per address. It sets no security
+// headers or body limit, because the proxied app brings its own.
+func Edge(next http.Handler, perMinute int, trusted func() []netip.Prefix) http.Handler {
+	s := &Server{limiter: newRateLimiter(perMinute), trustedProxies: trusted}
+	return withRequestID(s.withClientIP(withAccessLog(withRecovery(s.withRateLimit(next)))))
 }
 
 type requestIDKey struct{}

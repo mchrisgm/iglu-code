@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -43,7 +44,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.exchange(w, r, short)
 		return
 	}
-	ig, ok := s.visitor(r, short)
+	ig, key, ok := s.visitor(r, short)
 	if !ok {
 		s.page(w, http.StatusNotFound, notFound, nil)
 		return
@@ -64,7 +65,10 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case isUpgrade(r):
 		// A WebSocket counts once someone sends more than heartbeats on it.
 		ctx := context.WithoutCancel(r.Context())
-		w = hijackWatch{ResponseWriter: w, active: func() { s.touch(ctx, ig) }}
+		w = hijackWatch{ResponseWriter: w, active: func() { s.touch(ctx, ig) }, still: func() bool {
+			_, err := s.check(ctx, key)
+			return err == nil
+		}, every: s.liveRecheck}
 	case !polls(rest):
 		s.touch(r.Context(), ig)
 	}
@@ -119,10 +123,10 @@ func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short string)
 // visitor returns the igloo a workspace cookie lets its holder into: their
 // own, through a workspace session whose main session still lasts, checked
 // again every recheck interval.
-func (s *Service) visitor(r *http.Request, short string) (store.Igloo, bool) {
+func (s *Service) visitor(r *http.Request, short string) (store.Igloo, []byte, bool) {
 	c, err := r.Cookie(s.cookieName(short))
 	if err != nil {
-		return store.Igloo{}, false
+		return store.Igloo{}, nil, false
 	}
 	ctx := r.Context()
 	key := string(hashOf(c.Value))
@@ -138,17 +142,32 @@ func (s *Service) visitor(r *http.Request, short string) (store.Igloo, bool) {
 			if !errors.Is(err, pgx.ErrNoRows) {
 				slog.ErrorContext(ctx, "a workspace cookie could not be checked", "error", err.Error())
 			}
-			return store.Igloo{}, false
+			return store.Igloo{}, nil, false
 		}
 		s.mu.Lock()
+		s.sweep(now)
 		s.known[key] = v
 		s.mu.Unlock()
 	}
 	ig, err := store.New(s.pool).IglooByShortID(ctx, pgtype.Text{String: short, Valid: true})
 	if err != nil || ig.ID != v.iglooID || ig.OwnerID != v.userID {
-		return store.Igloo{}, false
+		return store.Igloo{}, nil, false
 	}
-	return ig, true
+	return ig, []byte(key), true
+}
+
+// sweep forgets cookies not checked within the re-check interval, at most
+// once a minute, so the cache follows the cookies in use. s.mu is held.
+func (s *Service) sweep(now time.Time) {
+	if now.Sub(s.swept) < time.Minute {
+		return
+	}
+	s.swept = now
+	for key, v := range s.known {
+		if now.Sub(v.checked) >= recheck {
+			delete(s.known, key)
+		}
+	}
 }
 
 // check looks a workspace cookie up and asks the session store whether the

@@ -3552,3 +3552,23 @@ themselves, "including nested groups". It does not say what
   previews and user-installed extensions' icons do not show then. Uploads go over the
   WebSocket, so code-server's `disable-file-uploads` (already set, D-123) is the
   control; there is nothing to block over HTTP.
+
+## D-144: P0 audit fixes for the workspace host (§20, §31)
+
+The P0 `ponytail-audit` (report in the project files, `audits/p0-audit.md`) found three
+things in the workspace host, fixed together:
+
+- **Open WebSockets outlived sign-out.** A WebSocket was only checked when it opened,
+  so an editor left open kept working after its owner signed out or was suspended.
+  Each proxied WebSocket now rechecks its cookie on the same 5-minute schedule as
+  plain requests and closes the connection once the cookie no longer lets it in.
+- **The cookie cache only grew.** Checked cookies were kept forever. Entries older
+  than the recheck interval are swept, at most once a minute, when a new cookie is
+  stored; a swept cookie is just checked against the database again.
+- **No edge middleware.** Workspace requests are dispatched before the API's chain,
+  so they had no request ID, access log, panic recovery or rate limit.
+  `api.Edge` gives them that outer part of the chain (and the trusted-proxy client
+  address), at 3,000 requests a minute per address because opening code-server loads
+  a few hundred files. The API's security headers and 1 MB body limit stay off:
+  code-server sends its own headers, and its CSP would conflict with ours.
+
