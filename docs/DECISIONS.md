@@ -1740,3 +1740,24 @@ and the two REST calls. A real sign-in needs a GitHub App.
   change to what the group is, not to who was added to it.
 - **An Entra object ID is taken in any case** when a link is removed, as when
   it is added.
+
+## D-077: What a group's owners may do without an admin role (§5.1)
+
+The spec says owners of a parent group "can view child groups, but can edit
+them only if they also own them", and does not say what editing covers.
+
+- **An owner sees** the groups they own and every group below those: the
+  group, its links and its members. The groups list shows them just these.
+- **An owner manages the members** of a group they own themselves: adding by
+  hand, importing a list or a CSV file, removing. A group below that they do
+  not own is seen, not edited.
+- **What the group is stays with `groups.manage`**: its name, cost centre,
+  parents, owners, links to external groups, and deleting it. Nesting and
+  links decide what many people get at once, and an owner replacing the
+  owners could lock IT's choice of owners out. This is the simplest reading
+  that keeps owners useful; widening it later is one line per operation.
+- **Owning counts only in a session signed in with Microsoft**, like an admin
+  role, and adding or removing members needs a recent sign-in. The admin
+  account rule (`ADMIN_UPN_PATTERN`) does not apply: owners are ordinary
+  staff accounts.
+- **Every other admin route stays closed** to someone who only owns groups.

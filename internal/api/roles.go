@@ -68,6 +68,34 @@ var adminOperations = map[string]roles.Permission{
 // group is nowhere until its body says where, so CreateGroup checks that itself.
 var reachLists = map[string]bool{"ListUsers": true, "GetSettingsRegistry": true, "ListGroups": true, "CreateGroup": true}
 
+// ownerOperations are what owning a group opens without any role (spec
+// §5.1): seeing the group and the groups below it (false), and managing the
+// members of a group the person owns themselves (true).
+var ownerOperations = map[string]bool{
+	"ListGroups": false, "GetGroup": false, "ListGroupMembers": false,
+	"AddGroupMembers": true, "ImportGroupMembers": true, "RemoveGroupMember": true,
+}
+
+// owns says whether owning groups opens the operation on the group (empty
+// for the list) to the session. Like an admin role, it counts only in a
+// session signed in with Microsoft.
+func (s *Server) owns(ctx context.Context, session identity.Session, operation, group string) (bool, error) {
+	own, listed := ownerOperations[operation]
+	if !listed || s.groups == nil || session.AuthProvider != identity.Microsoft {
+		return false, nil
+	}
+	owned, visible, err := s.groups.OwnedBy(ctx, session.UserID)
+	switch {
+	case err != nil:
+		return false, err
+	case operation == "ListGroups":
+		return len(visible) > 0, nil
+	case own:
+		return owned[group], nil
+	}
+	return visible[group], nil
+}
+
 // admit decides whether the request may reach an admin operation. When it
 // may not, admit has written the refusal and returns false.
 func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Request, operation string) bool {
@@ -101,11 +129,13 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// The same for a group ({group}): its cost centre and itself. A group
 	// that does not exist is nowhere, so only a role for the whole
 	// organisation gets as far as being told so.
+	var group string
 	if target := r.PathValue("group"); target != "" && s.groups != nil {
 		g, err := s.groups.Get(ctx, target)
 		var none *groups.Problem
 		switch {
 		case err == nil:
+			group = g.ID
 			on = roles.Resource{CostCentre: g.CostCentre, GroupIDs: []string{g.ID}}
 		case !errors.As(err, &none):
 			slog.ErrorContext(ctx, "permission check failed", "error", err.Error())
@@ -116,6 +146,13 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	decision := held.Authorize(permission, on)
 	if _, somewhere := held.Reach(permission); reachLists[operation] && len(somewhere) > 0 {
 		decision.Allowed = true
+	}
+	if !decision.Allowed {
+		if decision.Allowed, err = s.owns(ctx, session, operation, group); err != nil {
+			slog.ErrorContext(ctx, "permission check failed", "error", err.Error())
+			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
+			return false
+		}
 	}
 	if !decision.Allowed {
 		WriteError(w, http.StatusForbidden, "forbidden", decision.Why, nil)
