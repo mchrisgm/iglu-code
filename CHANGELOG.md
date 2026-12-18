@@ -334,3 +334,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   igloos, roles, groups and the rest move to the person kept, and the other record
   stays suspended as merged. See
   [When someone leaves](docs/admin/offboarding.md#merging-two-records-of-one-person).
+- The admin area warns on every page while fewer than two people (or
+  `admins.min_admins`, if higher) can use the admin role.

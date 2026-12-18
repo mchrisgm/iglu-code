@@ -81,6 +81,21 @@ func (e AdminUserSuspendedBy) Valid() bool {
 	}
 }
 
+// Defines values for AdminWarningCode.
+const (
+	FewAdmins AdminWarningCode = "few_admins"
+)
+
+// Valid indicates whether the value is a known member of the AdminWarningCode enum.
+func (e AdminWarningCode) Valid() bool {
+	switch e {
+	case FewAdmins:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AssignmentScopeType.
 const (
 	AssignmentScopeTypeCostCentres AssignmentScopeType = "cost_centres"
@@ -822,6 +837,17 @@ type AdminUserStatus string
 // `provider` when a sign-in provider stopped vouching for them,
 // `merged` when they were merged into someone else.
 type AdminUserSuspendedBy string
+
+// AdminWarning defines model for AdminWarning.
+type AdminWarning struct {
+	Code AdminWarningCode `json:"code"`
+
+	// Message What is wrong and what to do, in a sentence or two.
+	Message string `json:"message"`
+}
+
+// AdminWarningCode defines model for AdminWarning.Code.
+type AdminWarningCode string
 
 // AssignmentScope The part of the organisation an assignment covers.
 type AssignmentScope struct {
@@ -2551,6 +2577,9 @@ type ServerInterface interface {
 	// SuspendUser Suspend a person by hand.
 	// (POST /api/admin/users/{user}/suspend)
 	SuspendUser(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
+	// ListAdminWarnings What the admin area should warn about.
+	// (GET /api/admin/warnings)
+	ListAdminWarnings(w http.ResponseWriter, r *http.Request)
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(w http.ResponseWriter, r *http.Request)
@@ -4337,6 +4366,20 @@ func (siw *ServerInterfaceWrapper) SuspendUser(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ListAdminWarnings operation middleware
+func (siw *ServerInterfaceWrapper) ListAdminWarnings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAdminWarnings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetEntitlements operation middleware
 func (siw *ServerInterfaceWrapper) GetEntitlements(w http.ResponseWriter, r *http.Request) {
 
@@ -5883,6 +5926,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/role-assignments/{id}", wrapper.DeleteRoleAssignment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/orphans", wrapper.ListIglooOrphans)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/admins", wrapper.ListAdmins)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/warnings", wrapper.ListAdminWarnings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/admins/{user}/revoke-sessions", wrapper.RevokeAdminSessions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit", wrapper.ListAuditEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit/export", wrapper.ExportAuditEvents)
@@ -9917,6 +9961,57 @@ func (response SuspendUser409JSONResponse) VisitSuspendUserResponse(w http.Respo
 	return err
 }
 
+type ListAdminWarningsRequestObject struct {
+}
+
+type ListAdminWarningsResponseObject interface {
+	VisitListAdminWarningsResponse(w http.ResponseWriter) error
+}
+
+type ListAdminWarnings200JSONResponse struct {
+	Warnings []AdminWarning `json:"warnings"`
+}
+
+func (response ListAdminWarnings200JSONResponse) VisitListAdminWarningsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminWarnings401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListAdminWarnings401JSONResponse) VisitListAdminWarningsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminWarnings403JSONResponse Error
+
+func (response ListAdminWarnings403JSONResponse) VisitListAdminWarningsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetEntitlementsRequestObject struct {
 }
 
@@ -13064,6 +13159,9 @@ type StrictServerInterface interface {
 	// SuspendUser Suspend a person by hand.
 	// (POST /api/admin/users/{user}/suspend)
 	SuspendUser(ctx context.Context, request SuspendUserRequestObject) (SuspendUserResponseObject, error)
+	// ListAdminWarnings What the admin area should warn about.
+	// (GET /api/admin/warnings)
+	ListAdminWarnings(ctx context.Context, request ListAdminWarningsRequestObject) (ListAdminWarningsResponseObject, error)
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(ctx context.Context, request GetEntitlementsRequestObject) (GetEntitlementsResponseObject, error)
@@ -14847,6 +14945,30 @@ func (sh *strictHandler) SuspendUser(w http.ResponseWriter, r *http.Request, use
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SuspendUserResponseObject); ok {
 		if err := validResponse.VisitSuspendUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAdminWarnings operation middleware
+func (sh *strictHandler) ListAdminWarnings(w http.ResponseWriter, r *http.Request) {
+	var request ListAdminWarningsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAdminWarnings(ctx, request.(ListAdminWarningsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAdminWarnings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAdminWarningsResponseObject); ok {
+		if err := validResponse.VisitListAdminWarningsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

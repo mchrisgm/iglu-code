@@ -242,6 +242,13 @@ people, accounts outside the admin account rule, or roles that are scoped, expir
 or eligible (just-in-time). People on the emergency admin list do not count, and
 neither do members of an Entra group who have never signed in to Iglu.
 
+While fewer people than that hold it (and never fewer than two, whatever
+`admins.min_admins` says), every page of the admin area shows a red warning to anyone
+with `roles.read`, with a link to give the role to someone else for those who can
+(spec §4.1). `GET /api/admin/warnings` returns the same.
+
+![The warning on an admin page](../screenshots/admin-warning-desktop.png)
+
 ## Just-in-time roles
 
 An **eligible** assignment gives a role that is off until its holder activates it,
