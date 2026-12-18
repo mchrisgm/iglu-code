@@ -57,6 +57,9 @@ var adminOperations = map[string]roles.Permission{
 	"AddGroupMembers":    "groups.members.manage",
 	"ImportGroupMembers": "groups.members.manage",
 	"RemoveGroupMember":  "groups.members.manage",
+	"SetGroupOwners":     "groups.manage",
+	"AddGroupLink":       "groups.manage",
+	"RemoveGroupLink":    "groups.manage",
 }
 
 // reachLists are the lists that show each caller what their role reaches,

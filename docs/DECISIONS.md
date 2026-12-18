@@ -1725,3 +1725,18 @@ and the two REST calls. A real sign-in needs a GitHub App.
   row can come with a second CSV column if it is asked for.
 - **A name that matches two people is `ambiguous` and skipped**, never
   guessed.
+
+## D-076: Group owners and external links through the API (§5.1, §28)
+
+- **`PUT /groups/{group}/owners`** replaces the owners as a whole and names
+  the version it read, like `PATCH`. It exists because the spec lists
+  `/owners`; `PATCH` can still replace them along with other fields.
+- **`POST /groups/{group}/external-links`** and
+  **`DELETE /groups/{group}/external-links/{provider}/{ref}`** add and
+  remove a link. A link is named by its provider and the provider's
+  permanent id, so it needs no id of its own.
+- **All three need `groups.manage`, not `groups.members.manage`.** A link
+  admits everyone who holds an outside group, now and later, which is a
+  change to what the group is, not to who was added to it.
+- **An Entra object ID is taken in any case** when a link is removed, as when
+  it is added.

@@ -1045,6 +1045,14 @@ type ImportGroupMembersJSONBody struct {
 // ImportGroupMembersJSONBodyFormat defines model for ImportGroupMembersJSONBody.Format.
 type ImportGroupMembersJSONBodyFormat string
 
+// SetGroupOwnersJSONBody defines body for SetGroupOwners for application/json ContentType.
+type SetGroupOwnersJSONBody struct {
+	Owners []openapi_types.UUID `json:"owners"`
+
+	// Version The group's version when it was read.
+	Version int `json:"version"`
+}
+
 // FindPeopleForRolesParams defines parameters for FindPeopleForRoles.
 type FindPeopleForRolesParams struct {
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
@@ -1121,11 +1129,17 @@ type CreateGroupJSONRequestBody = GroupDraft
 // ChangeGroupJSONRequestBody defines body for ChangeGroup for application/json ContentType.
 type ChangeGroupJSONRequestBody = GroupChange
 
+// AddGroupLinkJSONRequestBody defines body for AddGroupLink for application/json ContentType.
+type AddGroupLinkJSONRequestBody = GroupLink
+
 // AddGroupMembersJSONRequestBody defines body for AddGroupMembers for application/json ContentType.
 type AddGroupMembersJSONRequestBody AddGroupMembersJSONBody
 
 // ImportGroupMembersJSONRequestBody defines body for ImportGroupMembers for application/json ContentType.
 type ImportGroupMembersJSONRequestBody ImportGroupMembersJSONBody
+
+// SetGroupOwnersJSONRequestBody defines body for SetGroupOwners for application/json ContentType.
+type SetGroupOwnersJSONRequestBody SetGroupOwnersJSONBody
 
 // CreateRoleAssignmentJSONRequestBody defines body for CreateRoleAssignment for application/json ContentType.
 type CreateRoleAssignmentJSONRequestBody = NewRoleAssignment
@@ -1168,6 +1182,12 @@ type ServerInterface interface {
 	// ChangeGroup Change a group.
 	// (PATCH /api/admin/groups/{group})
 	ChangeGroup(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
+	// AddGroupLink Link a group to an Entra group or a GitHub team.
+	// (POST /api/admin/groups/{group}/external-links)
+	AddGroupLink(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
+	// RemoveGroupLink Remove a group's link to an external group.
+	// (DELETE /api/admin/groups/{group}/external-links/{provider}/{ref})
+	RemoveGroupLink(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, provider ProviderID, ref string)
 	// ListGroupMembers The people in a group, and how each one belongs.
 	// (GET /api/admin/groups/{group}/members)
 	ListGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
@@ -1180,6 +1200,9 @@ type ServerInterface interface {
 	// RemoveGroupMember Take away a membership that was added by hand.
 	// (DELETE /api/admin/groups/{group}/members/{user})
 	RemoveGroupMember(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, user openapi_types.UUID)
+	// SetGroupOwners Replace a group's owners.
+	// (PUT /api/admin/groups/{group}/owners)
+	SetGroupOwners(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(w http.ResponseWriter, r *http.Request)
@@ -1459,6 +1482,76 @@ func (siw *ServerInterfaceWrapper) ChangeGroup(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// AddGroupLink operation middleware
+func (siw *ServerInterfaceWrapper) AddGroupLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddGroupLink(w, r, group)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveGroupLink operation middleware
+func (siw *ServerInterfaceWrapper) RemoveGroupLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "provider" -------------
+	var provider ProviderID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "ref" -------------
+	var ref string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ref", r.PathValue("ref"), &ref, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ref", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveGroupLink(w, r, group, provider, ref)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListGroupMembers operation middleware
 func (siw *ServerInterfaceWrapper) ListGroupMembers(w http.ResponseWriter, r *http.Request) {
 
@@ -1563,6 +1656,32 @@ func (siw *ServerInterfaceWrapper) RemoveGroupMember(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RemoveGroupMember(w, r, group, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetGroupOwners operation middleware
+func (siw *ServerInterfaceWrapper) SetGroupOwners(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetGroupOwners(w, r, group)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2563,6 +2682,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.DeleteGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.GetGroup)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.ChangeGroup)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/groups/{group}/owners", wrapper.SetGroupOwners)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups/{group}/external-links", wrapper.AddGroupLink)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/groups/{group}/external-links/{provider}/{ref}", wrapper.RemoveGroupLink)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}/members", wrapper.ListGroupMembers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups/{group}/members", wrapper.AddGroupMembers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups/{group}/members/import", wrapper.ImportGroupMembers)
@@ -3128,6 +3250,167 @@ func (response ChangeGroup422JSONResponse) VisitChangeGroupResponse(w http.Respo
 	return err
 }
 
+type AddGroupLinkRequestObject struct {
+	Group openapi_types.UUID `json:"group"`
+	Body  *AddGroupLinkJSONRequestBody
+}
+
+type AddGroupLinkResponseObject interface {
+	VisitAddGroupLinkResponse(w http.ResponseWriter) error
+}
+
+type AddGroupLink204Response struct {
+}
+
+func (response AddGroupLink204Response) VisitAddGroupLinkResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AddGroupLink401JSONResponse struct{ ErrorJSONResponse }
+
+func (response AddGroupLink401JSONResponse) VisitAddGroupLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddGroupLink403JSONResponse Error
+
+func (response AddGroupLink403JSONResponse) VisitAddGroupLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddGroupLink404JSONResponse Error
+
+func (response AddGroupLink404JSONResponse) VisitAddGroupLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddGroupLink409JSONResponse Error
+
+func (response AddGroupLink409JSONResponse) VisitAddGroupLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddGroupLink422JSONResponse Error
+
+func (response AddGroupLink422JSONResponse) VisitAddGroupLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveGroupLinkRequestObject struct {
+	Group    openapi_types.UUID `json:"group"`
+	Provider ProviderID         `json:"provider"`
+	Ref      string             `json:"ref"`
+}
+
+type RemoveGroupLinkResponseObject interface {
+	VisitRemoveGroupLinkResponse(w http.ResponseWriter) error
+}
+
+type RemoveGroupLink204Response struct {
+}
+
+func (response RemoveGroupLink204Response) VisitRemoveGroupLinkResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveGroupLink401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RemoveGroupLink401JSONResponse) VisitRemoveGroupLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveGroupLink403JSONResponse Error
+
+func (response RemoveGroupLink403JSONResponse) VisitRemoveGroupLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveGroupLink404JSONResponse Error
+
+func (response RemoveGroupLink404JSONResponse) VisitRemoveGroupLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveGroupLink409JSONResponse Error
+
+func (response RemoveGroupLink409JSONResponse) VisitRemoveGroupLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListGroupMembersRequestObject struct {
 	Group openapi_types.UUID `json:"group"`
 }
@@ -3443,6 +3726,99 @@ func (response RemoveGroupMember409JSONResponse) VisitRemoveGroupMemberResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetGroupOwnersRequestObject struct {
+	Group openapi_types.UUID `json:"group"`
+	Body  *SetGroupOwnersJSONRequestBody
+}
+
+type SetGroupOwnersResponseObject interface {
+	VisitSetGroupOwnersResponse(w http.ResponseWriter) error
+}
+
+type SetGroupOwners200JSONResponse Group
+
+func (response SetGroupOwners200JSONResponse) VisitSetGroupOwnersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetGroupOwners401JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetGroupOwners401JSONResponse) VisitSetGroupOwnersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetGroupOwners403JSONResponse Error
+
+func (response SetGroupOwners403JSONResponse) VisitSetGroupOwnersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetGroupOwners404JSONResponse Error
+
+func (response SetGroupOwners404JSONResponse) VisitSetGroupOwnersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetGroupOwners409JSONResponse Error
+
+func (response SetGroupOwners409JSONResponse) VisitSetGroupOwnersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetGroupOwners422JSONResponse Error
+
+func (response SetGroupOwners422JSONResponse) VisitSetGroupOwnersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5523,6 +5899,12 @@ type StrictServerInterface interface {
 	// ChangeGroup Change a group.
 	// (PATCH /api/admin/groups/{group})
 	ChangeGroup(ctx context.Context, request ChangeGroupRequestObject) (ChangeGroupResponseObject, error)
+	// AddGroupLink Link a group to an Entra group or a GitHub team.
+	// (POST /api/admin/groups/{group}/external-links)
+	AddGroupLink(ctx context.Context, request AddGroupLinkRequestObject) (AddGroupLinkResponseObject, error)
+	// RemoveGroupLink Remove a group's link to an external group.
+	// (DELETE /api/admin/groups/{group}/external-links/{provider}/{ref})
+	RemoveGroupLink(ctx context.Context, request RemoveGroupLinkRequestObject) (RemoveGroupLinkResponseObject, error)
 	// ListGroupMembers The people in a group, and how each one belongs.
 	// (GET /api/admin/groups/{group}/members)
 	ListGroupMembers(ctx context.Context, request ListGroupMembersRequestObject) (ListGroupMembersResponseObject, error)
@@ -5535,6 +5917,9 @@ type StrictServerInterface interface {
 	// RemoveGroupMember Take away a membership that was added by hand.
 	// (DELETE /api/admin/groups/{group}/members/{user})
 	RemoveGroupMember(ctx context.Context, request RemoveGroupMemberRequestObject) (RemoveGroupMemberResponseObject, error)
+	// SetGroupOwners Replace a group's owners.
+	// (PUT /api/admin/groups/{group}/owners)
+	SetGroupOwners(ctx context.Context, request SetGroupOwnersRequestObject) (SetGroupOwnersResponseObject, error)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(ctx context.Context, request ListPermissionsRequestObject) (ListPermissionsResponseObject, error)
@@ -5908,6 +6293,67 @@ func (sh *strictHandler) ChangeGroup(w http.ResponseWriter, r *http.Request, gro
 	}
 }
 
+// AddGroupLink operation middleware
+func (sh *strictHandler) AddGroupLink(w http.ResponseWriter, r *http.Request, group openapi_types.UUID) {
+	var request AddGroupLinkRequestObject
+
+	request.Group = group
+
+	var body AddGroupLinkJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddGroupLink(ctx, request.(AddGroupLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddGroupLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddGroupLinkResponseObject); ok {
+		if err := validResponse.VisitAddGroupLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveGroupLink operation middleware
+func (sh *strictHandler) RemoveGroupLink(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, provider ProviderID, ref string) {
+	var request RemoveGroupLinkRequestObject
+
+	request.Group = group
+	request.Provider = provider
+	request.Ref = ref
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveGroupLink(ctx, request.(RemoveGroupLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveGroupLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveGroupLinkResponseObject); ok {
+		if err := validResponse.VisitRemoveGroupLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListGroupMembers operation middleware
 func (sh *strictHandler) ListGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID) {
 	var request ListGroupMembersRequestObject
@@ -6020,6 +6466,39 @@ func (sh *strictHandler) RemoveGroupMember(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RemoveGroupMemberResponseObject); ok {
 		if err := validResponse.VisitRemoveGroupMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetGroupOwners operation middleware
+func (sh *strictHandler) SetGroupOwners(w http.ResponseWriter, r *http.Request, group openapi_types.UUID) {
+	var request SetGroupOwnersRequestObject
+
+	request.Group = group
+
+	var body SetGroupOwnersJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetGroupOwners(ctx, request.(SetGroupOwnersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetGroupOwners")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetGroupOwnersResponseObject); ok {
+		if err := validResponse.VisitSetGroupOwnersResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

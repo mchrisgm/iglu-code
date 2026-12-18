@@ -154,6 +154,9 @@ func (s *Service) RemoveLink(ctx context.Context, group, provider, ref string) e
 	if err != nil {
 		return err
 	}
+	if provider == "microsoft" {
+		ref = strings.ToLower(ref) // the one spelling AddLink stores
+	}
 	n, err := store.New(s.pool).DeleteGroupLink(ctx, store.DeleteGroupLinkParams{GroupID: key, Provider: provider, GroupRef: ref})
 	if err != nil {
 		return fmt.Errorf("groups: %w", err)

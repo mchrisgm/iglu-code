@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** the group owners and external links routes (row 11b4).
+**Next task:** what group owners may do without an admin role (row 11b5).
 
 ## Open pull requests
 
-- `feat/p0-5.1-group-members-api`: adding, importing and removing group members (§5.1, §28).
+- `feat/p0-5.1-group-owners-links-api`: replacing a group's owners, adding and removing its external links (§5.1, §28).
 
 ## Merged pull requests
 
@@ -78,6 +78,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#72](https://github.com/mchrisgm/iglu-code/pull/72) Group members, links to Entra groups and GitHub teams, a person's groups (§5.1, §5.3).
 - [#73](https://github.com/mchrisgm/iglu-code/pull/73) Groups read API: the list, one group with its links, a group's members (§5.1, §28).
 - [#74](https://github.com/mchrisgm/iglu-code/pull/74) Groups write API: creating, changing and deleting groups (§5.1, §28).
+- [#75](https://github.com/mchrisgm/iglu-code/pull/75) Group members API: adding by hand, importing a pasted list or a CSV file with a preview, removing (§5.1, §28).
 
 ## P0 order of work
 
@@ -147,8 +148,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 11a2 | Members: added by hand with an optional end, or through links to Entra groups and GitHub teams; a group's members marked direct, via a link or inherited from a group below; a person's groups with every group above (D-072) | §5.1, §5.3, §27 | merged (#72) |
 | 11b1 | Groups read API: `GET /api/admin/groups`, `/groups/{group}` with links, `/groups/{group}/members`; `groups.read` checked against the group's cost centre and id (D-073) | §5.1, §28 | merged (#73) |
 | 11b2 | Groups write API: `POST /api/admin/groups`, `PATCH` and `DELETE /groups/{group}`; `groups.manage` checked for the cost centre it leaves and enters and for every parent it is put under or taken out of (D-074) | §5.1, §28 | merged (#74) |
-| 11b3 | Group members API: `POST /groups/{group}/members`, `/members/import` (a pasted list of UPNs, emails or GitHub logins, or a CSV file; a preview without `apply`), `DELETE /members/{user}` (D-075). Pending members wait for §4.2 | §5.1, §28 | in review |
-| 11b4 | Group `/owners` and `/external-links` routes | §5.1, §28 | |
+| 11b3 | Group members API: `POST /groups/{group}/members`, `/members/import` (a pasted list of UPNs, emails or GitHub logins, or a CSV file; a preview without `apply`), `DELETE /members/{user}` (D-075). Pending members wait for §4.2 | §5.1, §28 | merged (#75) |
+| 11b4 | Group `PUT /owners`, `POST /external-links` and `DELETE /external-links/{provider}/{ref}`, all needing `groups.manage` (D-076) | §5.1, §28 | in review |
 | 11b5 | Group owners reach their own groups without an admin role: view theirs and the groups below, edit only what they own | §5.1 | |
 | 11c | Role assignments to Iglu groups reach members and nested groups; the `groups` scope of an assignment | §4.1, §5.1 | |
 | 11d | **Admin → Groups**: list, a group's page (parents, children, members marked direct, via external link or inherited), adding members | §5.1, §29 | |

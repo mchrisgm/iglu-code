@@ -350,6 +350,56 @@ func (s *Server) RemoveGroupMember(ctx context.Context, request RemoveGroupMembe
 	return RemoveGroupMember204Response{}, nil
 }
 
+// SetGroupOwners replaces a group's owners (spec §5.1).
+func (s *Server) SetGroupOwners(ctx context.Context, request SetGroupOwnersRequestObject) (SetGroupOwnersResponseObject, error) {
+	session, _ := currentSession(ctx)
+	now, err := s.groups.Get(ctx, request.Group.String())
+	if err == nil {
+		now, err = s.groups.Change(ctx, now.ID, request.Body.Version, groups.Draft{
+			Name: now.Name, Description: now.Description, CostCentre: now.CostCentre,
+			Owners: *ids(&request.Body.Owners), Parents: refIDs(now.Parents),
+		})
+	}
+	if r, ok := groupRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	slog.InfoContext(ctx, "group owners changed", "group_id", now.ID, "owners", len(now.Owners), "by", session.UserID)
+	out, err := group(now)
+	return SetGroupOwners200JSONResponse(out), err
+}
+
+// AddGroupLink links a group to an Entra group or a GitHub team (spec §5.1).
+func (s *Server) AddGroupLink(ctx context.Context, request AddGroupLinkRequestObject) (AddGroupLinkResponseObject, error) {
+	session, _ := currentSession(ctx)
+	l := groups.Link{Provider: string(request.Body.Provider), Ref: request.Body.Ref, Name: request.Body.Name}
+	err := s.groups.AddLink(ctx, request.Group.String(), l)
+	if r, ok := groupRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	slog.InfoContext(ctx, "group linked", "group_id", request.Group.String(), "provider", l.Provider, "ref", l.Ref, "by", session.UserID)
+	return AddGroupLink204Response{}, nil
+}
+
+// RemoveGroupLink removes a group's link to an external group.
+func (s *Server) RemoveGroupLink(ctx context.Context, request RemoveGroupLinkRequestObject) (RemoveGroupLinkResponseObject, error) {
+	session, _ := currentSession(ctx)
+	err := s.groups.RemoveLink(ctx, request.Group.String(), string(request.Provider), request.Ref)
+	if r, ok := groupRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	slog.InfoContext(ctx, "group unlinked", "group_id", request.Group.String(), "provider", string(request.Provider), "ref", request.Ref, "by", session.UserID)
+	return RemoveGroupLink204Response{}, nil
+}
+
 func refIDs(refs []groups.Ref) []string {
 	out := make([]string, len(refs))
 	for i, r := range refs {
@@ -364,3 +414,6 @@ func (r refused) VisitDeleteGroupResponse(w http.ResponseWriter) error        { 
 func (r refused) VisitAddGroupMembersResponse(w http.ResponseWriter) error    { return r.write(w) }
 func (r refused) VisitImportGroupMembersResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitRemoveGroupMemberResponse(w http.ResponseWriter) error  { return r.write(w) }
+func (r refused) VisitSetGroupOwnersResponse(w http.ResponseWriter) error     { return r.write(w) }
+func (r refused) VisitAddGroupLinkResponse(w http.ResponseWriter) error       { return r.write(w) }
+func (r refused) VisitRemoveGroupLinkResponse(w http.ResponseWriter) error    { return r.write(w) }
