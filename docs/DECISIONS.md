@@ -3804,3 +3804,30 @@ with §18 (P2), which is what it serves.
 - `keyctl=1` for Docker igloos ([#128](https://github.com/mchrisgm/iglu-code/issues/128))
   is not one of the actions §8.5 lists; whether hostd should set it is decided with
   slice 1d.
+
+## D-153: iglu-hostd mount actions (§8.5)
+
+- **Iglu names the drive, hostd the path.** `mount_source` and `unmount_source` take
+  the source slug, the mode and, for user-password auth, the igloo id; hostd builds
+  `shared/<source>/<mode>` or `igloo-<igloo>/<source>` under `/srv/iglu/drives/`
+  itself, so no request can name a path. Slugs and credential ids are lower-case
+  letters, digits and hyphens; the igloo is a UUID; the mode is `ro` or `rw`.
+- **Remotes are checked before they reach `mount`:** `//host/share[/sub]` for SMB and
+  `host:/export[/sub]` for NFS, with no commas (which would add mount options),
+  spaces, control characters or `..` segments. `mount` runs with argv, never a shell.
+- **SMB 3 only:** `vers=` must be `3`, `3.0`, `3.02` or `3.1.1`; the source's setting picks one,
+  3.1.1 unless it allows older. The options are §8.5's, word for word.
+- **The credentials file is dropped once the mount has been tried,** whatever the
+  result. The kernel keeps what it needs for reconnects, and §8.5 asks for the file
+  to go straight after mounting; doing it in hostd means a failed or interrupted call
+  from Iglu cannot leave one behind.
+- **Mounts and unmounts run one at a time on a node,** so two calls for the same
+  drive cannot both see it unmounted and mount it twice. Mounting what is already
+  mounted, or unmounting what is not, succeeds without running anything.
+- **A failed mount answers 502 with `mount`'s own message** (for example
+  `Permission denied`), so Iglu can show why on the igloo; its empty mount point is
+  removed.
+- **`suspend_mount` and `resume_mount` move to P1 row 6,** with the data hours
+  windows (§8.4) they serve. How to block access through a live bind mount (a
+  remount, or permissions on the mount root) needs checking against real CIFS and
+  NFS behaviour before it is built.

@@ -6,9 +6,9 @@ for Iglu under `/srv/iglu/drives/`; Proxmox then bind-mounts them into igloos (s
 §8.5). It serves a fixed list of actions to Iglu alone, over mutual TLS, on the
 node's management address, and logs every action to journald.
 
-> Status: the daemon, its certificates and the credential and mount-listing actions
-> are built. Mounting, conntrack and Iglu's side (which nodes to call, health checks)
-> arrive in the next slices of P1 row 1.
+> Status: the daemon, its certificates, credentials and mounting are built.
+> Conntrack, suspending mounts for data hours windows and Iglu's side (which nodes to
+> call, health checks) arrive in later slices of P1.
 
 ## Certificates
 
@@ -59,6 +59,15 @@ Proxmox cluster firewall, and from nowhere else.
 | `list_mounts` | Lists the mounts under `/srv/iglu/drives/` from the node's mount table. |
 | `put_credential` | Stores a mount credentials file (at most 4 KiB) as `/run/iglu-hostd/creds/<id>`, mode 0600. The id is lower-case letters, digits and hyphens. The content is never logged. |
 | `drop_credential` | Removes a credentials file; one already gone is fine. |
+| `mount_source` | Mounts an SMB or NFS drive. Iglu names the source, mode (`ro` or `rw`), and for per-user mounts the igloo; iglu-hostd works out the path: `/srv/iglu/drives/shared/<source>/<mode>`, or `/srv/iglu/drives/igloo-<igloo>/<source>`. A drive already mounted there is left as it is. |
+| `unmount_source` | Unmounts a drive and removes its empty mount point; one not mounted is fine. |
+
+SMB mounts use `vers=` (3.1.1 unless the source allows an older SMB 3), `seal` when
+asked, `ro` or `rw`, the credentials file, `uid=101000,gid=101000` (the igloo's dev
+user through the unprivileged offset), `file_mode=0640,dir_mode=0750` (`0660` and
+`0770` for rw) and `nosuid,nodev,noexec`. NFS mounts use `ro` or `rw` with
+`nosuid,nodev,noexec`. The credentials file is dropped as soon as the mount has been
+tried, whether it worked or not. The node needs `cifs-utils` and `nfs-common`.
 
 Every action is `POST /<action>` with a JSON body; unknown actions and unknown
 fields are refused. Read what it did with `journalctl -u iglu-hostd`.

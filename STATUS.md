@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 1b, `iglu-hostd` mount actions.
+**Next task:** P1 row 1c, `iglu-hostd` `conntrack_flush`.
 
 ## Open pull requests
 
-- `feat/p1-8.5-iglu-hostd`: iglu-hostd daemon, mutual TLS, credentials and mount listing (D-152).
+- `feat/p1-8.5-hostd-mounts`: iglu-hostd `mount_source` and `unmount_source` (D-153).
 
 ## Merged pull requests
 
@@ -156,6 +156,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#159](https://github.com/mchrisgm/iglu-code/pull/159) Worker heartbeats and Entra keys in `/readyz`, admin System status page (§19.1).
 - [#160](https://github.com/mchrisgm/iglu-code/pull/160) Igloo ready and error notices for the owner (§22).
 - [#161](https://github.com/mchrisgm/iglu-code/pull/161) P0 tier summary and the P1 order of work (§0).
+- [#162](https://github.com/mchrisgm/iglu-code/pull/162) `iglu-hostd`: daemon, its own CA, mutual TLS, credentials and mount listing (§8.5).
 
 ## P0 order of work
 
@@ -348,15 +349,15 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | # | Slice | Spec | State |
 |---|---|---|---|
 | 1 | `iglu-hostd` on each Proxmox node: mTLS on the management network, drive mounts, conntrack, checks; `keyctl=1` for Docker igloos ([#128](https://github.com/mchrisgm/iglu-code/issues/128)) | §2, §7, §8.5 | in progress (D-152) |
-| 1a | Daemon on the management address with its own CA and mutual TLS, `list_mounts`, `put_credential`, `drop_credential`, `scripts/install-hostd.sh` | §8.5 | in review (D-152) |
-| 1b | `mount_source`, `unmount_source`, `suspend_mount`, `resume_mount` with the SMB and NFS options | §8.5, §8.4 | |
+| 1a | Daemon on the management address with its own CA and mutual TLS, `list_mounts`, `put_credential`, `drop_credential`, `scripts/install-hostd.sh` | §8.5 | done (#162) |
+| 1b | `mount_source` and `unmount_source` with the SMB and NFS options | §8.5 | in review (D-153) |
 | 1c | `conntrack_flush` | §8.6 | |
 | 1d | Iglu's side: node addresses and client certificate, mount state every 60 s, `/readyz` and System status, fake for mock mode | §8.5, §19.1, §30 | |
 | 2 | Network control and the egress proxy: per-igloo allowlists, firewall rules, `/readyz` proxy check | §7, §19.1 | |
 | 3 | Package registries and mirrors through the proxy | §9 | |
 | 4 | Key Vault secrets and personal secrets | §12.10 | |
 | 5 | The credential broker | §10 | |
-| 6 | Data sources and data access policies, including restrict entries (D-093) | §8 | |
+| 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) | §8 | |
 | 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | |
 | 8 | Configuration export and import (not config-as-code) | §13.4 | |
 | 9 | Information barriers | §5.9 | |
