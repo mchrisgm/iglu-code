@@ -57,6 +57,11 @@ type GroupParent struct {
 	ParentGroupID pgtype.UUID
 }
 
+type GroupPolicy struct {
+	GroupID  pgtype.UUID
+	PolicyID pgtype.UUID
+}
+
 type Identity struct {
 	Provider       string
 	Subject        string
@@ -66,6 +71,18 @@ type Identity struct {
 	LinkedAt       pgtype.Timestamptz
 	RefreshToken   []byte
 	TokenCheckedAt pgtype.Timestamptz
+}
+
+type Policy struct {
+	ID          pgtype.UUID
+	Name        string
+	Description string
+	Kind        string
+	Fields      []byte
+	IsBuiltin   bool
+	Version     int32
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
 }
 
 type Role struct {

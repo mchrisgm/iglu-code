@@ -1,0 +1,278 @@
+// Package policies keeps policies: named, versioned bundles of policy-field
+// values that grant or restrict (spec §5.1). Values are checked against the
+// settings registry, so a policy can only hold what a field allows.
+package policies
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/registry"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// Kind says whether a policy adds permissions or caps them.
+type Kind string
+
+// The two kinds of policy (spec §5.1).
+const (
+	Grant    Kind = "grant"
+	Restrict Kind = "restrict"
+)
+
+// NoAccess is the built-in policy on Everyone: it grants nothing (spec §5.1).
+const NoAccess = "no-access"
+
+// Policy is one policy as it is stored.
+type Policy struct {
+	ID, Name, Description string
+	Kind                  Kind
+	// Fields holds only the fields the policy sets, by registry key.
+	Fields    map[string]json.RawMessage
+	Builtin   bool
+	Version   int
+	UpdatedAt time.Time
+	// Attached counts the groups the policy is attached to.
+	Attached int
+}
+
+// Draft is a policy as someone wants it to be.
+type Draft struct {
+	Name, Description string
+	Kind              Kind
+	Fields            map[string]json.RawMessage
+}
+
+// Problem is a refusal the caller can show: a code for programs, a sentence
+// for people, and for a field the key it is about.
+type Problem struct{ Code, Message, Field string }
+
+func (p *Problem) Error() string { return "policies: " + p.Code + ": " + p.Message }
+
+var (
+	errNotFound = &Problem{Code: "not_found", Message: "There is no policy with that id."}
+	errBuiltin  = &Problem{Code: "builtin", Message: "Built-in policies cannot be changed or deleted."}
+)
+
+// Service reads and changes policies.
+type Service struct{ pool *pgxpool.Pool }
+
+// New returns a Service on pool.
+func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+
+// Sync writes the built-in no-access policy the first time and attaches it
+// to Everyone then; an admin who later takes it off Everyone keeps it off.
+// Call it after groups.Sync.
+func Sync(ctx context.Context, pool *pgxpool.Pool) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("policies: sync: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // a no-op after Commit
+	q := store.New(tx)
+	id, err := q.InsertBuiltinPolicy(ctx, store.InsertBuiltinPolicyParams{
+		Name: NoAccess, Description: "Grants nothing. Everyone has it, so a person gets only what their other groups grant.",
+		Kind: string(Grant), Fields: []byte("{}"),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		row, err := q.GetPolicyByName(ctx, NoAccess)
+		if err != nil {
+			return fmt.Errorf("policies: sync: %w", err)
+		}
+		if !row.IsBuiltin {
+			return fmt.Errorf("policies: a custom policy is named %q, which is the name of a built-in policy; rename it", NoAccess)
+		}
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("policies: sync: %w", err)
+	}
+	everyone, err := q.GetBuiltinGroupID(ctx, groups.Everyone)
+	if err != nil {
+		return fmt.Errorf("policies: sync: find %s: %w", groups.Everyone, err)
+	}
+	if err := q.AttachPolicy(ctx, store.AttachPolicyParams{GroupID: everyone, PolicyID: id}); err != nil {
+		return fmt.Errorf("policies: sync: %w", err)
+	}
+	return tx.Commit(ctx)
+}
+
+// List returns every policy: the built-in ones first, then by name.
+func (s *Service) List(ctx context.Context) ([]Policy, error) {
+	rows, err := store.New(s.pool).ListPolicies(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("policies: %w", err)
+	}
+	out := make([]Policy, 0, len(rows))
+	for _, r := range rows {
+		p := Policy{ID: r.ID.String(), Name: r.Name, Description: r.Description, Kind: Kind(r.Kind),
+			Builtin: r.IsBuiltin, Version: int(r.Version), UpdatedAt: r.UpdatedAt.Time, Attached: int(r.Attached)}
+		if err := json.Unmarshal(r.Fields, &p.Fields); err != nil {
+			return nil, fmt.Errorf("policies: fields of %s: %w", p.Name, err)
+		}
+		out = append(out, p)
+	}
+	slices.SortFunc(out, func(a, b Policy) int {
+		if a.Builtin != b.Builtin {
+			if a.Builtin {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
+	return out, nil
+}
+
+// Get returns one policy.
+func (s *Service) Get(ctx context.Context, id string) (Policy, error) {
+	all, err := s.List(ctx)
+	if err != nil {
+		return Policy{}, err
+	}
+	for _, p := range all {
+		if p.ID == id {
+			return p, nil
+		}
+	}
+	return Policy{}, errNotFound
+}
+
+// Create stores a new custom policy.
+func (s *Service) Create(ctx context.Context, d Draft) (Policy, error) {
+	name, fields, err := check(d)
+	if err != nil {
+		return Policy{}, err
+	}
+	id, err := store.New(s.pool).CreatePolicy(ctx, store.CreatePolicyParams{
+		Name: name, Description: strings.TrimSpace(d.Description), Kind: string(d.Kind), Fields: fields})
+	if err != nil {
+		return Policy{}, taken(err, name)
+	}
+	return s.Get(ctx, id.String())
+}
+
+// Change replaces a custom policy with d. version is the one the caller
+// read, so a change made in between is not written over.
+func (s *Service) Change(ctx context.Context, id string, version int, d Draft) (Policy, error) {
+	now, err := s.Get(ctx, id)
+	switch {
+	case err != nil:
+		return Policy{}, err
+	case now.Builtin:
+		return Policy{}, errBuiltin
+	}
+	name, fields, err := check(d)
+	if err != nil {
+		return Policy{}, err
+	}
+	var key pgtype.UUID
+	_ = key.Scan(id) // a stored id
+	n, err := store.New(s.pool).UpdatePolicy(ctx, store.UpdatePolicyParams{
+		ID: key, Name: name, Description: strings.TrimSpace(d.Description), Kind: string(d.Kind), Fields: fields,
+		ReadVersion: int32(version)}) //nolint:gosec // G115: a version the caller read back, far below 2^31
+	if err != nil {
+		return Policy{}, taken(err, name)
+	}
+	if n == 0 {
+		return Policy{}, &Problem{Code: "conflict", Message: "Someone else changed this policy. Reload it and make your change again."}
+	}
+	return s.Get(ctx, id)
+}
+
+// Delete removes a custom policy that no group has attached.
+func (s *Service) Delete(ctx context.Context, id string) error {
+	p, err := s.Get(ctx, id)
+	switch {
+	case err != nil:
+		return err
+	case p.Builtin:
+		return errBuiltin
+	}
+	var key pgtype.UUID
+	_ = key.Scan(id) // a stored id
+	n, err := store.New(s.pool).DeletePolicy(ctx, key)
+	if err != nil {
+		return fmt.Errorf("policies: %w", err)
+	}
+	if n == 0 { // the query deletes only a policy no group has attached
+		return &Problem{Code: "attached", Message: fmt.Sprintf("%s is attached to groups. Take it off them first.", p.Name)}
+	}
+	return nil
+}
+
+// taken turns the unique-name violation into a refusal.
+func taken(err error, name string) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23505" {
+		return &Problem{Code: "name_taken", Message: fmt.Sprintf("There is already a policy named %q.", name)}
+	}
+	return fmt.Errorf("policies: %w", err)
+}
+
+// check returns the draft's trimmed name and its fields as stored JSON, or
+// the first thing wrong with it.
+func check(d Draft) (string, []byte, error) {
+	name := strings.TrimSpace(d.Name)
+	switch {
+	case name == "" || utf8.RuneCountInString(name) > 80 || strings.ContainsFunc(name, unicode.IsControl):
+		return "", nil, &Problem{Code: "invalid", Message: "A policy's name is 1 to 80 characters on one line."}
+	case utf8.RuneCountInString(strings.TrimSpace(d.Description)) > 500:
+		return "", nil, &Problem{Code: "invalid", Message: "A policy's description is at most 500 characters."}
+	case d.Kind != Grant && d.Kind != Restrict:
+		return "", nil, &Problem{Code: "invalid", Message: "A policy grants or restricts."}
+	}
+	keys := make([]string, 0, len(d.Fields))
+	for key := range d.Fields {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys) // the same draft always gets the same answer
+	for _, key := range keys {
+		def, ok := registry.Lookup(key)
+		if !ok || !slices.Contains(def.Scopes, registry.ScopePolicy) {
+			return "", nil, &Problem{Code: "invalid_field", Field: key, Message: fmt.Sprintf("%s is not something a policy can set.", key)}
+		}
+		if err := def.Validate(d.Fields[key]); err != nil {
+			return "", nil, &Problem{Code: "invalid_field", Field: key, Message: fmt.Sprintf("%s: %s.", def.Label, err)}
+		}
+		if !fits(def, d.Kind) {
+			return "", nil, &Problem{Code: "wrong_kind", Field: key, Message: fmt.Sprintf("%s cannot be set in a %s policy.", def.Label, d.Kind)}
+		}
+	}
+	fields := d.Fields
+	if fields == nil {
+		fields = map[string]json.RawMessage{}
+	}
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		return "", nil, fmt.Errorf("policies: %w", err)
+	}
+	return name, raw, nil
+}
+
+// fits reports whether a field belongs in a policy of kind. A restrict policy
+// caps values, so it holds no suggestions and no grant rules; data access
+// limits exist only in restrict policies (spec §8.3).
+func fits(def registry.Definition, kind Kind) bool {
+	switch def.Key {
+	case "data.data_access_restrict":
+		return kind == Restrict
+	case "data.data_access", "defaults.dialog":
+		return kind == Grant
+	}
+	return kind == Grant || def.Merge != registry.MergePreference
+}

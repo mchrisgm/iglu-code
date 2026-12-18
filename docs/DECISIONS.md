@@ -2030,3 +2030,29 @@ themselves, "including nested groups". It does not say what
   when a policy is saved, since the same policy applies to people with
   different entitlements.
 
+## D-089: Stored policies (§5.1)
+
+- **Package and tables**: `internal/policies`; `policies(id, name, description,
+  kind, fields, is_builtin, version, …)` and `group_policies(group_id,
+  policy_id)` as §27 names them. The values column is `fields`: registry key →
+  value, holding only the fields the policy sets, each checked against the
+  registry on save. A field without policy scope is refused.
+- **Kind rules**: a restrict policy caps, so it cannot hold suggestions
+  (preference fields, the defaults block) or grant rules (`data.data_access`);
+  `data.data_access_restrict` exists only in restrict policies (§8.3).
+  Everything else may be in either.
+- **Names** follow groups: 1 to 80 characters, unique whatever the case;
+  descriptions at most 500 characters. Changes carry the version the caller
+  read, and a stale one is refused.
+- **`no-access`** is written the first time the server starts, grants nothing,
+  and is attached to `Everyone` then. It cannot be changed or deleted, but it
+  can be taken off `Everyone` and stays off across restarts ("admins can change
+  what Everyone grants": by attaching other policies, or detaching this one).
+- **Delete** refuses a policy still attached to a group; deleting a group takes
+  its attachments with it.
+- **Applied straight away in P0**: four-eyes change requests (§13.1) and the
+  version history table (§13.2) are P1. Until then a change applies at once and
+  the version number counts changes, which the explanation map can already name.
+- **Split**: 11f1 the store and service (this), 11f2 attaching policies to
+  groups, 11f3 the policies API.
+
