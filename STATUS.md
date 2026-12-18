@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** P0 close: row 19g, then the tier summary.
+**Next task:** P0 close: the tier summary, then plan the P1 table.
 
 ## Open pull requests
 
-- `feat/p0-19.1-system-status`: worker heartbeats in readyz, Entra check and the System status page (D-149).
+- `feat/p0-22-igloo-notices`: igloo ready and error notices for the owner (D-150).
 
 ## Merged pull requests
 
@@ -153,6 +153,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#156](https://github.com/mchrisgm/iglu-code/pull/156) Merge users: everything moves to the person kept, the other stays suspended as merged (§4).
 - [#157](https://github.com/mchrisgm/iglu-code/pull/157) Too-few-admins warning in the admin area (§4.1).
 - [#158](https://github.com/mchrisgm/iglu-code/pull/158) Edit a running, stopped or saved igloo's settings, with restart notes (§5.4).
+- [#159](https://github.com/mchrisgm/iglu-code/pull/159) Worker heartbeats and Entra keys in `/readyz`, admin System status page (§19.1).
 
 ## P0 order of work
 
@@ -298,8 +299,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 19c | Merge users (`users.merge`), audited | §4 | done (#156) |
 | 19d | Warning in the admin area when fewer than 2 active people hold `admin` | §4.1 | done (#157) |
 | 19e | Edit settings on a saved or running igloo, with restart notes | §5.4, §12.6 | done (#158) |
-| 19f | `/readyz` checks Entra JWKS and worker heartbeats; admin System status page | §19.1 | in review (D-149) |
-| 19g | Igloo "ready" and "error" notices | §22 | |
+| 19f | `/readyz` checks Entra JWKS and worker heartbeats; admin System status page | §19.1 | done (#159) |
+| 19g | Igloo "ready" and "error" notices | §22 | in review (D-150) |
 
 Large rows (11, 14) will be split into several PRs when they are planned. Mock mode
 for each feature lands in that feature's PR (§30).

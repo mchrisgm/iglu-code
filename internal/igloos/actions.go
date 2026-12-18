@@ -286,6 +286,7 @@ func (s *Service) finish(ctx context.Context, ig Igloo, was string, a *action) {
 	n, dbErr := q.MarkIglooError(ctx, store.MarkIglooErrorParams{ID: ig.ID, Error: reason, ExpectedStatus: a.to})
 	if dbErr == nil && n > 0 {
 		dbErr = event(ctx, q, ig.ID, "action.failed", map[string]any{"action": a.name, "error": reason})
+		s.broke(ctx, ig.ID, reason)
 	}
 	if dbErr != nil {
 		slog.Error("the failed action was not recorded; recovery will catch it", "igloo", ig.ID.String(), "error", dbErr.Error())

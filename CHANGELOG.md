@@ -345,3 +345,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   in the last 2 minutes. Admin → System status shows each check with its cause, Iglu's
   version, the igloo agent and template code-server versions, and each worker's last
   heartbeat and last good run.
+- Owners get a notice when a new igloo is ready to open, and when an igloo stops with
+  an error (a failed build, a failed action, or recovery finding it broken), with the
+  reason and a link to its card. Both can be muted.

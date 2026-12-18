@@ -113,6 +113,8 @@ func (p *Provisioner) Next(ctx context.Context) (bool, error) {
 	b := &build{p: p, id: row.ID, status: "configuring", step: "agent"}
 	if err := b.configure(ctx, row); err != nil {
 		b.fail(ctx, err)
+	} else {
+		p.svc.ready(ctx, row.ID)
 	}
 	return true, nil
 }
@@ -175,6 +177,7 @@ func (b *build) fail(ctx context.Context, err error) {
 	n, dbErr := q.MarkIglooError(ctx, store.MarkIglooErrorParams{ID: b.id, Error: reason, ExpectedStatus: b.status})
 	if dbErr == nil && n > 0 {
 		dbErr = b.event(ctx, "provision.failed", map[string]any{"step": b.step, "error": reason})
+		b.p.svc.broke(ctx, b.id, reason)
 	}
 	if dbErr != nil {
 		slog.Error("the igloo's failure was not recorded; recovery will catch it", "igloo", b.id.String(), "error", dbErr.Error())
