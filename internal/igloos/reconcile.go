@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
@@ -31,10 +32,10 @@ type Entitlements interface {
 // Reconciler keeps running igloos as their settings and their owners'
 // entitlements say (spec §12.5).
 // shortcut: settings re-clamping, the agent configuration, the baseline
-// firewall, resources waiting for a restart, lifetime and suspended owners
-// only. Drive mounts (§8.5, P1), idle stop (row 18), blocked templates and
-// deleting suspended owners' igloos (row 14f2c), budgets and the rest join
-// the loop with their own features.
+// firewall, resources waiting for a restart, lifetime, suspended owners
+// and blocked templates only. Drive mounts (§8.5, P1), idle stop (row 18),
+// budgets, PR cleanup, autosave intervals and the rest join the loop with
+// their own features.
 type Reconciler struct {
 	svc     *Service
 	network network.Config
@@ -83,6 +84,7 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock($1)", reconcileKey).Scan(&mine); err != nil || !mine {
 			return err
 		}
+		r.deleteLongSuspended(ctx)
 		targets, err := store.New(r.svc.pool).ReconcileTargets(ctx)
 		if err != nil {
 			return err
@@ -105,6 +107,23 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		wg.Wait()
 		return nil
 	})
+}
+
+// deleteLongSuspended deletes the igloos of people suspended longer than
+// identity.suspended_delete_days, except those on legal hold (spec §4).
+// Each failure is logged; the next pass tries again.
+func (r *Reconciler) deleteLongSuspended(ctx context.Context) {
+	before := r.svc.Now().AddDate(0, 0, -r.svc.days("identity.suspended_delete_days"))
+	ids, err := store.New(r.svc.pool).IgloosOfLongSuspended(ctx, pgtype.Timestamptz{Time: before, Valid: true})
+	if err != nil {
+		slog.Error("igloos of suspended people could not be listed", "error", err.Error())
+		return
+	}
+	for _, id := range ids {
+		if _, err := r.svc.Delete(ctx, id.String(), audit.Event{Details: map[string]any{"reason": "the owner has been suspended too long"}}); err != nil {
+			slog.Error("a suspended person's igloo could not be deleted", "igloo", id.String(), "error", err.Error())
+		}
+	}
 }
 
 // one brings one igloo back in line: settings within the owner's current
@@ -168,35 +187,56 @@ func (r *Reconciler) restartNeeded(ctx context.Context, t store.ReconcileTargets
 	return r.fixed(ctx, t, "restart_needed", changes)
 }
 
-// rules saves and stops an igloo whose owner is suspended or that has
-// reached its maximum lifetime, and warns the owner 24 hours before the
-// lifetime ends (spec §4, §12.5, §12.8). It says whether it stopped the igloo.
+// rules saves and stops an igloo whose owner is suspended, that has reached
+// its maximum lifetime, or whose blocked template's grace period is over
+// (spec §4, §12.5, §12.7, §12.8). Before that it warns the owner: once in
+// the last 24 hours of the lifetime, once when the template is blocked. It
+// says whether it stopped the igloo.
 func (r *Reconciler) rules(ctx context.Context, t store.ReconcileTargetsRow) (bool, error) {
-	why := ""
 	end, limited, err := lifetimeEnd(t.SettingsJson, t.CreatedAt.Time)
 	if err != nil {
 		return false, err
 	}
+	blocked := t.TemplateBlockedAt.Valid
+	grace := r.svc.graceEnd(t.TemplateBlockedAt.Time)
 	now := r.svc.Now()
+	why := ""
 	switch {
 	case t.OwnerStatus != "active":
 		why = "the owner is suspended"
 	case limited && !now.Before(end):
 		why = "the igloo reached its maximum lifetime"
-	case limited && now.After(end.Add(-24*time.Hour)):
-		_, err := r.notices.SendOnce(ctx, "igloo:"+t.ID.String()+"/lifetime-24h", []string{t.OwnerID.String()}, notify.Notice{
-			Kind: notify.IglooExpiring, Severity: "warning", Link: "/?igloo=" + t.ID.String(),
+	case blocked && !now.Before(grace):
+		why = "the igloo's template version is blocked"
+	}
+	if why != "" {
+		_, err = r.svc.Park(ctx, t.ID.String(), why)
+		return true, err
+	}
+	owner, link := []string{t.OwnerID.String()}, "/?igloo="+t.ID.String()
+	if limited && now.After(end.Add(-24*time.Hour)) {
+		if _, err := r.notices.SendOnce(ctx, "igloo:"+t.ID.String()+"/lifetime-24h", owner, notify.Notice{
+			Kind: notify.IglooExpiring, Severity: "warning", Link: link,
 			Title: "An igloo stops tomorrow",
-			Body:  "It reaches its maximum lifetime on " + end.UTC().Format("2 January 2006 at 15:04 UTC") + ". Iglu then saves it and stops it for good. Push any work you want to keep.",
-		})
-		return false, err
+			Body:  "It reaches its maximum lifetime on " + end.UTC().Format(noticeTime) + ". Iglu then saves it and stops it for good. Push any work you want to keep.",
+		}); err != nil {
+			return false, err
+		}
 	}
-	if why == "" {
-		return false, nil
+	if blocked {
+		if _, err := r.notices.SendOnce(ctx, "igloo:"+t.ID.String()+"/template-blocked:"+t.TemplateBlockedAt.Time.UTC().Format(time.RFC3339), owner, notify.Notice{
+			Kind: notify.IglooTemplateBlocked, Severity: "warning", Link: link,
+			Title: "An igloo's template is blocked",
+			Body:  "The template version it was built from is blocked. On " + grace.UTC().Format(noticeTime) + " Iglu saves it and stops it, and it cannot start until it moves to a newer version. Push any work you want to keep.",
+		}); err != nil {
+			return false, err
+		}
 	}
-	_, err = r.svc.Park(ctx, t.ID.String(), why)
-	return true, err
+	return false, nil
 }
+
+// noticeTime is how notices name a moment.
+const noticeTime = "2 January 2006 at 15:04 UTC"
 
 // reclamp holds the igloo's settings to its owner's entitlements (spec §5.4:
 // when entitlements shrink, the settings are clamped, audited and the owner

@@ -265,3 +265,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Igloos whose owner is suspended, or that reach their maximum lifetime, are saved and
   stopped automatically, with a warning a day before the lifetime ends. The three
   newest autosaves are kept. Saved igloos can be started again.
+- A suspended person's igloos are deleted after `identity.suspended_delete_days`
+  (default 14) unless on legal hold. Igloos on a blocked template version keep running
+  for `igloos.blocked_template_grace_days` (default 14), with a notice to the owner,
+  then are saved and stopped.

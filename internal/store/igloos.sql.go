@@ -479,6 +479,35 @@ func (q *Queries) IgloosOf(ctx context.Context, ownerID pgtype.UUID) ([]Igloo, e
 	return items, nil
 }
 
+const igloosOfLongSuspended = `-- name: IgloosOfLongSuspended :many
+SELECT i.id FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE u.status = 'suspended' AND u.suspended_at < $1 AND NOT i.legal_hold
+  AND i.status IN ('queued', 'running', 'stopped', 'saved', 'error')
+ORDER BY i.id
+`
+
+// Igloos whose owners have been suspended since before @before, which may be
+// deleted (spec §4): not on legal hold, not busy.
+func (q *Queries) IgloosOfLongSuspended(ctx context.Context, before pgtype.Timestamptz) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, igloosOfLongSuspended, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const igloosWithContainers = `-- name: IgloosWithContainers :many
 SELECT id, vmid::int AS vmid, status, owner_id FROM igloos
 WHERE vmid IS NOT NULL AND status NOT IN ('queued', 'creating', 'archived', 'error')
@@ -694,8 +723,10 @@ func (q *Queries) ReclampIglooSettings(ctx context.Context, arg ReclampIglooSett
 
 const reconcileTargets = `-- name: ReconcileTargets :many
 SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent_control_sealed, i.settings_json, i.settings_hash,
-       i.created_at, u.status AS owner_status
+       i.created_at, u.status AS owner_status,
+       (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at
 FROM igloos i JOIN users u ON u.id = i.owner_id
+LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE i.status = 'running' AND i.vmid IS NOT NULL AND i.ip IS NOT NULL AND i.node <> ''
 ORDER BY i.id
 `
@@ -712,6 +743,7 @@ type ReconcileTargetsRow struct {
 	SettingsHash         string
 	CreatedAt            pgtype.Timestamptz
 	OwnerStatus          string
+	TemplateBlockedAt    pgtype.Timestamptz
 }
 
 // Running igloos, for the reconcile loop (spec §12.5).
@@ -736,6 +768,7 @@ func (q *Queries) ReconcileTargets(ctx context.Context) ([]ReconcileTargetsRow, 
 			&i.SettingsHash,
 			&i.CreatedAt,
 			&i.OwnerStatus,
+			&i.TemplateBlockedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -931,6 +964,23 @@ func (q *Queries) StuckIgloos(ctx context.Context, before pgtype.Timestamptz) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const templateBlockedAt = `-- name: TemplateBlockedAt :one
+SELECT blocked_at FROM templates WHERE id = $1 AND version = $2 AND status = 'blocked'
+`
+
+type TemplateBlockedAtParams struct {
+	TemplateID string
+	Version    string
+}
+
+// When the igloo's template version was blocked; empty when it is not.
+func (q *Queries) TemplateBlockedAt(ctx context.Context, arg TemplateBlockedAtParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, templateBlockedAt, arg.TemplateID, arg.Version)
+	var blocked_at pgtype.Timestamptz
+	err := row.Scan(&blocked_at)
+	return blocked_at, err
 }
 
 const unenrolledIgloos = `-- name: UnenrolledIgloos :many

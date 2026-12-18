@@ -53,6 +53,7 @@ One row per person. Created on their first sign-in.
 | `email` | `text` | yes | From the provider. Never used to match accounts. |
 | `status` | `text` | no | `active` or `suspended`. |
 | `suspended_reason` | `text` | yes | Set exactly when `status` is `suspended` (a check constraint): `provider` when a sign-in provider stopped vouching for the person, which their next verified sign-in lifts, or `manual` when a person suspended them. |
+| `suspended_at` | `timestamptz` | yes | When the person was suspended; cleared on reinstatement. Their igloos are deleted `identity.suspended_delete_days` after it (§4). Empty for a suspension older than this column: nothing is deleted on it. |
 | `created_at` | `timestamptz` | no | Defaults to `now()`. |
 | `last_login_at` | `timestamptz` | yes | |
 | `department` | `text` | yes | From Microsoft Graph, written at every Microsoft sign-in and token refresh (migration `00007`). Null when the directory says nothing or the person has no Microsoft account. |
@@ -557,6 +558,7 @@ policy name.
 | `scanned_at` | `timestamptz` | yes | |
 | `min_role` | `text` | no | |
 | `enrol_key_hash` | `bytea` | yes | SHA-256 of the enrolment key, set by `iglu-admin template register` (§12.3). |
+| `blocked_at` | `timestamptz` | yes | When the version was blocked. Igloos on it run until `igloos.blocked_template_grace_days` after it (§12.7). Whatever blocks a version sets it. |
 
 ### `ip_allocations`
 

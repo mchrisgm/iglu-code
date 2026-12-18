@@ -3177,3 +3177,26 @@ themselves, "including nested groups". It does not say what
 - **Idle stop** moves to row 18: `last_active_at` is written only by the workspace
   proxy (§20), and stopping on a value nobody updates would stop every igloo an hour
   after it was made.
+
+## D-130: Deleting suspended people's igloos, and blocked templates' grace (§4, §12.7)
+
+- **When suspended.** `users.suspended_at`, set by the suspend queries (a hand
+  suspension of someone a provider already suspended keeps the first time) and cleared
+  on reinstatement. Existing suspensions get the migration's time. No check constraint
+  ties it to `status`: many tests and any hand-written fix set the status alone, and an
+  empty value only means nothing is deleted.
+- **Deleting.** `identity.suspended_delete_days` (global, default 14, 1 to 3650, seeded
+  from `SUSPENDED_DELETE_DAYS`). Each reconcile pass deletes, through the normal delete
+  action (rename first, address released), the igloos of people suspended before that
+  many days ago that are `queued`, `running`, `stopped`, `saved` or `error` and not on
+  legal hold. Audited as `igloo.delete` with no actor and a `reason`. A transfer before
+  then (§25) will take an igloo out of this by changing its owner.
+- **Blocked templates.** `templates.blocked_at`, set by whatever blocks a version (no
+  Iglu feature does yet: blocking comes with change approval) and backfilled for
+  blocked rows. `igloos.blocked_template_grace_days` (global, default 14, 0 to 365): a
+  running igloo on a blocked version gets one `igloo.template_blocked` notice (key per
+  igloo and block time) and keeps running; at the end it is parked, and starting it is
+  refused (409 `template_blocked`) until it moves to a newer version (§12.7 "Move to new
+  template", later). The banner is UI work with the igloo page.
+- **Audit details.** An action's audit record now merges details the caller gives
+  (here the `reason`) under the owner and previous status.

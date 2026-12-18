@@ -3,10 +3,15 @@ package igloos
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -81,8 +86,30 @@ func lifetimeEnd(settings []byte, created time.Time) (time.Time, bool, error) {
 	return created.AddDate(0, 0, s.Days), s.Days > 0, nil
 }
 
+// days reads a global setting counted in days, or its default.
+func (s *Service) days(key string) int {
+	if s.Settings != nil {
+		var n int
+		if err := s.Settings.Decode(key, &n); err == nil {
+			return n
+		} else {
+			slog.Error("a setting could not be read; using its default", "key", key, "error", err.Error())
+		}
+	}
+	def, _ := registry.Lookup(key)
+	n, _ := def.Default.(int)
+	return n
+}
+
+// graceEnd is when igloos on a template version blocked at blocked must
+// stop (igloos.blocked_template_grace_days, spec §12.7).
+func (s *Service) graceEnd(blocked time.Time) time.Time {
+	return blocked.AddDate(0, 0, s.days("igloos.blocked_template_grace_days"))
+}
+
 // startable refuses to start an igloo that a rule keeps stopped: its owner
-// is suspended, or it has reached its maximum lifetime.
+// is suspended, it has reached its maximum lifetime, or its template
+// version is blocked and the grace period is over.
 func (s *Service) startable(ctx context.Context, ig Igloo) error {
 	status, err := store.New(s.pool).UserStatus(ctx, ig.OwnerID)
 	if err != nil {
@@ -97,6 +124,16 @@ func (s *Service) startable(ctx context.Context, ig Igloo) error {
 	}
 	if limited && !s.Now().Before(end) {
 		return &Refusal{"expired", "This igloo has reached its maximum lifetime, so it cannot start again. Its files are kept in its save points."}
+	}
+	blocked, err := store.New(s.pool).TemplateBlockedAt(ctx, store.TemplateBlockedAtParams{TemplateID: ig.TemplateID, Version: ig.TemplateVersion})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if blocked.Valid && !s.Now().Before(s.graceEnd(blocked.Time)) {
+		return &Refusal{"template_blocked", "This igloo's template version " + ig.TemplateVersion + " is blocked, so it cannot start until it moves to a newer version."}
 	}
 	return nil
 }

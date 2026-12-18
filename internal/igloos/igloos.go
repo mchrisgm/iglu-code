@@ -47,6 +47,10 @@ type Service struct {
 	Enrolled func()
 	// Dial reaches an igloo's agent (DialAgent outside tests and mock mode).
 	Dial Dialer
+	// Settings, if set, gives global settings; unset, their defaults apply.
+	Settings interface {
+		Decode(key string, into any) error
+	}
 	// agentWait is how long Iglu waits for an agent that has just started to
 	// answer, asking every retry.
 	agentWait, retry time.Duration
