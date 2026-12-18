@@ -649,6 +649,52 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/clone:
+    post:
+      operationId: cloneIntoIgloo
+      summary: Clone a repository into a running igloo.
+      description: |
+        Spec §10: clones a repository the igloo's owner may clone (see
+        `GET /api/repos`) into a folder named after it under
+        `/home/dev/work`, with the owner's own access at the provider. Only
+        the owner may: an admin's control of igloos does not extend to the
+        owner's access (403). The igloo moves to `cloning` at once and the
+        answer is 202; it is `running` again when git is done. A clone that
+        fails (a missing branch, a folder of that name already there) leaves
+        the igloo running, records a `clone.failed` event and sends the
+        owner an `igloo.clone_failed` notice. 404 also for a repository the
+        owner may not clone; 400 for a branch git would not accept; 409 when
+        the igloo is not running or the owner must sign in with the
+        provider again. `Idempotency-Key` as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CloneRequest"
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/igloos/validate-settings:
     post:
       operationId: validateSettings
@@ -3277,6 +3323,25 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
   schemas:
+    CloneRequest:
+      type: object
+      additionalProperties: false
+      required: [provider, repo]
+      properties:
+        provider:
+          $ref: "#/components/schemas/SourceProvider"
+        repo:
+          type: string
+          minLength: 1
+          maxLength: 400
+          description: The repository's full name, as `GET /api/repos` gives it.
+        branch:
+          type: string
+          maxLength: 250
+          description: The branch to check out; the repository's default when left out.
+        shallow:
+          type: boolean
+          description: Clone only the latest commit (`--depth 1`), for large repositories.
     SourceProvider:
       type: string
       enum: [github, azure_devops]

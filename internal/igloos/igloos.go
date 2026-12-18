@@ -18,6 +18,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -50,6 +51,12 @@ type Service struct {
 	// Settings, if set, gives global settings; unset, their defaults apply.
 	Settings interface {
 		Decode(key string, into any) error
+	}
+	// Repos, if set, says which repositories an owner may clone and how.
+	Repos RepoSource
+	// Notices, if set, tells owners about clones that failed.
+	Notices interface {
+		Send(ctx context.Context, users []string, n notify.Notice) (int, error)
 	}
 	// agentWait is how long Iglu waits for an agent that has just started to
 	// answer, asking every retry.

@@ -85,6 +85,33 @@ func (s *Server) RestartIgloo(ctx context.Context, request RestartIglooRequestOb
 	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "restart", s.igloos.Restart)
 }
 
+// CloneIntoIgloo clones a repository into the owner's running igloo with
+// the owner's own provider access (spec §10).
+func (s *Server) CloneIntoIgloo(ctx context.Context, request CloneIntoIglooRequestObject) (CloneIntoIglooResponseObject, error) {
+	b := request.Body
+	if b == nil || !b.Provider.Valid() || b.Repo == "" || len(b.Repo) > 400 || (b.Branch != nil && len(*b.Branch) > 250) {
+		return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_request",
+			Message: "Send the provider and the repository's full name, as the repository list gives them."}})
+	}
+	ref := igloos.RepoRef{Provider: string(b.Provider), Repo: b.Repo}
+	if b.Branch != nil {
+		ref.Branch = *b.Branch
+	}
+	if b.Shallow != nil {
+		ref.Shallow = *b.Shallow
+	}
+	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "clone", func(ctx context.Context, id string, by audit.Event) (igloos.Igloo, error) {
+		// Iglu clones as the owner, so no one else may ask it to.
+		if ig, err := s.igloos.Get(ctx, id); err != nil || ig.OwnerID.String() != by.Actor.UserID {
+			if err != nil {
+				return ig, err
+			}
+			return igloos.Igloo{}, &igloos.Refusal{Code: "owner_only", Message: "Only the igloo's owner can clone into it: Iglu clones with their own access."}
+		}
+		return s.igloos.Clone(ctx, id, by, ref)
+	})
+}
+
 // unconfirmed stops a destructive action that was not confirmed, saying
 // what it would discard.
 type unconfirmed struct {
@@ -309,9 +336,10 @@ func (s *Server) iglooActOn(ctx context.Context, session identity.Session, id, n
 		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "busy",
 			Message: "The igloo is " + busy.Status + " just now. Try again when it has finished."}})
 	case errors.As(err, &no):
-		status := http.StatusConflict
-		if no.Code == "no_save_point" {
-			status = http.StatusNotFound
+		status := map[string]int{"no_save_point": http.StatusNotFound, "no_repo": http.StatusNotFound,
+			"bad_clone": http.StatusBadRequest, "owner_only": http.StatusForbidden}[no.Code]
+		if status == 0 {
+			status = http.StatusConflict
 		}
 		return refusedAnswer(refused{status: status, body: Error{Error: no.Code, Message: no.Message}})
 	case errors.As(err, &confirm):
@@ -393,6 +421,7 @@ func (a answer) write(w http.ResponseWriter) error {
 }
 
 func (a answer) VisitStartIglooResponse(w http.ResponseWriter) error      { return a.write(w) }
+func (a answer) VisitCloneIntoIglooResponse(w http.ResponseWriter) error  { return a.write(w) }
 func (a answer) VisitStopIglooResponse(w http.ResponseWriter) error       { return a.write(w) }
 func (a answer) VisitRestartIglooResponse(w http.ResponseWriter) error    { return a.write(w) }
 func (a answer) VisitSnapshotIglooResponse(w http.ResponseWriter) error   { return a.write(w) }

@@ -829,6 +829,19 @@ type AuthProviders struct {
 	} `json:"providers"`
 }
 
+// CloneRequest defines model for CloneRequest.
+type CloneRequest struct {
+	// Branch The branch to check out; the repository's default when left out.
+	Branch   *string        `json:"branch,omitempty"`
+	Provider SourceProvider `json:"provider"`
+
+	// Repo The repository's full name, as `GET /api/repos` gives it.
+	Repo string `json:"repo"`
+
+	// Shallow Clone only the latest commit (`--depth 1`), for large repositories.
+	Shallow *bool `json:"shallow,omitempty"`
+}
+
 // EffectivePermission defines model for EffectivePermission.
 type EffectivePermission struct {
 	// From The names of the roles that hold the permission as their own: this role, or roles it inherits from.
@@ -1916,6 +1929,14 @@ type DeleteIglooParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// CloneIntoIglooParams defines parameters for CloneIntoIgloo.
+type CloneIntoIglooParams struct {
+	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
+	// the person means. For 24 hours, the same key from the same person
+	// returns the first answer instead of acting again (spec §12.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // ResetIglooJSONBody defines body for ResetIgloo for application/json ContentType.
 type ResetIglooJSONBody struct {
 	Confirm *bool `json:"confirm,omitempty"`
@@ -2111,6 +2132,9 @@ type SetGroupValueJSONRequestBody SetGroupValueJSONBody
 
 // ValidateSettingsJSONRequestBody defines body for ValidateSettings for application/json ContentType.
 type ValidateSettingsJSONRequestBody = SettingsCheck
+
+// CloneIntoIglooJSONRequestBody defines body for CloneIntoIgloo for application/json ContentType.
+type CloneIntoIglooJSONRequestBody = CloneRequest
 
 // ResetIglooJSONRequestBody defines body for ResetIgloo for application/json ContentType.
 type ResetIglooJSONRequestBody ResetIglooJSONBody
@@ -2321,6 +2345,9 @@ type ServerInterface interface {
 	// GetIgloo One igloo.
 	// (GET /api/igloos/{id})
 	GetIgloo(w http.ResponseWriter, r *http.Request, id IglooId)
+	// CloneIntoIgloo Clone a repository into a running igloo.
+	// (POST /api/igloos/{id}/clone)
+	CloneIntoIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params CloneIntoIglooParams)
 	// ResetIgloo Return an igloo to its base snapshot.
 	// (POST /api/igloos/{id}/reset)
 	ResetIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params ResetIglooParams)
@@ -4167,6 +4194,56 @@ func (siw *ServerInterfaceWrapper) GetIgloo(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// CloneIntoIgloo operation middleware
+func (siw *ServerInterfaceWrapper) CloneIntoIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CloneIntoIglooParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CloneIntoIgloo(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ResetIgloo operation middleware
 func (siw *ServerInterfaceWrapper) ResetIgloo(w http.ResponseWriter, r *http.Request) {
 
@@ -5278,6 +5355,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/start", wrapper.StartIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/stop", wrapper.StopIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/restart", wrapper.RestartIgloo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/clone", wrapper.CloneIntoIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/validate-settings", wrapper.ValidateSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/link/{provider}", wrapper.StartLink)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/identities/{id}", wrapper.UnlinkIdentity)
@@ -9516,6 +9594,114 @@ func (response GetIgloo404JSONResponse) VisitGetIglooResponse(w http.ResponseWri
 	return err
 }
 
+type CloneIntoIglooRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params CloneIntoIglooParams
+	Body   *CloneIntoIglooJSONRequestBody
+}
+
+type CloneIntoIglooResponseObject interface {
+	VisitCloneIntoIglooResponse(w http.ResponseWriter) error
+}
+
+type CloneIntoIgloo202JSONResponse Igloo
+
+func (response CloneIntoIgloo202JSONResponse) VisitCloneIntoIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloneIntoIgloo400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CloneIntoIgloo400JSONResponse) VisitCloneIntoIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloneIntoIgloo401JSONResponse Error
+
+func (response CloneIntoIgloo401JSONResponse) VisitCloneIntoIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloneIntoIgloo403JSONResponse Error
+
+func (response CloneIntoIgloo403JSONResponse) VisitCloneIntoIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloneIntoIgloo404JSONResponse Error
+
+func (response CloneIntoIgloo404JSONResponse) VisitCloneIntoIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloneIntoIgloo409JSONResponse Error
+
+func (response CloneIntoIgloo409JSONResponse) VisitCloneIntoIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloneIntoIgloo422JSONResponse Error
+
+func (response CloneIntoIgloo422JSONResponse) VisitCloneIntoIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ResetIglooRequestObject struct {
 	Id     IglooId `json:"id"`
 	Params ResetIglooParams
@@ -11713,6 +11899,9 @@ type StrictServerInterface interface {
 	// GetIgloo One igloo.
 	// (GET /api/igloos/{id})
 	GetIgloo(ctx context.Context, request GetIglooRequestObject) (GetIglooResponseObject, error)
+	// CloneIntoIgloo Clone a repository into a running igloo.
+	// (POST /api/igloos/{id}/clone)
+	CloneIntoIgloo(ctx context.Context, request CloneIntoIglooRequestObject) (CloneIntoIglooResponseObject, error)
 	// ResetIgloo Return an igloo to its base snapshot.
 	// (POST /api/igloos/{id}/reset)
 	ResetIgloo(ctx context.Context, request ResetIglooRequestObject) (ResetIglooResponseObject, error)
@@ -13550,6 +13739,40 @@ func (sh *strictHandler) GetIgloo(w http.ResponseWriter, r *http.Request, id Igl
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetIglooResponseObject); ok {
 		if err := validResponse.VisitGetIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CloneIntoIgloo operation middleware
+func (sh *strictHandler) CloneIntoIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params CloneIntoIglooParams) {
+	var request CloneIntoIglooRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body CloneIntoIglooJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CloneIntoIgloo(ctx, request.(CloneIntoIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CloneIntoIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CloneIntoIglooResponseObject); ok {
+		if err := validResponse.VisitCloneIntoIglooResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

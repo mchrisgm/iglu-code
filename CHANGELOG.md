@@ -276,3 +276,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Azure DevOps repositories: list `source.ado_orgs` (seeded from `ADO_ORGS`) and people
   who signed in with Microsoft see the repositories and branches Azure DevOps lets them
   see. The app registration needs the delegated Azure DevOps permission `vso.code`.
+- `POST /api/igloos/{id}/clone` clones a repository the owner may clone into their
+  running igloo, under `/home/dev/work`, with the owner's own access; the first
+  configure clones the repositories an igloo was created with. A failed clone leaves
+  the igloo running and notifies the owner.

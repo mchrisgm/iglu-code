@@ -5,6 +5,7 @@ package source
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -209,4 +210,19 @@ func (s *Service) Branches(ctx context.Context, userID, provider, fullName strin
 	}
 	slices.Sort(branches)
 	return branches, nil
+}
+
+// Authorization is the HTTP Authorization header git sends to clone as the
+// person. GitHub takes the token as the password with the user name
+// x-access-token, as it documents for app tokens; Azure DevOps takes a
+// bearer header, as Microsoft documents for Entra tokens with git.
+func (s *Service) Authorization(ctx context.Context, userID, provider string) (string, error) {
+	token, err := s.tokens(ctx, userID, provider)
+	if err != nil {
+		return "", err
+	}
+	if provider == AzureDevOps {
+		return "bearer " + token, nil
+	}
+	return "Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+token)), nil
 }
