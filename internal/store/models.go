@@ -185,6 +185,15 @@ type IglooOrphan struct {
 	LastSeen  pgtype.Timestamptz
 }
 
+type IglooPreset struct {
+	ID         pgtype.UUID
+	UserID     pgtype.UUID
+	Name       string
+	TemplateID string
+	Settings   []byte
+	UpdatedAt  pgtype.Timestamptz
+}
+
 type InternalCa struct {
 	ID        int16
 	CertPem   string

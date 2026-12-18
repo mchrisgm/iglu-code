@@ -212,6 +212,22 @@ func (q *Queries) CountIgloosOf(ctx context.Context, ownerID pgtype.UUID) (Count
 	return i, err
 }
 
+const countPresetsOtherThan = `-- name: CountPresetsOtherThan :one
+SELECT count(*) FROM igloo_presets WHERE user_id = $1 AND name <> $2
+`
+
+type CountPresetsOtherThanParams struct {
+	UserID pgtype.UUID
+	Name   string
+}
+
+func (q *Queries) CountPresetsOtherThan(ctx context.Context, arg CountPresetsOtherThanParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countPresetsOtherThan, arg.UserID, arg.Name)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteIgloo = `-- name: DeleteIgloo :execrows
 DELETE FROM igloos WHERE id = $1 AND status = 'deleting'
 `
@@ -234,6 +250,23 @@ DELETE FROM igloo_orphans WHERE NOT (vmid = ANY(coalesce($1::int[], '{}')))
 func (q *Queries) DeleteIglooOrphansExcept(ctx context.Context, vmids []int32) error {
 	_, err := q.db.Exec(ctx, deleteIglooOrphansExcept, vmids)
 	return err
+}
+
+const deletePreset = `-- name: DeletePreset :execrows
+DELETE FROM igloo_presets WHERE id = $1 AND user_id = $2
+`
+
+type DeletePresetParams struct {
+	ID     pgtype.UUID
+	UserID pgtype.UUID
+}
+
+func (q *Queries) DeletePreset(ctx context.Context, arg DeletePresetParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePreset, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const enrolCandidate = `-- name: EnrolCandidate :one
@@ -674,6 +707,16 @@ func (q *Queries) LockOwnerIgloos(ctx context.Context, ownerID string) error {
 	return err
 }
 
+const lockPresetsOf = `-- name: LockPresetsOf :exec
+SELECT pg_advisory_xact_lock(hashtextextended('igloo_presets:' || $1::text, 0))
+`
+
+// Serialises saving presets for one person, so the limit of five holds.
+func (q *Queries) LockPresetsOf(ctx context.Context, userID string) error {
+	_, err := q.db.Exec(ctx, lockPresetsOf, userID)
+	return err
+}
+
 const markIglooError = `-- name: MarkIglooError :execrows
 UPDATE igloos SET status = 'error', error = $1, status_detail = '', status_at = now()
 WHERE id = $2 AND status = $3
@@ -718,6 +761,38 @@ func (q *Queries) MoveIglooStatus(ctx context.Context, arg MoveIglooStatusParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const presetsOf = `-- name: PresetsOf :many
+SELECT id, user_id, name, template_id, settings, updated_at FROM igloo_presets WHERE user_id = $1 ORDER BY name
+`
+
+// A person's new-igloo presets, by name (spec §6).
+func (q *Queries) PresetsOf(ctx context.Context, userID pgtype.UUID) ([]IglooPreset, error) {
+	rows, err := q.db.Query(ctx, presetsOf, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IglooPreset
+	for rows.Next() {
+		var i IglooPreset
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Name,
+			&i.TemplateID,
+			&i.Settings,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const provisionPlan = `-- name: ProvisionPlan :one
@@ -1124,6 +1199,39 @@ func (q *Queries) UpsertIglooOrphan(ctx context.Context, arg UpsertIglooOrphanPa
 		arg.Tags,
 	)
 	return err
+}
+
+const upsertPreset = `-- name: UpsertPreset :one
+INSERT INTO igloo_presets (user_id, name, template_id, settings)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (user_id, name) DO UPDATE SET template_id = excluded.template_id, settings = excluded.settings, updated_at = now()
+RETURNING id, user_id, name, template_id, settings, updated_at
+`
+
+type UpsertPresetParams struct {
+	UserID     pgtype.UUID
+	Name       string
+	TemplateID string
+	Settings   []byte
+}
+
+func (q *Queries) UpsertPreset(ctx context.Context, arg UpsertPresetParams) (IglooPreset, error) {
+	row := q.db.QueryRow(ctx, upsertPreset,
+		arg.UserID,
+		arg.Name,
+		arg.TemplateID,
+		arg.Settings,
+	)
+	var i IglooPreset
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.TemplateID,
+		&i.Settings,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const upsertTemplate = `-- name: UpsertTemplate :exec

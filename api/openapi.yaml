@@ -2955,6 +2955,76 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/me/igloo-presets:
+    get:
+      operationId: listIglooPresets
+      summary: The signed-in person's new-igloo presets, by name.
+      tags: [me]
+      responses:
+        "200":
+          description: The presets.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [presets]
+                properties:
+                  presets:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IglooPreset"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: saveIglooPreset
+      summary: Save the new-igloo dialog's choices as a named preset.
+      description: |
+        Up to five per person (spec §6); a preset of the same name is replaced.
+        The settings are checked against the person's entitlements now, 422
+        `settings_not_allowed` listing each violation, and again when the
+        preset is used, as entitlements change. 409 `preset_limit` at five.
+      tags: [me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewIglooPreset"
+      responses:
+        "200":
+          description: The preset as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooPreset"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/me/igloo-presets/{id}:
+    delete:
+      operationId: deleteIglooPreset
+      summary: Delete one of the signed-in person's presets.
+      description: 404 `no_preset` when the person has no preset with that id.
+      tags: [me]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/access-requests:
     get:
       operationId: listAccessRequestsToDecide
@@ -3429,6 +3499,41 @@ components:
         settings:
           type: object
           description: Igloo setting key → chosen value, as for validate-settings.
+          maxProperties: 200
+          additionalProperties: true
+    IglooPreset:
+      type: object
+      required: [id, name, template_id, settings, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        template_id:
+          type: string
+          description: Empty when the preset names no template.
+        settings:
+          type: object
+          description: Igloo setting key → value, as chosen when saved.
+          additionalProperties: true
+        updated_at:
+          type: string
+          format: date-time
+    NewIglooPreset:
+      type: object
+      additionalProperties: false
+      required: [name, settings]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        template_id:
+          type: string
+          maxLength: 63
+        settings:
+          type: object
           maxProperties: 200
           additionalProperties: true
     IglooChoices:

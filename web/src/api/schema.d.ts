@@ -1751,6 +1751,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/igloo-presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in person's new-igloo presets, by name. */
+        get: operations["listIglooPresets"];
+        put?: never;
+        /**
+         * Save the new-igloo dialog's choices as a named preset.
+         * @description Up to five per person (spec §6); a preset of the same name is replaced.
+         *     The settings are checked against the person's entitlements now, 422
+         *     `settings_not_allowed` listing each violation, and again when the
+         *     preset is used, as entitlements change. 409 `preset_limit` at five.
+         */
+        post: operations["saveIglooPreset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/igloo-presets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete one of the signed-in person's presets.
+         * @description 404 `no_preset` when the person has no preset with that id.
+         */
+        delete: operations["deleteIglooPreset"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/access-requests": {
         parameters: {
             query?: never;
@@ -1996,6 +2040,26 @@ export interface components {
             /** @description Cloned when the igloo first starts. Leave out for a blank workspace. */
             repos?: components["schemas"]["CloneRequest"][];
             /** @description Igloo setting key → chosen value, as for validate-settings. */
+            settings: {
+                [key: string]: unknown;
+            };
+        };
+        IglooPreset: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Empty when the preset names no template. */
+            template_id: string;
+            /** @description Igloo setting key → value, as chosen when saved. */
+            settings: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            updated_at: string;
+        };
+        NewIglooPreset: {
+            name: string;
+            template_id?: string;
             settings: {
                 [key: string]: unknown;
             };
@@ -5407,6 +5471,79 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Withdrawn. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listIglooPresets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The presets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        presets: components["schemas"]["IglooPreset"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    saveIglooPreset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewIglooPreset"];
+            };
+        };
+        responses: {
+            /** @description The preset as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooPreset"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteIglooPreset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
             204: {
                 headers: {
                     [name: string]: unknown;

@@ -3396,3 +3396,17 @@ themselves, "including nested groups". It does not say what
   shows where it failed; it can be closed while the card carries on.
 - **Presets** ("Save as my preset", up to 5) need a table and an API, so they are their
   own slice (row 16e).
+
+## D-139: Personal presets in the new-igloo dialog (§6)
+
+- **Stored per person** in `igloo_presets` (name, template, settings), at most five,
+  with the name unique per person; saving under a name already used replaces that
+  preset, which is how a person at five updates one. The limit holds under concurrent
+  saves through a per-person advisory lock.
+- **Checked twice**, as §6 asks: on save against the person's entitlements now (422
+  `settings_not_allowed` with each violation), and on use, when the dialog puts the
+  preset over the policy defaults and the live check flags anything the person may
+  no longer choose. A preset's template is chosen only if it is still usable.
+- **Endpoints** sit under `/api/me/igloo-presets` (list, save, delete). They are not
+  audited: a preset is a personal convenience that grants nothing, like a muted
+  notice kind.
