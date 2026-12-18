@@ -340,8 +340,8 @@ them cannot be saved by you.
 
 ## Giving and removing roles in Iglu
 
-**Roles & admins** has a second tab, **Assignments**: every role given to a person or
-an Entra group, with its scope, when it ends and the reason. An assignment that ends
+**Roles & admins** has a second tab, **Assignments**: every role given to a person,
+an Iglu group or an Entra group, with its scope, when it ends and the reason. An assignment that ends
 within 7 days is marked **Ends in N days**; one that has ended is marked **Expired**,
 and one for an account that does not match the admin account rule **Not in effect**.
 
@@ -352,14 +352,22 @@ To give a role:
 
 1. Choose the role. If it gives something you do not hold, Iglu says so here.
 2. Search for the person by name or sign-in name and choose them. Only people who
-   have signed in with Microsoft are found. For an Entra group, choose **An Entra
-   group** and paste its Object ID from Microsoft Entra.
-3. Leave the role for the whole organisation, or tick **Limit to cost centres** and
-   list them. Iglu names the permissions that then do not count.
+   have signed in with Microsoft are found. For an Iglu group, choose **An Iglu
+   group** and pick it from the list. For an Entra group, choose **An Entra group**
+   and paste its Object ID from Microsoft Entra.
+3. Under **Where it counts**, leave **The whole organisation**, or choose **Some
+   groups** and tick them (and **Include the groups below** if those count too), or
+   **Some cost centres** and list them. Iglu names the permissions that then do not
+   count.
 4. Optionally tick **Only when activated** for a [just-in-time role](#just-in-time-roles).
 5. Optionally set an end date (the role stops at the end of that day) and a reason.
 
 ![Giving a role](../screenshots/give-role-desktop.png)
+
+![Giving a role to an Iglu group for some groups](../screenshots/give-role-group-desktop.png)
+
+The list and the admin directory name groups when you can read them (`groups.read`);
+otherwise they count them.
 
 Removing asks you to confirm and takes effect at once. The rules under
 [Giving roles](#giving-roles) apply here too, and Iglu shows the reason when it

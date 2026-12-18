@@ -21,7 +21,7 @@ test('an admin gives a role for some cost centres until a date, sees it end soon
   await choose(page, 'security', person)
 
   await expect(page.getByRole('combobox', { name: 'Role' })).not.toHaveAccessibleDescription(/You cannot give/)
-  await page.getByRole('checkbox', { name: 'Limit to cost centres' }).check()
+  await page.getByRole('combobox', { name: 'Where it counts' }).selectOption({ label: 'Some cost centres' })
   await page.getByRole('textbox', { name: 'Cost centres' }).fill('CC-100, CC-200')
   // Some of what the role gives only counts for the whole organisation.
   await expect(page.locator('[data-tour="assignment-scope-warning"]')).toContainText('ops.freeze')
@@ -114,4 +114,65 @@ test('someone who only reads roles sees assignments and no way to change them', 
   await page.goto('/admin/assignments/new')
   await expect(page.getByRole('heading', { name: 'You can’t give roles' })).toBeVisible()
   await expect(page.getByRole('alert')).toContainText('roles.assign')
+})
+
+/** An Iglu group by name, made by the signed-in admin if no earlier run made it. */
+async function ensureGroup(page: Page, name: string, parent?: string): Promise<string> {
+  return page.evaluate(
+    async ({ name, parent }) => {
+      const { groups } = (await (await fetch('/api/admin/groups')).json()) as { groups: { id: string; name: string }[] }
+      const found = groups.find((g) => g.name === name)
+      if (found) return found.id
+      const me = (await (await fetch('/api/me')).json()) as { id: string }
+      const res = await fetch('/api/admin/groups', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, owners: [me.id], parents: parent ? [parent] : [] }),
+      })
+      return ((await res.json()) as { id: string }).id
+    },
+    { name, parent },
+  )
+}
+
+test('an admin gives a role to an Iglu group for some groups and those below', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const desk = `Desk ${project}`
+  const night = `Night desk ${project}`
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/assignments')
+  await expect(page.getByRole('list', { name: 'Assignments' })).toBeVisible()
+  const parent = await ensureGroup(page, desk)
+  await ensureGroup(page, night, parent)
+  const left = page.getByRole('button', { name: `Remove helpdesk from Group ${desk}` })
+  for (let n = await left.count(); n > 0; n--) {
+    await left.first().click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove role' }).click()
+    await expect(left).toHaveCount(n - 1)
+  }
+
+  await page.getByRole('link', { name: 'Give a role' }).click()
+  await page.getByRole('combobox', { name: 'Role' }).selectOption({ label: 'helpdesk' })
+  await page.getByRole('combobox', { name: 'Give it to' }).selectOption({ label: 'An Iglu group' })
+  await page.getByRole('combobox', { name: 'Group' }).selectOption({ label: desk })
+  await page.getByRole('combobox', { name: 'Where it counts' }).selectOption({ label: 'Some groups' })
+  await page.getByRole('button', { name: 'Give role' }).click()
+  await expect(page.getByRole('group', { name: 'Groups it counts for' })).toHaveAccessibleDescription(/Choose at least one group/)
+  await page.getByRole('checkbox', { name: night }).check()
+  await page.getByRole('checkbox', { name: 'Include the groups below' }).check()
+  await expect(page.locator('[data-tour="assignment-scope-warning"]')).toContainText('Limited to part of the organisation')
+
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  await shot(page, 'give-role-group', project)
+
+  await page.getByRole('button', { name: 'Give role' }).click()
+  await expect(page.getByText(`helpdesk given to Group ${desk}.`)).toHaveRole('status')
+  const row = page.getByRole('list', { name: 'Assignments' }).getByRole('listitem').filter({ hasText: `Group ${desk}` })
+  await expect(row).toContainText(`Group ${night} and the groups below`)
+
+  await row.getByRole('button', { name: `Remove helpdesk from Group ${desk}` }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove role' }).click()
+  await expect(row).toHaveCount(0)
 })

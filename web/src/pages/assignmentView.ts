@@ -13,9 +13,20 @@ export function expiry(expiresAt: string | undefined, now: Date): { text: string
   return { text: days === 0 ? 'Ends today' : days === 1 ? 'Ends tomorrow' : `Ends in ${days} days`, warn: true }
 }
 
-export function scopeText(scope: AssignmentScope): string {
+/** Group names by id, from the groups list; empty when it cannot be read. */
+export type GroupNames = ReadonlyMap<string, string>
+
+export function scopeText(scope: AssignmentScope, names: GroupNames = new Map()): string {
   if (scope.type === 'global') return 'Whole organisation'
-  if (scope.type !== 'cost_centres') return 'Selected groups'
+  if (scope.type === 'groups') {
+    const ids = scope.group_ids ?? []
+    if (ids.length === 0) return 'No groups'
+    const known = ids.flatMap((id) => names.get(id) ?? [])
+    const below = scope.include_descendants ? ' and the groups below' : ''
+    if (known.length === 0) return `${ids.length === 1 ? '1 group' : `${ids.length} groups`}${below}`
+    const more = ids.length - known.length
+    return `${ids.length === 1 ? 'Group' : 'Groups'} ${known.join(', ')}${more > 0 ? `, ${more} more` : ''}${below}`
+  }
   const values = scope.values ?? []
   return `${values.length === 1 ? 'Cost centre' : 'Cost centres'} ${values.join(', ')}`
 }
@@ -44,10 +55,13 @@ export function missingToGive(role: Role | undefined, held: string[], scoped: bo
   return (role?.effective ?? []).map((e) => e.permission).filter((p) => !held.includes(p) && !skipped.includes(p))
 }
 
-/** How an admin came to hold a role, in the admin directory (spec §4.1). A group has no name here, only its id. */
-export function heldThrough(role: AdminRole): string {
+/** How an admin came to hold a role, in the admin directory (spec §4.1). An Entra group has no name here, only its object ID. */
+export function heldThrough(role: AdminRole, names: GroupNames = new Map()): string {
   if (role.principal_type === 'user') return 'Given directly'
-  if (role.principal_type === 'iglu_group') return `Through group ${role.principal_id}`
+  if (role.principal_type === 'iglu_group') {
+    const name = names.get(role.principal_id ?? '')
+    return name ? `Through group ${name}` : 'Through a group'
+  }
   return role.principal_type === 'emergency_list' ? 'From the emergency admin list' : `Through Entra group ${role.principal_id}`
 }
 

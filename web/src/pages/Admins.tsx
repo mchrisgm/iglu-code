@@ -7,6 +7,7 @@ import { providerName } from './profileCopy'
 import { RolesTabs } from './Roles'
 import './shell.css'
 import { StepUp } from './StepUp'
+import { useGroups } from './useGroups'
 import { useLoad } from './useLoad'
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -21,6 +22,7 @@ export function Admins() {
   const me = useOutletContext<Me>()
   const canSignOut = me.permissions.includes('users.suspend')
   const loaded = useLoad(() => getJSON<{ admins: Admin[] }>('/api/admin/admins'))
+  const { names } = useGroups(me)
   const [notice, setNotice] = useState<string>()
   const [signingOut, setSigningOut] = useState<Admin>()
   const now = new Date()
@@ -80,8 +82,8 @@ export function Admins() {
                           </Link>
                           {r.inherits.length > 0 && ` (inherits ${r.inherits.join(', ')})`}
                         </span>
-                        <span>{heldThrough(r)}</span>
-                        <span>{scopeText(r.scope)}</span>
+                        <span>{heldThrough(r, names)}</span>
+                        <span>{scopeText(r.scope, names)}</span>
                         {r.expires_at && (ends.warn ? <StatusBadge tone="info">{ends.text}</StatusBadge> : <span>{ends.text}</span>)}
                         {r.eligible &&
                           (r.active_until ? (

@@ -1829,3 +1829,18 @@ themselves, "including nested groups". It does not say what
   put under another needs `groups.manage` there as before (D-074).
 - `shortcut:` the Users list works out who may be suspended with one query per
   person listed (at most 50).
+
+## D-080: The Give-role screen for Iglu groups (§4.1, §29)
+
+- **Holder**: "An Iglu group" sits between "A person" and "An Entra group" and
+  is picked from the groups the admin can read. `Everyone` is not offered: the
+  server refuses it as a holder and as a scope (D-078, D-079).
+- **Scope**: one "Where it counts" choice (whole organisation, some groups,
+  some cost centres) replaces the cost-centre checkbox, since there are now
+  three kinds. Groups are ticked in a checklist, with "Include the groups
+  below" as a separate box.
+- **Names**: the Assignments list, the admin directory and the form name
+  groups from `GET /api/admin/groups`. Without `groups.read`, or while it
+  loads, they say "2 groups" or "Through a group" rather than show ids. The
+  API keeps sending ids only, so nothing new is exposed to someone who
+  cannot read groups.

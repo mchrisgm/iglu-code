@@ -22,7 +22,12 @@ test('describes the part of the organisation an assignment covers', () => {
   expect(scopeText({ type: 'global' })).toBe('Whole organisation')
   expect(scopeText({ type: 'cost_centres', values: ['CC-100', 'CC-200'] })).toBe('Cost centres CC-100, CC-200')
   expect(scopeText({ type: 'cost_centres', values: ['CC-100'] })).toBe('Cost centre CC-100')
-  expect(scopeText({ type: 'groups' })).toBe('Selected groups')
+  expect(scopeText({ type: 'groups' })).toBe('No groups')
+  const names = new Map([['g1', 'Desk'], ['g2', 'Night desk']])
+  expect(scopeText({ type: 'groups', group_ids: ['g1'] }, names)).toBe('Group Desk')
+  expect(scopeText({ type: 'groups', group_ids: ['g1', 'g2'], include_descendants: true }, names)).toBe('Groups Desk, Night desk and the groups below')
+  expect(scopeText({ type: 'groups', group_ids: ['g1', 'g3'] }, names)).toBe('Groups Desk, 1 more')
+  expect(scopeText({ type: 'groups', group_ids: ['g1', 'g3'] })).toBe('2 groups')
 })
 
 test('reads cost centres typed with commas, spaces or new lines, once each', () => {
@@ -79,7 +84,8 @@ test('says how an admin came to hold a role', () => {
   const role: AdminRole = { role: { id: 'r1', name: 'admin' }, inherits: [], principal_type: 'user', scope: { type: 'global' }, eligible: false, in_effect: true }
   expect(heldThrough(role)).toBe('Given directly')
   expect(heldThrough({ ...role, principal_type: 'entra_group', principal_id: 'g-1' })).toBe('Through Entra group g-1')
-  expect(heldThrough({ ...role, principal_type: 'iglu_group', principal_id: 'i-1' })).toBe('Through group i-1')
+  expect(heldThrough({ ...role, principal_type: 'iglu_group', principal_id: 'i-1' })).toBe('Through a group')
+  expect(heldThrough({ ...role, principal_type: 'iglu_group', principal_id: 'i-1' }, new Map([['i-1', 'Desk']]))).toBe('Through group Desk')
   expect(heldThrough({ ...role, principal_type: 'emergency_list' })).toBe('From the emergency admin list')
 })
 
