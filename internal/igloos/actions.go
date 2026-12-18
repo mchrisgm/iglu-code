@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"time"
 
@@ -54,33 +55,40 @@ func (s *Service) Of(ctx context.Context, owner string) ([]Igloo, error) {
 	return store.New(s.pool).IgloosOf(ctx, uid)
 }
 
-// action is one thing done to an existing igloo: it moves the igloo from one
-// status to a transitional one at once, does its work in the background and
-// then moves it on.
+// action is one thing done to an existing igloo: it moves the igloo from
+// one of the statuses it starts from to a transitional one at once, does its
+// work in the background and then moves it on.
 type action struct {
-	name, from, to, detail, done string
+	name, to, detail string
+	from             []string
+	// done is the status after the work; empty goes back to where it was.
+	done string
 	// already are the statuses in which the action has nothing to do.
 	already []string
-	work    func(ctx context.Context, ig Igloo) error
+	// check, if set, may refuse the action before anything changes.
+	check func(ctx context.Context, ig Igloo) error
+	// details join the audit record.
+	details map[string]any
+	work    func(ctx context.Context, ig Igloo, was string) error
 }
 
 // Start starts a stopped igloo's container and waits for its agent (spec
 // §12.6). by says who asked, for the audit record.
 func (s *Service) Start(ctx context.Context, id string, by audit.Event) (Igloo, error) {
-	return s.act(ctx, id, by, action{
-		name: "start", from: "stopped", to: "starting", detail: "Starting the container", done: "running",
+	return s.act(ctx, id, by, &action{
+		name: "start", from: []string{"stopped"}, to: "starting", detail: "Starting the container", done: "running",
 		already: []string{"starting", "running"},
-		work:    s.startWork,
+		work:    func(ctx context.Context, ig Igloo, _ string) error { return s.startWork(ctx, ig) },
 	})
 }
 
 // Stop flushes a running igloo's disks and shuts its container down, forced
 // after ShutdownGrace (spec §12.6).
 func (s *Service) Stop(ctx context.Context, id string, by audit.Event) (Igloo, error) {
-	return s.act(ctx, id, by, action{
-		name: "stop", from: "running", to: "stopping", detail: "Shutting down", done: "stopped",
+	return s.act(ctx, id, by, &action{
+		name: "stop", from: []string{"running"}, to: "stopping", detail: "Shutting down", done: "stopped",
 		already: []string{"stopping", "stopped"},
-		work:    s.stopWork,
+		work:    func(ctx context.Context, ig Igloo, _ string) error { return s.stopWork(ctx, ig) },
 	})
 }
 
@@ -99,14 +107,7 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 }
 
 func (s *Service) stopWork(ctx context.Context, ig Igloo) error {
-	// A stop goes ahead without the flush: the shutdown syncs the disks too.
-	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
-	if err == nil {
-		err = agent.Sync(ctx)
-	}
-	if err != nil {
-		slog.Warn("the igloo's disks were not flushed before it stopped", "igloo", ig.ID.String(), "error", err.Error())
-	}
+	s.flush(ctx, ig) // the shutdown syncs the disks too
 	if err := s.task(ctx, func() (string, error) {
 		return s.pve.Shutdown(ctx, ig.Node, int(ig.Vmid.Int32), ShutdownGrace)
 	}); err != nil {
@@ -127,7 +128,7 @@ func (s *Service) task(ctx context.Context, start func() (string, error)) error 
 // act moves the igloo into the action's transitional status, with an event
 // and an audit record in the same transaction, and starts the work. An igloo
 // already where the action leads is returned as it is.
-func (s *Service) act(ctx context.Context, id string, by audit.Event, a action) (Igloo, error) {
+func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action) (Igloo, error) {
 	ig, err := s.Get(ctx, id)
 	if err != nil {
 		return ig, err
@@ -135,9 +136,18 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a action) 
 	if slices.Contains(a.already, ig.Status) {
 		return ig, nil
 	}
+	was := ig.Status
+	if !slices.Contains(a.from, was) {
+		return Igloo{}, &Busy{Status: was}
+	}
+	if a.check != nil {
+		if err := a.check(ctx, ig); err != nil {
+			return Igloo{}, err
+		}
+	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		moved, err := q.BeginIglooAction(ctx, store.BeginIglooActionParams{ID: ig.ID, Status: a.to, Detail: a.detail, ExpectedStatus: a.from})
+		moved, err := q.BeginIglooAction(ctx, store.BeginIglooActionParams{ID: ig.ID, Status: a.to, Detail: a.detail, ExpectedStatus: was})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return &Busy{Status: ig.Status}
 		}
@@ -149,7 +159,8 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a action) 
 			return err
 		}
 		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo."+a.name, "igloo", ig.ID.String(), audit.Success
-		by.Details = map[string]any{"owner": ig.OwnerID.String(), "from": a.from}
+		by.Details = map[string]any{"owner": ig.OwnerID.String(), "from": was}
+		maps.Copy(by.Details, a.details)
 		return s.audit.Record(ctx, tx, by)
 	})
 	var busy *Busy
@@ -166,23 +177,27 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a action) 
 		return Igloo{}, err
 	}
 	s.actions.Add(1)
-	go s.finish(context.WithoutCancel(ctx), ig, a)
+	go s.finish(context.WithoutCancel(ctx), ig, was, a)
 	return ig, nil
 }
 
 // finish does an action's work and moves the igloo on, or puts it in error.
 // It outlives the request (ctx is detached from it); a crash part way leaves
 // the igloo in its transitional status for recovery (StuckAfter) to find.
-func (s *Service) finish(ctx context.Context, ig Igloo, a action) {
+func (s *Service) finish(ctx context.Context, ig Igloo, was string, a *action) {
 	defer s.actions.Done()
 	ctx, cancel := context.WithTimeout(ctx, StuckAfter)
 	defer cancel()
 	began := time.Now()
-	err := a.work(ctx, ig)
+	err := a.work(ctx, ig, was)
 	q := store.New(s.pool)
+	done := a.done
+	if done == "" {
+		done = was
+	}
 	if err == nil {
 		var n int64
-		n, err = q.MoveIglooStatus(ctx, store.MoveIglooStatusParams{ID: ig.ID, Status: a.done, ExpectedStatus: a.to})
+		n, err = q.MoveIglooStatus(ctx, store.MoveIglooStatusParams{ID: ig.ID, Status: done, ExpectedStatus: a.to})
 		if err == nil && n > 0 {
 			err = event(ctx, q, ig.ID, "action.done", map[string]any{"action": a.name, "ms": time.Since(began).Milliseconds()})
 		}
@@ -217,7 +232,8 @@ var ErrKeyInFlight = errors.New("the first request with this Idempotency-Key is 
 
 // Once runs do at most once per person and key for 24 hours (spec §12.1):
 // a repeat of the same operation on the same target gets the first answer
-// back. Answers of 500 and over are not kept, so a retry runs again.
+// back. Only answers that did something (2xx) are kept: a refusal changed
+// nothing, so a retry (say, now confirmed) runs again.
 func (s *Service) Once(ctx context.Context, user, key, operation, target string, do func() (int, []byte, error)) (int, []byte, error) {
 	var uid pgtype.UUID
 	if err := uid.Scan(user); err != nil {
@@ -250,7 +266,7 @@ func (s *Service) Once(ctx context.Context, user, key, operation, target string,
 	} else if err == nil {
 		err = fmt.Errorf("%d is not an HTTP status", status)
 	}
-	if err != nil || code >= 500 {
+	if err != nil || code >= 300 {
 		// A detached context: the key must be released even if the request
 		// was cancelled, or every retry would be told it is still running.
 		forgetErr := q.ForgetIdempotencyKey(context.WithoutCancel(ctx), store.ForgetIdempotencyKeyParams{UserID: uid, Key: key})

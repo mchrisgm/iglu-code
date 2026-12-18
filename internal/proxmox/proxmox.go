@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -42,7 +43,12 @@ type API interface {
 	// Shutdown asks the container to shut down, and stops it after timeout.
 	Shutdown(ctx context.Context, node string, vmid int, timeout time.Duration) (string, error)
 	Snapshot(ctx context.Context, node string, vmid int, name, description string) (string, error)
+	// Rollback returns a container to a snapshot, stopping it first if it
+	// runs. On ZFS only the most recent snapshot can be rolled back to.
 	Rollback(ctx context.Context, node string, vmid int, name string) (string, error)
+	// Snapshots lists a container's snapshots, oldest first.
+	Snapshots(ctx context.Context, node string, vmid int) ([]Snapshot, error)
+	DeleteSnapshot(ctx context.Context, node string, vmid int, name string) (string, error)
 	// Delete destroys a stopped container and removes it from every job.
 	Delete(ctx context.Context, node string, vmid int) (string, error)
 	// Wait returns once the task has ended, with an error if it failed.
@@ -55,6 +61,14 @@ type API interface {
 	FirewallRules(ctx context.Context, node string, vmid int) ([]Rule, error)
 	AddFirewallRule(ctx context.Context, node string, vmid int, rule Rule) error
 	DeleteFirewallRule(ctx context.Context, node string, vmid int, pos int) error
+}
+
+// Snapshot is one snapshot of a container.
+type Snapshot struct {
+	Name        string
+	Description string
+	// Time is when it was taken; zero if Proxmox did not say.
+	Time time.Time
 }
 
 // Rule is one firewall rule of a container. Empty fields match anything.
@@ -287,6 +301,56 @@ func (c *Client) Snapshot(ctx context.Context, node string, vmid int, name, desc
 // Rollback implements API.
 func (c *Client) Rollback(ctx context.Context, node string, vmid int, name string) (string, error) {
 	return c.task(ctx, http.MethodPost, lxc(node, vmid)+"/snapshot/"+url.PathEscape(name)+"/rollback", nil)
+}
+
+// Snapshots implements API. Proxmox lists them as a tree, each naming its
+// parent, with the pseudo-snapshot "current" for the running state; the
+// order is the chain from the oldest to current's parent, then any off it.
+func (c *Client) Snapshots(ctx context.Context, node string, vmid int) ([]Snapshot, error) {
+	var listed []struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+		Parent      string `json:"parent"`
+		SnapTime    int64  `json:"snaptime"`
+	}
+	if err := c.call(ctx, http.MethodGet, lxc(node, vmid)+"/snapshot", nil, &listed); err != nil {
+		return nil, err
+	}
+	parent := map[string]string{}
+	byName := map[string]Snapshot{}
+	for _, l := range listed {
+		parent[l.Name] = l.Parent
+		if l.Name == "current" {
+			continue
+		}
+		s := Snapshot{Name: l.Name, Description: l.Description}
+		if l.SnapTime > 0 {
+			s.Time = time.Unix(l.SnapTime, 0).UTC()
+		}
+		byName[l.Name] = s
+	}
+	var chain []Snapshot
+	for name := parent["current"]; name != ""; name = parent[name] {
+		s, ok := byName[name]
+		if !ok {
+			break
+		}
+		chain = append([]Snapshot{s}, chain...)
+		delete(byName, name)
+	}
+	rest := make([]Snapshot, 0, len(byName))
+	for _, s := range byName {
+		rest = append(rest, s)
+	}
+	sort.Slice(rest, func(i, j int) bool {
+		return rest[i].Time.Before(rest[j].Time) || rest[i].Time.Equal(rest[j].Time) && rest[i].Name < rest[j].Name
+	})
+	return append(chain, rest...), nil
+}
+
+// DeleteSnapshot implements API.
+func (c *Client) DeleteSnapshot(ctx context.Context, node string, vmid int, name string) (string, error) {
+	return c.task(ctx, http.MethodDelete, lxc(node, vmid)+"/snapshot/"+url.PathEscape(name), nil)
 }
 
 // Delete implements API.

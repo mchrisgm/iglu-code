@@ -6,7 +6,9 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
@@ -74,6 +76,124 @@ func (s *Server) StartIgloo(ctx context.Context, request StartIglooRequestObject
 // StopIgloo stops a running igloo (spec §12.6).
 func (s *Server) StopIgloo(ctx context.Context, request StopIglooRequestObject) (StopIglooResponseObject, error) {
 	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "stop", s.stopIgloo)
+}
+
+// unconfirmed stops a restore or reset that was not confirmed, saying what
+// it would discard.
+type unconfirmed struct{ discards []string }
+
+func (u *unconfirmed) Error() string { return "not confirmed" }
+
+// ListSavePoints lists an igloo's save points to whoever may see it.
+func (s *Server) ListSavePoints(ctx context.Context, request ListSavePointsRequestObject) (ListSavePointsResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return ListSavePoints401JSONResponse{unauthenticated}, nil
+	}
+	ig, see, _, err := s.iglooFor(ctx, session, request.Id.String())
+	if err != nil {
+		return nil, err
+	}
+	if !see {
+		return ListSavePoints404JSONResponse(noIgloo.body), nil
+	}
+	points, err := s.igloos.SavePoints(ctx, ig)
+	if err != nil {
+		return nil, err
+	}
+	out := ListSavePoints200JSONResponse{SavePoints: make([]SavePoint, len(points))}
+	for i, p := range points {
+		out.SavePoints[i] = SavePoint{Name: p.Name, Note: p.Note, Kind: SavePointKind(p.Kind)}
+		if !p.Taken.IsZero() {
+			out.SavePoints[i].TakenAt = &p.Taken
+		}
+	}
+	return out, nil
+}
+
+// SnapshotIgloo takes a named save point (spec §12.6, §12.8).
+func (s *Server) SnapshotIgloo(ctx context.Context, request SnapshotIglooRequestObject) (SnapshotIglooResponseObject, error) {
+	note := ""
+	if request.Body != nil && request.Body.Note != nil {
+		note = *request.Body.Note
+	}
+	if len([]rune(note)) > 200 || strings.ContainsFunc(note, unicode.IsControl) {
+		return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_request", Message: "Write a note of at most 200 characters, on one line."}})
+	}
+	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "snapshot", func(ctx context.Context, id string, by audit.Event) (igloos.Igloo, error) {
+		ig, err := s.igloos.Get(ctx, id)
+		if err != nil {
+			return ig, err
+		}
+		keep, err := s.savePointsMax(ctx, ig.OwnerID.String())
+		if err != nil {
+			return ig, err
+		}
+		return s.igloos.Snapshot(ctx, id, note, keep, by)
+	})
+}
+
+// savePointsMax is how many named save points the owner's policy allows.
+func (s *Server) savePointsMax(ctx context.Context, owner string) (int, error) {
+	if s.entitlements == nil {
+		return 0, nil
+	}
+	fields, err := s.entitlements.For(ctx, owner)
+	if err != nil {
+		return 0, err
+	}
+	var keep int
+	if f, ok := fields["saving.save_points_max"]; ok {
+		err = json.Unmarshal(f.Value, &keep)
+	}
+	return keep, err
+}
+
+// DeleteSavePoint deletes a named save point or an autosave.
+func (s *Server) DeleteSavePoint(ctx context.Context, request DeleteSavePointRequestObject) (DeleteSavePointResponseObject, error) {
+	return s.iglooAction(ctx, request.Id.String(), nil, "save_point.delete", func(ctx context.Context, id string, by audit.Event) (igloos.Igloo, error) {
+		return s.igloos.DeleteSavePoint(ctx, id, request.Name, by)
+	})
+}
+
+// RestoreIgloo returns an igloo to a save point, once confirmed.
+func (s *Server) RestoreIgloo(ctx context.Context, request RestoreIglooRequestObject) (RestoreIglooResponseObject, error) {
+	if request.Body == nil || !savePointName.MatchString(request.Body.Name) {
+		return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_request", Message: "Name the save point to restore."}})
+	}
+	confirmed := request.Body.Confirm != nil && *request.Body.Confirm
+	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "restore", s.rollback(request.Body.Name, confirmed, s.igloos.Restore))
+}
+
+// ResetIgloo returns an igloo to its base snapshot, once confirmed.
+func (s *Server) ResetIgloo(ctx context.Context, request ResetIglooRequestObject) (ResetIglooResponseObject, error) {
+	confirmed := request.Body != nil && request.Body.Confirm != nil && *request.Body.Confirm
+	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "reset", s.rollback(igloos.BaseSnapshot, confirmed,
+		func(ctx context.Context, id, _ string, by audit.Event) (igloos.Igloo, error) {
+			return s.igloos.Reset(ctx, id, by)
+		}))
+}
+
+// savePointName is a Proxmox snapshot name.
+var savePointName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{1,39}$`)
+
+// rollback asks for confirmation, naming what would be lost, before it
+// restores.
+func (s *Server) rollback(name string, confirmed bool, restore func(context.Context, string, string, audit.Event) (igloos.Igloo, error)) func(context.Context, string, audit.Event) (igloos.Igloo, error) {
+	return func(ctx context.Context, id string, by audit.Event) (igloos.Igloo, error) {
+		if !confirmed {
+			ig, err := s.igloos.Get(ctx, id)
+			if err != nil {
+				return ig, err
+			}
+			later, err := s.igloos.Later(ctx, ig, name)
+			if err != nil {
+				return ig, err
+			}
+			return ig, &unconfirmed{discards: append([]string{}, later...)}
+		}
+		return restore(ctx, id, name, by)
+	}
 }
 
 func (s *Server) startIgloo(ctx context.Context, id string, by audit.Event) (igloos.Igloo, error) {
@@ -144,12 +264,24 @@ func (s *Server) iglooActOn(ctx context.Context, session identity.Session, id, n
 	by := audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)}
 	ig, err = act(ctx, id, by)
 	var busy *igloos.Busy
+	var no *igloos.Refusal
+	var confirm *unconfirmed
 	switch {
 	case errors.Is(err, igloos.ErrNotFound):
 		return refusedAnswer(noIgloo)
 	case errors.As(err, &busy):
 		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "busy",
-			Message: "The igloo is " + busy.Status + " just now, so it can't " + name + ". Try again when it has finished."}})
+			Message: "The igloo is " + busy.Status + " just now. Try again when it has finished."}})
+	case errors.As(err, &no):
+		status := http.StatusConflict
+		if no.Code == "no_save_point" {
+			status = http.StatusNotFound
+		}
+		return refusedAnswer(refused{status: status, body: Error{Error: no.Code, Message: no.Message}})
+	case errors.As(err, &confirm):
+		return refusedAnswer(refused{status: http.StatusBadRequest,
+			body:    Error{Error: "confirmation_required", Message: "This loses every change since the save point, and the save points listed. Send confirm: true to go ahead."},
+			details: map[string]any{"discards": confirm.discards}})
 	case err != nil:
 		return answer{}, err
 	}
@@ -223,5 +355,9 @@ func (a answer) write(w http.ResponseWriter) error {
 	return err
 }
 
-func (a answer) VisitStartIglooResponse(w http.ResponseWriter) error { return a.write(w) }
-func (a answer) VisitStopIglooResponse(w http.ResponseWriter) error  { return a.write(w) }
+func (a answer) VisitStartIglooResponse(w http.ResponseWriter) error      { return a.write(w) }
+func (a answer) VisitStopIglooResponse(w http.ResponseWriter) error       { return a.write(w) }
+func (a answer) VisitSnapshotIglooResponse(w http.ResponseWriter) error   { return a.write(w) }
+func (a answer) VisitDeleteSavePointResponse(w http.ResponseWriter) error { return a.write(w) }
+func (a answer) VisitRestoreIglooResponse(w http.ResponseWriter) error    { return a.write(w) }
+func (a answer) VisitResetIglooResponse(w http.ResponseWriter) error      { return a.write(w) }

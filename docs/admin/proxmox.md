@@ -182,6 +182,29 @@ Send an `Idempotency-Key` header to make a retry safe: for 24 hours the same key
 the same person returns the first answer instead of acting again. A key reused for a
 different action or igloo is refused with 422.
 
+## Save points
+
+A save point is a Proxmox snapshot of the igloo's disk: files, installed tools and
+configuration, not running programs. `base` is taken after the first configure and is
+what Reset goes back to. Named save points are `save-<UTC time>` with an optional note;
+the owner's `saving.save_points_max` caps how many an igloo keeps (0, the default,
+allows none). Autosaves (`auto-…`) and forensic snapshots (`forensic-…`) come with
+their features.
+
+- **Snapshot** (`POST /api/igloos/{id}/snapshot`): the agent flushes the disks, then
+  Proxmox takes the snapshot. On a running igloo it is crash-consistent.
+- **Delete** (`DELETE /api/igloos/{id}/save-points/{name}`): named saves and autosaves
+  only. `base`, forensic snapshots, snapshots taken outside Iglu and everything of an
+  igloo on legal hold are kept.
+- **Restore** and **Reset** (`POST …/restore` with a name, `POST …/reset`): need
+  `confirm: true`; without it the answer lists the save points that would go. Proxmox
+  on ZFS can roll back only to the most recent snapshot, so Iglu deletes the save
+  points taken after the target first, on every storage alike. A running igloo is shut
+  down first, then started again with its current settings pushed to the agent. Iglu
+  refuses if a later snapshot is one it keeps.
+
+While Iglu works the igloo is `saving` or `restoring`, and other actions wait.
+
 ## Bind mounts, snapshots and backups
 
 Checked against the Proxmox VE 9 container documentation:

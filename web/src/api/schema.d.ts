@@ -200,6 +200,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/save-points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An igloo's save points, oldest first.
+         * @description Its snapshots on Proxmox (spec §12.8): `base` (what Reset goes back
+         *     to), named saves (`save-…`), autosaves (`auto-…`), forensic
+         *     snapshots and any taken outside Iglu. A save point keeps the disk,
+         *     not running programs. Open to whoever may see the igloo.
+         */
+        get: operations["listSavePoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/save-points/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a named save point or an autosave.
+         * @description Answers 202 with the igloo in `saving` while Proxmox deletes the
+         *     snapshot. `base`, forensic snapshots, snapshots Iglu did not take and
+         *     every save point of an igloo on legal hold are kept (409 `kept`).
+         *     Who may, as for start.
+         */
+        delete: operations["deleteSavePoint"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a named save point of a running or stopped igloo.
+         * @description Answers 202 with the igloo in `saving`; the agent flushes the disks
+         *     and Proxmox takes the snapshot `save-<UTC time>`, then the igloo is
+         *     back where it was. A snapshot of a running igloo is crash-consistent:
+         *     files as they were at that moment, not running programs. Refused
+         *     with 409 `save_points_full` when the igloo already keeps as many
+         *     named save points as the owner's `saving.save_points_max`. Who may,
+         *     and `Idempotency-Key`, as for start.
+         */
+        post: operations["snapshotIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return an igloo's disk to a save point.
+         * @description Changes since the save point are lost, and so are the save points
+         *     taken after it (Proxmox on ZFS can only roll back to the most recent
+         *     snapshot). Without `confirm: true` the answer is 400
+         *     `confirmation_required` with `details.discards` listing those save
+         *     points. With it, 202 and the igloo in `restoring`: a running igloo is
+         *     stopped, the later save points deleted, the disk rolled back, and it
+         *     is started again with its current settings. Refused with 409 `kept`
+         *     if a later snapshot is one Iglu keeps (forensic, not Iglu's, or legal
+         *     hold). Who may, and `Idempotency-Key`, as for start.
+         */
+        post: operations["restoreIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return an igloo to its base snapshot.
+         * @description A restore of `base`, the igloo as first configured: every change and
+         *     every later save point goes. Confirmation and everything else as for
+         *     restore.
+         */
+        post: operations["resetIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/start": {
         parameters: {
             query?: never;
@@ -1702,6 +1824,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SavePoint: {
+            name: string;
+            note: string;
+            /** @enum {string} */
+            kind: "base" | "save" | "auto" | "forensic" | "other";
+            /**
+             * Format: date-time
+             * @description Absent when Proxmox does not say.
+             */
+            taken_at?: string;
+        };
         Igloo: {
             /** Format: uuid */
             id: string;
@@ -2551,6 +2684,7 @@ export interface components {
     };
     parameters: {
         IglooId: string;
+        SavePointName: string;
         /**
          * @description Any value up to 255 printable ASCII characters, new for each action
          *     the person means. For 24 hours, the same key from the same person
@@ -2801,6 +2935,186 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listSavePoints: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The save points. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        save_points: components["schemas"]["SavePoint"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteSavePoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+                name: components["parameters"]["SavePointName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    snapshotIgloo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Shown beside the save point. */
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    restoreIgloo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    confirm?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    resetIgloo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    confirm?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     startIgloo: {

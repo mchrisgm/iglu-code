@@ -3074,3 +3074,39 @@ themselves, "including nested groups". It does not say what
   people's igloos is the admin "All igloos" page, later.
 - Also documented `igloo.enrol` and `igloo.reconcile` in `docs/audit-events.md`, which
   earlier slices left out.
+
+## D-126: Save points, restore and reset (§12.6, §12.8)
+
+- **Names.** Proxmox snapshot names are `pve-configid` (`[a-z][a-z0-9_-]+`, case-blind,
+  at most 40; checked in pve-common's `$CONFIGID_RE` and the API schema), so the spec's
+  `save-<timestamp>` works as written: `save-20261218-093000`, UTC to the second. The
+  note goes in the snapshot's description. Kinds by prefix: `base`, `save-`, `auto-`,
+  `forensic-`, anything else is "other" (taken outside Iglu).
+- **No table.** Proxmox's snapshot list is the record; `GET …/save-points` reads it,
+  oldest first, following the parent chain from `current`. Snapshot sizes for metering
+  come with Finish (row 17).
+- **Cap.** A snapshot is refused (409 `save_points_full`) when the igloo already keeps
+  the owner's `saving.save_points_max` named saves. The registry default is 0, so no
+  named saves until a policy or the global value allows them (deny by default, as for
+  every entitlement). Finish's "which to replace" choice is row 17.
+- **Restore and ZFS.** ZFS (the recommended storage) rolls back only to the most recent
+  snapshot (`volume_rollback_is_possible` in pve-storage's ZFSPoolPlugin dies with "is
+  not most recent snapshot"). Iglu therefore deletes the save points taken after the
+  target, newest first, before the rollback, on every storage, so behaviour does not
+  depend on the storage. The fake now refuses a rollback past a later snapshot, as ZFS
+  does. Restore and reset need `confirm: true`; without it the 400 lists what would be
+  discarded, and the audit entry records `discarded`. A restore that would delete a
+  kept snapshot (forensic, other, or any on legal hold) is refused with 409 `kept`.
+- **Running igloos.** Proxmox's LXC rollback hard-stops a running container, so Iglu
+  shuts it down gracefully first (as for stop), then starts it again and pushes the
+  agent configuration from the current settings, because the disk now holds the
+  configuration of that time (and the settings hash would otherwise hide the drift).
+- **Statuses.** Snapshot and delete hold `saving`, restore and reset `restoring`, and
+  the igloo goes back to where it was (`running` or `stopped`). Actions may start from
+  several statuses now; `done` empty means "back to where it was".
+- **Change to D-125.** `Idempotency-Key` now keeps only 2xx answers. A refusal changed
+  nothing, so a retry runs again; otherwise an unconfirmed reset would make the
+  confirmed retry with the same key replay the 400.
+- **Not yet.** The dirty-work warning on restore and reset needs the agent's git status
+  (row 15) and comes with Finish (row 17). Autosaves, forensic snapshots and pruning
+  come with their features.

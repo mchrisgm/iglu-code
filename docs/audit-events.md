@@ -53,3 +53,5 @@ changes nothing and records nothing, except a refused sign-in.
 | `igloo.enrol` | igloo | An igloo's agent enrols (`success`) or its enrolment is refused (`denied`). The actor is the agent's address. | `source`, `build_id`, `reason` on a refusal |
 | `igloo.reconcile` | igloo | The reconcile loop fixes drift: settings lowered to the owner's entitlements, the agent configuration pushed, or the firewall put back. No actor. | `what` (`settings`, `agent_config` or `firewall`), `changes` |
 | `igloo.start`, `igloo.stop` | igloo | Someone starts or stops an igloo: its owner, or an admin with `igloos.control`. Recorded when the action begins; how it ends is in the igloo's events. | `owner`, `from` |
+| `igloo.snapshot`, `igloo.save_point.delete` | igloo | Someone takes a named save point of an igloo, or deletes one. Who may, as for start. | `owner`, `from`, `save_point` |
+| `igloo.restore`, `igloo.reset` | igloo | Someone returns an igloo to a save point, or to `base`. | `owner`, `from`, `save_point`, `discarded` (the later save points deleted with it) |

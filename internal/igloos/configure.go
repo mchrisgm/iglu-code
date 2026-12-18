@@ -42,7 +42,6 @@ func DialAgent(addr netip.AddrPort, pin, control string) Agent {
 // snapshot. With no repos there is no cloning status.
 func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) error {
 	svc, pve := b.p.svc, b.p.svc.pve
-	q := store.New(svc.pool)
 	if !row.Vmid.Valid || row.Node == "" {
 		return errors.New("the igloo's record is missing its container")
 	}
@@ -59,14 +58,7 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 	}
 
 	err = b.do(ctx, "settings", "Applying the igloo's settings", func() error {
-		cfg, err := agentConfig(row.SettingsJson)
-		if err != nil {
-			return err
-		}
-		if _, err := agent.ApplyConfig(ctx, cfg); err != nil {
-			return err
-		}
-		return q.SetIglooSettingsHash(ctx, store.SetIglooSettingsHashParams{ID: row.ID, SettingsHash: ConfigHash(cfg)})
+		return svc.applyConfig(ctx, row.ID, agent, row.SettingsJson)
 	})
 	if err != nil {
 		return err
@@ -84,6 +76,19 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 		return err
 	}
 	return b.move(ctx, "running")
+}
+
+// applyConfig pushes the configuration the igloo's settings call for to its
+// agent and records its hash, which the reconcile loop compares.
+func (s *Service) applyConfig(ctx context.Context, id pgtype.UUID, agent Agent, settings []byte) error {
+	cfg, err := agentConfig(settings)
+	if err != nil {
+		return err
+	}
+	if _, err := agent.ApplyConfig(ctx, cfg); err != nil {
+		return err
+	}
+	return store.New(s.pool).SetIglooSettingsHash(ctx, store.SetIglooSettingsHashParams{ID: id, SettingsHash: ConfigHash(cfg)})
 }
 
 // agentConfig is what the igloo's settings ask of its agent (spec §12.4).

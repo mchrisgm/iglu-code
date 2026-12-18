@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 )
@@ -71,5 +72,38 @@ func TestTheFakeRefusesWhatProxmoxRefuses(t *testing.T) {
 	}
 	if err := CheckStorage(ctx, f, "local"); err == nil {
 		t.Error("directory storage accepted")
+	}
+}
+
+func TestFakeRollsBackOnlyToTheMostRecentSnapshot(t *testing.T) {
+	ctx := context.Background()
+	f := NewFake(9000)
+	upid, err := f.Clone(ctx, CloneRequest{Node: FakeNode, Template: 9000, NewID: 20001, Hostname: "iglu-x"})
+	if err == nil {
+		err = f.Wait(ctx, upid)
+	}
+	for _, name := range []string{"base", "save-1"} {
+		if err == nil {
+			_, err = f.Snapshot(ctx, FakeNode, 20001, name, "note "+name)
+		}
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Snapshot(ctx, FakeNode, 20001, "bad name", ""); err == nil {
+		t.Error("a name with a space was taken")
+	}
+	if _, err := f.Rollback(ctx, FakeNode, 20001, "base"); err == nil || !strings.Contains(err.Error(), "not most recent") {
+		t.Errorf("rollback past a later snapshot = %v", err)
+	}
+	if _, err := f.DeleteSnapshot(ctx, FakeNode, 20001, "save-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Rollback(ctx, FakeNode, 20001, "base"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.Snapshots(ctx, FakeNode, 20001)
+	if err != nil || len(got) != 1 || got[0].Name != "base" || got[0].Description != "note base" {
+		t.Errorf("snapshots %+v, %v", got, err)
 	}
 }
