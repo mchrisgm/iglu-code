@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** the `defaults` block (row 11e3c).
+**Next task:** stored policies attached to groups (row 11f).
 
 ## Open pull requests
 
-- `feat/p0-5.2-data-access-fields`: data access rules and download approval as policy fields (§8.3, §16.1).
+- `feat/p0-5.2-dialog-defaults`: the defaults block (§5.2).
 
 ## Merged pull requests
 
@@ -90,6 +90,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#86](https://github.com/mchrisgm/iglu-code/pull/86) The first policy fields in the settings registry and the README control table (§5.2, §5.6).
 - [#87](https://github.com/mchrisgm/iglu-code/pull/87) The other plain policy fields (§5.2).
 - [#89](https://github.com/mchrisgm/iglu-code/pull/89) Policy fields with object values and preferences (§5.2, §5.3).
+- [#90](https://github.com/mchrisgm/iglu-code/pull/90) Data access rules and download approval as policy fields (§8.3, §16.1).
 
 ## P0 order of work
 
@@ -171,8 +172,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 11e1 | Policy fields in the settings registry, first blocks (igloos, network, features, audit, sharing, hygiene, sync, budget): types, defaults, merge rules, enum order, hard or advisory; README control table (D-084) | §5.2, §5.6 | done (#86) |
 | 11e2 | The other plain policy fields: packages, source, projects, workspace apps and kinds, gpu, templates, collab, saving, jobs, the plain parts of hosting, ai, secrets (D-085) | §5.2 | done (#87) |
 | 11e3a | Policy fields with object values and preferences: object parts in the registry, workspace default_app and VM sizes, hosting ports and max_days, runtimes, code_quality, backup, the learning block (D-086) | §5.2, §5.3 | done (#89) |
-| 11e3b | data_access and data_access_restrict, download_from_drives, download_approval, with their validators; Settings lists only values for everyone (D-087) | §5.2, §8.3, §16.1 | in review |
-| 11e3c | The `defaults` block (pre-selected dialog values, within the entitlement) | §5.2, §5.4 | |
+| 11e3b | data_access and data_access_restrict, download_from_drives, download_approval, with their validators; Settings lists only values for everyone (D-087) | §5.2, §8.3, §16.1 | done (#90) |
+| 11e3c | The `defaults` block (pre-selected dialog values, one part per dialog field; within the entitlement checked in 11h) (D-088) | §5.2, §5.4 | in review |
 | 11f | Stored policies (grant and restrict, versioned), attached to groups; built-in `no-access` on `Everyone`; policies API | §5.1, §28 | |
 | 11g | Entitlements: the merge, restrictions, global ceilings (declared per field then), cross-field rules, the explanation map, `GET /api/entitlements`, cache | §5.3 | |
 | 11h | `validate_settings(entitlements, settings)` | §5.4 | |

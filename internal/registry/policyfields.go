@@ -1,5 +1,7 @@
 package registry
 
+import "slices"
+
 // Policy fields (spec §5.2): what groups' policies grant or restrict. Each also
 // has a global value, the firm-wide starting point before any policy, and a
 // per-person override; the ones chosen in the new-igloo dialog have igloo scope
@@ -312,7 +314,7 @@ var policyFields = []Definition{
 	policy(Definition{Key: "features.download_approval", Label: "Download approval", Help: "How downloads are approved when file download needs approval: who approves, how many, which files, and the scanning applied.",
 		Type: TypeObject, Fields: []Definition{
 			{Key: "approvers", Label: "Approvers", Type: TypeList, Elem: TypeString, Pattern: `^(group_owners|line_manager|role:[a-z][a-z0-9_]*|group:[0-9a-f-]{36}|user:\S+)$`, Merge: MergeUnion},
-			{Key: "min_approvals", Label: "Approvals needed", Type: TypeInt, Min: one, Max: ptr(2), Merge: MergeMax},
+			{Key: "min_approvals", Label: "Approvals needed", Type: TypeInt, Min: one, Max: new(2.0), Merge: MergeMax},
 			{Key: "self_approve_below_kb", Label: "Self-approve below", Type: TypeInt, Min: zero, Unit: "KB", Merge: MergeMin},
 			{Key: "max_file_mb", Label: "Largest file", Type: TypeInt, Min: one, Unit: "MB", Merge: MergeMax},
 			{Key: "allowed_extensions", Label: "Allowed file types", Type: TypeList, Elem: TypeString, Pattern: extension, EmptyMeansAll: true, Merge: MergeUnion},
@@ -354,7 +356,7 @@ var (
 		{Key: "max_site_exposure", Label: "Widest site audience", Type: TypeEnum, Allowed: []string{"private", "iglu_users", "firm"}},
 		{Key: "require_tutorials", Label: "Only after tutorials", Type: TypeList, Elem: TypeString},
 	}}
-	one = ptr(1)
+	one = new(1.0)
 )
 
 const (
@@ -364,4 +366,18 @@ const (
 	extension    = `^\.[a-z0-9]{1,10}$`
 )
 
-func ptr(f float64) *float64 { return &f }
+// dialogDefaults declares the defaults block (spec §5.2): values pre-selected
+// in the new-igloo dialog, one part for each field the dialog picks, checked
+// like that field. They suggest rather than grant (D-088); whether they lie
+// within the person's entitlement is checked with the dialog (§5.4).
+func dialogDefaults(fields []Definition) Definition {
+	var parts []Definition
+	for _, f := range fields {
+		if slices.Contains(f.Scopes, ScopeIgloo) && f.Merge != MergeRules {
+			f.Merge = MergePreference
+			parts = append(parts, f)
+		}
+	}
+	return policy(Definition{Key: "defaults.dialog", Label: "Pre-selected dialog values", Help: "Values the new-igloo dialog starts with, such as the size or the apps. A suggestion: the person can change them, and a value beyond what they are allowed is not offered.",
+		Type: TypeObject, Fields: parts, Default: map[string]any{}, Category: "igloos_resources", Subcategory: "Dialog defaults", Merge: MergeFieldwise, Control: ControlAdvisory})
+}

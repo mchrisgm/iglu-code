@@ -251,6 +251,7 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `data.data_access_restrict` | Data access limits | hard |
 | `data.download_from_drives` | Download from drives | hard |
 | `features.download_approval` | Download approval | hard |
+| `defaults.dialog` | Pre-selected dialog values | advisory |
 <!-- control-table:end -->
 
 ## Not implemented

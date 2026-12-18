@@ -289,3 +289,43 @@ func TestDataAccessValuesAreValidated(t *testing.T) {
 		t.Errorf("download_approval default: %v", err)
 	}
 }
+
+// The defaults block (§5.2) pre-selects values in the new-igloo dialog: one
+// part for each field the dialog picks, checked like that field.
+func TestDefaultsBlockCoversTheDialogsFields(t *testing.T) {
+	d, ok := Lookup("defaults.dialog")
+	if !ok || d.Type != TypeObject || d.Merge != MergeFieldwise {
+		t.Fatalf("defaults.dialog = %+v", d)
+	}
+	var want []string
+	for _, f := range All() {
+		// Data access rules are not values to pre-select; the dialog picks sources.
+		if slices.Contains(f.Scopes, ScopeIgloo) && f.Key != d.Key && f.Merge != MergeRules {
+			want = append(want, f.Key)
+		}
+	}
+	var got []string
+	for _, p := range d.Fields {
+		got = append(got, p.Key)
+		if p.Merge != MergePreference {
+			t.Errorf("defaults part %s: merge %s, want preference", p.Key, p.Merge)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("defaults parts = %v, want the dialog's fields %v", got, want)
+	}
+	for _, c := range []struct {
+		raw  string
+		good bool
+	}{
+		{`{"igloos.cores":2,"network.network_mode":"allowlist","workspace.apps":["vscode"]}`, true},
+		{`{}`, true},
+		{`{"igloos.cores":-1}`, false},
+		{`{"network.network_mode":"wide"}`, false},
+		{`{"igloos.max_igloos":3}`, false}, // not chosen in the dialog
+	} {
+		if err := d.Validate(json.RawMessage(c.raw)); (err == nil) != c.good {
+			t.Errorf("Validate(%s) = %v, want accepted %v", c.raw, err, c.good)
+		}
+	}
+}

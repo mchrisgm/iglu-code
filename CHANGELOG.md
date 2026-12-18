@@ -180,3 +180,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Data access rules and limits (§8.3) and download approval (§16.1) are policy
   fields, with their selectors, conditions and approvers checked. Settings lists
   only what has a value for everyone; data access limits are set in policies.
+- Policies can pre-select values in the new-igloo dialog (the defaults block),
+  one for each setting the dialog offers.
