@@ -33,12 +33,22 @@ type Provisioner struct {
 	pool, storage string
 	// Workers is how many igloos are built at once by this instance.
 	Workers int
-	wake    chan struct{}
+	// Dial reaches an enrolled igloo's agent (DialAgent outside tests and
+	// mock mode).
+	Dial Dialer
+	// agentWait is how long the first configure waits for a newly enrolled
+	// agent to answer (it starts serving just after it enrols), asking every
+	// retry.
+	agentWait, retry time.Duration
+	wake             chan struct{}
 }
 
 // NewProvisioner returns a Provisioner with four workers.
 func NewProvisioner(svc *Service, net network.Config, pool, storage string) *Provisioner {
-	return &Provisioner{svc: svc, network: net, pool: pool, storage: storage, Workers: 4, wake: make(chan struct{}, 1)}
+	return &Provisioner{
+		svc: svc, network: net, pool: pool, storage: storage, Workers: 4,
+		Dial: DialAgent, agentWait: time.Minute, retry: 2 * time.Second, wake: make(chan struct{}, 1),
+	}
 }
 
 // Wake tells an idle worker that an igloo was queued.
@@ -76,19 +86,32 @@ func (p *Provisioner) Run(ctx context.Context) {
 }
 
 // Next takes the igloo that has waited longest and builds it up to starting,
-// where it waits to enrol (§12.3). It reports whether there was one. A build
-// that fails leaves the igloo in error with a readable reason, not an error
-// here.
+// where it waits to enrol (§12.3); with none queued, it takes an enrolled
+// igloo through its first configure to running. It reports whether there
+// was one. A build that fails leaves the igloo in error with a readable
+// reason, not an error here.
 func (p *Provisioner) Next(ctx context.Context) (bool, error) {
-	id, err := store.New(p.svc.pool).ClaimQueuedIgloo(ctx)
+	q := store.New(p.svc.pool)
+	id, err := q.ClaimQueuedIgloo(ctx)
+	switch {
+	case err == nil:
+		b := &build{p: p, id: id, status: "creating", step: "plan"}
+		if err := b.run(ctx); err != nil {
+			b.fail(ctx, err)
+		}
+		return true, nil
+	case !errors.Is(err, pgx.ErrNoRows):
+		return false, err
+	}
+	row, err := q.ClaimEnrolledIgloo(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	b := &build{p: p, id: id, status: "creating", step: "plan"}
-	if err := b.run(ctx); err != nil {
+	b := &build{p: p, id: row.ID, status: "configuring", step: "agent"}
+	if err := b.configure(ctx, row); err != nil {
 		b.fail(ctx, err)
 	}
 	return true, nil

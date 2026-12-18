@@ -2927,3 +2927,52 @@ themselves, "including nested groups". It does not say what
 - **Not yet.** Token rotation on resume and revocation on quarantine come with resume
   (§12.8) and quarantine (§15, P1). Mock mode gets a mock agent that enrols with the
   agent slice (14e).
+
+## D-122: The agent, how Iglu reaches it, and the first configure (§12.4, §12.2)
+
+- **Two tokens, each side keeping only a hash of the one it checks.** §12.3 has Iglu
+  keep only the hash of the agent's token, and §12.4 has the agent demand a bearer token
+  from Iglu. One token cannot do both: Iglu could not present a token it only has the
+  hash of. Enrolment therefore returns two, each 32 random bytes: `token` (the agent
+  sends it to Iglu; Iglu keeps its SHA-256) and `control_token` (Iglu sends it to the
+  agent; the agent keeps its SHA-256 in `/var/lib/iglu/control.sha256`). Iglu must be
+  able to present the control token, so it keeps it sealed with `IGLU_ENC_KEYS` in
+  `igloos.agent_control_sealed`, bound to the igloo's id (context
+  `igloos.agent_control_sealed:<id>`) so one igloo's cannot be copied to another.
+  `iglu-admin rotate-keys` reseals them. A leaked database without the keys gives no
+  way into any agent.
+- **The agent's checks.** Every call must come from Iglu's address (the TCP peer, the
+  host named in `-iglu`, which is `network.iglu_internal_ip`), carry `Authorization:
+  Bearer <control token>` (constant-time hash compare) and `X-Iglu-Time` in Unix
+  seconds within 60 s either way. TLS 1.3 only. A refusal is a bare 401 and a journal
+  line with the reason, never the token.
+- **Iglu's check of the agent.** The agent makes a self-signed ECDSA P-256 certificate
+  on first boot (kept in `/var/lib/iglu`, root-only, so the pin survives restarts) and
+  sends its SHA-256 at enrolment (D-121). Iglu's client accepts exactly that
+  certificate (`VerifyConnection`, constant-time compare) and no CA.
+- **One contract package.** `internal/agentapi` holds the request and answer types,
+  the auth check and Iglu's client, and is imported by both `iglu-agent` and Iglu. The
+  agent's API is not in `api/openapi.yaml`, which describes Iglu's own routes; sharing
+  one Go package keeps the two ends from drifting, and the internal listener's test
+  sends the agent's own `EnrolRequest`.
+- **The first configure.** The provision workers, once the queue is empty, take an
+  enrolled igloo (`configuring`, "Waiting for the agent"; SKIP LOCKED, claimed by
+  setting the detail to "Checking the agent"). Steps, each timed like the build steps:
+  `agent` (ask `/status` through the pin until it answers, up to a minute, every 2 s;
+  record `agent_version`), `snapshot` (`base`, which Reset restores, §12.6) and then
+  `running`. An enrolment wakes the workers. Settings, registries, secrets, data,
+  sites, settings sync and repos are pushed in this same pass, before the snapshot, as
+  their features land (apply-config in 14e2, repos in row 15 with the `cloning`
+  status).
+- **Fixed actions so far.** `GET /status` (version, uptime, root file system size and
+  use), `POST /heartbeat` and `POST /sync` (`sync(2)`). Every other §12.4 action comes
+  with the feature that uses it.
+- **Agent flags.** `-iglu` (must be an `https` URL naming Iglu by IP, since that IP is
+  the only caller allowed), `-build-id`, `-enrol-key-file` (default
+  `/etc/iglu/enrol.key`), `-iface` (default `eth0`, whose MAC identifies the igloo),
+  `-state` (default `/var/lib/iglu`). It retries enrolment every 10 s for 11 minutes,
+  past the 10-minute window, then exits so systemd shows the failure.
+- **Mock mode.** The mock template is registered with a fixed build id and enrolment
+  key; a loop enrols every started mock igloo each second through the real `Enrol`
+  checks, and Iglu dials a fake agent that answers `/status`.
+- **Not yet.** Token rotation on resume and revocation on quarantine (row 17 and P1).

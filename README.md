@@ -79,7 +79,8 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_MOCK` | off | `1` simulates every external system (identity provider, Proxmox, source control and the rest). For demos and tests only, never with real users or data. |
 | `IGLU_TEST_DATABASE_URL` | the compose database | Tests only. A Postgres server on which the tests may create and drop databases. |
 
-`make build` also builds `bin/iglu-admin`, the host-side tool. It reads
+`make build` also builds `bin/iglu-agent`, the agent that runs inside every igloo
+([Proxmox](docs/admin/proxmox.md#the-agent)), and `bin/iglu-admin`, the host-side tool. It reads
 `IGLU_DATABASE_URL` and `IGLU_ENC_KEYS` like the server. Its commands are
 `iglu-admin rotate-keys` ([Encryption keys](docs/admin/encryption-keys.md)),
 `iglu-admin verify-audit-archive FILE...` ([Audit log](docs/admin/audit.md)), and

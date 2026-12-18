@@ -493,6 +493,7 @@ those whose feature is not built yet keep an empty default.
 | `settings_hash` | `text` | no | Hash of the applied settings. |
 | `billing_group_id` | `uuid` | yes | Billing group (§17). |
 | `agent_token_hash` | `bytea` | yes | Hash of the agent's token (§12.3). |
+| `agent_control_sealed` | `bytea` | yes | The token Iglu presents to the agent, sealed with `IGLU_ENC_KEYS` (§12.4; the agent keeps only its hash). |
 | `agent_cert_fingerprint`, `agent_version` | `text` | no | The agent's pinned certificate and version. |
 | `legal_hold` | `boolean` | no | Blocks deletion (§12.8). |
 | `saved_at` | `timestamptz` | yes | Last Finish. |

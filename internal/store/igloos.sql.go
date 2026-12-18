@@ -13,6 +13,72 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const agentControls = `-- name: AgentControls :many
+SELECT id, agent_control_sealed FROM igloos WHERE agent_control_sealed IS NOT NULL
+`
+
+type AgentControlsRow struct {
+	ID                 pgtype.UUID
+	AgentControlSealed []byte
+}
+
+// Every sealed control token, for rotate-keys.
+func (q *Queries) AgentControls(ctx context.Context) ([]AgentControlsRow, error) {
+	rows, err := q.db.Query(ctx, agentControls)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgentControlsRow
+	for rows.Next() {
+		var i AgentControlsRow
+		if err := rows.Scan(&i.ID, &i.AgentControlSealed); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const claimEnrolledIgloo = `-- name: ClaimEnrolledIgloo :one
+UPDATE igloos SET status_detail = 'Checking the agent'
+WHERE id = (
+    SELECT id FROM igloos
+    WHERE status = 'configuring' AND status_detail = 'Waiting for the agent'
+    ORDER BY status_at, id
+    FOR UPDATE SKIP LOCKED LIMIT 1)
+RETURNING id, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed
+`
+
+type ClaimEnrolledIglooRow struct {
+	ID                   pgtype.UUID
+	Node                 string
+	Vmid                 pgtype.Int4
+	Ip                   *netip.Addr
+	AgentCertFingerprint string
+	AgentControlSealed   []byte
+}
+
+// Takes the igloo that enrolled longest ago for its first configure (spec
+// §12.2 step 7). The new detail marks it taken; SKIP LOCKED lets every Iglu
+// instance take a different one.
+func (q *Queries) ClaimEnrolledIgloo(ctx context.Context) (ClaimEnrolledIglooRow, error) {
+	row := q.db.QueryRow(ctx, claimEnrolledIgloo)
+	var i ClaimEnrolledIglooRow
+	err := row.Scan(
+		&i.ID,
+		&i.Node,
+		&i.Vmid,
+		&i.Ip,
+		&i.AgentCertFingerprint,
+		&i.AgentControlSealed,
+	)
+	return i, err
+}
+
 const claimQueuedIgloo = `-- name: ClaimQueuedIgloo :one
 UPDATE igloos SET status = 'creating', status_detail = '', error = '', status_at = now()
 WHERE id = (
@@ -81,18 +147,24 @@ func (q *Queries) EnrolCandidate(ctx context.Context, arg EnrolCandidateParams) 
 
 const enrolIgloo = `-- name: EnrolIgloo :execrows
 UPDATE igloos SET agent_token_hash = $1, agent_cert_fingerprint = $2,
-    status = 'configuring', status_detail = 'Waiting for the agent', status_at = now()
-WHERE id = $3 AND status = 'starting' AND agent_token_hash IS NULL
+    agent_control_sealed = $3, status = 'configuring', status_detail = 'Waiting for the agent', status_at = now()
+WHERE id = $4 AND status = 'starting' AND agent_token_hash IS NULL
 `
 
 type EnrolIglooParams struct {
 	TokenHash       []byte
 	CertFingerprint string
+	ControlSealed   []byte
 	ID              pgtype.UUID
 }
 
 func (q *Queries) EnrolIgloo(ctx context.Context, arg EnrolIglooParams) (int64, error) {
-	result, err := q.db.Exec(ctx, enrolIgloo, arg.TokenHash, arg.CertFingerprint, arg.ID)
+	result, err := q.db.Exec(ctx, enrolIgloo,
+		arg.TokenHash,
+		arg.CertFingerprint,
+		arg.ControlSealed,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -346,6 +418,39 @@ func (q *Queries) RegisterTemplate(ctx context.Context, arg RegisterTemplatePara
 	return err
 }
 
+const resealAgentControl = `-- name: ResealAgentControl :execrows
+UPDATE igloos SET agent_control_sealed = $1
+WHERE id = $2 AND agent_control_sealed = $3
+`
+
+type ResealAgentControlParams struct {
+	ControlSealed []byte
+	ID            pgtype.UUID
+	Was           []byte
+}
+
+func (q *Queries) ResealAgentControl(ctx context.Context, arg ResealAgentControlParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resealAgentControl, arg.ControlSealed, arg.ID, arg.Was)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setIglooAgentVersion = `-- name: SetIglooAgentVersion :exec
+UPDATE igloos SET agent_version = $1 WHERE id = $2
+`
+
+type SetIglooAgentVersionParams struct {
+	AgentVersion string
+	ID           pgtype.UUID
+}
+
+func (q *Queries) SetIglooAgentVersion(ctx context.Context, arg SetIglooAgentVersionParams) error {
+	_, err := q.db.Exec(ctx, setIglooAgentVersion, arg.AgentVersion, arg.ID)
+	return err
+}
+
 const setIglooDetail = `-- name: SetIglooDetail :exec
 UPDATE igloos SET status_detail = $1 WHERE id = $2 AND status = $3
 `
@@ -394,6 +499,29 @@ func (q *Queries) SetIglooVMID(ctx context.Context, arg SetIglooVMIDParams) (int
 	return result.RowsAffected(), nil
 }
 
+const setTemplateEnrolKey = `-- name: SetTemplateEnrolKey :exec
+UPDATE templates SET build_id = $1, enrol_key_hash = $2
+WHERE id = $3 AND version = $4
+`
+
+type SetTemplateEnrolKeyParams struct {
+	BuildID      string
+	EnrolKeyHash []byte
+	ID           string
+	Version      string
+}
+
+// Gives the mock template a build id and enrolment key (spec §30).
+func (q *Queries) SetTemplateEnrolKey(ctx context.Context, arg SetTemplateEnrolKeyParams) error {
+	_, err := q.db.Exec(ctx, setTemplateEnrolKey,
+		arg.BuildID,
+		arg.EnrolKeyHash,
+		arg.ID,
+		arg.Version,
+	)
+	return err
+}
+
 const stuckIgloos = `-- name: StuckIgloos :many
 SELECT id, status, owner_id FROM igloos
 WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'stopping', 'saving', 'restoring', 'deleting')
@@ -417,6 +545,46 @@ func (q *Queries) StuckIgloos(ctx context.Context, before pgtype.Timestamptz) ([
 	for rows.Next() {
 		var i StuckIgloosRow
 		if err := rows.Scan(&i.ID, &i.Status, &i.OwnerID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unenrolledIgloos = `-- name: UnenrolledIgloos :many
+SELECT i.id, i.ip, i.mac, COALESCE(t.build_id, '') AS build_id
+FROM igloos i
+LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
+WHERE i.status = 'starting' AND i.agent_token_hash IS NULL AND i.ip IS NOT NULL AND i.mac IS NOT NULL
+`
+
+type UnenrolledIgloosRow struct {
+	ID      pgtype.UUID
+	Ip      *netip.Addr
+	Mac     net.HardwareAddr
+	BuildID string
+}
+
+// Igloos started and waiting to enrol, for the mock agent (spec §30).
+func (q *Queries) UnenrolledIgloos(ctx context.Context) ([]UnenrolledIgloosRow, error) {
+	rows, err := q.db.Query(ctx, unenrolledIgloos)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UnenrolledIgloosRow
+	for rows.Next() {
+		var i UnenrolledIgloosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Ip,
+			&i.Mac,
+			&i.BuildID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

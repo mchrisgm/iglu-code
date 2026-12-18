@@ -115,6 +115,30 @@ the igloo's own address and MAC, while the igloo is starting, within 10 minutes 
 container starting, and once. The agent then gets its own token. Every refusal is in
 the audit log (`igloo.enrol`, denied, with the reason).
 
+### The agent
+
+`iglu-agent` is a static binary (`make build` puts it in `bin/`). The template's
+systemd unit starts it as root:
+
+```sh
+iglu-agent -iglu https://<network.iglu_internal_ip>:8788 -build-id <build id>
+```
+
+It reads the enrolment key from `/etc/iglu/enrol.key`, identifies the igloo by the MAC
+address of `eth0` (`-iface`), and keeps its state in `/var/lib/iglu` (`-state`): its
+self-signed certificate, made on first boot, its token, and only a hash of the token
+Iglu presents to it. All three files are readable by root alone.
+
+It then serves HTTPS on port 8081 and accepts a call only when it comes from
+`network.iglu_internal_ip`, carries Iglu's token and is stamped within 60 seconds of
+the igloo's clock. Iglu, for its part, trusts only the certificate the agent named at
+enrolment. Today the agent answers `GET /status`, `POST /heartbeat` and `POST /sync`;
+it never runs a command Iglu names. It logs to the journal.
+
+Once an igloo enrols, Iglu checks its agent answers, records the agent's version, takes
+the `base` snapshot (what Reset goes back to) and marks the igloo running. An agent
+that does not answer within a minute puts the igloo in error.
+
 ## Bind mounts, snapshots and backups
 
 Checked against the Proxmox VE 9 container documentation:

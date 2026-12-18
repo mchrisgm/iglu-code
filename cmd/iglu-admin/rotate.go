@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/pki"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -65,6 +66,13 @@ func rotateKeys(ctx context.Context, getenv func(string) string, stdout, stderr 
 		failed++
 	} else if resealed {
 		done++
+	}
+	// The tokens Iglu presents to igloo agents (spec §12.4).
+	agentsDone, agentsFailed, err := igloos.ResealAgentControls(ctx, pool, keys)
+	done, failed = done+agentsDone, failed+agentsFailed
+	if err != nil {
+		say(stderr, "%v", err)
+		failed++
 	}
 	if done == 0 && failed == 0 {
 		say(stdout, "Nothing to do: every stored secret already uses the newest key.")

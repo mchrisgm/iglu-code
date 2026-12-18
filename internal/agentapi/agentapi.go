@@ -1,0 +1,178 @@
+// Package agentapi is the contract between Iglu and the agent in every igloo
+// (spec §12.3, §12.4): the enrolment call the agent makes, the fixed actions
+// it serves, how Iglu authenticates to it, and the client Iglu calls it with.
+// Both sides import it, so the two cannot drift apart.
+package agentapi
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"crypto/tls"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/netip"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Port is where the agent serves HTTPS (spec §12.15: 8081 inside the igloo).
+const Port = 8081
+
+// MaxSkew is how old (or how far ahead) a request's timestamp may be before
+// the agent refuses it (spec §12.4).
+const MaxSkew = 60 * time.Second
+
+// TimeHeader carries the request's Unix time in seconds.
+const TimeHeader = "X-Iglu-Time"
+
+// EnrolRequest is what the agent sends to POST /internal/enrol on first boot
+// (spec §12.3; api/openapi.yaml EnrolRequest).
+type EnrolRequest struct {
+	MAC             string `json:"mac"`
+	EnrolKey        string `json:"enrol_key"`
+	TemplateBuildID string `json:"template_build_id"`
+	CertSHA256      string `json:"cert_sha256"`
+}
+
+// Credentials are what enrolment returns. The agent keeps Token for its own
+// calls to Iglu and only the hash of Control, which Iglu presents on every
+// call to the agent. Iglu keeps the reverse: Token's hash and Control sealed.
+type Credentials struct {
+	Token   string `json:"token"`
+	Control string `json:"control_token"`
+}
+
+// Status is GET /status (spec §12.4).
+// shortcut: no repository git status, jobs or listening ports yet; they
+// arrive with cloning (row 15), jobs (§23) and hosting (§24).
+type Status struct {
+	Version       string `json:"version"`
+	UptimeSeconds int64  `json:"uptime_s"`
+	DiskTotal     uint64 `json:"disk_total_bytes"`
+	DiskUsed      uint64 `json:"disk_used_bytes"`
+}
+
+// Fingerprint is how a certificate is pinned: lower-case hex SHA-256 of its
+// DER bytes.
+func Fingerprint(der []byte) string {
+	sum := sha256.Sum256(der)
+	return hex.EncodeToString(sum[:])
+}
+
+// Hash is how either side stores the other's secret. Both are 32 random
+// bytes, so a plain SHA-256 cannot be reversed by guessing.
+func Hash(secret string) []byte {
+	sum := sha256.Sum256([]byte(secret))
+	return sum[:]
+}
+
+// Authorize checks a call to the agent: from Iglu's address, with the
+// control token whose hash the agent keeps, stamped within MaxSkew of now.
+// It returns why the call is refused, or "" to allow it. The reason never
+// contains the token.
+func Authorize(r *http.Request, iglu netip.Addr, controlHash []byte, now time.Time) string {
+	src, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil || src.Addr().Unmap() != iglu.Unmap() {
+		return "the call did not come from Iglu"
+	}
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || subtle.ConstantTimeCompare(Hash(token), controlHash) != 1 {
+		return "the bearer token is missing or wrong"
+	}
+	sec, err := strconv.ParseInt(r.Header.Get(TimeHeader), 10, 64)
+	if err != nil {
+		return "the request has no timestamp"
+	}
+	if skew := now.Sub(time.Unix(sec, 0)); skew > MaxSkew || skew < -MaxSkew {
+		return "the request's timestamp is more than 60 seconds out"
+	}
+	return ""
+}
+
+// Client calls one igloo's agent, trusting only the certificate pinned at
+// enrolment.
+type Client struct {
+	base    string
+	control string
+	hc      *http.Client
+	Now     func() time.Time
+}
+
+// NewClient returns a client for the agent at addr (the igloo's address and
+// Port) whose certificate has the fingerprint pin.
+func NewClient(addr netip.AddrPort, pin, control string) *Client {
+	tr := &http.Transport{
+		TLSClientConfig: &tls.Config{
+			MinVersion: tls.VersionTLS13,
+			// The agent's certificate is self-signed, so no CA vouches for it;
+			// VerifyConnection checks it against the pin instead.
+			InsecureSkipVerify: true, //nolint:gosec // pinned below
+			VerifyConnection: func(cs tls.ConnectionState) error {
+				if len(cs.PeerCertificates) == 0 || subtle.ConstantTimeCompare([]byte(Fingerprint(cs.PeerCertificates[0].Raw)), []byte(pin)) != 1 {
+					return errors.New("the agent's certificate is not the one pinned at enrolment")
+				}
+				return nil
+			},
+		},
+		ForceAttemptHTTP2: true,
+	}
+	return &Client{
+		base: "https://" + addr.String(), control: control,
+		hc: &http.Client{Transport: tr, Timeout: 30 * time.Second}, Now: time.Now,
+	}
+}
+
+// Status implements GET /status.
+func (c *Client) Status(ctx context.Context) (Status, error) {
+	var s Status
+	return s, c.do(ctx, http.MethodGet, "/status", nil, &s)
+}
+
+// Heartbeat implements POST /heartbeat: the agent is up and answering.
+func (c *Client) Heartbeat(ctx context.Context) error {
+	return c.do(ctx, http.MethodPost, "/heartbeat", nil, nil)
+}
+
+// Sync implements POST /sync: the agent flushes the igloo's disks.
+func (c *Client) Sync(ctx context.Context) error {
+	return c.do(ctx, http.MethodPost, "/sync", nil, nil)
+}
+
+func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		raw, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.control)
+	req.Header.Set(TimeHeader, strconv.FormatInt(c.Now().Unix(), 10))
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return fmt.Errorf("the agent cannot be reached: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("the agent answered %s to %s %s", resp.Status, method, path)
+	}
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out)
+}

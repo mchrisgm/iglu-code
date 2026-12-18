@@ -208,7 +208,10 @@ type EnrolIglooResponseObject interface {
 }
 
 type EnrolIgloo200JSONResponse struct {
-	// Token 32 random bytes, base64url without padding. Sent as a bearer token on every later agent call.
+	// ControlToken 32 random bytes, base64url without padding. Iglu sends it as a bearer token on every call to the agent; the agent keeps only its hash.
+	ControlToken string `json:"control_token"`
+
+	// Token 32 random bytes, base64url without padding. The agent sends it as a bearer token on every later call to Iglu; Iglu keeps only its hash.
 	Token string `json:"token"`
 }
 

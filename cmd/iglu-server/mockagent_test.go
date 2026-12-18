@@ -1,0 +1,75 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"net/netip"
+	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/network"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/store/storetest"
+)
+
+// A mock igloo goes from queued to running with nothing but the mock parts.
+func TestMockIgloosEnrolAndRun(t *testing.T) {
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	keys, err := keyring.Parse("k1:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := igloos.New(pool, proxmox.NewFake(mockTemplate), audit.New(pool, keys), keys, 20000, 20099)
+	if err := registerMockTemplate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if err := registerMockTemplate(ctx, pool); err != nil {
+		t.Fatalf("a restart cannot register the mock template again: %v", err)
+	}
+	var id string
+	err = pool.QueryRow(ctx, `WITH u AS (INSERT INTO users (display_name) VALUES ('Olga') RETURNING id)
+		INSERT INTO igloos (owner_id, name, template_id, template_version, settings_json)
+		SELECT id, 'mock-one', 'base', '2026.12.1', '{"igloos.cores":1,"igloos.memory_mb":1024,"igloos.disk_gb":8}' FROM u
+		RETURNING id::text`).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	subnet := network.Config{
+		Subnet: netip.MustParsePrefix("10.77.0.0/24"), Bridge: "vmbr1", Gateway: netip.MustParseAddr("10.77.0.1"),
+		Internal: netip.MustParseAddr("10.77.0.2"), DNS: netip.MustParseAddr("10.77.0.1"),
+	}
+	p := igloos.NewProvisioner(svc, subnet, "", "")
+	p.Dial = mockDial
+	status := func() string {
+		var s, reason string
+		if err := pool.QueryRow(ctx, "SELECT status, error FROM igloos WHERE id = $1", id).Scan(&s, &reason); err != nil {
+			t.Fatal(err)
+		}
+		if reason != "" {
+			t.Fatalf("%s: %s", s, reason)
+		}
+		return s
+	}
+
+	if _, err := p.Next(ctx); err != nil || status() != "starting" {
+		t.Fatalf("build: %v, status %s", err, status())
+	}
+	if err := bootMockAgents(ctx, pool, svc); err != nil || status() != "configuring" {
+		t.Fatalf("boot: %v, status %s", err, status())
+	}
+	if _, err := p.Next(ctx); err != nil || status() != "running" {
+		t.Fatalf("configure: %v, status %s", err, status())
+	}
+}

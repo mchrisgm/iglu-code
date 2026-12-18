@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/network"
 )
 
@@ -55,18 +56,26 @@ func TestAnIglooEnrolsOnceWithItsTemplateKey(t *testing.T) {
 	id, req := f.starting(t)
 	req.MAC = strings.ToUpper(req.MAC) // the agent may print it either way
 
-	token, err := f.Enrol(ctx, req)
+	creds, err := f.Enrol(ctx, req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := base64.RawURLEncoding.DecodeString(token)
-	if err != nil || len(raw) != 32 {
-		t.Fatalf("token %q is not 32 random bytes: %v", token, err)
+	token := creds.Token
+	for _, tok := range []string{creds.Token, creds.Control} {
+		if raw, err := base64.RawURLEncoding.DecodeString(tok); err != nil || len(raw) != 32 {
+			t.Fatalf("token %q is not 32 random bytes: %v", tok, err)
+		}
 	}
-	var hash []byte
+	var hash, sealed []byte
 	var pin, status, detail string
-	if err := f.pool.QueryRow(ctx, "SELECT agent_token_hash, agent_cert_fingerprint, status, status_detail FROM igloos WHERE id = $1", id).Scan(&hash, &pin, &status, &detail); err != nil {
+	if err := f.pool.QueryRow(ctx, "SELECT agent_token_hash, agent_control_sealed, agent_cert_fingerprint, status, status_detail FROM igloos WHERE id = $1", id).Scan(&hash, &sealed, &pin, &status, &detail); err != nil {
 		t.Fatal(err)
+	}
+	if plain, err := f.keys.Open(sealed, controlContext(id)); err != nil || string(plain) != creds.Control {
+		t.Errorf("the control token is not sealed to this igloo: %v", err)
+	}
+	if strings.Contains(string(sealed), creds.Control) {
+		t.Error("the control token is stored in clear")
 	}
 	sum := sha256.Sum256([]byte(token))
 	if string(hash) != string(sum[:]) || pin != testCertPin || status != "configuring" || detail != "Waiting for the agent" {
@@ -109,8 +118,8 @@ func TestEnrolmentRefusesWhatDoesNotMatch(t *testing.T) {
 			f := newFixture(t, 20000, 20099)
 			id, req := f.starting(t)
 			tc.change(t, f, id, &req)
-			if token, err := f.Enrol(ctx, req); !errors.Is(err, ErrEnrolRefused) || token != "" {
-				t.Fatalf("Enrol = %q, %v", token, err)
+			if creds, err := f.Enrol(ctx, req); !errors.Is(err, ErrEnrolRefused) || creds != (agentapi.Credentials{}) {
+				t.Fatalf("Enrol = %+v, %v", creds, err)
 			}
 			if status, _ := f.statusOf(t, id); status != "starting" {
 				t.Errorf("a refused enrolment moved the igloo to %s", status)

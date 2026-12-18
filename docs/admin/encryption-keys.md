@@ -20,7 +20,8 @@ list. Each stored value records the `id` of its key.
 
 Back the keys up apart from the database. A database backup without them cannot give
 back the stored tokens, so people would have to sign in again, nor the internal CA's
-key, so every template would need the new CA and a rebuild.
+key, so every template would need the new CA and a rebuild, nor the agent control
+tokens, so Iglu could no longer reach the agent in any existing igloo.
 
 ## Rotating a key
 
@@ -40,8 +41,8 @@ Rotate on your own schedule, and at once if a key may have leaked.
    iglu-admin rotate-keys
    ```
 
-   It prints how many stored secrets (sign-in tokens and the internal CA key) it sealed
-   again. Run it a second time: it should
+   It prints how many stored secrets (sign-in tokens, the internal CA key and the
+   tokens Iglu presents to igloo agents) it sealed again. Run it a second time: it should
    answer `Nothing to do`.
 
 3. **Remove the old key** from `IGLU_ENC_KEYS` on every server and restart them.

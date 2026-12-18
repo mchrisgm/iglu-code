@@ -243,3 +243,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
   CA) and agent enrolment (`POST /internal/enrol`). New commands:
   `iglu-admin template register` and `iglu-admin internal-ca`. `iglu-admin rotate-keys`
   also reseals the CA key.
+- The igloo agent, `iglu-agent`: it enrols on first boot, then serves HTTPS on port 8081
+  to Iglu alone, with a pinned certificate, a token and a 60-second timestamp check.
+  Enrolled igloos get their `base` snapshot and become running. In mock mode a mock
+  agent enrols every igloo.

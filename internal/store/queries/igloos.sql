@@ -94,10 +94,45 @@ FOR UPDATE OF i;
 
 -- name: EnrolIgloo :execrows
 UPDATE igloos SET agent_token_hash = @token_hash, agent_cert_fingerprint = @cert_fingerprint,
-    status = 'configuring', status_detail = 'Waiting for the agent', status_at = now()
+    agent_control_sealed = @control_sealed, status = 'configuring', status_detail = 'Waiting for the agent', status_at = now()
 WHERE id = @id AND status = 'starting' AND agent_token_hash IS NULL;
+
+-- name: ClaimEnrolledIgloo :one
+-- Takes the igloo that enrolled longest ago for its first configure (spec
+-- §12.2 step 7). The new detail marks it taken; SKIP LOCKED lets every Iglu
+-- instance take a different one.
+UPDATE igloos SET status_detail = 'Checking the agent'
+WHERE id = (
+    SELECT id FROM igloos
+    WHERE status = 'configuring' AND status_detail = 'Waiting for the agent'
+    ORDER BY status_at, id
+    FOR UPDATE SKIP LOCKED LIMIT 1)
+RETURNING id, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed;
+
+-- name: SetIglooAgentVersion :exec
+UPDATE igloos SET agent_version = @agent_version WHERE id = @id;
+
+-- name: AgentControls :many
+-- Every sealed control token, for rotate-keys.
+SELECT id, agent_control_sealed FROM igloos WHERE agent_control_sealed IS NOT NULL;
+
+-- name: ResealAgentControl :execrows
+UPDATE igloos SET agent_control_sealed = @control_sealed
+WHERE id = @id AND agent_control_sealed = @was;
+
+-- name: UnenrolledIgloos :many
+-- Igloos started and waiting to enrol, for the mock agent (spec §30).
+SELECT i.id, i.ip, i.mac, COALESCE(t.build_id, '') AS build_id
+FROM igloos i
+LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
+WHERE i.status = 'starting' AND i.agent_token_hash IS NULL AND i.ip IS NOT NULL AND i.mac IS NOT NULL;
 
 -- name: RegisterTemplate :exec
 -- Registers a built template version with its enrolment key (spec §12.7).
 INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version)
 VALUES (@id, @version, @name, @description, @flavour, @vmid, @build_id, @enrol_key_hash, @agent_version);
+
+-- name: SetTemplateEnrolKey :exec
+-- Gives the mock template a build id and enrolment key (spec §30).
+UPDATE templates SET build_id = @build_id, enrol_key_hash = @enrol_key_hash
+WHERE id = @id AND version = @version;

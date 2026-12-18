@@ -20,7 +20,7 @@ func TestOrphanContainersAreListedForClusterAdmins(t *testing.T) {
 		t.Fatalf("not connected: %d %s", rec.Code, rec.Body)
 	}
 
-	s.igloos = igloos.New(pool, proxmox.NewFake(), nil, 20000, 29999)
+	s.igloos = igloos.New(pool, proxmox.NewFake(), nil, nil, 20000, 29999)
 	if _, err := pool.Exec(context.Background(), "INSERT INTO igloo_orphans (vmid, node, name, tags) VALUES (20007, 'pve1', 'iglu-old', 'iglu;iglu-0badf00d')"); err != nil {
 		t.Fatal(err)
 	}

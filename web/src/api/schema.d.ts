@@ -3166,15 +3166,17 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Enrolled. The token is shown once; Iglu keeps only its hash. */
+            /** @description Enrolled. Both tokens are shown once. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        /** @description 32 random bytes, base64url without padding. Sent as a bearer token on every later agent call. */
+                        /** @description 32 random bytes, base64url without padding. The agent sends it as a bearer token on every later call to Iglu; Iglu keeps only its hash. */
                         token: string;
+                        /** @description 32 random bytes, base64url without padding. Iglu sends it as a bearer token on every call to the agent; the agent keeps only its hash. */
+                        control_token: string;
                     };
                 };
             };

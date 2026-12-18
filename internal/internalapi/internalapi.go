@@ -65,7 +65,7 @@ func (s *Server) EnrolIgloo(ctx context.Context, req EnrolIglooRequestObject) (E
 	if b == nil || s.igloos == nil {
 		return EnrolIgloo403JSONResponse{Error: "refused", Message: "Enrolment refused."}, nil
 	}
-	token, err := s.igloos.Enrol(ctx, igloos.Enrolment{
+	creds, err := s.igloos.Enrol(ctx, igloos.Enrolment{
 		Source: api.ClientIP(ctx), MAC: b.Mac, Key: b.EnrolKey, BuildID: b.TemplateBuildId,
 		CertSHA256: strings.ToLower(b.CertSha256),
 	})
@@ -75,5 +75,5 @@ func (s *Server) EnrolIgloo(ctx context.Context, req EnrolIglooRequestObject) (E
 	if err != nil {
 		return nil, err
 	}
-	return EnrolIgloo200JSONResponse{Token: token}, nil
+	return EnrolIgloo200JSONResponse{Token: creds.Token, ControlToken: creds.Control}, nil
 }

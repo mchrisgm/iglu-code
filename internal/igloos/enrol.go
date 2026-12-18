@@ -19,7 +19,9 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -52,12 +54,14 @@ func keyHash(secret string) []byte {
 
 // Enrol checks a first-boot call and, if the key matches the igloo's template
 // build, the address and MAC match an igloo that is starting, and the call
-// is within ten minutes of the start, returns the igloo's agent token. Only
-// the token's hash is kept. Each igloo enrols once.
-func (s *Service) Enrol(ctx context.Context, e Enrolment) (string, error) {
+// is within ten minutes of the start, returns the igloo's credentials: the
+// agent token, of which only the hash is kept, and the control token Iglu
+// presents to the agent, kept sealed (D-122). Each igloo enrols once.
+func (s *Service) Enrol(ctx context.Context, e Enrolment) (agentapi.Credentials, error) {
 	var (
-		token, refused, iglooID string
-		id                      pgtype.UUID
+		creds            agentapi.Credentials
+		refused, iglooID string
+		id               pgtype.UUID
 	)
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		id, refused = s.check(ctx, tx, e)
@@ -67,11 +71,15 @@ func (s *Service) Enrol(ctx context.Context, e Enrolment) (string, error) {
 		if refused != "" {
 			return nil
 		}
-		raw := make([]byte, 32)
-		_, _ = rand.Read(raw) // never fails (crypto/rand)
-		token = base64.RawURLEncoding.EncodeToString(raw)
+		creds = agentapi.Credentials{Token: randomToken(), Control: randomToken()}
+		sealed, err := s.keys.Seal([]byte(creds.Control), controlContext(id))
+		if err != nil {
+			return err
+		}
 		q := store.New(tx)
-		n, err := q.EnrolIgloo(ctx, store.EnrolIglooParams{ID: id, TokenHash: keyHash(token), CertFingerprint: e.CertSHA256})
+		n, err := q.EnrolIgloo(ctx, store.EnrolIglooParams{
+			ID: id, TokenHash: keyHash(creds.Token), CertFingerprint: e.CertSHA256, ControlSealed: sealed,
+		})
 		if err != nil {
 			return err
 		}
@@ -85,16 +93,63 @@ func (s *Service) Enrol(ctx context.Context, e Enrolment) (string, error) {
 		return s.audit.Record(ctx, tx, enrolAudit(e, iglooID, audit.Success, ""))
 	})
 	if err != nil {
-		return "", err
+		return agentapi.Credentials{}, err
 	}
 	if refused == "" {
-		return token, nil
+		if s.Enrolled != nil {
+			s.Enrolled()
+		}
+		return creds, nil
 	}
 	slog.Warn("an igloo enrolment was refused", "source", e.Source.String(), "igloo", iglooID, "reason", refused)
 	if err := s.audit.Write(ctx, enrolAudit(e, iglooID, audit.Denied, refused)); err != nil {
-		return "", err
+		return agentapi.Credentials{}, err
 	}
-	return "", ErrEnrolRefused
+	return agentapi.Credentials{}, ErrEnrolRefused
+}
+
+// randomToken is 32 random bytes, base64url without padding (spec §12.3).
+func randomToken() string {
+	raw := make([]byte, 32)
+	_, _ = rand.Read(raw) // never fails (crypto/rand)
+	return base64.RawURLEncoding.EncodeToString(raw)
+}
+
+// controlContext binds a sealed control token to its igloo, so one igloo's
+// cannot be copied onto another.
+func controlContext(id pgtype.UUID) []byte {
+	return []byte("igloos.agent_control_sealed:" + id.String())
+}
+
+// ResealAgentControls seals every control token that an older key sealed
+// with the newest key, for rotate-keys. It returns how many it sealed again
+// and how many no key opens.
+func ResealAgentControls(ctx context.Context, pool *pgxpool.Pool, keys *keyring.Keyring) (done, failed int, err error) {
+	q := store.New(pool)
+	rows, err := q.AgentControls(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, r := range rows {
+		if !keys.Stale(r.AgentControlSealed) {
+			continue
+		}
+		plain, err := keys.Open(r.AgentControlSealed, controlContext(r.ID))
+		if err != nil {
+			failed++
+			continue
+		}
+		sealed, err := keys.Seal(plain, controlContext(r.ID))
+		if err != nil {
+			return done, failed, err
+		}
+		n, err := q.ResealAgentControl(ctx, store.ResealAgentControlParams{ID: r.ID, ControlSealed: sealed, Was: r.AgentControlSealed})
+		if err != nil {
+			return done, failed, err
+		}
+		done += int(n)
+	}
+	return done, failed, nil
 }
 
 func enrolAudit(e Enrolment, iglooID, outcome, reason string) audit.Event {

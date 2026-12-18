@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -36,14 +37,19 @@ type Service struct {
 	pool  *pgxpool.Pool
 	pve   proxmox.API
 	audit *audit.Log
+	keys  *keyring.Keyring
 	// First and Last bound the container ids igloos may use.
 	First, Last int
 	Now         func() time.Time
+	// Enrolled, if set, is called after an igloo enrols, so its first
+	// configure starts at once.
+	Enrolled func()
 }
 
-// New returns a Service for the given container id range.
-func New(pool *pgxpool.Pool, pve proxmox.API, log *audit.Log, first, last int) *Service {
-	return &Service{pool: pool, pve: pve, audit: log, First: first, Last: last, Now: time.Now}
+// New returns a Service for the given container id range. keys seal the
+// tokens Iglu presents to agents.
+func New(pool *pgxpool.Pool, pve proxmox.API, log *audit.Log, keys *keyring.Keyring, first, last int) *Service {
+	return &Service{pool: pool, pve: pve, audit: log, keys: keys, First: first, Last: last, Now: time.Now}
 }
 
 // AllocateVMID gives an igloo the lowest container id in the range that no
