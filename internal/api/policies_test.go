@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 )
 
@@ -58,7 +59,9 @@ func TestPoliciesAreReadAndChangedByThoseWhoMay(t *testing.T) {
 		t.Fatalf("POST = %d %s", rec.Code, rec.Body)
 	}
 	one := policiesPath + "/" + devs.Id.String()
-	refusedWith("a name in use", http.MethodPost, policiesPath, `{"name":"developers","kind":"restrict"}`, frank, http.StatusConflict, "name_taken")
+	if e := refusedWith("a name in use", http.MethodPost, policiesPath, `{"name":"developers","kind":"restrict"}`, frank, http.StatusConflict, "name_taken"); e.Details == nil || (*e.Details)["field"] != "name" {
+		t.Errorf("a name in use names the field: %+v", e.Details)
+	}
 	refusedWith("no name", http.MethodPost, policiesPath, `{"name":" ","kind":"grant"}`, frank, http.StatusUnprocessableEntity, "invalid")
 	e := refusedWith("a field nobody knows", http.MethodPost, policiesPath, `{"name":"X","kind":"grant","fields":{"igloos.nope":1}}`, frank,
 		http.StatusUnprocessableEntity, "invalid_field")
@@ -141,4 +144,29 @@ func TestPoliciesAreReadAndChangedByThoseWhoMay(t *testing.T) {
 	refusedWith("a group outside", http.MethodPost, techPolicies, attachNoAccess, nina, http.StatusForbidden, "forbidden")
 	refusedWith("a group outside", http.MethodGet, techPolicies, "", nina, http.StatusForbidden, "forbidden")
 	ok(http.MethodDelete, deskPolicies+"/"+list.Policies[0].Id.String(), "", nina, http.StatusNoContent)
+}
+
+func TestThePolicyEditorReadsThePolicyFields(t *testing.T) {
+	s, _ := authServer(t)
+	frank := signIn(t, s, "microsoft", "frank") // policy admin
+	dave := signIn(t, s, "microsoft", "dave")
+	const path = "/api/admin/policies/fields"
+	if rec := send(s, http.MethodGet, path, "", dave); rec.Code != http.StatusForbidden {
+		t.Errorf("no role = %d, want 403", rec.Code)
+	}
+	rec := send(s, http.MethodGet, path, "", frank)
+	got := decode[SettingsRegistry](t, rec)
+	if rec.Code != http.StatusOK || len(got.Categories) == 0 || len(got.Settings) == 0 {
+		t.Fatalf("GET = %d %s", rec.Code, rec.Body)
+	}
+	keys := map[string]bool{}
+	for _, d := range got.Settings {
+		keys[d.Key] = true
+		if !slices.Contains(d.Scopes, SettingDefinitionScopesPolicy) {
+			t.Errorf("%s has no policy scope", d.Key)
+		}
+	}
+	if !keys["igloos.cores"] || !keys["defaults.dialog"] || keys["system.auto_migrate"] {
+		t.Errorf("fields = %v, want policy fields only", keys)
+	}
 }

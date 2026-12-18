@@ -889,6 +889,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/policies/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The definitions of the fields a policy can set.
+         * @description Needs `policies.read` for any part of the organisation. The policy
+         *     editor draws its form from these: the registry's definitions with
+         *     policy scope (spec §5.2), and the categories they sit in.
+         */
+        get: operations["listPolicyFields"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/policies/{policy}": {
         parameters: {
             query?: never;
@@ -1549,6 +1571,11 @@ export interface components {
             message: string;
             /** @description The person's entitlement for the field. Absent for an unknown setting. */
             allowed?: unknown;
+        };
+        SettingsRegistry: {
+            /** @description In the order of the dashboard's navigation. */
+            categories: components["schemas"]["SettingCategory"][];
+            settings: components["schemas"]["SettingDefinition"][];
         };
         SettingValue: {
             key: string;
@@ -3071,6 +3098,28 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    listPolicyFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policy fields. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsRegistry"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
     getPolicy: {
         parameters: {
             query?: never;
@@ -3351,11 +3400,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description In the order of the dashboard's navigation. */
-                        categories: components["schemas"]["SettingCategory"][];
-                        settings: components["schemas"]["SettingDefinition"][];
-                    };
+                    "application/json": components["schemas"]["SettingsRegistry"];
                 };
             };
             401: components["responses"]["Error"];

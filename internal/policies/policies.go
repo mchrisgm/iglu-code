@@ -219,7 +219,7 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 func taken(err error, name string) error {
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23505" {
-		return &Problem{Code: "name_taken", Message: fmt.Sprintf("There is already a policy named %q.", name)}
+		return &Problem{Code: "name_taken", Message: fmt.Sprintf("There is already a policy named %q.", name), Field: "name"}
 	}
 	return fmt.Errorf("policies: %w", err)
 }
@@ -230,9 +230,9 @@ func check(d Draft) (string, []byte, error) {
 	name := strings.TrimSpace(d.Name)
 	switch {
 	case name == "" || utf8.RuneCountInString(name) > 80 || strings.ContainsFunc(name, unicode.IsControl):
-		return "", nil, &Problem{Code: "invalid", Message: "A policy's name is 1 to 80 characters on one line."}
+		return "", nil, &Problem{Code: "invalid", Message: "A policy's name is 1 to 80 characters on one line.", Field: "name"}
 	case utf8.RuneCountInString(strings.TrimSpace(d.Description)) > 500:
-		return "", nil, &Problem{Code: "invalid", Message: "A policy's description is at most 500 characters."}
+		return "", nil, &Problem{Code: "invalid", Message: "A policy's description is at most 500 characters.", Field: "description"}
 	case d.Kind != Grant && d.Kind != Restrict:
 		return "", nil, &Problem{Code: "invalid", Message: "A policy grants or restricts."}
 	}

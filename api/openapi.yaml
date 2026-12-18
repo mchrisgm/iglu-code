@@ -1488,6 +1488,26 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/policies/fields:
+    get:
+      operationId: listPolicyFields
+      summary: The definitions of the fields a policy can set.
+      description: |
+        Needs `policies.read` for any part of the organisation. The policy
+        editor draws its form from these: the registry's definitions with
+        policy scope (spec §5.2), and the categories they sit in.
+      tags: [admin]
+      responses:
+        "200":
+          description: The policy fields.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsRegistry"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/admin/policies/{policy}:
     get:
       operationId: getPolicy
@@ -1820,18 +1840,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [categories, settings]
-                properties:
-                  categories:
-                    type: array
-                    description: In the order of the dashboard's navigation.
-                    items:
-                      $ref: "#/components/schemas/SettingCategory"
-                  settings:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/SettingDefinition"
+                $ref: "#/components/schemas/SettingsRegistry"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2577,6 +2586,19 @@ components:
           type: string
         allowed:
           description: The person's entitlement for the field. Absent for an unknown setting.
+    SettingsRegistry:
+      type: object
+      required: [categories, settings]
+      properties:
+        categories:
+          type: array
+          description: In the order of the dashboard's navigation.
+          items:
+            $ref: "#/components/schemas/SettingCategory"
+        settings:
+          type: array
+          items:
+            $ref: "#/components/schemas/SettingDefinition"
     SettingValue:
       type: object
       required: [key, changed, differs_from_seed]

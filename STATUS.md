@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** policy editor, a group's effective settings, per-group values in Admin → Settings (row 11i).
+**Next task:** attach policies on a group's page and show its effective settings (row 11i2).
 
 ## Open pull requests
 
-- `feat/p0-5.4-validate-settings`: `validate_settings` and `POST /api/igloos/validate-settings` (§5.4).
+- `feat/p0-5.2-policy-editor`: Admin → Policies, the policy list and editor (§5.2).
 
 ## Merged pull requests
 
@@ -101,6 +101,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#98](https://github.com/mchrisgm/iglu-code/pull/98) Ceilings in Admin → Settings (§5.7).
 - [#99](https://github.com/mchrisgm/iglu-code/pull/99) Entitlements from the database and `GET /api/entitlements` (§5.3).
 - [#100](https://github.com/mchrisgm/iglu-code/pull/100) Entitlements cached per person (§5.3, §26).
+- [#102](https://github.com/mchrisgm/iglu-code/pull/102) `validate_settings` and the dry-run route (§5.4).
 
 ## P0 order of work
 
@@ -193,8 +194,10 @@ One feature is one branch and one pull request. Dependencies first.
 | 11g3b | Ceilings shown and edited in Admin → Settings (D-095) | §5.7 | done (#98) |
 | 11g4 | A person's groups and policies from the database, `GET /api/entitlements` with the explanation map (D-096) | §5.3 | done (#99) |
 | 11g5 | Entitlements cached per person, invalidated on every related change (`LISTEN/NOTIFY`, §26) (D-097) | §5.3 | done (#100) |
-| 11h | `validate_settings(entitlements, settings)` and the dry-run route (D-098) | §5.4 | in review |
-| 11i | Policy editor, a group's **Effective settings**, per-group values on Admin → Settings | §5.2, §5.7, §29 | |
+| 11h | `validate_settings(entitlements, settings)` and the dry-run route (D-098) | §5.4 | done (#102) |
+| 11i1 | Admin → Policies: list, editor drawn from the registry, delete (D-099) | §5.2, §5.6 | in review |
+| 11i2 | Attach and detach policies on a group's page; the group's **Effective settings** | §5.1, §5.7 | |
+| 11i3 | Per-group values on a setting in Admin → Settings, with **Add a value for a group** | §5.7 | |
 | 11j | User overrides, with reason and expiry | §5.1 | |
 | 11k | Access requests and temporary grants | §5.5 | |
 | 12 | Audit log | §21 | |
