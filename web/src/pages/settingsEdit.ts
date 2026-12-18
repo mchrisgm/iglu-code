@@ -2,10 +2,13 @@ import type { SettingDefinition, SettingValue } from '../api/client'
 
 /** What a setting's control holds while it is being edited. */
 export type Input = string | boolean | string[]
-/** One change as `PATCH /api/admin/settings` takes it. */
-export type Change = { key: string; value: unknown } | { key: string; reset: true }
-/** The changes not saved yet, by setting key. */
+/** One change as `PATCH /api/admin/settings` takes it; with `ceiling`, to the setting's ceiling. */
+export type Change = ({ key: string; value: unknown } | { key: string; reset: true }) & { ceiling?: true }
+/** The changes not saved yet, by draftKey. */
 export type Draft = Record<string, Change>
+
+/** Where a change sits in the draft: a ceiling change apart from a value change to the same setting. */
+export const draftKey = (change: Change) => (change.ceiling ? `${change.key}#ceiling` : change.key)
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const choices = (def: SettingDefinition) => def.type === 'list' && !!def.allowed?.length
@@ -92,14 +95,28 @@ export function withChange(draft: Draft, def: SettingDefinition, current: Settin
   return !def.sensitive && same(change.value, current?.value) ? rest : { ...rest, [change.key]: change }
 }
 
+/**
+ * The draft with one more ceiling change. A ceiling equal to the one in force
+ * leaves nothing to save, and so does removing a ceiling there is none of.
+ */
+export function withCeiling(draft: Draft, current: SettingValue | undefined, change: Change): Draft {
+  const { [draftKey(change)]: _, ...rest } = draft
+  const keep = 'reset' in change ? current?.ceiling != null : !same(change.value, current?.ceiling)
+  return keep ? { ...rest, [draftKey(change)]: change } : rest
+}
+
 /** Changes kept in the tab across a sign-in, checked again: session storage is not ours alone. */
 export function restored(kept: unknown, registry: SettingDefinition[]): Draft {
   const draft: Draft = {}
   if (!kept || typeof kept !== 'object') return draft
-  for (const [key, change] of Object.entries(kept as Record<string, Partial<{ key: unknown; value: unknown; reset: unknown }> | null>)) {
-    if (!change || typeof change !== 'object' || change.key !== key || !registry.some((d) => d.key === key)) continue
-    if (change.reset === true) draft[key] = { key, reset: true }
-    else if ('value' in change) draft[key] = { key, value: change.value }
+  for (const [at, change] of Object.entries(kept as Record<string, Partial<{ key: unknown; value: unknown; reset: unknown; ceiling: unknown }> | null>)) {
+    if (!change || typeof change !== 'object' || typeof change.key !== 'string') continue
+    const key = change.key
+    const ceiling = change.ceiling === true ? ({ ceiling: true } as const) : {}
+    const def = registry.find((d) => d.key === key)
+    if (at !== draftKey({ key, reset: true, ...ceiling }) || !def || (ceiling.ceiling && !def.has_ceiling)) continue
+    if (change.reset === true) draft[at] = { key, reset: true, ...ceiling }
+    else if ('value' in change) draft[at] = { key, value: change.value, ...ceiling }
   }
   return draft
 }

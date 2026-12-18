@@ -3,8 +3,8 @@ import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams }
 import { ApiError, getJSON, sendJSON, type EnvironmentSetting, type Me, type SettingCategory, type SettingDefinition, type SettingValue } from '../api/client'
 import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { stepUp } from './roleDraft'
-import { counted, EditSetting, newValue, ReviewChanges } from './SettingsEdit'
-import { restored, withChange, type Draft } from './settingsEdit'
+import { ceilingOf, counted, EditSetting, newValue, ReviewChanges } from './SettingsEdit'
+import { draftKey, restored, withCeiling, withChange, type Change, type Draft } from './settingsEdit'
 import { found, otherScopes, settingsHome, showValue } from './settingsView'
 import './shell.css'
 import { StepUp } from './StepUp'
@@ -27,7 +27,7 @@ export function Settings() {
   // Changes wait here until they are reviewed and saved together; a sign-in in between keeps them (D-053).
   const [back] = useState(() => stepUp.take(sessionStorage, pathname))
   const [changes, setChanges] = useState<Draft>()
-  const [editing, setEditing] = useState<SettingDefinition>()
+  const [editing, setEditing] = useState<{ def: SettingDefinition; ceiling?: boolean }>()
   const [review, setReview] = useState<{ saving?: boolean; error?: ApiError }>()
   const [askSignIn, setAskSignIn] = useState(false)
   const [notice, setNotice] = useState(back ? 'You’re signed in again. Your changes are back: review them and save.' : '')
@@ -70,6 +70,7 @@ export function Settings() {
   const canEdit = me.permissions.includes('settings.manage')
   const draft = changes ?? restored(back, registry)
   const unsaved = Object.keys(draft).length
+  const editingAt = editing && draftKey({ key: editing.def.key, reset: true, ...(editing.ceiling && { ceiling: true as const }) })
   const save = () => {
     setReview({ saving: true })
     sendJSON('PATCH', '/api/admin/settings', { changes: Object.values(draft) }).then(
@@ -166,6 +167,11 @@ export function Settings() {
               {shown.map((d) => {
                 const v = valueOf(d.key)
                 const pending = draft[d.key]
+                const pendingCeiling = draft[`${d.key}#ceiling`]
+                const undo = (change: Change) => {
+                  const { [draftKey(change)]: _, ...rest } = draft
+                  setChanges(rest)
+                }
                 return (
                   <li key={d.key}>
                     <div className="rows__title">
@@ -193,11 +199,24 @@ export function Settings() {
                             <dd>{showValue(d, d.default)}</dd>
                           </div>
                         )}
+                        {d.has_ceiling && (v?.ceiling != null || canEdit) && (
+                          <div>
+                            <dt>Ceiling</dt>
+                            <dd>{ceilingOf(d, v)}</dd>
+                          </div>
+                        )}
                       </dl>
                       {canEdit && (
-                        <Button aria-label={`Change ${d.label}`} onClick={() => setEditing(d)}>
-                          Change
-                        </Button>
+                        <div className="settings__actions">
+                          <Button aria-label={`Change ${d.label}`} onClick={() => setEditing({ def: d })}>
+                            Change
+                          </Button>
+                          {d.has_ceiling && (
+                            <Button aria-label={`Change the ceiling of ${d.label}`} onClick={() => setEditing({ def: d, ceiling: true })} data-tour="settings-ceiling">
+                              {v?.ceiling == null ? 'Set ceiling' : 'Change ceiling'}
+                            </Button>
+                          )}
+                        </div>
                       )}
                     </div>
                     {pending && (
@@ -205,10 +224,17 @@ export function Settings() {
                         <span>New value</span>
                         <strong>{newValue(d, pending)}</strong>
                         <StatusBadge tone="running">Not saved</StatusBadge>
-                        <Button variant="ghost" aria-label={`Undo the change to ${d.label}`} onClick={() => {
-                            const { [d.key]: _, ...rest } = draft
-                            setChanges(rest)
-                          }}>
+                        <Button variant="ghost" aria-label={`Undo the change to ${d.label}`} onClick={() => undo(pending)}>
+                          Undo
+                        </Button>
+                      </p>
+                    )}
+                    {pendingCeiling && (
+                      <p className="settings__pending">
+                        <span>New ceiling</span>
+                        <strong>{newValue(d, pendingCeiling)}</strong>
+                        <StatusBadge tone="running">Not saved</StatusBadge>
+                        <Button variant="ghost" aria-label={`Undo the change to the ceiling of ${d.label}`} onClick={() => undo(pendingCeiling)}>
                           Undo
                         </Button>
                       </p>
@@ -270,13 +296,15 @@ export function Settings() {
       )}
       {editing && (
         <EditSetting
-          key={editing.key}
-          def={editing}
-          current={valueOf(editing.key)}
-          pending={draft[editing.key]}
+          key={editingAt}
+          def={editing.def}
+          ceiling={editing.ceiling}
+          current={valueOf(editing.def.key)}
+          pending={draft[editingAt!]}
           onClose={() => setEditing(undefined)}
           onChange={(change) => {
-            setChanges(withChange(draft, editing, valueOf(editing.key), change))
+            const current = valueOf(editing.def.key)
+            setChanges(change.ceiling ? withCeiling(draft, current, change) : withChange(draft, editing.def, current, change))
             setNotice('')
             setEditing(undefined)
           }}

@@ -2161,3 +2161,19 @@ themselves, "including nested groups". It does not say what
   rest of a person's entitlements.
 - **Split**: 11g3a store and API (this), 11g3b showing and editing ceilings in
   Admin → Settings.
+
+## D-095: Ceilings in Admin → Settings (§5.7)
+
+- **Beside the value**: a setting that can have a ceiling shows a "Ceiling" line
+  next to its value ("No ceiling" when there is none) and a "Set ceiling" or
+  "Change ceiling" button for people with `settings.manage`. Readers without it
+  see the line only when a ceiling is set.
+- **The same dialog and draft**: the ceiling is edited in the setting's own
+  control, titled "<label>: ceiling", starting from the ceiling in force or, if
+  none, the value. "Remove ceiling" takes it away. The change waits in the
+  same draft as value changes, under `<key>#ceiling`, so a value change and a
+  ceiling change to one setting are reviewed, undone and saved apart, and both
+  survive a step-up sign-in. A ceiling equal to the one in force, or removing
+  none, leaves nothing to save.
+- **Refusals**: the server names refused changes by key, so a refusal shows on
+  every change to that setting in the review.
