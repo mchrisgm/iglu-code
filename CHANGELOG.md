@@ -158,3 +158,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   show only those.
 - The Give-role screen gives a role to an Iglu group and scopes a role to some
   groups. The Assignments list and the admin directory name those groups.
+- Admin → Groups lists the groups you can read, with search, and each group's
+  page shows where it sits, who owns it, what it is linked to and every member
+  with how they are in it: added by hand, through a link, or from a group below.

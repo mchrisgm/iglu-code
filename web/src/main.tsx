@@ -9,6 +9,7 @@ import { Assignments } from './pages/Assignments'
 import { CheckAccess } from './pages/CheckAccess'
 import { DesignSystem } from './pages/DesignSystem'
 import { GiveRolePage } from './pages/GiveRole'
+import { GroupPage, Groups } from './pages/Groups'
 import { MockSignIn } from './pages/MockSignIn'
 import { NotFound } from './pages/NotFound'
 import { Profile } from './pages/Profile'
@@ -37,6 +38,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/admins" element={<Admins />} />
           <Route path="admin/check-access" element={<CheckAccess />} />
           <Route path="admin/users" element={<Users />} />
+          <Route path="admin/groups" element={<Groups />} />
+          <Route path="admin/groups/:id" element={<GroupPage />} />
           <Route path="admin/settings" element={<Settings />} />
           <Route path="admin/settings/:category" element={<Settings />} />
           <Route path="admin/assignments/new" element={<GiveRolePage />} />
