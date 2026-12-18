@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** P0 close: rows 19e to 19g, then the tier summary.
+**Next task:** P0 close: rows 19f and 19g, then the tier summary.
 
 ## Open pull requests
 
-- `feat/p0-4.1-few-admins-warning`: the admin area warns while too few people hold the admin role (D-147).
+- `feat/p0-5.4-edit-igloo-settings`: owners edit a running, stopped or saved igloo's settings (D-148).
 
 ## Merged pull requests
 
@@ -151,6 +151,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#154](https://github.com/mchrisgm/iglu-code/pull/154) README "Not implemented" by section, stale known gaps removed, rows 19a to 19g (§0).
 - [#155](https://github.com/mchrisgm/iglu-code/pull/155) Break-glass account: `iglu-admin breakglass`, one-time password plus TOTP, red bar, alerts, audit (§4, §31).
 - [#156](https://github.com/mchrisgm/iglu-code/pull/156) Merge users: everything moves to the person kept, the other stays suspended as merged (§4).
+- [#157](https://github.com/mchrisgm/iglu-code/pull/157) Too-few-admins warning in the admin area (§4.1).
 
 ## P0 order of work
 
@@ -294,8 +295,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 19a | README "Not implemented" by section; stale "Known gaps" removed | §0 | done (#154) |
 | 19b | Break-glass account: `iglu-admin breakglass enable --minutes 60`, one-time password plus TOTP, red banner, alert to all admins, audited | §4, §31 | done (#155) |
 | 19c | Merge users (`users.merge`), audited | §4 | done (#156) |
-| 19d | Warning in the admin area when fewer than 2 active people hold `admin` | §4.1 | in review (D-147) |
-| 19e | Edit settings on a saved or running igloo, with restart notes | §5.4, §12.6 | |
+| 19d | Warning in the admin area when fewer than 2 active people hold `admin` | §4.1 | done (#157) |
+| 19e | Edit settings on a saved or running igloo, with restart notes | §5.4, §12.6 | in review (D-148) |
 | 19f | `/readyz` checks Entra JWKS and worker heartbeats; admin System status page | §19.1 | |
 | 19g | Igloo "ready" and "error" notices | §22 | |
 
@@ -308,6 +309,11 @@ for each feature lands in that feature's PR (§30).
   started. Each gets its own table here when P0 closes.
 
 ## Known gaps
+
+- The four-eyes warning (only one person holds `changes.approve`, §4.1) comes with
+  change approval (§13.1, P1) (D-147).
+- Edit settings (D-148) is the owner's alone; admins change someone else's igloo
+  through policies and overrides, which the reconciler applies.
 
 - New-igloo dialog (D-138): "Start from" offers clone and blank (projects and new
   repositories are P1, §10.1). VM sizes, runtimes and data access rules take their

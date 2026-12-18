@@ -318,7 +318,21 @@ export interface paths {
         delete: operations["deleteIgloo"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Edit a running, stopped or saved igloo's settings.
+         * @description Its owner only (spec §5.4). The settings are checked against the
+         *     owner's entitlements as at create: a value beyond them answers 422
+         *     with each violation and records `settings.tamper`. Entitlements that
+         *     grew since the igloo was made are not applied until it is edited.
+         *     The answer lists in `restart` the changed settings that wait for the
+         *     igloo's next start (size, docker, packages and the like) when it is
+         *     running; a stopped or saved igloo takes every change at its next
+         *     start, and the others reach a running igloo within a reconcile pass.
+         *     A disk grows but never shrinks (409 `disk_shrink`); an igloo in
+         *     another status answers 409 `busy`. Audited as `igloo.settings` with
+         *     each change before and after.
+         */
+        patch: operations["editIglooSettings"];
         trace?: never;
     };
     "/api/igloos/{id}/save-points": {
@@ -3605,6 +3619,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    editIglooSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Its igloo settings (key → value), as the dialog shows them. */
+                    settings: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The igloo with its new settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        igloo: components["schemas"]["Igloo"];
+                        /** @description The changed setting keys that wait for a restart. */
+                        restart: string[];
+                    };
                 };
             };
             400: components["responses"]["Error"];

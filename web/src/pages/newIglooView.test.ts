@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entitlement, SettingDefinition } from '../api/client'
-import { chipFor, control, progress, sections, suggestName, summary } from './newIglooView'
+import { changedSettings, chipFor, control, progress, sections, suggestName, summary } from './newIglooView'
 
 const def = (over: Partial<SettingDefinition>): SettingDefinition => ({
   key: 'x.y',
@@ -179,5 +179,16 @@ describe('progress', () => {
 
   it('stops at an error', () => {
     expect(progress('error', true)).toMatchObject({ failed: true, done: false })
+  })
+})
+
+describe('changedSettings', () => {
+  const defs = [def({ key: 'igloos.cores', label: 'Cores', restart: 'igloo' }), def({ key: 'igloos.idle_stop_minutes', label: 'Idle stop' }), def({ key: 'features.docker', label: 'Docker', restart: 'igloo' })]
+  it('lists what changed, and which of it waits for a restart', () => {
+    const got = changedSettings(defs, { 'igloos.cores': 2, 'igloos.idle_stop_minutes': 30, 'features.docker': false }, { 'igloos.cores': 4, 'igloos.idle_stop_minutes': 60, 'features.docker': false })
+    expect(got).toEqual({ changed: ['Cores', 'Idle stop'], restart: ['Cores'] })
+  })
+  it('sees nothing when lists hold the same items', () => {
+    expect(changedSettings([def({ key: 'x', label: 'X', restart: 'igloo' })], { x: ['a', 'b'] }, { x: ['a', 'b'] })).toEqual({ changed: [], restart: [] })
   })
 })

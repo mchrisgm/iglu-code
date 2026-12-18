@@ -4,7 +4,7 @@ import type { components } from '../api/schema'
 import { Button, Checkbox, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { RequestAccess } from './Access'
 import { busy, statusLabel, type Igloo } from './iglooView'
-import { choiceWord, progress, sections, suggestName, summary, type Drawn } from './newIglooView'
+import { changedSettings, choiceWord, progress, sections, suggestName, summary, type Drawn } from './newIglooView'
 import './new-igloo.css'
 
 type Choices = components['schemas']['IglooChoices']
@@ -28,14 +28,20 @@ const countOf = (n: number, max: number, word: string) => `${word}: ${n} of ${ma
 
 type Props = {
   /** The names of the person's igloos, which a new one may not take. */
-  taken: string[]
+  taken?: string[]
   onClose: () => void
   /** The igloo was queued: the Dashboard lists it and keeps its card current. */
-  onCreated: (igloo: Igloo) => void
+  onCreated?: (igloo: Igloo) => void
+  /** Edit settings (spec §5.4): this igloo's settings, its name, template and repositories fixed. */
+  editing?: Igloo
+  /** The edit was saved; restart names the changed settings that wait for its next start. */
+  onSaved?: (igloo: Igloo, restart: string[]) => void
 }
 
+type Edited = { igloo: Igloo; restart: string[] }
+
 /** Making an igloo (spec §6): every control drawn from the person's entitlements, checked as they choose. */
-export function NewIgloo({ taken, onClose, onCreated }: Props) {
+export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved }: Props) {
   const [loaded, setLoaded] = useState<Loaded>()
   const [failed, setFailed] = useState(false)
   const [created, setCreated] = useState<Igloo>()
@@ -50,7 +56,9 @@ export function NewIgloo({ taken, onClose, onCreated }: Props) {
       sendJSON<Checked>('POST', '/api/igloos/validate-settings', { settings: {} }),
       getJSON<Requestable>('/api/me/access-requests/fields'),
     ]).then(
-      ([choices, { fields }, checked, requestable]) => setLoaded({ choices, ents: new Map(fields.map((f) => [f.key, f])), defaults: checked.settings, requestable }),
+      // Editing starts from the igloo's own values; a setting added since it was made takes its default.
+      ([choices, { fields }, checked, requestable]) =>
+        setLoaded({ choices, ents: new Map(fields.map((f) => [f.key, f])), defaults: { ...checked.settings, ...editing?.settings }, requestable }),
       () => setFailed(true),
     )
   }
@@ -62,7 +70,7 @@ export function NewIgloo({ taken, onClose, onCreated }: Props) {
     <Dialog
       open
       size="large"
-      title={created ? `Making ${created.name}` : 'New igloo'}
+      title={created ? `Making ${created.name}` : editing ? `Edit settings of ${editing.name}` : 'New igloo'}
       onClose={onClose}
       onCancel={(e) => {
         if (dirty && !created) {
@@ -84,11 +92,16 @@ export function NewIgloo({ taken, onClose, onCreated }: Props) {
         <SetUp
           loaded={loaded}
           taken={taken}
+          editing={editing}
           onDirty={() => setDirty(true)}
           onCancel={close}
           onCreated={(i) => {
             setCreated(i)
-            onCreated(i)
+            onCreated?.(i)
+          }}
+          onSaved={(r) => {
+            onSaved?.(r.igloo, r.restart)
+            onClose()
           }}
         />
       ) : failed ? (
@@ -102,7 +115,7 @@ export function NewIgloo({ taken, onClose, onCreated }: Props) {
         <Dialog
           open
           onClose={() => setDiscarding(false)}
-          title="Discard this igloo?"
+          title={editing ? 'Discard your changes?' : 'Discard this igloo?'}
           footer={
             <>
               <Button onClick={() => setDiscarding(false)}>Keep editing</Button>
@@ -112,14 +125,24 @@ export function NewIgloo({ taken, onClose, onCreated }: Props) {
             </>
           }
         >
-          <p>Your choices are not kept.</p>
+          <p>{editing ? 'The igloo keeps its current settings.' : 'Your choices are not kept.'}</p>
         </Dialog>
       )}
     </Dialog>
   )
 }
 
-function SetUp({ loaded, taken, onDirty, onCancel, onCreated }: { loaded: Loaded; taken: string[]; onDirty: () => void; onCancel: () => void; onCreated: (i: Igloo) => void }) {
+type SetUpProps = {
+  loaded: Loaded
+  taken: string[]
+  editing?: Igloo
+  onDirty: () => void
+  onCancel: () => void
+  onCreated: (i: Igloo) => void
+  onSaved: (r: Edited) => void
+}
+
+function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }: SetUpProps) {
   const { choices, ents, defaults, requestable } = loaded
   const formId = useId()
   const entValues = useMemo(() => Object.fromEntries([...ents].map(([k, e]) => [k, e.value])), [ents])
@@ -142,10 +165,12 @@ function SetUp({ loaded, taken, onDirty, onCancel, onCreated }: { loaded: Loaded
   const repos = useRepos()
   const attempt = useRef<{ body: string; key: string }>(undefined)
 
-  const changed = <T,>(set: (v: T) => void) => (v: T) => {
-    onDirty()
-    set(v)
-  }
+  const changed =
+    <T,>(set: (v: T) => void) =>
+    (v: T) => {
+      onDirty()
+      set(v)
+    }
   const chosen = () => Object.fromEntries(keys.map((k) => [k, settings[k]]))
 
   // Check the settings a moment after the last change (spec §6: debounced, 300 ms).
@@ -166,12 +191,26 @@ function SetUp({ loaded, taken, onDirty, onCancel, onCreated }: { loaded: Loaded
     if (!named) setName(suggestName(cloning ? (picked[0]?.repo ?? '') : '', taken))
   }, [named, cloning, picked[0]?.repo])
 
-  const full = choices.counts.igloos >= choices.counts.max_igloos
-  const stopped = full || !template || (cloning && picked.length === 0) || violations.length > 0
+  const full = !editing && choices.counts.igloos >= choices.counts.max_igloos
+  const edits = editing && changedSettings(choices.fields, defaults, chosen())
+  const stopped = editing ? !edits?.changed.length || violations.length > 0 : full || !template || (cloning && picked.length === 0) || violations.length > 0
+
+  const save = () => {
+    if (!editing) return
+    setSending(true)
+    setProblem({})
+    sendJSON<Edited>('PATCH', `/api/igloos/${editing.id}`, { settings: chosen() }).then(onSaved, (err: unknown) => {
+      setSending(false)
+      const { status, code, detail, details } = err instanceof ApiError ? err : new ApiError(0)
+      if (code === 'settings_not_allowed' && Array.isArray(details.violations)) return setViolations(details.violations as Violation[])
+      setProblem({ other: (status && detail) || 'Unable to save the settings. Check your connection and try again.' })
+    })
+  }
 
   const create = (e: FormEvent) => {
     e.preventDefault()
     if (stopped) return
+    if (editing) return save()
     const body = JSON.stringify({
       name,
       description: description.trim() || undefined,
@@ -198,8 +237,12 @@ function SetUp({ loaded, taken, onDirty, onCancel, onCreated }: { loaded: Loaded
     settings,
   )
   const sectionList = [
-    { id: 'start', name: 'Start from' },
-    { id: 'basics', name: 'Basics' },
+    ...(editing
+      ? []
+      : [
+          { id: 'start', name: 'Start from' },
+          { id: 'basics', name: 'Basics' },
+        ]),
     ...drawn.map((d) => ({ id: d.id, name: d.name })),
   ]
   const anchor = (id: string) => `${formId}-${id}`
@@ -219,54 +262,79 @@ function SetUp({ loaded, taken, onDirty, onCancel, onCreated }: { loaded: Loaded
         </ul>
       </nav>
       <form id={formId} className="new-igloo__form" onSubmit={create} noValidate>
-        <Part id={anchor('start')} title="Start from">
-          <fieldset className="new-igloo__group" data-tour="new-igloo-start">
-            <legend className="visually-hidden">Start from</legend>
-            <Radio name={`${formId}-from`} checked={cloning} onChange={() => changed(setFrom)('clone')} label="Clone a repository" note="One or more repositories you can reach, cloned when the igloo first starts." />
-            <Radio name={`${formId}-from`} checked={!cloning} onChange={() => changed(setFrom)('blank')} label="Blank workspace" note="An empty folder to start from." />
-          </fieldset>
-        </Part>
-        <Part id={anchor('basics')} title="Basics">
-          <TextField
-            label="Name"
-            value={name}
-            onChange={(e) => {
-              setNamed(true)
-              changed(setName)(e.target.value)
-            }}
-            help="Lower-case letters, numbers and hyphens, 3 to 64 characters. None of your igloos may have it already."
-            error={problem.name}
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={64}
-            data-tour="new-igloo-name"
-          />
-          <TextField label="Description (optional)" value={description} onChange={(e) => changed(setDescription)(e.target.value)} maxLength={500} />
-          <fieldset className="new-igloo__group" data-tour="new-igloo-templates">
-            <legend>Template</legend>
-            {choices.templates.length === 0 ? (
-              <p className="page__hint">No templates are registered yet. Ask IT to add one.</p>
-            ) : (
-              <div className="new-igloo__templates">
-                {choices.templates.map((t) => {
-                  const off = !t.allowed || t.status === 'blocked'
-                  return (
-                    <label key={t.id} className={`new-igloo__template${off ? ' new-igloo__template--off' : ''}`}>
-                      <input type="radio" name={`${formId}-template`} value={t.id} checked={template === t.id} disabled={off} onChange={() => changed(setTemplate)(t.id)} />
-                      <span className="new-igloo__template-head">
-                        <strong>{t.name}</strong>
-                        <StatusBadge tone="neutral">{t.version}</StatusBadge>
-                        {t.status !== 'current' && <StatusBadge tone={t.status === 'blocked' ? 'danger' : 'info'}>{choiceWord(t.status)}</StatusBadge>}
-                      </span>
-                      <span className="new-igloo__template-text">{off ? (t.allowed ? 'Blocked: igloos cannot be made from it.' : 'Not one you may use.') : t.description}</span>
-                    </label>
-                  )
-                })}
-              </div>
-            )}
-          </fieldset>
-          {cloning && <Repositories repos={repos} rows={rows} onRows={changed(setRows)} />}
-        </Part>
+        {!editing && (
+          <>
+            <Part id={anchor('start')} title="Start from">
+              <fieldset className="new-igloo__group" data-tour="new-igloo-start">
+                <legend className="visually-hidden">Start from</legend>
+                <Radio
+                  name={`${formId}-from`}
+                  checked={cloning}
+                  onChange={() => changed(setFrom)('clone')}
+                  label="Clone a repository"
+                  note="One or more repositories you can reach, cloned when the igloo first starts."
+                />
+                <Radio
+                  name={`${formId}-from`}
+                  checked={!cloning}
+                  onChange={() => changed(setFrom)('blank')}
+                  label="Blank workspace"
+                  note="An empty folder to start from."
+                />
+              </fieldset>
+            </Part>
+            <Part id={anchor('basics')} title="Basics">
+              <TextField
+                label="Name"
+                value={name}
+                onChange={(e) => {
+                  setNamed(true)
+                  changed(setName)(e.target.value)
+                }}
+                help="Lower-case letters, numbers and hyphens, 3 to 64 characters. None of your igloos may have it already."
+                error={problem.name}
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={64}
+                data-tour="new-igloo-name"
+              />
+              <TextField label="Description (optional)" value={description} onChange={(e) => changed(setDescription)(e.target.value)} maxLength={500} />
+              <fieldset className="new-igloo__group" data-tour="new-igloo-templates">
+                <legend>Template</legend>
+                {choices.templates.length === 0 ? (
+                  <p className="page__hint">No templates are registered yet. Ask IT to add one.</p>
+                ) : (
+                  <div className="new-igloo__templates">
+                    {choices.templates.map((t) => {
+                      const off = !t.allowed || t.status === 'blocked'
+                      return (
+                        <label key={t.id} className={`new-igloo__template${off ? ' new-igloo__template--off' : ''}`}>
+                          <input
+                            type="radio"
+                            name={`${formId}-template`}
+                            value={t.id}
+                            checked={template === t.id}
+                            disabled={off}
+                            onChange={() => changed(setTemplate)(t.id)}
+                          />
+                          <span className="new-igloo__template-head">
+                            <strong>{t.name}</strong>
+                            <StatusBadge tone="neutral">{t.version}</StatusBadge>
+                            {t.status !== 'current' && <StatusBadge tone={t.status === 'blocked' ? 'danger' : 'info'}>{choiceWord(t.status)}</StatusBadge>}
+                          </span>
+                          <span className="new-igloo__template-text">
+                            {off ? (t.allowed ? 'Blocked: igloos cannot be made from it.' : 'Not one you may use.') : t.description}
+                          </span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                )}
+              </fieldset>
+              {cloning && <Repositories repos={repos} rows={rows} onRows={changed(setRows)} />}
+            </Part>
+          </>
+        )}
         {drawn.map((section) => (
           <Part key={section.id} id={anchor(section.id)} title={section.name}>
             {section.groups.map((g) => (
@@ -290,19 +358,26 @@ function SetUp({ loaded, taken, onDirty, onCancel, onCreated }: { loaded: Loaded
       </form>
       <aside className="new-igloo__summary" aria-labelledby={`${formId}-summary`} data-tour="new-igloo-summary">
         <h3 id={`${formId}-summary`}>Summary</h3>
-        <p className="new-igloo__counts">
-          {countOf(choices.counts.igloos, choices.counts.max_igloos, 'Igloos')} · {countOf(choices.counts.running, choices.counts.max_running, 'Running')}
-        </p>
+        {editing ? (
+          <RestartNote igloo={editing} edits={edits || { changed: [], restart: [] }} />
+        ) : (
+          <p className="new-igloo__counts">
+            {countOf(choices.counts.igloos, choices.counts.max_igloos, 'Igloos')} · {countOf(choices.counts.running, choices.counts.max_running, 'Running')}
+          </p>
+        )}
         <Lines title="This igloo will be able to…" lines={s.will} />
         <Lines title="This igloo will not be able to…" lines={s.wont} />
         {full && (
           <p className="notice notice--error">
-            {choices.counts.max_igloos === 0 ? 'You may not make igloos yet. Request access to Igloos per person.' : 'You have as many igloos as you may. Delete one to make another.'}
+            {choices.counts.max_igloos === 0
+              ? 'You may not make igloos yet. Request access to Igloos per person.'
+              : 'You have as many igloos as you may. Delete one to make another.'}
           </p>
         )}
         {violations.length > 0 && (
           <p className="notice notice--error" role="alert">
-            {violations.length} {plural.select(violations.length) === 'one' ? 'setting needs' : 'settings need'} changing before you can create it.
+            {violations.length} {plural.select(violations.length) === 'one' ? 'setting needs' : 'settings need'} changing before you can{' '}
+            {editing ? 'save' : 'create it'}.
           </p>
         )}
         {problem.other && (
@@ -310,16 +385,22 @@ function SetUp({ loaded, taken, onDirty, onCancel, onCreated }: { loaded: Loaded
             {problem.other}
           </p>
         )}
-        {asked && <p className="notice" role="status">{asked}</p>}
-        <Presets
-          current={{ template_id: template, settings: chosen() }}
-          onUse={(p) => {
-            onDirty()
-            // Checked again by the live check, as entitlements may have changed since it was saved (spec §6).
-            setSettings({ ...defaults, ...p.settings })
-            if (usable.some((t) => t.id === p.template_id)) setTemplate(p.template_id)
-          }}
-        />
+        {asked && (
+          <p className="notice" role="status">
+            {asked}
+          </p>
+        )}
+        {!editing && (
+          <Presets
+            current={{ template_id: template, settings: chosen() }}
+            onUse={(p) => {
+              onDirty()
+              // Checked again by the live check, as entitlements may have changed since it was saved (spec §6).
+              setSettings({ ...defaults, ...p.settings })
+              if (usable.some((t) => t.id === p.template_id)) setTemplate(p.template_id)
+            }}
+          />
+        )}
         <div className="new-igloo__buttons">
           <Button
             onClick={() => {
@@ -328,12 +409,18 @@ function SetUp({ loaded, taken, onDirty, onCancel, onCreated }: { loaded: Loaded
             }}
             data-tour="new-igloo-reset"
           >
-            Reset to my defaults
+            {editing ? 'Undo my changes' : 'Reset to my defaults'}
           </Button>
           <Button onClick={onCancel}>Cancel</Button>
-          <Button variant="primary" type="submit" form={formId} loading={sending} disabled={stopped} data-tour="new-igloo-create">
-            Create igloo
-          </Button>
+          {editing ? (
+            <Button variant="primary" type="submit" form={formId} loading={sending} disabled={stopped} data-tour="edit-igloo-save">
+              Save settings
+            </Button>
+          ) : (
+            <Button variant="primary" type="submit" form={formId} loading={sending} disabled={stopped} data-tour="new-igloo-create">
+              Create igloo
+            </Button>
+          )}
         </div>
       </aside>
       {asking && (
@@ -352,11 +439,31 @@ function SetUp({ loaded, taken, onDirty, onCancel, onCreated }: { loaded: Loaded
   )
 }
 
+/** What an edit changes, and when it takes effect (spec §5.4: the dialog says which changes need a restart). */
+function RestartNote({ igloo, edits }: { igloo: Igloo; edits: { changed: string[]; restart: string[] } }) {
+  if (!edits.changed.length) return <p className="new-igloo__counts">No changes yet.</p>
+  const list = new Intl.ListFormat('en', { type: 'conjunction' })
+  const takes = (l: string[]) => (l.length === 1 ? 'takes' : 'take')
+  return (
+    <p className="notice" role="status" data-tour="edit-igloo-restart">
+      {igloo.status !== 'running'
+        ? `${list.format(edits.changed)} ${takes(edits.changed)} effect when ${igloo.name} next starts.`
+        : edits.restart.length
+          ? `${list.format(edits.restart)} ${takes(edits.restart)} effect when ${igloo.name} restarts.${edits.restart.length < edits.changed.length ? ' The rest apply within a minute.' : ''}`
+          : 'These apply within a minute, with no restart.'}
+    </p>
+  )
+}
+
 /** Up to five named sets of choices to start from (spec §6), saved and deleted here. */
 function Presets({ current, onUse }: { current: { template_id: string; settings: Settings }; onUse: (p: Preset) => void }) {
   const [presets, setPresets] = useState<Preset[]>()
   const [saving, setSaving] = useState(false)
-  const load = () => getJSON<{ presets: Preset[] }>('/api/me/igloo-presets').then((r) => setPresets(r.presets), () => setPresets([]))
+  const load = () =>
+    getJSON<{ presets: Preset[] }>('/api/me/igloo-presets').then(
+      (r) => setPresets(r.presets),
+      () => setPresets([]),
+    )
   useEffect(() => {
     load()
   }, [])
@@ -399,7 +506,17 @@ function Presets({ current, onUse }: { current: { template_id: string; settings:
   )
 }
 
-function SavePreset({ presets, current, onClose, onChanged }: { presets: Preset[]; current: { template_id: string; settings: Settings }; onClose: () => void; onChanged: () => void }) {
+function SavePreset({
+  presets,
+  current,
+  onClose,
+  onChanged,
+}: {
+  presets: Preset[]
+  current: { template_id: string; settings: Settings }
+  onClose: () => void
+  onChanged: () => void
+}) {
   const formId = useId()
   const [name, setName] = useState('')
   const [sending, setSending] = useState(false)
@@ -444,7 +561,11 @@ function SavePreset({ presets, current, onClose, onChanged }: { presets: Preset[
           value={name}
           onChange={(e) => setName(e.target.value)}
           maxLength={60}
-          help={full ? 'You have 5 presets. Delete one below, or use the name of one to replace it.' : 'The template and settings chosen now. A preset of the same name is replaced.'}
+          help={
+            full
+              ? 'You have 5 presets. Delete one below, or use the name of one to replace it.'
+              : 'The template and settings chosen now. A preset of the same name is replaced.'
+          }
           error={problem || undefined}
           autoComplete="off"
         />
@@ -615,7 +736,12 @@ function Field({ field: { def, control }, value, violation, requestable, onAsk, 
           <legend>{def.label}</legend>
           <p className="field__help">{control.locked ? `None available to you. ${lockNote}` : def.help}</p>
           {control.options.map((o) => (
-            <Checkbox key={o} label={o} checked={list.includes(o)} onChange={(e) => onChange(control.options.filter((x) => (x === o ? e.target.checked : list.includes(x))))} />
+            <Checkbox
+              key={o}
+              label={o}
+              checked={list.includes(o)}
+              onChange={(e) => onChange(control.options.filter((x) => (x === o ? e.target.checked : list.includes(x))))}
+            />
           ))}
           {ask}
           {error && <p className="notice notice--error">{error}</p>}
@@ -644,7 +770,8 @@ const repoKey = (r: { provider: string; full_name?: string; repo?: string }) => 
 /** The repositories to clone, each with its branch (spec §6, §10). */
 function Repositories({ repos, rows, onRows }: { repos: RepoList; rows: Row[]; onRows: (rows: Row[]) => void }) {
   if (repos.status === 'loading') return <Skeleton label="Loading your repositories" lines={2} />
-  if (repos.status === 'error') return <p className="notice notice--error">Unable to list your repositories. Check your connection, or start from a blank workspace.</p>
+  if (repos.status === 'error')
+    return <p className="notice notice--error">Unable to list your repositories. Check your connection, or start from a blank workspace.</p>
   const set = (id: number, part: Partial<Clone>) => onRows(rows.map((r) => (r.id === id ? { ...r, ...part } : r)))
   return (
     <fieldset className="new-igloo__group" data-tour="new-igloo-repos">
@@ -657,7 +784,16 @@ function Repositories({ repos, rows, onRows }: { repos: RepoList; rows: Row[]; o
       {repos.repos.length === 0 ? (
         <p className="page__hint">No repositories you may clone. Start from a blank workspace instead.</p>
       ) : (
-        rows.map((row, at) => <RepoRow key={row.id} n={at + 1} row={row} repos={repos.repos} onChange={(part) => set(row.id, part)} onRemove={rows.length > 1 ? () => onRows(rows.filter((r) => r.id !== row.id)) : undefined} />)
+        rows.map((row, at) => (
+          <RepoRow
+            key={row.id}
+            n={at + 1}
+            row={row}
+            repos={repos.repos}
+            onChange={(part) => set(row.id, part)}
+            onRemove={rows.length > 1 ? () => onRows(rows.filter((r) => r.id !== row.id)) : undefined}
+          />
+        ))
       )}
       {repos.repos.length > 0 && rows.length < maxRepos && (
         <div>
@@ -670,7 +806,19 @@ function Repositories({ repos, rows, onRows }: { repos: RepoList; rows: Row[]; o
   )
 }
 
-function RepoRow({ n, row, repos, onChange, onRemove }: { n: number; row: Row; repos: Repo[]; onChange: (part: Partial<Clone>) => void; onRemove?: () => void }) {
+function RepoRow({
+  n,
+  row,
+  repos,
+  onChange,
+  onRemove,
+}: {
+  n: number
+  row: Row
+  repos: Repo[]
+  onChange: (part: Partial<Clone>) => void
+  onRemove?: () => void
+}) {
   const [branches, setBranches] = useState<string[] | 'loading' | 'error'>()
   const chosen = repos.find((r) => row.repo && repoKey(r) === repoKey(row))
   useEffect(() => {
@@ -723,7 +871,14 @@ function RepoRow({ n, row, repos, onChange, onRemove }: { n: number; row: Row; r
           ))}
         </Select>
       )}
-      {chosen && <Checkbox label="Latest commit only" note="A shallow clone, quicker for large repositories." checked={row.shallow === true} onChange={(e) => onChange({ shallow: e.target.checked || undefined })} />}
+      {chosen && (
+        <Checkbox
+          label="Latest commit only"
+          note="A shallow clone, quicker for large repositories."
+          checked={row.shallow === true}
+          onChange={(e) => onChange({ shallow: e.target.checked || undefined })}
+        />
+      )}
       {onRemove && (
         <div>
           <Button variant="ghost" onClick={onRemove} aria-label={`Remove ${label.toLowerCase()}`}>

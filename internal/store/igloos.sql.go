@@ -269,6 +269,63 @@ func (q *Queries) DeletePreset(ctx context.Context, arg DeletePresetParams) (int
 	return result.RowsAffected(), nil
 }
 
+const editIglooSettings = `-- name: EditIglooSettings :one
+UPDATE igloos SET settings_json = $1
+WHERE id = $2 AND settings_json = $3 AND status IN ('running', 'stopped', 'saved')
+RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id
+`
+
+type EditIglooSettingsParams struct {
+	SettingsJson []byte
+	ID           pgtype.UUID
+	Was          []byte
+}
+
+// Stores an igloo's edited settings while it is running, stopped or saved
+// and its settings are still those the edit started from (spec §5.4).
+func (q *Queries) EditIglooSettings(ctx context.Context, arg EditIglooSettingsParams) (Igloo, error) {
+	row := q.db.QueryRow(ctx, editIglooSettings, arg.SettingsJson, arg.ID, arg.Was)
+	var i Igloo
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Name,
+		&i.Description,
+		&i.Kind,
+		&i.WorkspaceKind,
+		&i.Node,
+		&i.AppsJson,
+		&i.GpuJson,
+		&i.PrRefJson,
+		&i.TemplateID,
+		&i.TemplateVersion,
+		&i.Vmid,
+		&i.Ip,
+		&i.Mac,
+		&i.Status,
+		&i.StatusAt,
+		&i.StatusDetail,
+		&i.Error,
+		&i.SettingsJson,
+		&i.SettingsHash,
+		&i.BillingGroupID,
+		&i.AgentTokenHash,
+		&i.AgentCertFingerprint,
+		&i.AgentVersion,
+		&i.RepoRefsJson,
+		&i.LegalHold,
+		&i.QuarantineJson,
+		&i.SavedAt,
+		&i.ArchiveRef,
+		&i.CreatedAt,
+		&i.LastActiveAt,
+		&i.ExpiresAt,
+		&i.AgentControlSealed,
+		&i.ShortID,
+	)
+	return i, err
+}
+
 const enrolCandidate = `-- name: EnrolCandidate :one
 SELECT i.id, i.status_at, i.template_id, i.template_version,
        t.build_id AS template_build_id, t.enrol_key_hash AS template_key_hash
