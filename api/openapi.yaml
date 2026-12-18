@@ -784,6 +784,33 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/igloos/orphans:
+    get:
+      operationId: listIglooOrphans
+      summary: Containers tagged iglu that no igloo owns.
+      description: |
+        Needs `cluster.manage`. Found by the recovery pass at startup
+        (spec §12.1) and kept until they are gone from the cluster or an
+        igloo owns them. Iglu never deletes them: an admin decides on
+        Proxmox. Empty while Proxmox is not connected.
+      tags: [admin]
+      responses:
+        "200":
+          description: The orphans, by container id.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orphans]
+                properties:
+                  orphans:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IglooOrphan"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/admin/admins:
     get:
       operationId: listAdmins
@@ -2948,6 +2975,26 @@ components:
         why:
           type: string
           description: The reason, in words an admin can read.
+    IglooOrphan:
+      type: object
+      required: [vmid, node, name, tags, first_seen, last_seen]
+      properties:
+        vmid:
+          type: integer
+        node:
+          type: string
+        name:
+          type: string
+          description: The container's host name on Proxmox.
+        tags:
+          type: string
+          description: Its Proxmox tags, separated by semicolons.
+        first_seen:
+          type: string
+          format: date-time
+        last_seen:
+          type: string
+          format: date-time
     Admin:
       type: object
       required: [user_id, name, login, providers, roles, admin_sessions]

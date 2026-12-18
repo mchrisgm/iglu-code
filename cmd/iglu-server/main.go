@@ -30,11 +30,13 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/github"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/reminders"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/settings"
@@ -354,6 +356,16 @@ func run(ctx context.Context) error {
 	// Timed notices: roles and grants about to end, requests owners left (spec §22).
 	go reminders.New(pool, notices, access).Run(ctx, 15*time.Minute)
 	go auditLog.RunDaily(ctx, cfg.auditRetention)
+	var iglooRecords *igloos.Service
+	if pve != nil {
+		var vmids string
+		if err := config.Decode("cluster.pve_vmid_range", &vmids); err != nil {
+			return err
+		}
+		first, last, _ := proxmox.ParseVMIDRange(vmids) // checked by connectProxmox
+		iglooRecords = igloos.New(pool, pve, auditLog, first, last)
+		go recoverIgloos(ctx, iglooRecords)
+	}
 	if cfg.auditRetention.Dir == "" {
 		slog.Warn("AUDIT_ARCHIVE_DIR is not set, so old audit events are kept forever")
 	}
@@ -442,6 +454,7 @@ func run(ctx context.Context) error {
 		Overrides:      overrides.New(pool),
 		AccessRequests: requests,
 		Audit:          auditLog,
+		Igloos:         iglooRecords,
 		Notify:         notices,
 		Entitlements:   ents,
 		StepUpWindow:   func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },

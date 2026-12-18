@@ -525,6 +525,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/igloos/orphans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Containers tagged iglu that no igloo owns.
+         * @description Needs `cluster.manage`. Found by the recovery pass at startup
+         *     (spec §12.1) and kept until they are gone from the cluster or an
+         *     igloo owns them. Iglu never deletes them: an admin decides on
+         *     Proxmox. Empty while Proxmox is not connected.
+         */
+        get: operations["listIglooOrphans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/admins": {
         parameters: {
             query?: never;
@@ -1694,6 +1717,18 @@ export interface components {
             allowed: boolean;
             /** @description The reason, in words an admin can read. */
             why: string;
+        };
+        IglooOrphan: {
+            vmid: number;
+            node: string;
+            /** @description The container's host name on Proxmox. */
+            name: string;
+            /** @description Its Proxmox tags, separated by semicolons. */
+            tags: string;
+            /** Format: date-time */
+            first_seen: string;
+            /** Format: date-time */
+            last_seen: string;
         };
         Admin: {
             /** Format: uuid */
@@ -3081,6 +3116,30 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listIglooOrphans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The orphans, by container id. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        orphans: components["schemas"]["IglooOrphan"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     listAdmins: {

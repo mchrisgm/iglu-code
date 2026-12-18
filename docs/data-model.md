@@ -466,6 +466,64 @@ in one transaction, so each timed notice goes out once across instances.
 | `key` | `text` | no | Primary key, 1 to 200 characters. |
 | `sent_at` | `timestamptz` | no | |
 
+## Igloos
+
+### `igloos`
+
+One igloo (migration `00026`, spec §27). Every column of the spec's list is there;
+those whose feature is not built yet keep an empty default.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key. |
+| `short_id` | `text` | no | Generated: the first 8 hex digits of `id`, unique. Used in the container tag `iglu-<short_id>`. |
+| `owner_id` | `uuid` | no | References `users`. |
+| `name` | `text` | no | `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`. |
+| `description` | `text` | no | Up to 500 characters. |
+| `kind` | `text` | no | `normal` or `pr`. |
+| `workspace_kind` | `text` | no | `lxc`, `vm_linux` or `vm_windows`. |
+| `node` | `text` | no | The Proxmox node it runs on. |
+| `apps_json`, `gpu_json`, `pr_ref_json`, `repo_refs_json`, `quarantine_json`, `settings_json` | `jsonb` | no | Filled by their features. |
+| `template_id`, `template_version` | `text` | no | The template it was cloned from. |
+| `vmid` | `integer` | yes | The Proxmox container id, unique, given from `cluster.pve_vmid_range` under an advisory lock. |
+| `ip`, `mac` | `inet`, `macaddr` | yes | Its static address (§7). |
+| `status` | `text` | no | `queued`, `creating`, `starting`, `configuring`, `cloning`, `running`, `stopping`, `stopped`, `saving`, `saved`, `restoring`, `archived`, `quarantined`, `error` or `deleting`. |
+| `status_at` | `timestamptz` | no | When `status` last changed; finds igloos stuck in a transitional state. |
+| `status_detail`, `error` | `text` | no | The step in progress; the readable reason for `error`. |
+| `settings_hash` | `text` | no | Hash of the applied settings. |
+| `billing_group_id` | `uuid` | yes | Billing group (§17). |
+| `agent_token_hash` | `bytea` | yes | Hash of the agent's token (§12.3). |
+| `agent_cert_fingerprint`, `agent_version` | `text` | no | The agent's pinned certificate and version. |
+| `legal_hold` | `boolean` | no | Blocks deletion (§12.8). |
+| `saved_at` | `timestamptz` | yes | Last Finish. |
+| `archive_ref` | `text` | no | Where its cold archive is. |
+| `created_at`, `last_active_at` | `timestamptz` | no | |
+| `expires_at` | `timestamptz` | yes | End of its lifetime. |
+
+### `igloo_events`
+
+What happened to an igloo, for its event log.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `bigserial` | no | Primary key. |
+| `igloo_id` | `uuid` | no | References `igloos`, deleted with it. |
+| `ts` | `timestamptz` | no | |
+| `kind` | `text` | no | Dotted, such as `recovery.error`. |
+| `data_json` | `jsonb` | no | No secrets. |
+
+### `igloo_orphans`
+
+Containers tagged `iglu` that no igloo owns, found by the startup recovery pass
+(spec §12.1). Iglu never deletes them; a row goes when the container is gone or an
+igloo owns it.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `vmid` | `integer` | no | Primary key. |
+| `node`, `name`, `tags` | `text` | no | As Proxmox reports them. |
+| `first_seen`, `last_seen` | `timestamptz` | no | |
+
 ## Internal
 
 ### `first_start_imports`
