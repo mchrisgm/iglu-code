@@ -79,10 +79,14 @@ func TestApplyChangesNothingWhenAnyChangeIsWrong(t *testing.T) {
 		{Key: "no.such.key", Value: json.RawMessage(`1`)},
 		{Key: "admins.admin_session_hours", Value: json.RawMessage(`2`), Reset: true},
 		{Key: "admins.activation_max_hours"},
+		{Key: "data.data_access_restrict", Value: json.RawMessage(`[]`)}, // policies only
 	})
 	problems := problemsOf(t, err)
-	if len(problems) != 4 || problems["system.auto_migrate"] != "" {
-		t.Errorf("problems = %v, want one for each of the four wrong changes", problems)
+	if len(problems) != 5 || problems["system.auto_migrate"] != "" {
+		t.Errorf("problems = %v, want one for each of the five wrong changes", problems)
+	}
+	if problems["data.data_access_restrict"] != "This is set only in policies." {
+		t.Errorf("a setting with no value for everyone: %q", problems["data.data_access_restrict"])
 	}
 	if problems["admins.activation_max_hours"] != "A value is needed." {
 		t.Errorf("neither a value nor a reset: %q", problems["admins.activation_max_hours"])

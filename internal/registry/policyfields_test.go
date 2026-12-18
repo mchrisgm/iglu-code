@@ -38,7 +38,7 @@ var specPolicyFields = strings.Fields(`
 
 // specDefaults are the policy fields whose default the spec names, which may
 // then grant something.
-var specDefaults = map[string]bool{"collab.max_minutes": true, "runtimes.auto_patch": true, "learning.practice_igloos": true, "learning.nudges": true}
+var specDefaults = map[string]bool{"collab.max_minutes": true, "runtimes.auto_patch": true, "learning.practice_igloos": true, "learning.nudges": true, "features.download_approval": true}
 
 func TestTheSpecsPlainPolicyFieldsAreDeclared(t *testing.T) {
 	for _, key := range specPolicyFields {
@@ -62,7 +62,7 @@ func TestPolicyMergeRulesFitTheirType(t *testing.T) {
 		MergeUnion: {TypeList}, MergeIntersect: {TypeList},
 		MergeMostPermissive: {TypeEnum}, MergeLeastPermissive: {TypeEnum},
 		MergeStrictest: {TypeEnum, TypeBool},
-		MergeFieldwise: {TypeObject}, MergePreference: {TypeEnum, TypeString, TypeObject},
+		MergeFieldwise: {TypeObject}, MergeRules: {TypeList}, MergePreference: {TypeEnum, TypeString, TypeObject},
 	}
 	for _, d := range All() {
 		if d.Merge == "" {
@@ -175,7 +175,7 @@ func TestObjectPartsAreDeclaredLikeFields(t *testing.T) {
 			t.Errorf("%s: a list of objects needs its item", d.Key)
 		}
 		for _, p := range parts {
-			if p.Key == "" || p.Label == "" || p.Type == "" || p.Merge == "" {
+			if p.Key == "" || p.Label == "" || p.Type == "" || p.Merge == "" && d.Merge != MergeRules {
 				t.Errorf("%s: part %q needs a key, label, type and merge rule", d.Key, p.Key)
 			}
 		}
@@ -223,5 +223,69 @@ func TestReferenceDescribesObjectParts(t *testing.T) {
 		if !strings.Contains(ref, want) {
 			t.Errorf("reference lacks %q", want)
 		}
+	}
+}
+
+// Data access rules (§8.3) and download approval (§16.1), row 11e3b.
+func TestDataAccessAndDownloadApprovalAreDeclared(t *testing.T) {
+	for _, key := range []string{"data.data_access", "data.data_access_restrict", "data.download_from_drives", "features.download_approval"} {
+		if d, ok := Lookup(key); !ok || !slices.Contains(d.Scopes, ScopePolicy) {
+			t.Errorf("%s is not a policy field in the registry", key)
+		}
+	}
+	// Rules are kept apart per source, not merged into one (§8.3).
+	if d, _ := Lookup("data.data_access"); d.Merge != MergeRules {
+		t.Errorf("data.data_access: merge = %q, want rules", d.Merge)
+	}
+	// Restrict entries exist only in restrict policies: no global value, no override.
+	if d, _ := Lookup("data.data_access_restrict"); !slices.Equal(d.Scopes, []Scope{ScopePolicy}) {
+		t.Errorf("data.data_access_restrict: scopes = %v, want policy only", d.Scopes)
+	}
+	approval, _ := Lookup("features.download_approval")
+	for part, merge := range map[string]Merge{"approvers": MergeUnion, "min_approvals": MergeMax, "self_approve_below_kb": MergeMin, "blocked_extensions": MergeUnion, "dlp_scan": MergeStrictest} {
+		i := slices.IndexFunc(approval.Fields, func(f Definition) bool { return f.Key == part })
+		if i < 0 || approval.Fields[i].Merge != merge {
+			t.Errorf("download_approval.%s: want merge %s", part, merge)
+		}
+	}
+}
+
+func TestDataAccessValuesAreValidated(t *testing.T) {
+	grant, _ := Lookup("data.data_access")
+	restrict, _ := Lookup("data.data_access_restrict")
+	approval, _ := Lookup("features.download_approval")
+	for _, c := range []struct {
+		d    Definition
+		raw  string
+		good bool
+	}{
+		{grant, `[{"source":"slug:trades-uat","mode":"read","auth_mode":"service","requires_approval":"none","max_grant_days":90,"auto_attach":false,"subpaths":["\\Research\\Shared"],
+			"conditions":{"templates":["python-data"],"network_modes":["none","allowlist"],"max_file_download":"approval","require_command_audit":false,"hours":"Mon-Fri 07:00-20:00","max_attached_igloos":1,"max_site_exposure":"iglu_users","require_tutorials":["data-handling"]}}]`, true},
+		{grant, `[{"source":"env:uat&class:internal","mode":"read_write"}]`, true},
+		{grant, `[{"source":"tag:market-data&type:postgres","mode":"read"}]`, true},
+		{grant, `[{"mode":"read"}]`, false},                        // no source
+		{grant, `[{"source":"trades-uat","mode":"read"}]`, false},  // no selector term
+		{grant, `[{"source":"owner:carol","mode":"read"}]`, false}, // unknown term
+		{grant, `[{"source":"slug:a&","mode":"read"}]`, false},     // empty term
+		{grant, `[{"source":"slug:a","mode":"write"}]`, false},     // unknown mode
+		{grant, `[{"source":"slug:a","conditions":{"network_modes":["lan"]}}]`, false},
+		{grant, `[{"source":"slug:a","conditions":{"hours":"whenever"}}]`, false},
+		{grant, `[{"source":"slug:a","conditions":{"colour":"blue"}}]`, false},
+		{restrict, `[{"source":"class:restricted","max_mode":"read","force_approval":"owner_and_manager","conditions":{"network_modes":["none"],"max_file_download":"off"}}]`, true},
+		{restrict, `[{"source":"class:restricted","mode":"read"}]`, false}, // grant parts don't belong here
+		{approval, `{"approvers":["group_owners","line_manager","role:helpdesk","group:3f1c9a2e-0b7d-4e1a-9c55-8a2b6d4e7f10","user:dave@firm.example"],"min_approvals":2,"self_approve_below_kb":0,"max_file_mb":50,"allowed_extensions":[".csv"],"blocked_extensions":[".pem"],"dlp_scan":"secrets_and_patterns","dlp_patterns":["isin"],"justification_required":true,"link_expiry_hours":24,"link_max_uses":1,"notify_owner_on_download":false}`, true},
+		{approval, `{"min_approvals":3}`, false},
+		{approval, `{"approvers":["everyone"]}`, false},
+		{approval, `{"blocked_extensions":["pem"]}`, false},
+		{approval, `{"dlp_scan":"all"}`, false},
+	} {
+		if err := c.d.Validate(json.RawMessage(c.raw)); (err == nil) != c.good {
+			t.Errorf("%s: Validate(%s) = %v, want accepted %v", c.d.Key, c.raw, err, c.good)
+		}
+	}
+	// The spec's own default for download approval passes its validator.
+	raw, _ := json.Marshal(approval.Default)
+	if err := approval.Validate(raw); err != nil {
+		t.Errorf("download_approval default: %v", err)
 	}
 }

@@ -177,3 +177,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   sizes, site ports and share lengths, language versions and defaults, code
   quality, igloo backups and required tutorials. Settings shows them in words,
   and for now they are edited as JSON, checked part by part.
+- Data access rules and limits (§8.3) and download approval (§16.1) are policy
+  fields, with their selectors, conditions and approvers checked. Settings lists
+  only what has a value for everyone; data access limits are set in policies.

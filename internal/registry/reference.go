@@ -142,7 +142,11 @@ func partsText(parts []Definition) string {
 		if p.Required {
 			required = ", required"
 		}
-		texts[i] = fmt.Sprintf("%s (%s%s, merge %s)", p.Key, typeText(p), required, p.Merge)
+		merge := ""
+		if p.Merge != "" {
+			merge = ", merge " + string(p.Merge)
+		}
+		texts[i] = fmt.Sprintf("%s (%s%s%s)", p.Key, typeText(p), required, merge)
 	}
 	return strings.Join(texts, "; ")
 }

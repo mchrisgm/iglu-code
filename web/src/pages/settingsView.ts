@@ -26,6 +26,7 @@ export function found(registry: SettingDefinition[], values: SettingValue[], cat
   const categoryName = (id: string) => categories.find((c) => c.id === id)?.name ?? ''
   return registry.filter(
     (d) =>
+      d.scopes.includes('global') &&
       (q ? [d.label, d.key, d.help, categoryName(d.category)].some((text) => text.toLowerCase().includes(q)) : d.category === filter.category) &&
       (!filter.changed || changed.has(d.key)) &&
       (!filter.fourEyes || d.four_eyes),

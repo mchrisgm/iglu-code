@@ -133,8 +133,9 @@ func TestSettingValuesAreReadByThoseWhoSeeThePlatform(t *testing.T) {
 		t.Fatalf("GET = %d %s", rec.Code, rec.Body)
 	}
 	all := decode[values](t, rec).Settings
-	if len(all) != len(registry.All()) || all[0].Key != registry.All()[0].Key {
-		t.Fatalf("%d values, want all %d in registry order", len(all), len(registry.All()))
+	global := slices.DeleteFunc(slices.Clone(registry.All()), func(d registry.Definition) bool { return !d.Global() })
+	if len(all) != len(global) || all[0].Key != global[0].Key {
+		t.Fatalf("%d values, want all %d with a value for everyone, in registry order", len(all), len(global))
 	}
 
 	rec = call(s, http.MethodGet, path+"?category=admins_roles", erin)

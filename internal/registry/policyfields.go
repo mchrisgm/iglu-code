@@ -287,6 +287,49 @@ var policyFields = []Definition{
 		Type: TypeBool, Default: true, Category: "general", Subcategory: "Learning", Merge: MergeOr, Control: ControlHard}),
 	policy(Definition{Key: "learning.nudges", Label: "Learning nudges", Help: "Whether Iglu suggests a short tutorial when a person first meets a feature.",
 		Type: TypeBool, Default: true, Category: "general", Subcategory: "Learning", Merge: MergeOr, Control: ControlHard}),
+	// Data access (§8.3) and download approval (§16.1).
+	policy(Definition{Key: "data.data_access", Label: "Data access rules", Help: "Which data sources a person may attach, how, and under what conditions. Each rule names its sources with a selector such as slug:trades-uat or env:uat&class:internal; a restricted source is matched only by its slug. Rules are kept apart: any rule whose conditions an igloo meets may be used.",
+		Type: TypeList, Elem: TypeObject, Item: &Definition{Key: "rule", Label: "Rule", Type: TypeObject, Fields: []Definition{
+			dataSource,
+			{Key: "mode", Label: "Mode", Type: TypeEnum, Allowed: dataModes},
+			{Key: "auth_mode", Label: "Sign-in", Type: TypeEnum, Allowed: []string{"service", "user_password", "entra_token", "anonymous"}},
+			{Key: "requires_approval", Label: "Approval", Type: TypeEnum, Allowed: dataApprovals},
+			{Key: "max_grant_days", Label: "Approval lasts", Type: TypeInt, Min: one, Unit: "days"},
+			{Key: "auto_attach", Label: "Attach to every new igloo", Type: TypeBool},
+			{Key: "subpaths", Label: "Narrower paths", Type: TypeList, Elem: TypeString},
+			dataConditions,
+		}}, Default: []map[string]any{}, Category: "data_access", Subcategory: "Rules", Merge: MergeRules, Control: ControlHard, Scopes: igloo}),
+	{Key: "data.data_access_restrict", Label: "Data access limits", Help: "Ceilings for every grant rule whose sources match, set only in restrict policies: the widest mode, a stricter approval, and conditions added to each rule.",
+		Type: TypeList, Elem: TypeObject, Item: &Definition{Key: "limit", Label: "Limit", Type: TypeObject, Fields: []Definition{
+			dataSource,
+			{Key: "max_mode", Label: "Widest mode", Type: TypeEnum, Allowed: dataModes},
+			{Key: "force_approval", Label: "Approval at least", Type: TypeEnum, Allowed: dataApprovals},
+			dataConditions,
+		}}, Default: []map[string]any{}, Category: "data_access", Subcategory: "Rules", Merge: MergeRules, Control: ControlHard,
+		Scopes: []Scope{ScopePolicy}, Restart: RestartNone, Since: "0.1.0"},
+	policy(Definition{Key: "data.download_from_drives", Label: "Download from drives", Help: "Whether files on attached network drives may be downloaded, under the same download rules as the igloo.",
+		Type: TypeBool, Default: false, Category: "data_access", Subcategory: "Drives", Merge: MergeOr, Control: ControlHard}),
+	policy(Definition{Key: "features.download_approval", Label: "Download approval", Help: "How downloads are approved when file download needs approval: who approves, how many, which files, and the scanning applied.",
+		Type: TypeObject, Fields: []Definition{
+			{Key: "approvers", Label: "Approvers", Type: TypeList, Elem: TypeString, Pattern: `^(group_owners|line_manager|role:[a-z][a-z0-9_]*|group:[0-9a-f-]{36}|user:\S+)$`, Merge: MergeUnion},
+			{Key: "min_approvals", Label: "Approvals needed", Type: TypeInt, Min: one, Max: ptr(2), Merge: MergeMax},
+			{Key: "self_approve_below_kb", Label: "Self-approve below", Type: TypeInt, Min: zero, Unit: "KB", Merge: MergeMin},
+			{Key: "max_file_mb", Label: "Largest file", Type: TypeInt, Min: one, Unit: "MB", Merge: MergeMax},
+			{Key: "allowed_extensions", Label: "Allowed file types", Type: TypeList, Elem: TypeString, Pattern: extension, EmptyMeansAll: true, Merge: MergeUnion},
+			{Key: "blocked_extensions", Label: "Blocked file types", Type: TypeList, Elem: TypeString, Pattern: extension, Merge: MergeUnion},
+			{Key: "dlp_scan", Label: "Scan", Type: TypeEnum, Allowed: []string{"off", "secrets", "secrets_and_patterns"}, Merge: MergeStrictest},
+			{Key: "dlp_patterns", Label: "Scan patterns", Type: TypeList, Elem: TypeString, Merge: MergeUnion},
+			{Key: "justification_required", Label: "Reason required", Type: TypeBool, Merge: MergeOr},
+			{Key: "link_expiry_hours", Label: "Link lasts", Type: TypeInt, Min: one, Unit: "hours", Merge: MergeMax},
+			{Key: "link_max_uses", Label: "Link uses", Type: TypeInt, Min: one, Merge: MergeMax},
+			{Key: "notify_owner_on_download", Label: "Tell the owner", Type: TypeBool, Merge: MergeOr},
+		}, Default: map[string]any{
+			"approvers": []string{"group_owners"}, "min_approvals": 1, "self_approve_below_kb": 0, "max_file_mb": 50,
+			"allowed_extensions": []string{".csv", ".xlsx", ".png", ".pdf", ".txt", ".md", ".py", ".ipynb"},
+			"blocked_extensions": []string{".pem", ".key", ".pfx", ".env", ".kdbx", ".sqlite", ".db"},
+			"dlp_scan":           "secrets", "dlp_patterns": []string{}, "justification_required": true,
+			"link_expiry_hours": 24, "link_max_uses": 1, "notify_owner_on_download": false,
+		}, Category: "files_downloads", Subcategory: "Download approval", Merge: MergeFieldwise, Control: ControlHard}),
 }
 
 // port matches 1 to 65535; langKey a language name such as python or dotnet.
@@ -294,3 +337,31 @@ const (
 	port    = `([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])`
 	langKey = `^[a-z][a-z0-9_]{0,19}$`
 )
+
+// The parts that data access rules and limits share (spec §8.3).
+var (
+	dataModes     = []string{"read", "read_write"}
+	dataApprovals = []string{"none", "owner", "owner_and_manager"}
+	dataSource    = Definition{Key: "source", Label: "Sources", Type: TypeString, Required: true,
+		Pattern: "^" + selectorTerm + "(&" + selectorTerm + ")*$"}
+	dataConditions = Definition{Key: "conditions", Label: "Conditions", Type: TypeObject, Fields: []Definition{
+		{Key: "templates", Label: "Only from templates", Type: TypeList, Elem: TypeString},
+		{Key: "network_modes", Label: "Only with network access", Type: TypeList, Elem: TypeEnum, Allowed: []string{"none", "allowlist", "open"}},
+		{Key: "max_file_download", Label: "File download at most", Type: TypeEnum, Allowed: []string{"off", "approval", "on"}},
+		{Key: "require_command_audit", Label: "Only with command audit", Type: TypeBool},
+		{Key: "hours", Label: "Only during", Type: TypeString, Pattern: "^" + day + "(-" + day + ")? " + clock + "-" + clock + "$"},
+		{Key: "max_attached_igloos", Label: "Igloos at once", Type: TypeInt, Min: one},
+		{Key: "max_site_exposure", Label: "Widest site audience", Type: TypeEnum, Allowed: []string{"private", "iglu_users", "firm"}},
+		{Key: "require_tutorials", Label: "Only after tutorials", Type: TypeList, Elem: TypeString},
+	}}
+	one = ptr(1)
+)
+
+const (
+	selectorTerm = `(slug|tag|env|class|type):[a-z0-9][a-z0-9._-]*`
+	day          = `(Mon|Tue|Wed|Thu|Fri|Sat|Sun)`
+	clock        = `([01][0-9]|2[0-3]):[0-5][0-9]`
+	extension    = `^\.[a-z0-9]{1,10}$`
+)
+
+func ptr(f float64) *float64 { return &f }

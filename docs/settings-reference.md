@@ -1107,6 +1107,59 @@ Extra domains. Further domains an igloo may reach in allowlist mode.
 | Sensitive | no |
 | Since | 0.1.0 |
 
+## Data access
+
+### `data.data_access`
+
+Data access rules. Which data sources a person may attach, how, and under what conditions. Each rule names its sources with a selector such as slug:trades-uat or env:uat&class:internal; a restricted source is matched only by its slug. Rules are kept apart: any rule whose conditions an igloo meets may be used.
+
+| | |
+|---|---|
+| Type | list of object: source (string, required); mode (enum (read, read_write)); auth_mode (enum (service, user_password, entra_token, anonymous)); requires_approval (enum (none, owner, owner_and_manager)); max_grant_days (int, min 1, in days); auto_attach (bool); subpaths (list of string); conditions (object: templates (list of string); network_modes (list of enum (none, allowlist, open)); max_file_download (enum (off, approval, on)); require_command_audit (bool); hours (string); max_attached_igloos (int, min 1); max_site_exposure (enum (private, iglu_users, firm)); require_tutorials (list of string)) |
+| Default | `[]` |
+| Subcategory | Rules |
+| Scopes | global, policy, user_override, igloo |
+| Policy merge | rules |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `data.data_access_restrict`
+
+Data access limits. Ceilings for every grant rule whose sources match, set only in restrict policies: the widest mode, a stricter approval, and conditions added to each rule.
+
+| | |
+|---|---|
+| Type | list of object: source (string, required); max_mode (enum (read, read_write)); force_approval (enum (none, owner, owner_and_manager)); conditions (object: templates (list of string); network_modes (list of enum (none, allowlist, open)); max_file_download (enum (off, approval, on)); require_command_audit (bool); hours (string); max_attached_igloos (int, min 1); max_site_exposure (enum (private, iglu_users, firm)); require_tutorials (list of string)) |
+| Default | `[]` |
+| Subcategory | Rules |
+| Scopes | policy |
+| Policy merge | rules |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `data.download_from_drives`
+
+Download from drives. Whether files on attached network drives may be downloaded, under the same download rules as the igloo.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Drives |
+| Scopes | global, policy, user_override |
+| Policy merge | or |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Packages
 
 ### `packages.package_profiles`
@@ -1468,6 +1521,23 @@ File download. Whether files may be downloaded from an igloo: never, after appro
 | Subcategory | Transfers |
 | Scopes | global, policy, user_override, igloo |
 | Policy merge | most_permissive |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `features.download_approval`
+
+Download approval. How downloads are approved when file download needs approval: who approves, how many, which files, and the scanning applied.
+
+| | |
+|---|---|
+| Type | object: approvers (list of string, merge union); min_approvals (int, min 1, max 2, merge max); self_approve_below_kb (int, min 0, in KB, merge min); max_file_mb (int, min 1, in MB, merge max); allowed_extensions (list of string, empty means all, merge union); blocked_extensions (list of string, merge union); dlp_scan (enum (off, secrets, secrets_and_patterns), merge strictest); dlp_patterns (list of string, merge union); justification_required (bool, merge or); link_expiry_hours (int, min 1, in hours, merge max); link_max_uses (int, min 1, merge max); notify_owner_on_download (bool, merge or) |
+| Default | `{"allowed_extensions":[".csv",".xlsx",".png",".pdf",".txt",".md",".py",".ipynb"],"approvers":["group_owners"],"blocked_extensions":[".pem",".key",".pfx",".env",".kdbx",".sqlite",".db"],"dlp_patterns":[],"dlp_scan":"secrets","justification_required":true,"link_expiry_hours":24,"link_max_uses":1,"max_file_mb":50,"min_approvals":1,"notify_owner_on_download":false,"self_approve_below_kb":0}` |
+| Subcategory | Download approval |
+| Scopes | global, policy, user_override |
+| Policy merge | fieldwise |
 | Control | hard |
 | Restart needed | none |
 | Needs a second approver | no |
