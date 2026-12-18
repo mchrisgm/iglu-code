@@ -2409,3 +2409,22 @@ themselves, "including nested groups". It does not say what
   or the setting's maximum if lower.
 - **Withdraw** acts at once without asking: nothing is lost, and the person
   can ask again.
+
+## D-106: Where deciders find access requests (§5.5)
+
+- **A Requests page** (`/requests`) with a **Requests** link in the top bar,
+  shown to people who own a group or hold `access_requests.decide` anywhere.
+  It is not under Admin: group owners decide without any admin role, and
+  admin mode (§2.5) is for acting on the system, not answering colleagues.
+- **The list** is exactly what `GET /api/access-requests` returns: the
+  requests the caller may decide now. A request waiting for a group owner
+  does not show to helpdesk until it escalates, so nobody sees a button the
+  server would refuse. Escalated requests carry a "With helpdesk" badge.
+- **Approve and Deny** both open a short dialog with an optional note, so
+  the requester hears why; deny uses the danger button. A Microsoft session
+  that needs step-up is sent through it and the decision resumes afterwards,
+  as for role activation.
+- shortcut: the link is decided from the flags `/api/me` already has; a
+  holder of `access_requests.decide` with nothing to decide still sees the
+  link and an empty "Nothing to decide" page. Count badges wait for
+  notifications (#108).

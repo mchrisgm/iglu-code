@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { AccessRequest, SettingDefinition } from '../api/client'
-import { daysWords, locked, requestState } from './accessView'
+import type { AccessRequest, Me, SettingDefinition } from '../api/client'
+import { daysWords, decidesRequests, isDecision, locked, requestState } from './accessView'
 
 const def = (type: SettingDefinition['type'], more: Partial<SettingDefinition> = {}) => ({ key: 'k', label: 'K', type, ...more }) as SettingDefinition
 
@@ -38,5 +38,23 @@ describe('daysWords', () => {
   it('counts days', () => {
     expect(daysWords(1)).toBe('1 day')
     expect(daysWords(30)).toBe('30 days')
+  })
+})
+
+describe('decidesRequests', () => {
+  const me = (more: Partial<Me>) => ({ permissions: [], owns_groups: false, ...more }) as Me
+  it('is a group owner or a holder of access_requests.decide', () => {
+    expect(decidesRequests(me({}))).toBe(false)
+    expect(decidesRequests(me({ owns_groups: true }))).toBe(true)
+    expect(decidesRequests(me({ permissions: ['access_requests.decide'] }))).toBe(true)
+    expect(decidesRequests(me({ permissions: ['users.read'] }))).toBe(false)
+  })
+})
+
+describe('isDecision', () => {
+  it('keeps a well-formed decision kept across a sign-in', () => {
+    expect(isDecision({ id: 'r', approve: true, note: '' })).toBe(true)
+    expect(isDecision({ id: 'r', approve: 'yes', note: '' })).toBe(false)
+    expect(isDecision(undefined)).toBe(false)
   })
 })

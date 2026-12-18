@@ -77,6 +77,11 @@ People ask from **Profile → What you can use**, which lists every field they c
 request by category, with a lock on those they lack and where each value comes from.
 Their requests are listed below it, with **Withdraw** on an open one.
 
+People who own a group or hold `access_requests.decide` get a **Requests** link in the
+top bar. It lists the requests they may decide now, with **Approve** and **Deny**, each
+taking an optional note for the requester. A request that has gone to helpdesk is
+marked **With helpdesk**.
+
 - `GET /api/me/access-requests/fields` gives the fields a person can request and the
   most days.
 - `GET /api/me/access-requests` lists one's own requests; `POST` makes one with

@@ -212,3 +212,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   temporary grant that ends by itself. New setting `access_requests.max_days`.
 - Profile → What you can use: every feature a person could ask for, with a lock on
   those they lack, where each value comes from, Request access, and their requests.
+- Requests: group owners and helpdesk see the access requests they may decide now,
+  and approve or deny each with an optional note.

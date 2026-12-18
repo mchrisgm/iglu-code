@@ -12,6 +12,7 @@ import { GiveRolePage } from './pages/GiveRole'
 import { GroupPage, Groups } from './pages/Groups'
 import { MockSignIn } from './pages/MockSignIn'
 import { NotFound } from './pages/NotFound'
+import { Decide } from './pages/Decide'
 import { Profile } from './pages/Profile'
 import { RoleEditorPage } from './pages/RoleEditor'
 import { RolePage, Roles } from './pages/Roles'
@@ -32,6 +33,7 @@ createRoot(document.getElementById('root')!).render(
         <Route element={<Shell />}>
           <Route index element={<Dashboard />} />
           <Route path="profile" element={<Profile />} />
+          <Route path="requests" element={<Decide />} />
           <Route path="admin/roles" element={<Roles />} />
           <Route path="admin/roles/new" element={<RoleEditorPage />} />
           <Route path="admin/roles/:id" element={<RolePage />} />

@@ -1,4 +1,4 @@
-import type { AccessRequest, SettingDefinition } from '../api/client'
+import type { AccessRequest, Me, SettingDefinition } from '../api/client'
 import { counted } from './SettingsEdit'
 
 /**
@@ -39,3 +39,14 @@ export function requestState(r: AccessRequest, now = new Date()): { tone: Tone; 
 }
 
 export const daysWords = (n: number) => counted(n, 'day', 'days')
+
+/** Whether to offer the requests to decide: owners of groups and holders of access_requests.decide. For showing only; the server checks each one. */
+export const decidesRequests = (me: Me) => me.owns_groups || me.permissions.includes('access_requests.decide')
+
+/** A decision being made, kept across a step-up sign-in. */
+export type Decision = { id: string; approve: boolean; note: string }
+
+export const isDecision = (value: unknown): value is Decision => {
+  const d = value as Partial<Decision> | null
+  return typeof d?.id === 'string' && typeof d.approve === 'boolean' && typeof d.note === 'string'
+}
