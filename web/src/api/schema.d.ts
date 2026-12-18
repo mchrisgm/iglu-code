@@ -158,6 +158,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/validate-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check igloo settings against the signed-in person's entitlements.
+         * @description The dry run behind the new-igloo dialog (spec §5.4, §6): settings may
+         *     be stricter than the entitlement, never wider. Answers with every
+         *     igloo setting normalised (a setting left out starts from the policy's
+         *     dialog default, held within the entitlement) and each violation,
+         *     clamped in the result. Changes nothing. The capacity, cost and budget
+         *     estimates join the answer with those features.
+         */
+        post: operations["validateSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/link/{provider}": {
         parameters: {
             query?: never;
@@ -1500,6 +1525,31 @@ export interface components {
             /** @description For a cross-field rule, why it changed the value. */
             reason?: string;
         };
+        SettingsCheck: {
+            /** @description Igloo setting key → chosen value. Leave a setting out to take its default. */
+            settings: {
+                [key: string]: unknown;
+            };
+        };
+        SettingsChecked: {
+            /** @description Every igloo setting key → the value it would have. */
+            settings: {
+                [key: string]: unknown;
+            };
+            violations: components["schemas"]["SettingViolation"][];
+        };
+        SettingViolation: {
+            field: string;
+            /**
+             * @description unknown: there is no such igloo setting; invalid: not a value the
+             *     field takes; not_entitled: beyond what the person may choose.
+             * @enum {string}
+             */
+            code: "unknown" | "invalid" | "not_entitled";
+            message: string;
+            /** @description The person's entitlement for the field. Absent for an unknown setting. */
+            allowed?: unknown;
+        };
         SettingValue: {
             key: string;
             /** @description The value in force. Left out for a sensitive setting. */
@@ -1938,6 +1988,32 @@ export interface operations {
                     "application/json": components["schemas"]["Entitlements"];
                 };
             };
+            401: components["responses"]["Error"];
+        };
+    };
+    validateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsCheck"];
+            };
+        };
+        responses: {
+            /** @description The settings as they would be stored, and what was refused. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsChecked"];
+                };
+            };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
         };
     };

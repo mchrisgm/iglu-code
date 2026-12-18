@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** `validate_settings` (row 11h).
+**Next task:** policy editor, a group's effective settings, per-group values in Admin → Settings (row 11i).
 
 ## Open pull requests
 
-- `feat/p0-5.3-entitlements-cache`: entitlements cached per person, dropped on every related change (§5.3, §26).
+- `feat/p0-5.4-validate-settings`: `validate_settings` and `POST /api/igloos/validate-settings` (§5.4).
 
 ## Merged pull requests
 
@@ -100,6 +100,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#97](https://github.com/mchrisgm/iglu-code/pull/97) Stored global ceilings (§5.3, §5.7).
 - [#98](https://github.com/mchrisgm/iglu-code/pull/98) Ceilings in Admin → Settings (§5.7).
 - [#99](https://github.com/mchrisgm/iglu-code/pull/99) Entitlements from the database and `GET /api/entitlements` (§5.3).
+- [#100](https://github.com/mchrisgm/iglu-code/pull/100) Entitlements cached per person (§5.3, §26).
 
 ## P0 order of work
 
@@ -191,8 +192,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 11g3a | Stored global ceilings and the settings API for them (D-094) | §5.3, §5.7 | done (#97) |
 | 11g3b | Ceilings shown and edited in Admin → Settings (D-095) | §5.7 | done (#98) |
 | 11g4 | A person's groups and policies from the database, `GET /api/entitlements` with the explanation map (D-096) | §5.3 | done (#99) |
-| 11g5 | Entitlements cached per person, invalidated on every related change (`LISTEN/NOTIFY`, §26) (D-097) | §5.3 | in review |
-| 11h | `validate_settings(entitlements, settings)` | §5.4 | |
+| 11g5 | Entitlements cached per person, invalidated on every related change (`LISTEN/NOTIFY`, §26) (D-097) | §5.3 | done (#100) |
+| 11h | `validate_settings(entitlements, settings)` and the dry-run route (D-098) | §5.4 | in review |
 | 11i | Policy editor, a group's **Effective settings**, per-group values on Admin → Settings | §5.2, §5.7, §29 | |
 | 11j | User overrides, with reason and expiry | §5.1 | |
 | 11k | Access requests and temporary grants | §5.5 | |

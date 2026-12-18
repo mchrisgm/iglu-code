@@ -197,3 +197,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   field's value from the policies on their groups, with the steps that led to it.
 - Entitlements are cached per person and dropped on every server instance within a
   second of any change to groups, memberships, policies or settings.
+- `POST /api/igloos/validate-settings` checks igloo settings against the signed-in
+  person's entitlements: settings may be stricter, never wider.

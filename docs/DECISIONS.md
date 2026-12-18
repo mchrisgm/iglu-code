@@ -2218,3 +2218,29 @@ themselves, "including nested groups". It does not say what
   kept. An entry also ends when the first of the person's memberships ends
   (an end date fires no trigger), and after 5 minutes at most.
 - **Shared result**: callers get the cached map itself and must not change it.
+
+## D-098: `validate_settings` (§5.4)
+
+- **One rule for "within"**: a chosen value is within the entitlement when
+  capping it by the entitlement, as a restrict policy would (D-092), leaves it
+  unchanged. That gives §5.4's rules from each field's merge: a switch on only
+  if entitled, numbers up to the entitled maximum (0 meaning no limit only
+  when the entitlement is), lists a subset, enums at or below the entitled
+  level, and a requirement never below it. An object keyed by name (VM sizes,
+  runtimes) keeps only names the entitlement has. A value beyond is a
+  `not_entitled` violation and is clamped to that cap.
+- **Data access rules**: a rule is kept only when the entitlement holds the
+  same rule; matching narrower rules needs data sources (§8.3, P1).
+- **Left out**: a setting not chosen starts from the policy's dialog default
+  (`defaults.dialog`, D-088) held within the entitlement, without a
+  violation, or else from the entitlement itself.
+- **Other refusals**: a key that is not an igloo setting is `unknown`; a value
+  the field does not take is `invalid` and replaced by the entitlement.
+- **Cross-field rules** are not applied to igloo settings: of the fields they
+  involve only file upload and download are igloo settings. The gateway,
+  export and local forwarding must check the igloo's own file transfer
+  settings when they are built (#101).
+- **Dry run**: `POST /api/igloos/validate-settings` answers for the signed-in
+  person with every igloo setting normalised and the violations, and changes
+  nothing. Capacity, cost and budget estimates join it with those features
+  (§6). At most 200 settings per call.
