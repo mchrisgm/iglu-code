@@ -39,18 +39,20 @@ type fakeEntra struct {
 	claims        map[string]any
 	tokenForm     url.Values // the last token request
 	tokenFail     bool
-	groups        string // what Graph answers for getMemberObjects
-	graphStatus   int    // a status other than 200 from Graph
-	graphBody     string // the last body sent to Graph
-	graphAuth     string // and its Authorization header
-	me            string // what Graph answers for /me; {} when empty
-	meStatus      int    // a status other than 200 for /me
-	meQuery       string // the last query sent to /me
-	meAuth        string // and its Authorization header
-	manager       string // what Graph answers for /me/manager; 404 when empty
-	managerStatus int    // a status other than 200 or 404 for /me/manager
-	nextRefresh   string // the refresh token a refresh answers with; may be empty
-	tokenErr      string // the OAuth error the token endpoint answers; default invalid_grant
+	groups        string     // what Graph answers for getMemberObjects
+	graphStatus   int        // a status other than 200 from Graph
+	graphBody     string     // the last body sent to Graph
+	graphAuth     string     // and its Authorization header
+	me            string     // what Graph answers for /me; {} when empty
+	meStatus      int        // a status other than 200 for /me
+	meQuery       string     // the last query sent to /me
+	meAuth        string     // and its Authorization header
+	manager       string     // what Graph answers for /me/manager; 404 when empty
+	managerStatus int        // a status other than 200 or 404 for /me/manager
+	nextRefresh   string     // the refresh token a refresh answers with; may be empty
+	tokenErr      string     // the OAuth error the token endpoint answers; default invalid_grant
+	adoForm       url.Values // the last refresh asking for Azure DevOps
+	adoFail       bool       // Azure DevOps refreshes answer consent_required
 	down          atomic.Bool
 }
 
@@ -85,6 +87,16 @@ func newFake(t *testing.T) *fakeEntra {
 				code = "invalid_grant"
 			}
 			_, _ = w.Write([]byte(`{"error":"` + code + `","error_description":"AADSTS50057: The user account is disabled.\r\nTrace ID: 0000aaaa"}`))
+			return
+		}
+		if strings.HasPrefix(r.PostForm.Get("scope"), AzureDevOpsScope) {
+			f.adoForm = r.PostForm
+			if f.adoFail {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"error":"invalid_grant","suberror":"consent_required","error_description":"AADSTS65001: The user or administrator has not consented."}`))
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "ado-at", "refresh_token": "rt-ado", "token_type": "Bearer", "expires_in": 3600})
 			return
 		}
 		if r.PostForm.Get("grant_type") == "refresh_token" {
@@ -169,8 +181,11 @@ func (f *fakeEntra) sign(t *testing.T) string {
 	return out
 }
 
-func (f *fakeEntra) provider() *Provider {
+func (f *fakeEntra) provider() *Provider { return f.providerWith(false) }
+
+func (f *fakeEntra) providerWith(azureDevOps bool) *Provider {
 	return New(Config{
+		AzureDevOps:  azureDevOps,
 		Authority:    f.URL,
 		GraphURL:     f.URL + "/graph",
 		TenantID:     tenant,
@@ -490,5 +505,48 @@ func TestExchangeReadsWhenThePersonAuthenticated(t *testing.T) {
 	}
 	if !got.AuthenticatedAt.Equal(at) {
 		t.Errorf("AuthenticatedAt = %v, want %v", got.AuthenticatedAt, at)
+	}
+}
+
+func TestAuthURLAsksForAzureDevOpsOnlyWhenItIsOn(t *testing.T) {
+	f := newFake(t)
+	scope := func(p *Provider) string {
+		u, err := url.Parse(p.AuthURL("state", "secret"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.Query().Get("scope")
+	}
+	if got := scope(f.provider()); strings.Contains(got, AzureDevOpsScope) {
+		t.Errorf("scope without Azure DevOps = %q", got)
+	}
+	p := f.providerWith(true)
+	// Graph's scope stays first, so the code is redeemed for Graph.
+	if got := scope(p); got != "openid profile email offline_access User.Read "+AzureDevOpsScope {
+		t.Errorf("scope with Azure DevOps = %q", got)
+	}
+}
+
+func TestRefreshAlsoGetsAnAzureDevOpsTokenWhenItIsOn(t *testing.T) {
+	f := newFake(t)
+	f.nextRefresh = "rt-alice-2"
+	if got, err := f.provider().Refresh(context.Background(), "rt-alice"); err != nil || got.AccessToken != "" || f.adoForm != nil {
+		t.Fatalf("Refresh with Azure DevOps off = %+v, %v (asked: %v); want no access token", got, err, f.adoForm)
+	}
+	p := f.providerWith(true)
+	got, err := p.Refresh(context.Background(), "rt-alice")
+	if err != nil || got.AccessToken != "ado-at" || got.RefreshToken != "rt-ado" || time.Until(got.AccessExpiry) < 50*time.Minute {
+		t.Fatalf("Refresh = %+v, %v; want the Azure DevOps token and the newest refresh token", got, err)
+	}
+	// It is asked for with the refresh token the Graph refresh returned.
+	for key, want := range map[string]string{"grant_type": "refresh_token", "refresh_token": "rt-alice-2", "scope": AzureDevOpsScope + " offline_access", "client_id": clientID, "client_secret": "s3cret"} {
+		if f.adoForm.Get(key) != want {
+			t.Errorf("Azure DevOps request %s = %q, want %q", key, f.adoForm.Get(key), want)
+		}
+	}
+	// A refused Azure DevOps token (no consent yet) leaves sign-in alone.
+	f.adoFail = true
+	if got, err := p.Refresh(context.Background(), "rt-alice"); err != nil || got.AccessToken != "" || got.RefreshToken != "rt-alice-2" {
+		t.Fatalf("Refresh with Azure DevOps refused = %+v, %v; want the Graph refresh token and no access token", got, err)
 	}
 }

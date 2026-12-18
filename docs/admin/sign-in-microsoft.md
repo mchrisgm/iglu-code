@@ -29,6 +29,14 @@ later check that the account still exists. If your tenant does not let people co
 for themselves, grant admin consent for them on the app registration. Note the
 **Directory (tenant) ID** and the **Application (client) ID** from the overview page.
 
+If people will clone from Azure DevOps (the `source.ado_orgs` setting lists your
+organisations), also add the delegated **Azure DevOps** permission **`vso.code`** (Code,
+read) under **API permissions**: choose **Add a permission**, then **Azure DevOps**.
+Iglu asks for it at sign-in as `499b84ac-1321-427f-aa17-267ca6975798/vso.code` and uses
+the person's own token, so they see only the repositories Azure DevOps lets them see.
+People who signed in before you listed an organisation are asked to consent the next
+time they sign in. Until then their repository list says to sign in again.
+
 Then add one optional claim. Under **Token configuration**, choose **Add optional
 claim**, token type **ID**, and tick **`auth_time`**. It tells Iglu when the person
 last entered their credentials. Iglu asks admins to sign in again before they change
@@ -116,6 +124,7 @@ as a `sign-in refused` warning with the request ID. Common causes:
 | `entra: discovery: …` | Iglu cannot reach `login.microsoftonline.com`. Check outbound access and proxies. |
 | `entra: groups: status …` | Microsoft Graph refused to list the person's groups. Check that the `User.Read` permission is granted. |
 | `entra: profile: status …` or `entra: manager: status …` | Microsoft Graph did not answer when asked for the person's department or manager. A 403 for the manager alone does not stop a sign-in. |
+| `entra: no Azure DevOps token` (warning, not a refused sign-in) | The `vso.code` permission is missing or not consented, so Azure DevOps repositories are not listed. AADSTS65001 means consent is missing. |
 | `entra: redeem code: …` | Wrong or expired client secret, or the redirect URI does not match the registration. |
 | `the id token is from another tenant` | The tenant ID setting is not your tenant. |
 | `state does not match` | The person took more than ten minutes, or opened an old link. They should start again. |

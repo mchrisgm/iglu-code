@@ -143,6 +143,12 @@ Entra. See [Roles through Entra PIM groups](docs/admin/roles.md#roles-through-en
 
 Recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
 
+**Azure DevOps scope.** Iglu reads Azure DevOps as the signed-in person with the
+delegated scope `499b84ac-1321-427f-aa17-267ca6975798/vso.code` (Code, read), the scope
+Microsoft documents for listing repositories and branches and for cloning. The write
+scope `vso.code_write` will be asked for only when pushing from igloos (`git_push`)
+arrives with the credential broker (D-132).
+
 ## Hard and advisory controls
 
 A policy field marked **hard** is enforced where the user cannot reach it: by the

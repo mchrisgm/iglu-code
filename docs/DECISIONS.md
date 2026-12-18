@@ -3222,3 +3222,32 @@ themselves, "including nested groups". It does not say what
 - **Mock.** A mock provider per source returns fixed repositories and branches
   (`develop`, `main`) and checks the mock access token, so mock mode exercises the same
   path.
+
+## D-132: Azure DevOps repositories (§10)
+
+- **Scope.** Microsoft Entra apps use the Azure DevOps OAuth scope names on the Azure
+  DevOps resource (`499b84ac-1321-427f-aa17-267ca6975798`), checked in Microsoft's
+  "Authorize access to REST APIs with OAuth 2.0" and "Build Azure DevOps integrations
+  with Microsoft Entra OAuth apps". Listing repositories and refs needs `vso.code`, as
+  their API pages say. P0 only reads, so Iglu asks for `vso.code`; `vso.code_write`
+  comes with pushing (`source.git_push`, credential broker, P1). The spec's §4 mention
+  of `user_impersonation` is the old catch-all; the narrower scope is the safer choice.
+- **Consent and tokens.** When `source.ado_orgs` lists organisations, sign-in asks for
+  consent to Graph and Azure DevOps together (the `/authorize` scope may span resources;
+  Graph stays first, so the code is redeemed for Graph). Each refresh then redeems the
+  refresh token a second time with the Azure DevOps scope (one refresh token serves
+  every consented resource) and keeps that access token in memory (D-131); a newer
+  refresh token from it is the one stored. A refusal, such as no consent yet, is only
+  logged and never counts against the account; the repository list then asks the
+  person to sign in again.
+- **Listing.** `source.ado_orgs` (global, seeded from `ADO_ORGS`, server restart). One
+  call per organisation to the organisation-wide `_apis/git/repositories?api-version=7.1`,
+  which carries each repository's project, in place of a projects call per
+  organisation. Disabled repositories are left out. An organisation that refuses the
+  person (not a member) is skipped; if all refuse, the token is the problem. The clone
+  address is built as `https://dev.azure.com/{org}/{project}/_git/{repo}` (spec), not
+  taken from `remoteUrl`, which carries a user name. Azure DevOps does not say per
+  repository whether the person may push, so `can_push` is false for it.
+- **Branches.** `refs?filter=heads/&$top=1000`, following the `X-MS-ContinuationToken`
+  response header (as Microsoft's Go client reads it), at most five pages.
+

@@ -273,3 +273,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   providers in mock mode), filtered by their `source.providers` and
   `source.repo_allow_patterns`; `GET /api/repos/branches` lists a repository's
   branches. The GitHub App now needs **Contents: Read-only**.
+- Azure DevOps repositories: list `source.ado_orgs` (seeded from `ADO_ORGS`) and people
+  who signed in with Microsoft see the repositories and branches Azure DevOps lets them
+  see. The app registration needs the delegated Azure DevOps permission `vso.code`.
