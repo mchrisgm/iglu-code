@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
-import { ApiError, getJSON, sendJSON, type Me, type Policy, type SettingDefinition, type SettingsRegistry } from '../api/client'
+import { ApiError, getJSON, sendJSON, type Me, type Policy, type SettingsRegistry } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
-import { addable, keptDraft, newDraft, type PolicyDraft } from './policyView'
+import { keptDraft, newDraft, type PolicyDraft } from './policyView'
+import { FieldList } from './FieldList'
 import { stepUp } from './roleDraft'
-import { EditSetting } from './SettingsEdit'
-import { showValue } from './settingsView'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
@@ -117,13 +116,10 @@ function PolicyEditor({ registry, policy, onSaved }: Loaded & { onSaved: () => v
   const [draft, setDraft] = useState<PolicyDraft | undefined>(() =>
     kept ?? (policy ? undefined : newDraft()),
   )
-  const [editing, setEditing] = useState<SettingDefinition>()
-  const [adding, setAdding] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<ApiError>()
   const [askSignIn, setAskSignIn] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const defOf = (key: string) => registry.settings.find((d) => d.key === key)
   const shown = draft ?? (policy && { name: policy.name, description: policy.description, kind: policy.kind, fields: policy.fields })!
   const set = (fields: Record<string, unknown>) => setDraft({ ...shown, fields })
   const refused = (e: unknown) => {
@@ -164,8 +160,6 @@ function PolicyEditor({ registry, policy, onSaved }: Loaded & { onSaved: () => v
     )
   }
   const field = typeof error?.details.field === 'string' ? error.details.field : ''
-  const keys = Object.keys(shown.fields)
-  const options = addable(registry.settings, registry.categories, shown.fields)
   return (
     <main className="page">
       {back}
@@ -201,71 +195,16 @@ function PolicyEditor({ registry, policy, onSaved }: Loaded & { onSaved: () => v
       ) : (
         policy?.description && <p className="page__hint">{policy.description}</p>
       )}
-      <section>
-        <h2>Fields</h2>
-        {keys.length === 0 ? (
-          <EmptyState title="This policy sets nothing">{draft ? 'Add the fields it should set below.' : 'People on its groups get nothing from it.'}</EmptyState>
-        ) : (
-          <ul className="rows" aria-label="Fields" data-tour="policy-fields">
-            {keys.map((key) => {
-              const d = defOf(key)
-              return (
-                <li key={key} className="rows__split">
-                  <div className="rows__grow">
-                    <div className="rows__title">
-                      <span>{d?.label ?? key}</span>
-                      {d?.control === 'advisory' && <StatusBadge tone="neutral">Advisory</StatusBadge>}
-                    </div>
-                    <p className="settings__line">
-                      <strong>{d ? showValue({ ...d, sensitive: false }, shown.fields[key]) : JSON.stringify(shown.fields[key])}</strong>
-                    </p>
-                    {field === key && <p className="notice notice--error">{error?.detail}</p>}
-                    <div className="rows__meta">
-                      <code>{key}</code>
-                    </div>
-                  </div>
-                  {draft && d && (
-                    <div className="settings__actions">
-                      <Button aria-label={`Change ${d.label}`} onClick={() => setEditing(d)}>
-                        Change
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        aria-label={`Remove ${d.label}`}
-                        onClick={() => {
-                          const { [key]: _, ...rest } = draft.fields
-                          set(rest)
-                        }}
-                      >
-                        Remove
-                      </Button>
-                    </div>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        )}
-        {draft && options.length > 0 && (
-          <div className="filters">
-            <Select label="Add a field" value={adding} onChange={(e) => setAdding(e.target.value)} data-tour="policy-add-field">
-              <option value="">Choose a field</option>
-              {options.map(([c, ds]) => (
-                <optgroup key={c.id} label={c.name}>
-                  {ds.map((d) => (
-                    <option key={d.key} value={d.key}>
-                      {d.label}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </Select>
-            <Button disabled={!adding} onClick={() => setEditing(defOf(adding))}>
-              Add
-            </Button>
-          </div>
-        )}
-      </section>
+      <FieldList
+        registry={registry}
+        fields={shown.fields}
+        editable={!!draft}
+        failed={field ? { key: field, detail: error?.detail } : undefined}
+        empty={draft ? 'Add the fields it should set below.' : 'People on its groups get nothing from it.'}
+        emptyTitle="This policy sets nothing"
+        tour="policy"
+        onChange={set}
+      />
       {error && !field && (
         <p className="notice notice--error" role="alert">
           {error.detail || 'Unable to save. Check your connection and try again.'}
@@ -279,19 +218,6 @@ function PolicyEditor({ registry, policy, onSaved }: Loaded & { onSaved: () => v
             {policy ? 'Save policy' : 'Create policy'}
           </Button>
         </div>
-      )}
-      {editing && draft && (
-        <EditSetting
-          key={editing.key}
-          def={{ ...editing, sensitive: false }}
-          current={editing.key in draft.fields ? { key: editing.key, value: draft.fields[editing.key], changed: false, differs_from_seed: false } : undefined}
-          onClose={() => setEditing(undefined)}
-          onChange={(change) => {
-            if ('value' in change) set({ ...draft.fields, [editing.key]: change.value })
-            setEditing(undefined)
-            setAdding('')
-          }}
-        />
       )}
       {deleting && policy && (
         <Dialog

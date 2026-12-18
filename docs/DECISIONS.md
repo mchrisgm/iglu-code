@@ -2335,6 +2335,21 @@ themselves, "including nested groups". It does not say what
   path); there is no separate override permission in §4.1. Four-eyes
   approval waits for change requests in P1 (D-089).
 - **Explanation**: a step with layer `override` carrying the reason.
-- **Split**: 11j1 is storage, merge and API; 11j2 is the screen on a
-  person's page in Admin → Users.
+- **Split**: 11j1 is storage, merge and API; 11j2 is the screen (D-103).
+
+## D-103: The overrides screen (§5.1)
+
+- **Admin → Overrides**, beside Policies, rather than a section on a
+  person's page: Admin → Users is one list with no page per person yet,
+  and an override is edited like a policy. The nav entry needs
+  `policies.read`.
+- **The editor** reuses the policy editor's field list (now `FieldList`),
+  offering only fields with `user_override` scope. The person is found
+  among active people who have signed in (`users.read`), as in Admin →
+  Users.
+- **End date** is a calendar day: the override counts until the last
+  second of that day in the admin's time zone. An empty date means no end.
+- **Removing** asks first, since the person loses what it gave at once.
+- **Kept across a sign-in**: like the policy editor, the unsaved override
+  comes back after a step-up sign-in, checked again before use.
 
