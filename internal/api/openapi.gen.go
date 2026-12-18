@@ -80,6 +80,7 @@ const (
 	EntitlementStepLayerDefault  EntitlementStepLayer = "default"
 	EntitlementStepLayerGlobal   EntitlementStepLayer = "global"
 	EntitlementStepLayerGrant    EntitlementStepLayer = "grant"
+	EntitlementStepLayerOverride EntitlementStepLayer = "override"
 	EntitlementStepLayerRestrict EntitlementStepLayer = "restrict"
 	EntitlementStepLayerRule     EntitlementStepLayer = "rule"
 )
@@ -94,6 +95,8 @@ func (e EntitlementStepLayer) Valid() bool {
 	case EntitlementStepLayerGlobal:
 		return true
 	case EntitlementStepLayerGrant:
+		return true
+	case EntitlementStepLayerOverride:
 		return true
 	case EntitlementStepLayerRestrict:
 		return true
@@ -577,14 +580,15 @@ type EntitlementStep struct {
 	GroupId *openapi_types.UUID `json:"group_id,omitempty"`
 
 	// Layer Where the value came from: the built-in default, the global value,
-	// a grant or restrict policy, a global ceiling, or a cross-field rule.
+	// a grant or restrict policy, the person's user override, a global
+	// ceiling, or a cross-field rule.
 	Layer EntitlementStepLayer `json:"layer"`
 
 	// Policy For a policy step, the policy's name.
 	Policy   *string             `json:"policy,omitempty"`
 	PolicyId *openapi_types.UUID `json:"policy_id,omitempty"`
 
-	// Reason For a cross-field rule, why it changed the value.
+	// Reason For a cross-field rule, why it changed the value; for an override, why the person has it.
 	Reason *string `json:"reason,omitempty"`
 
 	// Value What this layer offered, which is not always the result.
@@ -595,7 +599,8 @@ type EntitlementStep struct {
 }
 
 // EntitlementStepLayer Where the value came from: the built-in default, the global value,
-// a grant or restrict policy, a global ceiling, or a cross-field rule.
+// a grant or restrict policy, the person's user override, a global
+// ceiling, or a cross-field rule.
 type EntitlementStepLayer string
 
 // Entitlements defines model for Entitlements.
@@ -1256,6 +1261,26 @@ type SettingsRegistry struct {
 	Settings   []SettingDefinition `json:"settings"`
 }
 
+// UserOverride defines model for UserOverride.
+type UserOverride struct {
+	// Active It has not ended.
+	Active bool `json:"active"`
+
+	// ExpiresAt When it ends; absent when it lasts until removed.
+	ExpiresAt *time.Time     `json:"expires_at,omitempty"`
+	Fields    map[string]any `json:"fields"`
+	Reason    string         `json:"reason"`
+	UpdatedAt time.Time      `json:"updated_at"`
+
+	// UpdatedBy Who made the last change; empty when unknown.
+	UpdatedBy string `json:"updated_by"`
+
+	// User The person's display name.
+	User    string             `json:"user"`
+	UserId  openapi_types.UUID `json:"user_id"`
+	Version int                `json:"version"`
+}
+
 // Provider defines model for Provider.
 type Provider = ProviderID
 
@@ -1294,6 +1319,16 @@ type SetGroupOwnersJSONBody struct {
 // AttachGroupPolicyJSONBody defines body for AttachGroupPolicy for application/json ContentType.
 type AttachGroupPolicyJSONBody struct {
 	Policy openapi_types.UUID `json:"policy"`
+}
+
+// PutOverrideJSONBody defines body for PutOverride for application/json ContentType.
+type PutOverrideJSONBody struct {
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// Fields Registry key → value, only the fields to set.
+	Fields  map[string]any `json:"fields"`
+	Reason  string         `json:"reason"`
+	Version int            `json:"version"`
 }
 
 // ChangePolicyJSONBody defines body for ChangePolicy for application/json ContentType.
@@ -1418,6 +1453,9 @@ type SetGroupOwnersJSONRequestBody SetGroupOwnersJSONBody
 // AttachGroupPolicyJSONRequestBody defines body for AttachGroupPolicy for application/json ContentType.
 type AttachGroupPolicyJSONRequestBody AttachGroupPolicyJSONBody
 
+// PutOverrideJSONRequestBody defines body for PutOverride for application/json ContentType.
+type PutOverrideJSONRequestBody PutOverrideJSONBody
+
 // CreatePolicyJSONRequestBody defines body for CreatePolicy for application/json ContentType.
 type CreatePolicyJSONRequestBody = PolicyDraft
 
@@ -1504,6 +1542,18 @@ type ServerInterface interface {
 	// DetachGroupPolicy Take a policy off a group.
 	// (DELETE /api/admin/groups/{group}/policies/{policy})
 	DetachGroupPolicy(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, policy openapi_types.UUID)
+	// ListOverrides Every user override.
+	// (GET /api/admin/overrides)
+	ListOverrides(w http.ResponseWriter, r *http.Request)
+	// DeleteOverride Remove a person's user override.
+	// (DELETE /api/admin/overrides/{user})
+	DeleteOverride(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
+	// GetOverride One person's user override.
+	// (GET /api/admin/overrides/{user})
+	GetOverride(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
+	// PutOverride Give a person a user override, or replace theirs.
+	// (PUT /api/admin/overrides/{user})
+	PutOverride(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(w http.ResponseWriter, r *http.Request)
@@ -2126,6 +2176,98 @@ func (siw *ServerInterfaceWrapper) DetachGroupPolicy(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DetachGroupPolicy(w, r, group, policy)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListOverrides operation middleware
+func (siw *ServerInterfaceWrapper) ListOverrides(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOverrides(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteOverride operation middleware
+func (siw *ServerInterfaceWrapper) DeleteOverride(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user" -------------
+	var user openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteOverride(w, r, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOverride operation middleware
+func (siw *ServerInterfaceWrapper) GetOverride(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user" -------------
+	var user openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOverride(w, r, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutOverride operation middleware
+func (siw *ServerInterfaceWrapper) PutOverride(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user" -------------
+	var user openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutOverride(w, r, user)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3352,6 +3494,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/permissions", wrapper.ListPermissions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings", wrapper.ListSettings)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/settings", wrapper.ChangeSettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/overrides", wrapper.ListOverrides)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/overrides/{user}", wrapper.DeleteOverride)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/overrides/{user}", wrapper.GetOverride)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/overrides/{user}", wrapper.PutOverride)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/{key}/usage", wrapper.GetSettingUsage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/settings/{key}/group-values", wrapper.SetGroupValue)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/registry", wrapper.GetSettingsRegistry)
@@ -4725,6 +4871,272 @@ func (response DetachGroupPolicy404JSONResponse) VisitDetachGroupPolicyResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOverridesRequestObject struct {
+}
+
+type ListOverridesResponseObject interface {
+	VisitListOverridesResponse(w http.ResponseWriter) error
+}
+
+type ListOverrides200JSONResponse struct {
+	Overrides []UserOverride `json:"overrides"`
+}
+
+func (response ListOverrides200JSONResponse) VisitListOverridesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOverrides401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListOverrides401JSONResponse) VisitListOverridesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOverrides403JSONResponse Error
+
+func (response ListOverrides403JSONResponse) VisitListOverridesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOverrideRequestObject struct {
+	User openapi_types.UUID `json:"user"`
+}
+
+type DeleteOverrideResponseObject interface {
+	VisitDeleteOverrideResponse(w http.ResponseWriter) error
+}
+
+type DeleteOverride204Response struct {
+}
+
+func (response DeleteOverride204Response) VisitDeleteOverrideResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteOverride401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteOverride401JSONResponse) VisitDeleteOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOverride403JSONResponse Error
+
+func (response DeleteOverride403JSONResponse) VisitDeleteOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOverride404JSONResponse Error
+
+func (response DeleteOverride404JSONResponse) VisitDeleteOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOverrideRequestObject struct {
+	User openapi_types.UUID `json:"user"`
+}
+
+type GetOverrideResponseObject interface {
+	VisitGetOverrideResponse(w http.ResponseWriter) error
+}
+
+type GetOverride200JSONResponse UserOverride
+
+func (response GetOverride200JSONResponse) VisitGetOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOverride401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetOverride401JSONResponse) VisitGetOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOverride403JSONResponse Error
+
+func (response GetOverride403JSONResponse) VisitGetOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOverride404JSONResponse Error
+
+func (response GetOverride404JSONResponse) VisitGetOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutOverrideRequestObject struct {
+	User openapi_types.UUID `json:"user"`
+	Body *PutOverrideJSONRequestBody
+}
+
+type PutOverrideResponseObject interface {
+	VisitPutOverrideResponse(w http.ResponseWriter) error
+}
+
+type PutOverride200JSONResponse UserOverride
+
+func (response PutOverride200JSONResponse) VisitPutOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutOverride401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PutOverride401JSONResponse) VisitPutOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutOverride403JSONResponse Error
+
+func (response PutOverride403JSONResponse) VisitPutOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutOverride404JSONResponse Error
+
+func (response PutOverride404JSONResponse) VisitPutOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutOverride409JSONResponse Error
+
+func (response PutOverride409JSONResponse) VisitPutOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutOverride422JSONResponse Error
+
+func (response PutOverride422JSONResponse) VisitPutOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -7485,6 +7897,18 @@ type StrictServerInterface interface {
 	// DetachGroupPolicy Take a policy off a group.
 	// (DELETE /api/admin/groups/{group}/policies/{policy})
 	DetachGroupPolicy(ctx context.Context, request DetachGroupPolicyRequestObject) (DetachGroupPolicyResponseObject, error)
+	// ListOverrides Every user override.
+	// (GET /api/admin/overrides)
+	ListOverrides(ctx context.Context, request ListOverridesRequestObject) (ListOverridesResponseObject, error)
+	// DeleteOverride Remove a person's user override.
+	// (DELETE /api/admin/overrides/{user})
+	DeleteOverride(ctx context.Context, request DeleteOverrideRequestObject) (DeleteOverrideResponseObject, error)
+	// GetOverride One person's user override.
+	// (GET /api/admin/overrides/{user})
+	GetOverride(ctx context.Context, request GetOverrideRequestObject) (GetOverrideResponseObject, error)
+	// PutOverride Give a person a user override, or replace theirs.
+	// (PUT /api/admin/overrides/{user})
+	PutOverride(ctx context.Context, request PutOverrideRequestObject) (PutOverrideResponseObject, error)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(ctx context.Context, request ListPermissionsRequestObject) (ListPermissionsResponseObject, error)
@@ -8206,6 +8630,115 @@ func (sh *strictHandler) DetachGroupPolicy(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DetachGroupPolicyResponseObject); ok {
 		if err := validResponse.VisitDetachGroupPolicyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListOverrides operation middleware
+func (sh *strictHandler) ListOverrides(w http.ResponseWriter, r *http.Request) {
+	var request ListOverridesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListOverrides(ctx, request.(ListOverridesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListOverrides")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListOverridesResponseObject); ok {
+		if err := validResponse.VisitListOverridesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteOverride operation middleware
+func (sh *strictHandler) DeleteOverride(w http.ResponseWriter, r *http.Request, user openapi_types.UUID) {
+	var request DeleteOverrideRequestObject
+
+	request.User = user
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteOverride(ctx, request.(DeleteOverrideRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteOverride")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteOverrideResponseObject); ok {
+		if err := validResponse.VisitDeleteOverrideResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOverride operation middleware
+func (sh *strictHandler) GetOverride(w http.ResponseWriter, r *http.Request, user openapi_types.UUID) {
+	var request GetOverrideRequestObject
+
+	request.User = user
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetOverride(ctx, request.(GetOverrideRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOverride")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOverrideResponseObject); ok {
+		if err := validResponse.VisitGetOverrideResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutOverride operation middleware
+func (sh *strictHandler) PutOverride(w http.ResponseWriter, r *http.Request, user openapi_types.UUID) {
+	var request PutOverrideRequestObject
+
+	request.User = user
+
+	var body PutOverrideJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PutOverride(ctx, request.(PutOverrideRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutOverride")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutOverrideResponseObject); ok {
+		if err := validResponse.VisitPutOverrideResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

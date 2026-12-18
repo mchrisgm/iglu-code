@@ -164,3 +164,14 @@ type User struct {
 	CostCentre      pgtype.Text
 	ManagerUserID   pgtype.UUID
 }
+
+type UserOverride struct {
+	UserID    pgtype.UUID
+	Fields    []byte
+	Reason    string
+	ExpiresAt pgtype.Timestamptz
+	Version   int32
+	UpdatedBy pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}

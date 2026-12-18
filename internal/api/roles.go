@@ -75,6 +75,10 @@ var adminOperations = map[string]roles.Permission{
 	"AttachGroupPolicy":         "policies.propose",
 	"DetachGroupPolicy":         "policies.propose",
 	"GetSettingUsage":           "policies.read",
+	"ListOverrides":             "policies.read",
+	"GetOverride":               "policies.read",
+	"PutOverride":               "policies.propose",
+	"DeleteOverride":            "policies.propose",
 	"SetGroupValue":             "policies.propose",
 }
 

@@ -3,9 +3,11 @@ package entitlements
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -29,8 +31,8 @@ func NewService(pool *pgxpool.Pool, s *settings.Service) *Service {
 }
 
 // For returns a person's entitlements by field key (spec §5.3). While Run
-// listens, results are cached until a related change or the end of one of
-// the person's memberships. Callers must not change what it returns.
+// listens, results are cached until a related change, or the end of one of
+// the person's memberships or of their override. Callers must not change what it returns.
 func (s *Service) For(ctx context.Context, userID string) (map[string]Field, error) {
 	now := time.Now()
 	cached, gen, ok := s.cache.get(userID, now)
@@ -45,11 +47,25 @@ func (s *Service) For(ctx context.Context, userID string) (map[string]Field, err
 	if err != nil {
 		return nil, fmt.Errorf("entitlements: policies: %w", err)
 	}
-	fields, err := s.compute(ctx, rows)
+	override, err := s.queries.ActiveOverrideOf(ctx, person)
+	var mine *Override
+	switch {
+	case err == nil:
+		mine = &Override{Reason: override.Reason}
+		if mine.Fields, err = valid(override.Fields); err != nil {
+			return nil, fmt.Errorf("entitlements: override: %w", err)
+		}
+	case !errors.Is(err, pgx.ErrNoRows):
+		return nil, fmt.Errorf("entitlements: override: %w", err)
+	}
+	fields, err := s.compute(ctx, rows, mine)
 	if err != nil {
 		return nil, err
 	}
 	until := now.Add(maxAge)
+	if mine != nil && override.ExpiresAt.Valid && override.ExpiresAt.Time.Before(until) { // an ending fires no trigger either
+		until = override.ExpiresAt.Time
+	}
 	end, err := s.queries.NextMembershipEnd(ctx, person)
 	if err != nil {
 		return nil, fmt.Errorf("entitlements: memberships: %w", err)
@@ -77,13 +93,14 @@ func (s *Service) ForGroup(ctx context.Context, groupID string) (map[string]Fiel
 	for i, row := range rows {
 		same[i] = store.PolicySourcesOfRow(row)
 	}
-	return s.compute(ctx, same)
+	return s.compute(ctx, same, nil)
 }
 
-// compute merges policy rows with the stored global values and ceilings.
-func (s *Service) compute(ctx context.Context, rows []store.PolicySourcesOfRow) (map[string]Field, error) {
+// compute merges policy rows and a person's override with the stored
+// global values and ceilings.
+func (s *Service) compute(ctx context.Context, rows []store.PolicySourcesOfRow, override *Override) (map[string]Field, error) {
 	var err error
-	var in Input
+	in := Input{Override: override}
 	for _, row := range rows {
 		src := Source{Policy: row.Policy, PolicyID: row.PolicyID.String(), Version: int(row.Version), Group: row.GroupName, GroupID: row.GroupID.String(), Depth: int(row.Depth)}
 		if src.Fields, err = valid(row.Fields); err != nil {

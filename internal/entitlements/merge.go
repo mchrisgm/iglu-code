@@ -31,8 +31,18 @@ type Input struct {
 	Global map[string]json.RawMessage
 	// Grants and Restricts are the person's grant and restrict policies.
 	Grants, Restricts []Source
+	// Override is the person's user override, if they have one in force.
+	Override *Override
 	// Ceilings cap numbers and enums whatever a policy says (spec §5.3 step 5).
 	Ceilings map[string]json.RawMessage
+}
+
+// Override sets fields for one person (spec §5.1). It comes after every
+// policy, restrictions included, so it can loosen one for them; only the
+// global ceilings cap it (D-102).
+type Override struct {
+	Fields map[string]json.RawMessage
+	Reason string
 }
 
 // Layer names where a step's value came from.
@@ -44,6 +54,7 @@ const (
 	LayerGlobal   Layer = "global"
 	LayerGrant    Layer = "grant"
 	LayerRestrict Layer = "restrict"
+	LayerOverride Layer = "override"
 	LayerCeiling  Layer = "ceiling"
 	// LayerRule is a cross-field rule (spec §5.3 step 6).
 	LayerRule Layer = "rule"
@@ -58,7 +69,8 @@ type Step struct {
 	Group, GroupID   string
 	Value            json.RawMessage
 	Changed          bool
-	// Reason says in words why a cross-field rule changed the value.
+	// Reason says in words why a cross-field rule changed the value, or why
+	// the person has their override.
 	Reason string
 }
 
@@ -79,7 +91,7 @@ func (f Field) From() Step {
 }
 
 // Compute merges in for every definition with policy scope (spec §5.3 steps
-// 2, 4 and 5). Grants replace the global value; among themselves they merge
+// 2 to 5). Grants replace the global value; among themselves they merge
 // by the field's rule, and a preference comes from the nearest group.
 func Compute(defs []registry.Definition, in Input) (map[string]Field, error) {
 	grants := ordered(in.Grants)
@@ -156,6 +168,13 @@ func field(def registry.Definition, in Input, grants, restricts []Source) (Field
 		}
 		v = f.step(sourceStep(LayerRestrict, s, value), v, capWith(def, v, next, false))
 	}
+	if value, ok := in.Override.field(def.Key); ok {
+		next, err := decode(value)
+		if err != nil {
+			return f, err
+		}
+		v = f.step(Step{Layer: LayerOverride, Value: value, Reason: in.Override.Reason}, v, fill(def, next, v))
+	}
 	if c, ok := in.Ceilings[def.Key]; ok {
 		next, err := decode(c)
 		if err != nil {
@@ -165,6 +184,15 @@ func field(def registry.Definition, in Input, grants, restricts []Source) (Field
 	}
 	f.Value, err = json.Marshal(v)
 	return f, err
+}
+
+// field is the override's value for key, if it sets one.
+func (o *Override) field(key string) (json.RawMessage, bool) {
+	if o == nil {
+		return nil, false
+	}
+	v, ok := o.Fields[key]
+	return v, ok
 }
 
 // step records s, marking it changed when after differs from before.
