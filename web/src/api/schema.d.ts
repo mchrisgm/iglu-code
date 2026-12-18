@@ -561,7 +561,15 @@ export interface paths {
          */
         get: operations["listGroups"];
         put?: never;
-        post?: never;
+        /**
+         * Create a group.
+         * @description Needs `groups.manage` for the new group's cost centre and for every
+         *     group it is nested under, and a sign-in from the last few minutes
+         *     (403 `step_up_required` without one). A group needs at least one
+         *     owner. 409 `name_taken` when another group has the name, whatever the
+         *     case.
+         */
+        post: operations["createGroup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -582,10 +590,25 @@ export interface paths {
         get: operations["getGroup"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a group.
+         * @description Needs `groups.manage` for the group and a sign-in from the last few
+         *     minutes. Its members, owners and links go with it. 409 `has_children`
+         *     while other groups are nested under it, 409 `builtin_group` for a
+         *     built-in group.
+         */
+        delete: operations["deleteGroup"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change a group.
+         * @description Needs `groups.manage` for the group, for its new cost centre when that
+         *     changes, and for every group it is put under or taken out of; and a
+         *     sign-in from the last few minutes. What the body leaves out stays as
+         *     it is. 409 `stale` when the group changed since `version` was read,
+         *     409 `builtin_group` for a built-in group.
+         */
+        patch: operations["changeGroup"];
         trace?: never;
     };
     "/api/admin/groups/{group}/members": {
@@ -1228,6 +1251,27 @@ export interface components {
             parents: components["schemas"]["NamedRef"][];
             /** @description The groups nested under this one. */
             children: components["schemas"]["NamedRef"][];
+        };
+        GroupDraft: {
+            /** @description 1 to 80 characters, unique whatever the case. */
+            name: string;
+            description?: string;
+            cost_centre?: string;
+            /** @description The people who own the group; at least one. */
+            owners: string[];
+            /** @description The groups to nest it under. */
+            parents?: string[];
+        };
+        GroupChange: {
+            /** @description The group's version when it was read. */
+            version: number;
+            name?: string;
+            description?: string;
+            cost_centre?: string;
+            /** @description Replaces the owners. */
+            owners?: string[];
+            /** @description Replaces the groups it is nested under. */
+            parents?: string[];
         };
         /**
          * @description A link to a group at a sign-in provider. Whoever holds it is a member
@@ -2087,6 +2131,34 @@ export interface operations {
             403: components["responses"]["Error"];
         };
     };
+    createGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupDraft"];
+            };
+        };
+        responses: {
+            /** @description The new group. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     getGroup: {
         parameters: {
             query?: never;
@@ -2110,6 +2182,61 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    deleteGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    changeGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupChange"];
+            };
+        };
+        responses: {
+            /** @description The group after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listGroupMembers: {

@@ -51,12 +51,16 @@ var adminOperations = map[string]roles.Permission{
 	"ListGroups":       "groups.read",
 	"GetGroup":         "groups.read",
 	"ListGroupMembers": "groups.read",
+	"CreateGroup":      "groups.manage",
+	"ChangeGroup":      "groups.manage",
+	"DeleteGroup":      "groups.manage",
 }
 
 // reachLists are the lists that show each caller what their role reaches,
 // so holding the permission for any part of the organisation opens them.
-// Setting definitions are the same for everyone and hold no values.
-var reachLists = map[string]bool{"ListUsers": true, "GetSettingsRegistry": true, "ListGroups": true}
+// Setting definitions are the same for everyone and hold no values. A new
+// group is nowhere until its body says where, so CreateGroup checks that itself.
+var reachLists = map[string]bool{"ListUsers": true, "GetSettingsRegistry": true, "ListGroups": true, "CreateGroup": true}
 
 // admit decides whether the request may reach an admin operation. When it
 // may not, admit has written the refusal and returns false.

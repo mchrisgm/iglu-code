@@ -3,6 +3,9 @@ package api
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"net/http"
+	"slices"
 
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
@@ -130,3 +133,173 @@ func groupLinks(links []groups.Link) []GroupLink {
 	}
 	return out
 }
+
+// groupRefusals are the answers to what the groups package refuses.
+var groupRefusals = map[string]int{
+	"not_found": http.StatusNotFound,
+	"conflict":  http.StatusConflict, "builtin": http.StatusConflict, "name_taken": http.StatusConflict, "has_children": http.StatusConflict,
+	"invalid": http.StatusUnprocessableEntity, "no_owner": http.StatusUnprocessableEntity, "unknown_owner": http.StatusUnprocessableEntity,
+	"unknown_parent": http.StatusUnprocessableEntity, "builtin_parent": http.StatusUnprocessableEntity,
+	"cycle": http.StatusUnprocessableEntity, "too_deep": http.StatusUnprocessableEntity,
+}
+
+// groupRefusal turns a *groups.Problem into its answer. Any other error,
+// and a problem this table does not know, is the caller's to return.
+func groupRefusal(err error) (refused, bool) {
+	var p *groups.Problem
+	if !errors.As(err, &p) {
+		return refused{}, false
+	}
+	status, ok := groupRefusals[p.Code]
+	code := p.Code
+	switch code { // the names the roles API already uses for the same things
+	case "conflict":
+		code = "stale"
+	case "builtin":
+		code = "builtin_group"
+	}
+	return refused{status: status, body: Error{Error: code, Message: p.Message}}, ok
+}
+
+func denied(why string) refused {
+	return refused{status: http.StatusForbidden, body: Error{Error: "forbidden", Message: why}}
+}
+
+// mayNest says whether the caller manages every one of these groups. Putting
+// a group under another gives its members what the other grants, and taking
+// it out lifts what the other restricts, so both are the other group's
+// manager's to decide. A group that does not exist is nowhere, as in admit.
+func (s *Server) mayNest(ctx context.Context, held roles.Permissions, parents []string) (bool, error) {
+	for _, id := range parents {
+		var on roles.Resource
+		g, err := s.groups.Get(ctx, id)
+		switch {
+		case err == nil:
+			on = roles.Resource{CostCentre: g.CostCentre, GroupIDs: []string{g.ID}}
+		case !notFound(err):
+			return false, err
+		}
+		if !held.Authorize("groups.manage", on).Allowed {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+const nestingDenied = "Denied: putting a group under another, or taking it out, needs groups.manage for that other group too."
+
+// CreateGroup makes a group (spec §5.1).
+func (s *Server) CreateGroup(ctx context.Context, request CreateGroupRequestObject) (CreateGroupResponseObject, error) {
+	session, held, err := s.actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d := groups.Draft{
+		Name: request.Body.Name, Description: deref(request.Body.Description), CostCentre: deref(request.Body.CostCentre),
+		Owners: *ids(&request.Body.Owners), Parents: deref(ids(request.Body.Parents)),
+	}
+	// The guard let in anyone who manages groups somewhere; this is where.
+	if decision := held.Authorize("groups.manage", roles.Resource{CostCentre: d.CostCentre}); !decision.Allowed {
+		return denied(decision.Why), nil
+	}
+	if ok, err := s.mayNest(ctx, held, d.Parents); err != nil {
+		return nil, err
+	} else if !ok {
+		return denied(nestingDenied), nil
+	}
+	created, err := s.groups.Create(ctx, d)
+	if r, ok := groupRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	// shortcut: the server log is the only record of a group change; it
+	// becomes an audit event when the audit log lands (spec §21).
+	slog.InfoContext(ctx, "group created", "group", created.Name, "group_id", created.ID, "by", session.UserID)
+	out, err := group(created)
+	return CreateGroup201JSONResponse(out), err
+}
+
+// ChangeGroup changes a group; what the body leaves out stays (spec §5.1).
+func (s *Server) ChangeGroup(ctx context.Context, request ChangeGroupRequestObject) (ChangeGroupResponseObject, error) {
+	session, held, err := s.actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now, err := s.groups.Get(ctx, request.Group.String())
+	if r, ok := groupRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	d := groups.Draft{Name: now.Name, Description: now.Description, CostCentre: now.CostCentre, Owners: refIDs(now.Owners), Parents: refIDs(now.Parents)}
+	body := request.Body
+	if body.Name != nil {
+		d.Name = *body.Name
+	}
+	if body.Description != nil {
+		d.Description = *body.Description
+	}
+	if body.CostCentre != nil {
+		d.CostCentre = *body.CostCentre
+	}
+	if body.Owners != nil {
+		d.Owners = *ids(body.Owners)
+	}
+	if body.Parents != nil {
+		d.Parents = *ids(body.Parents)
+	}
+	// The guard checked the group as it is; this checks where it is going.
+	if decision := held.Authorize("groups.manage", roles.Resource{CostCentre: d.CostCentre, GroupIDs: []string{now.ID}}); !decision.Allowed {
+		return denied(decision.Why), nil
+	}
+	var moved []string // parents added or taken away
+	for _, id := range slices.Concat(d.Parents, refIDs(now.Parents)) {
+		if slices.Contains(d.Parents, id) != slices.Contains(refIDs(now.Parents), id) {
+			moved = append(moved, id)
+		}
+	}
+	if ok, err := s.mayNest(ctx, held, moved); err != nil {
+		return nil, err
+	} else if !ok {
+		return denied(nestingDenied), nil
+	}
+	changed, err := s.groups.Change(ctx, now.ID, body.Version, d)
+	if r, ok := groupRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	slog.InfoContext(ctx, "group changed", "group", changed.Name, "group_id", changed.ID, "by", session.UserID)
+	out, err := group(changed)
+	return ChangeGroup200JSONResponse(out), err
+}
+
+// DeleteGroup deletes a group with its members, owners and links.
+func (s *Server) DeleteGroup(ctx context.Context, request DeleteGroupRequestObject) (DeleteGroupResponseObject, error) {
+	session, _ := currentSession(ctx)
+	err := s.groups.Delete(ctx, request.Group.String())
+	if r, ok := groupRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	slog.InfoContext(ctx, "group deleted", "group_id", request.Group.String(), "by", session.UserID)
+	return DeleteGroup204Response{}, nil
+}
+
+func refIDs(refs []groups.Ref) []string {
+	out := make([]string, len(refs))
+	for i, r := range refs {
+		out[i] = r.ID
+	}
+	return out
+}
+
+func (r refused) VisitCreateGroupResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitChangeGroupResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitDeleteGroupResponse(w http.ResponseWriter) error { return r.write(w) }
