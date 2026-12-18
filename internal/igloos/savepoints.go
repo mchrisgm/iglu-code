@@ -1,0 +1,243 @@
+package igloos
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+)
+
+// Save point names (spec §12.8): Proxmox snapshot names, so letters, digits,
+// "-" and "_", at most 40 characters.
+const (
+	// BaseSnapshot is the igloo as first configured, what Reset goes back to.
+	BaseSnapshot = "base"
+	savePrefix   = "save-"
+	autoPrefix   = "auto-"
+	// Forensic snapshots are evidence (spec §12.8, quarantine): never pruned.
+	forensicPrefix = "forensic-"
+)
+
+// Refusal refuses a save point action for a reason the person can act on.
+type Refusal struct{ Code, Message string }
+
+func (r *Refusal) Error() string { return r.Message }
+
+// SavePoint is one snapshot of an igloo.
+type SavePoint struct {
+	Name, Note string
+	// Kind is base, save, auto, forensic or other (taken outside Iglu).
+	Kind  string
+	Taken time.Time
+}
+
+func kindOf(name string) string {
+	switch {
+	case name == BaseSnapshot:
+		return "base"
+	case strings.HasPrefix(name, savePrefix):
+		return "save"
+	case strings.HasPrefix(name, autoPrefix):
+		return "auto"
+	case strings.HasPrefix(name, forensicPrefix):
+		return "forensic"
+	}
+	return "other"
+}
+
+// SavePoints lists an igloo's save points, oldest first. An igloo with no
+// container yet has none.
+func (s *Service) SavePoints(ctx context.Context, ig Igloo) ([]SavePoint, error) {
+	if !ig.Vmid.Valid || ig.Node == "" {
+		return []SavePoint{}, nil
+	}
+	snaps, err := s.pve.Snapshots(ctx, ig.Node, int(ig.Vmid.Int32))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SavePoint, len(snaps))
+	for i, sn := range snaps {
+		out[i] = SavePoint{Name: sn.Name, Note: sn.Description, Kind: kindOf(sn.Name), Taken: sn.Time}
+	}
+	return out, nil
+}
+
+// savable are the statuses a save point action may start from.
+var savable = []string{"running", "stopped"}
+
+// Snapshot takes a named save point of a running or stopped igloo, after
+// the agent flushes the disks (spec §12.6, §12.8). A live one keeps the disk
+// as it was at that moment (crash-consistent). keep is how many named save
+// points the owner's policy allows (saving.save_points_max).
+func (s *Service) Snapshot(ctx context.Context, id, note string, keep int, by audit.Event) (Igloo, error) {
+	name := savePrefix + s.Now().UTC().Format("20060102-150405")
+	return s.act(ctx, id, by, &action{
+		name: "snapshot", from: savable, to: "saving", detail: "Taking a save point",
+		details: map[string]any{"save_point": name},
+		check: func(ctx context.Context, ig Igloo) error {
+			points, err := s.SavePoints(ctx, ig)
+			if err != nil {
+				return err
+			}
+			named := 0
+			for _, p := range points {
+				if p.Kind == "save" {
+					named++
+				}
+				if p.Name == name {
+					return &Refusal{"busy", "A save point was taken a moment ago. Try again in a second."}
+				}
+			}
+			if named >= keep {
+				return &Refusal{"save_points_full", fmt.Sprintf("This igloo keeps %d named save points, as many as your policy allows. Delete one first.", named)}
+			}
+			return nil
+		},
+		work: func(ctx context.Context, ig Igloo, was string) error {
+			if was == "running" {
+				s.flush(ctx, ig)
+			}
+			return s.task(ctx, func() (string, error) {
+				return s.pve.Snapshot(ctx, ig.Node, int(ig.Vmid.Int32), name, note)
+			})
+		},
+	})
+}
+
+// DeleteSavePoint removes a named save point or an autosave. The base,
+// forensic snapshots, snapshots Iglu did not take, and everything of an
+// igloo on legal hold are kept.
+func (s *Service) DeleteSavePoint(ctx context.Context, id, name string, by audit.Event) (Igloo, error) {
+	return s.act(ctx, id, by, &action{
+		name: "save_point.delete", from: savable, to: "saving", detail: "Deleting a save point",
+		details: map[string]any{"save_point": name},
+		check: func(ctx context.Context, ig Igloo) error {
+			if _, err := s.find(ctx, ig, name); err != nil {
+				return err
+			}
+			if k := kindOf(name); k != "save" && k != "auto" {
+				return &Refusal{"kept", "Iglu keeps this save point: only named save points and autosaves can be deleted."}
+			}
+			if ig.LegalHold {
+				return &Refusal{"kept", "This igloo is on legal hold, so its save points are kept."}
+			}
+			return nil
+		},
+		work: func(ctx context.Context, ig Igloo, _ string) error {
+			return s.task(ctx, func() (string, error) { return s.pve.DeleteSnapshot(ctx, ig.Node, int(ig.Vmid.Int32), name) })
+		},
+	})
+}
+
+// Restore returns an igloo's disk to a save point (spec §12.6). Proxmox on
+// ZFS rolls back only to the most recent snapshot, so the save points taken
+// after it are deleted first, on every storage alike; the confirmation
+// shows which. A running igloo is stopped first and started again after,
+// with its current settings pushed to the agent.
+func (s *Service) Restore(ctx context.Context, id, name string, by audit.Event) (Igloo, error) {
+	return s.rollback(ctx, id, name, "restore", by)
+}
+
+// Reset returns an igloo to its base snapshot: the igloo as first
+// configured (spec §12.6).
+func (s *Service) Reset(ctx context.Context, id string, by audit.Event) (Igloo, error) {
+	return s.rollback(ctx, id, BaseSnapshot, "reset", by)
+}
+
+// Later lists the save points a restore to name would delete.
+func (s *Service) Later(ctx context.Context, ig Igloo, name string) ([]string, error) {
+	points, err := s.SavePoints(ctx, ig)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(points, func(p SavePoint) bool { return p.Name == name })
+	if i < 0 {
+		return nil, &Refusal{"no_save_point", "This igloo has no save point called " + name + "."}
+	}
+	var later []string
+	for _, p := range points[i+1:] {
+		later = append(later, p.Name)
+	}
+	return later, nil
+}
+
+func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.Event) (Igloo, error) {
+	var later []string
+	a := &action{
+		name: verb, from: savable, to: "restoring", detail: "Restoring " + name,
+		details: map[string]any{"save_point": name},
+	}
+	a.check = func(ctx context.Context, ig Igloo) error {
+		var err error
+		if later, err = s.Later(ctx, ig, name); err != nil {
+			return err
+		}
+		for _, l := range later {
+			if kindOf(l) == "forensic" || kindOf(l) == "other" || ig.LegalHold {
+				return &Refusal{"kept", "Restoring " + name + " would delete " + l + ", which Iglu keeps."}
+			}
+		}
+		// Pruning is audited, never silent (spec §12.8).
+		a.details["discarded"] = later
+		return nil
+	}
+	a.work = func(ctx context.Context, ig Igloo, was string) error {
+		vmid := int(ig.Vmid.Int32)
+		if was == "running" {
+			if err := s.stopWork(ctx, ig); err != nil {
+				return err
+			}
+		}
+		for _, l := range slices.Backward(later) {
+			if err := s.task(ctx, func() (string, error) { return s.pve.DeleteSnapshot(ctx, ig.Node, vmid, l) }); err != nil {
+				return fmt.Errorf("save point %s could not be deleted: %w", l, err)
+			}
+		}
+		if err := s.task(ctx, func() (string, error) { return s.pve.Rollback(ctx, ig.Node, vmid, name) }); err != nil {
+			return fmt.Errorf("the igloo could not go back to %s: %w", name, err)
+		}
+		if was != "running" {
+			return nil
+		}
+		if err := s.startWork(ctx, ig); err != nil {
+			return err
+		}
+		// The disk holds the agent's configuration as it was then.
+		agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+		if err != nil {
+			return err
+		}
+		return s.applyConfig(ctx, ig.ID, agent, ig.SettingsJson)
+	}
+	return s.act(ctx, id, by, a)
+}
+
+// find returns the save point with the name.
+func (s *Service) find(ctx context.Context, ig Igloo, name string) (SavePoint, error) {
+	points, err := s.SavePoints(ctx, ig)
+	if err != nil {
+		return SavePoint{}, err
+	}
+	for _, p := range points {
+		if p.Name == name {
+			return p, nil
+		}
+	}
+	return SavePoint{}, &Refusal{"no_save_point", "This igloo has no save point called " + name + "."}
+}
+
+// flush asks the agent to write the igloo's disks out, best effort: a
+// snapshot or a shutdown goes ahead without it.
+func (s *Service) flush(ctx context.Context, ig Igloo) {
+	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+	if err == nil {
+		err = agent.Sync(ctx)
+	}
+	if err != nil {
+		slog.Warn("the igloo's disks were not flushed", "igloo", ig.ID.String(), "error", err.Error())
+	}
+}

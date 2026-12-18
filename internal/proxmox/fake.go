@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -37,6 +39,9 @@ type FakeContainer struct {
 	Config    url.Values
 	Disks     map[string]string
 	Snapshots []string
+	notes     map[string]Snapshot
+	// RolledBack lists the snapshots rolled back to, in order.
+	RolledBack []string
 	// Firewall holds the firewall options and Rules its rules, in order.
 	Firewall url.Values
 	Rules    []Rule
@@ -46,6 +51,9 @@ type fakeTask struct {
 	done time.Time
 	err  string
 }
+
+// configID is Proxmox's pve-configid format, which snapshot names follow.
+var configID = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]+$`)
 
 // FakeNode is the Fake's one node.
 const FakeNode = "pve-mock"
@@ -86,6 +94,8 @@ func (f *Fake) Container(vmid int) (FakeContainer, bool) {
 		out.Disks[k] = v
 	}
 	out.Snapshots = append([]string(nil), c.Snapshots...)
+	out.RolledBack = append([]string(nil), c.RolledBack...)
+	out.notes = nil
 	out.Firewall = url.Values{}
 	for k, v := range c.Firewall {
 		out.Firewall[k] = append([]string(nil), v...)
@@ -236,7 +246,7 @@ func (f *Fake) setStatus(op, kind, node string, vmid int, status string) (string
 }
 
 // Snapshot implements API.
-func (f *Fake) Snapshot(_ context.Context, node string, vmid int, name, _ string) (string, error) {
+func (f *Fake) Snapshot(_ context.Context, node string, vmid int, name, description string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	c, err := f.container("POST snapshot", node, vmid)
@@ -248,7 +258,14 @@ func (f *Fake) Snapshot(_ context.Context, node string, vmid int, name, _ string
 			return "", &Error{Kind: Failed, Op: "POST snapshot", Status: http.StatusInternalServerError, Message: fmt.Sprintf("snapshot name '%s' already used", name)}
 		}
 	}
+	if !configID.MatchString(name) || len(name) > 40 {
+		return "", &Error{Kind: Failed, Op: "POST snapshot", Status: http.StatusBadRequest, Message: "snapname: invalid configuration ID '" + name + "'"}
+	}
 	c.Snapshots = append(c.Snapshots, name)
+	if c.notes == nil {
+		c.notes = map[string]Snapshot{}
+	}
+	c.notes[name] = Snapshot{Name: name, Description: description, Time: time.Now().UTC().Truncate(time.Second)}
 	return f.startTask("vzsnapshot", vmid, ""), nil
 }
 
@@ -260,14 +277,52 @@ func (f *Fake) Rollback(_ context.Context, node string, vmid int, name string) (
 	if err != nil {
 		return "", err
 	}
-	for i, s := range c.Snapshots {
-		if s == name {
-			c.Snapshots = c.Snapshots[:i+1] // later snapshots go, as with ZFS
-			c.Status = "stopped"
-			return f.startTask("vzrollback", vmid, ""), nil
-		}
+	// As on ZFS, the storage Iglu recommends: only the most recent snapshot.
+	switch i := slices.Index(c.Snapshots, name); {
+	case i < 0:
+		return "", &Error{Kind: Failed, Op: "POST rollback", Status: http.StatusInternalServerError, Message: fmt.Sprintf("can't rollback, snapshot '%s' does not exist", name)}
+	case i < len(c.Snapshots)-1:
+		return "", &Error{Kind: Failed, Op: "POST rollback", Status: http.StatusInternalServerError, Message: fmt.Sprintf("can't rollback, '%s' is not most recent snapshot", name)}
 	}
-	return "", &Error{Kind: Failed, Op: "POST rollback", Status: http.StatusInternalServerError, Message: fmt.Sprintf("snapshot '%s' does not exist", name)}
+	c.Status = "stopped"
+	c.RolledBack = append(c.RolledBack, name)
+	return f.startTask("vzrollback", vmid, ""), nil
+}
+
+// Snapshots implements API.
+func (f *Fake) Snapshots(_ context.Context, node string, vmid int) ([]Snapshot, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, err := f.container("GET snapshot", node, vmid)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Snapshot, 0, len(c.Snapshots))
+	for _, name := range c.Snapshots {
+		s, ok := c.notes[name]
+		if !ok {
+			s = Snapshot{Name: name}
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+// DeleteSnapshot implements API.
+func (f *Fake) DeleteSnapshot(_ context.Context, node string, vmid int, name string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, err := f.container("DELETE snapshot", node, vmid)
+	if err != nil {
+		return "", err
+	}
+	i := slices.Index(c.Snapshots, name)
+	if i < 0 {
+		return "", &Error{Kind: Failed, Op: "DELETE snapshot", Status: http.StatusInternalServerError, Message: fmt.Sprintf("snapshot '%s' does not exist", name)}
+	}
+	c.Snapshots = slices.Delete(c.Snapshots, i, i+1)
+	delete(c.notes, name)
+	return f.startTask("vzdelsnapshot", vmid, ""), nil
 }
 
 // Delete implements API.

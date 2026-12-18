@@ -2,15 +2,19 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/settings"
 )
 
 func TestOrphanContainersAreListedForClusterAdmins(t *testing.T) {
@@ -163,5 +167,106 @@ func TestIglooActionsAreForTheOwnerAndWhoeverControlsIgloos(t *testing.T) {
 	}
 	if stops != 1 || starts != 1 {
 		t.Errorf("audit: %d stops, %d starts", stops, starts)
+	}
+}
+
+func sendJSONKeyed(s *Server, target, key, body string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(body))
+	req.Host = "iglu.firm.example"
+	req.Header.Set("Origin", origin)
+	req.Header.Set("Content-Type", "application/json")
+	if key != "" {
+		req.Header.Set("Idempotency-Key", key)
+	}
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	s.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestSavePointsThroughTheAPI(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	alice := signIn(t, s, "microsoft", "alice")
+	dave := signIn(t, s, "microsoft", "dave")
+	fake := proxmox.NewFake(9000)
+	s.igloos = igloos.New(pool, fake, s.audit, nil, 20000, 29999)
+	upid, err := fake.Clone(ctx, proxmox.CloneRequest{Node: proxmox.FakeNode, Template: 9000, NewID: 20001, Hostname: "iglu-alpha"})
+	if err == nil {
+		err = fake.Wait(ctx, upid)
+	}
+	if err == nil {
+		_, err = fake.Snapshot(ctx, proxmox.FakeNode, 20001, "base", "first configure")
+	}
+	var id string
+	if err == nil {
+		err = pool.QueryRow(ctx, `INSERT INTO igloos (owner_id, name, status, node, vmid)
+			SELECT id, 'alpha', 'stopped', $1, 20001 FROM users WHERE display_name = 'Alice Adams' RETURNING id::text`, proxmox.FakeNode).Scan(&id)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := "/api/igloos/" + id
+
+	list := func() []SavePoint {
+		t.Helper()
+		rec := call(s, http.MethodGet, base+"/save-points", alice)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("list = %d %s", rec.Code, rec.Body)
+		}
+		return decode[struct {
+			SavePoints []SavePoint `json:"save_points"`
+		}](t, rec).SavePoints
+	}
+	if got := list(); len(got) != 1 || got[0].Name != "base" || got[0].Kind != Base || got[0].Note != "first configure" || got[0].TakenAt == nil {
+		t.Errorf("save points %+v", got)
+	}
+	if rec := call(s, http.MethodGet, base+"/save-points", dave); rec.Code != http.StatusNotFound {
+		t.Errorf("Dave listing = %d", rec.Code)
+	}
+
+	// The policy allows no named save points until an admin says so.
+	if rec := sendJSONKeyed(s, base+"/snapshot", "", `{"note":"x"}`, alice); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "save_points_full" {
+		t.Errorf("a save with none allowed = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('saving.save_points_max', '3')
+		ON CONFLICT (key) DO UPDATE SET value_json = EXCLUDED.value_json`); err != nil {
+		t.Fatal(err)
+	}
+	s.entitlements = entitlements.NewService(pool, settings.New(pool))
+	if rec := sendJSONKeyed(s, base+"/snapshot", "", `{"note":"line\nbreak"}`, alice); rec.Code != http.StatusBadRequest {
+		t.Errorf("a note with a line break = %d", rec.Code)
+	}
+	if rec := sendJSONKeyed(s, base+"/snapshot", "snap-1", `{"note":"before the refactor"}`, alice); rec.Code != http.StatusAccepted {
+		t.Fatalf("snapshot = %d %s", rec.Code, rec.Body)
+	}
+	settled(t, pool, id, "saving")
+	got := list()
+	if len(got) != 2 || got[1].Kind != Save || got[1].Note != "before the refactor" {
+		t.Fatalf("after the snapshot %+v", got)
+	}
+
+	// Reset asks for confirmation, naming what goes; then it goes.
+	rec := sendJSONKeyed(s, base+"/reset", "reset-1", `{}`, alice)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("an unconfirmed reset = %d %s", rec.Code, rec.Body)
+	}
+	if e := decode[Error](t, rec); e.Error != "confirmation_required" || e.Details == nil || fmt.Sprint((*e.Details)["discards"]) != "["+got[1].Name+"]" {
+		t.Errorf("unconfirmed: %+v", e)
+	}
+	if rec := sendJSONKeyed(s, base+"/reset", "reset-1", `{"confirm":true}`, alice); rec.Code != http.StatusAccepted {
+		t.Fatalf("a confirmed reset with the same key = %d %s", rec.Code, rec.Body)
+	}
+	settled(t, pool, id, "restoring")
+	if got := list(); len(got) != 1 || got[0].Name != "base" {
+		t.Errorf("after the reset %+v", got)
+	}
+	if rec := sendJSONKeyed(s, base+"/restore", "", `{"name":"save-none","confirm":true}`, alice); rec.Code != http.StatusNotFound || decode[Error](t, rec).Error != "no_save_point" {
+		t.Errorf("restoring nothing = %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(s, http.MethodDelete, base+"/save-points/base", alice); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "kept" {
+		t.Errorf("deleting base = %d %s", rec.Code, rec.Body)
 	}
 }

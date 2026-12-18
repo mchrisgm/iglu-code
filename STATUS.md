@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** igloo actions, second slice (row 14g2).
+**Next task:** deleting an igloo (row 14g2b).
 
 ## Open pull requests
 
-- `feat/p0-12.6-start-stop`: listing igloos, start and stop, `Idempotency-Key` (§12.6, §12.1).
+- `feat/p0-12.6-save-points`: save points, restore and reset (§12.6, §12.8).
 
 ## Merged pull requests
 
@@ -128,6 +128,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#131](https://github.com/mchrisgm/iglu-code/pull/131) The igloo agent, pinned TLS, control token, first configure and `base` snapshot (§12.4).
 - [#132](https://github.com/mchrisgm/iglu-code/pull/132) Agent apply-config for code-server and sudo (§12.4).
 - [#133](https://github.com/mchrisgm/iglu-code/pull/133) Reconcile loop: settings re-clamped, agent configuration, baseline firewall (§12.5).
+- [#134](https://github.com/mchrisgm/iglu-code/pull/134) Listing igloos, start and stop, the per-igloo lock and `Idempotency-Key` (§12.6, §12.1).
 
 ## P0 order of work
 
@@ -248,12 +249,13 @@ One feature is one branch and one pull request. Dependencies first.
 | 14e1 | The agent (`iglu-agent`): enrolment, pinned TLS, control token, address and timestamp checks, `/status`, `/heartbeat`, `/sync`; the first configure (agent check, `base` snapshot, `running`); mock agent (D-122) | §12.4, §12.2 | done (#131) |
 | 14e2 | Agent `apply-config`: code-server flags and the sudoers entry, pushed in the first configure; settings hash recorded (D-123) | §12.4, §12.2 | done (#132) |
 | 14f1 | Reconcile loop (60 s and on entitlement change, one instance, 8 workers): settings re-clamped with audit and owner notice, agent configuration, baseline firewall (D-124) | §12.5, §5.4 | done (#133) |
-| 14g1 | `GET /api/igloos`, `GET /api/igloos/{id}`, start and stop (owner or `igloos.control` with step-up), the status as the per-igloo lock, `Idempotency-Key` (D-125) | §12.6, §12.1 | in review |
-| 14g2 | Snapshot, save points, restore, reset (with confirmation), delete (typed name, `iglu-deleting-…` rename first) | §12.6 | |
+| 14g1 | `GET /api/igloos`, `GET /api/igloos/{id}`, start and stop (owner or `igloos.control` with step-up), the status as the per-igloo lock, `Idempotency-Key` (D-125) | §12.6, §12.1 | done (#134) |
+| 14g2a | Save points: list, snapshot (`saving.save_points_max`), delete, restore and reset with confirmation and later save points discarded (D-126) | §12.6, §12.8 | in review |
+| 14g2b | Delete an igloo (typed name, `iglu-deleting-…` rename first, address released) | §12.6 | |
 | 14f2 | Reconcile, after actions: resources, docker and mounts on the next safe restart with a "Restart now" notice; idle stop, max lifetime, suspended users, blocked templates | §12.5 | |
 | 15 | Cloning existing repos | §10 | |
 | 16 | New-igloo setup dialog with "Start from" | §6 | |
-| 17 | Save state ("Finish work") | §12.8 | |
+| 17 | Save state ("Finish work"), with the dirty-work warning on delete, reset, restore and transfer (needs git status, row 15) | §12.8 | |
 | 18 | Workspace proxy | §20 | |
 | 19 | P0 close: `ponytail-audit`, ship checklist, fixes, tier summary | | |
 

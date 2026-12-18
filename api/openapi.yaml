@@ -226,6 +226,202 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/save-points:
+    get:
+      operationId: listSavePoints
+      summary: An igloo's save points, oldest first.
+      description: |
+        Its snapshots on Proxmox (spec §12.8): `base` (what Reset goes back
+        to), named saves (`save-…`), autosaves (`auto-…`), forensic
+        snapshots and any taken outside Iglu. A save point keeps the disk,
+        not running programs. Open to whoever may see the igloo.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The save points.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [save_points]
+                properties:
+                  save_points:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SavePoint"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/save-points/{name}:
+    delete:
+      operationId: deleteSavePoint
+      summary: Delete a named save point or an autosave.
+      description: |
+        Answers 202 with the igloo in `saving` while Proxmox deletes the
+        snapshot. `base`, forensic snapshots, snapshots Iglu did not take and
+        every save point of an igloo on legal hold are kept (409 `kept`).
+        Who may, as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/SavePointName"
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/snapshot:
+    post:
+      operationId: snapshotIgloo
+      summary: Take a named save point of a running or stopped igloo.
+      description: |
+        Answers 202 with the igloo in `saving`; the agent flushes the disks
+        and Proxmox takes the snapshot `save-<UTC time>`, then the igloo is
+        back where it was. A snapshot of a running igloo is crash-consistent:
+        files as they were at that moment, not running programs. Refused
+        with 409 `save_points_full` when the igloo already keeps as many
+        named save points as the owner's `saving.save_points_max`. Who may,
+        and `Idempotency-Key`, as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 200
+                  description: Shown beside the save point.
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/restore:
+    post:
+      operationId: restoreIgloo
+      summary: Return an igloo's disk to a save point.
+      description: |
+        Changes since the save point are lost, and so are the save points
+        taken after it (Proxmox on ZFS can only roll back to the most recent
+        snapshot). Without `confirm: true` the answer is 400
+        `confirmation_required` with `details.discards` listing those save
+        points. With it, 202 and the igloo in `restoring`: a running igloo is
+        stopped, the later save points deleted, the disk rolled back, and it
+        is started again with its current settings. Refused with 409 `kept`
+        if a later snapshot is one Iglu keeps (forensic, not Iglu's, or legal
+        hold). Who may, and `Idempotency-Key`, as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 40
+                confirm:
+                  type: boolean
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/reset:
+    post:
+      operationId: resetIgloo
+      summary: Return an igloo to its base snapshot.
+      description: |
+        A restore of `base`, the igloo as first configured: every change and
+        every later save point goes. Confirmation and everything else as for
+        restore.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confirm:
+                  type: boolean
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/start:
     post:
       operationId: startIgloo
@@ -2874,6 +3070,13 @@ components:
       schema:
         type: string
         format: uuid
+    SavePointName:
+      name: name
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^[A-Za-z][A-Za-z0-9_-]{1,39}$"
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -2915,6 +3118,21 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
   schemas:
+    SavePoint:
+      type: object
+      required: [name, note, kind]
+      properties:
+        name:
+          type: string
+        note:
+          type: string
+        kind:
+          type: string
+          enum: [base, save, auto, forensic, other]
+        taken_at:
+          type: string
+          format: date-time
+          description: Absent when Proxmox does not say.
     Igloo:
       type: object
       required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at]

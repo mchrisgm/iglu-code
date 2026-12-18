@@ -270,3 +270,34 @@ func TestConfigReadsEveryValueAsText(t *testing.T) {
 		t.Fatalf("config = %v, %v", cfg, err)
 	}
 }
+
+func TestSnapshotsFollowTheChainToCurrent(t *testing.T) {
+	var deleted string
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			deleted = r.URL.Path
+			_, _ = io.WriteString(w, `{"data":"UPID:pve1:1:1:1:vzdelsnapshot:20001:x:"}`)
+			return
+		}
+		// Proxmox lists them in no useful order; two share a second.
+		_, _ = io.WriteString(w, `{"data":[
+			{"name":"current","description":"You are here!","parent":"save-2"},
+			{"name":"save-2","description":"second","parent":"save-1","snaptime":1766000100},
+			{"name":"base","description":"","snaptime":1766000000},
+			{"name":"save-1","description":"first","parent":"base","snaptime":1766000100}]}`)
+	})
+	got, err := c.Snapshots(context.Background(), "pve1", 20001)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, s := range got {
+		names = append(names, s.Name)
+	}
+	if strings.Join(names, ",") != "base,save-1,save-2" || got[1].Description != "first" || got[1].Time.Unix() != 1766000100 {
+		t.Errorf("snapshots %+v", got)
+	}
+	if _, err := c.DeleteSnapshot(context.Background(), "pve1", 20001, "save-1"); err != nil || deleted != "/api2/json/nodes/pve1/lxc/20001/snapshot/save-1" {
+		t.Errorf("deleted %q, %v", deleted, err)
+	}
+}
