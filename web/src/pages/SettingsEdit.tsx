@@ -39,7 +39,6 @@ export function EditSetting({ def, current, pending, ceiling, onClose, onChange 
     onChange({ key: def.key, value: parsed.value, ...mark })
   }
   const resettable = !(pending && 'reset' in pending) && (ceiling ? current?.ceiling != null : current?.changed)
-  const allowed = def.allowed ?? []
   return (
     <Dialog
       open
@@ -59,45 +58,56 @@ export function EditSetting({ def, current, pending, ceiling, onClose, onChange 
         <p className="settings__help">
           {ceiling ? 'The most any policy can give for this setting. A policy that gives more is held to it; the value set here is not.' : def.help}
         </p>
-        {typeof input === 'boolean' ? (
-          <Checkbox label={def.label} checked={input} onChange={(e) => setInput(e.target.checked)} />
-        ) : Array.isArray(input) ? (
-          <fieldset className="settings__choices">
-            <legend>{def.label}</legend>
-            {allowed.map((option) => (
-              <Checkbox
-                key={option}
-                label={option}
-                checked={input.includes(option)}
-                onChange={(e) => setInput(allowed.filter((o) => (o === option ? e.target.checked : input.includes(o))))}
-              />
-            ))}
-          </fieldset>
-        ) : def.type === 'enum' ? (
-          <Select label={def.label} value={input} onChange={(e) => setInput(e.target.value)}>
-            {allowed.map((option) => (
-              <option key={option}>{option}</option>
-            ))}
-          </Select>
-        ) : (
-          <TextField
-            label={def.label}
-            value={input}
-            onChange={(e) => {
-              setInput(e.target.value)
-              setProblem('')
-            }}
-            help={[hint(def), def.unit && `In ${def.unit}.`, def.sensitive && 'The value in force is not shown. Enter a new one to replace it.'].filter(Boolean).join(' ') || undefined}
-            error={problem || undefined}
-            inputMode={def.type === 'int' ? 'numeric' : def.type === 'number' ? 'decimal' : undefined}
-            type={def.sensitive ? 'password' : 'text'}
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={2000}
-          />
-        )}
+        <SettingControl
+          def={def}
+          input={input}
+          problem={problem}
+          onInput={(next) => {
+            setInput(next)
+            setProblem('')
+          }}
+        />
       </form>
     </Dialog>
+  )
+}
+
+/** The control for one setting's value: a checkbox, choices, a list or a text field, by its type. */
+export function SettingControl({ def, input, problem, onInput }: { def: SettingDefinition; input: Input; problem?: string; onInput: (input: Input) => void }) {
+  const allowed = def.allowed ?? []
+  return typeof input === 'boolean' ? (
+    <Checkbox label={def.label} checked={input} onChange={(e) => onInput(e.target.checked)} />
+  ) : Array.isArray(input) ? (
+    <fieldset className="settings__choices">
+      <legend>{def.label}</legend>
+      {allowed.map((option) => (
+        <Checkbox
+          key={option}
+          label={option}
+          checked={input.includes(option)}
+          onChange={(e) => onInput(allowed.filter((o) => (o === option ? e.target.checked : input.includes(o))))}
+        />
+      ))}
+    </fieldset>
+  ) : def.type === 'enum' ? (
+    <Select label={def.label} value={input} onChange={(e) => onInput(e.target.value)}>
+      {allowed.map((option) => (
+        <option key={option}>{option}</option>
+      ))}
+    </Select>
+  ) : (
+    <TextField
+      label={def.label}
+      value={input}
+      onChange={(e) => onInput(e.target.value)}
+      help={[hint(def), def.unit && `In ${def.unit}.`, def.sensitive && 'The value in force is not shown. Enter a new one to replace it.'].filter(Boolean).join(' ') || undefined}
+      error={problem || undefined}
+      inputMode={def.type === 'int' ? 'numeric' : def.type === 'number' ? 'decimal' : undefined}
+      type={def.sensitive ? 'password' : 'text'}
+      autoComplete="off"
+      spellCheck={false}
+      maxLength={2000}
+    />
   )
 }
 

@@ -1112,6 +1112,56 @@ export interface paths {
         patch: operations["changeSettings"];
         trace?: never;
     };
+    "/api/admin/settings/{key}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The groups that set a policy field, and whom each value reaches.
+         * @description Needs `policies.read` for the whole organisation. One row per policy
+         *     attached to a group itself that sets the field (spec §5.7,
+         *     Per-group values), by group name. `users` counts the active people
+         *     the policy reaches through the group: its members and those of every
+         *     group below it. 404 `unknown_setting` for a key a policy cannot set.
+         */
+        get: operations["getSettingUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/settings/{key}/group-values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a group its own value for a policy field.
+         * @description Needs `policies.propose` for the whole organisation and a sign-in
+         *     from the last few minutes (spec §5.7, Add a value for a group). With
+         *     `policy`, changes that policy, which must be attached to the group,
+         *     from `version`. Without, creates a policy named
+         *     `<group> · <setting>` holding only the value and attaches it to the
+         *     group, both or neither. 404 `not_attached` when the policy is not on
+         *     the group; 409 `name_taken` when a policy has the name already.
+         */
+        post: operations["setGroupValue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/settings/registry": {
         parameters: {
             query?: never;
@@ -1546,6 +1596,20 @@ export interface components {
             value: unknown;
             steps: components["schemas"]["EntitlementStep"][];
         };
+        SettingGroupValue: {
+            /** Format: uuid */
+            group_id: string;
+            group: string;
+            /** Format: uuid */
+            policy_id: string;
+            policy: string;
+            kind: components["schemas"]["PolicyKind"];
+            version: number;
+            /** @description The value the policy sets. */
+            value: unknown;
+            /** @description Active people the policy reaches through this group. */
+            users: number;
+        };
         EntitlementStep: {
             /**
              * @description Where the value came from: the built-in default, the global value,
@@ -1846,6 +1910,8 @@ export interface components {
     };
     parameters: {
         Provider: components["schemas"]["ProviderID"];
+        /** @description A registry key, such as `igloos.max_running_igloos`. */
+        SettingKey: string;
     };
     requestBodies: never;
     headers: never;
@@ -3430,6 +3496,78 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getSettingUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A registry key, such as `igloos.max_running_igloos`. */
+                key: components["parameters"]["SettingKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The per-group values. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        values: components["schemas"]["SettingGroupValue"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setGroupValue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A registry key, such as `igloos.max_running_igloos`. */
+                key: components["parameters"]["SettingKey"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    group: string;
+                    /** @description The value, as the field's type allows. */
+                    value: unknown;
+                    /**
+                     * Format: uuid
+                     * @description An attached policy to change instead of making one.
+                     */
+                    policy?: string;
+                    /** @description The version of `policy` the caller read. */
+                    version?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The policy that holds the value now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Policy"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };
     };

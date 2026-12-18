@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, overflow, scan, settled, signInAs, test } from './helpers'
+import { ensureGroup, expect, overflow, scan, settled, signInAs, test } from './helpers'
 
 // The categories are a list of links beside the settings, and one choice above them on a phone.
 async function pick(page: Page, project: string, category: string) {
@@ -357,4 +357,68 @@ test('an admin sets a ceiling no policy can pass, then removes it', async ({ pag
   await review.getByRole('button', { name: 'Save 1 change' }).click()
   await expect(row).toContainText('CeilingNo ceiling')
   await expect(ceilingButton).toHaveText('Set ceiling')
+})
+
+test('a policy admin gives a group its own value for a setting', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const group = `Settings team ${project}`
+  const label = 'Pull request igloos per person'
+  const policy = `${group} · ${label}`
+  await signInAs(page, 'Microsoft', 'Frank Foster')
+  await page.goto('/admin/settings/igloos_resources')
+  const id = await ensureGroup(page, group)
+  // The policy is made afresh each run; one left by an earlier run is taken off and deleted first.
+  await page.evaluate(
+    async ({ id, policy }) => {
+      const { policies } = (await (await fetch('/api/admin/policies')).json()) as { policies: { id: string; name: string }[] }
+      const old = policies.find((p) => p.name === policy)
+      if (old) {
+        await fetch(`/api/admin/groups/${id}/policies/${old.id}`, { method: 'DELETE' })
+        await fetch(`/api/admin/policies/${old.id}`, { method: 'DELETE' })
+      }
+    },
+    { id, policy },
+  )
+  await page.reload()
+  const row = page.getByRole('list', { name: 'Settings' }).getByRole('listitem').filter({ has: page.getByText(label, { exact: true }) })
+  await row.getByText('Per-group values').click()
+  const values = row.getByRole('list', { name: `Per-group values of ${label}` })
+  const dialog = page.getByRole('dialog', { name: `${label}: a value for a group` })
+  const ours = values.getByRole('listitem').filter({ has: page.getByRole('link', { name: group, exact: true }) })
+
+  await row.getByRole('button', { name: `Add a value of ${label} for a group` }).click()
+  await dialog.getByRole('combobox', { name: 'Group' }).selectOption({ label: group })
+  await expect(dialog.getByRole('combobox', { name: 'Kept in' })).toHaveValue('')
+  await expect(dialog.getByRole('combobox', { name: 'Kept in' })).toContainText(`A new policy: ${policy}`)
+  await dialog.getByRole('textbox', { name: label }).fill('x')
+  await dialog.getByRole('button', { name: 'Save value' }).click()
+  await expect(dialog).toContainText('Enter a whole number')
+  await dialog.getByRole('textbox', { name: label }).fill('3')
+  await dialog.getByRole('button', { name: 'Save value' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(row.getByRole('status')).toHaveText(`${group} has its own value now. It is in force.`)
+  await expect(ours).toContainText('3')
+  await expect(ours).toContainText(`Through ${policy} v1 · nobody yet`)
+
+  // Again for the same group: the value goes in the policy that holds it.
+  await row.getByRole('button', { name: `Add a value of ${label} for a group` }).click()
+  await dialog.getByRole('combobox', { name: 'Group' }).selectOption({ label: group })
+  await expect(dialog.getByRole('combobox', { name: 'Kept in' })).toContainText(`${policy} (sets it now)`)
+  await expect(dialog.getByRole('textbox', { name: label })).toHaveValue('3')
+  await dialog.getByRole('textbox', { name: label }).fill('5')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  if (process.env.IGLU_SCREENSHOTS === '1') {
+    await page.screenshot({ path: `../docs/screenshots/settings-group-value-dialog-${project}.png` })
+  }
+  await dialog.getByRole('button', { name: 'Save value' }).click()
+  await expect(ours).toContainText(`Through ${policy} v2 · nobody yet`)
+  await expect(ours).toContainText('5')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  if (process.env.IGLU_SCREENSHOTS === '1') {
+    await row.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: `../docs/screenshots/settings-group-values-${project}.png` })
+  }
 })

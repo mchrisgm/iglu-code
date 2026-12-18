@@ -116,6 +116,17 @@ func (q *Queries) GroupExists(ctx context.Context, id pgtype.UUID) (bool, error)
 	return exists, err
 }
 
+const groupName = `-- name: GroupName :one
+SELECT name FROM groups WHERE id = $1
+`
+
+func (q *Queries) GroupName(ctx context.Context, id pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, groupName, id)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
 const insertBuiltinPolicy = `-- name: InsertBuiltinPolicy :one
 INSERT INTO policies (name, description, kind, fields, is_builtin)
 VALUES ($1, $2, $3, $4, true)
@@ -368,6 +379,56 @@ func (q *Queries) PolicySourcesOfGroup(ctx context.Context, groupID pgtype.UUID)
 	return items, nil
 }
 
+const settingUsage = `-- name: SettingUsage :many
+SELECT g.id AS group_id, g.name AS group_name, p.id AS policy_id, p.name AS policy,
+       p.kind, p.version, (p.fields -> $1::text)::jsonb AS value
+FROM group_policies gp
+JOIN policies p ON p.id = gp.policy_id
+JOIN groups g ON g.id = gp.group_id
+WHERE p.fields -> $1::text IS NOT NULL
+ORDER BY g.name, p.name
+`
+
+type SettingUsageRow struct {
+	GroupID   pgtype.UUID
+	GroupName string
+	PolicyID  pgtype.UUID
+	Policy    string
+	Kind      string
+	Version   int32
+	Value     []byte
+}
+
+// Each group that holds a value for a policy field through a policy attached
+// to the group itself (spec §5.7, Per-group values).
+func (q *Queries) SettingUsage(ctx context.Context, key string) ([]SettingUsageRow, error) {
+	rows, err := q.db.Query(ctx, settingUsage, key)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SettingUsageRow
+	for rows.Next() {
+		var i SettingUsageRow
+		if err := rows.Scan(
+			&i.GroupID,
+			&i.GroupName,
+			&i.PolicyID,
+			&i.Policy,
+			&i.Kind,
+			&i.Version,
+			&i.Value,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updatePolicy = `-- name: UpdatePolicy :execrows
 UPDATE policies SET name = $2, description = $3, kind = $4, fields = $5,
     version = version + 1, updated_at = now()
@@ -397,4 +458,29 @@ func (q *Queries) UpdatePolicy(ctx context.Context, arg UpdatePolicyParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const usersReachedBy = `-- name: UsersReachedBy :one
+WITH RECURSIVE below (group_id) AS (
+    SELECT $1::uuid
+    UNION
+    SELECT gp.group_id FROM group_parents gp JOIN below b ON gp.parent_group_id = b.group_id
+)
+SELECT count(*)::int FROM users u
+WHERE u.status = 'active' AND (
+    EXISTS (SELECT 1 FROM groups WHERE id = $1::uuid AND is_builtin AND name = 'Everyone')
+    OR EXISTS (SELECT 1 FROM member_groups_of(u.id) m WHERE m IN (SELECT group_id FROM below))
+)
+`
+
+// The active people a policy on this group reaches: members of the group and
+// of every group below it, by the same rule as PolicySourcesOf; everyone,
+// for Everyone.
+// shortcut: asks member_groups_of once per person, fine to a few thousand
+// people; walk the members of the groups below instead if that grows slow.
+func (q *Queries) UsersReachedBy(ctx context.Context, groupID pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, usersReachedBy, groupID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }

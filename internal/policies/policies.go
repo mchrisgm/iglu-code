@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -356,4 +357,106 @@ func (s *Service) OfGroup(ctx context.Context, groupID string) ([]Policy, error)
 	return slices.DeleteFunc(all, func(p Policy) bool {
 		return !slices.ContainsFunc(ids, func(id pgtype.UUID) bool { return id.String() == p.ID })
 	}), nil
+}
+
+// Use is one group's value for a policy field, through a policy attached to
+// the group itself.
+type Use struct {
+	GroupID, Group   string
+	PolicyID, Policy string
+	Kind             Kind
+	Version          int
+	Value            json.RawMessage
+	// Users counts the active people the policy reaches through the group.
+	Users int
+}
+
+// Usage lists the groups that set a policy field and whom each reaches, by
+// group name (spec §5.7, Per-group values).
+func (s *Service) Usage(ctx context.Context, key string) ([]Use, error) {
+	if def, ok := registry.Lookup(key); !ok || !slices.Contains(def.Scopes, registry.ScopePolicy) {
+		return nil, &Problem{Code: "unknown_setting", Message: fmt.Sprintf("%s is not something a policy can set.", key)}
+	}
+	q := store.New(s.pool)
+	rows, err := q.SettingUsage(ctx, key)
+	if err != nil {
+		return nil, fmt.Errorf("policies: %w", err)
+	}
+	out := make([]Use, len(rows))
+	reached := map[pgtype.UUID]int{} // a group with two policies is counted once
+	for i, r := range rows {
+		n, ok := reached[r.GroupID]
+		if !ok {
+			count, err := q.UsersReachedBy(ctx, r.GroupID)
+			if err != nil {
+				return nil, fmt.Errorf("policies: %w", err)
+			}
+			n = int(count)
+			reached[r.GroupID] = n
+		}
+		out[i] = Use{GroupID: r.GroupID.String(), Group: r.GroupName, PolicyID: r.PolicyID.String(), Policy: r.Policy,
+			Kind: Kind(r.Kind), Version: int(r.Version), Value: r.Value, Users: n}
+	}
+	return out, nil
+}
+
+// SetForGroup gives a group its own value for a policy field (spec §5.7, Add
+// a value for a group). With policyID it changes that policy, which must be
+// attached to the group, from the version the caller read. Without, it makes
+// a policy named "<group> · <setting>" holding only the value and attaches
+// it, both or neither.
+func (s *Service) SetForGroup(ctx context.Context, groupID, key string, value json.RawMessage, policyID string, version int) (Policy, error) {
+	group, err := s.group(ctx, groupID)
+	if err != nil {
+		return Policy{}, err
+	}
+	if policyID != "" {
+		p, err := s.Get(ctx, policyID)
+		if err != nil {
+			return Policy{}, err
+		}
+		on, err := store.New(s.pool).PolicyIDsOfGroup(ctx, group)
+		if err != nil {
+			return Policy{}, fmt.Errorf("policies: %w", err)
+		}
+		if !slices.ContainsFunc(on, func(id pgtype.UUID) bool { return id.String() == p.ID }) {
+			return Policy{}, &Problem{Code: "not_attached", Message: "That policy is not attached to this group."}
+		}
+		changed := maps.Clone(p.Fields)
+		changed[key] = value
+		return s.Change(ctx, p.ID, version, Draft{Name: p.Name, Description: p.Description, Kind: p.Kind, Fields: changed})
+	}
+	kind := Grant
+	if def, ok := registry.Lookup(key); ok && !fits(def, Grant) {
+		kind = Restrict
+	}
+	var id pgtype.UUID
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		groupName, err := q.GroupName(ctx, group)
+		if err != nil {
+			return fmt.Errorf("policies: %w", err)
+		}
+		label := key
+		if def, ok := registry.Lookup(key); ok {
+			label = def.Label
+		}
+		name := groupName + " · " + label
+		if r := []rune(name); len(r) > 80 { // a long group name would make the name too long to store
+			name = string(r[:80])
+		}
+		d := Draft{Name: name, Kind: kind, Fields: map[string]json.RawMessage{key: value}}
+		name, fields, err := check(d)
+		if err != nil {
+			return err
+		}
+		if id, err = q.CreatePolicy(ctx, store.CreatePolicyParams{Name: name, Kind: string(kind), Fields: fields}); err != nil {
+			return taken(err, name)
+		}
+		return q.AttachPolicy(ctx, store.AttachPolicyParams{GroupID: group, PolicyID: id})
+	})
+	if err != nil {
+		return Policy{}, err
+	}
+	return s.Get(ctx, id.String())
 }

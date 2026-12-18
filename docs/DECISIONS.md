@@ -2283,3 +2283,29 @@ themselves, "including nested groups". It does not say what
   the section.
 - **Users affected** per value (§5.7's table) comes with 11i3, where the
   table lists groups for one setting.
+
+## D-101: Per-group values on a setting (§5.7)
+
+- **Where**: a folded **Per-group values** list under each policy-scoped
+  setting in Admin → Settings, opened on demand, since Settings is one list
+  and has no page per setting. Shown to holders of `policies.read`.
+- **Rows**: one per policy attached to a group itself that sets the field,
+  by group name. "Users affected" counts active people the policy reaches
+  through that group: members (hand-added or linked) of the group and of
+  every group below it, by the same `member_groups_of` rule entitlements
+  use; every active person for Everyone. It does not subtract people for
+  whom a nearer policy decides the value: that is what Effective settings
+  and the explanation map are for.
+- **Add a value for a group**: `POST /api/admin/settings/{key}/group-values`.
+  If a policy on the group sets the field already, the dialog offers it and
+  the value goes there (versioned, so a change made in between is refused).
+  Otherwise Iglu creates `<group> · <setting label>` (cut to 80 characters)
+  holding only the value, as a grant policy unless the field belongs only in
+  restrict policies, and attaches it in one transaction. Putting the value in
+  another attached policy that does not set the field yet is done in the
+  policy editor. Needs `policies.propose` for the whole organisation, like
+  creating a policy. "One change request" in the spec becomes one
+  transaction until change requests arrive in P1 (D-089).
+- **Count cost**: `UsersReachedBy` calls `member_groups_of` once per person
+  (`shortcut:` comment in the query); fine to a few thousand people.
+

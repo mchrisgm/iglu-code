@@ -203,3 +203,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   them, choosing fields from the settings registry.
 - A group's page lists its policies, lets a policy admin attach and take them off,
   and shows its effective settings: what a member gets through the group.
+- Admin → Settings shows each setting's per-group values and the people each reaches,
+  and adds a value for a group in one step.

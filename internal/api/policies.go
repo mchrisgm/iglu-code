@@ -155,7 +155,8 @@ func policyRows(list []policies.Policy) ([]Policy, error) {
 // policyRefusals are the answers to what the policies package refuses.
 var policyRefusals = map[string]int{
 	"not_found": http.StatusNotFound, "group_not_found": http.StatusNotFound, "not_attached": http.StatusNotFound,
-	"conflict": http.StatusConflict, "builtin": http.StatusConflict, "name_taken": http.StatusConflict, "attached": http.StatusConflict,
+	"unknown_setting": http.StatusNotFound,
+	"conflict":        http.StatusConflict, "builtin": http.StatusConflict, "name_taken": http.StatusConflict, "attached": http.StatusConflict,
 	"invalid": http.StatusUnprocessableEntity, "invalid_field": http.StatusUnprocessableEntity, "wrong_kind": http.StatusUnprocessableEntity,
 }
 
@@ -193,3 +194,54 @@ func (r refused) VisitGetGroupEffectiveSettingsResponse(w http.ResponseWriter) e
 }
 func (r refused) VisitAttachGroupPolicyResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitDetachGroupPolicyResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// GetSettingUsage lists the groups that set a policy field (spec §5.7).
+func (s *Server) GetSettingUsage(ctx context.Context, request GetSettingUsageRequestObject) (GetSettingUsageResponseObject, error) {
+	uses, err := s.policies.Usage(ctx, request.Key)
+	if r, ok := policyRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SettingGroupValue, len(uses)) // never null in JSON
+	for i, u := range uses {
+		row := SettingGroupValue{Group: u.Group, Policy: u.Policy, Kind: PolicyKind(u.Kind), Version: u.Version, Users: u.Users}
+		if err := json.Unmarshal(u.Value, &row.Value); err != nil {
+			return nil, err
+		}
+		if err := row.GroupId.UnmarshalText([]byte(u.GroupID)); err != nil {
+			return nil, err
+		}
+		if err := row.PolicyId.UnmarshalText([]byte(u.PolicyID)); err != nil {
+			return nil, err
+		}
+		out[i] = row
+	}
+	return GetSettingUsage200JSONResponse{Values: out}, nil
+}
+
+// SetGroupValue gives a group its own value for a policy field (spec §5.7).
+func (s *Server) SetGroupValue(ctx context.Context, request SetGroupValueRequestObject) (SetGroupValueResponseObject, error) {
+	b := request.Body
+	value, err := json.Marshal(b.Value)
+	if err != nil {
+		return nil, err
+	}
+	policy := ""
+	if b.Policy != nil {
+		policy = b.Policy.String()
+	}
+	p, err := s.policies.SetForGroup(ctx, b.Group.String(), request.Key, value, policy, deref(b.Version))
+	if r, ok := policyRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out, err := policyRow(p)
+	return SetGroupValue200JSONResponse(out), err
+}
+
+func (r refused) VisitGetSettingUsageResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitSetGroupValueResponse(w http.ResponseWriter) error   { return r.write(w) }

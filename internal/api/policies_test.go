@@ -170,3 +170,53 @@ func TestThePolicyEditorReadsThePolicyFields(t *testing.T) {
 		t.Errorf("fields = %v, want policy fields only", keys)
 	}
 }
+
+func TestPerGroupValuesAreReadAndAddedOnASetting(t *testing.T) {
+	s, pool := authServer(t)
+	erin := signIn(t, s, "microsoft", "erin")   // auditor: policies.read
+	frank := signIn(t, s, "microsoft", "frank") // policy admin
+	dave := signIn(t, s, "microsoft", "dave")
+	var group string
+	if err := pool.QueryRow(t.Context(), `INSERT INTO groups (name) VALUES ('Quants') RETURNING id::text`).Scan(&group); err != nil {
+		t.Fatal(err)
+	}
+	const usage = "/api/admin/settings/igloos.max_running_igloos/usage"
+	const add = "/api/admin/settings/igloos.max_running_igloos/group-values"
+	if rec := send(s, http.MethodGet, usage, "", dave); rec.Code != http.StatusForbidden {
+		t.Errorf("usage without a role = %d, want 403", rec.Code)
+	}
+	if rec := send(s, http.MethodPost, add, fmt.Sprintf(`{"group":%q,"value":3}`, group), erin); rec.Code != http.StatusForbidden {
+		t.Errorf("adding with policies.read only = %d, want 403", rec.Code)
+	}
+	rec := send(s, http.MethodPost, add, fmt.Sprintf(`{"group":%q,"value":3}`, group), frank)
+	made := decode[Policy](t, rec)
+	if rec.Code != http.StatusOK || made.Name != "Quants · Running igloos per person" || made.Fields["igloos.max_running_igloos"] != 3.0 {
+		t.Fatalf("add = %d %s", rec.Code, rec.Body)
+	}
+	rec = send(s, http.MethodPost, add, fmt.Sprintf(`{"group":%q,"value":5,"policy":%q,"version":1}`, group, made.Id), frank)
+	if got := decode[Policy](t, rec); rec.Code != http.StatusOK || got.Version != 2 || got.Fields["igloos.max_running_igloos"] != 5.0 {
+		t.Errorf("edit = %d %s", rec.Code, rec.Body)
+	}
+	rec = send(s, http.MethodGet, usage, "", erin)
+	got := decode[struct{ Values []SettingGroupValue }](t, rec)
+	if rec.Code != http.StatusOK || len(got.Values) != 1 || got.Values[0].Group != "Quants" || got.Values[0].Value != 5.0 ||
+		got.Values[0].Users != 0 || got.Values[0].Policy != made.Name {
+		t.Errorf("usage = %d %s", rec.Code, rec.Body)
+	}
+	for _, c := range []struct {
+		name, method, path, body string
+		status                   int
+		code                     string
+	}{
+		{"unknown setting", http.MethodGet, "/api/admin/settings/igloos.nope/usage", "", http.StatusNotFound, "unknown_setting"},
+		{"name taken", http.MethodPost, add, fmt.Sprintf(`{"group":%q,"value":3}`, group), http.StatusConflict, "name_taken"},
+		{"bad value", http.MethodPost, add, fmt.Sprintf(`{"group":%q,"value":"x","policy":%q,"version":2}`, group, made.Id), http.StatusUnprocessableEntity, "invalid_field"},
+		{"no group", http.MethodPost, add, `{"group":"00000000-0000-4000-8000-000000000000","value":3}`, http.StatusNotFound, "not_found"},
+		{"stale", http.MethodPost, add, fmt.Sprintf(`{"group":%q,"value":6,"policy":%q,"version":1}`, group, made.Id), http.StatusConflict, "stale"},
+	} {
+		rec := send(s, c.method, c.path, c.body, frank)
+		if e := decode[Error](t, rec); rec.Code != c.status || e.Error != c.code {
+			t.Errorf("%s = %d %s, want %d %s", c.name, rec.Code, rec.Body, c.status, c.code)
+		}
+	}
+}

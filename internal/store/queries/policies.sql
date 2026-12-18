@@ -103,3 +103,34 @@ JOIN group_policies gp ON gp.group_id = near.group_id
 JOIN policies p ON p.id = gp.policy_id
 JOIN groups g ON g.id = near.group_id
 ORDER BY p.id, near.depth, g.name;
+
+-- name: GroupName :one
+SELECT name FROM groups WHERE id = $1;
+
+-- name: SettingUsage :many
+-- Each group that holds a value for a policy field through a policy attached
+-- to the group itself (spec §5.7, Per-group values).
+SELECT g.id AS group_id, g.name AS group_name, p.id AS policy_id, p.name AS policy,
+       p.kind, p.version, (p.fields -> sqlc.arg(key)::text)::jsonb AS value
+FROM group_policies gp
+JOIN policies p ON p.id = gp.policy_id
+JOIN groups g ON g.id = gp.group_id
+WHERE p.fields -> sqlc.arg(key)::text IS NOT NULL
+ORDER BY g.name, p.name;
+
+-- name: UsersReachedBy :one
+-- The active people a policy on this group reaches: members of the group and
+-- of every group below it, by the same rule as PolicySourcesOf; everyone,
+-- for Everyone.
+-- shortcut: asks member_groups_of once per person, fine to a few thousand
+-- people; walk the members of the groups below instead if that grows slow.
+WITH RECURSIVE below (group_id) AS (
+    SELECT sqlc.arg(group_id)::uuid
+    UNION
+    SELECT gp.group_id FROM group_parents gp JOIN below b ON gp.parent_group_id = b.group_id
+)
+SELECT count(*)::int FROM users u
+WHERE u.status = 'active' AND (
+    EXISTS (SELECT 1 FROM groups WHERE id = sqlc.arg(group_id)::uuid AND is_builtin AND name = 'Everyone')
+    OR EXISTS (SELECT 1 FROM member_groups_of(u.id) m WHERE m IN (SELECT group_id FROM below))
+);

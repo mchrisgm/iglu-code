@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Entitlement, EntitlementStep, SettingCategory, SettingDefinition } from '../api/client'
-import { addable, decided, fromWords, keptDraft, newDraft } from './policyView'
+import type { Entitlement, EntitlementStep, SettingCategory, SettingDefinition, SettingGroupValue } from '../api/client'
+import { addable, decided, fromWords, groupValueWords, keptDraft, newDraft, newPolicyName } from './policyView'
 
 const def = (key: string, category: string, scopes: SettingDefinition['scopes'] = ['global', 'policy']): SettingDefinition =>
   ({ key, label: key, help: '', type: 'int', default: 0, category, subcategory: '', scopes, control: 'hard', restart: 'none', sensitive: false, four_eyes: false, since: '0.1.0', has_ceiling: false }) as SettingDefinition
@@ -59,5 +59,18 @@ describe('decided', () => {
   it('names restrictions and rules', () => {
     expect(fromWords(step('restrict', true, { policy: 'Cap', version: 3, group: 'Everyone' }))).toBe('Capped by Cap v3, through Everyone')
     expect(fromWords(step('rule', true, { reason: 'would bypass file transfer controls' }))).toBe('Turned off: would bypass file transfer controls')
+  })
+})
+
+describe('per-group values', () => {
+  const row: SettingGroupValue = { group_id: 'g', group: 'Quant', policy_id: 'p', policy: 'Quant grant', kind: 'grant', version: 3, value: 4, users: 1 }
+  it('says which policy holds the value and whom it reaches', () => {
+    expect(groupValueWords(row)).toBe('Through Quant grant v3 · 1 person')
+    expect(groupValueWords({ ...row, users: 12 })).toBe('Through Quant grant v3 · 12 people')
+    expect(groupValueWords({ ...row, users: 0 })).toBe('Through Quant grant v3 · nobody yet')
+  })
+  it('names a new policy after the group and the setting, at most 80 characters', () => {
+    expect(newPolicyName('Quant', 'Running igloos per person')).toBe('Quant · Running igloos per person')
+    expect([...newPolicyName('Q'.repeat(90), 'Cores')]).toHaveLength(80)
   })
 })

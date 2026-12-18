@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -229,5 +230,172 @@ func TestPoliciesAreAttachedToGroupsAndTakenOff(t *testing.T) {
 	}
 	if _, err := s.OfGroup(ctx, nobody); code(t, err) != "group_not_found" {
 		t.Errorf("policies of no group: %v", err)
+	}
+}
+
+func TestUsageListsEachGroupsValueAndWhomItReaches(t *testing.T) {
+	s, pool := newService(t)
+	ctx := context.Background()
+	one := func(q string, args ...any) string {
+		t.Helper()
+		var id string
+		if err := pool.QueryRow(ctx, q+` RETURNING id::text`, args...).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	run := func(q string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	anna := one(`INSERT INTO users (display_name) VALUES ('Anna')`)
+	ben := one(`INSERT INTO users (display_name) VALUES ('Ben')`)
+	cara := one(`INSERT INTO users (display_name, status, suspended_reason) VALUES ('Cara', 'suspended', 'manual')`)
+	one(`INSERT INTO users (display_name) VALUES ('Dan')`) // in no group
+	quant := one(`INSERT INTO groups (name) VALUES ('Quant')`)
+	desk := one(`INSERT INTO groups (name) VALUES ('Desk')`)
+	run(`INSERT INTO group_parents (group_id, parent_group_id) VALUES ($1, $2)`, desk, quant)
+	run(`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2), ($3, $4), ($1, $5)`, quant, anna, desk, ben, cara)
+	run(`INSERT INTO group_members (group_id, user_id, expires_at) VALUES ($1, $2, now() - interval '1 day')`, desk, anna)
+
+	big, err := s.Create(ctx, Draft{Name: "Big", Kind: Grant, Fields: fields("igloos.max_running_igloos", "4", "igloos.cores", "8")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := s.Create(ctx, Draft{Name: "Other", Kind: Grant, Fields: fields("igloos.cores", "2")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range [][2]string{{quant, big.ID}, {desk, big.ID}, {desk, other.ID}} {
+		if err := s.Attach(ctx, at[0], at[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.Usage(ctx, "igloos.max_running_igloos")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Quant reaches Anna and Ben through Desk below it; Cara is suspended.
+	// Desk reaches Ben only: Anna's membership there has ended.
+	want := []Use{
+		{GroupID: desk, Group: "Desk", PolicyID: big.ID, Policy: "Big", Version: 1, Value: json.RawMessage("4"), Users: 1},
+		{GroupID: quant, Group: "Quant", PolicyID: big.ID, Policy: "Big", Version: 1, Value: json.RawMessage("4"), Users: 2},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("Usage = %+v", got)
+	}
+	for i := range want {
+		g, w := got[i], want[i]
+		if g.GroupID != w.GroupID || g.Group != w.Group || g.PolicyID != w.PolicyID || g.Policy != w.Policy ||
+			g.Version != w.Version || string(g.Value) != string(w.Value) || g.Users != w.Users {
+			t.Errorf("Usage[%d] = %+v, want %+v", i, g, w)
+		}
+	}
+
+	var everyone string
+	if err := pool.QueryRow(ctx, `SELECT id::text FROM groups WHERE is_builtin`).Scan(&everyone); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Attach(ctx, everyone, other.ID); err != nil {
+		t.Fatal(err)
+	}
+	cores, err := s.Usage(ctx, "igloos.cores")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var everyoneUsers int
+	for _, u := range cores {
+		if u.GroupID == everyone {
+			everyoneUsers = u.Users
+		}
+	}
+	if len(cores) != 4 || everyoneUsers != 3 { // Everyone reaches every active person, Dan too
+		t.Errorf("cores usage = %+v", cores)
+	}
+	if _, err := s.Usage(ctx, "no.such"); code(t, err) != "unknown_setting" {
+		t.Errorf("unknown key: %v", err)
+	}
+}
+
+func TestSetForGroupEditsAnAttachedPolicyOrMakesOne(t *testing.T) {
+	s, pool := newService(t)
+	ctx := context.Background()
+	var quant string
+	if err := pool.QueryRow(ctx, `INSERT INTO groups (name) VALUES ('Quant') RETURNING id::text`).Scan(&quant); err != nil {
+		t.Fatal(err)
+	}
+	made, err := s.SetForGroup(ctx, quant, "igloos.max_running_igloos", json.RawMessage("3"), "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if made.Name != "Quant · Running igloos per person" || made.Kind != Grant || string(made.Fields["igloos.max_running_igloos"]) != "3" ||
+		made.Attached != 1 {
+		t.Errorf("made = %+v", made)
+	}
+	on, err := s.OfGroup(ctx, quant)
+	if err != nil || len(on) != 1 || on[0].ID != made.ID {
+		t.Fatalf("on Quant = %+v, %v", on, err)
+	}
+	// Editing keeps the policy's other fields.
+	if _, err := s.Change(ctx, made.ID, 1, Draft{Name: made.Name, Kind: Grant, Fields: fields("igloos.max_running_igloos", "3", "igloos.cores", "8")}); err != nil {
+		t.Fatal(err)
+	}
+	edited, err := s.SetForGroup(ctx, quant, "igloos.max_running_igloos", json.RawMessage("5"), made.ID, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if edited.Version != 3 || string(edited.Fields["igloos.max_running_igloos"]) != "5" || string(edited.Fields["igloos.cores"]) != "8" {
+		t.Errorf("edited = %+v", edited)
+	}
+	if _, err := s.SetForGroup(ctx, quant, "igloos.max_running_igloos", json.RawMessage("6"), made.ID, 2); code(t, err) != "conflict" {
+		t.Errorf("stale version: %v", err)
+	}
+
+	// A long group name is cut so the policy's name fits.
+	var long string
+	if err := pool.QueryRow(ctx, `INSERT INTO groups (name) VALUES (repeat('L', 80)) RETURNING id::text`).Scan(&long); err != nil {
+		t.Fatal(err)
+	}
+	if cut, err := s.SetForGroup(ctx, long, "igloos.cores", json.RawMessage("2"), "", 0); err != nil || cut.Name != strings.Repeat("L", 80) {
+		t.Errorf("long group name: %q, %v", cut.Name, err)
+	}
+
+	// A field only a restrict policy holds makes a restrict policy.
+	if r, err := s.SetForGroup(ctx, quant, "data.data_access_restrict", json.RawMessage("[]"), "", 0); err != nil || r.Kind != Restrict {
+		t.Errorf("restrict-only field: %+v, %v", r, err)
+	}
+
+	var everyone string
+	if err := pool.QueryRow(ctx, `SELECT id::text FROM groups WHERE is_builtin`).Scan(&everyone); err != nil {
+		t.Fatal(err)
+	}
+	noAccess := ""
+	all, _ := s.List(ctx)
+	for _, p := range all {
+		if p.Name == NoAccess {
+			noAccess = p.ID
+		}
+	}
+	const nobody = "00000000-0000-0000-0000-000000000000"
+	for _, c := range []struct {
+		name, group, key, value, policy string
+		want                            string
+	}{
+		{"no group", nobody, "igloos.max_running_igloos", "3", "", "group_not_found"},
+		{"bad value", quant, "igloos.max_running_igloos", `"x"`, "", "invalid_field"},
+		{"not a policy field", quant, "no.such", "3", "", "invalid_field"},
+		{"policy not on the group", everyone, "igloos.cores", "3", made.ID, "not_attached"},
+		{"built-in policy", everyone, "igloos.cores", "3", noAccess, "builtin"},
+		{"name taken", quant, "igloos.max_running_igloos", "3", "", "name_taken"},
+	} {
+		if _, err := s.SetForGroup(ctx, c.group, c.key, json.RawMessage(c.value), c.policy, 1); err == nil || code(t, err) != c.want {
+			t.Errorf("%s: err = %v, want %s", c.name, err, c.want)
+		}
+	}
+	// Nothing half-made is left behind by a refusal.
+	if all, _ := s.List(ctx); len(all) != 4 {
+		t.Errorf("policies = %d, want 4", len(all))
 	}
 }

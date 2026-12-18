@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** per-group values on a setting in Admin → Settings (row 11i3).
+**Next task:** user overrides (row 11j).
 
 ## Open pull requests
 
-- `feat/p0-5.7-group-policies`: policies and effective settings on a group's page (§5.1, §5.7).
+- `feat/p0-5.7-group-values`: per-group values on a setting in Admin → Settings (§5.7).
 
 ## Merged pull requests
 
@@ -103,6 +103,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#100](https://github.com/mchrisgm/iglu-code/pull/100) Entitlements cached per person (§5.3, §26).
 - [#102](https://github.com/mchrisgm/iglu-code/pull/102) `validate_settings` and the dry-run route (§5.4).
 - [#103](https://github.com/mchrisgm/iglu-code/pull/103) Admin → Policies, the policy list and editor (§5.2).
+- [#104](https://github.com/mchrisgm/iglu-code/pull/104) Policies and effective settings on a group's page (§5.1, §5.7).
 
 ## P0 order of work
 
@@ -197,8 +198,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 11g5 | Entitlements cached per person, invalidated on every related change (`LISTEN/NOTIFY`, §26) (D-097) | §5.3 | done (#100) |
 | 11h | `validate_settings(entitlements, settings)` and the dry-run route (D-098) | §5.4 | done (#102) |
 | 11i1 | Admin → Policies: list, editor drawn from the registry, delete (D-099) | §5.2, §5.6 | done (#103) |
-| 11i2 | Attach and detach policies on a group's page; the group's **Effective settings** (D-100) | §5.1, §5.7 | in review |
-| 11i3 | Per-group values on a setting in Admin → Settings, with **Add a value for a group** | §5.7 | |
+| 11i2 | Attach and detach policies on a group's page; the group's **Effective settings** (D-100) | §5.1, §5.7 | done (#104) |
+| 11i3 | Per-group values on a setting in Admin → Settings, with **Add a value for a group** (D-101) | §5.7 | in review |
 | 11j | User overrides, with reason and expiry | §5.1 | |
 | 11k | Access requests and temporary grants | §5.5 | |
 | 12 | Audit log | §21 | |

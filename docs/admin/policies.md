@@ -17,6 +17,19 @@ for policy admins, and its **Effective settings**: what a member gets through th
 group, the groups above it and Everyone, and where each value came from. Someone in
 other groups too may get more.
 
+## Per-group values
+
+In Admin → Settings, every setting a policy can set has a folded **Per-group values**
+list: each group that sets it through a policy on the group itself, the value, the
+policy and its version, and how many active people it reaches (the group's members
+and the members of every group below it; everyone, for Everyone).
+
+**Add a value for a group** picks a group and a value. If a policy on the group sets
+the setting already, the value goes there; otherwise Iglu creates a small policy
+named `<group> · <setting>` holding only that value and attaches it to the group, in
+one step. To put the value in a different policy, edit that policy in Admin →
+Policies.
+
 ## Ceilings
 
 An admin can give a policy field a **ceiling** in Admin → Settings: the most any
@@ -46,6 +59,8 @@ came through.
 | Create, change or delete a policy | `policies.propose` for the whole organisation, because a policy can be attached anywhere. |
 | See which policies a group carries | `policies.read` for that group. |
 | Attach a policy to a group, or take it off | `policies.propose` for that group. |
+| See a setting's per-group values | `policies.read` for the whole organisation. |
+| Add a value for a group | `policies.propose` for the whole organisation. |
 
 The `viewer` role reads policies and `policy_admin` changes them. Every change needs
 a sign-in from the last few minutes, like other admin changes. In P0 a change
@@ -62,6 +77,11 @@ applies at once; four-eyes approval of policy changes comes with change requests
 - `GET /api/admin/groups/{group}/policies` lists the policies on the group itself.
 - `POST /api/admin/groups/{group}/policies` with `{"policy": "<id>"}` attaches one;
   `DELETE /api/admin/groups/{group}/policies/{policy}` takes it off.
+- `GET /api/admin/settings/{key}/usage` lists a setting's per-group values and the
+  people each reaches.
+- `POST /api/admin/settings/{key}/group-values` with `{"group": "<id>", "value": 4}`
+  makes and attaches `<group> · <setting>`; with `"policy"` and `"version"` it
+  changes that policy instead, which must be on the group (404 `not_attached`).
 
 A value is checked against the registry when it is saved. A field a policy cannot
 set, or a value outside what the field allows, is refused with 422 `invalid_field`;
