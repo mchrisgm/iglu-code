@@ -348,3 +348,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Owners get a notice when a new igloo is ready to open, and when an igloo stops with
   an error (a failed build, a failed action, or recovery finding it broken), with the
   reason and a link to its card. Both can be muted.
+- `iglu-hostd`, the helper for each Proxmox node, with `scripts/install-hostd.sh` to
+  make its certificate authority and certificates and install it. It serves Iglu
+  alone over mutual TLS on the management address; mounting drives comes next.
