@@ -849,6 +849,13 @@ type AdminWarning struct {
 // AdminWarningCode defines model for AdminWarning.Code.
 type AdminWarningCode string
 
+// AgentVersion defines model for AgentVersion.
+type AgentVersion struct {
+	// Igloos How many igloos run it.
+	Igloos  int    `json:"igloos"`
+	Version string `json:"version"`
+}
+
 // AssignmentScope The part of the organisation an assignment covers.
 type AssignmentScope struct {
 	// GroupIds The Iglu groups, for `groups`. The scope covers their direct members and the groups themselves.
@@ -1866,6 +1873,39 @@ type SettingsRegistry struct {
 // SourceProvider defines model for SourceProvider.
 type SourceProvider string
 
+// SystemCheck defines model for SystemCheck.
+type SystemCheck struct {
+	// Error Why it fails; empty when it works.
+	Error string `json:"error"`
+	Name  string `json:"name"`
+	Ok    bool   `json:"ok"`
+}
+
+// SystemStatus defines model for SystemStatus.
+type SystemStatus struct {
+	Agents    []AgentVersion       `json:"agents"`
+	Checks    []SystemCheck        `json:"checks"`
+	Templates []TemplateCodeServer `json:"templates"`
+
+	// Version Iglu's version, as built.
+	Version string         `json:"version"`
+	Workers []SystemWorker `json:"workers"`
+}
+
+// SystemWorker defines model for SystemWorker.
+type SystemWorker struct {
+	// Alive It beat within the last 2 minutes, or its listener is connected.
+	Alive  bool       `json:"alive"`
+	BeatAt *time.Time `json:"beat_at,omitempty"`
+
+	// Error The last run's failure; empty after a success.
+	Error string `json:"error"`
+	Name  string `json:"name"`
+
+	// OkAt When a run last succeeded.
+	OkAt *time.Time `json:"ok_at,omitempty"`
+}
+
 // TemplateChoice defines model for TemplateChoice.
 type TemplateChoice struct {
 	// Allowed In the person's `igloos.allowed_templates`; a blocked template is never offered.
@@ -1879,6 +1919,14 @@ type TemplateChoice struct {
 
 // TemplateChoiceStatus defines model for TemplateChoice.Status.
 type TemplateChoiceStatus string
+
+// TemplateCodeServer defines model for TemplateCodeServer.
+type TemplateCodeServer struct {
+	// CodeServer Empty when its package manifest does not say.
+	CodeServer string `json:"code_server"`
+	Id         string `json:"id"`
+	Version    string `json:"version"`
+}
 
 // UnsavedRepo defines model for UnsavedRepo.
 type UnsavedRepo struct {
@@ -2571,6 +2619,9 @@ type ServerInterface interface {
 	// GetSettingUsage The groups that set a policy field, and whom each value reaches.
 	// (GET /api/admin/settings/{key}/usage)
 	GetSettingUsage(w http.ResponseWriter, r *http.Request, key SettingKey)
+	// GetSystemStatus The platform's health, versions and background workers.
+	// (GET /api/admin/system-status)
+	GetSystemStatus(w http.ResponseWriter, r *http.Request)
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
@@ -4219,6 +4270,20 @@ func (siw *ServerInterfaceWrapper) GetSettingUsage(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetSettingUsage(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSystemStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetSystemStatus(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSystemStatus(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5966,6 +6031,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/orphans", wrapper.ListIglooOrphans)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/admins", wrapper.ListAdmins)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/warnings", wrapper.ListAdminWarnings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/system-status", wrapper.GetSystemStatus)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/admins/{user}/revoke-sessions", wrapper.RevokeAdminSessions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit", wrapper.ListAuditEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit/export", wrapper.ExportAuditEvents)
@@ -9638,6 +9704,55 @@ func (response GetSettingUsage404JSONResponse) VisitGetSettingUsageResponse(w ht
 	return err
 }
 
+type GetSystemStatusRequestObject struct {
+}
+
+type GetSystemStatusResponseObject interface {
+	VisitGetSystemStatusResponse(w http.ResponseWriter) error
+}
+
+type GetSystemStatus200JSONResponse SystemStatus
+
+func (response GetSystemStatus200JSONResponse) VisitGetSystemStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSystemStatus401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetSystemStatus401JSONResponse) VisitGetSystemStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSystemStatus403JSONResponse Error
+
+func (response GetSystemStatus403JSONResponse) VisitGetSystemStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListUsersRequestObject struct {
 	Params ListUsersParams
 }
@@ -13295,6 +13410,9 @@ type StrictServerInterface interface {
 	// GetSettingUsage The groups that set a policy field, and whom each value reaches.
 	// (GET /api/admin/settings/{key}/usage)
 	GetSettingUsage(ctx context.Context, request GetSettingUsageRequestObject) (GetSettingUsageResponseObject, error)
+	// GetSystemStatus The platform's health, versions and background workers.
+	// (GET /api/admin/system-status)
+	GetSystemStatus(ctx context.Context, request GetSystemStatusRequestObject) (GetSystemStatusResponseObject, error)
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
@@ -14962,6 +15080,30 @@ func (sh *strictHandler) GetSettingUsage(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetSettingUsageResponseObject); ok {
 		if err := validResponse.VisitGetSettingUsageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSystemStatus operation middleware
+func (sh *strictHandler) GetSystemStatus(w http.ResponseWriter, r *http.Request) {
+	var request GetSystemStatusRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSystemStatus(ctx, request.(GetSystemStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSystemStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSystemStatusResponseObject); ok {
+		if err := validResponse.VisitGetSystemStatusResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -219,28 +219,6 @@ func readmit(ctx context.Context, q *store.Queries, p Profile, found store.GetId
 	return q.ReinstateUser(ctx, found.UserID)
 }
 
-// RunRefresh checks due accounts every minute until ctx is cancelled, so
-// each account is asked about once an interval and the work is spread out.
-func (s *Service) RunRefresh(ctx context.Context, providers map[Provider]Refresher, interval time.Duration) {
-	ticker := time.NewTicker(time.Minute)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			got, err := s.RefreshDue(ctx, providers, interval)
-			if err != nil && ctx.Err() == nil {
-				slog.ErrorContext(ctx, "token refresh failed", "error", err.Error())
-			}
-			if got != (RefreshResult{}) {
-				slog.InfoContext(ctx, "token refresh", "checked", got.Checked, "revoked", got.Revoked,
-					"suspended", got.Suspended, "failed", got.Failed, "skipped", got.Skipped)
-			}
-		}
-	}
-}
-
 // Why RefreshNow could not refresh an account.
 var (
 	// ErrNoToken: there is nothing to ask the provider with. The person has

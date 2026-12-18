@@ -69,6 +69,9 @@ func (s *Service) Run(ctx context.Context) {
 	for ctx.Err() == nil {
 		err := s.listen(ctx)
 		s.cache.flush(false)
+		if s.Listening != nil {
+			s.Listening(false)
+		}
 		if ctx.Err() != nil {
 			return
 		}
@@ -92,6 +95,9 @@ func (s *Service) listen(ctx context.Context) error {
 		return err
 	}
 	s.cache.flush(true)
+	if s.Listening != nil {
+		s.Listening(true)
+	}
 	for {
 		if _, err := conn.WaitForNotification(ctx); err != nil {
 			return err

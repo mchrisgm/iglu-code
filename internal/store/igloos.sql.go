@@ -43,6 +43,36 @@ func (q *Queries) AgentControls(ctx context.Context) ([]AgentControlsRow, error)
 	return items, nil
 }
 
+const agentVersions = `-- name: AgentVersions :many
+SELECT agent_version, count(*)::int AS igloos FROM igloos WHERE agent_version <> '' GROUP BY agent_version ORDER BY agent_version
+`
+
+type AgentVersionsRow struct {
+	AgentVersion string
+	Igloos       int32
+}
+
+// How many igloos run each agent version, for System status (spec §19.1).
+func (q *Queries) AgentVersions(ctx context.Context) ([]AgentVersionsRow, error) {
+	rows, err := q.db.Query(ctx, agentVersions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgentVersionsRow
+	for rows.Next() {
+		var i AgentVersionsRow
+		if err := rows.Scan(&i.AgentVersion, &i.Igloos); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const beginIglooAction = `-- name: BeginIglooAction :one
 UPDATE igloos SET status = $1, status_detail = $2, status_at = now(), error = ''
 WHERE id = $3 AND status = $4
@@ -1198,6 +1228,37 @@ func (q *Queries) TemplateBlockedAt(ctx context.Context, arg TemplateBlockedAtPa
 	var blocked_at pgtype.Timestamptz
 	err := row.Scan(&blocked_at)
 	return blocked_at, err
+}
+
+const templateCodeServers = `-- name: TemplateCodeServers :many
+SELECT id, version, coalesce(package_manifest_json->>'code-server', '')::text AS code_server FROM templates ORDER BY id, version
+`
+
+type TemplateCodeServersRow struct {
+	ID         string
+	Version    string
+	CodeServer string
+}
+
+// Each template version's code-server, from its package manifest.
+func (q *Queries) TemplateCodeServers(ctx context.Context) ([]TemplateCodeServersRow, error) {
+	rows, err := q.db.Query(ctx, templateCodeServers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TemplateCodeServersRow
+	for rows.Next() {
+		var i TemplateCodeServersRow
+		if err := rows.Scan(&i.ID, &i.Version, &i.CodeServer); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const unenrolledIgloos = `-- name: UnenrolledIgloos :many

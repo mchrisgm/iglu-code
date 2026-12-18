@@ -389,6 +389,10 @@
 }
 
 .sections a {
+  /* At least 24 px tall, so links on wrapped lines stay apart (WCAG 2.5.8). */
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
   color: var(--color-text-secondary);
   font-weight: var(--weight-medium);
   text-decoration: none;

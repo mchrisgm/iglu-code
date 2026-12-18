@@ -54,25 +54,12 @@ type sinkLine struct {
 	Hash        string          `json:"hash"`
 }
 
-// Run copies new events every interval until ctx ends.
-func (s *Sink) Run(ctx context.Context, every time.Duration) {
-	t := time.NewTicker(every)
-	defer t.Stop()
-	defer func() {
-		if s.f != nil {
-			_ = s.f.Close()
-		}
-	}()
-	for {
-		if _, err := s.Flush(ctx); err != nil && ctx.Err() == nil {
-			slog.Error("audit file sink failed; it will try again", "error", err)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
+// Close closes the file, once Flush is no longer called.
+func (s *Sink) Close() error {
+	if s.f == nil {
+		return nil
 	}
+	return s.f.Close()
 }
 
 // Flush copies every event newer than the file's last and says how many.
@@ -255,32 +242,23 @@ type Retention struct {
 	Dir  string
 }
 
-// RunDaily checks the chain at about 03:00 UTC every day until ctx ends. The
-// instance that checked then purges expired events, but only from a whole
-// chain: a broken one is evidence and stays as it is.
-func (l *Log) RunDaily(ctx context.Context, keep Retention) {
-	for {
-		now := l.Now().UTC()
-		next := time.Date(now.Year(), now.Month(), now.Day(), 3, 0, 0, 0, time.UTC)
-		if !next.After(now) {
-			next = next.Add(24 * time.Hour)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(next.Sub(now)):
-		}
-		ran, v, err := l.checkDaily(ctx)
-		if err != nil && ctx.Err() == nil {
-			slog.Error("daily audit chain check failed", "error", err)
-		}
-		if err != nil || !ran || v.BrokenAt != 0 || keep.Dir == "" {
-			continue
-		}
-		if n, err := l.Purge(ctx, keep.Days, keep.Dir); err != nil && ctx.Err() == nil {
-			slog.Error("audit retention failed; it will try again tomorrow", "error", err)
-		} else if n > 0 {
-			slog.Info("audit events archived and purged", "count", n)
-		}
+// Daily checks the chain once a day from 03:00 UTC; call it every few
+// minutes. The instance that checked then purges expired events, but only
+// from a whole chain: a broken one is evidence and stays as it is.
+func (l *Log) Daily(ctx context.Context, keep Retention) error {
+	if l.Now().UTC().Hour() < 3 {
+		return nil
 	}
+	ran, v, err := l.checkDaily(ctx)
+	if err != nil || !ran || v.BrokenAt != 0 || keep.Dir == "" {
+		return err
+	}
+	n, err := l.Purge(ctx, keep.Days, keep.Dir)
+	if err != nil {
+		return fmt.Errorf("audit retention: %w", err)
+	}
+	if n > 0 {
+		slog.Info("audit events archived and purged", "count", n)
+	}
+	return nil
 }

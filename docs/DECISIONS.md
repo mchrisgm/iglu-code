@@ -3708,3 +3708,42 @@ restart, and the dialog says which."
   template or repositories (fixed once made), no presets or counts, "Undo my changes"
   instead of "Reset to my defaults", and Save settings stays off until something
   changed.
+
+## D-149: Readiness of Entra and the workers, and System status (§19.1)
+
+The spec: `/readyz` checks "Entra JWKS cached, egress proxy listening, workers alive
+(heartbeat within 2 min)", and an admin System status page "shows the same, plus
+versions (Iglu, agents per igloo, code-server per template) and the last successful
+run of each background worker".
+
+- **Heartbeats live in memory, per instance** (`internal/workers`). Readiness is a
+  question about the instance being asked, and the load balancer asks each one; a
+  table shared by instances would let a healthy one hide a stuck one. System status
+  shows the instance that answered, and says so.
+- **Every worker runs through `Monitor.Every`,** which runs a pass, then waits for
+  its interval or a wake, beating every minute while it waits. That is what lets a
+  15-minute or daily worker meet "a heartbeat within 2 min" honestly. The old
+  per-package `Run` loops are gone; their single passes (`Once`, `Sweep`, `Load`,
+  `Flush`, `Pass`, `RefreshDue`) stay where they were. The daily audit check became
+  `Daily`, called every 10 minutes, which works from 03:00 UTC once a day as before
+  (it was already once per day through its `audit.verify` record).
+- **Two workers are not clock loops.** The provisioner's builders beat on every turn
+  (at most 5 s apart when idle); four builds each longer than 2 minutes at once would
+  read as silent, which is rare and clears itself. The entitlements change listener
+  waits on a Postgres connection for hours, so it is alive while connected and
+  silent while it reconnects.
+- **The provisioner and reconciler are named at startup**, so `/readyz` says they
+  have not started while startup recovery waits for Proxmox.
+- **"Entra JWKS cached" is checked by fetching the keys,** at most every 5 minutes,
+  after discovery: go-oidc keeps the key set private, and a fetch proves sign-in can
+  verify tokens now. Only when Microsoft sign-in is on (not in mock mode).
+- **No egress-proxy check yet:** the proxy is §7 (P1) and adds its check with it.
+- **Causes are for admins only.** `/readyz` is unauthenticated and still names
+  failing checks only; System status (`system.read`) shows each check's error.
+- **Versions:** Iglu's from the Go build information (module version, or the commit);
+  agents as each reported version with how many igloos run it, which reads better
+  than a row per igloo and shows a straggler at once; code-server from each template's
+  package manifest (`code-server` key), "not recorded" until template builds record
+  it (§12.7, P1).
+- The admin section links gained a 24 px minimum height, as the new link made them
+  wrap at 360 px where axe found the targets too close (WCAG 2.5.8).

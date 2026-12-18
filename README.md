@@ -49,6 +49,12 @@ curl localhost:8787/healthz   # {"status":"ok"}: the process is up
 curl localhost:8787/readyz    # 200 or 503, with each dependency check by name
 ```
 
+`/readyz` checks the database, that migrations are current, Proxmox (at most every
+30 s), Microsoft's signing keys when Microsoft sign-in is on (at most every 5 minutes),
+and that every background worker beat in the last 2 minutes. It names failing checks
+but never says why; admins with `system.read` see the causes, the versions in use and
+each worker's last good run under Admin → System status.
+
 In mock mode (`make demo`) both sign-in providers are simulated: open
 <http://localhost:8787/>, choose a provider, then pick one of the demo people.
 The first start seeds the demo organisation: All Staff, Technology, Developers
@@ -282,7 +288,6 @@ could work around it (spec §5.6). The table is generated from the settings regi
 Iglu is built in three tiers (spec §0). The core tier (P0) is nearly done. These parts
 of it are still missing and are being built now:
 
-- the Entra and background-worker readiness checks and the System status page (§19.1);
 - "ready" and "error" notices for igloos (§22).
 
 **Governed use (P1), not started:** pre-provisioning and first-day paths (§4.2),

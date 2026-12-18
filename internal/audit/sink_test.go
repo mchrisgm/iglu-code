@@ -144,3 +144,29 @@ func TestTheDailyCheckRunsOnceADayAndRecordsItsResult(t *testing.T) {
 		t.Errorf("alerts = %v, want one at row 1", alerted)
 	}
 }
+
+func TestDailyWaitsForThreeInTheMorning(t *testing.T) {
+	l, _ := newLog(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 18, 2, 59, 0, 0, time.UTC)
+	l.Now = func() time.Time { return now }
+	count := func() int {
+		found, err := l.Find(ctx, Filter{ActionPrefix: "audit.verify"}, 0, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(found)
+	}
+	if err := l.Daily(ctx, Retention{}); err != nil || count() != 0 {
+		t.Fatalf("before three: %v, %d checks", err, count())
+	}
+	now = now.Add(time.Minute)
+	for range 2 {
+		if err := l.Daily(ctx, Retention{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if count() != 1 {
+		t.Errorf("%d checks after three, want one", count())
+	}
+}

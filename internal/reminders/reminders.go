@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
 	"time"
 
@@ -41,22 +40,6 @@ const day = 24 * time.Hour
 func (r *Reminders) Once(ctx context.Context) error {
 	now := r.Now()
 	return errors.Join(r.assignments(ctx, now), r.grants(ctx, now), r.escalated(ctx, now))
-}
-
-// Run makes a pass at once and then every interval until ctx ends.
-func (r *Reminders) Run(ctx context.Context, every time.Duration) {
-	t := time.NewTicker(every)
-	defer t.Stop()
-	for {
-		if err := r.Once(ctx); err != nil {
-			slog.ErrorContext(ctx, "timed notices", "error", err.Error())
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
 }
 
 func when(t time.Time) string { return t.UTC().Format("2 Jan 2006 15:04") + " UTC" }

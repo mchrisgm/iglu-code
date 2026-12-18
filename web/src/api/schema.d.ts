@@ -1113,6 +1113,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/system-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The platform's health, versions and background workers.
+         * @description Needs `system.read` (spec §19.1). The same checks as `/readyz`, run
+         *     now, with the cause of each failure; Iglu's version; the agent
+         *     versions its igloos run, with how many run each; the code-server
+         *     version of each template, where its package manifest names one; and
+         *     each background worker of the instance that answers, with its last
+         *     heartbeat and its last successful run.
+         */
+        get: operations["getSystemStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/admins/{user}/revoke-sessions": {
         parameters: {
             query?: never;
@@ -2691,6 +2716,45 @@ export interface components {
              *     the button only: the route checks again, for both people.
              */
             can_merge: boolean;
+        };
+        SystemStatus: {
+            /** @description Iglu's version, as built. */
+            version: string;
+            checks: components["schemas"]["SystemCheck"][];
+            workers: components["schemas"]["SystemWorker"][];
+            agents: components["schemas"]["AgentVersion"][];
+            templates: components["schemas"]["TemplateCodeServer"][];
+        };
+        SystemCheck: {
+            name: string;
+            ok: boolean;
+            /** @description Why it fails; empty when it works. */
+            error: string;
+        };
+        SystemWorker: {
+            name: string;
+            /** @description It beat within the last 2 minutes, or its listener is connected. */
+            alive: boolean;
+            /** Format: date-time */
+            beat_at?: string;
+            /**
+             * Format: date-time
+             * @description When a run last succeeded.
+             */
+            ok_at?: string;
+            /** @description The last run's failure; empty after a success. */
+            error: string;
+        };
+        AgentVersion: {
+            version: string;
+            /** @description How many igloos run it. */
+            igloos: number;
+        };
+        TemplateCodeServer: {
+            id: string;
+            version: string;
+            /** @description Empty when its package manifest does not say. */
+            code_server: string;
         };
         AdminWarning: {
             /** @enum {string} */
@@ -4705,6 +4769,28 @@ export interface operations {
                     "application/json": {
                         warnings: components["schemas"]["AdminWarning"][];
                     };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getSystemStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemStatus"];
                 };
             };
             401: components["responses"]["Error"];

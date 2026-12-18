@@ -550,3 +550,15 @@ func TestRefreshAlsoGetsAnAzureDevOpsTokenWhenItIsOn(t *testing.T) {
 		t.Fatalf("Refresh with Azure DevOps refused = %+v, %v; want the Graph refresh token and no access token", got, err)
 	}
 }
+
+func TestReadyFetchesTheSigningKeys(t *testing.T) {
+	f := newFake(t)
+	p := f.provider()
+	if err := p.Ready(t.Context()); err != nil {
+		t.Fatalf("Ready = %v", err)
+	}
+	f.down.Store(true)
+	if err := p.Ready(t.Context()); err == nil {
+		t.Error("Ready with Microsoft down = nil")
+	}
+}

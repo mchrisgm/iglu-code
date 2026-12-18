@@ -1681,6 +1681,29 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/admin/system-status:
+    get:
+      operationId: getSystemStatus
+      summary: The platform's health, versions and background workers.
+      description: |
+        Needs `system.read` (spec §19.1). The same checks as `/readyz`, run
+        now, with the cause of each failure; Iglu's version; the agent
+        versions its igloos run, with how many run each; the code-server
+        version of each template, where its package manifest names one; and
+        each background worker of the instance that answers, with its last
+        heartbeat and its last successful run.
+      tags: [admin]
+      responses:
+        "200":
+          description: The status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SystemStatus"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/admin/admins/{user}/revoke-sessions:
     post:
       operationId: revokeAdminSessions
@@ -4562,6 +4585,79 @@ components:
           description: |
             Whether you may merge this person into someone else. For showing
             the button only: the route checks again, for both people.
+    SystemStatus:
+      type: object
+      required: [version, checks, workers, agents, templates]
+      properties:
+        version:
+          type: string
+          description: Iglu's version, as built.
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/SystemCheck"
+        workers:
+          type: array
+          items:
+            $ref: "#/components/schemas/SystemWorker"
+        agents:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentVersion"
+        templates:
+          type: array
+          items:
+            $ref: "#/components/schemas/TemplateCodeServer"
+    SystemCheck:
+      type: object
+      required: [name, ok, error]
+      properties:
+        name:
+          type: string
+        ok:
+          type: boolean
+        error:
+          type: string
+          description: Why it fails; empty when it works.
+    SystemWorker:
+      type: object
+      required: [name, alive, error]
+      properties:
+        name:
+          type: string
+        alive:
+          type: boolean
+          description: It beat within the last 2 minutes, or its listener is connected.
+        beat_at:
+          type: string
+          format: date-time
+        ok_at:
+          type: string
+          format: date-time
+          description: When a run last succeeded.
+        error:
+          type: string
+          description: The last run's failure; empty after a success.
+    AgentVersion:
+      type: object
+      required: [version, igloos]
+      properties:
+        version:
+          type: string
+        igloos:
+          type: integer
+          description: How many igloos run it.
+    TemplateCodeServer:
+      type: object
+      required: [id, version, code_server]
+      properties:
+        id:
+          type: string
+        version:
+          type: string
+        code_server:
+          type: string
+          description: Empty when its package manifest does not say.
     AdminWarning:
       type: object
       required: [code, message]
