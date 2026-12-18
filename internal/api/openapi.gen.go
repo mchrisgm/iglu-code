@@ -1865,6 +1865,17 @@ type ListUsersParams struct {
 // ListUsersParamsStatus defines parameters for ListUsers.
 type ListUsersParamsStatus string
 
+// DeleteIglooParams defines parameters for DeleteIgloo.
+type DeleteIglooParams struct {
+	// Confirm The igloo's name, typed by the person.
+	Confirm *string `form:"confirm,omitempty" json:"confirm,omitempty"`
+
+	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
+	// the person means. For 24 hours, the same key from the same person
+	// returns the first answer instead of acting again (spec §12.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // ResetIglooJSONBody defines body for ResetIgloo for application/json ContentType.
 type ResetIglooJSONBody struct {
 	Confirm *bool `json:"confirm,omitempty"`
@@ -2243,6 +2254,9 @@ type ServerInterface interface {
 	// ValidateSettings Check igloo settings against the signed-in person's entitlements.
 	// (POST /api/igloos/validate-settings)
 	ValidateSettings(w http.ResponseWriter, r *http.Request)
+	// DeleteIgloo Delete an igloo, its container and every save point.
+	// (DELETE /api/igloos/{id})
+	DeleteIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params DeleteIglooParams)
 	// GetIgloo One igloo.
 	// (GET /api/igloos/{id})
 	GetIgloo(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -3994,6 +4008,69 @@ func (siw *ServerInterfaceWrapper) ValidateSettings(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteIgloo operation middleware
+func (siw *ServerInterfaceWrapper) DeleteIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteIglooParams
+
+	// ------------- Optional query parameter "confirm" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "confirm", r.URL.Query(), &params.Confirm, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "confirm"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "confirm", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteIgloo(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetIgloo operation middleware
 func (siw *ServerInterfaceWrapper) GetIgloo(w http.ResponseWriter, r *http.Request) {
 
@@ -4990,6 +5067,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/entitlements", wrapper.GetEntitlements)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos", wrapper.ListIgloos)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}", wrapper.DeleteIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}", wrapper.GetIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/save-points", wrapper.ListSavePoints)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}/save-points/{name}", wrapper.DeleteSavePoint)
@@ -9079,6 +9157,113 @@ func (response ValidateSettings401JSONResponse) VisitValidateSettingsResponse(w 
 	return err
 }
 
+type DeleteIglooRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params DeleteIglooParams
+}
+
+type DeleteIglooResponseObject interface {
+	VisitDeleteIglooResponse(w http.ResponseWriter) error
+}
+
+type DeleteIgloo202JSONResponse Igloo
+
+func (response DeleteIgloo202JSONResponse) VisitDeleteIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIgloo400JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteIgloo400JSONResponse) VisitDeleteIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIgloo401JSONResponse Error
+
+func (response DeleteIgloo401JSONResponse) VisitDeleteIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIgloo403JSONResponse Error
+
+func (response DeleteIgloo403JSONResponse) VisitDeleteIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIgloo404JSONResponse Error
+
+func (response DeleteIgloo404JSONResponse) VisitDeleteIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIgloo409JSONResponse Error
+
+func (response DeleteIgloo409JSONResponse) VisitDeleteIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIgloo422JSONResponse Error
+
+func (response DeleteIgloo422JSONResponse) VisitDeleteIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetIglooRequestObject struct {
 	Id IglooId `json:"id"`
 }
@@ -11105,6 +11290,9 @@ type StrictServerInterface interface {
 	// ValidateSettings Check igloo settings against the signed-in person's entitlements.
 	// (POST /api/igloos/validate-settings)
 	ValidateSettings(ctx context.Context, request ValidateSettingsRequestObject) (ValidateSettingsResponseObject, error)
+	// DeleteIgloo Delete an igloo, its container and every save point.
+	// (DELETE /api/igloos/{id})
+	DeleteIgloo(ctx context.Context, request DeleteIglooRequestObject) (DeleteIglooResponseObject, error)
 	// GetIgloo One igloo.
 	// (GET /api/igloos/{id})
 	GetIgloo(ctx context.Context, request GetIglooRequestObject) (GetIglooResponseObject, error)
@@ -12883,6 +13071,33 @@ func (sh *strictHandler) ValidateSettings(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ValidateSettingsResponseObject); ok {
 		if err := validResponse.VisitValidateSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteIgloo operation middleware
+func (sh *strictHandler) DeleteIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params DeleteIglooParams) {
+	var request DeleteIglooRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteIgloo(ctx, request.(DeleteIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteIglooResponseObject); ok {
+		if err := validResponse.VisitDeleteIglooResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -55,3 +55,4 @@ changes nothing and records nothing, except a refused sign-in.
 | `igloo.start`, `igloo.stop` | igloo | Someone starts or stops an igloo: its owner, or an admin with `igloos.control`. Recorded when the action begins; how it ends is in the igloo's events. | `owner`, `from` |
 | `igloo.snapshot`, `igloo.save_point.delete` | igloo | Someone takes a named save point of an igloo, or deletes one. Who may, as for start. | `owner`, `from`, `save_point` |
 | `igloo.restore`, `igloo.reset` | igloo | Someone returns an igloo to a save point, or to `base`. | `owner`, `from`, `save_point`, `discarded` (the later save points deleted with it) |
+| `igloo.delete` | igloo | Someone deletes an igloo, having typed its name: the owner, or an admin with `igloos.delete_any`. Recorded when the delete begins; the igloo's record and events go once the container is gone. | `owner`, `from` |

@@ -270,3 +270,36 @@ func TestSavePointsThroughTheAPI(t *testing.T) {
 		t.Errorf("deleting base = %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestDeletingAnIglooNeedsItsNameTyped(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	alice := signIn(t, s, "microsoft", "alice")
+	jane := signIn(t, s, "microsoft", "jane") // helpdesk: igloos.control, not igloos.delete_any
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	var id string
+	if err := pool.QueryRow(ctx, `INSERT INTO igloos (owner_id, name, status)
+		SELECT id, 'alpha', 'stopped' FROM users WHERE display_name = 'Alice Adams' RETURNING id::text`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	target := "/api/igloos/" + id
+	if rec := call(s, http.MethodDelete, target+"?confirm=alpha", jane); rec.Code != http.StatusForbidden {
+		t.Errorf("Jane deleting = %d %s", rec.Code, rec.Body)
+	}
+	for _, q := range []string{"", "?confirm=beta"} {
+		if rec := call(s, http.MethodDelete, target+q, alice); rec.Code != http.StatusBadRequest || decode[Error](t, rec).Error != "confirmation_required" {
+			t.Errorf("DELETE %q = %d %s", q, rec.Code, rec.Body)
+		}
+	}
+	if rec := call(s, http.MethodDelete, target+"?confirm=alpha", alice); rec.Code != http.StatusAccepted || decode[Igloo](t, rec).Status != IglooStatusDeleting {
+		t.Fatalf("DELETE = %d %s", rec.Code, rec.Body)
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if rec := call(s, http.MethodGet, target, alice); rec.Code == http.StatusNotFound {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the igloo is still there")
+		}
+	}
+}

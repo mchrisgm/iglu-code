@@ -3110,3 +3110,23 @@ themselves, "including nested groups". It does not say what
 - **Not yet.** The dirty-work warning on restore and reset needs the agent's git status
   (row 15) and comes with Finish (row 17). Autosaves, forensic snapshots and pruning
   come with their features.
+
+## D-127: Deleting an igloo (§12.6)
+
+- **Confirmation.** `DELETE /api/igloos/{id}?confirm=<name>`: the typed name travels as
+  a query parameter, since DELETE bodies are dropped by some clients and proxies.
+  Missing or wrong is 400 `confirmation_required`, checked after authorisation so the
+  name is never confirmed to someone who may not delete.
+- **Who.** The owner, or `igloos.delete_any` (not `igloos.control`) for the owner's part
+  of the organisation, with step-up. `iglooFor` now takes the permission an action
+  needs; seeing still follows `igloos.read_all` or `igloos.control`.
+- **Order.** From `queued`, `running`, `stopped`, `saved` or `error` to `deleting`
+  (the same status lock as every action). Then: if the container is on the cluster,
+  rename it (`hostname=iglu-deleting-<short id>`), shut it down if it runs, delete it
+  with `purge=1`; release the address (10-minute cool-down); delete the row, whose
+  events cascade. The audit entry is written when the delete begins and stays.
+- **A crash part way** leaves `deleting` (recovery puts it in `error` after 15 minutes)
+  or `error` with the reason; deleting again from `error` finishes, skipping a container
+  that is already gone. The renamed container marks a leftover on the cluster. No
+  tombstone row: the audit log is the record of what existed.
+- **Legal hold** refuses with 409 `kept`. The dirty-work warning comes with row 17.

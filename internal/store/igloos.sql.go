@@ -188,6 +188,20 @@ func (q *Queries) ClaimQueuedIgloo(ctx context.Context) (pgtype.UUID, error) {
 	return id, err
 }
 
+const deleteIgloo = `-- name: DeleteIgloo :execrows
+DELETE FROM igloos WHERE id = $1 AND status = 'deleting'
+`
+
+// Removes an igloo's record once its container is gone (spec §12.6). Its
+// events go with it; the audit log keeps the deletion.
+func (q *Queries) DeleteIgloo(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteIgloo, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteIglooOrphansExcept = `-- name: DeleteIglooOrphansExcept :exec
 DELETE FROM igloo_orphans WHERE NOT (vmid = ANY(coalesce($1::int[], '{}')))
 `

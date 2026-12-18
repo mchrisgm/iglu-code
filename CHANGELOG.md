@@ -258,3 +258,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Save points: list an igloo's snapshots, take a named one (capped by
   `saving.save_points_max`), delete one, restore one or reset to `base`, each confirmed
   and audited.
+- Deleting an igloo, with its name typed to confirm. A delete that breaks part way can
+  be finished by deleting again; igloos on legal hold are kept.
