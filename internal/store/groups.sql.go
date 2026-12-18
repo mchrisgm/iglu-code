@@ -129,6 +129,41 @@ func (q *Queries) DeleteGroupParents(ctx context.Context, groupID pgtype.UUID) e
 	return err
 }
 
+const findUsersByNames = `-- name: FindUsersByNames :many
+SELECT DISTINCT n.name::text AS name, u.id, u.display_name
+FROM unnest($1::text[]) AS n(name)
+JOIN users u ON lower(u.email) = n.name
+    OR EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND lower(i.login) = n.name)
+`
+
+type FindUsersByNamesRow struct {
+	Name        string
+	ID          pgtype.UUID
+	DisplayName string
+}
+
+// The people whose email, or whose login at any sign-in provider, is one of
+// the names. The names are lower case.
+func (q *Queries) FindUsersByNames(ctx context.Context, names []string) ([]FindUsersByNamesRow, error) {
+	rows, err := q.db.Query(ctx, findUsersByNames, names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FindUsersByNamesRow
+	for rows.Next() {
+		var i FindUsersByNamesRow
+		if err := rows.Scan(&i.Name, &i.ID, &i.DisplayName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const groupsHeldBy = `-- name: GroupsHeldBy :many
 SELECT m.group_id FROM group_members m
 WHERE m.user_id = $1 AND (m.expires_at IS NULL OR m.expires_at > now())

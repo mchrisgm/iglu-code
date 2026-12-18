@@ -48,12 +48,15 @@ var adminOperations = map[string]roles.Permission{
 	"GetSystemSettings":   "system.read",
 	"ChangeSettings":      "settings.manage",
 
-	"ListGroups":       "groups.read",
-	"GetGroup":         "groups.read",
-	"ListGroupMembers": "groups.read",
-	"CreateGroup":      "groups.manage",
-	"ChangeGroup":      "groups.manage",
-	"DeleteGroup":      "groups.manage",
+	"ListGroups":         "groups.read",
+	"GetGroup":           "groups.read",
+	"ListGroupMembers":   "groups.read",
+	"CreateGroup":        "groups.manage",
+	"ChangeGroup":        "groups.manage",
+	"DeleteGroup":        "groups.manage",
+	"AddGroupMembers":    "groups.members.manage",
+	"ImportGroupMembers": "groups.members.manage",
+	"RemoveGroupMember":  "groups.members.manage",
 }
 
 // reachLists are the lists that show each caller what their role reaches,

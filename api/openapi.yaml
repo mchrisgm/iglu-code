@@ -1017,6 +1017,145 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+    post:
+      operationId: addGroupMembers
+      summary: Add people to a group by hand.
+      description: |
+        Needs `groups.members.manage` for the group and a sign-in from the
+        last few minutes. All of them or none, at most 1,000 at a time.
+        Someone who is a member already gets the new end. 422
+        `unknown_member` when one of them is not a person in Iglu, 409
+        `builtin_group` for a built-in group.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [users]
+              properties:
+                users:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                expires_at:
+                  type: string
+                  format: date-time
+                  description: When the memberships end. Left out, they do not end.
+      responses:
+        "204":
+          description: Added.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/groups/{group}/members/import:
+    post:
+      operationId: importGroupMembers
+      summary: Add people from a pasted list or a CSV file, with a preview.
+      description: |
+        Needs `groups.members.manage` for the group and a sign-in from the
+        last few minutes. Each entry is a UPN, an email address or a GitHub
+        login, matched whatever the case. `list` splits the text at line
+        ends, commas, semicolons and spaces. `csv` reads the first column of
+        each row and skips a header row. Without `apply` nothing changes and
+        the answer is the preview: every entry with the person it matched
+        or why it will be skipped. With `apply`, the entries that matched
+        are added and the rest are skipped. At most 1,000 entries.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [format, text]
+              properties:
+                format:
+                  type: string
+                  enum: [list, csv]
+                text:
+                  type: string
+                expires_at:
+                  type: string
+                  format: date-time
+                  description: When the memberships end. Left out, they do not end.
+                apply:
+                  type: boolean
+                  description: Add the people that matched. Left out or false, only preview.
+      responses:
+        "200":
+          description: Every entry and what happens to it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupImport"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/groups/{group}/members/{user}:
+    delete:
+      operationId: removeGroupMember
+      summary: Take away a membership that was added by hand.
+      description: |
+        Needs `groups.members.manage` for the group and a sign-in from the
+        last few minutes. 409 `not_direct` when the person was not added by
+        hand: someone who is a member through a linked group stays until the
+        link is removed.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Removed.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/users/{user}/suspend:
     post:
       operationId: suspendUser
@@ -2072,6 +2211,34 @@ components:
           items:
             type: string
             format: uuid
+    GroupImport:
+      type: object
+      required: [rows, added]
+      properties:
+        added:
+          type: integer
+          description: How many people were added or given the new end; 0 for a preview.
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/GroupImportRow"
+    GroupImportRow:
+      type: object
+      required: [input, status]
+      properties:
+        input:
+          type: string
+          description: The entry as it was given.
+        status:
+          type: string
+          description: |
+            `ok` will be added; `already_member` is a member by hand already
+            and gets the new end; `duplicate` names someone an earlier entry
+            names; `not_found` matches nobody who has signed in to Iglu;
+            `ambiguous` matches more than one person.
+          enum: [ok, already_member, duplicate, not_found, ambiguous]
+        user:
+          $ref: "#/components/schemas/NamedRef"
     GroupLink:
       type: object
       description: |
