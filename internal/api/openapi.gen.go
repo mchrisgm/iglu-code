@@ -1796,6 +1796,30 @@ type TemplateChoice struct {
 // TemplateChoiceStatus defines model for TemplateChoice.Status.
 type TemplateChoiceStatus string
 
+// UnsavedRepo defines model for UnsavedRepo.
+type UnsavedRepo struct {
+	Branch string `json:"branch"`
+
+	// Changed Files changed, staged or untracked.
+	Changed int `json:"changed"`
+
+	// Dir The repository's folder under the work folder.
+	Dir string `json:"dir"`
+
+	// Files The first 20 changed files, as git status names them.
+	Files []string `json:"files"`
+
+	// Unpushed Commits ahead of the remote branch, or on no remote.
+	Unpushed int `json:"unpushed"`
+}
+
+// UnsavedWork defines model for UnsavedWork.
+type UnsavedWork struct {
+	// Checked False when the agent could not be asked.
+	Checked bool          `json:"checked"`
+	Repos   []UnsavedRepo `json:"repos"`
+}
+
 // UserOverride defines model for UserOverride.
 type UserOverride struct {
 	// Active It has not ended.
@@ -2038,6 +2062,26 @@ type CloneIntoIglooParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// FinishIglooJSONBody defines body for FinishIgloo for application/json ContentType.
+type FinishIglooJSONBody struct {
+	// Note Shown beside the save point.
+	Note *string `json:"note,omitempty"`
+
+	// Replace A named save point to delete in favour of this one.
+	Replace *string `json:"replace,omitempty"`
+
+	// SaveAnyway Save although repositories hold unpushed work.
+	SaveAnyway *bool `json:"save_anyway,omitempty"`
+}
+
+// FinishIglooParams defines parameters for FinishIgloo.
+type FinishIglooParams struct {
+	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
+	// the person means. For 24 hours, the same key from the same person
+	// returns the first answer instead of acting again (spec §12.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // ResetIglooJSONBody defines body for ResetIgloo for application/json ContentType.
 type ResetIglooJSONBody struct {
 	Confirm *bool `json:"confirm,omitempty"`
@@ -2239,6 +2283,9 @@ type ValidateSettingsJSONRequestBody = SettingsCheck
 
 // CloneIntoIglooJSONRequestBody defines body for CloneIntoIgloo for application/json ContentType.
 type CloneIntoIglooJSONRequestBody = CloneRequest
+
+// FinishIglooJSONRequestBody defines body for FinishIgloo for application/json ContentType.
+type FinishIglooJSONRequestBody FinishIglooJSONBody
 
 // ResetIglooJSONRequestBody defines body for ResetIgloo for application/json ContentType.
 type ResetIglooJSONRequestBody ResetIglooJSONBody
@@ -2461,6 +2508,9 @@ type ServerInterface interface {
 	// CloneIntoIgloo Clone a repository into a running igloo.
 	// (POST /api/igloos/{id}/clone)
 	CloneIntoIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params CloneIntoIglooParams)
+	// FinishIgloo Finish work - save a running igloo and stop it.
+	// (POST /api/igloos/{id}/finish)
+	FinishIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params FinishIglooParams)
 	// ResetIgloo Return an igloo to its base snapshot.
 	// (POST /api/igloos/{id}/reset)
 	ResetIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params ResetIglooParams)
@@ -2485,6 +2535,9 @@ type ServerInterface interface {
 	// StopIgloo Stop a running igloo.
 	// (POST /api/igloos/{id}/stop)
 	StopIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params StopIglooParams)
+	// GetUnsavedWork Repositories in a running igloo holding work on no remote.
+	// (GET /api/igloos/{id}/unsaved-work)
+	GetUnsavedWork(w http.ResponseWriter, r *http.Request, id IglooId)
 	// GetMe The signed-in person.
 	// (GET /api/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -4421,6 +4474,56 @@ func (siw *ServerInterfaceWrapper) CloneIntoIgloo(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// FinishIgloo operation middleware
+func (siw *ServerInterfaceWrapper) FinishIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FinishIglooParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FinishIgloo(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ResetIgloo operation middleware
 func (siw *ServerInterfaceWrapper) ResetIgloo(w http.ResponseWriter, r *http.Request) {
 
@@ -4773,6 +4876,32 @@ func (siw *ServerInterfaceWrapper) StopIgloo(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StopIgloo(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetUnsavedWork operation middleware
+func (siw *ServerInterfaceWrapper) GetUnsavedWork(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetUnsavedWork(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5583,6 +5712,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/save-points", wrapper.ListSavePoints)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}/save-points/{name}", wrapper.DeleteSavePoint)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/snapshot", wrapper.SnapshotIgloo)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/unsaved-work", wrapper.GetUnsavedWork)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/finish", wrapper.FinishIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/restore", wrapper.RestoreIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/reset", wrapper.ResetIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/start", wrapper.StartIgloo)
@@ -10066,6 +10197,114 @@ func (response CloneIntoIgloo422JSONResponse) VisitCloneIntoIglooResponse(w http
 	return err
 }
 
+type FinishIglooRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params FinishIglooParams
+	Body   *FinishIglooJSONRequestBody
+}
+
+type FinishIglooResponseObject interface {
+	VisitFinishIglooResponse(w http.ResponseWriter) error
+}
+
+type FinishIgloo202JSONResponse Igloo
+
+func (response FinishIgloo202JSONResponse) VisitFinishIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishIgloo400JSONResponse struct{ ErrorJSONResponse }
+
+func (response FinishIgloo400JSONResponse) VisitFinishIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishIgloo401JSONResponse Error
+
+func (response FinishIgloo401JSONResponse) VisitFinishIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishIgloo403JSONResponse Error
+
+func (response FinishIgloo403JSONResponse) VisitFinishIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishIgloo404JSONResponse Error
+
+func (response FinishIgloo404JSONResponse) VisitFinishIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishIgloo409JSONResponse Error
+
+func (response FinishIgloo409JSONResponse) VisitFinishIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishIgloo422JSONResponse Error
+
+func (response FinishIgloo422JSONResponse) VisitFinishIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ResetIglooRequestObject struct {
 	Id     IglooId `json:"id"`
 	Params ResetIglooParams
@@ -10866,6 +11105,56 @@ func (response StopIgloo422JSONResponse) VisitStopIglooResponse(w http.ResponseW
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUnsavedWorkRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type GetUnsavedWorkResponseObject interface {
+	VisitGetUnsavedWorkResponse(w http.ResponseWriter) error
+}
+
+type GetUnsavedWork200JSONResponse UnsavedWork
+
+func (response GetUnsavedWork200JSONResponse) VisitGetUnsavedWorkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUnsavedWork401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetUnsavedWork401JSONResponse) VisitGetUnsavedWorkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUnsavedWork404JSONResponse Error
+
+func (response GetUnsavedWork404JSONResponse) VisitGetUnsavedWorkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -12431,6 +12720,9 @@ type StrictServerInterface interface {
 	// CloneIntoIgloo Clone a repository into a running igloo.
 	// (POST /api/igloos/{id}/clone)
 	CloneIntoIgloo(ctx context.Context, request CloneIntoIglooRequestObject) (CloneIntoIglooResponseObject, error)
+	// FinishIgloo Finish work - save a running igloo and stop it.
+	// (POST /api/igloos/{id}/finish)
+	FinishIgloo(ctx context.Context, request FinishIglooRequestObject) (FinishIglooResponseObject, error)
 	// ResetIgloo Return an igloo to its base snapshot.
 	// (POST /api/igloos/{id}/reset)
 	ResetIgloo(ctx context.Context, request ResetIglooRequestObject) (ResetIglooResponseObject, error)
@@ -12455,6 +12747,9 @@ type StrictServerInterface interface {
 	// StopIgloo Stop a running igloo.
 	// (POST /api/igloos/{id}/stop)
 	StopIgloo(ctx context.Context, request StopIglooRequestObject) (StopIglooResponseObject, error)
+	// GetUnsavedWork Repositories in a running igloo holding work on no remote.
+	// (GET /api/igloos/{id}/unsaved-work)
+	GetUnsavedWork(ctx context.Context, request GetUnsavedWorkRequestObject) (GetUnsavedWorkResponseObject, error)
 	// GetMe The signed-in person.
 	// (GET /api/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -14375,6 +14670,43 @@ func (sh *strictHandler) CloneIntoIgloo(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// FinishIgloo operation middleware
+func (sh *strictHandler) FinishIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params FinishIglooParams) {
+	var request FinishIglooRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body FinishIglooJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.FinishIgloo(ctx, request.(FinishIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FinishIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FinishIglooResponseObject); ok {
+		if err := validResponse.VisitFinishIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ResetIgloo operation middleware
 func (sh *strictHandler) ResetIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params ResetIglooParams) {
 	var request ResetIglooRequestObject
@@ -14607,6 +14939,32 @@ func (sh *strictHandler) StopIgloo(w http.ResponseWriter, r *http.Request, id Ig
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StopIglooResponseObject); ok {
 		if err := validResponse.VisitStopIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetUnsavedWork operation middleware
+func (sh *strictHandler) GetUnsavedWork(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request GetUnsavedWorkRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetUnsavedWork(ctx, request.(GetUnsavedWorkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetUnsavedWork")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetUnsavedWorkResponseObject); ok {
+		if err := validResponse.VisitGetUnsavedWorkResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

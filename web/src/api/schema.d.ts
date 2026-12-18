@@ -368,6 +368,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/unsaved-work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Repositories in a running igloo holding work on no remote.
+         * @description Asks the igloo's agent which repositories under the work folder have
+         *     changed files or commits that are not pushed (spec §12.8), so a
+         *     person can push before Finish work, delete, reset or restore.
+         *     `checked` is false when the igloo is not running or its agent did
+         *     not answer: nothing is known either way. Open to whoever may see the
+         *     igloo.
+         */
+        get: operations["getUnsavedWork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish work - save a running igloo and stop it.
+         * @description Answers 202 with the igloo in `saving` (spec §12.8): the agent
+         *     flushes the disks, the container shuts down, and Proxmox keeps the
+         *     disk as the save point `save-<UTC time>` (an autosave `auto-<UTC
+         *     time>` when the owner's `saving.save_points_max` is 0). The igloo is
+         *     then `saved`: it holds disk but no processors or memory, and Start
+         *     resumes it. Files and installed tools are kept; running programs
+         *     stop. Refused with 409 `unsaved_work`, `details.repos` listing them,
+         *     while repositories hold work on no remote, unless `save_anyway`; with
+         *     409 `save_points_full` when the igloo keeps as many named save points
+         *     as allowed, unless `replace` names one of them. Who may, and
+         *     `Idempotency-Key`, as for start.
+         */
+        post: operations["finishIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/restore": {
         parameters: {
             query?: never;
@@ -2104,6 +2159,22 @@ export interface components {
             /** @description The provider lets the person push. Whether an igloo may is `source.git_push`. */
             can_push: boolean;
         };
+        UnsavedWork: {
+            /** @description False when the agent could not be asked. */
+            checked: boolean;
+            repos: components["schemas"]["UnsavedRepo"][];
+        };
+        UnsavedRepo: {
+            /** @description The repository's folder under the work folder. */
+            dir: string;
+            branch: string;
+            /** @description Files changed, staged or untracked. */
+            changed: number;
+            /** @description Commits ahead of the remote branch, or on no remote. */
+            unpushed: number;
+            /** @description The first 20 changed files, as git status names them. */
+            files: string[];
+        };
         SavePoint: {
             name: string;
             note: string;
@@ -3452,6 +3523,76 @@ export interface operations {
                 "application/json": {
                     /** @description Shown beside the save point. */
                     note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getUnsavedWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the agent found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsavedWork"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    finishIgloo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Shown beside the save point. */
+                    note?: string;
+                    /** @description Save although repositories hold unpushed work. */
+                    save_anyway?: boolean;
+                    /** @description A named save point to delete in favour of this one. */
+                    replace?: string;
                 };
             };
         };

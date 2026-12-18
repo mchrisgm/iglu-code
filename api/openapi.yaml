@@ -517,6 +517,87 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/unsaved-work:
+    get:
+      operationId: getUnsavedWork
+      summary: Repositories in a running igloo holding work on no remote.
+      description: |
+        Asks the igloo's agent which repositories under the work folder have
+        changed files or commits that are not pushed (spec §12.8), so a
+        person can push before Finish work, delete, reset or restore.
+        `checked` is false when the igloo is not running or its agent did
+        not answer: nothing is known either way. Open to whoever may see the
+        igloo.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: What the agent found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnsavedWork"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/finish:
+    post:
+      operationId: finishIgloo
+      summary: Finish work - save a running igloo and stop it.
+      description: |
+        Answers 202 with the igloo in `saving` (spec §12.8): the agent
+        flushes the disks, the container shuts down, and Proxmox keeps the
+        disk as the save point `save-<UTC time>` (an autosave `auto-<UTC
+        time>` when the owner's `saving.save_points_max` is 0). The igloo is
+        then `saved`: it holds disk but no processors or memory, and Start
+        resumes it. Files and installed tools are kept; running programs
+        stop. Refused with 409 `unsaved_work`, `details.repos` listing them,
+        while repositories hold work on no remote, unless `save_anyway`; with
+        409 `save_points_full` when the igloo keeps as many named save points
+        as allowed, unless `replace` names one of them. Who may, and
+        `Idempotency-Key`, as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                note:
+                  type: string
+                  maxLength: 200
+                  description: Shown beside the save point.
+                save_anyway:
+                  type: boolean
+                  description: Save although repositories hold unpushed work.
+                replace:
+                  type: string
+                  description: A named save point to delete in favour of this one.
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/restore:
     post:
       operationId: restoreIgloo
@@ -3614,6 +3695,37 @@ components:
         can_push:
           type: boolean
           description: The provider lets the person push. Whether an igloo may is `source.git_push`.
+    UnsavedWork:
+      type: object
+      required: [checked, repos]
+      properties:
+        checked:
+          type: boolean
+          description: False when the agent could not be asked.
+        repos:
+          type: array
+          items:
+            $ref: "#/components/schemas/UnsavedRepo"
+    UnsavedRepo:
+      type: object
+      required: [dir, branch, changed, unpushed, files]
+      properties:
+        dir:
+          type: string
+          description: The repository's folder under the work folder.
+        branch:
+          type: string
+        changed:
+          type: integer
+          description: Files changed, staged or untracked.
+        unpushed:
+          type: integer
+          description: Commits ahead of the remote branch, or on no remote.
+        files:
+          type: array
+          items:
+            type: string
+          description: The first 20 changed files, as git status names them.
     SavePoint:
       type: object
       required: [name, note, kind]

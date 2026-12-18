@@ -203,15 +203,8 @@ func (s *Service) rollback(ctx context.Context, id, name, verb string, by audit.
 		if was != "running" {
 			return nil
 		}
-		if err := s.startWork(ctx, ig); err != nil {
-			return err
-		}
-		// The disk holds the agent's configuration as it was then.
-		agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
-		if err != nil {
-			return err
-		}
-		return s.applyConfig(ctx, ig.ID, agent, ig.SettingsJson)
+		// The disk holds the agent's configuration as it was then; the start pushes today's.
+		return s.startWork(ctx, ig)
 	}
 	return s.act(ctx, id, by, a)
 }

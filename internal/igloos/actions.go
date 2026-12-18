@@ -120,7 +120,13 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 	if err := s.awaitAgent(ctx, ig.ID, agent); err != nil {
 		return fmt.Errorf("the agent did not answer after the start: %w", err)
 	}
-	return nil
+	// Entitlements may have changed while it was stopped (spec §12.8, Resume);
+	// the reconciler brings the firewall and anything else back in line.
+	now, err := s.Get(ctx, ig.ID.String())
+	if err != nil {
+		return err
+	}
+	return s.applyConfig(ctx, ig.ID, agent, now.SettingsJson)
 }
 
 // resize gives the stopped container the cores, memory and docker its

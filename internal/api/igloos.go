@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
@@ -167,6 +168,62 @@ func (s *Server) SnapshotIgloo(ctx context.Context, request SnapshotIglooRequest
 			return ig, err
 		}
 		return s.igloos.Snapshot(ctx, id, note, keep, by)
+	})
+}
+
+// GetUnsavedWork lists a running igloo's repositories holding work on no
+// remote, to whoever may see it (spec §12.8).
+func (s *Server) GetUnsavedWork(ctx context.Context, request GetUnsavedWorkRequestObject) (GetUnsavedWorkResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return GetUnsavedWork401JSONResponse{unauthenticated}, nil
+	}
+	ig, see, _, err := s.iglooFor(ctx, session, request.Id.String(), "igloos.control")
+	if err != nil {
+		return nil, err
+	}
+	if !see {
+		return GetUnsavedWork404JSONResponse(noIgloo.body), nil
+	}
+	repos, checked := s.igloos.UnsavedWork(ctx, ig)
+	return GetUnsavedWork200JSONResponse{Checked: checked, Repos: unsavedRepos(repos)}, nil
+}
+
+func unsavedRepos(repos []agentapi.RepoStatus) []UnsavedRepo {
+	out := make([]UnsavedRepo, len(repos))
+	for i, r := range repos {
+		out[i] = UnsavedRepo{Dir: r.Dir, Branch: r.Branch, Changed: r.Changed, Unpushed: r.Unpushed, Files: append([]string{}, r.Files...)}
+	}
+	return out
+}
+
+// FinishIgloo saves a running igloo and stops it (spec §12.8).
+func (s *Server) FinishIgloo(ctx context.Context, request FinishIglooRequestObject) (FinishIglooResponseObject, error) {
+	var fin igloos.Finish
+	if b := request.Body; b != nil {
+		if b.Note != nil {
+			fin.Note = *b.Note
+		}
+		if b.Replace != nil {
+			fin.Replace = *b.Replace
+		}
+		fin.Anyway = b.SaveAnyway != nil && *b.SaveAnyway
+	}
+	if len([]rune(fin.Note)) > 200 || strings.ContainsFunc(fin.Note, unicode.IsControl) {
+		return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_request", Message: "Write a note of at most 200 characters, on one line."}})
+	}
+	if fin.Replace != "" && !savePointName.MatchString(fin.Replace) {
+		return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_request", Message: "Name a save point to replace, as the list of save points gives it."}})
+	}
+	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "finish", func(ctx context.Context, id string, by audit.Event) (igloos.Igloo, error) {
+		ig, err := s.igloos.Get(ctx, id)
+		if err != nil {
+			return ig, err
+		}
+		if fin.Keep, err = s.savePointsMax(ctx, ig.OwnerID.String()); err != nil {
+			return ig, err
+		}
+		return s.igloos.Finish(ctx, id, fin, by)
 	})
 }
 
@@ -354,6 +411,7 @@ func (s *Server) iglooActOn(ctx context.Context, session identity.Session, id, n
 	var busy *igloos.Busy
 	var no *igloos.Refusal
 	var confirm *unconfirmed
+	var unsaved *igloos.UnsavedWork
 	switch {
 	case errors.Is(err, igloos.ErrNotFound):
 		return refusedAnswer(noIgloo)
@@ -367,6 +425,10 @@ func (s *Server) iglooActOn(ctx context.Context, session identity.Session, id, n
 			status = http.StatusConflict
 		}
 		return refusedAnswer(refused{status: status, body: Error{Error: no.Code, Message: no.Message}})
+	case errors.As(err, &unsaved):
+		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "unsaved_work",
+			Message: "Some repositories hold work that is not pushed. A save point lives only on this server and is not a backup: push it first, or save anyway."},
+			details: map[string]any{"repos": unsavedRepos(unsaved.Repos)}})
 	case errors.As(err, &confirm):
 		return refusedAnswer(refused{status: http.StatusBadRequest,
 			body: Error{Error: "confirmation_required", Message: confirm.message}, details: confirm.details})
@@ -455,6 +517,7 @@ func (a answer) VisitCloneIntoIglooResponse(w http.ResponseWriter) error  { retu
 func (a answer) VisitStopIglooResponse(w http.ResponseWriter) error       { return a.write(w) }
 func (a answer) VisitRestartIglooResponse(w http.ResponseWriter) error    { return a.write(w) }
 func (a answer) VisitSnapshotIglooResponse(w http.ResponseWriter) error   { return a.write(w) }
+func (a answer) VisitFinishIglooResponse(w http.ResponseWriter) error     { return a.write(w) }
 func (a answer) VisitDeleteSavePointResponse(w http.ResponseWriter) error { return a.write(w) }
 func (a answer) VisitRestoreIglooResponse(w http.ResponseWriter) error    { return a.write(w) }
 func (a answer) VisitResetIglooResponse(w http.ResponseWriter) error      { return a.write(w) }

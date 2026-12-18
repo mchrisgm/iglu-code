@@ -299,3 +299,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
   Request access, and after Create the dialog follows the igloo to Ready.
 - Up to five personal presets in the new-igloo dialog: save the choices under a name
   and start from them later; they are checked again when used.
+- **Finish work** on a running igloo's card saves it and stops it: files and installed
+  tools are kept, running programs stop, and **Resume** starts it again with your
+  current settings. It first lists repositories with changed files or commits not
+  pushed, and asks which save point to replace when you keep as many as allowed.
+  Deleting a running igloo shows the same warning.
+- Running igloos are saved automatically every `saving.autosave_interval_hours`
+  (off by default), keeping the newest three autosaves.

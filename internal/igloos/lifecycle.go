@@ -43,6 +43,40 @@ func (s *Service) Park(ctx context.Context, id, why string) (Igloo, error) {
 	})
 }
 
+// Autosave takes the live autosave auto-<UTC time> of a running igloo,
+// after the agent flushes its disks, keeps the newest three and goes back to
+// running (spec §12.8, saving.autosave_interval_hours). Iglu asks, not a
+// person.
+func (s *Service) Autosave(ctx context.Context, id string) (Igloo, error) {
+	name := autoPrefix + s.Now().UTC().Format("20060102-150405")
+	return s.act(ctx, id, audit.Event{}, &action{
+		name: "autosave", from: []string{"running"}, to: "saving", detail: "Autosaving",
+		details: map[string]any{"save_point": name},
+		work: func(ctx context.Context, ig Igloo, _ string) error {
+			s.flush(ctx, ig)
+			if err := s.task(ctx, func() (string, error) {
+				return s.pve.Snapshot(ctx, ig.Node, int(ig.Vmid.Int32), name, "Autosaved by Iglu")
+			}); err != nil {
+				return fmt.Errorf("the autosave was not taken: %w", err)
+			}
+			return s.pruneAutosaves(ctx, ig)
+		},
+	})
+}
+
+// autosaveDue says whether an igloo that has been running since since is
+// due an autosave: every save, stop or start moves since, so the interval
+// counts from the last of them.
+func autosaveDue(settings []byte, since, now time.Time) (bool, error) {
+	var s struct {
+		Hours int `json:"saving.autosave_interval_hours"`
+	}
+	if err := json.Unmarshal(settings, &s); err != nil {
+		return false, fmt.Errorf("the igloo's settings cannot be read: %w", err)
+	}
+	return s.Hours > 0 && !now.Before(since.Add(time.Duration(s.Hours)*time.Hour)), nil
+}
+
 // pruneAutosaves deletes the oldest autosaves beyond keptAutosaves, each
 // audited (spec §12.8: pruning is never silent). An igloo on legal hold
 // keeps them all.

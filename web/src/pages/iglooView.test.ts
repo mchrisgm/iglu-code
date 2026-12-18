@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actions, busy, lifetimeText, repoText, sizeText, statusLabel, statusTone } from './iglooView'
+import { actions, busy, lifetimeText, repoText, sizeText, startLabel, statusLabel, statusTone, unsavedText } from './iglooView'
 
 describe('status', () => {
   it('words every status and marks running warm, error red', () => {
@@ -19,11 +19,16 @@ describe('status', () => {
   })
 
   it('offers start when stopped or saved and stop when running', () => {
-    expect(actions('stopped')).toEqual({ start: true, stop: false, remove: true })
-    expect(actions('saved')).toEqual({ start: true, stop: false, remove: true })
-    expect(actions('running')).toEqual({ start: false, stop: true, remove: true })
-    expect(actions('creating')).toEqual({ start: false, stop: false, remove: false })
-    expect(actions('error')).toEqual({ start: false, stop: false, remove: true })
+    expect(actions('stopped')).toEqual({ start: true, stop: false, finish: false, remove: true })
+    expect(actions('saved')).toEqual({ start: true, stop: false, finish: false, remove: true })
+    expect(actions('running')).toEqual({ start: false, stop: true, finish: true, remove: true })
+    expect(actions('creating')).toEqual({ start: false, stop: false, finish: false, remove: false })
+    expect(actions('error')).toEqual({ start: false, stop: false, finish: false, remove: true })
+  })
+
+  it('resumes a saved igloo and starts a stopped one', () => {
+    expect(startLabel('saved')).toBe('Resume')
+    expect(startLabel('stopped')).toBe('Start')
   })
 })
 
@@ -47,5 +52,13 @@ describe('facts', () => {
     expect(lifetimeText(made, { 'igloos.max_lifetime_days': 30 }, new Date('2027-01-02T10:00:00Z'))).toBe('Lifetime over')
     expect(lifetimeText(made, { 'igloos.max_lifetime_days': 0 }, new Date())).toBe('No time limit')
     expect(lifetimeText(made, {}, new Date())).toBe('No time limit')
+  })
+})
+
+describe('unsaved work', () => {
+  it('says what each repository holds that is on no remote', () => {
+    expect(unsavedText({ dir: 'notes', branch: 'main', changed: 2, unpushed: 0, files: [] })).toBe('notes on main: 2 changed files')
+    expect(unsavedText({ dir: 'api', branch: 'fix', changed: 1, unpushed: 3, files: [] })).toBe('api on fix: 1 changed file, 3 commits not pushed')
+    expect(unsavedText({ dir: 'web', branch: '', changed: 0, unpushed: 1, files: [] })).toBe('web: 1 commit not pushed')
   })
 })

@@ -150,7 +150,7 @@ template needs a `dev` user and git 2.31 or later (the token travels in git's
 alone, never on the command line or on disk). Only https addresses are cloned (spec
 §7: SSH to git hosts is blocked). A clone may take up to 10 minutes; use the shallow
 option for very large repositories. `GET /status` reports each repository there with
-its branch, changed files and unpushed commits.
+its branch, changed files (counted, and the first 20 named) and unpushed commits.
 
 Every minute, and at once when groups, policies, overrides, grants or settings change,
 Iglu reconciles each running igloo, eight at a time and from one Iglu instance at a

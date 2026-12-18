@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router'
-import { ApiError, deleteJSON, getJSON, postJSON, type Me } from '../api/client'
-import { Button, Card, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
+import { ApiError, deleteJSON, getJSON, postJSON, sendJSON, type Me } from '../api/client'
+import type { components } from '../api/schema'
+import { Button, Card, Dialog, EmptyState, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { NewIgloo } from './NewIgloo'
-import { actions, busy, lifetimeText, repoText, sizeText, statusLabel, statusTone, type Igloo } from './iglooView'
+import { actions, busy, lifetimeText, repoText, sizeText, startLabel, statusLabel, statusTone, unsavedText, type Igloo } from './iglooView'
+
+type UnsavedRepo = components['schemas']['UnsavedRepo']
+type SavePoint = components['schemas']['SavePoint']
 import './dashboard.css'
 
 /** How often the cards refresh while an igloo is on its way somewhere. */
@@ -93,6 +97,7 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
   const [doing, setDoing] = useState<'start' | 'stop'>()
   const [problem, setProblem] = useState('')
   const [deleting, setDeleting] = useState(false)
+  const [finishing, setFinishing] = useState(false)
   const can = actions(igloo.status)
   const size = sizeText(igloo.settings)
 
@@ -146,7 +151,12 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
       <div className="igloo__actions">
         {can.start && (
           <Button variant="primary" icon="play" loading={doing === 'start'} onClick={() => act('start')} data-tour="igloo-start">
-            Start
+            {startLabel(igloo.status)}
+          </Button>
+        )}
+        {can.finish && (
+          <Button variant="primary" icon="check" onClick={() => setFinishing(true)} data-tour="igloo-finish">
+            Finish work
           </Button>
         )}
         {can.stop && (
@@ -160,6 +170,16 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
           </Button>
         )}
       </div>
+      {finishing && (
+        <FinishWork
+          igloo={igloo}
+          onClose={() => setFinishing(false)}
+          onFinished={(i) => {
+            setFinishing(false)
+            onChanged(i)
+          }}
+        />
+      )}
       {deleting && (
         <DeleteIgloo
           igloo={igloo}
@@ -177,6 +197,7 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
 /** Deleting cannot be undone, so the person types the igloo's name (spec §12.6). */
 function DeleteIgloo({ igloo, onClose, onDeleted }: { igloo: Igloo; onClose: () => void; onDeleted: (i: Igloo) => void }) {
   const [typed, setTyped] = useState('')
+  const [unsaved] = useUnsaved(igloo)
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState('')
   const remove = () => {
@@ -202,6 +223,7 @@ function DeleteIgloo({ igloo, onClose, onDeleted }: { igloo: Igloo; onClose: () 
       }
     >
       <p>Its container, disk and every save point are deleted. Work not pushed to a repository is lost, and this cannot be undone.</p>
+      <Unsaved repos={unsaved} advice="Deleting the igloo loses it. Push it first if you want to keep it." />
       <TextField label={`Type ${igloo.name} to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} />
       {problem && (
         <p className="notice notice--error" role="alert">
@@ -209,5 +231,134 @@ function DeleteIgloo({ igloo, onClose, onDeleted }: { igloo: Igloo; onClose: () 
         </p>
       )}
     </Dialog>
+  )
+}
+
+/**
+ * Finish work saves a running igloo and stops it (spec §12.8). It warns
+ * first about repositories holding work on no remote, and asks which save
+ * point to replace when the igloo keeps as many as its policy allows.
+ */
+function FinishWork({ igloo, onClose, onFinished }: { igloo: Igloo; onClose: () => void; onFinished: (i: Igloo) => void }) {
+  const [unsaved, setUnsaved] = useUnsaved(igloo)
+  const [note, setNote] = useState('')
+  const [full, setFull] = useState<SavePoint[]>()
+  const [replace, setReplace] = useState('')
+  const [sending, setSending] = useState(false)
+  const [problem, setProblem] = useState('')
+  // One key for one finish: a retry after a dropped answer is not a second save.
+  const key = useRef(crypto.randomUUID())
+
+  const finish = () => {
+    setSending(true)
+    setProblem('')
+    const body = { note: note.trim() || undefined, save_anyway: (unsaved?.length ?? 0) > 0, replace: replace || undefined }
+    sendJSON<Igloo>('POST', `/api/igloos/${igloo.id}/finish`, body, { 'Idempotency-Key': key.current }).then(onFinished, (e: ApiError) => {
+      setSending(false)
+      key.current = crypto.randomUUID()
+      if (e.code === 'unsaved_work' && Array.isArray(e.details.repos)) {
+        setUnsaved(e.details.repos as UnsavedRepo[])
+        return
+      }
+      if (e.code === 'save_points_full') {
+        getJSON<{ save_points: SavePoint[] }>(`/api/igloos/${igloo.id}/save-points`).then(
+          ({ save_points }) => {
+            const named = save_points.filter((p) => p.kind === 'save')
+            setFull(named)
+            setReplace(named[0]?.name ?? '')
+          },
+          () => setProblem(e.detail),
+        )
+        return
+      }
+      setProblem(e.detail || `Unable to finish work on ${igloo.name}. Check your connection and try again.`)
+    })
+  }
+
+  const warn = (unsaved?.length ?? 0) > 0
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Finish work on ${igloo.name}?`}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" loading={sending} disabled={!unsaved || (full && !replace)} onClick={finish} data-tour="igloo-finish-confirm">
+            {full ? 'Replace and finish' : warn ? 'Save anyway' : 'Finish work'}
+          </Button>
+        </>
+      }
+    >
+      <p>Your files and installed tools are saved. Running programs stop, and the igloo uses no processors or memory until you resume it.</p>
+      <Unsaved repos={unsaved} advice="A save point lives only on this server and is not a backup. Push your work first, or save anyway." />
+      <TextField label="Note" help="Shown beside the save point. Optional." value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
+      {full &&
+        (full.length > 0 ? (
+          <Select
+            label="Save point to replace"
+            help="This igloo keeps as many named save points as your policy allows."
+            value={replace}
+            onChange={(e) => setReplace(e.target.value)}
+            data-tour="igloo-finish-replace"
+          >
+            {full.map((p) => (
+              <option key={p.name} value={p.name}>
+                {p.note ? `${p.name} (${p.note})` : p.name}
+              </option>
+            ))}
+          </Select>
+        ) : (
+          <p className="notice notice--error" role="alert">
+            This igloo keeps no named save points to replace. Ask an admin about your save point limit.
+          </p>
+        ))}
+      {problem && (
+        <p className="notice notice--error" role="alert">
+          {problem}
+        </p>
+      )}
+    </Dialog>
+  )
+}
+
+/** The repositories of a running igloo holding work on no remote, once asked (spec §12.8). */
+function useUnsaved(igloo: Igloo) {
+  const [repos, setRepos] = useState<UnsavedRepo[] | undefined>(igloo.status === 'running' ? undefined : [])
+  useEffect(() => {
+    if (igloo.status !== 'running') return
+    getJSON<{ repos: UnsavedRepo[] }>(`/api/igloos/${igloo.id}/unsaved-work`).then(
+      (w) => setRepos(w.repos),
+      () => setRepos([]), // Finish asks the agent again when it saves
+    )
+  }, [igloo.id, igloo.status])
+  return [repos, setRepos] as const
+}
+
+/** Warns about work on no remote, listing the repositories and their changed files. */
+function Unsaved({ repos, advice }: { repos?: UnsavedRepo[]; advice: string }) {
+  if (!repos) return <Skeleton label="Checking for work that is not pushed" />
+  if (repos.length === 0) return null
+  return (
+    <div className="callout" role="alert" data-tour="igloo-unsaved-work">
+      <Icon name="alert" />
+      <div>
+        <p>Some work is not pushed to a remote:</p>
+        <ul className="finish__repos">
+          {repos.map((r) => (
+            <li key={r.dir}>
+              {unsavedText(r)}
+              {r.files.length > 0 && (
+                <span className="finish__files">
+                  {r.files.join(', ')}
+                  {r.changed > r.files.length && ' …'}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+        <p>{advice}</p>
+      </div>
+    </div>
   )
 }

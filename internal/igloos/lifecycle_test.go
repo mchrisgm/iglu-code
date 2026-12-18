@@ -204,3 +204,41 @@ func TestIgloosOnABlockedTemplateRunUntilTheGraceEnds(t *testing.T) {
 		t.Errorf("starting an igloo on a blocked template: %s", code)
 	}
 }
+
+func TestARunningIglooIsAutosavedOnItsInterval(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	e := ents{"saving.autosave_interval_hours": "4"}
+	for k, v := range generous {
+		e[k] = v
+	}
+	id, _, r := f.running(t, e)
+	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"saving.autosave_interval_hours": 4}', status_at = now() - interval '3 hours' WHERE id = $1`, id)
+
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	ig, _ := f.Get(ctx, id.String())
+	if autos := f.autosaves(t, ig); len(autos) != 0 {
+		t.Fatalf("autosaved after 3 of 4 hours: %v", autos)
+	}
+
+	f.exec(t, `UPDATE igloos SET status_at = now() - interval '5 hours' WHERE id = $1`, id)
+	for range 2 {
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+		f.actions.Wait()
+	}
+	ig, _ = f.Get(ctx, id.String())
+	if autos := f.autosaves(t, ig); len(autos) != 1 {
+		t.Errorf("autosaves %v, want one", autos)
+	}
+	if status, _ := f.statusOf(t, id); status != "running" {
+		t.Errorf("after the autosave the igloo is %s", status)
+	}
+	if f.audits(t, "igloo.autosave", "success") != 1 {
+		t.Error("the autosave was not audited once")
+	}
+}

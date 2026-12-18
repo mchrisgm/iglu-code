@@ -51,9 +51,11 @@ func registerMockTemplate(ctx context.Context, pool *pgxpool.Pool) error {
 	})
 }
 
-// mockDial reaches the mock agent, whatever the igloo.
+// mockDial reaches the mock agent, whatever the igloo. Every mock igloo
+// holds one repository with changes that are not pushed, so the unsaved
+// work warnings can be seen (spec §12.8).
 func mockDial(netip.AddrPort, string, string) igloos.Agent {
-	return agentapi.Fake{Version: "mock"}
+	return agentapi.Fake{Version: "mock", Repos: []agentapi.RepoStatus{{Dir: "notes", Branch: "main", Changed: 2, Upstream: true, Files: []string{"draft.md", "ideas.md"}}}}
 }
 
 // bootMockAgents enrols every started mock igloo, as the agent in a real one

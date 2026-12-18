@@ -3,6 +3,7 @@ import type { components } from '../api/schema'
 export type Igloo = components['schemas']['Igloo']
 export type IglooStatus = Igloo['status']
 type Repo = components['schemas']['CloneRequest']
+type UnsavedRepo = components['schemas']['UnsavedRepo']
 type Settings = Record<string, unknown>
 
 const labels: Record<IglooStatus, string> = {
@@ -42,8 +43,20 @@ export const busy = (s: IglooStatus) => !settled.includes(s)
 export const actions = (s: IglooStatus) => ({
   start: s === 'stopped' || s === 'saved',
   stop: s === 'running',
+  finish: s === 'running',
   remove: !busy(s),
 })
+
+/** A saved igloo resumes where Finish work left it (spec §12.8). */
+export const startLabel = (s: IglooStatus) => (s === 'saved' ? 'Resume' : 'Start')
+
+/** "api on fix: 1 changed file, 3 commits not pushed". */
+export function unsavedText(r: UnsavedRepo): string {
+  const held = []
+  if (r.changed > 0) held.push(`${r.changed} changed ${r.changed === 1 ? 'file' : 'files'}`)
+  if (r.unpushed > 0) held.push(`${r.unpushed} ${r.unpushed === 1 ? 'commit' : 'commits'} not pushed`)
+  return `${r.branch ? `${r.dir} on ${r.branch}` : r.dir}: ${held.join(', ')}`
+}
 
 const gb = (mb: number) => `${Number((mb / 1024).toFixed(1))} GB`
 

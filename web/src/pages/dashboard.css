@@ -63,3 +63,15 @@
 .dashboard__head h1 {
   margin: 0;
 }
+
+.finish__repos {
+  margin: var(--space-1) 0;
+  padding-left: var(--space-4);
+}
+
+.finish__files {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
