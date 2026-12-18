@@ -1675,3 +1675,28 @@ and the two REST calls. A real sign-in needs a GitHub App.
 - **A role scoped to named groups** already opens those groups one by one, but
   not the list, and cannot be given yet. Both arrive with role assignments
   through groups (STATUS row 11c).
+
+## D-074: Creating, changing and deleting groups through the API (§5.1, §28)
+
+- **`POST /api/admin/groups`, `PATCH` and `DELETE /api/admin/groups/{group}`**
+  need `groups.manage` and a recent sign-in, like every admin change. `PATCH`
+  names the version it read and leaves alone what its body leaves out.
+- **A new group is checked against the cost centre in its body.** A role for
+  one cost centre creates groups in that cost centre only; a group with no
+  cost centre needs a role for the whole organisation.
+- **Moving a group to another cost centre needs `groups.manage` for both**,
+  so nobody moves a group into or out of the part they manage.
+- **Putting a group under another, or taking it out, needs `groups.manage`
+  for that other group too.** Nesting gives the members what the parent
+  grants, and leaving lifts what the parent restricts (§5.1: a child cannot
+  remove an inherited restriction), so both are the parent's manager's call.
+  A parent that does not exist is refused the same way for a partly scoped
+  role, so ids cannot be probed.
+- **Refusals**: 409 `name_taken`, `stale`, `builtin_group`, `has_children`;
+  422 `invalid`, `no_owner`, `unknown_owner`, `unknown_parent`,
+  `builtin_parent`, `cycle`, `too_deep`.
+- **Group changes are written to the server log** until the audit log exists
+  (§21), as role changes are.
+- **Owners are replaced through `PATCH`** for now; the `/owners`, `/members`
+  and `/external-links` routes, and what a group's owners may do without an
+  admin role, are the next slices (STATUS rows 11b3 to 11b5).

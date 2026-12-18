@@ -857,6 +857,37 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+    post:
+      operationId: createGroup
+      summary: Create a group.
+      description: |
+        Needs `groups.manage` for the new group's cost centre and for every
+        group it is nested under, and a sign-in from the last few minutes
+        (403 `step_up_required` without one). A group needs at least one
+        owner. 409 `name_taken` when another group has the name, whatever the
+        case.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GroupDraft"
+      responses:
+        "201":
+          description: The new group.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Group"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/groups/{group}:
     get:
       operationId: getGroup
@@ -882,6 +913,73 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: changeGroup
+      summary: Change a group.
+      description: |
+        Needs `groups.manage` for the group, for its new cost centre when that
+        changes, and for every group it is put under or taken out of; and a
+        sign-in from the last few minutes. What the body leaves out stays as
+        it is. 409 `stale` when the group changed since `version` was read,
+        409 `builtin_group` for a built-in group.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GroupChange"
+      responses:
+        "200":
+          description: The group after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Group"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteGroup
+      summary: Delete a group.
+      description: |
+        Needs `groups.manage` for the group and a sign-in from the last few
+        minutes. Its members, owners and links go with it. 409 `has_children`
+        while other groups are nested under it, 409 `builtin_group` for a
+        built-in group.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
   /api/admin/groups/{group}/members:
     get:
@@ -1922,6 +2020,58 @@ components:
           description: The groups nested under this one.
           items:
             $ref: "#/components/schemas/NamedRef"
+    GroupDraft:
+      type: object
+      required: [name, owners]
+      properties:
+        name:
+          type: string
+          description: 1 to 80 characters, unique whatever the case.
+        description:
+          type: string
+          maxLength: 500
+        cost_centre:
+          type: string
+          maxLength: 64
+        owners:
+          type: array
+          description: The people who own the group; at least one.
+          items:
+            type: string
+            format: uuid
+        parents:
+          type: array
+          description: The groups to nest it under.
+          items:
+            type: string
+            format: uuid
+    GroupChange:
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: integer
+          description: The group's version when it was read.
+        name:
+          type: string
+        description:
+          type: string
+          maxLength: 500
+        cost_centre:
+          type: string
+          maxLength: 64
+        owners:
+          type: array
+          description: Replaces the owners.
+          items:
+            type: string
+            format: uuid
+        parents:
+          type: array
+          description: Replaces the groups it is nested under.
+          items:
+            type: string
+            format: uuid
     GroupLink:
       type: object
       description: |
