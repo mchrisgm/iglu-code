@@ -73,6 +73,12 @@ takes away what the person already has: it merges with their value by the field'
 grant rule. The explanation of their entitlements names it as an approved access
 request, with its justification.
 
+People ask from **Profile → What you can use**, which lists every field they could
+request by category, with a lock on those they lack and where each value comes from.
+Their requests are listed below it, with **Withdraw** on an open one.
+
+- `GET /api/me/access-requests/fields` gives the fields a person can request and the
+  most days.
 - `GET /api/me/access-requests` lists one's own requests; `POST` makes one with
   `{"field": "igloos.cores", "value": 16, "justification": "…", "days": 7}`.
 - `POST /api/me/access-requests/{id}/withdraw` withdraws one's own open request.

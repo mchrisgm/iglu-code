@@ -1146,6 +1146,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/access-requests/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a person can request access to, and for how long.
+         * @description The definitions of the policy fields a person can ask for (spec
+         *     §5.5), so the Request access form can be drawn, and the most days
+         *     a request may ask for (`access_requests.max_days`).
+         */
+        get: operations["listRequestableFields"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/access-requests/{id}/withdraw": {
         parameters: {
             query?: never;
@@ -1724,6 +1746,10 @@ export interface components {
             sensitive: boolean;
             /** @description A change needs a second person's approval. */
             four_eyes: boolean;
+            /** @description Only when true; a number of 0 means no limit. */
+            zero_is_unlimited?: boolean;
+            /** @description Only when true; an empty list allows everything. */
+            empty_means_all?: boolean;
             since: string;
             /** @description The environment variable that sets the value at first start only. */
             env_seed?: string;
@@ -3785,6 +3811,31 @@ export interface operations {
             401: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listRequestableFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The fields. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        max_days: number;
+                        categories: components["schemas"]["SettingCategory"][];
+                        fields: components["schemas"]["SettingDefinition"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
         };
     };
     withdrawAccessRequest: {

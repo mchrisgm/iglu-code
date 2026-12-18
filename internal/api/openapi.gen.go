@@ -1209,6 +1209,9 @@ type SettingDefinition struct {
 	// Elem For a list, the type of its items.
 	Elem *string `json:"elem,omitempty"`
 
+	// EmptyMeansAll Only when true; an empty list allows everything.
+	EmptyMeansAll *bool `json:"empty_means_all,omitempty"`
+
 	// EnvSeed The environment variable that sets the value at first start only.
 	EnvSeed *string `json:"env_seed,omitempty"`
 
@@ -1244,6 +1247,9 @@ type SettingDefinition struct {
 	Subcategory string                `json:"subcategory"`
 	Type        SettingDefinitionType `json:"type"`
 	Unit        *string               `json:"unit,omitempty"`
+
+	// ZeroIsUnlimited Only when true; a number of 0 means no limit.
+	ZeroIsUnlimited *bool `json:"zero_is_unlimited,omitempty"`
 }
 
 // SettingDefinitionControl defines model for SettingDefinition.Control.
@@ -1762,6 +1768,9 @@ type ServerInterface interface {
 	// CreateAccessRequest Ask for a locked feature for some days.
 	// (POST /api/me/access-requests)
 	CreateAccessRequest(w http.ResponseWriter, r *http.Request)
+	// ListRequestableFields What a person can request access to, and for how long.
+	// (GET /api/me/access-requests/fields)
+	ListRequestableFields(w http.ResponseWriter, r *http.Request)
 	// WithdrawAccessRequest Withdraw one's own open request.
 	// (POST /api/me/access-requests/{id}/withdraw)
 	WithdrawAccessRequest(w http.ResponseWriter, r *http.Request, id AccessRequestId)
@@ -3152,6 +3161,20 @@ func (siw *ServerInterfaceWrapper) CreateAccessRequest(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// ListRequestableFields operation middleware
+func (siw *ServerInterfaceWrapper) ListRequestableFields(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRequestableFields(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // WithdrawAccessRequest operation middleware
 func (siw *ServerInterfaceWrapper) WithdrawAccessRequest(w http.ResponseWriter, r *http.Request) {
 
@@ -3708,6 +3731,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/settings", wrapper.ChangeSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/access-requests", wrapper.ListMyAccessRequests)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/access-requests", wrapper.CreateAccessRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/access-requests/fields", wrapper.ListRequestableFields)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/access-requests/{id}/withdraw", wrapper.WithdrawAccessRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/access-requests", wrapper.ListAccessRequestsToDecide)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/access-requests/{id}/decision", wrapper.DecideAccessRequest)
@@ -7568,6 +7592,45 @@ func (response CreateAccessRequest422JSONResponse) VisitCreateAccessRequestRespo
 	return err
 }
 
+type ListRequestableFieldsRequestObject struct {
+}
+
+type ListRequestableFieldsResponseObject interface {
+	VisitListRequestableFieldsResponse(w http.ResponseWriter) error
+}
+
+type ListRequestableFields200JSONResponse struct {
+	Categories []SettingCategory   `json:"categories"`
+	Fields     []SettingDefinition `json:"fields"`
+	MaxDays    int                 `json:"max_days"`
+}
+
+func (response ListRequestableFields200JSONResponse) VisitListRequestableFieldsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRequestableFields401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListRequestableFields401JSONResponse) VisitListRequestableFieldsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type WithdrawAccessRequestRequestObject struct {
 	Id AccessRequestId `json:"id"`
 }
@@ -8506,6 +8569,9 @@ type StrictServerInterface interface {
 	// CreateAccessRequest Ask for a locked feature for some days.
 	// (POST /api/me/access-requests)
 	CreateAccessRequest(ctx context.Context, request CreateAccessRequestRequestObject) (CreateAccessRequestResponseObject, error)
+	// ListRequestableFields What a person can request access to, and for how long.
+	// (GET /api/me/access-requests/fields)
+	ListRequestableFields(ctx context.Context, request ListRequestableFieldsRequestObject) (ListRequestableFieldsResponseObject, error)
 	// WithdrawAccessRequest Withdraw one's own open request.
 	// (POST /api/me/access-requests/{id}/withdraw)
 	WithdrawAccessRequest(ctx context.Context, request WithdrawAccessRequestRequestObject) (WithdrawAccessRequestResponseObject, error)
@@ -10191,6 +10257,30 @@ func (sh *strictHandler) CreateAccessRequest(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateAccessRequestResponseObject); ok {
 		if err := validResponse.VisitCreateAccessRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRequestableFields operation middleware
+func (sh *strictHandler) ListRequestableFields(w http.ResponseWriter, r *http.Request) {
+	var request ListRequestableFieldsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRequestableFields(ctx, request.(ListRequestableFieldsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRequestableFields")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRequestableFieldsResponseObject); ok {
+		if err := validResponse.VisitListRequestableFieldsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

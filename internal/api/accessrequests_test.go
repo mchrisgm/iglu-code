@@ -123,3 +123,26 @@ func TestAPersonWithdrawsTheirOwnOpenRequest(t *testing.T) {
 		t.Errorf("without a session = %d, want 401", rec.Code)
 	}
 }
+
+func TestThePersonSeesWhatTheyCanRequest(t *testing.T) {
+	s, _ := authServer(t)
+	nina := signIn(t, s, "microsoft", "nina")
+	rec := send(s, http.MethodGet, "/api/me/access-requests/fields", "", nina)
+	got := decode[struct {
+		MaxDays int `json:"max_days"`
+		Fields  []SettingDefinition
+	}](t, rec)
+	if rec.Code != http.StatusOK || got.MaxDays != 30 || len(got.Fields) == 0 {
+		t.Fatalf("fields = %d %s", rec.Code, rec.Body)
+	}
+	keys := map[string]bool{}
+	for _, f := range got.Fields {
+		keys[f.Key] = true
+	}
+	if !keys["igloos.cores"] || keys["defaults.dialog"] || keys["identity.step_up_window"] {
+		t.Errorf("keys = %v", keys)
+	}
+	if rec := call(s, http.MethodGet, "/api/me/access-requests/fields"); rec.Code != http.StatusUnauthorized {
+		t.Errorf("without a session = %d", rec.Code)
+	}
+}
