@@ -177,6 +177,61 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `sync.dotfiles` | Dotfiles | hard |
 | `sync.local_ide` | Local editor | hard |
 | `budget.hard_budget_stop` | Stop at the budget | hard |
+| `packages.package_profiles` | Package profiles | hard |
+| `packages.package_config_locked` | Lock package settings | advisory |
+| `packages.allow_public_registries` | Public registries | hard |
+| `source.providers` | Source providers | hard |
+| `source.git_push` | Push to repositories | hard |
+| `source.repo_allow_patterns` | Repositories | hard |
+| `source.pr_environments` | Pull request igloos | hard |
+| `source.repo_config` | Repository settings files | hard |
+| `projects.enabled` | Projects | hard |
+| `projects.max_projects` | Projects per person | hard |
+| `projects.create_repos` | Create repositories | hard |
+| `projects.repo_locations` | Repository locations | hard |
+| `projects.repo_templates` | Repository templates | hard |
+| `projects.naming_rules` | Naming rules | hard |
+| `projects.allowed_visibility` | Repository visibility | hard |
+| `projects.collaborators` | Project collaborators | hard |
+| `workspace.apps` | Workspace apps | hard |
+| `workspace.kinds` | Igloo kinds | hard |
+| `workspace.windows_templates` | Windows templates | hard |
+| `gpu.mode` | GPU | hard |
+| `gpu.models` | GPU models | hard |
+| `gpu.max_per_igloo` | GPUs per igloo | hard |
+| `gpu.max_running_hours` | GPU hours per run | hard |
+| `templates.publish_team` | Publish team templates | hard |
+| `templates.max_team_templates` | Team templates | hard |
+| `collab.collaboration` | Live collaboration | hard |
+| `collab.audience` | Collaborate with | hard |
+| `collab.pair_terminal` | Guest terminals | hard |
+| `collab.max_minutes` | Longest session | hard |
+| `saving.autosave_interval_hours` | Autosave every | hard |
+| `saving.save_points_max` | Named save points | hard |
+| `saving.archive_after_days` | Archive after | hard |
+| `saving.archive_retention_days` | Keep archives for | hard |
+| `saving.vm_ram_snapshots` | Save running programs | hard |
+| `jobs.jobs` | Jobs | hard |
+| `jobs.max_concurrent_jobs` | Jobs at once | hard |
+| `jobs.max_job_runtime_hours` | Longest job | hard |
+| `jobs.max_schedules` | Schedules | hard |
+| `hosting.enabled` | Hosting | hard |
+| `hosting.site_types` | Site types | hard |
+| `hosting.managed_processes` | Managed site processes | hard |
+| `hosting.max_exposure` | Widest audience | hard |
+| `hosting.audience` | Audience picker | hard |
+| `hosting.audience_groups` | Audience groups | hard |
+| `hosting.max_sites` | Sites per person | hard |
+| `hosting.keep_awake` | Keep awake | hard |
+| `hosting.wake_on_request` | Wake on request | hard |
+| `hosting.naming_rule` | Site naming rules | hard |
+| `hosting.local_forward` | Local forwarding | hard |
+| `ai.ai_providers` | AI providers | hard |
+| `ai.mcp` | Iglu for AI tools on laptops | hard |
+| `ai.mcp_logs` | Log laptop AI tool calls | hard |
+| `secrets.secret_names` | Secrets | hard |
+| `secrets.personal` | Personal secrets | hard |
+| `secrets.max_personal` | Personal secrets per person | hard |
 <!-- control-table:end -->
 
 ## Not implemented

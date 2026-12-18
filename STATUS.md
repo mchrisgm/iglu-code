@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** the rest of the plain policy fields (row 11e2).
+**Next task:** policy fields with object values (row 11e3).
 
 ## Open pull requests
 
-- `feat/p0-5.2-policy-fields`: the first policy fields in the settings registry and the README's hard-versus-advisory table (§5.2, §5.6).
+- `feat/p0-5.2-policy-fields-more`: the other plain policy fields (§5.2).
 
 ## Merged pull requests
 
@@ -87,6 +87,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#83](https://github.com/mchrisgm/iglu-code/pull/83) Admin → Groups list and a group's page (§5.1, §29).
 - [#84](https://github.com/mchrisgm/iglu-code/pull/84) Adding, importing and removing group members from a group's page (§5.1, §29).
 - [#85](https://github.com/mchrisgm/iglu-code/pull/85) Owners without a role reach Groups from the Admin link (§5.1).
+- [#86](https://github.com/mchrisgm/iglu-code/pull/86) The first policy fields in the settings registry and the README control table (§5.2, §5.6).
 
 ## P0 order of work
 
@@ -165,9 +166,9 @@ One feature is one branch and one pull request. Dependencies first.
 | 11d1 | **Admin → Groups**: list with search, a group's page (parents, children, owners, links, members marked direct, via external link or inherited) (D-081) | §5.1, §29 | done (#83) |
 | 11d2 | Adding, importing (list or CSV, with preview) and removing members from a group's page (D-082) | §5.1, §29 | done (#84) |
 | 11d3 | A way into Groups for owners without a role (`/api/me` says they own groups; Admin link and Groups section) (D-083) | §5.1, §29 | done (#85) |
-| 11e1 | Policy fields in the settings registry, first blocks (igloos, network, features, audit, sharing, hygiene, sync, budget): types, defaults, merge rules, enum order, hard or advisory; README control table (D-084) | §5.2, §5.6 | in review |
-| 11e2 | The other plain policy fields: packages, source, projects, workspace, gpu, templates, collab, saving, jobs, ai, secrets, and the plain parts of hosting and learning | §5.2 | |
-| 11e3 | Policy fields with object values, with their validators: data_access and data_access_restrict, download_approval, runtimes, code_quality, backup, learning tutorials, hosting max_days, defaults | §5.2, §8.3, §16 | |
+| 11e1 | Policy fields in the settings registry, first blocks (igloos, network, features, audit, sharing, hygiene, sync, budget): types, defaults, merge rules, enum order, hard or advisory; README control table (D-084) | §5.2, §5.6 | done (#86) |
+| 11e2 | The other plain policy fields: packages, source, projects, workspace apps and kinds, gpu, templates, collab, saving, jobs, the plain parts of hosting, ai, secrets (D-085) | §5.2 | in review |
+| 11e3 | Policy fields with object values, ranges or preferences, with their validators: data_access and data_access_restrict, download_approval, runtimes, code_quality, backup, the learning block, workspace default_app and VM size ranges, hosting ports and max_days, defaults | §5.2, §8.3, §16 | |
 | 11f | Stored policies (grant and restrict, versioned), attached to groups; built-in `no-access` on `Everyone`; policies API | §5.1, §28 | |
 | 11g | Entitlements: the merge, restrictions, global ceilings (declared per field then), cross-field rules, the explanation map, `GET /api/entitlements`, cache | §5.3 | |
 | 11h | `validate_settings(entitlements, settings)` | §5.4 | |

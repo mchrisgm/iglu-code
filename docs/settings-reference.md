@@ -589,6 +589,229 @@ Local editor. Whether a desktop editor may connect to the igloo through Iglu's S
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `workspace.apps`
+
+Workspace apps. The apps an igloo may run.
+
+| | |
+|---|---|
+| Type | list of enum (vscode, jupyterlab, rstudio, terminal, desktop) |
+| Default | `[]` |
+| Subcategory | Workspace apps |
+| Scopes | global, policy, user_override, igloo |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `workspace.kinds`
+
+Igloo kinds. What an igloo may be: a Linux container, a Linux virtual machine or a Windows virtual machine.
+
+| | |
+|---|---|
+| Type | list of enum (lxc, vm_linux, vm_windows) |
+| Default | `[]` |
+| Subcategory | Workspace apps |
+| Scopes | global, policy, user_override, igloo |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `workspace.windows_templates`
+
+Windows templates. The Windows templates igloos may be made from, by template ID.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Workspace apps |
+| Scopes | global, policy, user_override, igloo |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `gpu.mode`
+
+GPU. How an igloo may use a GPU: not at all, a shared GPU, a MIG slice of one, or a whole GPU.
+
+| | |
+|---|---|
+| Type | enum (none, shared, mig, dedicated) |
+| Default | `"none"` |
+| Subcategory | GPUs |
+| Scopes | global, policy, user_override, igloo |
+| Policy merge | most_permissive |
+| Control | hard |
+| Restart needed | igloo |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `gpu.models`
+
+GPU models. The GPU models an igloo may have, by model name.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | GPUs |
+| Scopes | global, policy, user_override, igloo |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | igloo |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `gpu.max_per_igloo`
+
+GPUs per igloo. How many GPUs one igloo may have.
+
+| | |
+|---|---|
+| Type | int, min 0 |
+| Default | `0` |
+| Subcategory | GPUs |
+| Scopes | global, policy, user_override, igloo |
+| Policy merge | max |
+| Control | hard |
+| Restart needed | igloo |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `gpu.max_running_hours`
+
+GPU hours per run. How long an igloo with a GPU may run before Iglu saves and stops it, so GPUs are not held idle.
+
+| | |
+|---|---|
+| Type | int, min 0, in hours |
+| Default | `0` |
+| Subcategory | GPUs |
+| Scopes | global, policy, user_override |
+| Policy merge | max |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `collab.collaboration`
+
+Live collaboration. Whether others may join an igloo live: not at all, to watch, or to edit alongside the owner.
+
+| | |
+|---|---|
+| Type | enum (off, watch, pair) |
+| Default | `"off"` |
+| Subcategory | Collaboration |
+| Scopes | global, policy, user_override, igloo |
+| Policy merge | most_permissive |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `collab.audience`
+
+Collaborate with. Who may be invited: people in a group the owner is in, or anyone who uses Iglu.
+
+| | |
+|---|---|
+| Type | enum (same_group, any_user) |
+| Default | `"same_group"` |
+| Subcategory | Collaboration |
+| Scopes | global, policy, user_override |
+| Policy merge | most_permissive |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `collab.pair_terminal`
+
+Guest terminals. Whether people pairing in an igloo may open terminals there. Their commands are recorded under their own names.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Collaboration |
+| Scopes | global, policy, user_override |
+| Policy merge | or |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `collab.max_minutes`
+
+Longest session. How long one collaboration session may last.
+
+| | |
+|---|---|
+| Type | int, min 0, in minutes |
+| Default | `240` |
+| Subcategory | Collaboration |
+| Scopes | global, policy, user_override |
+| Policy merge | max |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+## Templates
+
+### `templates.publish_team`
+
+Publish team templates. Whether a person may publish an igloo as a template for their team: never, with an owner's approval, or straight away.
+
+| | |
+|---|---|
+| Type | enum (off, owner_approval, auto) |
+| Default | `"off"` |
+| Subcategory | Team templates |
+| Scopes | global, policy, user_override |
+| Policy merge | most_permissive |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `templates.max_team_templates`
+
+Team templates. How many team templates a person may publish.
+
+| | |
+|---|---|
+| Type | int, min 0 |
+| Default | `0` |
+| Subcategory | Team templates |
+| Scopes | global, policy, user_override |
+| Policy merge | max |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Saving & archive
 
 ### `features.duplicate`
@@ -636,6 +859,91 @@ Export igloos. Whether an igloo may be exported as an archive: never, by admins 
 | Subcategory | Duplicate, transfer and export |
 | Scopes | global, policy, user_override |
 | Policy merge | most_permissive |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `saving.autosave_interval_hours`
+
+Autosave every. How often a running igloo is saved automatically. 0 turns it off.
+
+| | |
+|---|---|
+| Type | int, min 0, in hours |
+| Default | `0` |
+| Subcategory | Autosave and archive |
+| Scopes | global, policy, user_override, igloo |
+| Policy merge | max |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `saving.save_points_max`
+
+Named save points. How many named save points an igloo may keep, besides the rolling autosaves.
+
+| | |
+|---|---|
+| Type | int, min 0 |
+| Default | `0` |
+| Subcategory | Autosave and archive |
+| Scopes | global, policy, user_override |
+| Policy merge | max |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `saving.archive_after_days`
+
+Archive after. How long a saved igloo waits before it is moved to cold storage. 0 means it never is.
+
+| | |
+|---|---|
+| Type | int, min 0, in days, 0 means no limit |
+| Default | `14` |
+| Subcategory | Autosave and archive |
+| Scopes | global, policy, user_override |
+| Policy merge | max |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `saving.archive_retention_days`
+
+Keep archives for. How long an archived igloo is kept before it is deleted. 0 means it is kept for ever.
+
+| | |
+|---|---|
+| Type | int, min 0, in days, 0 means no limit |
+| Default | `90` |
+| Subcategory | Autosave and archive |
+| Scopes | global, policy, user_override |
+| Policy merge | max |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `saving.vm_ram_snapshots`
+
+Save running programs. Whether saving a virtual machine igloo keeps its memory, so programs are still running when it resumes.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Autosave and archive |
+| Scopes | global, policy, user_override, igloo |
+| Policy merge | or |
 | Control | hard |
 | Restart needed | none |
 | Needs a second approver | no |
@@ -695,6 +1003,337 @@ Extra domains. Further domains an igloo may reach in allowlist mode.
 | Sensitive | no |
 | Since | 0.1.0 |
 
+## Packages
+
+### `packages.package_profiles`
+
+Package profiles. The registry profiles an igloo may use for its package managers, by profile ID.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Profiles |
+| Scopes | global, policy, user_override, igloo |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | igloo |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `packages.package_config_locked`
+
+Lock package settings. Whether the package manager settings Iglu writes are locked against change by the person.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Profiles |
+| Scopes | global, policy, user_override |
+| Policy merge | or |
+| Control | advisory |
+| Restart needed | igloo |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `packages.allow_public_registries`
+
+Public registries. Whether public package registries such as PyPI and npm may be reached directly, in open network mode too.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Profiles |
+| Scopes | global, policy, user_override |
+| Policy merge | or |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+## Projects & repositories
+
+### `projects.enabled`
+
+Projects. Whether a person may make projects.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Projects |
+| Scopes | global, policy, user_override |
+| Policy merge | or |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `projects.max_projects`
+
+Projects per person. How many projects a person may own.
+
+| | |
+|---|---|
+| Type | int, min 0 |
+| Default | `0` |
+| Subcategory | Projects |
+| Scopes | global, policy, user_override |
+| Policy merge | max |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `projects.create_repos`
+
+Create repositories. Whether a person may create repositories from a project.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Projects |
+| Scopes | global, policy, user_override |
+| Policy merge | or |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `projects.repo_locations`
+
+Repository locations. Where new repositories may be created, by location ID.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Projects |
+| Scopes | global, policy, user_override |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `projects.repo_templates`
+
+Repository templates. The templates new repositories may start from, by template ID.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Projects |
+| Scopes | global, policy, user_override |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `projects.naming_rules`
+
+Naming rules. The naming rules new repositories follow, by rule ID. The first is the default, and the person may choose among the rest.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Projects |
+| Scopes | global, policy, user_override |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `projects.allowed_visibility`
+
+Repository visibility. The widest visibility a new repository may have: private, or internal to the organisation.
+
+| | |
+|---|---|
+| Type | enum (private, internal) |
+| Default | `"private"` |
+| Subcategory | Projects |
+| Scopes | global, policy, user_override |
+| Policy merge | most_permissive |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `projects.collaborators`
+
+Project collaborators. Whether a person may add collaborators to their projects.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Projects |
+| Scopes | global, policy, user_override |
+| Policy merge | or |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+## Source control
+
+### `source.providers`
+
+Source providers. The source control providers a person may connect igloos to.
+
+| | |
+|---|---|
+| Type | list of enum (azure_devops, github) |
+| Default | `[]` |
+| Subcategory | Repositories |
+| Scopes | global, policy, user_override |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `source.git_push`
+
+Push to repositories. Whether igloos get credentials that can push, rather than only read.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Repositories |
+| Scopes | global, policy, user_override |
+| Policy merge | or |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `source.repo_allow_patterns`
+
+Repositories. Which repositories may be cloned, as globs over org/project/repo. Empty means every repository the person can already see at the provider.
+
+| | |
+|---|---|
+| Type | list of string, empty means all |
+| Default | `[]` |
+| Subcategory | Repositories |
+| Scopes | global, policy, user_override |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `source.pr_environments`
+
+Pull request igloos. Whether igloos may be made for reviewing pull requests.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Pull request igloos |
+| Scopes | global, policy, user_override |
+| Policy merge | or |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `source.repo_config`
+
+Repository settings files. Whether a repository's .iglu.yml may shape its igloos: never, or only for trusted repositories.
+
+| | |
+|---|---|
+| Type | enum (off, trusted_only) |
+| Default | `"off"` |
+| Subcategory | Repository settings files |
+| Scopes | global, policy, user_override |
+| Policy merge | most_permissive |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+## AI assistants
+
+### `ai.ai_providers`
+
+AI providers. The AI assistants an igloo may reach, by provider ID from the catalogue. Empty means none.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Providers |
+| Scopes | global, policy, user_override, igloo |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `ai.mcp`
+
+Iglu for AI tools on laptops. Whether AI tools on a person's laptop may use Iglu: not at all, to read, or to act.
+
+| | |
+|---|---|
+| Type | enum (off, read, actions) |
+| Default | `"off"` |
+| Subcategory | Laptop AI tools |
+| Scopes | global, policy, user_override |
+| Policy merge | most_permissive |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `ai.mcp_logs`
+
+Log laptop AI tool calls. Whether every call a laptop AI tool makes to Iglu is logged. A requirement: the strictest value applies.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Laptop AI tools |
+| Scopes | global, policy, user_override |
+| Policy merge | strictest |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Files & downloads
 
 ### `features.file_upload`
@@ -725,6 +1364,265 @@ File download. Whether files may be downloaded from an igloo: never, after appro
 | Subcategory | Transfers |
 | Scopes | global, policy, user_override, igloo |
 | Policy merge | most_permissive |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+## Hosting & web names
+
+### `hosting.enabled`
+
+Hosting. Whether a person may host sites from their igloos.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Sites |
+| Scopes | global, policy, user_override |
+| Policy merge | or |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.site_types`
+
+Site types. What may be hosted: a live port, a live folder, or a snapshot of a folder.
+
+| | |
+|---|---|
+| Type | list of enum (live_port, static_live, static_snapshot) |
+| Default | `[]` |
+| Subcategory | Sites |
+| Scopes | global, policy, user_override |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.managed_processes`
+
+Managed site processes. Whether Iglu may keep a site's server process running for the person.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Sites |
+| Scopes | global, policy, user_override |
+| Policy merge | or |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.max_exposure`
+
+Widest audience. Who a site may be shown to at most: only its owner, people who use Iglu, or the whole firm.
+
+| | |
+|---|---|
+| Type | enum (private, iglu_users, firm) |
+| Default | `"private"` |
+| Subcategory | Sites |
+| Scopes | global, policy, user_override |
+| Policy merge | most_permissive |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.audience`
+
+Audience picker. Who the owner may pick as a site's audience: people in their groups, named groups, or anyone who uses Iglu.
+
+| | |
+|---|---|
+| Type | enum (same_group, groups, any_user) |
+| Default | `"same_group"` |
+| Subcategory | Sites |
+| Scopes | global, policy, user_override |
+| Policy merge | most_permissive |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.audience_groups`
+
+Audience groups. The groups that may be picked as an audience when the picker allows named groups, by group ID.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Sites |
+| Scopes | global, policy, user_override |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.max_sites`
+
+Sites per person. How many sites a person may have.
+
+| | |
+|---|---|
+| Type | int, min 0 |
+| Default | `0` |
+| Subcategory | Sites |
+| Scopes | global, policy, user_override |
+| Policy merge | max |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.keep_awake`
+
+Keep awake. Whether an igloo with a site may skip its idle stop: never, while the site is shared, or always (which needs a budget).
+
+| | |
+|---|---|
+| Type | enum (off, while_shared, always_on) |
+| Default | `"off"` |
+| Subcategory | Sites |
+| Scopes | global, policy, user_override |
+| Policy merge | most_permissive |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.wake_on_request`
+
+Wake on request. Whether a visit to a sleeping live site starts its igloo, if capacity and budget allow.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Sites |
+| Scopes | global, policy, user_override |
+| Policy merge | or |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.naming_rule`
+
+Site naming rules. The naming rules site names follow, by rule ID. The first is the default.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Sites |
+| Scopes | global, policy, user_override |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.local_forward`
+
+Local forwarding. Whether the iglu command-line tool may forward an igloo's ports to the person's computer. It needs file download on, since it would bypass it.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Sites |
+| Scopes | global, policy, user_override |
+| Policy merge | or |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+## Jobs
+
+### `jobs.jobs`
+
+Jobs. Whether a person may run jobs from their igloos: never, on demand, or on demand and on a schedule.
+
+| | |
+|---|---|
+| Type | enum (off, run_now, scheduled) |
+| Default | `"off"` |
+| Subcategory | Limits |
+| Scopes | global, policy, user_override |
+| Policy merge | most_permissive |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `jobs.max_concurrent_jobs`
+
+Jobs at once. How many jobs a person may have running at the same time.
+
+| | |
+|---|---|
+| Type | int, min 0 |
+| Default | `0` |
+| Subcategory | Limits |
+| Scopes | global, policy, user_override |
+| Policy merge | max |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `jobs.max_job_runtime_hours`
+
+Longest job. How long one job may run.
+
+| | |
+|---|---|
+| Type | int, min 0, in hours |
+| Default | `0` |
+| Subcategory | Limits |
+| Scopes | global, policy, user_override |
+| Policy merge | max |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `jobs.max_schedules`
+
+Schedules. How many job schedules a person may keep.
+
+| | |
+|---|---|
+| Type | int, min 0 |
+| Default | `0` |
+| Subcategory | Limits |
+| Scopes | global, policy, user_override |
+| Policy merge | max |
 | Control | hard |
 | Restart needed | none |
 | Needs a second approver | no |
@@ -779,6 +1677,57 @@ Secret scanning. Whether commits are checked for secrets before they leave the i
 | Scopes | global, policy, user_override, igloo |
 | Policy merge | strictest |
 | Control | advisory |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `secrets.secret_names`
+
+Secrets. The secrets from the firm's vault that an igloo may receive, by name or glob.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Secrets |
+| Scopes | global, policy, user_override, igloo |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `secrets.personal`
+
+Personal secrets. Whether a person may keep secrets of their own for their igloos.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Secrets |
+| Scopes | global, policy, user_override |
+| Policy merge | or |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `secrets.max_personal`
+
+Personal secrets per person. How many personal secrets a person may keep.
+
+| | |
+|---|---|
+| Type | int, min 0 |
+| Default | `0` |
+| Subcategory | Secrets |
+| Scopes | global, policy, user_override |
+| Policy merge | max |
+| Control | hard |
 | Restart needed | none |
 | Needs a second approver | yes |
 | Sensitive | no |

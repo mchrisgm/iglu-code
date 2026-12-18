@@ -105,6 +105,9 @@ func typeText(d Definition) string {
 	if d.ZeroIsUnlimited {
 		text += ", 0 means no limit"
 	}
+	if d.EmptyMeansAll {
+		text += ", empty means all"
+	}
 	return text
 }
 
