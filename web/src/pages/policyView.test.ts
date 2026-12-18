@@ -60,6 +60,7 @@ describe('decided', () => {
     expect(fromWords(step('restrict', true, { policy: 'Cap', version: 3, group: 'Everyone' }))).toBe('Capped by Cap v3, through Everyone')
     expect(fromWords(step('rule', true, { reason: 'would bypass file transfer controls' }))).toBe('Turned off: would bypass file transfer controls')
     expect(fromWords(step('override', true, { reason: 'Model training' }))).toBe('Set for this person by an override: Model training')
+    expect(fromWords(step('temporary_grant', true, { reason: 'Backtest' }))).toBe('Raised for this person by an approved access request: Backtest')
   })
 })
 

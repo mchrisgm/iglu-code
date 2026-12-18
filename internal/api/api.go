@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
@@ -55,6 +56,8 @@ type Config struct {
 	Policies *policies.Service
 	// Overrides reads and changes user overrides (spec §5.1).
 	Overrides *overrides.Service
+	// AccessRequests keeps access requests and temporary grants (spec §5.5).
+	AccessRequests *accessrequests.Service
 	// Entitlements works out what a person may do (spec §5.3).
 	Entitlements *entitlements.Service
 	// Environment says which bootstrap values the server was started with
@@ -87,6 +90,7 @@ type Server struct {
 	groups         *groups.Service
 	policies       *policies.Service
 	overrides      *overrides.Service
+	accessRequests *accessrequests.Service
 	entitlements   *entitlements.Service
 	providers      map[identity.Provider]identity.Authenticator
 	allowed        func() []identity.Provider
@@ -113,6 +117,7 @@ func New(cfg Config) *Server {
 		groups:         cfg.Groups,
 		policies:       cfg.Policies,
 		overrides:      cfg.Overrides,
+		accessRequests: cfg.AccessRequests,
 		entitlements:   cfg.Entitlements,
 		environment:    cfg.Environment,
 		stepUpWindow:   cfg.StepUpWindow,

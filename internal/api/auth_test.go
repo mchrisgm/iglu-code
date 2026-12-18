@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
@@ -66,13 +67,14 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	return New(Config{
-		Identity:     sessions,
-		Roles:        roles.New(pool),
-		Settings:     settings.New(pool),
-		Groups:       groups.New(pool),
-		Policies:     policies.New(pool),
-		Overrides:    overrides.New(pool),
-		Entitlements: entitlements.NewService(pool, settings.New(pool)),
+		Identity:       sessions,
+		Roles:          roles.New(pool),
+		Settings:       settings.New(pool),
+		Groups:         groups.New(pool),
+		Policies:       policies.New(pool),
+		Overrides:      overrides.New(pool),
+		AccessRequests: accessrequests.New(pool),
+		Entitlements:   entitlements.NewService(pool, settings.New(pool)),
 		Providers: map[identity.Provider]identity.Authenticator{
 			identity.Microsoft: mock.IdP(identity.Microsoft),
 			identity.GitHub:    mock.IdP(identity.GitHub),

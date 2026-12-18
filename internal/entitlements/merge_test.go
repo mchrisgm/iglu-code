@@ -260,3 +260,28 @@ func TestAUserOverrideSetsItsFieldsAndOnlyTheCeilingCapsIt(t *testing.T) {
 		t.Errorf("cores from %+v, want the grant", from)
 	}
 }
+
+func TestATemporaryGrantOnlyEverAddsAndOnlyTheCeilingCapsIt(t *testing.T) {
+	got := compute(t, Input{
+		Grants:    []Source{src("Developers", "Developers", 0, `{"igloos.cores":8,"network.egress_sets":["pypi"]}`)},
+		Restricts: []Source{src("Firm-Ceilings", "All Staff", 1, `{"igloos.cores":4,"features.docker":false}`)},
+		Ceilings:  raws(`{"igloos.cores":12}`),
+		Override:  &Override{Reason: "r", Fields: raws(`{"igloos.max_lifetime_days":40}`)},
+		Temporary: []Temporary{
+			{Field: "igloos.cores", Value: json.RawMessage(`16`), Reason: "Model training"},
+			{Field: "features.docker", Value: json.RawMessage(`true`), Reason: "Build images"},
+			{Field: "igloos.max_lifetime_days", Value: json.RawMessage(`35`), Reason: "less than they have"},
+			{Field: "network.egress_sets", Value: json.RawMessage(`["cran"]`), Reason: "R packages"},
+		},
+	})
+	want(t, got, "igloos.cores", "12") // loosens the restriction, held to the ceiling
+	want(t, got, "features.docker", "true")
+	want(t, got, "igloos.max_lifetime_days", "40") // never takes away what the override gave
+	want(t, got, "network.egress_sets", `["pypi","cran"]`)
+	if from := got["features.docker"].From(); from.Layer != LayerTemporary || from.Reason != "Build images" {
+		t.Errorf("docker from %+v, want the temporary grant", from)
+	}
+	if from := got["igloos.max_lifetime_days"].From(); from.Layer != LayerOverride {
+		t.Errorf("lifetime from %+v, want the override", from)
+	}
+}

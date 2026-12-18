@@ -2353,3 +2353,37 @@ themselves, "including nested groups". It does not say what
 - **Kept across a sign-in**: like the policy editor, the unsaved override
   comes back after a step-up sign-in, checked again before use.
 
+## D-104: Access requests and temporary grants (§5.5)
+
+- **What can be requested**: one policy field per request, among those an
+  override can set (`user_override` scope), except preferences, requirements
+  (`strictest`) and data source rules, which have their own requests (§8).
+  The value is checked against the registry. One open request per person and
+  field (409 `duplicate`); the requester can withdraw it.
+- **Duration**: whole days, 1 to the global setting `access_requests.max_days`
+  (default 30, at most 365), in Admins & roles → Access requests.
+- **Routing**: "owners of the user's groups" are the owners of the groups the
+  person is in directly or through a linked Entra group or GitHub team, not of
+  groups above them. They may decide at once. Holders of
+  `access_requests.decide` for the requester's part of the organisation may
+  decide once two business days have passed since the request, or at once
+  when no active person other than the requester owns any of their groups.
+  Before that helpdesk is refused with 403 `not_routed`, so the owners really
+  are first. Business days skip Saturdays and Sundays in the server's time
+  zone; a request made at a weekend counts from Monday 00:00. Holidays wait
+  for a calendar (#108).
+- **Who counts**: like admin roles and group ownership elsewhere, both count
+  only in a Microsoft session. A decision needs a recent sign-in (step-up).
+  Requesters never decide their own requests (§33, separation of duties),
+  checked in the service whatever the role.
+- **The grant** is written in the same transaction as the approval, ending at
+  approval time plus the days. In the merge it comes after the override and
+  before the global ceilings (§5.7 order; like D-102 it can loosen a
+  restriction for one person), and merges with the current value by the
+  field's grant rule, so it never takes anything away. The explanation step
+  is `temporary_grant`, with the justification as its reason. A notify
+  trigger on `grants` flushes the cache, and a cached entry ends at the first
+  grant's end.
+- **Later**: the 24 h warning, notices, audit events and igloo reconcile
+  wait for notifications, the audit log and igloos (#108); a log line stands
+  in for the audit event meanwhile.
