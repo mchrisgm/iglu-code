@@ -2125,3 +2125,18 @@ themselves, "including nested groups". It does not say what
 - **Data access rules** are collected from every grant and restrict policy;
   applying restrict entries to matching rules (§8.3) is 11g2, marked with a
   `shortcut:` comment.
+
+## D-093: Cross-field rules (§5.3 step 6)
+
+- After restrictions and ceilings, three rules keep a feature from opening a way
+  round file transfer: `sync.local_ide = ssh_gateway` needs `features.file_upload`
+  and `features.file_download` both `on`; `features.export` and
+  `hosting.local_forward` need `features.file_download = on` (§5.3 names them
+  "the same", and `approval` is not `on`, since both bypass the approval step).
+  Otherwise the field is set to off with the reason "would bypass file transfer
+  controls", which the explanation map shows as a `rule` step.
+- **Data access restrict entries** (§8.3) apply to the grant rules whose sources
+  match. A selector such as `class:restricted` can only be compared with a rule
+  such as `tag:market-data` through the sources both cover, and data sources are
+  P1 (§8). So entitlements collect restrict entries next to the rules, and
+  applying them lands with data sources; STATUS.md lists the gap.
