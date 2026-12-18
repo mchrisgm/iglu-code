@@ -38,6 +38,10 @@ loosen a restriction for that one person; the global ceilings still cap it. A pe
 has at most one override, and a change replaces it. Once its end date passes it stops
 counting at once, and it stays listed until someone removes it.
 
+**Admin → Overrides** lists them. **Give an override** finds the person, takes the
+reason, an optional last day, and the fields to set, chosen as in the policy editor.
+An override's page shows who changed it last, and has **Edit** and **Remove**.
+
 - `GET /api/admin/overrides` lists them; `GET /api/admin/overrides/{user}` reads one.
 - `PUT /api/admin/overrides/{user}` with `{"version": 0, "reason": "…",
   "fields": {"igloos.cores": 16}, "expires_at": "2027-01-31T18:00:00Z"}` creates one;

@@ -206,4 +206,4 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Admin → Settings shows each setting's per-group values and the people each reaches,
   and adds a value for a group in one step.
 - User overrides set policy fields for one person, with a reason and an optional end
-  date, through `/api/admin/overrides`.
+  date, through `/api/admin/overrides` and Admin → Overrides.

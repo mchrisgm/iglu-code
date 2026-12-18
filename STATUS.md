@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** user overrides on a person's page (row 11j2).
+**Next task:** access requests and temporary grants (row 11k).
 
 ## Open pull requests
 
-- `feat/p0-5.1-user-overrides`: user overrides, storage, merge and API (§5.1).
+- `feat/p0-5.1-overrides-screen`: Admin → Overrides, the list and editor (§5.1).
 
 ## Merged pull requests
 
@@ -105,6 +105,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#103](https://github.com/mchrisgm/iglu-code/pull/103) Admin → Policies, the policy list and editor (§5.2).
 - [#104](https://github.com/mchrisgm/iglu-code/pull/104) Policies and effective settings on a group's page (§5.1, §5.7).
 - [#105](https://github.com/mchrisgm/iglu-code/pull/105) Per-group values on a setting in Admin → Settings (§5.7).
+- [#106](https://github.com/mchrisgm/iglu-code/pull/106) User overrides: storage, merge and API (§5.1).
 
 ## P0 order of work
 
@@ -201,8 +202,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 11i1 | Admin → Policies: list, editor drawn from the registry, delete (D-099) | §5.2, §5.6 | done (#103) |
 | 11i2 | Attach and detach policies on a group's page; the group's **Effective settings** (D-100) | §5.1, §5.7 | done (#104) |
 | 11i3 | Per-group values on a setting in Admin → Settings, with **Add a value for a group** (D-101) | §5.7 | done (#105) |
-| 11j1 | User overrides: storage, the merge, the API (D-102) | §5.1, §5.3 | in review |
-| 11j2 | User overrides on a person's page in Admin → Users | §5.1 | |
+| 11j1 | User overrides: storage, the merge, the API (D-102) | §5.1, §5.3 | done (#106) |
+| 11j2 | Admin → Overrides: the list and the editor (D-103) | §5.1 | in review |
 | 11k | Access requests and temporary grants | §5.5 | |
 | 12 | Audit log | §21 | |
 | 13 | In-app notifications | §22 | |
