@@ -2244,3 +2244,24 @@ themselves, "including nested groups". It does not say what
   person with every igloo setting normalised and the violations, and changes
   nothing. Capacity, cost and budget estimates join it with those features
   (§6). At most 200 settings per call.
+
+## D-099: The policy editor (§5.2)
+
+- **Fields from the registry**: `GET /api/admin/policies/fields` serves the
+  definitions with policy scope under `policies.read` (for any part of the
+  organisation), since the whole registry needs `system.read` for the whole
+  organisation. Both answer with the same `SettingsRegistry` shape.
+- **One field at a time**: the editor lists only the fields a policy sets, and
+  "Add a field" offers the rest by category. Each value is edited in the same
+  control as Admin → Settings, objects still as JSON (#88). Advisory fields
+  carry an "Advisory" badge (§5.6).
+- **Saved whole**: create sends the draft; save sends it with the version read
+  (a stale version is refused); the editor shows the server's reason beside
+  the name, the description or the field it names. Name and description
+  refusals now name their field.
+- **Delete** is offered only for a policy on no group, since the server
+  refuses the rest. Built-in policies are read-only.
+- **Sign-in again**: the draft is kept across a step-up sign-in and checked
+  again on return, like role and settings drafts.
+- **Split**: 11i1 the list and editor, 11i2 attaching on a group's page with
+  its effective settings, 11i3 per-group values in Admin → Settings.

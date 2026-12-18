@@ -1231,6 +1231,13 @@ type SettingsChecked struct {
 	Violations []SettingViolation `json:"violations"`
 }
 
+// SettingsRegistry defines model for SettingsRegistry.
+type SettingsRegistry struct {
+	// Categories In the order of the dashboard's navigation.
+	Categories []SettingCategory   `json:"categories"`
+	Settings   []SettingDefinition `json:"settings"`
+}
+
 // Provider defines model for Provider.
 type Provider = ProviderID
 
@@ -1465,6 +1472,9 @@ type ServerInterface interface {
 	// CreatePolicy Create a policy.
 	// (POST /api/admin/policies)
 	CreatePolicy(w http.ResponseWriter, r *http.Request)
+	// ListPolicyFields The definitions of the fields a policy can set.
+	// (GET /api/admin/policies/fields)
+	ListPolicyFields(w http.ResponseWriter, r *http.Request)
 	// DeletePolicy Delete a policy.
 	// (DELETE /api/admin/policies/{policy})
 	DeletePolicy(w http.ResponseWriter, r *http.Request, policy openapi_types.UUID)
@@ -2085,6 +2095,20 @@ func (siw *ServerInterfaceWrapper) CreatePolicy(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreatePolicy(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPolicyFields operation middleware
+func (siw *ServerInterfaceWrapper) ListPolicyFields(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPolicyFields(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3191,6 +3215,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/groups/{group}/policies/{policy}", wrapper.DetachGroupPolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies", wrapper.ListPolicies)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/policies", wrapper.CreatePolicy)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies/fields", wrapper.ListPolicyFields)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/policies/{policy}", wrapper.DeletePolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies/{policy}", wrapper.GetPolicy)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/policies/{policy}", wrapper.ChangePolicy)
@@ -4692,6 +4717,55 @@ func (response CreatePolicy422JSONResponse) VisitCreatePolicyResponse(w http.Res
 	return err
 }
 
+type ListPolicyFieldsRequestObject struct {
+}
+
+type ListPolicyFieldsResponseObject interface {
+	VisitListPolicyFieldsResponse(w http.ResponseWriter) error
+}
+
+type ListPolicyFields200JSONResponse SettingsRegistry
+
+func (response ListPolicyFields200JSONResponse) VisitListPolicyFieldsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPolicyFields401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListPolicyFields401JSONResponse) VisitListPolicyFieldsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPolicyFields403JSONResponse Error
+
+func (response ListPolicyFields403JSONResponse) VisitListPolicyFieldsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeletePolicyRequestObject struct {
 	Policy openapi_types.UUID `json:"policy"`
 }
@@ -5801,11 +5875,7 @@ type GetSettingsRegistryResponseObject interface {
 	VisitGetSettingsRegistryResponse(w http.ResponseWriter) error
 }
 
-type GetSettingsRegistry200JSONResponse struct {
-	// Categories In the order of the dashboard's navigation.
-	Categories []SettingCategory   `json:"categories"`
-	Settings   []SettingDefinition `json:"settings"`
-}
+type GetSettingsRegistry200JSONResponse SettingsRegistry
 
 func (response GetSettingsRegistry200JSONResponse) VisitGetSettingsRegistryResponse(w http.ResponseWriter) error {
 
@@ -7070,6 +7140,9 @@ type StrictServerInterface interface {
 	// CreatePolicy Create a policy.
 	// (POST /api/admin/policies)
 	CreatePolicy(ctx context.Context, request CreatePolicyRequestObject) (CreatePolicyResponseObject, error)
+	// ListPolicyFields The definitions of the fields a policy can set.
+	// (GET /api/admin/policies/fields)
+	ListPolicyFields(ctx context.Context, request ListPolicyFieldsRequestObject) (ListPolicyFieldsResponseObject, error)
 	// DeletePolicy Delete a policy.
 	// (DELETE /api/admin/policies/{policy})
 	DeletePolicy(ctx context.Context, request DeletePolicyRequestObject) (DeletePolicyResponseObject, error)
@@ -7826,6 +7899,30 @@ func (sh *strictHandler) CreatePolicy(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreatePolicyResponseObject); ok {
 		if err := validResponse.VisitCreatePolicyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPolicyFields operation middleware
+func (sh *strictHandler) ListPolicyFields(w http.ResponseWriter, r *http.Request) {
+	var request ListPolicyFieldsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListPolicyFields(ctx, request.(ListPolicyFieldsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPolicyFields")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPolicyFieldsResponseObject); ok {
+		if err := validResponse.VisitListPolicyFieldsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

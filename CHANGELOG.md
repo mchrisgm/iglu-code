@@ -199,3 +199,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   second of any change to groups, memberships, policies or settings.
 - `POST /api/igloos/validate-settings` checks igloo settings against the signed-in
   person's entitlements: settings may be stricter, never wider.
+- Admin → Policies lists policies and lets a policy admin create, change and delete
+  them, choosing fields from the settings registry.

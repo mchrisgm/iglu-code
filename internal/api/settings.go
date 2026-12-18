@@ -156,7 +156,18 @@ func settingValue(def registry.Definition, v settings.Value) SettingValue {
 // GetSettingsRegistry serves every setting's definition, so the dashboard
 // builds its forms from the same list the server validates with (spec §5.7).
 func (s *Server) GetSettingsRegistry(_ context.Context, _ GetSettingsRegistryRequestObject) (GetSettingsRegistryResponseObject, error) {
-	out := GetSettingsRegistry200JSONResponse{
+	return GetSettingsRegistry200JSONResponse(definitions(func(registry.Definition) bool { return true })), nil
+}
+
+// ListPolicyFields answers with the definitions a policy can set (spec §5.2),
+// for the policy editor.
+func (s *Server) ListPolicyFields(_ context.Context, _ ListPolicyFieldsRequestObject) (ListPolicyFieldsResponseObject, error) {
+	return ListPolicyFields200JSONResponse(definitions(func(d registry.Definition) bool { return slices.Contains(d.Scopes, registry.ScopePolicy) })), nil
+}
+
+// definitions maps the registry's definitions that keep accepts, and every category.
+func definitions(keep func(registry.Definition) bool) SettingsRegistry {
+	out := SettingsRegistry{
 		Categories: []SettingCategory{},
 		Settings:   []SettingDefinition{},
 	}
@@ -164,6 +175,9 @@ func (s *Server) GetSettingsRegistry(_ context.Context, _ GetSettingsRegistryReq
 		out.Categories = append(out.Categories, SettingCategory{Id: c.ID, Name: c.Name})
 	}
 	for _, d := range registry.All() {
+		if !keep(d) {
+			continue
+		}
 		def := SettingDefinition{
 			Key:         d.Key,
 			Label:       d.Label,
@@ -196,7 +210,7 @@ func (s *Server) GetSettingsRegistry(_ context.Context, _ GetSettingsRegistryReq
 		}
 		out.Settings = append(out.Settings, def)
 	}
-	return out, nil
+	return out
 }
 
 // Environment notes which of the bootstrap values are set, so that only that

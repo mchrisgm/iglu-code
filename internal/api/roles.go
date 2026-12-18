@@ -44,6 +44,7 @@ var adminOperations = map[string]roles.Permission{
 	"CheckAccess":         "roles.read",
 
 	"GetSettingsRegistry": "system.read",
+	"ListPolicyFields":    "policies.read",
 	"ListSettings":        "system.read",
 	"GetSystemSettings":   "system.read",
 	"ChangeSettings":      "settings.manage",
@@ -79,7 +80,7 @@ var adminOperations = map[string]roles.Permission{
 // Setting definitions are the same for everyone and hold no values. A new
 // group is nowhere until its body says where, so CreateGroup checks that itself.
 // A policy holds the same values wherever it is attached.
-var reachLists = map[string]bool{"ListUsers": true, "GetSettingsRegistry": true, "ListGroups": true, "CreateGroup": true,
+var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "GetSettingsRegistry": true, "ListGroups": true, "CreateGroup": true,
 	"ListPolicies": true, "GetPolicy": true}
 
 // ownerOperations are what owning a group opens without any role (spec

@@ -15,6 +15,7 @@ import { NotFound } from './pages/NotFound'
 import { Profile } from './pages/Profile'
 import { RoleEditorPage } from './pages/RoleEditor'
 import { RolePage, Roles } from './pages/Roles'
+import { Policies, PolicyPage } from './pages/Policies'
 import { Settings } from './pages/Settings'
 import { Dashboard, Shell } from './pages/Shell'
 import { SignIn } from './pages/SignIn'
@@ -40,6 +41,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/users" element={<Users />} />
           <Route path="admin/groups" element={<Groups />} />
           <Route path="admin/groups/:id" element={<GroupPage />} />
+          <Route path="admin/policies" element={<Policies />} />
+          <Route path="admin/policies/:id" element={<PolicyPage />} />
           <Route path="admin/settings" element={<Settings />} />
           <Route path="admin/settings/:category" element={<Settings />} />
           <Route path="admin/assignments/new" element={<GiveRolePage />} />

@@ -106,6 +106,7 @@ const adminSections = [
   { name: 'Roles & admins', to: '/admin/roles', needs: 'roles.read', under: '/admin/' },
   { name: 'Users', to: '/admin/users', needs: 'users.read', under: '/admin/users' },
   { name: 'Groups', to: '/admin/groups', needs: 'groups.read', under: '/admin/groups' },
+  { name: 'Policies', to: '/admin/policies', needs: 'policies.read', under: '/admin/policies' },
   { name: 'Settings', to: '/admin/settings', needs: 'system.read', under: '/admin/settings' },
 ]
 
