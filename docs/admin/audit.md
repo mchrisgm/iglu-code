@@ -52,3 +52,32 @@ is prefixed with `'`. Each export is itself recorded as `audit.export`.
 `GET /api/admin/audit/verify` recomputes every event's hash in order and answers
 `{"ok": true, "checked": n}`, or `ok: false` with `broken_at`, the first event that
 was changed, removed or reordered. Everything from there on can no longer be trusted.
+
+## The nightly check
+
+At about 03:00 UTC Iglu checks the whole chain, as `/verify` does, and records the
+result as `audit.verify`. With several instances, the first one to get there does the
+check and the others find it done. A break is recorded as `failure` with `broken_at`,
+and logged as an error. An alert to admins follows once notifications are built
+([#119](https://github.com/mchrisgm/iglu-code/issues/119)).
+
+## Copying the log to a file
+
+Set `AUDIT_LOG_FILE` to an absolute path, such as `/var/log/iglu/audit.jsonl`. Iglu
+writes each new event there within about five seconds, as one JSON line:
+
+```json
+{"id":42,"ts":"2026-12-18T14:38:52.1Z","actor_user_id":"05bf…","actor_roles":["auditor"],"auth_provider":"microsoft","session_id":"849c…","action":"auth.login","target_type":"user","target_id":"05bf…","outcome":"success","request_id":"cce8…","details":{},"prev_hash":"…","hash":"…"}
+```
+
+- Lines hold user IDs but no names, addresses or browsers. Those are sealed in the
+  database so that erasing a person (§21.1) leaves no readable copy anywhere. Use the
+  Audit log screen or the export to see names.
+- At the first write of a new UTC day the file is renamed with the old day's date,
+  such as `audit-2026-12-18.jsonl`, and a new one is started. Remove old files with
+  your SIEM's own retention.
+- After a restart Iglu carries on from the last line it wrote. If there is no file
+  yet, it copies the whole log first.
+- The file is created readable by the Iglu user only (`0600`).
+- Give each Iglu instance its own path. Two instances writing one file would copy every
+  event twice.

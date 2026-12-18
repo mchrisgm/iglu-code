@@ -2541,3 +2541,31 @@ themselves, "including nested groups". It does not say what
   this replaces the "key that dies with the process" choices in D-027 and D-034
   for mock mode only. Real deployments still refuse to start without
   `IGLU_ENC_KEYS`.
+
+## D-112: The audit file sink and the nightly chain check (§21)
+
+- **Split.** Row 12e became 12e1 (this: file sink and nightly check) and 12e2
+  (retention, with checkpoints and an archive).
+- **What a line holds.** A line is the stored row with the sealed fields (name,
+  address, browser) and the UPN index left out, and the hashes in hex. A plain copy of
+  personal fields outside the database would survive crypto-shredding (§21.1), so it
+  is never written. A SIEM correlates by user ID. The hashes let anyone check the
+  copy against the chain.
+- **Tailing, not hooking.** The sink reads committed rows after the last ID it wrote,
+  every five seconds. It never writes from inside `Record`, where a rolled-back
+  transaction would leave a line for an event that never happened. On start it reads
+  the last line of today's file, or else of the newest dated file. With neither, it
+  copies the whole log. Each page is written and synced in one go, and a line cut
+  short by a crash is skipped, so a crash can repeat lines but never lose one.
+- **Rotation** happens at the first write of a new UTC day:
+  `audit.jsonl` → `audit-YYYY-MM-DD.jsonl`. Iglu deletes no files: retention is
+  the SIEM's.
+- **One instance per path.** Instances don't coordinate over a file. The README says
+  to give each its own path.
+- **The nightly check** runs at about 03:00 UTC. It skips the check when an
+  `audit.verify` event already exists for that UTC day, so several instances check
+  once between them. A very rare race may check twice, which is harmless. The result
+  is recorded as `audit.verify`: `success` with `checked`, or `failure` with
+  `broken_at`. The alert is an error log line until notifications land (#119).
+- **`AUDIT_LOG_FILE`** keeps the spec's name, without the `IGLU_` prefix. It must be
+  an absolute path in a folder that exists, and Iglu refuses to start otherwise.
