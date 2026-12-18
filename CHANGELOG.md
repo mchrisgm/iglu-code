@@ -185,3 +185,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Policies are stored: named bundles of policy-field values that grant or
   restrict, checked against the settings registry. Iglu creates the built-in
   `no-access` policy and puts it on `Everyone` the first time it starts.
+- Policies can be read, created, changed, deleted and attached to groups through
+  `/api/admin/policies` and `/api/admin/groups/{group}/policies`. See
+  [Policies](docs/admin/policies.md).

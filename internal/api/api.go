@@ -15,6 +15,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 )
@@ -48,6 +49,8 @@ type Config struct {
 	Settings *settings.Service
 	// Groups reads and changes Iglu's own groups (spec §5.1).
 	Groups *groups.Service
+	// Policies reads and changes policies and what groups carry them (spec §5.1).
+	Policies *policies.Service
 	// Environment says which bootstrap values the server was started with
 	// (see Environment). Their values never reach this package.
 	Environment map[string]bool
@@ -76,6 +79,7 @@ type Server struct {
 	settings       *settings.Service
 	environment    map[string]bool
 	groups         *groups.Service
+	policies       *policies.Service
 	providers      map[identity.Provider]identity.Authenticator
 	allowed        func() []identity.Provider
 	mock           bool
@@ -99,6 +103,7 @@ func New(cfg Config) *Server {
 		roles:          cfg.Roles,
 		settings:       cfg.Settings,
 		groups:         cfg.Groups,
+		policies:       cfg.Policies,
 		environment:    cfg.Environment,
 		stepUpWindow:   cfg.StepUpWindow,
 		providers:      cfg.Providers,

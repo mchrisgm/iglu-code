@@ -2069,3 +2069,25 @@ themselves, "including nested groups". It does not say what
 - Who may attach is the API's call (11f3): attaching is a policy change, so it
   will need `policies.propose` (§4.1) and, from P1, a change request (§13.1).
 
+
+## D-091: The policies API (§5.1, §28)
+
+- **Routes**: `GET/POST /api/admin/policies`, `GET/PUT/DELETE
+  /api/admin/policies/{policy}`, `GET/POST /api/admin/groups/{group}/policies`
+  and `DELETE /api/admin/groups/{group}/policies/{policy}`. `PUT` replaces the
+  whole policy (a policy is one bundle of values, so a partial change would
+  leave the reader guessing what else is set) and names the version it read.
+- **Who may**: both permissions are scopeable (§4.1), but a policy has no place
+  in the organisation of its own: it holds the same values wherever it is
+  attached. So reading policies needs `policies.read` anywhere (like the
+  settings registry), and writing one needs `policies.propose` for the whole
+  organisation, since a change reaches every group that carries it, now or
+  later. Attaching and detaching are checked against the group, so a role for
+  one cost centre puts existing policies on that cost centre's groups. A
+  group's list of policies needs `policies.read` for the group.
+- **Errors** follow the groups and roles API: `stale`, `builtin_policy`,
+  `name_taken`, `attached` (409); `invalid`, `invalid_field`, `wrong_kind`
+  (422, the last two with `details.field`); `not_found` for a missing policy or
+  group and `not_attached` (404).
+- **Applied at once in P0**, as D-089 says; from P1 these calls return a change
+  request (§13.1, §28).

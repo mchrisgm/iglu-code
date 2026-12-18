@@ -1283,6 +1283,260 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/groups/{group}/policies:
+    get:
+      operationId: listGroupPolicies
+      summary: The policies attached to a group itself.
+      description: |
+        Needs `policies.read` for the group. Policies the group gets from the
+        groups above it are not listed.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The group's policies, built-in first, then by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [policies]
+                properties:
+                  policies:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Policy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: attachGroupPolicy
+      summary: Attach a policy to a group.
+      description: |
+        Needs `policies.propose` for the group and a sign-in from the last few
+        minutes. The policy reaches the group's members and the members of
+        every group below it. Attaching it again changes nothing.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [policy]
+              properties:
+                policy:
+                  type: string
+                  format: uuid
+      responses:
+        "204":
+          description: Attached.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/groups/{group}/policies/{policy}:
+    delete:
+      operationId: detachGroupPolicy
+      summary: Take a policy off a group.
+      description: |
+        Needs `policies.propose` for the group and a sign-in from the last few
+        minutes. 404 `not_attached` when the policy is not on the group.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: policy
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Taken off.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/policies:
+    get:
+      operationId: listPolicies
+      summary: List policies.
+      description: |
+        Needs `policies.read` for any part of the organisation: what a policy
+        holds is the same wherever it is attached. Built-in policies first,
+        then by name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The policies.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [policies]
+                properties:
+                  policies:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Policy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createPolicy
+      summary: Create a policy.
+      description: |
+        Needs `policies.propose` for the whole organisation, since a policy
+        can be attached anywhere, and a sign-in from the last few minutes.
+        Each field is checked against the settings registry: 422
+        `invalid_field` or `wrong_kind` name the field in `details.field`.
+        409 `name_taken` when another policy has the name, whatever the case.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PolicyDraft"
+      responses:
+        "201":
+          description: The new policy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Policy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/policies/{policy}:
+    get:
+      operationId: getPolicy
+      summary: One policy.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: policy
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The policy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Policy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: changePolicy
+      summary: Replace a policy.
+      description: |
+        Needs `policies.propose` for the whole organisation and a sign-in from
+        the last few minutes. The body replaces the whole policy; fields it
+        leaves out are no longer set. 409 `stale` when the policy changed
+        since `version` was read, 409 `builtin_policy` for a built-in one.
+      tags: [admin]
+      parameters:
+        - name: policy
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/PolicyDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The policy's version when it was read.
+      responses:
+        "200":
+          description: The policy after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Policy"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deletePolicy
+      summary: Delete a policy.
+      description: |
+        Needs `policies.propose` for the whole organisation and a sign-in from
+        the last few minutes. 409 `attached` while a group has it, 409
+        `builtin_policy` for a built-in one.
+      tags: [admin]
+      parameters:
+        - name: policy
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/users/{user}/suspend:
     post:
       operationId: suspendUser
@@ -2416,6 +2670,56 @@ components:
                 Whether the reader may add, import and remove this group's
                 members: `groups.members.manage` for the group, or owning it.
                 Always false for a built-in group.
+    Policy:
+      type: object
+      description: A named bundle of policy-field values that grants or restricts (spec §5.1).
+      required: [id, name, description, kind, fields, builtin, version, updated_at, attached]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        kind:
+          $ref: "#/components/schemas/PolicyKind"
+        fields:
+          type: object
+          description: The values the policy sets, by settings-registry key.
+          additionalProperties: true
+        builtin:
+          type: boolean
+          description: Built-in policies ship with Iglu and cannot be changed or deleted.
+        version:
+          type: integer
+          description: Goes up with every change; a change names the version it read.
+        updated_at:
+          type: string
+          format: date-time
+        attached:
+          type: integer
+          description: How many groups the policy is attached to.
+    PolicyKind:
+      type: string
+      description: A grant policy adds what people may do; a restrict policy caps it.
+      enum: [grant, restrict]
+    PolicyDraft:
+      type: object
+      required: [name, kind]
+      properties:
+        name:
+          type: string
+          description: 1 to 80 characters, unique whatever the case.
+        description:
+          type: string
+          maxLength: 500
+        kind:
+          $ref: "#/components/schemas/PolicyKind"
+        fields:
+          type: object
+          description: The values to set, by settings-registry key; only fields with policy scope.
+          additionalProperties: true
     GroupMember:
       type: object
       required: [user, direct, via, inherited]

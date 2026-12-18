@@ -762,6 +762,117 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/groups/{group}/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The policies attached to a group itself.
+         * @description Needs `policies.read` for the group. Policies the group gets from the
+         *     groups above it are not listed.
+         */
+        get: operations["listGroupPolicies"];
+        put?: never;
+        /**
+         * Attach a policy to a group.
+         * @description Needs `policies.propose` for the group and a sign-in from the last few
+         *     minutes. The policy reaches the group's members and the members of
+         *     every group below it. Attaching it again changes nothing.
+         */
+        post: operations["attachGroupPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/groups/{group}/policies/{policy}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take a policy off a group.
+         * @description Needs `policies.propose` for the group and a sign-in from the last few
+         *     minutes. 404 `not_attached` when the policy is not on the group.
+         */
+        delete: operations["detachGroupPolicy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List policies.
+         * @description Needs `policies.read` for any part of the organisation: what a policy
+         *     holds is the same wherever it is attached. Built-in policies first,
+         *     then by name.
+         */
+        get: operations["listPolicies"];
+        put?: never;
+        /**
+         * Create a policy.
+         * @description Needs `policies.propose` for the whole organisation, since a policy
+         *     can be attached anywhere, and a sign-in from the last few minutes.
+         *     Each field is checked against the settings registry: 422
+         *     `invalid_field` or `wrong_kind` name the field in `details.field`.
+         *     409 `name_taken` when another policy has the name, whatever the case.
+         */
+        post: operations["createPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/policies/{policy}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One policy.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getPolicy"];
+        /**
+         * Replace a policy.
+         * @description Needs `policies.propose` for the whole organisation and a sign-in from
+         *     the last few minutes. The body replaces the whole policy; fields it
+         *     leaves out are no longer set. 409 `stale` when the policy changed
+         *     since `version` was read, 409 `builtin_policy` for a built-in one.
+         */
+        put: operations["changePolicy"];
+        post?: never;
+        /**
+         * Delete a policy.
+         * @description Needs `policies.propose` for the whole organisation and a sign-in from
+         *     the last few minutes. 409 `attached` while a group has it, 409
+         *     `builtin_policy` for a built-in one.
+         */
+        delete: operations["deletePolicy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users/{user}/suspend": {
         parameters: {
             query?: never;
@@ -1448,6 +1559,41 @@ export interface components {
              *     Always false for a built-in group.
              */
             can_manage_members: boolean;
+        };
+        /** @description A named bundle of policy-field values that grants or restricts (spec §5.1). */
+        Policy: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            kind: components["schemas"]["PolicyKind"];
+            /** @description The values the policy sets, by settings-registry key. */
+            fields: {
+                [key: string]: unknown;
+            };
+            /** @description Built-in policies ship with Iglu and cannot be changed or deleted. */
+            builtin: boolean;
+            /** @description Goes up with every change; a change names the version it read. */
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description How many groups the policy is attached to. */
+            attached: number;
+        };
+        /**
+         * @description A grant policy adds what people may do; a restrict policy caps it.
+         * @enum {string}
+         */
+        PolicyKind: "grant" | "restrict";
+        PolicyDraft: {
+            /** @description 1 to 80 characters, unique whatever the case. */
+            name: string;
+            description?: string;
+            kind: components["schemas"]["PolicyKind"];
+            /** @description The values to set, by settings-registry key; only fields with policy scope. */
+            fields?: {
+                [key: string]: unknown;
+            };
         };
         GroupMember: {
             user: components["schemas"]["NamedRef"];
@@ -2609,6 +2755,222 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listGroupPolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The group's policies, built-in first, then by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        policies: components["schemas"]["Policy"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    attachGroupPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    policy: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Attached. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    detachGroupPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+                policy: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Taken off. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listPolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policies. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        policies: components["schemas"]["Policy"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyDraft"];
+            };
+        };
+        responses: {
+            /** @description The new policy. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Policy"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                policy: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Policy"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                policy: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyDraft"] & {
+                    /** @description The policy's version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The policy after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Policy"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deletePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                policy: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
             204: {
                 headers: {
                     [name: string]: unknown;

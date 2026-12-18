@@ -20,6 +20,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -54,6 +55,9 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		err = groups.Sync(ctx, pool)
 	}
 	if err == nil {
+		err = policies.Sync(ctx, pool)
+	}
+	if err == nil {
 		_, err = roles.ImportRoleMap(ctx, pool, roleMap)
 	}
 	if err != nil {
@@ -64,6 +68,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		Roles:    roles.New(pool),
 		Settings: settings.New(pool),
 		Groups:   groups.New(pool),
+		Policies: policies.New(pool),
 		Providers: map[identity.Provider]identity.Authenticator{
 			identity.Microsoft: mock.IdP(identity.Microsoft),
 			identity.GitHub:    mock.IdP(identity.GitHub),

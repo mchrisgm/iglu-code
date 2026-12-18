@@ -1,0 +1,48 @@
+# Policies
+
+A policy is a named set of values for the policy fields in the settings registry
+(spec §5.1, §5.2): how many igloos a person may have, how big they may be, which
+data they may reach. A **grant** policy adds what people may do; a **restrict**
+policy caps it. A policy does nothing until it is attached to a group, and then it
+reaches that group's members and the members of every group below it.
+
+The policy editor arrives with the screens for policies. Until then, policies are
+managed through the API described in `api/openapi.yaml`.
+
+## Who may do what
+
+| What | Needs |
+|---|---|
+| Read policies | `policies.read` for any part of the organisation. A policy holds the same values wherever it is attached. |
+| Create, change or delete a policy | `policies.propose` for the whole organisation, because a policy can be attached anywhere. |
+| See which policies a group carries | `policies.read` for that group. |
+| Attach a policy to a group, or take it off | `policies.propose` for that group. |
+
+The `viewer` role reads policies and `policy_admin` changes them. Every change needs
+a sign-in from the last few minutes, like other admin changes. In P0 a change
+applies at once; four-eyes approval of policy changes comes with change requests.
+
+## The routes
+
+- `GET /api/admin/policies` lists every policy, built-in ones first.
+- `POST /api/admin/policies` creates one: a name (unique whatever the case), a kind
+  and the fields it sets, by registry key, such as `{"igloos.cores": 8}`.
+- `GET`, `PUT` and `DELETE /api/admin/policies/{policy}`. `PUT` replaces the whole
+  policy and names the `version` it read; a field it leaves out is no longer set.
+  A policy attached to a group cannot be deleted (409 `attached`).
+- `GET /api/admin/groups/{group}/policies` lists the policies on the group itself.
+- `POST /api/admin/groups/{group}/policies` with `{"policy": "<id>"}` attaches one;
+  `DELETE /api/admin/groups/{group}/policies/{policy}` takes it off.
+
+A value is checked against the registry when it is saved. A field a policy cannot
+set, or a value outside what the field allows, is refused with 422 `invalid_field`;
+a field that does not belong in that kind of policy, such as a suggested default
+in a restrict policy, with 422 `wrong_kind`. Both name the field in
+`details.field`.
+
+## The built-in policy
+
+`no-access` grants nothing. Iglu creates it and attaches it to `Everyone` the first
+time it starts. It cannot be changed or deleted, but you can take it off
+`Everyone`, and it stays off. To change what everyone gets, attach another policy to
+`Everyone`.
