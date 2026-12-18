@@ -619,6 +619,7 @@ func run(ctx context.Context) error {
 		Environment:    api.Environment(os.Getenv),
 		Groups:         groups.New(pool),
 		Policies:       policies.New(pool),
+		EgressSets:     egress.NewSets(pool),
 		Overrides:      overrides.New(pool),
 		AccessRequests: requests,
 		Audit:          auditLog,

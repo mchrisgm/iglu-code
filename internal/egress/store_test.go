@@ -50,7 +50,10 @@ func TestTheIglooIsFoundByItsActiveAddress(t *testing.T) {
 		}
 		return id
 	}
-	running := add("running", "10.77.0.10", `{"network.network_mode": "allowlist", "network.extra_domains": ["docs.python.org"]}`)
+	if _, err := pool.Exec(ctx, `INSERT INTO egress_sets (id, name, domains, review_due_at) VALUES ('ms-docs', 'Microsoft docs', '{learn.microsoft.com}', '2027-01-01')`); err != nil {
+		t.Fatal(err)
+	}
+	running := add("running", "10.77.0.10", `{"network.network_mode": "allowlist", "network.extra_domains": ["docs.python.org"], "network.egress_sets": ["ms-docs", "gone"]}`)
 	add("quarantined", "10.77.0.11", `{"network.network_mode": "open"}`)
 	add("stopped", "10.77.0.12", `{"network.network_mode": "open"}`)
 	bare := add("running", "10.77.0.13", `{}`)
@@ -61,7 +64,7 @@ func TestTheIglooIsFoundByItsActiveAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	if ig.ID != running || ig.Owner != owner || ig.Rules.Mode != "allowlist" || !ig.Rules.PublicRegistries ||
-		len(ig.Rules.Domains) != 1 || len(ig.Rules.Blocklist) != 1 || len(ig.Rules.Registries) == 0 {
+		len(ig.Rules.Domains) != 2 || ig.Rules.Domains[1] != "learn.microsoft.com" || len(ig.Rules.Blocklist) != 1 || len(ig.Rules.Registries) == 0 {
 		t.Errorf("got %+v", ig)
 	}
 	for _, ip := range []string{"10.77.0.11", "10.77.0.12", "10.77.0.99"} {

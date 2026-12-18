@@ -3900,3 +3900,27 @@ with §18 (P2), which is what it serves.
   (127.0.0.1 in mock mode), opened only when Proxmox is connected, like the internal
   listener. `/readyz` shows it through the `workers` check as `egress`, up while it
   serves.
+
+## D-156: egress sets (§7.6)
+
+- **Row 2b is split:** 2b1 the catalogue, its API and the proxy reading it (this
+  entry); 2b2 the admin page and the set names in the new-igloo dialog.
+- **A set's id is its slug** (`python-docs`, 2 to 64 lower-case letters, digits and
+  dashes), because policies and igloo settings name sets by id
+  (`network.egress_sets: [python-docs]`, §7.5 example). The id never changes; the
+  name can, and is unique whatever the case.
+- **Entries are `host` or `host:port`,** checked like other domain settings
+  (lower-cased, duplicates dropped, IP addresses refused). This is where a port other
+  than 443 is "listed explicitly" (§7.5).
+- **Every set has an owner and a review date,** both required. Deleting the owner's
+  user leaves the set without one rather than deleting it. Review reminders arrive
+  with access reviews (§13.3, row 7).
+- **Reading sets needs `policies.read` anywhere,** like reading policies, so policy
+  editors can choose them; a set holds only domain names. Creating, changing and
+  deleting need `catalog.egress.manage` and a recent sign-in, and are audited with
+  the whole set. Change approval (§13.1) wraps these writes in row 7, like every
+  other catalogue.
+- **A set that a policy or an igloo names cannot be deleted** (409 `in_use`). An id
+  that names no set adds no domain, so a set is never silently widened.
+- **The proxy adds an allowlist igloo's sets to its extra domains** at every new
+  connection, so a change reaches igloos at once.

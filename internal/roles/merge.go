@@ -30,6 +30,7 @@ var mergedColumns = map[string]string{
 	"role_activations.user_id":    "moved",
 	"group_members.user_id":       "moved; a group both are in keeps the later end",
 	"group_owners.user_id":        "moved",
+	"egress_sets.owner_id":        "moved",
 	"user_overrides.user_id":      "moved; refused when both have one",
 	"access_requests.user_id":     "moved; a pending one both have for a field is withdrawn",
 	"grants.user_id":              "moved",
@@ -67,6 +68,7 @@ var mergeMoves = []string{
 	"DELETE FROM group_members WHERE user_id = $1",
 	"INSERT INTO group_owners (group_id, user_id) SELECT group_id, $2 FROM group_owners WHERE user_id = $1 ON CONFLICT DO NOTHING",
 	"DELETE FROM group_owners WHERE user_id = $1",
+	"UPDATE egress_sets SET owner_id = $2 WHERE owner_id = $1",
 	"UPDATE user_overrides SET user_id = $2 WHERE user_id = $1",
 	`UPDATE access_requests r SET status = 'withdrawn', decided_at = now()
 	 WHERE r.user_id = $1 AND r.status = 'pending'
