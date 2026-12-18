@@ -1,0 +1,235 @@
+package entitlements
+
+import (
+	"encoding/json"
+	"slices"
+	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/registry"
+)
+
+var policyScope = []registry.Scope{registry.ScopeGlobal, registry.ScopePolicy}
+
+func def(key string, typ registry.Type, merge registry.Merge, dflt any, more ...func(*registry.Definition)) registry.Definition {
+	d := registry.Definition{Key: key, Type: typ, Merge: merge, Default: dflt, Scopes: policyScope}
+	for _, f := range more {
+		f(&d)
+	}
+	return d
+}
+
+func allowed(values ...string) func(*registry.Definition) {
+	return func(d *registry.Definition) { d.Allowed = values }
+}
+
+var (
+	cores    = def("igloos.cores", registry.TypeInt, registry.MergeMax, 0)
+	lifetime = def("igloos.max_lifetime_days", registry.TypeInt, registry.MergeMax, 30, func(d *registry.Definition) { d.ZeroIsUnlimited = true })
+	recert   = def("learning.recert_days", registry.TypeInt, registry.MergeMin, 0, func(d *registry.Definition) { d.ZeroIsUnlimited = true })
+	docker   = def("features.docker", registry.TypeBool, registry.MergeOr, false)
+	mcpLogs  = def("ai.mcp_logs", registry.TypeBool, registry.MergeStrictest, false)
+	network  = def("network.network_mode", registry.TypeEnum, registry.MergeMostPermissive, "none", allowed("none", "allowlist", "open"))
+	audit    = def("audit.command_audit", registry.TypeEnum, registry.MergeStrictest, "off", allowed("off", "commands"))
+	egress   = def("network.egress_sets", registry.TypeList, registry.MergeUnion, []string{})
+	repos    = def("source.repo_allow_patterns", registry.TypeList, registry.MergeUnion, []string{}, func(d *registry.Definition) { d.EmptyMeansAll = true })
+	app      = def("workspace.default_app", registry.TypeEnum, registry.MergePreference, "vscode", allowed("vscode", "jupyterlab"))
+	approval = def("features.download_approval", registry.TypeObject, registry.MergeFieldwise, map[string]any{"min_approvals": 1, "approvers": []string{"owner"}},
+		func(d *registry.Definition) {
+			d.Fields = []registry.Definition{
+				{Key: "min_approvals", Type: registry.TypeInt, Merge: registry.MergeMax},
+				{Key: "approvers", Type: registry.TypeList, Merge: registry.MergeUnion},
+				{Key: "dlp_scan", Type: registry.TypeEnum, Merge: registry.MergeStrictest, Allowed: []string{"off", "secrets"}},
+			}
+		})
+	runtimes = def("runtimes.allowed", registry.TypeObject, registry.MergeFieldwise, map[string]any{}, func(d *registry.Definition) {
+		d.Values = &registry.Definition{Key: "version", Type: registry.TypeList, Merge: registry.MergeUnion}
+	})
+	rules   = def("data.data_access", registry.TypeList, registry.MergeRules, []any{})
+	global  = def("system.base_url", registry.TypeString, "", "", func(d *registry.Definition) { d.Scopes = []registry.Scope{registry.ScopeGlobal} })
+	allDefs = []registry.Definition{cores, lifetime, recert, docker, mcpLogs, network, audit, egress, repos, app, approval, runtimes, rules, global}
+)
+
+func src(policy, group string, depth int, fields string) Source {
+	s := Source{Policy: policy, PolicyID: policy + "-id", Version: 3, Group: group, GroupID: group + "-id", Depth: depth}
+	if err := json.Unmarshal([]byte(fields), &s.Fields); err != nil {
+		panic(err)
+	}
+	return s
+}
+
+func raws(s string) map[string]json.RawMessage {
+	var out map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(s), &out); err != nil {
+		panic(err)
+	}
+	return out
+}
+
+func compute(t *testing.T, in Input) map[string]Field {
+	t.Helper()
+	out, err := Compute(allDefs, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func want(t *testing.T, got map[string]Field, key, value string) {
+	t.Helper()
+	f, ok := got[key]
+	if !ok {
+		t.Fatalf("%s missing", key)
+	}
+	if string(f.Value) != value {
+		t.Errorf("%s = %s, want %s (steps %+v)", key, f.Value, value, f.Steps)
+	}
+}
+
+func TestNoPolicyGivesTheGlobalValueOrTheDefault(t *testing.T) {
+	got := compute(t, Input{Global: raws(`{"igloos.cores":2}`)})
+	want(t, got, "igloos.cores", "2")
+	want(t, got, "features.docker", "false")
+	want(t, got, "network.network_mode", `"none"`)
+	if _, ok := got["system.base_url"]; ok {
+		t.Error("a setting without policy scope is not an entitlement")
+	}
+	if from := got["igloos.cores"].From(); from.Layer != LayerGlobal {
+		t.Errorf("cores from %+v, want global", from)
+	}
+	if from := got["features.docker"].From(); from.Layer != LayerDefault {
+		t.Errorf("docker from %+v, want default", from)
+	}
+}
+
+func TestGrantsMergeByEachFieldsRule(t *testing.T) {
+	got := compute(t, Input{
+		Global: raws(`{"igloos.cores":16,"source.repo_allow_patterns":[]}`),
+		Grants: []Source{
+			src("Developers", "Developers", 0, `{"igloos.cores":4,"features.docker":true,"network.network_mode":"allowlist","network.egress_sets":["pypi","npm"],
+				"audit.command_audit":"off","igloos.max_lifetime_days":10,"learning.recert_days":0,"source.repo_allow_patterns":["firm/*"],"ai.mcp_logs":false}`),
+			src("Firm", "All Staff", 2, `{"igloos.cores":2,"features.docker":false,"network.network_mode":"open","network.egress_sets":["npm","cran"],
+				"audit.command_audit":"commands","igloos.max_lifetime_days":0,"learning.recert_days":90,"ai.mcp_logs":true}`),
+		},
+	})
+	// Grants replace the global value rather than merging with it, so a
+	// grant of 4 cores wins over a global 16 and repo patterns can narrow
+	// an empty (every repository) global list.
+	want(t, got, "igloos.cores", "4")
+	want(t, got, "features.docker", "true")
+	want(t, got, "network.network_mode", `"open"`)
+	want(t, got, "network.egress_sets", `["pypi","npm","cran"]`)
+	want(t, got, "audit.command_audit", `"commands"`) // requirements: strictest
+	want(t, got, "ai.mcp_logs", "true")
+	want(t, got, "igloos.max_lifetime_days", "0") // 0 is no limit, the largest
+	want(t, got, "learning.recert_days", "90")    // 0 is never, so min skips it
+	want(t, got, "source.repo_allow_patterns", `["firm/*"]`)
+	from := got["igloos.cores"].From()
+	if from.Layer != LayerGrant || from.Policy != "Developers" || from.Version != 3 || from.Group != "Developers" {
+		t.Errorf("cores from %+v", from)
+	}
+	if steps := got["igloos.cores"].Steps; len(steps) != 4 || steps[0].Layer != LayerDefault || steps[1].Layer != LayerGlobal || !steps[2].Changed || steps[3].Changed {
+		t.Errorf("cores steps %+v", steps)
+	}
+}
+
+func TestAnEmptyListMeansEverythingWhenTheFieldSaysSo(t *testing.T) {
+	got := compute(t, Input{Grants: []Source{
+		src("A", "A", 0, `{"source.repo_allow_patterns":["firm/*"],"network.egress_sets":["pypi"]}`),
+		src("B", "B", 0, `{"source.repo_allow_patterns":[],"network.egress_sets":[]}`),
+	}})
+	want(t, got, "source.repo_allow_patterns", `[]`)
+	want(t, got, "network.egress_sets", `["pypi"]`)
+	got = compute(t, Input{
+		Grants:    []Source{src("A", "A", 0, `{"source.repo_allow_patterns":[]}`)},
+		Restricts: []Source{src("R", "R", 1, `{"source.repo_allow_patterns":["firm/*","oss/*"]}`)},
+	})
+	want(t, got, "source.repo_allow_patterns", `["firm/*","oss/*"]`)
+}
+
+func TestTheNearestGroupsPreferenceWins(t *testing.T) {
+	got := compute(t, Input{Grants: []Source{
+		src("Firm", "All Staff", 2, `{"workspace.default_app":"vscode"}`),
+		src("Quants", "Quants", 0, `{"workspace.default_app":"jupyterlab"}`),
+	}})
+	want(t, got, "workspace.default_app", `"jupyterlab"`)
+	if from := got["workspace.default_app"].From(); from.Policy != "Quants" {
+		t.Errorf("from %+v", from)
+	}
+}
+
+func TestRestrictionsCapAndCeilingsClamp(t *testing.T) {
+	got := compute(t, Input{
+		Grants: []Source{src("Developers", "Developers", 0, `{"igloos.cores":8,"features.docker":true,"network.network_mode":"open",
+			"network.egress_sets":["pypi","npm"],"igloos.max_lifetime_days":0,"audit.command_audit":"off","learning.recert_days":365}`)},
+		Restricts: []Source{src("Firm-Ceilings", "All Staff", 1, `{"igloos.cores":6,"features.docker":false,"network.network_mode":"allowlist",
+			"network.egress_sets":["npm","cran"],"igloos.max_lifetime_days":90,"audit.command_audit":"commands","learning.recert_days":180}`)},
+		Ceilings: raws(`{"igloos.cores":4,"network.network_mode":"none","features.docker":true,"network.egress_sets":[]}`),
+	})
+	want(t, got, "igloos.cores", "4")
+	want(t, got, "features.docker", "false")
+	want(t, got, "network.network_mode", `"none"`)
+	want(t, got, "network.egress_sets", `["npm"]`) // a ceiling caps numbers and enums only
+	want(t, got, "igloos.max_lifetime_days", "90")
+	want(t, got, "audit.command_audit", `"commands"`) // a restriction can raise a requirement
+	want(t, got, "learning.recert_days", "180")
+	if from := got["igloos.cores"].From(); from.Layer != LayerCeiling {
+		t.Errorf("cores from %+v", from)
+	}
+	if from := got["features.docker"].From(); from.Layer != LayerRestrict || from.Policy != "Firm-Ceilings" {
+		t.Errorf("docker from %+v", from)
+	}
+}
+
+func TestObjectsMergePartByPart(t *testing.T) {
+	got := compute(t, Input{
+		Grants: []Source{
+			src("A", "A", 0, `{"features.download_approval":{"min_approvals":2,"approvers":["owner"]},"runtimes.allowed":{"python":["3.12"]}}`),
+			src("B", "B", 0, `{"features.download_approval":{"min_approvals":1,"approvers":["manager"],"dlp_scan":"secrets"},"runtimes.allowed":{"python":["3.13"],"r":["4.4"]}}`),
+		},
+		Restricts: []Source{src("R", "R", 1, `{"features.download_approval":{"min_approvals":1},"runtimes.allowed":{"python":["3.12","3.11"],"r":["4.4"]}}`)},
+	})
+	want(t, got, "features.download_approval", `{"approvers":["owner","manager"],"dlp_scan":"secrets","min_approvals":1}`)
+	want(t, got, "runtimes.allowed", `{"python":["3.12"],"r":["4.4"]}`)
+
+	// A part no grant sets keeps the global or default value, and a cap
+	// never adds a part the grants left out.
+	got = compute(t, Input{
+		Grants:    []Source{src("A", "A", 0, `{"features.download_approval":{"dlp_scan":"secrets"},"runtimes.allowed":{"python":["3.12"]}}`)},
+		Restricts: []Source{src("R", "R", 1, `{"runtimes.allowed":{"go":["1.24"]}}`)},
+	})
+	want(t, got, "features.download_approval", `{"approvers":["owner"],"dlp_scan":"secrets","min_approvals":1}`)
+	want(t, got, "runtimes.allowed", `{"python":["3.12"]}`)
+}
+
+func TestDataAccessRulesAreKeptApart(t *testing.T) {
+	got := compute(t, Input{Grants: []Source{
+		src("A", "A", 0, `{"data.data_access":[{"source":"slug:prices","max_mode":"read"}]}`),
+		src("B", "B", 0, `{"data.data_access":[{"source":"slug:prices","max_mode":"read"},{"source":"tag:risk","max_mode":"write"}]}`),
+	}})
+	want(t, got, "data.data_access", `[{"max_mode":"read","source":"slug:prices"},{"max_mode":"write","source":"tag:risk"}]`)
+}
+
+func TestFieldsAPolicyCannotSetAreIgnored(t *testing.T) {
+	got := compute(t, Input{Grants: []Source{src("A", "A", 0, `{"system.base_url":"https://x","no.such":1,"igloos.cores":3}`)}})
+	want(t, got, "igloos.cores", "3")
+	if _, ok := got["no.such"]; ok {
+		t.Error("an unknown key became an entitlement")
+	}
+}
+
+func TestEveryRegistryPolicyFieldHasAnEntitlement(t *testing.T) {
+	got, err := Compute(registry.All(), Input{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range registry.All() {
+		f, ok := got[d.Key]
+		if ok != slices.Contains(d.Scopes, registry.ScopePolicy) {
+			t.Errorf("%s: entitlement %v", d.Key, ok)
+			continue
+		}
+		if ok && d.Validate(f.Value) != nil {
+			t.Errorf("%s = %s, which its definition refuses", d.Key, f.Value)
+		}
+	}
+}

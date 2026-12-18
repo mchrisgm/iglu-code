@@ -2091,3 +2091,37 @@ themselves, "including nested groups". It does not say what
   group and `not_attached` (404).
 - **Applied at once in P0**, as D-089 says; from P1 these calls return a change
   request (§13.1, §28).
+
+## D-092: The entitlements merge (§5.3, §5.7)
+
+- **Package**: `internal/entitlements`. `Compute(definitions, input)` is pure:
+  it takes the global values, the person's grant and restrict policies (each
+  with the group it came through and how far above the person's own group
+  that is) and the ceilings, and returns every policy field's value with the
+  steps behind it. Reading these from the database, caching and the API are
+  11g4.
+- **Grants replace the global value.** The global value is what a person gets
+  when no grant sets the field; grants then merge among themselves by the
+  field's rule. Merging grants with the global value instead would make an
+  empty repository list (every repository) win every union, and would stop a
+  group's policy from setting a smaller default than the firm's. For an object
+  with fixed parts, a part no grant sets keeps the global or default part.
+- **Caps** (restrict policies, then ceilings) use the opposite rule: OR and
+  AND become AND, max and min become min, union and intersect become
+  intersect, enums take the less permissive value, and requirements (merge
+  `strictest`) stay the strictest, so a restriction can raise them. A cap never
+  adds an object part the grants left out. Ceilings cap numbers and enums only
+  (and those parts of objects), as §5.1 says.
+- **Zero means no limit** counts 0 as the largest number in every comparison,
+  so `learning.recert_days` (merge min, 0 = never) skips zeros. **Empty means
+  all** makes an empty list win a union and lose nothing in an intersection.
+- **Preferences** come from the nearest group's policy (smallest depth, then
+  group and policy name); caps leave them alone. User overrides (11j) will
+  come first.
+- **Explanation**: each field keeps its steps (default, global, each grant,
+  each restriction, the ceiling) with the value each offered and whether it
+  moved the result; the deciding step is the last that moved it. Objects are
+  explained as a whole.
+- **Data access rules** are collected from every grant and restrict policy;
+  applying restrict entries to matching rules (§8.3) is 11g2, marked with a
+  `shortcut:` comment.
