@@ -45,6 +45,38 @@ type API interface {
 	Delete(ctx context.Context, node string, vmid int) (string, error)
 	// Wait returns once the task has ended, with an error if it failed.
 	Wait(ctx context.Context, upid string) error
+
+	// FirewallOptions changes a container's firewall options (enable,
+	// ipfilter, policy_in, policy_out and so on).
+	FirewallOptions(ctx context.Context, node string, vmid int, values url.Values) error
+	// FirewallRules lists a container's firewall rules in order.
+	FirewallRules(ctx context.Context, node string, vmid int) ([]Rule, error)
+	AddFirewallRule(ctx context.Context, node string, vmid int, rule Rule) error
+	DeleteFirewallRule(ctx context.Context, node string, vmid int, pos int) error
+}
+
+// Rule is one firewall rule of a container. Empty fields match anything.
+type Rule struct {
+	Pos     int    `json:"pos"`
+	Type    string `json:"type"`   // in or out
+	Action  string `json:"action"` // ACCEPT, DROP or REJECT
+	Proto   string `json:"proto,omitempty"`
+	Source  string `json:"source,omitempty"`
+	Dest    string `json:"dest,omitempty"`
+	Dport   string `json:"dport,omitempty"`
+	Comment string `json:"comment,omitempty"`
+	Enable  int    `json:"enable,omitempty"`
+}
+
+// form is the rule as POST parameters, without its position.
+func (r Rule) form() url.Values {
+	v := url.Values{"type": {r.Type}, "action": {r.Action}, "enable": {strconv.Itoa(r.Enable)}}
+	for k, val := range map[string]string{"proto": r.Proto, "source": r.Source, "dest": r.Dest, "dport": r.Dport, "comment": r.Comment} {
+		if val != "" {
+			v.Set(k, val)
+		}
+	}
+	return v
 }
 
 // Resource is one entry of /cluster/resources.
@@ -273,6 +305,28 @@ func (c *Client) Wait(ctx context.Context, upid string) error {
 		case <-time.After(c.poll):
 		}
 	}
+}
+
+// FirewallOptions implements API.
+func (c *Client) FirewallOptions(ctx context.Context, node string, vmid int, values url.Values) error {
+	return c.call(ctx, http.MethodPut, lxc(node, vmid)+"/firewall/options", values, nil)
+}
+
+// FirewallRules implements API.
+func (c *Client) FirewallRules(ctx context.Context, node string, vmid int) ([]Rule, error) {
+	var out []Rule
+	err := c.call(ctx, http.MethodGet, lxc(node, vmid)+"/firewall/rules", nil, &out)
+	return out, err
+}
+
+// AddFirewallRule implements API.
+func (c *Client) AddFirewallRule(ctx context.Context, node string, vmid int, rule Rule) error {
+	return c.call(ctx, http.MethodPost, lxc(node, vmid)+"/firewall/rules", rule.form(), nil)
+}
+
+// DeleteFirewallRule implements API.
+func (c *Client) DeleteFirewallRule(ctx context.Context, node string, vmid int, pos int) error {
+	return c.call(ctx, http.MethodDelete, lxc(node, vmid)+"/firewall/rules/"+strconv.Itoa(pos), nil, nil)
 }
 
 // nodeOf reads the node from a UPID (UPID:<node>:<pid>:...).

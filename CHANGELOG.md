@@ -232,3 +232,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   that no igloo owns (`GET /api/admin/igloos/orphans`, never deleted), and puts igloos
   whose container is missing, or that are stuck mid-change for over 15 minutes, in
   error.
+- Igloo network settings (`network.igloo_subnet` and four more). Each igloo will get a
+  fixed address and MAC, and a Proxmox firewall that drops everything except Iglu's
+  listener, its proxy and the resolver. See [Igloo network](docs/admin/network.md).

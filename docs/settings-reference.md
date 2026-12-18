@@ -1089,6 +1089,91 @@ Save running programs. Whether saving a virtual machine igloo keeps its memory, 
 
 ## Network & egress
 
+### `network.igloo_subnet`
+
+Igloo subnet. The IPv4 network igloos get their fixed addresses from, such as 10.77.0.0/22. The gateway, Iglu's internal address and the resolver are never given to an igloo. Changing it does not move igloos that already have an address.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"10.77.0.0/22"` |
+| Subcategory | Igloo network |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `IGLU_SUBNET` environment variable |
+
+### `network.igloo_bridge`
+
+Igloo bridge. The Proxmox bridge (or SDN VNet) igloos are attached to. It must carry only igloo traffic.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"vmbr1"` |
+| Subcategory | Igloo network |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `PVE_BRIDGE` environment variable |
+
+### `network.igloo_gateway`
+
+Igloo gateway. The igloo gateway's address on the igloo subnet: the only route out, which forwards only to Iglu's services.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"10.77.0.1"` |
+| Subcategory | Igloo network |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `IGLU_GATEWAY_IP` environment variable |
+
+### `network.iglu_internal_ip`
+
+Iglu address for igloos. The address on the igloo subnet where Iglu's internal listener and egress proxy answer igloos. Igloos may reach only this address, the resolver and their attached data sources; only this address may reach an igloo's agent and apps.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"10.77.0.2"` |
+| Subcategory | Igloo network |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `INTERNAL_LISTENER_IP` environment variable |
+
+### `network.igloo_dns`
+
+Igloo resolver. The DNS resolver igloos use. It should answer public names and only the internal names in the data source catalogue.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"10.77.0.1"` |
+| Subcategory | Igloo network |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `IGLU_DNS` environment variable |
+
 ### `network.network_mode`
 
 Network access. What an igloo may reach outside Iglu: nothing, only the allowed egress sets and domains, or the open internet.

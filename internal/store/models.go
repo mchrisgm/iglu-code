@@ -174,6 +174,14 @@ type IglooOrphan struct {
 	LastSeen  pgtype.Timestamptz
 }
 
+type IpAllocation struct {
+	ID          int64
+	Ip          netip.Addr
+	IglooID     pgtype.UUID
+	AllocatedAt pgtype.Timestamptz
+	ReleasedAt  pgtype.Timestamptz
+}
+
 type Notification struct {
 	ID        pgtype.UUID
 	UserID    pgtype.UUID

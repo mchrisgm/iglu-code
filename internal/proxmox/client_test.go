@@ -225,3 +225,35 @@ func TestParseVMIDRange(t *testing.T) {
 		}
 	}
 }
+
+func TestFirewallRulesRoundTrip(t *testing.T) {
+	var posted url.Values
+	var deleted string
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			_, _ = io.WriteString(w, `{"data":[{"pos":0,"type":"out","action":"ACCEPT","proto":"tcp","dest":"10.77.0.2","dport":"3128","comment":"iglu:x:proxy","enable":1}]}`)
+		case http.MethodPost:
+			_ = r.ParseForm()
+			posted = r.PostForm
+			_, _ = io.WriteString(w, `{"data":null}`)
+		case http.MethodDelete:
+			deleted = r.URL.Path
+			_, _ = io.WriteString(w, `{"data":null}`)
+		}
+	})
+	ctx := context.Background()
+	rules, err := c.FirewallRules(ctx, "pve1", 20001)
+	if err != nil || len(rules) != 1 || rules[0] != (Rule{Type: "out", Action: "ACCEPT", Proto: "tcp", Dest: "10.77.0.2", Dport: "3128", Comment: "iglu:x:proxy", Enable: 1}) {
+		t.Fatalf("rules = %+v, %v", rules, err)
+	}
+	if err := c.AddFirewallRule(ctx, "pve1", 20001, Rule{Type: "in", Action: "ACCEPT", Proto: "tcp", Source: "10.77.0.2", Dport: "8080:8089", Comment: "iglu:x:apps", Enable: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if posted.Get("dport") != "8080:8089" || posted.Get("source") != "10.77.0.2" || posted.Get("enable") != "1" || posted.Has("pos") || posted.Has("dest") {
+		t.Errorf("posted %v", posted)
+	}
+	if err := c.DeleteFirewallRule(ctx, "pve1", 20001, 3); err != nil || deleted != "/api2/json/nodes/pve1/lxc/20001/firewall/rules/3" {
+		t.Errorf("deleted %q, %v", deleted, err)
+	}
+}

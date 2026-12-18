@@ -1,0 +1,213 @@
+// Package network gives igloos their static addresses and keeps their
+// Proxmox firewall to the baseline every igloo needs (spec §7).
+package network
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"net/url"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// CoolDown is how long a released address rests before it is given out
+// again (spec §7.1).
+const CoolDown = 10 * time.Minute
+
+// ErrNoAddress is the readable error when the igloo subnet is full.
+var ErrNoAddress = errors.New("no free addresses, contact IT")
+
+// Config is the igloo network, from the network.* settings.
+type Config struct {
+	Subnet netip.Prefix
+	Bridge string
+	// Gateway is the igloo gateway; Internal is the address of Iglu's
+	// igloo-facing listener and egress proxy; DNS is the igloo resolver.
+	Gateway, Internal, DNS netip.Addr
+}
+
+// Validate checks that the addresses fit together.
+func (c Config) Validate() error {
+	switch {
+	case !c.Subnet.IsValid() || !c.Subnet.Addr().Is4() || c.Subnet.Bits() > 29:
+		return fmt.Errorf("network.igloo_subnet %q must be an IPv4 network of at least 8 addresses, such as 10.77.0.0/22", c.Subnet)
+	case c.Subnet.Masked() != c.Subnet:
+		return fmt.Errorf("network.igloo_subnet %q has host bits set; did you mean %s?", c.Subnet, c.Subnet.Masked())
+	case c.Bridge == "":
+		return errors.New("network.igloo_bridge is empty")
+	case !c.Subnet.Contains(c.Gateway):
+		return fmt.Errorf("network.igloo_gateway %s is outside the igloo subnet %s", c.Gateway, c.Subnet)
+	case !c.Subnet.Contains(c.Internal):
+		return fmt.Errorf("network.iglu_internal_ip %s is outside the igloo subnet %s", c.Internal, c.Subnet)
+	case !c.DNS.IsValid():
+		return errors.New("network.igloo_dns is not an address")
+	}
+	return nil
+}
+
+// reserved reports addresses never given to an igloo.
+func (c Config) reserved(a netip.Addr) bool {
+	return a == c.Subnet.Addr() || a == broadcast(c.Subnet) || a == c.Gateway || a == c.Internal || a == c.DNS
+}
+
+func broadcast(p netip.Prefix) netip.Addr {
+	b := p.Addr().As4()
+	v := binary.BigEndian.Uint32(b[:]) | (uint32(1)<<(32-p.Bits()) - 1)
+	binary.BigEndian.PutUint32(b[:], v)
+	return netip.AddrFrom4(b)
+}
+
+// MAC is an igloo's fixed, locally administered unicast MAC address, derived
+// from its id so it is the same on every start.
+func MAC(iglooID pgtype.UUID) net.HardwareAddr {
+	sum := sha256.Sum256(iglooID.Bytes[:])
+	return net.HardwareAddr{0x02, sum[0], sum[1], sum[2], sum[3], sum[4]}
+}
+
+// ipKey names the advisory lock that serialises address allocation:
+// "iglip" in ASCII.
+const ipKey int64 = 0x69676c6970
+
+// Allocate gives an igloo the lowest free address in the subnet, and its MAC,
+// and records both on the igloo. One allocation runs at a time across every
+// Iglu instance; the unique index on active addresses backs that up.
+func Allocate(ctx context.Context, pool *pgxpool.Pool, cfg Config, iglooID pgtype.UUID) (netip.Addr, net.HardwareAddr, error) {
+	mac := MAC(iglooID)
+	var ip netip.Addr
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", ipKey); err != nil {
+			return err
+		}
+		q := store.New(tx)
+		busy, err := q.BusyIPs(ctx, CoolDown.Seconds())
+		if err != nil {
+			return err
+		}
+		taken := make(map[netip.Addr]bool, len(busy))
+		for _, a := range busy {
+			taken[a] = true
+		}
+		for a := cfg.Subnet.Addr().Next(); cfg.Subnet.Contains(a); a = a.Next() {
+			if !taken[a] && !cfg.reserved(a) {
+				ip = a
+				break
+			}
+		}
+		if !ip.IsValid() {
+			return ErrNoAddress
+		}
+		if err := q.InsertIPAllocation(ctx, store.InsertIPAllocationParams{Ip: ip, IglooID: iglooID}); err != nil {
+			return err
+		}
+		n, err := q.SetIglooAddress(ctx, store.SetIglooAddressParams{Ip: &ip, Mac: mac, ID: iglooID})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return fmt.Errorf("igloo %s already has an address, or does not exist", iglooID)
+		}
+		return nil
+	})
+	if err != nil {
+		return netip.Addr{}, nil, err
+	}
+	return ip, mac, nil
+}
+
+// Release starts the cool-down of an igloo's address (spec §7.1: on delete).
+func Release(ctx context.Context, pool *pgxpool.Pool, iglooID pgtype.UUID) error {
+	_, err := store.New(pool).ReleaseIglooIP(ctx, iglooID)
+	return err
+}
+
+// Net0 is the container's network device: the igloo bridge, its fixed MAC,
+// its static address and gateway, and the Proxmox firewall on.
+func Net0(cfg Config, ip netip.Addr, mac net.HardwareAddr) string {
+	return fmt.Sprintf("name=eth0,bridge=%s,hwaddr=%s,ip=%s/%d,gw=%s,firewall=1",
+		cfg.Bridge, strings.ToUpper(mac.String()), ip, cfg.Subnet.Bits(), cfg.Gateway)
+}
+
+// Options are the firewall options of every igloo: on, with IP and MAC
+// filters, and everything dropped unless a rule allows it (spec §7.3).
+func Options() url.Values {
+	return url.Values{"enable": {"1"}, "ipfilter": {"1"}, "macfilter": {"1"}, "policy_in": {"DROP"}, "policy_out": {"DROP"}}
+}
+
+// comment marks a rule as Iglu's, for one igloo and one purpose, so drift can
+// be found (spec §7.3: iglu:<igloo-id>:<connection-id>).
+func comment(iglooID pgtype.UUID, purpose string) string {
+	return "iglu:" + iglooID.String() + ":" + purpose
+}
+
+// Baseline is the rules every igloo has (spec §7.3): Iglu may reach the agent
+// and workspace apps; the igloo may reach Iglu's listener and egress proxy,
+// and the resolver. Data sources and hosted sites add their own later.
+func Baseline(cfg Config, iglooID pgtype.UUID) []proxmox.Rule {
+	internal, dns := cfg.Internal.String(), cfg.DNS.String()
+	return []proxmox.Rule{
+		{Type: "in", Action: "ACCEPT", Proto: "tcp", Source: internal, Dport: "8080:8089", Comment: comment(iglooID, "apps"), Enable: 1},
+		{Type: "out", Action: "ACCEPT", Proto: "tcp", Dest: internal, Dport: "3128", Comment: comment(iglooID, "proxy"), Enable: 1},
+		{Type: "out", Action: "ACCEPT", Proto: "tcp", Dest: internal, Dport: "8788", Comment: comment(iglooID, "internal"), Enable: 1},
+		{Type: "out", Action: "ACCEPT", Proto: "udp", Dest: dns, Dport: "53", Comment: comment(iglooID, "dns-udp"), Enable: 1},
+		{Type: "out", Action: "ACCEPT", Proto: "tcp", Dest: dns, Dport: "53", Comment: comment(iglooID, "dns-tcp"), Enable: 1},
+	}
+}
+
+// Apply makes a container's firewall exactly the options and rules wanted:
+// it removes every rule that is not wanted, whoever added it, and adds what
+// is missing. It reports whether anything changed.
+func Apply(ctx context.Context, pve proxmox.API, node string, vmid int, want []proxmox.Rule) (bool, error) {
+	if err := pve.FirewallOptions(ctx, node, vmid, Options()); err != nil {
+		return false, err
+	}
+	have, err := pve.FirewallRules(ctx, node, vmid)
+	if err != nil {
+		return false, err
+	}
+	key := func(r proxmox.Rule) proxmox.Rule { r.Pos = 0; return r }
+	wanted := map[proxmox.Rule]bool{}
+	for _, r := range want {
+		wanted[key(r)] = true
+	}
+	var drop []int
+	present := map[proxmox.Rule]bool{}
+	for _, r := range have {
+		k := key(r)
+		if wanted[k] && !present[k] {
+			present[k] = true
+			continue
+		}
+		drop = append(drop, r.Pos)
+	}
+	// Highest position first, so the positions still to remove stay put.
+	sort.Sort(sort.Reverse(sort.IntSlice(drop)))
+	for _, pos := range drop {
+		if err := pve.DeleteFirewallRule(ctx, node, vmid, pos); err != nil {
+			return true, err
+		}
+	}
+	changed := len(drop) > 0
+	for _, r := range want {
+		if present[key(r)] {
+			continue
+		}
+		if err := pve.AddFirewallRule(ctx, node, vmid, r); err != nil {
+			return true, err
+		}
+		changed = true
+	}
+	return changed, nil
+}

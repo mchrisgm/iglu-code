@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"sync"
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
@@ -110,4 +112,40 @@ func recoverIgloos(ctx context.Context, svc *igloos.Service) {
 		case <-time.After(time.Minute):
 		}
 	}
+}
+
+// loadNetwork reads the igloo network settings and checks they fit together
+// (spec §7.1). Iglu refuses to start with Proxmox connected and a network
+// that cannot isolate igloos.
+func loadNetwork(read func(key string, into any) error) (network.Config, error) {
+	var cfg network.Config
+	var subnet, gateway, internal, dns string
+	for key, into := range map[string]*string{
+		"network.igloo_subnet": &subnet, "network.igloo_bridge": &cfg.Bridge, "network.igloo_gateway": &gateway,
+		"network.iglu_internal_ip": &internal, "network.igloo_dns": &dns,
+	} {
+		if err := read(key, into); err != nil {
+			return cfg, err
+		}
+	}
+	var errs []error
+	parse := func(key, text string, into *netip.Addr) {
+		a, err := netip.ParseAddr(text)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", key, err))
+		}
+		*into = a
+	}
+	p, err := netip.ParsePrefix(subnet)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("network.igloo_subnet: %w", err))
+	}
+	cfg.Subnet = p
+	parse("network.igloo_gateway", gateway, &cfg.Gateway)
+	parse("network.iglu_internal_ip", internal, &cfg.Internal)
+	parse("network.igloo_dns", dns, &cfg.DNS)
+	if len(errs) == 0 {
+		errs = append(errs, cfg.Validate())
+	}
+	return cfg, errors.Join(errs...)
 }
