@@ -72,8 +72,12 @@ type Service struct {
 	Hosting func(ctx context.Context, userID string) bool
 	Now     func() time.Time
 	mu      sync.Mutex
-	known   map[string]*visit         // by cookie hash
-	active  map[pgtype.UUID]time.Time // when each igloo's activity was last written
+	known   map[string]*visit // by cookie hash
+	swept   time.Time         // when known was last swept
+	// liveRecheck is how often an open WebSocket's cookie is checked again,
+	// so signing out also closes the socket within that time.
+	liveRecheck time.Duration
+	active      map[pgtype.UUID]time.Time // when each igloo's activity was last written
 }
 
 // visit is a workspace cookie checked within the last recheck interval.
@@ -84,7 +88,7 @@ type visit struct {
 
 // New returns a Service proxying to each igloo's code-server.
 func New(pool *pgxpool.Pool, sessions Sessions, cfg Config) *Service {
-	s := &Service{pool: pool, sessions: sessions, cfg: cfg, Now: time.Now, known: map[string]*visit{}, active: map[pgtype.UUID]time.Time{}}
+	s := &Service{pool: pool, sessions: sessions, cfg: cfg, Now: time.Now, known: map[string]*visit{}, liveRecheck: recheck, active: map[pgtype.UUID]time.Time{}}
 	s.Upstream = CodeServer
 	return s
 }

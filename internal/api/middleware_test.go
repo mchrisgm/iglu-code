@@ -229,3 +229,30 @@ func TestServerLogsEachRequestOnce(t *testing.T) {
 		t.Errorf("want one access log line for /healthz, got %v", lines)
 	}
 }
+
+// The workspace host (spec §20) answers on its own origin, so it gets the
+// edge of the chain only: no CSP, which would break code-server's pages.
+func TestEdgeGivesARequestIDLogLineAndRateLimitWithoutTheAPIHeaders(t *testing.T) {
+	logs := captureLogs(t)
+	h := Edge(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if RequestID(r.Context()) == "" {
+			t.Error("no request ID in the context")
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}), 2, nil)
+	codes := []int{}
+	for range 3 {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+		codes = append(codes, rec.Code)
+		if rec.Header().Get("Content-Security-Policy") != "" {
+			t.Error("the edge set the API's CSP")
+		}
+	}
+	if codes[0] != http.StatusNoContent || codes[2] != http.StatusTooManyRequests {
+		t.Errorf("codes = %v, want 204 first and 429 last", codes)
+	}
+	if n := len(logs()); n != 3 {
+		t.Errorf("want 3 access log lines, got %d", n)
+	}
+}

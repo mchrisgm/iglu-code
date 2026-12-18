@@ -4,12 +4,14 @@ import (
 	"bufio"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -209,5 +211,77 @@ func TestWebSocketMessagesMarkTheIglooActiveButHeartbeatsDoNot(t *testing.T) {
 	}
 	if got := f.lastActive(t, id); !got.Equal(f.clock) {
 		t.Errorf("after a message: last active %v, want %v", got, f.clock)
+	}
+}
+
+func TestAnOpenWebSocketClosesWhenTheSessionEnds(t *testing.T) {
+	f := newFixture(t, Config{Domain: "ws.example", BaseURL: "https://iglu.example"})
+	f.liveRecheck = 50 * time.Millisecond
+	ada, id, short := f.person(t, "Ada")
+	cookie := f.enter(t, ada, id)
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, brw, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			return
+		}
+		defer func() { _ = c.Close() }()
+		_, _ = brw.WriteString("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
+		_ = brw.Flush()
+		_, _ = io.Copy(io.Discard, brw)
+	}))
+	defer backend.Close()
+	target, _ := url.Parse(backend.URL)
+	f.Upstream = func(ig store.Igloo) http.Handler { return proxyTo(target, ig) }
+	front := httptest.NewServer(f.Service)
+	defer front.Close()
+
+	conn, err := net.Dial("tcp", strings.TrimPrefix(front.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	host := short + ".ws.example"
+	_, _ = fmt.Fprintf(conn, "GET / HTTP/1.1\r\nHost: %s\r\nOrigin: https://%s\r\nUser-Agent: %s\r\nCookie: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n", host, host, browser, cookie.String())
+	rd := bufio.NewReader(conn)
+	res, err := http.ReadResponse(rd, nil)
+	if err != nil || res.StatusCode != http.StatusSwitchingProtocols {
+		t.Fatalf("upgrade: %v %v", res, err)
+	}
+	_ = res.Body.Close()
+
+	// Still signed in: the connection stays.
+	_ = conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	if _, err := rd.ReadByte(); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("while signed in the connection ended: %v", err)
+	}
+	// Signed out: it is closed within a re-check.
+	f.sessions.end(ada.Key)
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := rd.ReadByte(); !errors.Is(err, io.EOF) {
+		t.Errorf("after sign-out: %v, want the connection closed", err)
+	}
+}
+
+func TestTheCookieCacheForgetsOldVisits(t *testing.T) {
+	f := newFixture(t, Config{Domain: "ws.example", BaseURL: "https://iglu.example"})
+	ada, id, short := f.person(t, "Ada")
+	cookie := f.enter(t, ada, id)
+	if rec := f.do("GET", "https://"+short+".ws.example/", http.Header{"Cookie": {cookie.String()}}); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code)
+	}
+	bob, bobID, bobShort := f.person(t, "Bob")
+	bobs := f.enter(t, bob, bobID)
+	if rec := f.do("GET", "https://"+bobShort+".ws.example/", http.Header{"Cookie": {bobs.String()}}); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code)
+	} // and never again
+	f.clock = f.clock.Add(2 * recheck)
+	if rec := f.do("GET", "https://"+short+".ws.example/", http.Header{"Cookie": {cookie.String()}}); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code)
+	}
+	f.mu.Lock()
+	n := len(f.known)
+	f.mu.Unlock()
+	if n != 1 {
+		t.Errorf("%d cookies cached, want only the one in use", n)
 	}
 }

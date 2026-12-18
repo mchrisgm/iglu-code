@@ -36,6 +36,10 @@ Iglu refuses to start without `IGLU_WORKSPACE_DOMAIN`, except in mock mode and w
   only hashes of tickets and cookies.
 - Every 5 minutes the cookie is checked again: it stops working when the person signs
   out of Iglu, their session ends or they are suspended, or the igloo changes hands.
+  Open WebSocket connections are checked on the same schedule and closed then, so the
+  editor disconnects within 5 minutes of signing out.
+- Workspace requests get a request ID and an access log line like the API's, and each
+  address may make 3,000 a minute.
 - Anyone else, and any address that is not a running igloo of theirs, gets "Nothing to
   open here" (404). A stopped or saved igloo shows that it is stopped, with a link back
   to the dashboard; one that is starting or stopping refreshes until it settles.

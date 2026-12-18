@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -87,6 +88,30 @@ type watched struct {
 	net.Conn
 	frames frames
 	active func()
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (c *watched) Close() error {
+	c.once.Do(func() { close(c.closed) })
+	return c.Conn.Close()
+}
+
+// keepChecking closes c once still says its cookie no longer lets it in.
+func (c *watched) keepChecking(every time.Duration, still func() bool) {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		select {
+		case <-c.closed:
+			return
+		case <-tick.C:
+			if !still() {
+				_ = c.Close()
+				return
+			}
+		}
+	}
 }
 
 // WriteTo hides the connection's own WriteTo, which io.Copy would use to
@@ -108,6 +133,8 @@ func (c *watched) Read(p []byte) (int, error) {
 type hijackWatch struct {
 	http.ResponseWriter
 	active func()
+	still  func() bool // whether the cookie still lets the browser in
+	every  time.Duration
 }
 
 func (w hijackWatch) Hijack() (net.Conn, *bufio.ReadWriter, error) {
@@ -115,7 +142,9 @@ func (w hijackWatch) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return &watched{Conn: c, active: w.active}, brw, nil
+	wc := &watched{Conn: c, active: w.active, closed: make(chan struct{})}
+	go wc.keepChecking(w.every, w.still)
+	return wc, brw, nil
 }
 
 func (w hijackWatch) Unwrap() http.ResponseWriter { return w.ResponseWriter }

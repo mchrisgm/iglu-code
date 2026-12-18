@@ -318,6 +318,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Igloos idle for `igloos.idle_stop_minutes` are saved and stopped, with a notice 10
   minutes before and another when it happens. Use counts from what people do in the
   workspace, not from code-server's keep-alives.
+- Signing out also closes the editor's open connections within 5 minutes, and
+  workspace requests are logged and rate-limited like the API's.
 - The workspace proxy refuses port preview without hosting, and reading files through
   code-server when downloads are off.
 - Running igloos are saved automatically every `saving.autosave_interval_hours`
