@@ -20,9 +20,12 @@ Commands:
   verify-audit-archive FILE...  Check the hash chain inside audit archive files
   template register FLAGS       Register a built template; its enrolment key is read from stdin
   internal-ca                   Print the internal CA certificate that templates must trust
+  breakglass setup              Make the break-glass account, or give it a new TOTP secret
+  breakglass enable --minutes N Switch it on for N minutes (at most 240) and print a one-time password
+  breakglass disable            Switch it off and end its sessions
 
-rotate-keys and internal-ca read IGLU_DATABASE_URL and IGLU_ENC_KEYS from the
-environment, as iglu-server does; template register needs IGLU_DATABASE_URL;
+rotate-keys, internal-ca and breakglass read IGLU_DATABASE_URL and
+IGLU_ENC_KEYS from the environment, as iglu-server does; template register needs IGLU_DATABASE_URL;
 verify-audit-archive needs neither. Run "iglu-admin template register -h" for
 its flags.
 `
@@ -51,6 +54,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	}
 	if flags.NArg() == 1 && flags.Arg(0) == "internal-ca" {
 		return internalCA(ctx, getenv, stdout, stderr)
+	}
+	if flags.NArg() >= 1 && flags.Arg(0) == "breakglass" {
+		return breakGlass(ctx, flags.Args()[1:], getenv, stdout, stderr)
 	}
 	if flags.NArg() > 1 && flags.Arg(0) == "verify-audit-archive" {
 		return verifyArchives(flags.Args()[1:], stdout, stderr)

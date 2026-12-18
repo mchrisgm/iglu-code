@@ -117,6 +117,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/break-glass": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in with the break-glass account (spec §4).
+         * @description Works only while `iglu-admin breakglass enable` has the account on,
+         *     with the one-time password it printed and a code from the account's
+         *     authenticator app. The password works once, as does each code. Sets
+         *     the session cookie; the session ends when the account's time is over.
+         *     Every attempt is audited and a sign-in alerts every admin. Limited to
+         *     20 requests a minute per client.
+         */
+        post: operations["signInBreakGlass"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me": {
         parameters: {
             query?: never;
@@ -2248,6 +2273,15 @@ export interface components {
         };
         /** @enum {string} */
         ProviderID: "microsoft" | "github";
+        /**
+         * @description How the session signed in. `breakglass` is the break-glass account (spec §4).
+         * @enum {string}
+         */
+        SessionProvider: "microsoft" | "github" | "breakglass";
+        BreakGlassSignIn: {
+            password: string;
+            code: string;
+        };
         AuthProviders: {
             providers: {
                 id: components["schemas"]["ProviderID"];
@@ -2262,7 +2296,7 @@ export interface components {
             id: string;
             display_name: string;
             email?: string;
-            auth_provider: components["schemas"]["ProviderID"];
+            auth_provider: components["schemas"]["SessionProvider"];
             /** @description The accounts this person can sign in with, oldest link first. */
             identities: components["schemas"]["Identity"][];
             /**
@@ -3234,6 +3268,31 @@ export interface operations {
                 content?: never;
             };
             403: components["responses"]["Error"];
+        };
+    };
+    signInBreakGlass: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BreakGlassSignIn"];
+            };
+        };
+        responses: {
+            /** @description Signed in. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
         };
     };
     getMe: {

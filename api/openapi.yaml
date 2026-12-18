@@ -149,6 +149,34 @@ paths:
           description: Signed out. Also the answer when there was no session.
         "403":
           $ref: "#/components/responses/Error"
+  /auth/break-glass:
+    post:
+      operationId: signInBreakGlass
+      summary: Sign in with the break-glass account (spec §4).
+      description: |
+        Works only while `iglu-admin breakglass enable` has the account on,
+        with the one-time password it printed and a code from the account's
+        authenticator app. The password works once, as does each code. Sets
+        the session cookie; the session ends when the account's time is over.
+        Every attempt is audited and a sign-in alerts every admin. Limited to
+        20 requests a minute per client.
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BreakGlassSignIn"
+      responses:
+        "204":
+          description: Signed in.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/me:
     get:
       operationId: getMe
@@ -3820,6 +3848,22 @@ components:
     ProviderID:
       type: string
       enum: [microsoft, github]
+    SessionProvider:
+      type: string
+      description: How the session signed in. `breakglass` is the break-glass account (spec §4).
+      enum: [microsoft, github, breakglass]
+    BreakGlassSignIn:
+      type: object
+      additionalProperties: false
+      required: [password, code]
+      properties:
+        password:
+          type: string
+          minLength: 1
+          maxLength: 64
+        code:
+          type: string
+          pattern: "^[0-9]{6}$"
     AuthProviders:
       type: object
       required: [providers, mock]
@@ -3850,7 +3894,7 @@ components:
         email:
           type: string
         auth_provider:
-          $ref: "#/components/schemas/ProviderID"
+          $ref: "#/components/schemas/SessionProvider"
         identities:
           type: array
           description: The accounts this person can sign in with, oldest link first.

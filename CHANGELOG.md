@@ -324,3 +324,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
   code-server when downloads are off.
 - Running igloos are saved automatically every `saving.autosave_interval_hours`
   (off by default), keeping the newest three autosaves.
+- The break-glass account, for when Microsoft sign-in is down or every admin is locked
+  out: `iglu-admin breakglass setup` once, then `enable --minutes N` (at most 240) prints
+  a one-time password for `/break-glass`, which also needs a TOTP code. The session holds
+  the admin role, shows a red bar and ends with the window; every step is audited and
+  switching it on or signing in alerts all admins. See
+  [Break-glass account](docs/admin/break-glass.md).

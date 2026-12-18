@@ -11,6 +11,7 @@ import { DesignSystem } from './pages/DesignSystem'
 import { GiveRolePage } from './pages/GiveRole'
 import { GroupPage, Groups } from './pages/Groups'
 import { MockSignIn } from './pages/MockSignIn'
+import { BreakGlass } from './pages/BreakGlass'
 import { NotFound } from './pages/NotFound'
 import { Notifications } from './pages/Notifications'
 import { Decide } from './pages/Decide'
@@ -32,6 +33,7 @@ createRoot(document.getElementById('root')!).render(
       <Routes>
         <Route path="/sign-in" element={<SignIn />} />
         <Route path="/mock/sign-in" element={<MockSignIn />} />
+        <Route path="/break-glass" element={<BreakGlass />} />
         <Route path="/design-system" element={<DesignSystem />} />
         <Route element={<Shell />}>
           <Route index element={<Dashboard />} />

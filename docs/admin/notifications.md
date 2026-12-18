@@ -17,6 +17,7 @@ delivery are not part of Iglu.
 | `igloo.settings_tightened` | The igloo's owner | The reconcile loop lowered an igloo's settings because the owner's entitlements shrank (warning) |
 | `role.activated` | Everyone holding the `admin` role (`roles.manage`), apart from the person who activated | Someone activates an eligible role |
 | `alert.audit_chain` | Everyone whose role gives `audit.read` or `alerts.read` for the whole organisation | The nightly check finds the audit chain broken |
+| `alert.break_glass` | Everyone whose role gives `roles.manage` | The [break-glass account](break-glass.md) is switched on, or someone signs in with it |
 
 Roles count only while they are in effect: an eligible role reaches its holder only
 while activated, and a role scoped to some cost centres or groups does not make its

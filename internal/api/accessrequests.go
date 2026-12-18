@@ -142,7 +142,7 @@ func (s *Server) DecideAccessRequest(ctx context.Context, request DecideAccessRe
 // decider is the session as someone deciding access requests: owning groups
 // and holding access_requests.decide both count only with Microsoft.
 func (s *Server) decider(session identity.Session) accessrequests.Decider {
-	microsoft := session.AuthProvider == identity.Microsoft
+	microsoft := session.Admin()
 	return accessrequests.Decider{UserID: session.UserID, Owner: microsoft, Holds: func(ctx context.Context, requester string) (bool, error) {
 		if !microsoft || s.roles == nil {
 			return false, nil

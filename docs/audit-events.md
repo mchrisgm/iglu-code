@@ -23,6 +23,10 @@ changes nothing and records nothing, except a refused sign-in.
 |---|---|---|---|
 | `auth.login` | user | Someone signs in (`success`), or a sign-in fails (`failure`) or is refused (`denied`: suspended, kept out by the provider, or a conditional access policy). A failed sign-in has no actor. | `reason` on a failure or refusal: `sign_in_failed`, `access_denied` or `policy` |
 | `auth.logout` | user | Someone signs out. | |
+| `auth.break_glass` | user | Someone signs in with the [break-glass account](admin/break-glass.md) (`success`), or tries with a wrong or reused password or code, or outside the window (`denied`). | |
+| `break_glass.setup` | user | `iglu-admin breakglass setup` makes the account or a new key. No actor. | `host` |
+| `break_glass.enable` | user | `iglu-admin breakglass enable` switches it on. No actor. | `host`, `until` |
+| `break_glass.disable` | user | `iglu-admin breakglass disable` switches it off. No actor. | `host` |
 | `identity.link` | user | Someone links another sign-in account. | `provider` |
 | `identity.unlink` | user | Someone unlinks one. | `provider` |
 | `user.suspend` | user | An admin suspends a person by hand. | |

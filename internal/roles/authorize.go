@@ -115,6 +115,9 @@ const (
 	// PrincipalBootstrap marks what the emergency admin list gave. It is
 	// never stored.
 	PrincipalBootstrap = "bootstrap"
+	// PrincipalBreakGlass marks the admin role of the break-glass account
+	// (spec §4). It is never stored either.
+	PrincipalBreakGlass = "break_glass"
 )
 
 // Grant is one permission a person holds, and how they came to hold it.
@@ -161,8 +164,8 @@ func (p Permissions) Names() []string {
 // ancestors', tagged with the assignment's scope (spec §4.1). An assignment
 // counts when it has not expired, is not waiting for activation, and is the
 // user's own or belongs to an Entra group their active Microsoft account
-// holds. microsoft says whether the session signed in with Microsoft; roles
-// count in no other session.
+// holds. microsoft says whether roles count in the session: one signed in
+// with Microsoft or the break-glass account (identity.Session.Admin).
 // With an admin account rule set, the stored
 // assignments of an account that does not match it count for nothing.
 //
@@ -190,12 +193,16 @@ func (s *Service) Effective(ctx context.Context, userID string, microsoft bool) 
 		}
 	}
 	listed := login != "" && slices.Contains(s.bootstrap, strings.ToLower(login))
+	glass, err := q.IsBreakGlassUser(ctx, id)
+	if err != nil {
+		return held, fmt.Errorf("roles: effective permissions: %w", err)
+	}
 	// The emergency list is how an admin gets back in after a rule that
 	// matches nobody, so the rule switches off stored assignments only.
 	if len(assignments) > 0 && !s.matchesAccountRule(ctx, login) {
 		assignments, held.offRule = nil, true
 	}
-	if len(assignments) == 0 && !listed {
+	if len(assignments) == 0 && !listed && !glass {
 		return held, nil
 	}
 	set, err := Load(ctx, q)
@@ -221,12 +228,18 @@ func (s *Service) Effective(ctx context.Context, userID string, microsoft bool) 
 		}
 		give(a.RoleID.String(), Grant{AssignmentID: a.ID.String(), PrincipalType: a.PrincipalType, PrincipalID: a.PrincipalID, Scope: scope})
 	}
-	if listed {
+	admin := func(principal string) {
 		for key, r := range set {
 			if r.Builtin && r.Name == "admin" {
-				give(key, Grant{PrincipalType: PrincipalBootstrap, Scope: Scope{Type: ScopeGlobal}})
+				give(key, Grant{PrincipalType: principal, Scope: Scope{Type: ScopeGlobal}})
 			}
 		}
+	}
+	if glass {
+		admin(PrincipalBreakGlass)
+	}
+	if listed {
+		admin(PrincipalBootstrap)
 		slog.WarnContext(ctx, "IGLU_BOOTSTRAP_ADMIN_UPNS gave this person the admin role. The list is for first setup and emergencies: assign roles in Iglu, then remove it from the environment.",
 			"user_id", userID)
 	}
@@ -293,6 +306,8 @@ func (g Grant) How() string {
 		to = "assigned to group " + g.PrincipalID
 	case PrincipalBootstrap:
 		to = "through the emergency admin list (IGLU_BOOTSTRAP_ADMIN_UPNS)"
+	case PrincipalBreakGlass:
+		to = "as the break-glass account"
 	}
 	return fmt.Sprintf("%s, %s, scope %s", via, to, g.Scope)
 }

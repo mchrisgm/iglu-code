@@ -73,7 +73,13 @@ export function Shell() {
           </div>
         )}
       </header>
-      {me.status === 'ready' && me.data.permissions.length > 0 && (
+      {me.status === 'ready' && me.data.auth_provider === 'breakglass' && (
+        <p className="glassbar" role="status" data-tour="break-glass-bar">
+          <strong>Break-glass session</strong> Every admin has been told, and everything you do here is audited. It ends when the account’s time is
+          over.
+        </p>
+      )}
+      {me.status === 'ready' && me.data.permissions.length > 0 && me.data.auth_provider !== 'breakglass' && (
         <p className="adminbar" data-tour="admin-mode-bar">
           <strong>Admin mode</strong> This session holds admin permissions. It ends after at most 15 minutes without use.
         </p>

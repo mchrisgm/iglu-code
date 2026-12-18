@@ -86,6 +86,16 @@
   font-size: var(--text-sm);
 }
 
+/* The break-glass bar is the alarm colour, not the admin one (spec §4). */
+.glassbar {
+  max-width: none;
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-danger-solid);
+  color: var(--color-text-on-solid);
+  font-size: var(--text-sm);
+}
+
+.glassbar strong,
 .adminbar strong {
   margin-right: var(--space-2);
   font-weight: var(--weight-semibold);

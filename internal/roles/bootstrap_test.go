@@ -87,3 +87,19 @@ func TestTheBootstrapListAddsToARealAssignment(t *testing.T) {
 		}
 	}
 }
+
+func TestTheBreakGlassUserHoldsTheAdminRole(t *testing.T) {
+	f := newAuthFixture(t)
+	f.now = func() time.Time { return noon }
+	carol := f.user(t, "carol")
+	if _, err := f.pool.Exec(t.Context(), "INSERT INTO break_glass (user_id, totp_secret_enc) VALUES ($1, 'x')", carol); err != nil {
+		t.Fatal(err)
+	}
+	d := f.effective(t, carol, true).Authorize("settings.manage", Resource{})
+	if want := `Allowed: settings.manage via role "admin", as the break-glass account, scope global.`; d.Why != want {
+		t.Errorf("Authorize = %q\nwant %q", d.Why, want)
+	}
+	if got := f.effective(t, carol, false).Names(); len(got) != 0 {
+		t.Errorf("outside an admin session: %v, want nothing", got)
+	}
+}

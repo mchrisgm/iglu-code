@@ -314,7 +314,7 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	if !ok {
 		return GetMe401JSONResponse{ErrorJSONResponse{Error: "unauthenticated", Message: "Sign in to continue."}}, nil
 	}
-	me := Me{DisplayName: session.DisplayName, AuthProvider: ProviderID(session.AuthProvider)}
+	me := Me{DisplayName: session.DisplayName, AuthProvider: SessionProvider(session.AuthProvider)}
 	if err := me.Id.UnmarshalText([]byte(session.UserID)); err != nil {
 		return nil, err
 	}
@@ -331,7 +331,7 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	}
 	me.Permissions = []string{}
 	if s.roles != nil {
-		held, err := s.roles.Effective(ctx, session.UserID, session.AuthProvider == identity.Microsoft)
+		held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
 		if err != nil {
 			return nil, err
 		}

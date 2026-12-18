@@ -3572,3 +3572,44 @@ things in the workspace host, fixed together:
   a few hundred files. The API's security headers and 1 MB body limit stay off:
   code-server sends its own headers, and its CSP would conflict with ours.
 
+
+## D-145: The break-glass account (§4, §31)
+
+The spec asks for one local account, off by default, switched on only from the host CLI
+(`iglu-admin breakglass enable --minutes 60`), with a printed one-time password plus
+TOTP, a red banner, an alert to all admins and an audit record for every use. It is
+silent on how the TOTP key is shared, how long a window can be and what the session
+may do. Choices:
+
+- **Setup is its own command.** `iglu-admin breakglass setup` creates the "Break-glass
+  admin" user and prints the TOTP key once (as an `otpauth://` address and the key, with
+  the current code to check). Running it again makes a new key, switches the account off
+  and ends its sessions. The key is sealed with `IGLU_ENC_KEYS`, and `rotate-keys`
+  reseals it.
+- **TOTP is RFC 6238**: HMAC-SHA1, 30-second steps, 6 digits, which every authenticator
+  app accepts. One step of drift either way is allowed, and a step works only once
+  (`last_step`), so a code seen over a shoulder cannot be replayed.
+- **The password works once.** `enable` prints a fresh 24-character base32 password;
+  only its SHA-256 is stored, and it is cleared on use. Signing in again needs another
+  `enable`. The password and code are checked under a row lock, in constant time.
+- **The window is 1 to 240 minutes** (default 60). 240 matches the longest admin
+  session (§4.1). The session ends at the window's end even if the usual lifetime is
+  longer; `disable` ends it at once.
+- **It holds the admin role without a stored assignment.** Effective permissions give
+  the break-glass user the built-in `admin` role with the reason "as the break-glass
+  account", so it cannot be removed by mistake and never counts in role lists or the
+  minimum-admins rule. Admin-only routes accept it like a Microsoft admin session
+  (`Session.Admin()`).
+- **It is always fresh for step-up.** There is no provider to send it back to, and the
+  password plus code was just checked, so step-up never asks.
+- **It cannot link accounts.** Linking a Microsoft or GitHub account to it would turn
+  an emergency account into a lasting one.
+- **"All admins" means everyone who can manage roles** (`roles.manage`), notified with
+  the critical kind `alert.break_glass` on `enable` and on each sign-in. Critical kinds
+  cannot be muted (D-114).
+- **The red bar replaces the Admin mode bar** while signed in this way, and uses the
+  danger colour from the design system.
+- Sign-in lives at `/break-glass` and `POST /auth/break-glass`, under the login rate
+  limit. A wrong password, a wrong or reused code and a closed window all get the same
+  401 and an `auth.break_glass` `denied` record, so the response does not say which part
+  was wrong.

@@ -396,6 +396,27 @@ func (e SavePointKind) Valid() bool {
 	}
 }
 
+// Defines values for SessionProvider.
+const (
+	SessionProviderBreakglass SessionProvider = "breakglass"
+	SessionProviderGithub     SessionProvider = "github"
+	SessionProviderMicrosoft  SessionProvider = "microsoft"
+)
+
+// Valid indicates whether the value is a known member of the SessionProvider enum.
+func (e SessionProvider) Valid() bool {
+	switch e {
+	case SessionProviderBreakglass:
+		return true
+	case SessionProviderGithub:
+		return true
+	case SessionProviderMicrosoft:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SettingDefinitionControl.
 const (
 	Advisory SettingDefinitionControl = "advisory"
@@ -850,6 +871,12 @@ type AuthProviders struct {
 	} `json:"providers"`
 }
 
+// BreakGlassSignIn defines model for BreakGlassSignIn.
+type BreakGlassSignIn struct {
+	Code     string `json:"code"`
+	Password string `json:"password"`
+}
+
 // CloneRequest defines model for CloneRequest.
 type CloneRequest struct {
 	// Branch The branch to check out; the repository's default when left out.
@@ -1249,7 +1276,8 @@ type IglooPreset struct {
 
 // Me defines model for Me.
 type Me struct {
-	AuthProvider ProviderID         `json:"auth_provider"`
+	// AuthProvider How the session signed in. `breakglass` is the break-glass account (spec §4).
+	AuthProvider SessionProvider    `json:"auth_provider"`
 	DisplayName  string             `json:"display_name"`
 	Email        *string            `json:"email,omitempty"`
 	Id           openapi_types.UUID `json:"id"`
@@ -1610,6 +1638,9 @@ type SessionInfo struct {
 	// UserAgent The browser's User-Agent at sign-in, as sent. Display it as text only.
 	UserAgent string `json:"user_agent"`
 }
+
+// SessionProvider How the session signed in. `breakglass` is the break-glass account (spec §4).
+type SessionProvider string
 
 // SettingCategory defines model for SettingCategory.
 type SettingCategory struct {
@@ -2311,6 +2342,9 @@ type SetNotificationMuteJSONRequestBody SetNotificationMuteJSONBody
 // MarkNotificationsReadJSONRequestBody defines body for MarkNotificationsRead for application/json ContentType.
 type MarkNotificationsReadJSONRequestBody MarkNotificationsReadJSONBody
 
+// SignInBreakGlassJSONRequestBody defines body for SignInBreakGlass for application/json ContentType.
+type SignInBreakGlassJSONRequestBody = BreakGlassSignIn
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// ListAccessRequestsToDecide The open requests the signed-in person may decide now.
@@ -2610,6 +2644,9 @@ type ServerInterface interface {
 	// ListRepoBranches The branches of a repository the signed-in person may clone.
 	// (GET /api/repos/branches)
 	ListRepoBranches(w http.ResponseWriter, r *http.Request, params ListRepoBranchesParams)
+	// SignInBreakGlass Sign in with the break-glass account (spec §4).
+	// (POST /auth/break-glass)
+	SignInBreakGlass(w http.ResponseWriter, r *http.Request)
 	// FinishLogin The provider sends the browser back here after sign-in.
 	// (GET /auth/callback/{provider})
 	FinishLogin(w http.ResponseWriter, r *http.Request, provider Provider, params FinishLoginParams)
@@ -5424,6 +5461,20 @@ func (siw *ServerInterfaceWrapper) ListRepoBranches(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// SignInBreakGlass operation middleware
+func (siw *ServerInterfaceWrapper) SignInBreakGlass(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SignInBreakGlass(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // FinishLogin operation middleware
 func (siw *ServerInterfaceWrapper) FinishLogin(w http.ResponseWriter, r *http.Request) {
 
@@ -5729,6 +5780,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/login/{provider}", wrapper.StartLogin)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/callback/{provider}", wrapper.FinishLogin)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/logout", wrapper.Logout)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/break-glass", wrapper.SignInBreakGlass)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/entitlements", wrapper.GetEntitlements)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/repos", wrapper.ListRepos)
@@ -12429,6 +12481,64 @@ func (response ListRepoBranches502JSONResponse) VisitListRepoBranchesResponse(w 
 	return err
 }
 
+type SignInBreakGlassRequestObject struct {
+	Body *SignInBreakGlassJSONRequestBody
+}
+
+type SignInBreakGlassResponseObject interface {
+	VisitSignInBreakGlassResponse(w http.ResponseWriter) error
+}
+
+type SignInBreakGlass204Response struct {
+}
+
+func (response SignInBreakGlass204Response) VisitSignInBreakGlassResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SignInBreakGlass401JSONResponse struct{ ErrorJSONResponse }
+
+func (response SignInBreakGlass401JSONResponse) VisitSignInBreakGlassResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignInBreakGlass403JSONResponse Error
+
+func (response SignInBreakGlass403JSONResponse) VisitSignInBreakGlassResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignInBreakGlass429JSONResponse Error
+
+func (response SignInBreakGlass429JSONResponse) VisitSignInBreakGlassResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type FinishLoginRequestObject struct {
 	Provider Provider `json:"provider"`
 	Params   FinishLoginParams
@@ -12924,6 +13034,9 @@ type StrictServerInterface interface {
 	// ListRepoBranches The branches of a repository the signed-in person may clone.
 	// (GET /api/repos/branches)
 	ListRepoBranches(ctx context.Context, request ListRepoBranchesRequestObject) (ListRepoBranchesResponseObject, error)
+	// SignInBreakGlass Sign in with the break-glass account (spec §4).
+	// (POST /auth/break-glass)
+	SignInBreakGlass(ctx context.Context, request SignInBreakGlassRequestObject) (SignInBreakGlassResponseObject, error)
 	// FinishLogin The provider sends the browser back here after sign-in.
 	// (GET /auth/callback/{provider})
 	FinishLogin(ctx context.Context, request FinishLoginRequestObject) (FinishLoginResponseObject, error)
@@ -15701,6 +15814,37 @@ func (sh *strictHandler) ListRepoBranches(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListRepoBranchesResponseObject); ok {
 		if err := validResponse.VisitListRepoBranchesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SignInBreakGlass operation middleware
+func (sh *strictHandler) SignInBreakGlass(w http.ResponseWriter, r *http.Request) {
+	var request SignInBreakGlassRequestObject
+
+	var body SignInBreakGlassJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SignInBreakGlass(ctx, request.(SignInBreakGlassRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SignInBreakGlass")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SignInBreakGlassResponseObject); ok {
+		if err := validResponse.VisitSignInBreakGlassResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
