@@ -193,7 +193,11 @@ func (l *Log) userKey(ctx context.Context, q *store.Queries, user pgtype.UUID) (
 // UPNIndex is the HMAC under which a UPN is looked up without storing it
 // (spec §21.1). Case does not matter.
 func (l *Log) UPNIndex(ctx context.Context, q *store.Queries, upn string) ([]byte, error) {
-	const name = "audit.upn_hmac"
+	return l.mac(ctx, q, "audit.upn_hmac", strings.ToLower(upn))
+}
+
+// mac is the HMAC-SHA256 of text under the named server key.
+func (l *Log) mac(ctx context.Context, q *store.Queries, name, text string) ([]byte, error) {
 	key, err := l.serverOrUserKey(ctx, "server_keys.key:"+name,
 		func() ([]byte, error) { return q.ServerKey(ctx, name) },
 		func(sealed []byte) error {
@@ -203,7 +207,7 @@ func (l *Log) UPNIndex(ctx context.Context, q *store.Queries, upn string) ([]byt
 		return nil, err
 	}
 	mac := hmac.New(sha256.New, key)
-	mac.Write([]byte(strings.ToLower(upn)))
+	mac.Write([]byte(text))
 	return mac.Sum(nil), nil
 }
 
@@ -266,6 +270,16 @@ type chained struct {
 	Details         json.RawMessage `json:"details"`
 }
 
+// rowHash recomputes a stored event's hash.
+func rowHash(r store.AuditEvent) ([]byte, error) {
+	return hash(r.PrevHash, store.InsertAuditEventParams{
+		Ts: r.Ts, ActorUserID: r.ActorUserID, ActorDisplayEnc: r.ActorDisplayEnc, ActorUpnHmac: r.ActorUpnHmac,
+		ActorRoles: r.ActorRoles, AuthProvider: r.AuthProvider, SessionID: r.SessionID, Action: r.Action,
+		TargetType: r.TargetType, TargetID: r.TargetID, Outcome: r.Outcome, IpEnc: r.IpEnc,
+		UserAgentEnc: r.UserAgentEnc, RequestID: r.RequestID, DetailsJson: r.DetailsJson,
+	})
+}
+
 func hash(prev []byte, r store.InsertAuditEventParams) ([]byte, error) {
 	details, err := canonicalJSON(r.DetailsJson)
 	if err != nil {
@@ -320,9 +334,9 @@ type Verification struct {
 	BrokenAt int64 `json:"broken_at"`
 }
 
-// Verify walks the whole chain in order and recomputes every hash.
-// shortcut: starts from the first row; retention checkpoints (§21) will let
-// it start from the newest checkpoint once old rows are purged.
+// Verify walks the chain in order and recomputes every hash. Once old events
+// are purged, it starts from the newest checkpoint, which must be signed and
+// name the hash the first remaining event links to (§21).
 func (l *Log) Verify(ctx context.Context) (Verification, error) {
 	const page = 1000
 	q := store.New(l.pool)
@@ -335,12 +349,16 @@ func (l *Log) Verify(ctx context.Context) (Verification, error) {
 			return v, fmt.Errorf("audit: read the chain: %w", err)
 		}
 		for _, r := range rows {
-			want, err := hash(r.PrevHash, store.InsertAuditEventParams{
-				Ts: r.Ts, ActorUserID: r.ActorUserID, ActorDisplayEnc: r.ActorDisplayEnc, ActorUpnHmac: r.ActorUpnHmac,
-				ActorRoles: r.ActorRoles, AuthProvider: r.AuthProvider, SessionID: r.SessionID, Action: r.Action,
-				TargetType: r.TargetType, TargetID: r.TargetID, Outcome: r.Outcome, IpEnc: r.IpEnc,
-				UserAgentEnc: r.UserAgentEnc, RequestID: r.RequestID, DetailsJson: r.DetailsJson,
-			})
+			if after == 0 && !bytes.Equal(r.PrevHash, prev) {
+				ok, err := l.checkpointed(ctx, q, r)
+				if err != nil {
+					return v, err
+				}
+				if ok {
+					prev = r.PrevHash
+				}
+			}
+			want, err := rowHash(r)
 			if err != nil || !bytes.Equal(r.PrevHash, prev) || !bytes.Equal(r.Hash, want) {
 				v.BrokenAt = r.ID
 				return v, nil

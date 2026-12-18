@@ -46,5 +46,6 @@ changes nothing and records nothing, except a refused sign-in.
 | `access_request.withdraw` | access_request | They withdraw it. | |
 | `access_request.decide` | access_request | An owner or helpdesk approves or denies it; an approval is the grant. | `status`, `field`, `value`, `days`, `note`, `grant_expires_at` |
 | `settings.change`, `settings.ceiling.change` | setting | An admin changes a setting's value or its ceiling. | `before`, `after` (`masked` for sensitive settings), `reset` |
+| `audit.checkpoint` | | Iglu archived and purged expired events (retention). Verification starts here. | `last_id`, `last_hash`, `count`, `archive`, `archive_sha256`, `signature` |
 | `audit.verify` | | The nightly check of the chain. `failure` means it found a break. | `checked`, or `broken_at` |
 | `audit.export` | | Someone downloads the audit log. | `format` and the filters used (`actor_upn` only as `given`) |

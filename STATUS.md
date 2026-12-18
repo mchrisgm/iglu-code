@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** audit retention with checkpoints and archive (row 12e2).
+**Next task:** in-app notifications (row 13).
 
 ## Open pull requests
 
-- `feat/p0-21-audit-sink`: audit file sink and nightly chain check (§21).
+- `feat/p0-21-audit-retention`: audit retention, checkpoints and archives (§21).
 
 ## Merged pull requests
 
@@ -115,6 +115,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#115](https://github.com/mchrisgm/iglu-code/pull/115) Group, policy and settings events in the audit log (§21).
 - [#116](https://github.com/mchrisgm/iglu-code/pull/116) Search, export and verify the audit log (§21).
 - [#118](https://github.com/mchrisgm/iglu-code/pull/118) The Admin → Audit log screen (§21).
+- [#120](https://github.com/mchrisgm/iglu-code/pull/120) Audit file sink and nightly chain check (§21).
 
 ## P0 order of work
 
@@ -221,8 +222,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 12b2 | Record group, policy, override, access request and settings events (D-109) | §21 | done (#115) |
 | 12c | Audit API: filters, CSV and JSON export, verify chain (D-110) | §21 | done (#116) |
 | 12d | Admin → Audit screen; fixed mock-mode key (D-111) | §21 | done (#118) |
-| 12e1 | JSONL file sink (`AUDIT_LOG_FILE`) and nightly chain check (D-112) | §21 | in review |
-| 12e2 | Retention (`AUDIT_RETENTION_DAYS`) with signed checkpoints and archive | §21 | |
+| 12e1 | JSONL file sink (`AUDIT_LOG_FILE`) and nightly chain check (D-112) | §21 | done (#120) |
+| 12e2 | Retention (`AUDIT_RETENTION_DAYS`, `AUDIT_ARCHIVE_DIR`) with signed checkpoints and archive (D-113) | §21 | in review |
 | 13 | In-app notifications | §22 | |
 | 14 | Proxmox client, provisioning, enrolment, agent, reconcile, actions | §12.1–12.6 | |
 | 15 | Cloning existing repos | §10 | |

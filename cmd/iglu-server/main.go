@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -140,6 +141,9 @@ type config struct {
 	// auditFile, when set, receives a JSONL copy of the audit log for a
 	// SIEM, renamed with its date each day (spec §21).
 	auditFile string
+	// auditRetention purges audit events older than its days into archive
+	// files in its folder (spec §21); with no folder nothing is purged.
+	auditRetention audit.Retention
 }
 
 // loadConfig reads the bootstrap configuration and returns every problem with
@@ -211,6 +215,20 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		} else {
 			cfg.auditFile = path
 		}
+	}
+	cfg.auditRetention.Days = 2555
+	if raw := getenv("AUDIT_RETENTION_DAYS"); raw != "" {
+		days, err := strconv.Atoi(raw)
+		if err != nil || days < 30 {
+			problems = append(problems, "AUDIT_RETENTION_DAYS must be a whole number of days, at least 30 (the default is 2555, about 7 years)")
+		}
+		cfg.auditRetention.Days = days
+	}
+	if dir := getenv("AUDIT_ARCHIVE_DIR"); dir != "" {
+		if info, err := os.Stat(dir); !filepath.IsAbs(dir) || err != nil || !info.IsDir() {
+			problems = append(problems, "AUDIT_ARCHIVE_DIR must be the absolute path of a folder that exists, such as /var/lib/iglu/audit-archive")
+		}
+		cfg.auditRetention.Dir = dir
 	}
 	return cfg, problems
 }
@@ -321,7 +339,10 @@ func run(ctx context.Context) error {
 	go ents.Run(ctx)
 	// The audit chain is checked every night, and copied to a file when asked (spec §21).
 	auditLog := audit.New(pool, cfg.keys)
-	go auditLog.RunDaily(ctx)
+	go auditLog.RunDaily(ctx, cfg.auditRetention)
+	if cfg.auditRetention.Dir == "" {
+		slog.Warn("AUDIT_ARCHIVE_DIR is not set, so old audit events are kept forever")
+	}
 	if cfg.auditFile != "" {
 		go audit.NewSink(auditLog, cfg.auditFile).Run(ctx, 5*time.Second)
 	}

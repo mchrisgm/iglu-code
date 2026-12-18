@@ -81,3 +81,38 @@ writes each new event there within about five seconds, as one JSON line:
 - The file is created readable by the Iglu user only (`0600`).
 - Give each Iglu instance its own path. Two instances writing one file would copy every
   event twice.
+
+## Retention and archives
+
+Events are kept for `AUDIT_RETENTION_DAYS` (default 2555, about 7 years; at least 30).
+When `AUDIT_ARCHIVE_DIR` is set, the instance that runs the nightly check also purges
+expired events, but only after the check found the chain whole. A broken chain is
+evidence, so nothing is removed until someone looks at it. One night handles at most
+100,000 events, and the rest wait for the next night.
+
+1. The expired events are written, with every stored field, to a new file in the
+   folder, `audit-archive-<first id>-<last id>.jsonl` (`0600`), and synced.
+2. In one transaction, Iglu records an `audit.checkpoint` event and deletes the
+   events. The event holds the last purged event's ID and hash, the count, and the
+   archive's name and SHA-256, signed with a key only Iglu holds. Deletion goes
+   through the `audit_purge` database function. It refuses anything a checkpoint does
+   not cover, and anything newer than 30 days.
+
+From then on, verification starts at the newest checkpoint. The first remaining event
+must link to the hash the checkpoint names, and the checkpoint's signature must hold.
+
+Archive files keep their own chain. Check them on any machine:
+
+```sh
+iglu-admin verify-audit-archive /var/lib/iglu/audit-archive/audit-archive-*.jsonl
+```
+
+For each file it prints the count, the hash its first event links to and its last
+hash. The first file's link is all zeros, and each later file links to the last hash
+of the file before. The newest file's last hash is the `last_hash` of the newest
+checkpoint. Exit code 1 means a file is broken.
+
+Back up the archive folder. It is the only copy of purged events, and their personal
+fields stay sealed with each person's data key, so erasure (§21.1) still works on them.
+With several instances, point `AUDIT_ARCHIVE_DIR` at shared storage, because any
+instance may be the one that purges.
