@@ -1,0 +1,141 @@
+package roles
+
+import (
+	"context"
+	"slices"
+	"testing"
+)
+
+func (f *authFixture) count(t *testing.T, sql string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := f.pool.QueryRow(context.Background(), sql, args...).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
+	f := newAuthFixture(t)
+	ctx := context.Background()
+	admin, _ := f.admin(t, "ada")
+	kept := f.user(t, "maya")
+	gone := f.user(t, "maya-gh")
+	exec(t, f.pool, "UPDATE identities SET provider = 'github' WHERE user_id = $1", gone)
+	exec(t, f.pool, "INSERT INTO sessions (id_hash, user_id, auth_provider, user_agent, created_at, last_seen_at, expires_at) VALUES ('\\x01', $1, 'github', '', now(), now(), now() + interval '1 hour')", gone)
+	exec(t, f.pool, "INSERT INTO igloos (owner_id, name) VALUES ($1, 'notes'), ($2, 'notes'), ($2, 'notes-2'), ($2, 'thesis')", kept, gone)
+	group := ""
+	if err := f.pool.QueryRow(ctx, "INSERT INTO groups (name) VALUES ('Lab') RETURNING id::text").Scan(&group); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, f.pool, "INSERT INTO group_members (group_id, user_id) VALUES ($1, $2), ($1, $3)", group, kept, gone)
+	exec(t, f.pool, "INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2)", group, gone)
+	f.assign(t, "auditor", PrincipalUser, gone, everywhere)
+	exec(t, f.pool, "INSERT INTO notifications (user_id, kind, title) VALUES ($1, 'test.kind', 'Hello')", gone)
+	exec(t, f.pool, "INSERT INTO notification_mutes (user_id, kind) VALUES ($1, 'test.kind'), ($2, 'test.kind')", kept, gone)
+	exec(t, f.pool, "UPDATE users SET manager_user_id = $1 WHERE id = $2", gone, admin)
+
+	renamed, err := f.Merge(ctx, admin, gone, kept)
+	if err != nil {
+		t.Fatalf("Merge: %v", err)
+	}
+	if want := []Rename{{From: "notes", To: "notes-3"}}; !slices.Equal(renamed, want) {
+		t.Errorf("renamed = %v, want %v", renamed, want)
+	}
+	for sql, want := range map[string]int{
+		"SELECT count(*) FROM identities WHERE user_id = $1":                                              2,
+		"SELECT count(*) FROM igloos WHERE owner_id = $1":                                                 4,
+		"SELECT count(*) FROM group_members WHERE user_id = $1":                                           1,
+		"SELECT count(*) FROM group_owners WHERE user_id = $1":                                            1,
+		"SELECT count(*) FROM role_assignments WHERE principal_type = 'user' AND principal_id = $1::text": 1,
+		"SELECT count(*) FROM notifications WHERE user_id = $1":                                           1,
+		"SELECT count(*) FROM notification_mutes WHERE user_id = $1":                                      1,
+		"SELECT count(*) FROM users WHERE manager_user_id = $1":                                           1,
+	} {
+		if got := f.count(t, sql, kept); got != want {
+			t.Errorf("%s = %d, want %d", sql, got, want)
+		}
+	}
+	if n := f.count(t, "SELECT count(*) FROM sessions WHERE user_id = $1", gone); n != 0 {
+		t.Errorf("%d sessions of the merged user remain", n)
+	}
+	if n := f.count(t, "SELECT count(*) FROM users WHERE id = $1 AND status = 'suspended' AND suspended_reason = 'merged' AND merged_into = $2", gone, kept); n != 1 {
+		t.Error("the merged user is not marked as merged into the one kept")
+	}
+	if err := f.Reinstate(ctx, gone); problemCode(err) != "conflict" {
+		t.Errorf("reinstating a merged user = %v, want a conflict", err)
+	}
+	if err := f.Suspend(ctx, admin, gone); problemCode(err) != "conflict" {
+		t.Errorf("suspending a merged user = %v, want a conflict", err)
+	}
+}
+
+func TestMergeRefusesWhatWouldLoseSomething(t *testing.T) {
+	ctx := context.Background()
+	for _, name := range []string{
+		"the same user", "two Microsoft accounts", "an override on each", "merging yourself away",
+		"someone already merged", "into someone merged", "the break-glass account", "somebody who is not there",
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newAuthFixture(t)
+			admin, _ := f.admin(t, "ada")
+			from, into := f.user(t, "maya"), f.user(t, "maya2")
+			if name != "two Microsoft accounts" {
+				exec(t, f.pool, "UPDATE identities SET provider = 'github' WHERE user_id = $1", from)
+			}
+			actor, want := admin, "conflict"
+			switch name {
+			case "the same user":
+				into = from
+			case "an override on each":
+				for _, u := range []string{from, into} {
+					exec(t, f.pool, `INSERT INTO user_overrides (user_id, fields, reason) VALUES ($1, '{"igloos.max_running": 3}', 'test')`, u)
+				}
+			case "merging yourself away":
+				actor = from
+			case "someone already merged":
+				exec(t, f.pool, "UPDATE users SET status = 'suspended', suspended_reason = 'merged', merged_into = $2 WHERE id = $1", from, admin)
+			case "into someone merged":
+				exec(t, f.pool, "UPDATE users SET status = 'suspended', suspended_reason = 'merged', merged_into = $2 WHERE id = $1", into, admin)
+			case "the break-glass account":
+				exec(t, f.pool, "INSERT INTO break_glass (user_id, totp_secret_enc) VALUES ($1, '\\x00')", into)
+			case "somebody who is not there":
+				from, want = "00000000-0000-0000-0000-000000000000", "not_found"
+			}
+			if _, err := f.Merge(ctx, actor, from, into); problemCode(err) != want {
+				t.Errorf("Merge = %v, want %s", err, want)
+			}
+			if n := f.count(t, "SELECT count(*) FROM identities WHERE user_id = $1", into); name != "the same user" && n != 1 {
+				t.Errorf("a refused merge moved accounts: %d", n)
+			}
+		})
+	}
+}
+
+// Every column that points at a user must be dealt with by Merge, so a new
+// table cannot be forgotten: add it to mergedColumns and to Merge.
+func TestMergeKnowsEveryColumnThatPointsAtAUser(t *testing.T) {
+	f := newAuthFixture(t)
+	rows, err := f.pool.Query(context.Background(), `
+		SELECT c.conrelid::regclass::text || '.' || a.attname
+		FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+		WHERE c.contype = 'f' AND c.confrelid = 'users'::regclass ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	seen := 0
+	for rows.Next() {
+		var column string
+		if err := rows.Scan(&column); err != nil {
+			t.Fatal(err)
+		}
+		seen++
+		if _, known := mergedColumns[column]; !known {
+			t.Errorf("%s points at a user but Merge does not say what happens to it", column)
+		}
+	}
+	if seen != len(mergedColumns) {
+		t.Errorf("mergedColumns names %d columns, the database has %d", len(mergedColumns), seen)
+	}
+}

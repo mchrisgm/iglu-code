@@ -52,7 +52,8 @@ One row per person. Created on their first sign-in.
 | `display_name` | `text` | no | From the provider, refreshed on each sign-in. |
 | `email` | `text` | yes | From the provider. Never used to match accounts. |
 | `status` | `text` | no | `active` or `suspended`. |
-| `suspended_reason` | `text` | yes | Set exactly when `status` is `suspended` (a check constraint): `provider` when a sign-in provider stopped vouching for the person, which their next verified sign-in lifts, or `manual` when a person suspended them. |
+| `suspended_reason` | `text` | yes | Set exactly when `status` is `suspended` (a check constraint): `provider` when a sign-in provider stopped vouching for the person, which their next verified sign-in lifts, `manual` when a person suspended them, or `merged` when they were merged into someone else (migration `00037`). |
+| `merged_into` | `uuid` | yes | For someone merged: the person they were merged into, who now holds everything of theirs. References `users`, set to null if that person is deleted. |
 | `suspended_at` | `timestamptz` | yes | When the person was suspended; cleared on reinstatement. Their igloos are deleted `identity.suspended_delete_days` after it (§4). Empty for a suspension older than this column: nothing is deleted on it. |
 | `created_at` | `timestamptz` | no | Defaults to `now()`. |
 | `last_login_at` | `timestamptz` | yes | |

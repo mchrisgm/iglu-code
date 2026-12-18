@@ -62,6 +62,11 @@ var directory = []person{
 	{code: "rita", name: "Rita Rossi", note: "Privacy officer", microsoft: "rita@firm.example", department: "Compliance", title: "Privacy officer", costCentre: "CC-510", manager: "quinn", role: "privacy_officer"},
 	{code: "sam", name: "Sam Singh", note: "First sign-in", microsoft: "sam@firm.example", department: "Technology", title: "Developer", costCentre: "CC-300", manager: "carol"},
 	{code: "hugo", name: "Hugo Hale", note: "Contractor, GitHub only", github: "hugo-hale"},
+	// Two pairs of the same person signed up twice, for merging users (one per screen size).
+	{code: "olga", name: "Olga Ortiz", note: "Signed up twice: this is her Microsoft account", microsoft: "olga@firm.example", department: "Research", title: "Analyst", costCentre: "CC-100"},
+	{code: "olga-gh", name: "O. Ortiz", note: "Signed up twice: this is Olga's GitHub account", github: "olga-ortiz"},
+	{code: "tara", name: "Tara Tate", note: "Signed up twice: this is her Microsoft account", microsoft: "tara@firm.example", department: "Research", title: "Analyst", costCentre: "CC-100"},
+	{code: "tara-gh", name: "T. Tate", note: "Signed up twice: this is Tara's GitHub account", github: "tara-tate"},
 }
 
 // People lists who can sign in with provider, in display order.

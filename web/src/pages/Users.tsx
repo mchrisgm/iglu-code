@@ -5,12 +5,13 @@ import { SignOut } from './Admins'
 import { providerName } from './profileCopy'
 import './shell.css'
 import { StepUp } from './StepUp'
-import { about, usersPath } from './userView'
+import { MergeUser } from './MergeUser'
+import { about, standing, usersPath } from './userView'
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 type Found = { users: AdminUser[]; more: boolean }
-type Doing = { what: 'suspend' | 'sign-out' | 'step-up'; user: AdminUser }
+type Doing = { what: 'suspend' | 'sign-out' | 'merge' | 'step-up'; user: AdminUser }
 
 /** Admin → Users: find a person, see their accounts and standing, suspend, reinstate or sign them out (spec §4). */
 export function Users() {
@@ -130,7 +131,7 @@ export function Users() {
                 <div className="rows__grow">
                   <div className="rows__title">
                     <span>{u.name}</span>
-                    {u.status === 'suspended' && <StatusBadge tone="danger">{u.suspended_by === 'provider' ? 'Suspended by a sign-in provider' : 'Suspended by a person'}</StatusBadge>}
+                    {u.status === 'suspended' && <StatusBadge tone={u.suspended_by === 'merged' ? 'neutral' : 'danger'}>{standing(u)}</StatusBadge>}
                   </div>
                   <div className="rows__meta">
                     {u.accounts.map((a) => (
@@ -154,14 +155,23 @@ export function Users() {
                   </div>
                   {u.suspended_by === 'provider' && <p className="rows__meta">They come back when they can sign in with that provider again.</p>}
                 </div>
-                {u.can_suspend && u.status === 'active' && (
+                {u.status === 'active' && (u.can_suspend || u.can_merge) && (
                   <div className="page__actions">
-                    <Button aria-label={`Sign ${u.name} out everywhere`} onClick={() => setDoing({ what: 'sign-out', user: u })}>
-                      Sign out everywhere
-                    </Button>
-                    <Button aria-label={`Suspend ${u.name}`} onClick={() => setDoing({ what: 'suspend', user: u })}>
-                      Suspend
-                    </Button>
+                    {u.can_suspend && (
+                      <>
+                        <Button aria-label={`Sign ${u.name} out everywhere`} onClick={() => setDoing({ what: 'sign-out', user: u })}>
+                          Sign out everywhere
+                        </Button>
+                        <Button aria-label={`Suspend ${u.name}`} onClick={() => setDoing({ what: 'suspend', user: u })}>
+                          Suspend
+                        </Button>
+                      </>
+                    )}
+                    {u.can_merge && (
+                      <Button aria-label={`Merge ${u.name} into someone else`} onClick={() => setDoing({ what: 'merge', user: u })} data-tour="users-merge">
+                        Merge…
+                      </Button>
+                    )}
                   </div>
                 )}
                 {u.can_suspend && u.suspended_by === 'person' && (
@@ -181,6 +191,7 @@ export function Users() {
       {doing?.what === 'sign-out' && (
         <SignOut key={doing.user.id} person={doing.user} onClose={() => setDoing(undefined)} onDone={() => done(`${doing.user.name} is signed out everywhere.`)} />
       )}
+      {doing?.what === 'merge' && <MergeUser key={doing.user.id} user={doing.user} onClose={() => setDoing(undefined)} onDone={done} />}
       {doing?.what === 'step-up' && <StepUp open onClose={() => setDoing(undefined)} />}
     </main>
   )

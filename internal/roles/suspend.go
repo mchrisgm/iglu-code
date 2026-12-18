@@ -44,7 +44,7 @@ func (s *Service) Suspend(ctx context.Context, actorID, userID string) error {
 	}
 	found, err := q.SuspendUserByHand(ctx, id)
 	if err == nil && found == 0 {
-		return errNoPerson
+		return wasMerged(ctx, q, id)
 	}
 	if err == nil {
 		_, err = q.DeleteUserSessions(ctx, id)
@@ -72,6 +72,9 @@ func (s *Service) Reinstate(ctx context.Context, userID string) error {
 	}
 	if changed > 0 {
 		return nil
+	}
+	if err := wasMerged(ctx, q, id); !errors.Is(err, errNoPerson) {
+		return err
 	}
 	person, err := q.PersonForAccess(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -129,4 +132,19 @@ func uuids(ids []string) []pgtype.UUID {
 		}
 	}
 	return out
+}
+
+// wasMerged explains why a person cannot be suspended or reinstated: they
+// were merged into someone else, or there is no such person.
+func wasMerged(ctx context.Context, q *store.Queries, id pgtype.UUID) error {
+	into, err := q.UserMergedInto(ctx, id)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return errNoPerson
+	case err != nil:
+		return fmt.Errorf("roles: %w", err)
+	case into.Valid:
+		return &Problem{"conflict", "They were merged into someone else, who is the one to suspend or reinstate."}
+	}
+	return errNoPerson
 }

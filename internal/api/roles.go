@@ -47,6 +47,7 @@ var adminOperations = map[string]roles.Permission{
 	"SignOutUser":         "users.suspend",
 	"SuspendUser":         "users.suspend",
 	"ReinstateUser":       "users.suspend",
+	"MergeUser":           "users.merge",
 	"CheckAccess":         "roles.read",
 
 	"GetSettingsRegistry": "system.read",
@@ -325,6 +326,7 @@ func (r refused) VisitListSettingsResponse(w http.ResponseWriter) error   { retu
 func (r refused) VisitChangeSettingsResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitSuspendUserResponse(w http.ResponseWriter) error    { return r.write(w) }
 func (r refused) VisitReinstateUserResponse(w http.ResponseWriter) error  { return r.write(w) }
+func (r refused) VisitMergeUserResponse(w http.ResponseWriter) error      { return r.write(w) }
 func (r refused) VisitActivateMyRoleResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitChangeRoleResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r refused) VisitDeleteRoleResponse(w http.ResponseWriter) error     { return r.write(w) }

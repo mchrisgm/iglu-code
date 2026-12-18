@@ -1612,6 +1612,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/users/{user}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge a person into someone else.
+         * @description Needs `users.merge` for both people's part of the organisation, and a
+         *     recent sign-in. Moves the sign-in accounts, igloos, presets, roles,
+         *     group memberships and ownerships, override, requests, grants and
+         *     notifications of the person in the path to `into`, signs the person
+         *     out and leaves them suspended as merged, which cannot be undone.
+         *     Their audit records keep their name. 409 `conflict` for yourself, for
+         *     the same person twice, for someone already merged, for the
+         *     break-glass account, when both have an account with the same
+         *     provider, and when both have a user override.
+         */
+        post: operations["mergeUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users/{user}/signout": {
         parameters: {
             query?: never;
@@ -2604,10 +2632,13 @@ export interface components {
             status: "active" | "suspended";
             /**
              * @description For someone suspended: `person` when it was done by hand,
-             *     `provider` when a sign-in provider stopped vouching for them.
+             *     `provider` when a sign-in provider stopped vouching for them,
+             *     `merged` when they were merged into someone else.
              * @enum {string}
              */
-            suspended_by?: "person" | "provider";
+            suspended_by?: "person" | "provider" | "merged";
+            /** @description For someone merged, the name of the person they were merged into. */
+            merged_into?: string;
             department?: string;
             job_title?: string;
             cost_centre?: string;
@@ -2619,6 +2650,25 @@ export interface components {
              *     showing buttons only: each route checks again.
              */
             can_suspend: boolean;
+            /**
+             * @description Whether you may merge this person into someone else. For showing
+             *     the button only: the route checks again, for both people.
+             */
+            can_merge: boolean;
+        };
+        MergeUser: {
+            /**
+             * Format: uuid
+             * @description The person to keep. Everything of the person in the path moves to them.
+             */
+            into: string;
+        };
+        MergeResult: {
+            /** @description Igloos that took a new name because the person kept already had one by that name. */
+            renamed_igloos: {
+                from: string;
+                to: string;
+            }[];
         };
         /** @description A value Iglu reads from its environment at start (spec §5.7). */
         EnvironmentSetting: {
@@ -5387,6 +5437,37 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    mergeUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeUser"];
+            };
+        };
+        responses: {
+            /** @description Merged. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeResult"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     signOutUser: {

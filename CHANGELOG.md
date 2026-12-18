@@ -330,3 +330,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
   the admin role, shows a red bar and ends with the window; every step is audited and
   switching it on or signing in alerts all admins. See
   [Break-glass account](docs/admin/break-glass.md).
+- Admins can merge two records of one person (Admin → Users → Merge…): accounts,
+  igloos, roles, groups and the rest move to the person kept, and the other record
+  stays suspended as merged. See
+  [When someone leaves](docs/admin/offboarding.md#merging-two-records-of-one-person).
