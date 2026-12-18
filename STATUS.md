@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** attaching policies to groups (row 11f2).
+**Next task:** the policies API (row 11f3).
 
 ## Open pull requests
 
-- `feat/p0-5.1-stored-policies`: stored policies and the built-in no-access policy (§5.1).
+- `feat/p0-5.1-attach-policies`: attaching policies to groups (§5.1).
 
 ## Merged pull requests
 
@@ -92,6 +92,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#89](https://github.com/mchrisgm/iglu-code/pull/89) Policy fields with object values and preferences (§5.2, §5.3).
 - [#90](https://github.com/mchrisgm/iglu-code/pull/90) Data access rules and download approval as policy fields (§8.3, §16.1).
 - [#91](https://github.com/mchrisgm/iglu-code/pull/91) The defaults block (§5.2).
+- [#92](https://github.com/mchrisgm/iglu-code/pull/92) Stored policies and the built-in no-access policy (§5.1).
 
 ## P0 order of work
 
@@ -175,8 +176,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 11e3a | Policy fields with object values and preferences: object parts in the registry, workspace default_app and VM sizes, hosting ports and max_days, runtimes, code_quality, backup, the learning block (D-086) | §5.2, §5.3 | done (#89) |
 | 11e3b | data_access and data_access_restrict, download_from_drives, download_approval, with their validators; Settings lists only values for everyone (D-087) | §5.2, §8.3, §16.1 | done (#90) |
 | 11e3c | The `defaults` block (pre-selected dialog values, one part per dialog field; within the entitlement checked in 11h) (D-088) | §5.2, §5.4 | done (#91) |
-| 11f1 | Stored policies (grant and restrict, versioned), fields checked against the registry and kind; built-in `no-access` on `Everyone` (D-089) | §5.1, §5.2 | in review |
-| 11f2 | Attaching policies to groups and taking them off | §5.1 | |
+| 11f1 | Stored policies (grant and restrict, versioned), fields checked against the registry and kind; built-in `no-access` on `Everyone` (D-089) | §5.1, §5.2 | done (#92) |
+| 11f2 | Attaching policies to groups and taking them off (D-090) | §5.1 | in review |
 | 11f3 | Policies API: `/api/admin/policies`, `/api/admin/groups/{id}/policies` | §28 | |
 | 11g | Entitlements: the merge, restrictions, global ceilings (declared per field then), cross-field rules, the explanation map, `GET /api/entitlements`, cache | §5.3 | |
 | 11h | `validate_settings(entitlements, settings)` | §5.4 | |

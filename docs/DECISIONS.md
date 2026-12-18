@@ -2056,3 +2056,16 @@ themselves, "including nested groups". It does not say what
 - **Split**: 11f1 the store and service (this), 11f2 attaching policies to
   groups, 11f3 the policies API.
 
+## D-090: Attaching policies to groups (§5.1)
+
+- `Attach(group, policy)` puts a policy on a group; attaching it again changes
+  nothing. `Detach` takes it off, and says so when it was not attached.
+  `OfGroup` lists the policies on the group itself; those reaching it from
+  groups above are worked out with entitlements (11g).
+- Any group may carry any policy, `Everyone` included: §5.1 lets admins change
+  what Everyone grants, and a restrict policy on Everyone is a firm-wide ceiling.
+- A missing group is `group_not_found` and a missing policy `not_found`, so the
+  API can say which one was wrong.
+- Who may attach is the API's call (11f3): attaching is a policy change, so it
+  will need `policies.propose` (§4.1) and, from P1, a change request (§13.1).
+

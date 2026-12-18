@@ -164,3 +164,70 @@ func TestBuiltInAndAttachedPoliciesAreProtected(t *testing.T) {
 		t.Errorf("a name taken in another case: %v", err)
 	}
 }
+
+func TestPoliciesAreAttachedToGroupsAndTakenOff(t *testing.T) {
+	s, pool := newService(t)
+	ctx := context.Background()
+	var everyone string
+	if err := pool.QueryRow(ctx, `SELECT id::text FROM groups WHERE is_builtin`).Scan(&everyone); err != nil {
+		t.Fatal(err)
+	}
+	dev, err := s.Create(ctx, Draft{Name: "Dev standard", Kind: Grant})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ceiling, err := s.Create(ctx, Draft{Name: "Firm ceiling", Kind: Restrict})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // attaching twice is the same as once
+		if err := s.Attach(ctx, everyone, dev.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Attach(ctx, everyone, ceiling.ID); err != nil {
+		t.Fatal(err)
+	}
+	names := func() []string {
+		t.Helper()
+		on, err := s.OfGroup(ctx, everyone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, p := range on {
+			out = append(out, p.Name)
+		}
+		return out
+	}
+	if got := names(); !slices.Equal(got, []string{NoAccess, "Dev standard", "Firm ceiling"}) {
+		t.Errorf("on Everyone = %v", got)
+	}
+	if err := s.Detach(ctx, everyone, dev.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(); !slices.Equal(got, []string{NoAccess, "Firm ceiling"}) {
+		t.Errorf("after detaching = %v", got)
+	}
+	if err := s.Detach(ctx, everyone, dev.ID); code(t, err) != "not_attached" {
+		t.Errorf("detaching what is not attached: %v", err)
+	}
+	const nobody = "00000000-0000-0000-0000-000000000000"
+	for _, c := range []struct {
+		name          string
+		group, policy string
+		want          string
+	}{
+		{"no group", nobody, dev.ID, "group_not_found"},
+		{"bad group id", "x", dev.ID, "group_not_found"},
+		{"no policy", everyone, nobody, "not_found"},
+		{"bad policy id", everyone, "x", "not_found"},
+	} {
+		if err := s.Attach(ctx, c.group, c.policy); err == nil || code(t, err) != c.want {
+			t.Errorf("%s: err = %v, want %s", c.name, err, c.want)
+		}
+	}
+	if _, err := s.OfGroup(ctx, nobody); code(t, err) != "group_not_found" {
+		t.Errorf("policies of no group: %v", err)
+	}
+}

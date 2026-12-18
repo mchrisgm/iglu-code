@@ -61,6 +61,23 @@ func (q *Queries) DeletePolicy(ctx context.Context, id pgtype.UUID) (int64, erro
 	return result.RowsAffected(), nil
 }
 
+const detachPolicy = `-- name: DetachPolicy :execrows
+DELETE FROM group_policies WHERE group_id = $1 AND policy_id = $2
+`
+
+type DetachPolicyParams struct {
+	GroupID  pgtype.UUID
+	PolicyID pgtype.UUID
+}
+
+func (q *Queries) DetachPolicy(ctx context.Context, arg DetachPolicyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, detachPolicy, arg.GroupID, arg.PolicyID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getBuiltinGroupID = `-- name: GetBuiltinGroupID :one
 SELECT id FROM groups WHERE is_builtin AND name = $1
 `
@@ -86,6 +103,17 @@ func (q *Queries) GetPolicyByName(ctx context.Context, name string) (GetPolicyBy
 	var i GetPolicyByNameRow
 	err := row.Scan(&i.ID, &i.IsBuiltin)
 	return i, err
+}
+
+const groupExists = `-- name: GroupExists :one
+SELECT EXISTS (SELECT 1 FROM groups WHERE id = $1)
+`
+
+func (q *Queries) GroupExists(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, groupExists, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const insertBuiltinPolicy = `-- name: InsertBuiltinPolicy :one
@@ -158,6 +186,30 @@ func (q *Queries) ListPolicies(ctx context.Context) ([]ListPoliciesRow, error) {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const policyIDsOfGroup = `-- name: PolicyIDsOfGroup :many
+SELECT policy_id FROM group_policies WHERE group_id = $1
+`
+
+func (q *Queries) PolicyIDsOfGroup(ctx context.Context, groupID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, policyIDsOfGroup, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var policy_id pgtype.UUID
+		if err := rows.Scan(&policy_id); err != nil {
+			return nil, err
+		}
+		items = append(items, policy_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -276,3 +276,84 @@ func fits(def registry.Definition, kind Kind) bool {
 	}
 	return kind == Grant || def.Merge != registry.MergePreference
 }
+
+var errNoGroup = &Problem{Code: "group_not_found", Message: "There is no group with that id."}
+
+// group parses id as a stored group's id.
+func (s *Service) group(ctx context.Context, id string) (pgtype.UUID, error) {
+	var key pgtype.UUID
+	if key.Scan(id) != nil {
+		return key, errNoGroup
+	}
+	ok, err := store.New(s.pool).GroupExists(ctx, key)
+	if err != nil {
+		return key, fmt.Errorf("policies: %w", err)
+	}
+	if !ok {
+		return key, errNoGroup
+	}
+	return key, nil
+}
+
+// Attach puts a policy on a group, so it reaches the group's members and
+// the members of every group below it. Attaching it again changes nothing.
+func (s *Service) Attach(ctx context.Context, groupID, policyID string) error {
+	group, err := s.group(ctx, groupID)
+	if err != nil {
+		return err
+	}
+	if _, err := s.Get(ctx, policyID); err != nil {
+		return err
+	}
+	var policy pgtype.UUID
+	_ = policy.Scan(policyID) // a stored id
+	err = store.New(s.pool).AttachPolicy(ctx, store.AttachPolicyParams{GroupID: group, PolicyID: policy})
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23503" { // the group or policy was deleted in between
+		return errNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("policies: %w", err)
+	}
+	return nil
+}
+
+// Detach takes a policy off a group.
+func (s *Service) Detach(ctx context.Context, groupID, policyID string) error {
+	group, err := s.group(ctx, groupID)
+	if err != nil {
+		return err
+	}
+	var policy pgtype.UUID
+	if policy.Scan(policyID) != nil {
+		return errNotFound
+	}
+	n, err := store.New(s.pool).DetachPolicy(ctx, store.DetachPolicyParams{GroupID: group, PolicyID: policy})
+	if err != nil {
+		return fmt.Errorf("policies: %w", err)
+	}
+	if n == 0 {
+		return &Problem{Code: "not_attached", Message: "That policy is not attached to this group."}
+	}
+	return nil
+}
+
+// OfGroup returns the policies attached to a group itself (not those it gets
+// from groups above it), in List's order.
+func (s *Service) OfGroup(ctx context.Context, groupID string) ([]Policy, error) {
+	group, err := s.group(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := store.New(s.pool).PolicyIDsOfGroup(ctx, group)
+	if err != nil {
+		return nil, fmt.Errorf("policies: %w", err)
+	}
+	all, err := s.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(all, func(p Policy) bool {
+		return !slices.ContainsFunc(ids, func(id pgtype.UUID) bool { return id.String() == p.ID })
+	}), nil
+}
