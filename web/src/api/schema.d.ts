@@ -557,7 +557,8 @@ export interface paths {
          * List groups.
          * @description Needs `groups.read`. The built-in groups first, then by name. A role
          *     limited to some cost centres lists the groups of those cost centres
-         *     only.
+         *     only. Someone who owns groups also sees those and the groups below
+         *     them, without any role.
          */
         get: operations["listGroups"];
         put?: never;
@@ -585,7 +586,8 @@ export interface paths {
         };
         /**
          * One group, with its links to external groups.
-         * @description Needs `groups.read` for the group's part of the organisation.
+         * @description Needs `groups.read` for the group's part of the organisation, or
+         *     owning the group or a group above it.
          */
         get: operations["getGroup"];
         put?: never;
@@ -688,8 +690,8 @@ export interface paths {
         };
         /**
          * The people in a group, and how each one belongs.
-         * @description Needs `groups.read` for the group's part of the organisation. By
-         *     name. A person can belong in several ways at once: added by hand,
+         * @description Needs `groups.read` for the group's part of the organisation, or
+         *     owning the group or a group above it. By name. A person can belong in several ways at once: added by hand,
          *     through a linked external group, and through groups nested below.
          *     A built-in group holds every person and says nothing about how.
          */
@@ -697,7 +699,7 @@ export interface paths {
         put?: never;
         /**
          * Add people to a group by hand.
-         * @description Needs `groups.members.manage` for the group and a sign-in from the
+         * @description Needs `groups.members.manage` for the group, or owning it, and a sign-in from the
          *     last few minutes. All of them or none, at most 1,000 at a time.
          *     Someone who is a member already gets the new end. 422
          *     `unknown_member` when one of them is not a person in Iglu, 409
@@ -721,7 +723,7 @@ export interface paths {
         put?: never;
         /**
          * Add people from a pasted list or a CSV file, with a preview.
-         * @description Needs `groups.members.manage` for the group and a sign-in from the
+         * @description Needs `groups.members.manage` for the group, or owning it, and a sign-in from the
          *     last few minutes. Each entry is a UPN, an email address or a GitHub
          *     login, matched whatever the case. `list` splits the text at line
          *     ends, commas, semicolons and spaces. `csv` reads the first column of
@@ -749,7 +751,7 @@ export interface paths {
         post?: never;
         /**
          * Take away a membership that was added by hand.
-         * @description Needs `groups.members.manage` for the group and a sign-in from the
+         * @description Needs `groups.members.manage` for the group, or owning it, and a sign-in from the
          *     last few minutes. 409 `not_direct` when the person was not added by
          *     hand: someone who is a member through a linked group stays until the
          *     link is removed.

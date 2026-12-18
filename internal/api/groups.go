@@ -23,9 +23,15 @@ func (s *Server) ListGroups(ctx context.Context, _ ListGroupsRequestObject) (Lis
 	if err != nil {
 		return nil, err
 	}
+	// What owning groups shows without a role. The guard lets only a
+	// Microsoft session this far, which is where owning counts.
+	_, visible, err := s.groups.OwnedBy(ctx, me.UserID)
+	if err != nil {
+		return nil, err
+	}
 	out := ListGroups200JSONResponse{Groups: []Group{}} // never null in JSON
 	for _, g := range all {
-		if !held.Authorize("groups.read", roles.Resource{CostCentre: g.CostCentre, GroupIDs: []string{g.ID}}).Allowed {
+		if !visible[g.ID] && !held.Authorize("groups.read", roles.Resource{CostCentre: g.CostCentre, GroupIDs: []string{g.ID}}).Allowed {
 			continue
 		}
 		row, err := group(g)
