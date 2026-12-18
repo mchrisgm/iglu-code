@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 
@@ -34,12 +35,10 @@ func TestAnOwnerSeesTheirGroupsAndManagesTheirMembersWithoutARole(t *testing.T) 
 		t.Fatal(err)
 	}
 	dave := signIn(t, s, "microsoft", "dave") // no role at all
-	want := func(what string, rec interface {
-		Result() *http.Response
-	}, status int) {
+	want := func(what string, rec *httptest.ResponseRecorder, status int) {
 		t.Helper()
-		if got := rec.Result().StatusCode; got != status {
-			t.Errorf("%s = %d, want %d", what, got, status)
+		if rec.Code != status {
+			t.Errorf("%s = %d, want %d", what, rec.Code, status)
 		}
 	}
 
