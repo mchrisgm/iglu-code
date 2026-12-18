@@ -13,6 +13,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
 // ListIglooOrphans lists containers tagged iglu that no igloo owns (spec §12.1).
@@ -58,7 +59,7 @@ func (s *Server) GetIgloo(ctx context.Context, request GetIglooRequestObject) (G
 	if !ok {
 		return GetIgloo401JSONResponse{unauthenticated}, nil
 	}
-	ig, see, _, err := s.iglooFor(ctx, session, request.Id.String())
+	ig, see, _, err := s.iglooFor(ctx, session, request.Id.String(), "igloos.control")
 	if err != nil {
 		return nil, err
 	}
@@ -78,9 +79,12 @@ func (s *Server) StopIgloo(ctx context.Context, request StopIglooRequestObject) 
 	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "stop", s.stopIgloo)
 }
 
-// unconfirmed stops a restore or reset that was not confirmed, saying what
-// it would discard.
-type unconfirmed struct{ discards []string }
+// unconfirmed stops a destructive action that was not confirmed, saying
+// what it would discard.
+type unconfirmed struct {
+	message string
+	details map[string]any
+}
 
 func (u *unconfirmed) Error() string { return "not confirmed" }
 
@@ -90,7 +94,7 @@ func (s *Server) ListSavePoints(ctx context.Context, request ListSavePointsReque
 	if !ok {
 		return ListSavePoints401JSONResponse{unauthenticated}, nil
 	}
-	ig, see, _, err := s.iglooFor(ctx, session, request.Id.String())
+	ig, see, _, err := s.iglooFor(ctx, session, request.Id.String(), "igloos.control")
 	if err != nil {
 		return nil, err
 	}
@@ -190,10 +194,32 @@ func (s *Server) rollback(name string, confirmed bool, restore func(context.Cont
 			if err != nil {
 				return ig, err
 			}
-			return ig, &unconfirmed{discards: append([]string{}, later...)}
+			return ig, &unconfirmed{
+				message: "This loses every change since the save point, and the save points listed. Send confirm: true to go ahead.",
+				details: map[string]any{"discards": append([]string{}, later...)},
+			}
 		}
 		return restore(ctx, id, name, by)
 	}
+}
+
+// DeleteIgloo deletes an igloo, its container and its save points, once the
+// caller has typed its name (spec §12.6).
+func (s *Server) DeleteIgloo(ctx context.Context, request DeleteIglooRequestObject) (DeleteIglooResponseObject, error) {
+	typed := ""
+	if request.Params.Confirm != nil {
+		typed = *request.Params.Confirm
+	}
+	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "delete", func(ctx context.Context, id string, by audit.Event) (igloos.Igloo, error) {
+		ig, err := s.igloos.Get(ctx, id)
+		if err != nil {
+			return ig, err
+		}
+		if typed != ig.Name {
+			return ig, &unconfirmed{message: "Type the igloo's name to delete it. Its files and every save point go, and can't be brought back."}
+		}
+		return s.igloos.Delete(ctx, id, by)
+	})
 }
 
 func (s *Server) startIgloo(ctx context.Context, id string, by audit.Event) (igloos.Igloo, error) {
@@ -247,16 +273,20 @@ func (s *Server) iglooAction(ctx context.Context, id string, key *string, name s
 
 func (s *Server) iglooActOn(ctx context.Context, session identity.Session, id, name string,
 	act func(context.Context, string, audit.Event) (igloos.Igloo, error)) (answer, error) {
-	ig, see, control, err := s.iglooFor(ctx, session, id)
+	permission := "igloos.control"
+	if name == "delete" {
+		permission = "igloos.delete_any"
+	}
+	ig, see, may, err := s.iglooFor(ctx, session, id, permission)
 	if err != nil {
 		return answer{}, err
 	}
 	switch {
-	case !see && !control:
+	case !see:
 		return refusedAnswer(noIgloo)
-	case !control:
+	case !may:
 		return refusedAnswer(refused{status: http.StatusForbidden, body: Error{Error: "forbidden",
-			Message: "Denied: only the owner, or an admin with igloos.control, can do this."}})
+			Message: "Denied: only the owner, or an admin with " + permission + ", can do this."}})
 	case ig.OwnerID.String() != session.UserID && time.Since(session.AuthenticatedAt) > s.stepUpWindow():
 		// Acting on someone else's igloo is an admin action (spec §4).
 		return refusedAnswer(stepUpRequired)
@@ -280,8 +310,7 @@ func (s *Server) iglooActOn(ctx context.Context, session identity.Session, id, n
 		return refusedAnswer(refused{status: status, body: Error{Error: no.Code, Message: no.Message}})
 	case errors.As(err, &confirm):
 		return refusedAnswer(refused{status: http.StatusBadRequest,
-			body:    Error{Error: "confirmation_required", Message: "This loses every change since the save point, and the save points listed. Send confirm: true to go ahead."},
-			details: map[string]any{"discards": confirm.discards}})
+			body: Error{Error: "confirmation_required", Message: confirm.message}, details: confirm.details})
 	case err != nil:
 		return answer{}, err
 	}
@@ -289,11 +318,12 @@ func (s *Server) iglooActOn(ctx context.Context, session identity.Session, id, n
 	return answer{http.StatusAccepted, body}, err
 }
 
-// iglooFor returns the igloo and whether the session may see it and control
-// it: its owner may do both; an admin role (Microsoft sessions only) may
-// with igloos.read_all and igloos.control for the owner's part of the
-// organisation. An igloo that does not exist is seen by no one.
-func (s *Server) iglooFor(ctx context.Context, session identity.Session, id string) (ig igloos.Igloo, see, control bool, err error) {
+// iglooFor returns the igloo, whether the session may see it, and whether it
+// may act on it with permission: its owner may do both; an admin role
+// (Microsoft sessions only) may with the permission for the owner's part of
+// the organisation, and sees it with igloos.read_all or igloos.control too.
+// An igloo that does not exist is seen by no one.
+func (s *Server) iglooFor(ctx context.Context, session identity.Session, id, permission string) (ig igloos.Igloo, see, may bool, err error) {
 	if s.igloos == nil {
 		return ig, false, false, nil
 	}
@@ -318,8 +348,9 @@ func (s *Server) iglooFor(ctx context.Context, session identity.Session, id stri
 	if err != nil {
 		return ig, false, false, err
 	}
-	control = held.Authorize("igloos.control", on).Allowed
-	return ig, control || held.Authorize("igloos.read_all", on).Allowed, control, nil
+	may = held.Authorize(roles.Permission(permission), on).Allowed
+	see = may || held.Authorize("igloos.control", on).Allowed || held.Authorize("igloos.read_all", on).Allowed
+	return ig, see, may, nil
 }
 
 func igloo(ig igloos.Igloo) Igloo {
@@ -361,3 +392,4 @@ func (a answer) VisitSnapshotIglooResponse(w http.ResponseWriter) error   { retu
 func (a answer) VisitDeleteSavePointResponse(w http.ResponseWriter) error { return a.write(w) }
 func (a answer) VisitRestoreIglooResponse(w http.ResponseWriter) error    { return a.write(w) }
 func (a answer) VisitResetIglooResponse(w http.ResponseWriter) error      { return a.write(w) }
+func (a answer) VisitDeleteIglooResponse(w http.ResponseWriter) error     { return a.write(w) }

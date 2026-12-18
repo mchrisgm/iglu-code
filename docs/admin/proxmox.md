@@ -205,6 +205,16 @@ their features.
 
 While Iglu works the igloo is `saving` or `restoring`, and other actions wait.
 
+## Deleting igloos
+
+`DELETE /api/igloos/{id}?confirm=<name>` needs the igloo's name typed. Iglu renames the
+container `iglu-deleting-<short id>` first, stops it, deletes it with every snapshot,
+releases its address (which then cools down for 10 minutes) and removes the igloo's
+record and events; the `igloo.delete` audit entry stays. If Proxmox fails part way the
+igloo ends in `error` and deleting it again finishes the job; a container named
+`iglu-deleting-…` on the cluster is one such leftover. Igloos on legal hold can't be
+deleted. Owners delete their own; admins need `igloos.delete_any` and a recent sign-in.
+
 ## Bind mounts, snapshots and backups
 
 Checked against the Proxmox VE 9 container documentation:

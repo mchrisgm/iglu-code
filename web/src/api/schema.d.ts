@@ -194,7 +194,19 @@ export interface paths {
         get: operations["getIgloo"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete an igloo, its container and every save point.
+         * @description The caller types the igloo's name in `confirm`; without it, or with
+         *     another name, the answer is 400 `confirmation_required`. Then 202 with
+         *     the igloo in `deleting`: the container is renamed
+         *     `iglu-deleting-<short id>` (so one left by a crash says what it was),
+         *     stopped, and deleted with its snapshots, the address is released and
+         *     the record removed. If that breaks part way the igloo ends in `error`
+         *     and deleting it again finishes the job. Refused with 409 `kept` on
+         *     legal hold. Open to the owner and to holders of `igloos.delete_any`
+         *     (with a fresh sign-in) for the owner's part of the organisation.
+         */
+        delete: operations["deleteIgloo"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2935,6 +2947,44 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    deleteIgloo: {
+        parameters: {
+            query?: {
+                /** @description The igloo's name, typed by the person. */
+                confirm?: string;
+            };
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listSavePoints: {

@@ -186,3 +186,8 @@ UPDATE idempotency_keys SET status = @status, body = @body WHERE user_id = @user
 
 -- name: ForgetIdempotencyKey :exec
 DELETE FROM idempotency_keys WHERE user_id = @user_id AND key = @key;
+
+-- name: DeleteIgloo :execrows
+-- Removes an igloo's record once its container is gone (spec §12.6). Its
+-- events go with it; the audit log keeps the deletion.
+DELETE FROM igloos WHERE id = @id AND status = 'deleting';
