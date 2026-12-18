@@ -1003,10 +1003,15 @@ type SettingCategory struct {
 	Name string `json:"name"`
 }
 
-// SettingChange Give `value`, or `reset` to go back to the built-in default.
+// SettingChange Give `value`, or `reset` to go back to the built-in default. With
+// `ceiling` the change is to the setting's global ceiling instead, and
+// `reset` takes the ceiling away.
 type SettingChange struct {
-	Key   string `json:"key"`
-	Reset *bool  `json:"reset,omitempty"`
+	// Ceiling Change the ceiling, which caps what any policy gives, rather than
+	// the global value. Only for settings whose definition has `has_ceiling`.
+	Ceiling *bool  `json:"ceiling,omitempty"`
+	Key     string `json:"key"`
+	Reset   *bool  `json:"reset,omitempty"`
 
 	// Value The new value, in the JSON form the setting's type takes.
 	Value any `json:"value,omitempty"`
@@ -1032,8 +1037,12 @@ type SettingDefinition struct {
 	EnvSeed *string `json:"env_seed,omitempty"`
 
 	// FourEyes A change needs a second person's approval.
-	FourEyes bool   `json:"four_eyes"`
-	Help     string `json:"help"`
+	FourEyes bool `json:"four_eyes"`
+
+	// HasCeiling The setting may have a global ceiling that caps what any policy
+	// gives: numbers and enums set in policies, and objects of them.
+	HasCeiling bool   `json:"has_ceiling"`
+	Help       string `json:"help"`
 
 	// Key For example `admins.min_admins`.
 	Key   string   `json:"key"`
@@ -1075,6 +1084,9 @@ type SettingDefinitionType string
 
 // SettingValue defines model for SettingValue.
 type SettingValue struct {
+	// Ceiling The global ceiling, which caps what any policy gives. Absent when there is none.
+	Ceiling any `json:"ceiling,omitempty"`
+
 	// Changed The value in force is not the built-in default.
 	Changed bool `json:"changed"`
 

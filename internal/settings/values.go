@@ -22,6 +22,8 @@ type Value struct {
 	// DiffersFromSeed says the environment still names a first-start value and
 	// the value in force is no longer it (spec §5.7).
 	DiffersFromSeed bool
+	// Ceiling is the setting's global ceiling; nil when it has none.
+	Ceiling json.RawMessage
 }
 
 // Values lists the settings of a category in registry order, or every setting
@@ -36,6 +38,10 @@ func (s *Service) Values(ctx context.Context, category string) ([]Value, error) 
 	for _, row := range rows {
 		stored[row.Key] = row
 	}
+	ceilings, err := s.Ceilings(ctx)
+	if err != nil {
+		return nil, err
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var out []Value
@@ -47,7 +53,7 @@ func (s *Service) Values(ctx context.Context, category string) ([]Value, error) 
 		if err != nil {
 			return nil, fmt.Errorf("settings: default of %q: %w", def.Key, err)
 		}
-		v := Value{Key: def.Key, Value: fallback}
+		v := Value{Key: def.Key, Value: fallback, Ceiling: ceilings[def.Key]}
 		// As in Load: a stored value that is no longer valid is not in force.
 		if row, ok := stored[def.Key]; ok && def.Validate(row.ValueJson) == nil {
 			at := row.UpdatedAt.Time
@@ -66,4 +72,21 @@ func (s *Service) Values(ctx context.Context, category string) ([]Value, error) 
 func sameJSON(a, b json.RawMessage) bool {
 	var x, y any
 	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
+}
+
+// Ceilings returns the global ceilings by key (spec §5.3 step 5). Like
+// Values it reads the database; a stored ceiling that is no longer valid,
+// or for a setting that no longer has one, is left out.
+func (s *Service) Ceilings(ctx context.Context) (map[string]json.RawMessage, error) {
+	rows, err := s.queries.ListCeilings(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("settings: ceilings: %w", err)
+	}
+	out := make(map[string]json.RawMessage, len(rows))
+	for _, row := range rows {
+		if def, ok := registry.Lookup(row.Key); ok && def.HasCeiling() && def.Validate(row.ValueJson) == nil {
+			out[row.Key] = row.ValueJson
+		}
+	}
+	return out, nil
 }

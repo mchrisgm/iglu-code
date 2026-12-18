@@ -15,6 +15,7 @@ const def = (over: Partial<SettingDefinition>): SettingDefinition => ({
   restart: 'none',
   sensitive: false,
   four_eyes: true,
+  has_ceiling: false,
   since: '0.1.0',
   ...over,
 })

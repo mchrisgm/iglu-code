@@ -2140,3 +2140,24 @@ themselves, "including nested groups". It does not say what
   such as `tag:market-data` through the sources both cover, and data sources are
   P1 (§8). So entitlements collect restrict entries next to the rules, and
   applying them lands with data sources; STATUS.md lists the gap.
+
+## D-094: Stored global ceilings (§5.3 step 5, §5.7)
+
+- **Apart from the global value**: §5.7's example ("global 2 → policy 4 →
+  ceiling 6") and D-092 make the global value and the ceiling two different
+  things, so ceilings get their own table, `setting_ceilings`, shaped like
+  `settings`. A setting without a row has no ceiling.
+- **Which settings**: global settings that policies also set and that are a
+  number or an enum, or an object with number or enum parts (the ceiling then
+  caps those parts). Not switches, lists or suggestions: §5.1 says ceilings
+  cap "every numeric or enum value".
+- **One API**: a change in `PATCH /api/admin/settings` with `"ceiling": true`
+  sets or (with `reset`) removes the ceiling, in the same all-or-nothing batch
+  as value changes, under `settings.manage` and step-up. Values carry
+  `ceiling`, definitions `has_ceiling`. Four-eyes approval for ceilings
+  (§13.1) comes with change requests in P1.
+- **Read fresh**: `settings.Ceilings` reads the database, like `Values`, and
+  leaves out a stored ceiling that is no longer valid; 11g4 caches it with the
+  rest of a person's entitlements.
+- **Split**: 11g3a store and API (this), 11g3b showing and editing ceilings in
+  Admin → Settings.

@@ -2345,7 +2345,7 @@ components:
           type: string
     SettingDefinition:
       type: object
-      required: [key, label, help, type, default, category, subcategory, scopes, control, restart, sensitive, four_eyes, since]
+      required: [key, label, help, type, default, category, subcategory, scopes, control, restart, sensitive, four_eyes, since, has_ceiling]
       properties:
         key:
           type: string
@@ -2412,9 +2412,17 @@ components:
         env_seed:
           type: string
           description: The environment variable that sets the value at first start only.
+        has_ceiling:
+          type: boolean
+          description: |
+            The setting may have a global ceiling that caps what any policy
+            gives: numbers and enums set in policies, and objects of them.
     SettingChange:
       type: object
-      description: Give `value`, or `reset` to go back to the built-in default.
+      description: |
+        Give `value`, or `reset` to go back to the built-in default. With
+        `ceiling` the change is to the setting's global ceiling instead, and
+        `reset` takes the ceiling away.
       required: [key]
       properties:
         key:
@@ -2424,6 +2432,11 @@ components:
           description: The new value, in the JSON form the setting's type takes.
         reset:
           type: boolean
+        ceiling:
+          type: boolean
+          description: |
+            Change the ceiling, which caps what any policy gives, rather than
+            the global value. Only for settings whose definition has `has_ceiling`.
     SettingValue:
       type: object
       required: [key, changed, differs_from_seed]
@@ -2447,6 +2460,8 @@ components:
         updated_by:
           type: string
           description: The name of who stored it. Absent for a first-start value.
+        ceiling:
+          description: The global ceiling, which caps what any policy gives. Absent when there is none.
     Person:
       type: object
       required: [id, name, login]

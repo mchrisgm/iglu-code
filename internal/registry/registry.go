@@ -237,3 +237,22 @@ func Lookup(key string) (Definition, bool) {
 // Global reports whether the setting has a value for everyone, the one Admin →
 // Settings shows; a restrict-only policy field has none.
 func (d Definition) Global() bool { return slices.Contains(d.Scopes, ScopeGlobal) }
+
+// HasCeiling reports whether the setting may have a global ceiling, which
+// caps what any policy gives (spec §5.3 step 5): a number or enum set in
+// policies, or an object with number or enum parts, which the ceiling caps.
+// Suggestions (preferences) have none.
+func (d Definition) HasCeiling() bool {
+	if !d.Global() || !slices.Contains(d.Scopes, ScopePolicy) || d.Merge == MergePreference {
+		return false
+	}
+	switch d.Type {
+	case TypeInt, TypeNumber, TypeEnum:
+		return true
+	case TypeObject:
+		return d.Merge == MergeFieldwise && slices.ContainsFunc(d.Fields, func(p Definition) bool {
+			return p.Merge != MergePreference && (p.Type == TypeInt || p.Type == TypeNumber || p.Type == TypeEnum)
+		})
+	}
+	return false
+}

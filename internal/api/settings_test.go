@@ -363,3 +363,40 @@ func TestEnvironmentValuesAreListedWithoutTheirValues(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAdminSetsAndRemovesACeiling(t *testing.T) {
+	s, _ := authServer(t)
+	const path = "/api/admin/settings"
+	carol := signIn(t, s, "microsoft", "carol")
+	rec := send(s, http.MethodPatch, path, `{"changes":[
+		{"key":"igloos.cores","value":2},
+		{"key":"igloos.cores","value":16,"ceiling":true}]}`, carol)
+	applied := decode[struct{ Applied []SettingValue }](t, rec).Applied
+	if rec.Code != http.StatusOK || len(applied) != 1 || applied[0].Value != float64(2) || applied[0].Ceiling != float64(16) {
+		t.Fatalf("PATCH = %d %s", rec.Code, rec.Body)
+	}
+	rec = send(s, http.MethodGet, path+"?category=igloos_resources", "", carol)
+	if !strings.Contains(rec.Body.String(), `"ceiling":16`) {
+		t.Errorf("GET does not show the ceiling: %s", rec.Body)
+	}
+	rec = send(s, http.MethodPatch, path, `{"changes":[{"key":"features.docker","value":true,"ceiling":true}]}`, carol)
+	if got := decode[Error](t, rec); rec.Code != http.StatusUnprocessableEntity || got.Details == nil || (*got.Details)["features.docker"] != "This setting has no ceiling." {
+		t.Errorf("a ceiling on a switch = %d %s", rec.Code, rec.Body)
+	}
+	rec = send(s, http.MethodPatch, path, `{"changes":[{"key":"igloos.cores","reset":true,"ceiling":true}]}`, carol)
+	applied = decode[struct{ Applied []SettingValue }](t, rec).Applied
+	if rec.Code != http.StatusOK || len(applied) != 1 || applied[0].Ceiling != nil || applied[0].Value != float64(2) {
+		t.Errorf("removing the ceiling = %d %s", rec.Code, rec.Body)
+	}
+
+	reg := decode[GetSettingsRegistry200JSONResponse](t, send(s, http.MethodGet, path+"/registry", "", carol))
+	for _, d := range reg.Settings {
+		def, _ := registry.Lookup(d.Key)
+		if d.HasCeiling != def.HasCeiling() {
+			t.Errorf("%s: has_ceiling %v", d.Key, d.HasCeiling)
+		}
+		if d.Key == "igloos.cores" && !d.HasCeiling {
+			t.Error("cores has no ceiling")
+		}
+	}
+}

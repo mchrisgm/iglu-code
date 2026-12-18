@@ -143,6 +143,14 @@ type Setting struct {
 	ChangeRequestID pgtype.UUID
 }
 
+type SettingCeiling struct {
+	Key             string
+	ValueJson       []byte
+	UpdatedBy       pgtype.UUID
+	UpdatedAt       pgtype.Timestamptz
+	ChangeRequestID pgtype.UUID
+}
+
 type User struct {
 	ID              pgtype.UUID
 	DisplayName     string

@@ -12,11 +12,13 @@ import (
 )
 
 // Change is one setting to give a new global value, or to put back to its
-// built-in default.
+// built-in default. With Ceiling it is about the setting's global ceiling
+// instead, and Reset takes the ceiling away.
 type Change struct {
-	Key   string
-	Value json.RawMessage
-	Reset bool
+	Key     string
+	Value   json.RawMessage
+	Reset   bool
+	Ceiling bool
 }
 
 // Invalid says which changes were refused and why, by key. The key "" holds a
@@ -35,15 +37,22 @@ func (s *Service) Apply(ctx context.Context, actorID string, changes []Change) e
 	if len(changes) == 0 {
 		problems[""] = "There is nothing to change."
 	}
-	seen := map[string]bool{}
+	type target struct {
+		key     string
+		ceiling bool
+	}
+	seen := map[target]bool{}
 	for _, c := range changes {
+		once := target{c.Key, c.Ceiling}
 		def, ok := registry.Lookup(c.Key)
 		switch {
 		case !ok:
 			problems[c.Key] = "There is no such setting."
 		case !def.Global():
 			problems[c.Key] = "This is set only in policies."
-		case seen[c.Key]:
+		case c.Ceiling && !def.HasCeiling():
+			problems[c.Key] = "This setting has no ceiling."
+		case seen[once]:
 			problems[c.Key] = "The setting is named twice."
 		case c.Reset && c.Value != nil:
 			problems[c.Key] = "Give a value or reset the setting, not both."
@@ -55,7 +64,7 @@ func (s *Service) Apply(ctx context.Context, actorID string, changes []Change) e
 				problems[c.Key] = err.Error()
 			}
 		}
-		seen[c.Key] = true
+		seen[once] = true
 	}
 	if len(problems) > 0 {
 		return &Invalid{problems}
@@ -68,9 +77,14 @@ func (s *Service) Apply(ctx context.Context, actorID string, changes []Change) e
 	defer func() { _ = tx.Rollback(ctx) }() // a no-op after Commit
 	q := store.New(tx)
 	for _, c := range changes {
-		if c.Reset {
+		switch {
+		case c.Ceiling && c.Reset:
+			err = q.DeleteCeiling(ctx, c.Key)
+		case c.Ceiling:
+			err = q.UpsertCeiling(ctx, store.UpsertCeilingParams{Key: c.Key, ValueJson: c.Value, UpdatedBy: actor})
+		case c.Reset:
 			err = q.DeleteSetting(ctx, c.Key)
-		} else {
+		default:
 			err = q.UpsertSetting(ctx, store.UpsertSettingParams{Key: c.Key, ValueJson: c.Value, UpdatedBy: actor})
 		}
 		if err != nil {
@@ -86,9 +100,11 @@ func (s *Service) Apply(ctx context.Context, actorID string, changes []Change) e
 		s.values = make(map[string]json.RawMessage)
 	}
 	for _, c := range changes {
-		if c.Reset {
+		switch {
+		case c.Ceiling: // read from the database by Ceilings
+		case c.Reset:
 			delete(s.values, c.Key)
-		} else {
+		default:
 			s.values[c.Key] = c.Value
 		}
 	}

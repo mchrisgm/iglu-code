@@ -1420,13 +1420,27 @@ export interface components {
             since: string;
             /** @description The environment variable that sets the value at first start only. */
             env_seed?: string;
+            /**
+             * @description The setting may have a global ceiling that caps what any policy
+             *     gives: numbers and enums set in policies, and objects of them.
+             */
+            has_ceiling: boolean;
         };
-        /** @description Give `value`, or `reset` to go back to the built-in default. */
+        /**
+         * @description Give `value`, or `reset` to go back to the built-in default. With
+         *     `ceiling` the change is to the setting's global ceiling instead, and
+         *     `reset` takes the ceiling away.
+         */
         SettingChange: {
             key: string;
             /** @description The new value, in the JSON form the setting's type takes. */
             value?: unknown;
             reset?: boolean;
+            /**
+             * @description Change the ceiling, which caps what any policy gives, rather than
+             *     the global value. Only for settings whose definition has `has_ceiling`.
+             */
+            ceiling?: boolean;
         };
         SettingValue: {
             key: string;
@@ -1446,6 +1460,8 @@ export interface components {
             updated_at?: string;
             /** @description The name of who stored it. Absent for a first-start value. */
             updated_by?: string;
+            /** @description The global ceiling, which caps what any policy gives. Absent when there is none. */
+            ceiling?: unknown;
         };
         Person: {
             /** Format: uuid */
