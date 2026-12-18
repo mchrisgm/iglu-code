@@ -216,6 +216,45 @@ export interface paths {
          */
         get: operations["listIgloos"];
         put?: never;
+        /**
+         * Make an igloo.
+         * @description Checks the settings again against the signed-in person's entitlements
+         *     (spec §6): a value beyond them answers 422 with each violation and
+         *     records `settings.tamper`, since the dialog never offers one. The
+         *     template must be one the person may use (`igloos.allowed_templates`)
+         *     and not blocked; each repository one they may clone. The igloo is
+         *     queued at once and answered with 202; provisioning, enrolment and the
+         *     first clones follow in the background. 409 `name_taken` when the
+         *     person already has an igloo of that name, `igloo_limit` or
+         *     `running_limit` at their count limits, `template_blocked`.
+         *     Repeating a request with the same `Idempotency-Key` returns the
+         *     first answer; the same key with another body is refused.
+         */
+        post: operations["createIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the new-igloo dialog offers the signed-in person.
+         * @description The igloo settings the dialog draws (their definitions, in the
+         *     registry's categories), the newest version of every template with
+         *     whether the person may use it, and their igloo counts against their
+         *     limits (spec §6). Their values and limits come from
+         *     `GET /api/entitlements`, and the starting values from
+         *     `POST /api/igloos/validate-settings` with no settings.
+         */
+        get: operations["getIglooChoices"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -395,7 +434,8 @@ export interface paths {
          *     in the background, then the igloo is `running` (spec §12.6). Starting
          *     an igloo that is starting or running changes nothing. An igloo whose
          *     owner is suspended (`owner_suspended`) or that has reached its
-         *     maximum lifetime (`expired`) stays stopped: 409. Open to the owner and to holders of
+         *     maximum lifetime (`expired`) stays stopped: 409, as does one whose
+         *     owner already runs as many igloos as they may (`running_limit`). Open to the owner and to holders of
          *     `igloos.control` (with a fresh sign-in) for the owner's part of the
          *     organisation. Repeating a request with the same `Idempotency-Key`
          *     returns the first answer.
@@ -1948,6 +1988,41 @@ export interface components {
             /** @description Clone only the latest commit (`--depth 1`), for large repositories. */
             shallow?: boolean;
         };
+        NewIgloo: {
+            /** @description Unique among the person's igloos. */
+            name: string;
+            description?: string;
+            template_id: string;
+            /** @description Cloned when the igloo first starts. Leave out for a blank workspace. */
+            repos?: components["schemas"]["CloneRequest"][];
+            /** @description Igloo setting key → chosen value, as for validate-settings. */
+            settings: {
+                [key: string]: unknown;
+            };
+        };
+        IglooChoices: {
+            categories: components["schemas"]["SettingCategory"][];
+            /** @description The igloo settings, in registry order. */
+            fields: components["schemas"]["SettingDefinition"][];
+            templates: components["schemas"]["TemplateChoice"][];
+            counts: {
+                igloos: number;
+                max_igloos: number;
+                /** @description Running, or on the way to running. */
+                running: number;
+                max_running: number;
+            };
+        };
+        TemplateChoice: {
+            id: string;
+            version: string;
+            name: string;
+            description: string;
+            /** @enum {string} */
+            status: "current" | "deprecated" | "blocked";
+            /** @description In the person's `igloos.allowed_templates`; a blocked template is never offered. */
+            allowed: boolean;
+        };
         /** @enum {string} */
         SourceProvider: "github" | "azure_devops";
         Repo: {
@@ -3107,6 +3182,63 @@ export interface operations {
                     "application/json": {
                         igloos: components["schemas"]["Igloo"][];
                     };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    createIgloo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewIgloo"];
+            };
+        };
+        responses: {
+            /** @description The igloo, queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getIglooChoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The choices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooChoices"];
                 };
             };
             401: components["responses"]["Error"];

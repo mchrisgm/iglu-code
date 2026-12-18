@@ -1,0 +1,170 @@
+package api
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/registry"
+)
+
+// GetIglooChoices gives the new-igloo dialog what it draws (spec §6).
+func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestObject) (GetIglooChoicesResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return GetIglooChoices401JSONResponse{unauthenticated}, nil
+	}
+	defs := definitions(func(d registry.Definition) bool { return slices.Contains(d.Scopes, registry.ScopeIgloo) })
+	out := GetIglooChoices200JSONResponse{Categories: defs.Categories, Fields: defs.Settings, Templates: []TemplateChoice{}}
+	if s.igloos == nil {
+		return out, nil
+	}
+	ents, err := s.entitlements.For(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	allowed := entitled[[]string](ents, "igloos.allowed_templates")
+	templates, err := s.igloos.Templates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range templates {
+		out.Templates = append(out.Templates, TemplateChoice{Id: t.ID, Version: t.Version, Name: t.Name, Description: t.Description,
+			Status: TemplateChoiceStatus(t.Status), Allowed: t.Status != "blocked" && slices.Contains(allowed, t.ID)})
+	}
+	count, err := s.igloos.Count(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	out.Counts.Igloos, out.Counts.Running = int(count.Total), int(count.Running)
+	out.Counts.MaxIgloos, out.Counts.MaxRunning = entitled[int](ents, "igloos.max_igloos"), entitled[int](ents, "igloos.max_running_igloos")
+	return out, nil
+}
+
+// entitled decodes a person's entitlement for a field; a value it cannot
+// decode grants nothing.
+func entitled[T any](ents map[string]entitlements.Field, key string) T {
+	var v T
+	_ = json.Unmarshal(ents[key].Value, &v)
+	return v
+}
+
+// CreateIgloo makes an igloo from the new-igloo dialog (spec §6): the
+// settings checked again, as a request may not come from the dialog.
+func (s *Server) CreateIgloo(ctx context.Context, request CreateIglooRequestObject) (CreateIglooResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return refusedAnswer(refused{status: http.StatusUnauthorized, body: Error(unauthenticated)})
+	}
+	b := request.Body
+	var repos []CloneRequest
+	if b != nil && b.Repos != nil {
+		repos = *b.Repos
+	}
+	if b == nil || b.Settings == nil || len(b.Settings) > 200 || len(repos) > 10 || len(b.TemplateId) > 63 {
+		return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_request",
+			Message: "Send a name, a template, at most 10 repositories and the settings as an object of at most 200 entries."}})
+	}
+	n := igloos.NewIgloo{Owner: session.UserID, Name: b.Name, Template: b.TemplateId}
+	if b.Description != nil {
+		n.Description = *b.Description
+	}
+	for _, r := range repos {
+		if !r.Provider.Valid() || r.Repo == "" || len(r.Repo) > 400 || (r.Branch != nil && len(*r.Branch) > 250) {
+			return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_request",
+				Message: "Send each repository's provider and full name, as the repository list gives them."}})
+		}
+		ref := igloos.RepoRef{Provider: string(r.Provider), Repo: r.Repo}
+		if r.Branch != nil {
+			ref.Branch = *r.Branch
+		}
+		if r.Shallow != nil {
+			ref.Shallow = *r.Shallow
+		}
+		n.Repos = append(n.Repos, ref)
+	}
+	raw, err := json.Marshal(b)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(raw)
+	return s.once(ctx, session.UserID, request.Params.IdempotencyKey, "create", "sha256:"+hex.EncodeToString(sum[:]), func() (int, []byte, error) {
+		a, err := s.createIgloo(ctx, n, b.Settings)
+		return a.status, a.body, err
+	})
+}
+
+func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[string]any) (answer, error) {
+	if s.igloos == nil {
+		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "no_cluster", Message: "Iglu has no cluster to make igloos on."}})
+	}
+	session, _ := currentSession(ctx)
+	ents, err := s.entitlements.For(ctx, n.Owner)
+	if err != nil {
+		return answer{}, err
+	}
+	settings := make(map[string]json.RawMessage, len(asked))
+	for key, v := range asked {
+		if settings[key], err = json.Marshal(v); err != nil {
+			return answer{}, err
+		}
+	}
+	normalised, violations, err := entitlements.ValidateSettings(registry.All(), ents, settings)
+	if err != nil {
+		return answer{}, err
+	}
+	allowed := entitled[[]string](ents, "igloos.allowed_templates")
+	if !slices.Contains(allowed, n.Template) {
+		list, _ := json.Marshal(allowed)
+		violations = append(violations, entitlements.Violation{Field: "template_id", Code: "not_entitled", Message: "You may not use this template.", Allowed: list})
+	}
+	if len(violations) > 0 {
+		// The dialog never offers these, so the request was changed on the way.
+		fields := make([]string, len(violations))
+		for i, v := range violations {
+			fields[i] = v.Field
+		}
+		s.record(ctx, audit.Event{Action: "settings.tamper", TargetType: "user", TargetID: n.Owner, Outcome: audit.Denied,
+			Details: map[string]any{"fields": fields}})
+		return refusedAnswer(refused{status: http.StatusUnprocessableEntity,
+			body:    Error{Error: "settings_not_allowed", Message: "Some settings are beyond what you may choose."},
+			details: map[string]any{"violations": violationsOut(violations)}})
+	}
+	n.Settings = normalised
+	n.MaxIgloos, n.MaxRunning = entitled[int](ents, "igloos.max_igloos"), entitled[int](ents, "igloos.max_running_igloos")
+	ig, err := s.igloos.Create(ctx, audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)}, n)
+	var no *igloos.Refusal
+	if errors.As(err, &no) {
+		status := map[string]int{"bad_name": http.StatusBadRequest, "bad_description": http.StatusBadRequest, "bad_clone": http.StatusBadRequest,
+			"no_repo": http.StatusNotFound, "no_template": http.StatusNotFound}[no.Code]
+		if status == 0 {
+			status = http.StatusConflict
+		}
+		return refusedAnswer(refused{status: status, body: Error{Error: no.Code, Message: no.Message}})
+	}
+	if err != nil {
+		return answer{}, err
+	}
+	body, err := json.Marshal(igloo(ig))
+	return answer{http.StatusAccepted, body}, err
+}
+
+func violationsOut(vs []entitlements.Violation) []SettingViolation {
+	out := make([]SettingViolation, len(vs))
+	for i, v := range vs {
+		out[i] = SettingViolation{Field: v.Field, Code: SettingViolationCode(v.Code), Message: v.Message}
+		if v.Allowed != nil {
+			out[i].Allowed = v.Allowed
+		}
+	}
+	return out
+}
+
+func (a answer) VisitCreateIglooResponse(w http.ResponseWriter) error { return a.write(w) }

@@ -192,6 +192,26 @@ func (q *Queries) ClaimQueuedIgloo(ctx context.Context) (pgtype.UUID, error) {
 	return id, err
 }
 
+const countIgloosOf = `-- name: CountIgloosOf :one
+SELECT count(*) FILTER (WHERE kind = 'normal') AS total,
+       count(*) FILTER (WHERE status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')) AS running
+FROM igloos WHERE owner_id = $1
+`
+
+type CountIgloosOfRow struct {
+	Total   int64
+	Running int64
+}
+
+// How many igloos a person has (pull request igloos count separately), and
+// how many of them are running or on their way to running.
+func (q *Queries) CountIgloosOf(ctx context.Context, ownerID pgtype.UUID) (CountIgloosOfRow, error) {
+	row := q.db.QueryRow(ctx, countIgloosOf, ownerID)
+	var i CountIgloosOfRow
+	err := row.Scan(&i.Total, &i.Running)
+	return i, err
+}
+
 const deleteIgloo = `-- name: DeleteIgloo :execrows
 DELETE FROM igloos WHERE id = $1 AND status = 'deleting'
 `
@@ -553,8 +573,8 @@ func (q *Queries) IgloosWithContainers(ctx context.Context) ([]IgloosWithContain
 }
 
 const insertIgloo = `-- name: InsertIgloo :one
-INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json)
+VALUES ($1, $2, $3, $4, $5, $6, coalesce($7::jsonb, '[]'))
 RETURNING id
 `
 
@@ -565,6 +585,7 @@ type InsertIglooParams struct {
 	TemplateID      string
 	TemplateVersion string
 	SettingsJson    []byte
+	RepoRefsJson    []byte
 }
 
 // A new igloo waits in the provision queue.
@@ -576,6 +597,7 @@ func (q *Queries) InsertIgloo(ctx context.Context, arg InsertIglooParams) (pgtyp
 		arg.TemplateID,
 		arg.TemplateVersion,
 		arg.SettingsJson,
+		arg.RepoRefsJson,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -594,6 +616,61 @@ type InsertIglooEventParams struct {
 
 func (q *Queries) InsertIglooEvent(ctx context.Context, arg InsertIglooEventParams) error {
 	_, err := q.db.Exec(ctx, insertIglooEvent, arg.IglooID, arg.Kind, arg.DataJson)
+	return err
+}
+
+const latestTemplates = `-- name: LatestTemplates :many
+SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at
+FROM templates ORDER BY id, built_at DESC, version DESC
+`
+
+type LatestTemplatesRow struct {
+	ID          string
+	Version     string
+	Name        string
+	Description string
+	Flavour     string
+	Status      string
+	BuiltAt     pgtype.Timestamptz
+}
+
+// The newest version of each template (spec §12.7), for the new-igloo dialog.
+func (q *Queries) LatestTemplates(ctx context.Context) ([]LatestTemplatesRow, error) {
+	rows, err := q.db.Query(ctx, latestTemplates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LatestTemplatesRow
+	for rows.Next() {
+		var i LatestTemplatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Version,
+			&i.Name,
+			&i.Description,
+			&i.Flavour,
+			&i.Status,
+			&i.BuiltAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockOwnerIgloos = `-- name: LockOwnerIgloos :exec
+SELECT pg_advisory_xact_lock(hashtextextended('igloos.create:' || $1::text, 0))
+`
+
+// Serialises creating igloos for one person, so the count limits hold when
+// two requests arrive together.
+func (q *Queries) LockOwnerIgloos(ctx context.Context, ownerID string) error {
+	_, err := q.db.Exec(ctx, lockOwnerIgloos, ownerID)
 	return err
 }
 

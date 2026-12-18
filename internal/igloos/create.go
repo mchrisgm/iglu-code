@@ -1,0 +1,140 @@
+package igloos
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"regexp"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// NameRule is what an igloo name must look like (the igloos.name check in
+// migration 00026).
+var NameRule = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`)
+
+// NewIgloo is an igloo to make, its settings already checked against the
+// owner's entitlements.
+type NewIgloo struct {
+	Owner       string
+	Name        string
+	Description string
+	Template    string
+	Repos       []RepoRef
+	Settings    map[string]json.RawMessage
+	// MaxIgloos and MaxRunning are the owner's count limits.
+	MaxIgloos, MaxRunning int
+}
+
+// LatestTemplate is the newest version of a template.
+type LatestTemplate = store.LatestTemplatesRow
+
+// Templates lists the newest version of every template.
+func (s *Service) Templates(ctx context.Context) ([]LatestTemplate, error) {
+	return store.New(s.pool).LatestTemplates(ctx)
+}
+
+// Count is how many igloos a person has, and how many run.
+func (s *Service) Count(ctx context.Context, owner string) (store.CountIgloosOfRow, error) {
+	var id pgtype.UUID
+	if err := id.Scan(owner); err != nil {
+		return store.CountIgloosOfRow{}, err
+	}
+	return store.New(s.pool).CountIgloosOf(ctx, id)
+}
+
+// Create queues a new igloo for its owner (spec §6, §12.2) and records who
+// asked. The provisioner picks it up; Queued, if set, tells it at once.
+func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo, error) {
+	var owner pgtype.UUID
+	if err := owner.Scan(n.Owner); err != nil {
+		return Igloo{}, err
+	}
+	if !NameRule.MatchString(n.Name) {
+		return Igloo{}, &Refusal{Code: "bad_name", Message: "Use 3 to 64 lower-case letters, digits and hyphens, starting and ending with a letter or digit."}
+	}
+	if len(n.Description) > 500 {
+		return Igloo{}, &Refusal{Code: "bad_description", Message: "Keep the description to 500 characters."}
+	}
+	template, err := s.template(ctx, n.Template)
+	if err != nil {
+		return Igloo{}, err
+	}
+	for _, ref := range n.Repos {
+		if _, err := s.cloneRequest(ctx, owner, ref); err != nil {
+			return Igloo{}, err
+		}
+	}
+	settings, err := json.Marshal(n.Settings)
+	if err != nil {
+		return Igloo{}, err
+	}
+	refs, err := json.Marshal(append([]RepoRef{}, n.Repos...))
+	if err != nil {
+		return Igloo{}, err
+	}
+	var ig Igloo
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		if err := q.LockOwnerIgloos(ctx, n.Owner); err != nil {
+			return err
+		}
+		count, err := q.CountIgloosOf(ctx, owner)
+		switch {
+		case err != nil:
+			return err
+		case count.Total >= int64(n.MaxIgloos):
+			return &Refusal{Code: "igloo_limit", Message: "You have as many igloos as you may. Delete one first, or ask for more."}
+		case count.Running >= int64(n.MaxRunning):
+			return &Refusal{Code: "running_limit", Message: "You have as many running igloos as you may. Stop one first, or ask for more."}
+		}
+		id, err := q.InsertIgloo(ctx, store.InsertIglooParams{
+			OwnerID: owner, Name: n.Name, Description: n.Description, TemplateID: template.ID,
+			TemplateVersion: template.Version, SettingsJson: settings, RepoRefsJson: refs,
+		})
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" { // igloos_owner_name
+			return &Refusal{Code: "name_taken", Message: "You already have an igloo called " + n.Name + ". Choose another name."}
+		}
+		if err != nil {
+			return err
+		}
+		if ig, err = q.IglooByID(ctx, id); err != nil {
+			return err
+		}
+		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.create", "igloo", id.String(), audit.Success
+		by.Details = map[string]any{"name": n.Name, "template": template.ID, "version": template.Version, "repos": len(n.Repos)}
+		return s.audit.Record(ctx, tx, by)
+	})
+	if err != nil {
+		return Igloo{}, err
+	}
+	if s.Queued != nil {
+		s.Queued()
+	}
+	return ig, nil
+}
+
+// template is the newest version of the template, if igloos may be made
+// from it.
+func (s *Service) template(ctx context.Context, id string) (LatestTemplate, error) {
+	all, err := s.Templates(ctx)
+	if err != nil {
+		return LatestTemplate{}, err
+	}
+	for _, t := range all {
+		switch {
+		case t.ID != id:
+		case t.Status == "blocked":
+			return t, &Refusal{Code: "template_blocked", Message: t.Name + " is blocked: igloos cannot be made from it."}
+		default:
+			return t, nil
+		}
+	}
+	return LatestTemplate{}, &Refusal{Code: "no_template", Message: "There is no template " + id + "."}
+}

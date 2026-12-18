@@ -255,7 +255,28 @@ func (s *Server) DeleteIgloo(ctx context.Context, request DeleteIglooRequestObje
 	})
 }
 
+// startIgloo starts an igloo within its owner's running limit
+// (igloos.max_running_igloos); one already on its way changes nothing.
 func (s *Server) startIgloo(ctx context.Context, id string, by audit.Event) (igloos.Igloo, error) {
+	ig, err := s.igloos.Get(ctx, id)
+	if err != nil {
+		return ig, err
+	}
+	if ig.Status == "stopped" || ig.Status == "saved" {
+		owner := ig.OwnerID.String()
+		ents, err := s.entitlements.For(ctx, owner)
+		if err != nil {
+			return ig, err
+		}
+		count, err := s.igloos.Count(ctx, owner)
+		if err != nil {
+			return ig, err
+		}
+		// shortcut: two starts at once can both pass; the reconcile loop does not stop the extra one yet.
+		if count.Running >= int64(entitled[int](ents, "igloos.max_running_igloos")) {
+			return ig, &igloos.Refusal{Code: "running_limit", Message: "The owner has as many running igloos as they may. Stop one first."}
+		}
+	}
 	return s.igloos.Start(ctx, id, by)
 }
 
@@ -280,10 +301,14 @@ func (s *Server) iglooAction(ctx context.Context, id string, key *string, name s
 	if s.igloos == nil {
 		return refusedAnswer(noIgloo)
 	}
-	do := func() (int, []byte, error) {
+	return s.once(ctx, session.UserID, key, name, id, func() (int, []byte, error) {
 		a, err := s.iglooActOn(ctx, session, id, name, act)
 		return a.status, a.body, err
-	}
+	})
+}
+
+// once runs do once per Idempotency-Key, for the operation on target.
+func (s *Server) once(ctx context.Context, user string, key *string, name, target string, do func() (int, []byte, error)) (answer, error) {
 	if key == nil {
 		status, body, err := do()
 		return answer{status, body}, err
@@ -292,7 +317,7 @@ func (s *Server) iglooAction(ctx context.Context, id string, key *string, name s
 		return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_idempotency_key",
 			Message: "Send an Idempotency-Key of 1 to 255 printable ASCII characters."}})
 	}
-	status, body, err := s.igloos.Once(ctx, session.UserID, *key, name, id, do)
+	status, body, err := s.igloos.Once(ctx, user, *key, name, target, do)
 	switch {
 	case errors.Is(err, igloos.ErrKeyReused):
 		return refusedAnswer(refused{status: http.StatusUnprocessableEntity, body: Error{Error: "idempotency_key_reused",

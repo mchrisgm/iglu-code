@@ -398,6 +398,7 @@ func run(ctx context.Context) error {
 		}()
 		provisioner := igloos.NewProvisioner(iglooRecords, iglooNet, pvePool, storage)
 		iglooRecords.Enrolled = provisioner.Wake
+		iglooRecords.Queued = provisioner.Wake
 		// Running igloos follow their settings and their owners' entitlements
 		// (spec §12.5): every minute, and at once when entitlements change.
 		reconciler := igloos.NewReconciler(iglooRecords, iglooNet, ents, notices)

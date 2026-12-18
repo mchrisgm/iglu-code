@@ -157,6 +157,15 @@ func TestIglooActionsAreForTheOwnerAndWhoeverControlsIgloos(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE sessions SET authenticated_at = now()`); err != nil {
 		t.Fatal(err)
 	}
+	// Within the owner's running limit only.
+	if rec := call(s, http.MethodPost, start, jane); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "running_limit" {
+		t.Errorf("Jane starting, Alice may run none = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(ctx, `
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Developers', 'grant', '{"igloos.max_running_igloos": 1}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`); err != nil {
+		t.Fatal(err)
+	}
 	if rec := call(s, http.MethodPost, start, jane); rec.Code != http.StatusAccepted {
 		t.Errorf("Jane starting = %d %s", rec.Code, rec.Body)
 	}
