@@ -1,0 +1,229 @@
+package egress
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/netip"
+	"strconv"
+	"time"
+)
+
+// Deny reasons the proxy adds to the rules' own.
+const (
+	DenyUnknownIgloo = "unknown_igloo"
+	DenyUnresolved   = "unresolved"
+	DenyInternal     = "internal_address"
+)
+
+// ErrUnknownIgloo means no running igloo holds the source address.
+var ErrUnknownIgloo = errors.New("egress: no running igloo has this address")
+
+// Igloo is the igloo behind a source address, with its egress rules.
+type Igloo struct {
+	ID, Owner string
+	Rules     Rules
+}
+
+// Proxy is the egress proxy (§7.5): an HTTP proxy that tunnels CONNECT and
+// forwards plain HTTP for igloos, deciding on the host and port only. It
+// never interprets TLS.
+type Proxy struct {
+	// Igloo finds the igloo behind a source address, or ErrUnknownIgloo.
+	Igloo func(ctx context.Context, src netip.Addr) (Igloo, error)
+	// Resolve and Dial default to the system resolver and a plain dialer.
+	Resolve func(ctx context.Context, host string) ([]netip.Addr, error)
+	Dial    func(ctx context.Context, network, addr string) (net.Conn, error)
+	// Denied is told of every refusal, to log it (§7.5: user, igloo, host, port).
+	Denied func(ctx context.Context, ig Igloo, host string, port int, reason string)
+}
+
+const dialTimeout = 10 * time.Second
+
+func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var host string
+	var port int
+	switch {
+	case r.Method == http.MethodConnect:
+		h, ps, err := net.SplitHostPort(r.Host)
+		host = h
+		if err != nil {
+			host = r.Host
+		}
+		port, _ = strconv.Atoi(ps)
+	case r.URL.IsAbs() && r.URL.Scheme == "http":
+		host, port = r.URL.Hostname(), 80
+		if ps := r.URL.Port(); ps != "" {
+			port, _ = strconv.Atoi(ps)
+		}
+	default:
+		http.Error(w, "This is Iglu's egress proxy: use CONNECT, or an absolute http:// URL.", http.StatusBadRequest)
+		return
+	}
+
+	ctx := r.Context()
+	src, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil {
+		p.refuse(ctx, w, Igloo{}, host, port, DenyUnknownIgloo)
+		return
+	}
+	ig, err := p.Igloo(ctx, src.Addr().Unmap())
+	if err != nil {
+		if !errors.Is(err, ErrUnknownIgloo) {
+			slog.Error("egress: igloo lookup", "from", src.Addr(), "err", err)
+		}
+		p.refuse(ctx, w, Igloo{}, host, port, DenyUnknownIgloo)
+		return
+	}
+	reason := DenyBadHost
+	if port > 0 && port < 65536 {
+		_, reason = ig.Rules.Allows(host, port)
+	}
+	if reason != "" {
+		p.refuse(ctx, w, ig, host, port, reason)
+		return
+	}
+	addrs, reason := p.publicAddrs(ctx, host)
+	if reason != "" {
+		p.refuse(ctx, w, ig, host, port, reason)
+		return
+	}
+
+	if r.Method == http.MethodConnect {
+		p.tunnel(w, r, addrs, port)
+		return
+	}
+	p.forward(w, r, addrs, port)
+}
+
+// publicAddrs resolves host and refuses it when any answer is not a public
+// address, so that no name (or rebinding trick) leads into the firm.
+func (p *Proxy) publicAddrs(ctx context.Context, host string) ([]netip.Addr, string) {
+	resolve := p.Resolve
+	if resolve == nil {
+		resolve = func(ctx context.Context, host string) ([]netip.Addr, error) {
+			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+		}
+	}
+	addrs, err := resolve(ctx, host)
+	if err != nil || len(addrs) == 0 {
+		return nil, DenyUnresolved
+	}
+	for _, a := range addrs {
+		if !public(a) {
+			// shortcut: attached HTTPS data sources (§8) are internal and will need an allowed set here.
+			return nil, DenyInternal
+		}
+	}
+	return addrs, ""
+}
+
+// dial connects to the first address that answers. Only checked addresses
+// are dialled, never the name, so a second DNS answer cannot differ.
+func (p *Proxy) dial(ctx context.Context, addrs []netip.Addr, port int) (net.Conn, error) {
+	dial := p.Dial
+	if dial == nil {
+		d := &net.Dialer{Timeout: dialTimeout}
+		dial = d.DialContext
+	}
+	var errs []error
+	for _, a := range addrs {
+		c, err := dial(ctx, "tcp", netip.AddrPortFrom(a.Unmap(), uint16(port)).String()) //nolint:gosec // port checked to be 1-65535
+		if err == nil {
+			return c, nil
+		}
+		errs = append(errs, err)
+	}
+	return nil, errors.Join(errs...)
+}
+
+func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, addrs []netip.Addr, port int) {
+	up, err := p.dial(r.Context(), addrs, port)
+	if err != nil {
+		http.Error(w, "The destination did not answer.", http.StatusBadGateway)
+		return
+	}
+	hj, ok := w.(http.Hijacker)
+	if !ok {
+		_ = up.Close()
+		http.Error(w, "Tunnelling is not supported here.", http.StatusInternalServerError)
+		return
+	}
+	down, buf, err := hj.Hijack()
+	if err != nil {
+		_ = up.Close()
+		return
+	}
+	if _, err := down.Write([]byte("HTTP/1.1 200 Connection established\r\n\r\n")); err != nil {
+		_ = up.Close()
+		_ = down.Close()
+		return
+	}
+	done := make(chan struct{}, 2)
+	pipe := func(dst net.Conn, src io.Reader) {
+		_, _ = io.Copy(dst, src)
+		if tc, ok := dst.(interface{ CloseWrite() error }); ok {
+			_ = tc.CloseWrite()
+		}
+		done <- struct{}{}
+	}
+	go pipe(up, buf) // buf holds anything the client sent after the CONNECT
+	go pipe(down, up)
+	<-done
+	<-done
+	_ = up.Close()
+	_ = down.Close()
+}
+
+func (p *Proxy) forward(w http.ResponseWriter, r *http.Request, addrs []netip.Addr, port int) {
+	rp := &httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) { pr.Out.URL = pr.In.URL; pr.Out.Host = pr.In.Host },
+		Transport: &http.Transport{
+			Proxy:               nil, // never chain to the server's own proxy
+			DisableKeepAlives:   true,
+			TLSHandshakeTimeout: dialTimeout,
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return p.dial(ctx, addrs, port)
+			},
+		},
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
+			http.Error(w, "The destination did not answer.", http.StatusBadGateway)
+		},
+	}
+	rp.ServeHTTP(w, r)
+}
+
+func (p *Proxy) refuse(ctx context.Context, w http.ResponseWriter, ig Igloo, host string, port int, reason string) {
+	if p.Denied != nil {
+		p.Denied(ctx, ig, host, port, reason)
+	}
+	http.Error(w, "Iglu's egress policy does not allow this destination ("+reason+").", http.StatusForbidden)
+}
+
+// reserved are ranges outside the private and local ones Go knows that must
+// not be reached either: shared address space, benchmarking, documentation,
+// reserved, and the IPv6 translation prefixes that can wrap a private IPv4.
+var reserved = []netip.Prefix{
+	netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("192.0.0.0/24"), netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("198.51.100.0/24"), netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("240.0.0.0/4"), netip.MustParsePrefix("64:ff9b::/96"), netip.MustParsePrefix("64:ff9b:1::/48"),
+	netip.MustParsePrefix("2001:db8::/32"), netip.MustParsePrefix("2002::/16"), netip.MustParsePrefix("2001::/32"),
+}
+
+// public reports whether a is a public unicast address.
+func public(a netip.Addr) bool {
+	a = a.Unmap()
+	if !a.IsGlobalUnicast() || a.IsPrivate() {
+		return false
+	}
+	for _, p := range reserved {
+		if p.Contains(a) {
+			return false
+		}
+	}
+	return true
+}

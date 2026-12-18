@@ -3852,3 +3852,51 @@ with §18 (P2), which is what it serves.
   not list one, and one node's helper being down should not take Iglu out of a load
   balancer. `keyctl=1` (#128) stays open: §8.5 lists hostd's actions, and changing a
   container's features is not one of them.
+
+## D-155: the egress proxy core (§7.5)
+
+- **Row 2 slices:** 2a the proxy and its decisions (this entry); 2b egress sets
+  (§7.6); 2c allow aggregation with byte counts, the per-igloo connection limit and
+  the bandwidth limit; 2d the agent's `http_proxy`, `https_proxy` and `no_proxy`,
+  the README limits (§7.7), the host nftables and gateway configuration and
+  `scripts/verify-network.sh`. Iglu's `iglu-hostd` client moves on to row 6: the
+  first `conntrack_flush` is when a data source is detached (§8.6), and row 2 removes
+  no firewall rule.
+- **The igloo is the one holding the source address** in `ip_allocations` (not
+  released) whose status is `configuring`, `cloning` or `running`. A quarantined,
+  stopped or unknown source gets nothing, and the refusal says `unknown_igloo`.
+- **The decision order** is: an IP literal is refused (no allowed set exists until
+  data sources, §8); the global blocklist (`network.egress_blocklist`, any port);
+  the public registries (`network.public_registry_domains`, admin-editable, any
+  port) unless the owner's `packages.allow_public_registries` is on; then the mode.
+  `none` allows the source-control hosts (`github.com`, `*.githubusercontent.com`,
+  `dev.azure.com`, `*.visualstudio.com`); `allowlist` adds the mandatory defaults
+  and the igloo's `network.extra_domains`; `open` allows the rest. An unknown mode
+  allows nothing. Registry profiles, AI providers and data sources join the
+  allowed hosts with their rows.
+- **Ports:** an entry without a port means 443, and `host:port` allows that port
+  (§7.5: "other ports must be listed explicitly"). `security.debian.org` is allowed
+  on 443 and on 80, because apt reaches it over plain HTTP. `open` allows 443 and 80.
+- **`*.example.com` covers subdomains at any depth but not `example.com` itself,**
+  so an apex must be listed on its own.
+- **The proxy resolves the name itself and refuses it when any answer is not a
+  public address** (private, loopback, link-local, shared address space,
+  documentation, benchmarking, reserved, and the IPv6 prefixes that can carry an
+  IPv4 address). It dials only the checked addresses, never the name, so a second
+  DNS answer cannot lead elsewhere. Without this, `open` mode, or a domain whose
+  DNS points inside the firm, would reach the internal networks §7 forbids; the
+  gateway's forwarding rules are the second layer.
+- **Plain HTTP is forwarded** (absolute `http://` URLs, for apt); `https://` must use
+  CONNECT and anything else answers 400. The request goes out without
+  `X-Forwarded-For`, so the igloo's address stays inside, and never through the
+  server's own outbound proxy.
+- **Every refusal is logged and audited** as `egress.deny` with the igloo, the
+  owner's user id, host, port and reason. One row per refusal is written before the
+  answer; aggregation in 2c bounds a client that retries in a loop.
+- **A decision is taken when a connection opens.** A tunnel that is already open
+  keeps running after the igloo's settings change; 2c tracks connections per igloo
+  and can end them then.
+- **The listener** is plain HTTP on Iglu's igloo-subnet address, port 3128
+  (127.0.0.1 in mock mode), opened only when Proxmox is connected, like the internal
+  listener. `/readyz` shows it through the `workers` check as `egress`, up while it
+  serves.

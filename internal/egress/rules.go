@@ -1,0 +1,111 @@
+// Package egress is the egress proxy's policy layer (§7.5): it decides, per
+// igloo, which hosts and ports a CONNECT or plain HTTP request may reach.
+package egress
+
+import (
+	"net/netip"
+	"strconv"
+	"strings"
+)
+
+// Deny reasons, logged with every refused request.
+const (
+	DenyBadHost        = "bad_host"
+	DenyIPLiteral      = "ip_literal"
+	DenyBlocklist      = "blocklisted"
+	DenyPublicRegistry = "public_registry_blocked"
+	DenyNotAllowed     = "not_allowed"
+	DenyMode           = "unknown_mode"
+)
+
+// SCMHosts are the source-control hosts every mode allows, so cloning works
+// even with no network access (§7.5 none).
+var SCMHosts = []string{"github.com", "*.githubusercontent.com", "dev.azure.com", "*.visualstudio.com"}
+
+// MandatoryDefaults are allowed in allowlist mode whatever the settings say.
+// The Debian security mirror is also reached over plain HTTP by apt.
+var MandatoryDefaults = []string{
+	"dev.azure.com", "*.visualstudio.com", "login.microsoftonline.com",
+	"github.com", "*.githubusercontent.com",
+	"security.debian.org", "security.debian.org:80",
+}
+
+// Rules is one igloo's egress policy, built from its stored settings, its
+// owner's entitlements and the global egress settings.
+type Rules struct {
+	Mode             string   // none | allowlist | open
+	Domains          []string // allowlist mode: egress sets and extra domains, as host or host:port
+	Always           []string // allowed in every mode, such as Iglu's own host
+	Blocklist        []string // global: refused in every mode, before anything else
+	Registries       []string // global: the public package registries
+	PublicRegistries bool     // packages.allow_public_registries
+}
+
+// Allows reports whether host:port may be reached, and why not when it may
+// not. An entry without a port means 443; open mode allows 443 and 80.
+func (r Rules) Allows(host string, port int) (bool, string) {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	if _, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil {
+		// shortcut: no IP literal is allowed yet; attached data sources (§8) bring an allowed IP set.
+		return false, DenyIPLiteral
+	}
+	if host == "" || strings.ContainsAny(host, "/@:[] ") {
+		return false, DenyBadHost
+	}
+	if matchAny(r.Blocklist, host, port, true) {
+		return false, DenyBlocklist
+	}
+	if !r.PublicRegistries && matchAny(r.Registries, host, port, true) {
+		return false, DenyPublicRegistry
+	}
+	if matchAny(r.Always, host, port, false) {
+		return true, ""
+	}
+	switch r.Mode {
+	case "none":
+		if matchAny(SCMHosts, host, port, false) {
+			return true, ""
+		}
+	case "allowlist":
+		if matchAny(MandatoryDefaults, host, port, false) || matchAny(SCMHosts, host, port, false) || matchAny(r.Domains, host, port, false) {
+			return true, ""
+		}
+	case "open":
+		if port == 443 || port == 80 {
+			return true, ""
+		}
+	default:
+		return false, DenyMode
+	}
+	return false, DenyNotAllowed
+}
+
+// matchAny reports whether any entry covers host and port. anyPort makes an
+// entry without a port match every port, as block lists should.
+func matchAny(entries []string, host string, port int, anyPort bool) bool {
+	for _, e := range entries {
+		name, want := e, 443
+		if i := strings.LastIndexByte(e, ':'); i > 0 {
+			p, err := strconv.Atoi(e[i+1:])
+			if err != nil {
+				continue
+			}
+			name, want = e[:i], p
+		} else if anyPort {
+			want = port
+		}
+		if want == port && matchHost(strings.ToLower(name), host) {
+			return true
+		}
+	}
+	return false
+}
+
+// matchHost matches a name or a "*." wildcard, which covers subdomains at any
+// depth but not the apex.
+func matchHost(pattern, host string) bool {
+	if rest, ok := strings.CutPrefix(pattern, "*."); ok {
+		return strings.HasSuffix(host, "."+rest)
+	}
+	return pattern == host
+}

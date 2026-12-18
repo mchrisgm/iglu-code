@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 2, network control and the egress proxy (plan its slices first).
+**Next task:** P1 row 2b, egress sets.
 
 ## Open pull requests
 
-- `feat/p1-8.6-hostd-conntrack`: iglu-hostd `conntrack_flush` (D-154).
+- `feat/p1-7-egress-proxy`: the egress proxy core (D-155).
 
 ## Merged pull requests
 
@@ -158,6 +158,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#161](https://github.com/mchrisgm/iglu-code/pull/161) P0 tier summary and the P1 order of work (§0).
 - [#162](https://github.com/mchrisgm/iglu-code/pull/162) `iglu-hostd`: daemon, its own CA, mutual TLS, credentials and mount listing (§8.5).
 - [#163](https://github.com/mchrisgm/iglu-code/pull/163) `iglu-hostd` mounts and unmounts SMB and NFS drives (§8.5).
+- [#164](https://github.com/mchrisgm/iglu-code/pull/164) iglu-hostd `conntrack_flush` (§8.6).
 
 ## P0 order of work
 
@@ -349,12 +350,16 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 
 | # | Slice | Spec | State |
 |---|---|---|---|
-| 1 | `iglu-hostd` on each Proxmox node: mTLS on the management network, drive mounts, conntrack, checks; `keyctl=1` for Docker igloos ([#128](https://github.com/mchrisgm/iglu-code/issues/128)) | §2, §7, §8.5 | done once 1c merges; 1d moved (D-154) |
+| 1 | `iglu-hostd` on each Proxmox node: mTLS on the management network, drive mounts, conntrack, checks; `keyctl=1` for Docker igloos ([#128](https://github.com/mchrisgm/iglu-code/issues/128)) | §2, §7, §8.5 | done; 1d moved (D-154, D-155) |
 | 1a | Daemon on the management address with its own CA and mutual TLS, `list_mounts`, `put_credential`, `drop_credential`, `scripts/install-hostd.sh` | §8.5 | done (#162) |
 | 1b | `mount_source` and `unmount_source` with the SMB and NFS options | §8.5 | done (#163) |
-| 1c | `conntrack_flush` | §8.6 | in review (D-154) |
+| 1c | `conntrack_flush` | §8.6 | done (#164) |
 | 1d | Iglu's side (node addresses, client certificate, a fake for mock mode) moves to row 2, its first caller; drive mount health to row 6 (D-154) | §8.5, §30 | moved |
-| 2 | Network control and the egress proxy: per-igloo allowlists, firewall rules, `/readyz` proxy check; Iglu's `iglu-hostd` client for `conntrack_flush` (D-154) | §7, §19.1 | |
+| 2 | Network control and the egress proxy: per-igloo allowlists, firewall rules, `/readyz` proxy check; Iglu's `iglu-hostd` client moves to row 6 (D-155) | §7, §19.1 | in progress (D-155) |
+| 2a | Egress proxy core: CONNECT and plain HTTP on `:3128`, the igloo by source address, decisions per mode, blocklist and public registries, internal addresses refused, refusals audited | §7.5 | in review (D-155) |
+| 2b | Egress sets: admin-managed named domain lists with owner, description and review date | §7.6 | |
+| 2c | Allow aggregation per igloo, host and minute with byte counts; connection and bandwidth limits | §7.5 | |
+| 2d | The agent's proxy variables, README limits, host nftables and gateway config, `scripts/verify-network.sh` | §7.2, §7.5, §7.7 | |
 | 3 | Package registries and mirrors through the proxy | §9 | |
 | 4 | Key Vault secrets and personal secrets | §12.10 | |
 | 5 | The credential broker | §10 | |
