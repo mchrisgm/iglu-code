@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Link, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { getJSON, post, type Me } from '../api/client'
-import { Button, EmptyState, ErrorState, Icon, Logo, Skeleton } from '../components'
+import { Button, ErrorState, Icon, Logo, Skeleton } from '../components'
 import { decidesRequests } from './accessView'
 import { bellLabel, countText, unreadEvent } from './notificationView'
 import { returnPath } from './roleDraft'
@@ -169,14 +169,3 @@ const opens = (me: Me, section: (typeof adminSections)[number]) => me.permission
 
 /** Where the Admin link leads: the first part of the admin area this person can read, if any. */
 const adminHome = (me: Me): string | undefined => adminSections.find((section) => opens(me, section))?.to
-
-/** The dashboard's place. Igloos arrive with the lifecycle work (STATUS.md). */
-export function Dashboard() {
-  const me = useOutletContext<Me>()
-  return (
-    <main className="page">
-      <h1>Dashboard</h1>
-      <EmptyState title="No igloos yet">You’re signed in as {me.display_name}. Your igloos will appear here.</EmptyState>
-    </main>
-  )
-}

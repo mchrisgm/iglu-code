@@ -3346,3 +3346,19 @@ themselves, "including nested groups". It does not say what
 - **Not here:** the information barrier between Research and Trading, pooled quotas
   (§5.8, §5.9: P1), budgets, and Sam as a pending user (§4.2: P1).
 
+## D-137: Igloo cards on the Dashboard (§29)
+
+- **What a P0 card shows:** name, status badge (icon and word), description,
+  template and version, repositories (or "Blank workspace"), size from the stored
+  settings, and the time left of its lifetime, with the step in progress or the error
+  underneath. `GET /api/igloos` now returns each igloo's `repos` and `settings` for
+  this. The rest of the spec's card (kind badge, Update badge and vulnerability dot,
+  queue position, jobs, hosted sites, data icons, cost) arrives with those features.
+- **Buttons:** Start, Stop and Delete (typing the name, as the API asks). Open waits
+  for the workspace proxy (row 18), Finish and Save points for save state (row 17),
+  Share, Duplicate and the "More" menu with their features (P1, P2).
+- **Live status:** while any igloo is in an in-between status, the page asks
+  `GET /api/igloos` every 3 seconds and stops when all have settled; each change is
+  read out once through a polite live region. shortcut: polling, not a push channel;
+  move to server-sent events with the live operations console (§19.5, P1).
+

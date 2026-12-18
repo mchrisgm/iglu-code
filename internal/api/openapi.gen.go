@@ -1183,7 +1183,13 @@ type Igloo struct {
 	Id      openapi_types.UUID `json:"id"`
 	Name    string             `json:"name"`
 	OwnerId openapi_types.UUID `json:"owner_id"`
-	Status  IglooStatus        `json:"status"`
+
+	// Repos The repositories it was made with, cloned at its first start.
+	Repos []CloneRequest `json:"repos"`
+
+	// Settings Its igloo settings, as stored (key → value).
+	Settings map[string]any `json:"settings"`
+	Status   IglooStatus    `json:"status"`
 
 	// StatusAt When the status last changed.
 	StatusAt time.Time `json:"status_at"`

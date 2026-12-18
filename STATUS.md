@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** Dashboard igloo cards (row 16c).
+**Next task:** the new-igloo dialog (row 16d).
 
 ## Open pull requests
 
-- `feat/p0-30-mock-organisation`: the demo groups and policies (§30).
+- `feat/p0-6-dashboard-cards`: igloo cards on the Dashboard (§29).
 
 ## Merged pull requests
 
@@ -139,6 +139,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#142](https://github.com/mchrisgm/iglu-code/pull/142) Cloning into an igloo through the agent with the owner's token (§10, §12.2).
 - [#143](https://github.com/mchrisgm/iglu-code/pull/143) Git status of an igloo's repositories in the agent's status (§12.4).
 - [#144](https://github.com/mchrisgm/iglu-code/pull/144) Making igloos through the API, with the dialog's choices (§6, §12.2).
+- [#145](https://github.com/mchrisgm/iglu-code/pull/145) The demo organisation of §30 seeded in mock mode (§30).
 
 ## P0 order of work
 
@@ -270,8 +271,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 15c | Clone into an igloo through the agent with the owner's token; clones at first configure (D-133) | §10, §12.2 | done (#142) |
 | 15d | Agent git status of cloned repositories, for the dirty-work warning (row 17) (D-134) | §12.4 | done (#143) |
 | 16a | Making an igloo: `POST /api/igloos` (settings checked again, `settings.tamper`, counts, unique names, Idempotency-Key) and `GET /api/igloos/choices`; running limit at start (D-135) | §6, §12.2 | done (#144) |
-| 16b | Mock seed groups and policies of §30 (All Staff, Technology, Developers, Research, Analysts, Contractors; Firm-Ceilings, Dev-Standard, Analyst-Notebook, Contractor-Basic, No-Download-No-AI) as far as built features go (D-136) | §30 | in review |
-| 16c | Dashboard igloo cards with status, start, stop and open progress | §6, §29 | |
+| 16b | Mock seed groups and policies of §30 (All Staff, Technology, Developers, Research, Analysts, Contractors; Firm-Ceilings, Dev-Standard, Analyst-Notebook, Contractor-Basic, No-Download-No-AI) as far as built features go (D-136) | §30 | done (#145) |
+| 16c | Dashboard igloo cards with status, start, stop and delete, refreshed while busy (D-137) | §6, §29 | in review |
 | 16d | New-igloo dialog: Start from (clone a repo, blank workspace), sections drawn from the igloo settings, live validation, sticky summary, progress stepper; "Reset to my defaults" and up to 5 personal presets | §6 | |
 | 17 | Save state ("Finish work"), with the dirty-work warning on delete, reset, restore and transfer (needs git status, row 15) | §12.8 | |
 | 18 | Workspace proxy, with `last_active_at` and idle stop (D-129) | §20, §12.5 | |

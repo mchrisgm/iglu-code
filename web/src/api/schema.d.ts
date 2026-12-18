@@ -2073,6 +2073,12 @@ export interface components {
              * @description When the status last changed.
              */
             status_at: string;
+            /** @description The repositories it was made with, cloned at its first start. */
+            repos: components["schemas"]["CloneRequest"][];
+            /** @description Its igloo settings, as stored (key → value). */
+            settings: {
+                [key: string]: unknown;
+            };
         };
         /** @enum {string} */
         ProviderID: "microsoft" | "github";
