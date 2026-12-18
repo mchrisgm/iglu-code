@@ -278,7 +278,43 @@ could work around it (spec §5.6). The table is generated from the settings regi
 
 ## Not implemented
 
-Everything beyond the server skeleton, its database layer and the health endpoints. The order of work is in [STATUS.md](STATUS.md).
+Iglu is built in three tiers (spec §0). The core tier (P0) is nearly done. These parts
+of it are still missing and are being built now:
+
+- the break-glass account (§4);
+- the admin "merge users" tool (§4);
+- the warning when fewer than two people hold `admin` (§4.1);
+- editing a saved or running igloo's settings (§5.4, §12.6);
+- the Entra and background-worker readiness checks and the System status page (§19.1);
+- "ready" and "error" notices for igloos (§22).
+
+**Governed use (P1), not started:** pre-provisioning and first-day paths (§4.2),
+projects and new repositories (§10.1), configuration export and import (§13.4), network
+control and the egress proxy (§7), data sources and data access (§8), Key Vault and
+personal secrets (§12.10), package registries and mirrors (§9), the git credential
+broker (§10), change approval, policy history and access reviews (§13.1–13.3), kill
+switch and quarantine (§15), template versions, patching and scanning (§12.7), capacity
+and admission control (§12.9), download approval (§16), AI assistant control (§12.11),
+secret scanning (§12.12), metrics and per-igloo graphs (§19.2–19.4), the live operations
+console (§19.5), LAN hosting (§24), pooled team quotas (§5.8), information barriers
+(§5.9), workspace apps (§12.15), cluster placement, node drain and backups (§15.3),
+privacy and retention tooling (§21.1), onboarding, tutorials and search (§29.1–29.3),
+the VS Code extension and JupyterLab sidebar (§12.20), code-quality hooks (§12.21),
+runtimes (§12.22), the status page (§19.6) and the installable app (§29.4).
+
+**Scale and convenience (P2), not started:** `iglu mcp` (§26.4), Packer VM templates
+(§12.7), the user CLI and tunnels (§24.7), branch protection (§10.1), config-as-code
+(§13.4), metering and chargeback (§14), anomaly alerts (§17), encryption-at-rest checks
+(§18), repo-declared setup (§11.1), PR environments (§11.2), jobs (§23), duplicate,
+transfer and export (§25), settings sync and local IDE access (§26), command auditing
+(§12.13), read-only sharing and support access (§12.14), cold archive, server HA and DR
+(§15.3), rolling upgrades (§15.4), team templates (§12.16), GPU workspaces (§12.17), VM
+and Windows workspaces (§12.18), live collaboration (§12.19) and ticketing (§13.5).
+
+**Out of scope:** email and Teams delivery of notifications (§22); only the alert
+webhook (§17.4) sends anything outside Iglu.
+
+Progress, and the smaller gaps inside finished features, are in [STATUS.md](STATUS.md).
 
 ## Licence
 
