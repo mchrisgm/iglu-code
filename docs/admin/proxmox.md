@@ -144,6 +144,14 @@ checks off, and with downloads and uploads disabled unless the igloo's
 code-server only when that file changes. With `features.sudo` on it adds
 `/etc/sudoers.d/iglu-dev` (`dev` may use sudo); with it off the file is removed.
 
+Every minute, and at once when groups, policies, overrides, grants or settings change,
+Iglu reconciles each running igloo, eight at a time and from one Iglu instance at a
+time. It lowers the igloo's settings to whatever the owner's entitlements now allow
+(and tells the owner), pushes the agent configuration if it differs from what the agent
+last applied, and puts back the baseline firewall if rules were added or removed by
+hand. Each fix is an igloo event and an `igloo.reconcile` audit entry with what it
+changed. Higher entitlements never raise an igloo's settings by themselves.
+
 Once an igloo enrols, Iglu checks its agent answers, records the agent's version,
 applies the igloo's settings, takes the `base` snapshot (what Reset goes back to) and
 marks the igloo running. An agent

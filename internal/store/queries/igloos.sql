@@ -141,3 +141,15 @@ VALUES (@id, @version, @name, @description, @flavour, @vmid, @build_id, @enrol_k
 -- Gives the mock template a build id and enrolment key (spec §30).
 UPDATE templates SET build_id = @build_id, enrol_key_hash = @enrol_key_hash
 WHERE id = @id AND version = @version;
+
+-- name: ReconcileTargets :many
+-- Running igloos, for the reconcile loop (spec §12.5).
+SELECT id, owner_id, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, settings_hash
+FROM igloos
+WHERE status = 'running' AND vmid IS NOT NULL AND ip IS NOT NULL AND node <> ''
+ORDER BY id;
+
+-- name: ReclampIglooSettings :execrows
+-- Stores settings re-clamped to shrunk entitlements, unless they changed
+-- meanwhile.
+UPDATE igloos SET settings_json = @settings_json WHERE id = @id AND settings_json = @was;

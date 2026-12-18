@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** the reconcile loop (row 14f).
+**Next task:** igloo actions (row 14g).
 
 ## Open pull requests
 
-- `feat/p0-12.4-apply-config`: agent apply-config for code-server and sudo (§12.4).
+- `feat/p0-12.5-reconcile`: the reconcile loop (§12.5).
 
 ## Merged pull requests
 
@@ -126,6 +126,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#129](https://github.com/mchrisgm/iglu-code/pull/129) Templates table, the provision queue and its steps (§12.2).
 - [#130](https://github.com/mchrisgm/iglu-code/pull/130) Internal CA, internal listener, agent enrolment and template registration (§12.3).
 - [#131](https://github.com/mchrisgm/iglu-code/pull/131) The igloo agent, pinned TLS, control token, first configure and `base` snapshot (§12.4).
+- [#132](https://github.com/mchrisgm/iglu-code/pull/132) Agent apply-config for code-server and sudo (§12.4).
 
 ## P0 order of work
 
@@ -244,9 +245,10 @@ One feature is one branch and one pull request. Dependencies first.
 | 14c2 | Provisioning queue and steps: `templates` table, FIFO queue shared by instances, clone, configure, resize, firewall, start, statuses, step durations as events (D-120) | §12.2, §12.7 | done (#129) |
 | 14d | Internal CA, internal listener on `:8788`, agent enrolment (`POST /internal/enrol`, per-igloo token), `iglu-admin template register` and `internal-ca` (D-121) | §12.3, §12.7 | done (#130) |
 | 14e1 | The agent (`iglu-agent`): enrolment, pinned TLS, control token, address and timestamp checks, `/status`, `/heartbeat`, `/sync`; the first configure (agent check, `base` snapshot, `running`); mock agent (D-122) | §12.4, §12.2 | done (#131) |
-| 14e2 | Agent `apply-config`: code-server flags and the sudoers entry, pushed in the first configure; settings hash recorded (D-123) | §12.4, §12.2 | in review |
-| 14f | Reconcile loop (60 s and on change), drift fixes, bounded workers | §12.5 | |
+| 14e2 | Agent `apply-config`: code-server flags and the sudoers entry, pushed in the first configure; settings hash recorded (D-123) | §12.4, §12.2 | done (#132) |
+| 14f1 | Reconcile loop (60 s and on entitlement change, one instance, 8 workers): settings re-clamped with audit and owner notice, agent configuration, baseline firewall (D-124) | §12.5, §5.4 | in review |
 | 14g | Actions: start, stop, snapshot, restore, reset, delete and the rest, each authorised and audited; the per-igloo lock and `Idempotency-Key` | §12.6, §12.1 | |
+| 14f2 | Reconcile, after actions: resources, docker and mounts on the next safe restart with a "Restart now" notice; idle stop, max lifetime, suspended users, blocked templates | §12.5 | |
 | 15 | Cloning existing repos | §10 | |
 | 16 | New-igloo setup dialog with "Start from" | §6 | |
 | 17 | Save state ("Finish work") | §12.8 | |

@@ -14,6 +14,7 @@ delivery are not part of Iglu.
 | `access_request.decided` | The requester | Their request is approved (info) or denied (warning) |
 | `role.expiring` | The person an assignment gives the role to, and whoever gave it; for a group's assignment, whoever gave it | 7 days and again 1 day before a role assignment ends |
 | `grant.expiring` | The person | A day before a temporary grant from an access request ends |
+| `igloo.settings_tightened` | The igloo's owner | The reconcile loop lowered an igloo's settings because the owner's entitlements shrank (warning) |
 | `role.activated` | Everyone holding the `admin` role (`roles.manage`), apart from the person who activated | Someone activates an eligible role |
 | `alert.audit_chain` | Everyone whose role gives `audit.read` or `alerts.read` for the whole organisation | The nightly check finds the audit chain broken |
 

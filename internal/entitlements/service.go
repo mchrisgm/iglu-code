@@ -22,6 +22,9 @@ type Service struct {
 	queries  *store.Queries
 	settings *settings.Service
 	cache    cache
+	// Changed, if set, is called after each change to what entitlements are
+	// made of, so the reconcile loop runs at once (spec §12.5).
+	Changed func()
 }
 
 // NewService returns a Service that reads policies through pool and global
