@@ -323,6 +323,7 @@ type Template struct {
 	ScannedAt           pgtype.Timestamptz
 	MinRole             string
 	EnrolKeyHash        []byte
+	BlockedAt           pgtype.Timestamptz
 }
 
 type User struct {
@@ -337,6 +338,7 @@ type User struct {
 	JobTitle        pgtype.Text
 	CostCentre      pgtype.Text
 	ManagerUserID   pgtype.UUID
+	SuspendedAt     pgtype.Timestamptz
 }
 
 type UserDataKey struct {

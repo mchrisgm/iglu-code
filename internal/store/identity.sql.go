@@ -746,7 +746,7 @@ func (q *Queries) RecordLogin(ctx context.Context, arg RecordLoginParams) error 
 }
 
 const reinstateUser = `-- name: ReinstateUser :exec
-UPDATE users SET status = 'active', suspended_reason = NULL WHERE id = $1
+UPDATE users SET status = 'active', suspended_reason = NULL, suspended_at = NULL WHERE id = $1
 `
 
 func (q *Queries) ReinstateUser(ctx context.Context, id pgtype.UUID) error {
@@ -755,7 +755,7 @@ func (q *Queries) ReinstateUser(ctx context.Context, id pgtype.UUID) error {
 }
 
 const reinstateUserByHand = `-- name: ReinstateUserByHand :execrows
-UPDATE users SET status = 'active', suspended_reason = NULL WHERE id = $1 AND suspended_reason = 'manual'
+UPDATE users SET status = 'active', suspended_reason = NULL, suspended_at = NULL WHERE id = $1 AND suspended_reason = 'manual'
 `
 
 func (q *Queries) ReinstateUserByHand(ctx context.Context, id pgtype.UUID) (int64, error) {
@@ -833,7 +833,7 @@ func (q *Queries) SetRefreshToken(ctx context.Context, arg SetRefreshTokenParams
 }
 
 const suspendUser = `-- name: SuspendUser :exec
-UPDATE users SET status = 'suspended', suspended_reason = $2 WHERE id = $1 AND status = 'active'
+UPDATE users SET status = 'suspended', suspended_reason = $2, suspended_at = now() WHERE id = $1 AND status = 'active'
 `
 
 type SuspendUserParams struct {
@@ -847,7 +847,7 @@ func (q *Queries) SuspendUser(ctx context.Context, arg SuspendUserParams) error 
 }
 
 const suspendUserByHand = `-- name: SuspendUserByHand :execrows
-UPDATE users SET status = 'suspended', suspended_reason = 'manual' WHERE id = $1
+UPDATE users SET status = 'suspended', suspended_reason = 'manual', suspended_at = COALESCE(suspended_at, now()) WHERE id = $1
 `
 
 // Also for someone a provider suspended: by hand outranks it, so a provider

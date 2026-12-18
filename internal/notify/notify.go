@@ -28,6 +28,7 @@ const (
 	IglooTightened       = "igloo.settings_tightened"
 	IglooRestartNeeded   = "igloo.restart_needed"
 	IglooExpiring        = "igloo.expiring"
+	IglooTemplateBlocked = "igloo.template_blocked"
 )
 
 // Kind describes one kind of notice for the mute settings.
@@ -48,6 +49,7 @@ var Kinds = []Kind{
 	{IglooTightened, "Igloo settings tightened after your access changed", false},
 	{IglooRestartNeeded, "An igloo needs a restart to take new limits", false},
 	{IglooExpiring, "An igloo about to reach its lifetime", false},
+	{IglooTemplateBlocked, "An igloo built from a blocked template", false},
 	{AuditChainBroken, "A broken audit chain", true},
 }
 

@@ -182,6 +182,23 @@ Session lifetime. How long after signing in a session ends, however active it is
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `identity.suspended_delete_days`
+
+Delete a suspended person's igloos after. How many days after a person is suspended their igloos are deleted. Igloos on legal hold are kept. Reinstating the person before then keeps them.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `14` |
+| Subcategory | Suspension |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `SUSPENDED_DELETE_DAYS` environment variable |
+
 ### `identity.session_idle_timeout`
 
 Session idle timeout. How long a session may go unused before it ends. Applies to sessions that already exist as soon as it is changed.
@@ -300,6 +317,22 @@ Longest temporary grant. How many days a person can ask for when they request ac
 | Since | 0.1.0 |
 
 ## Igloos & resources
+
+### `igloos.blocked_template_grace_days`
+
+Grace period for blocked templates. How many days igloos built from a blocked template version may keep running. Their owners are warned when the version is blocked; at the end the igloos are saved and stopped, and cannot start until they move to a newer version.
+
+| | |
+|---|---|
+| Type | int, min 0, max 365, in days |
+| Default | `14` |
+| Subcategory | Templates |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
 
 ### `igloos.max_igloos`
 

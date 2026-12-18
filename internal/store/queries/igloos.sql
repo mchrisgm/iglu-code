@@ -145,8 +145,10 @@ WHERE id = @id AND version = @version;
 -- name: ReconcileTargets :many
 -- Running igloos, for the reconcile loop (spec §12.5).
 SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent_control_sealed, i.settings_json, i.settings_hash,
-       i.created_at, u.status AS owner_status
+       i.created_at, u.status AS owner_status,
+       (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at
 FROM igloos i JOIN users u ON u.id = i.owner_id
+LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE i.status = 'running' AND i.vmid IS NOT NULL AND i.ip IS NOT NULL AND i.node <> ''
 ORDER BY i.id;
 
@@ -195,3 +197,15 @@ DELETE FROM idempotency_keys WHERE user_id = @user_id AND key = @key;
 -- Removes an igloo's record once its container is gone (spec §12.6). Its
 -- events go with it; the audit log keeps the deletion.
 DELETE FROM igloos WHERE id = @id AND status = 'deleting';
+
+-- name: TemplateBlockedAt :one
+-- When the igloo's template version was blocked; empty when it is not.
+SELECT blocked_at FROM templates WHERE id = @template_id AND version = @version AND status = 'blocked';
+
+-- name: IgloosOfLongSuspended :many
+-- Igloos whose owners have been suspended since before @before, which may be
+-- deleted (spec §4): not on legal hold, not busy.
+SELECT i.id FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE u.status = 'suspended' AND u.suspended_at < @before AND NOT i.legal_hold
+  AND i.status IN ('queued', 'running', 'stopped', 'saved', 'error')
+ORDER BY i.id;

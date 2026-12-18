@@ -196,7 +196,9 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 			return err
 		}
 		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo."+a.name, "igloo", ig.ID.String(), audit.Success
+		given := by.Details
 		by.Details = map[string]any{"owner": ig.OwnerID.String(), "from": was}
+		maps.Copy(by.Details, given)
 		maps.Copy(by.Details, a.details)
 		return s.audit.Record(ctx, tx, by)
 	})

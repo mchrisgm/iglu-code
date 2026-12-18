@@ -136,3 +136,71 @@ func TestOnlyTheThreeNewestAutosavesAreKept(t *testing.T) {
 		t.Error("the pruning was not audited")
 	}
 }
+
+func TestASuspendedOwnersIgloosAreDeletedAfterTheirDays(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	gone, _, r := f.running(t, generous)
+	kept := f.queue(t, "kept", "2026.12.1", size(1, 2048, 10, false))
+	f.exec(t, `UPDATE igloos SET legal_hold = true WHERE id = $1`, kept)
+	f.exec(t, `UPDATE users SET status = 'suspended', suspended_reason = 'manual', suspended_at = now() - interval '13 days' WHERE id = $1`, f.owner)
+
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if status, _ := f.statusOf(t, gone); status != "saved" {
+		t.Fatalf("13 days after the suspension: %s", status)
+	}
+
+	f.exec(t, `UPDATE users SET suspended_at = now() - interval '15 days' WHERE id = $1`, f.owner)
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	var left []string
+	rows, _ := f.pool.Query(ctx, "SELECT name FROM igloos")
+	for rows.Next() {
+		var n string
+		_ = rows.Scan(&n)
+		left = append(left, n)
+	}
+	if rows.Err() != nil || len(left) != 1 {
+		t.Errorf("igloos left %v, %v; want only the one on legal hold", left, rows.Err())
+	}
+	if f.audits(t, "igloo.delete", "success") != 1 {
+		t.Error("the delete was not audited")
+	}
+}
+
+func TestIgloosOnABlockedTemplateRunUntilTheGraceEnds(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, _, r := f.running(t, generous)
+	f.exec(t, `UPDATE templates SET status = 'blocked', blocked_at = now() - interval '13 days'`)
+
+	for range 2 {
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var warned int
+	if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM notifications WHERE kind = $1", notify.IglooTemplateBlocked).Scan(&warned); err != nil || warned != 1 {
+		t.Errorf("blocked-template notices %d, %v", warned, err)
+	}
+	if status, _ := f.statusOf(t, id); status != "running" {
+		t.Fatalf("within the grace period: %s", status)
+	}
+
+	f.exec(t, `UPDATE templates SET blocked_at = now() - interval '15 days'`)
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if status, reason := f.statusOf(t, id); status != "saved" {
+		t.Fatalf("after the grace period: %s (%s)", status, reason)
+	}
+	if code := f.refusedStart(t, id); code != "template_blocked" {
+		t.Errorf("starting an igloo on a blocked template: %s", code)
+	}
+}

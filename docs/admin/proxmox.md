@@ -216,15 +216,19 @@ While Iglu works the igloo is `saving` or `restoring`, and other actions wait.
 ## Rules that save and stop igloos
 
 The reconcile loop saves and stops a running igloo, without anyone asking, when its
-owner is suspended or when it reaches its maximum lifetime (`igloos.max_lifetime_days`,
-counted from when it was made). The owner is warned once, a day before the lifetime
-ends. Iglu shuts the igloo down, takes an autosave (`auto-<time>`) of the stopped disk,
+owner is suspended, when it reaches its maximum lifetime (`igloos.max_lifetime_days`,
+counted from when it was made), or when the template version it was built from has been
+blocked for longer than `igloos.blocked_template_grace_days` (default 14). The owner is
+warned once a day before the lifetime ends, and once when the template is blocked. Iglu shuts the igloo down, takes an autosave (`auto-<time>`) of the stopped disk,
 keeps the newest three autosaves (older ones are deleted and audited, unless the igloo
 is on legal hold) and leaves the igloo `saved`, audited as `igloo.park`.
 
 A saved igloo starts again like a stopped one, unless its owner is still suspended or
-its lifetime is over: then the start is refused with 409 `owner_suspended` or
-`expired`. Idle stop waits for the workspace proxy, which is what records activity.
+its lifetime is over, or its template is blocked past the grace period: then the start
+is refused with 409 `owner_suspended`, `expired` or `template_blocked`.
+
+`identity.suspended_delete_days` (default 14, seeded from `SUSPENDED_DELETE_DAYS`) after
+a person is suspended, their igloos are deleted, except those on legal hold. Idle stop waits for the workspace proxy, which is what records activity.
 
 ## Deleting igloos
 
