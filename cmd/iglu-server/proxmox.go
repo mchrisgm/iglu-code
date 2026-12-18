@@ -113,6 +113,25 @@ func listenInternal(ctx context.Context, pool *pgxpool.Pool, keys *keyring.Keyri
 	return tls.NewListener(ln, ca.ServerTLS(ip)), nil
 }
 
+// egressPort is the egress proxy's port (spec §7.5).
+const egressPort = 3128
+
+// listenEgress opens the egress proxy's listener on Iglu's address on the
+// igloo subnet only, or on the loopback address in mock mode. It is plain
+// HTTP: CONNECT carries the igloo's own TLS, which the proxy never reads.
+func listenEgress(mock bool, ip netip.Addr) (net.Listener, error) {
+	if mock {
+		ip = netip.MustParseAddr("127.0.0.1")
+	}
+	addr := netip.AddrPortFrom(ip, egressPort).String()
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, fmt.Errorf("the egress proxy cannot open %s (network.iglu_internal_ip must be an address of this host): %w", addr, err)
+	}
+	slog.Info("egress proxy", "addr", addr)
+	return ln, nil
+}
+
 // connectProxmox returns the Proxmox API igloos run on, or nil while
 // cluster.pve_url is empty (spec §12.1). It refuses settings that cannot work,
 // including a storage that cannot hold save points; Proxmox being

@@ -1207,6 +1207,38 @@ Igloo resolver. The DNS resolver igloos use. It should answer public names and o
 | Since | 0.1.0 |
 | First-start value from | the `IGLU_DNS` environment variable |
 
+### `network.egress_blocklist`
+
+Egress blocklist. Domains no igloo may reach through the egress proxy, in any network mode and on any port. It wins over every allow.
+
+| | |
+|---|---|
+| Type | list of domain |
+| Default | `[]` |
+| Subcategory | Egress |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `network.public_registry_domains`
+
+Public registry domains. The public package registries. While a person's policies do not allow public registries, igloos cannot reach these, even with open internet, and use the firm's registry profiles instead.
+
+| | |
+|---|---|
+| Type | list of domain |
+| Default | `["pypi.org","files.pythonhosted.org","registry.npmjs.org","registry.yarnpkg.com","repo.anaconda.com","conda.anaconda.org","repo1.maven.org","repo.maven.apache.org","plugins.gradle.org","api.nuget.org","www.nuget.org","proxy.golang.org","sum.golang.org","crates.io","static.crates.io","index.crates.io","cloud.r-project.org","cran.r-project.org","rubygems.org","open-vsx.org","marketplace.visualstudio.com","*.vsassets.io"]` |
+| Subcategory | Egress |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `network.network_mode`
 
 Network access. What an igloo may reach outside Iglu: nothing, only the allowed egress sets and domains, or the open internet.

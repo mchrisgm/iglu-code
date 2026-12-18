@@ -26,6 +26,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/entra"
 	"github.com/mchrisgm/iglu-code/internal/github"
@@ -432,6 +433,21 @@ func run(ctx context.Context) error {
 		go func() {
 			if err := serve(ctx, internal, internalHandler); err != nil {
 				slog.Error("the internal listener stopped", "error", err.Error())
+			}
+		}()
+		// The egress proxy decides what igloos reach outside Iglu (spec §7.5).
+		egressLn, err := listenEgress(cfg.mock, iglooNet.Internal)
+		if err != nil {
+			return err
+		}
+		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents), Denied: egress.AuditDenied(auditLog)}
+		monitor.Register("egress")
+		go func() {
+			monitor.Up("egress", true)
+			err := serve(ctx, egressLn, proxy)
+			monitor.Up("egress", false)
+			if err != nil {
+				slog.Error("the egress proxy stopped", "error", err.Error())
 			}
 		}()
 		provisioner := igloos.NewProvisioner(iglooRecords, iglooNet, pvePool, storage)

@@ -1,0 +1,243 @@
+package egress
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// harness runs the proxy in front of one upstream server. Every name
+// resolves to addrs, and every dial goes to the upstream, recording the
+// address the proxy asked for.
+type harness struct {
+	proxy  *httptest.Server
+	mu     sync.Mutex
+	dialed []string
+	denied []string
+}
+
+func newHarness(t *testing.T, upstream string, addrs ...string) *harness {
+	t.Helper()
+	h := &harness{}
+	p := &Proxy{
+		Igloo: func(_ context.Context, src netip.Addr) (Igloo, error) {
+			if !src.IsLoopback() {
+				return Igloo{}, ErrUnknownIgloo
+			}
+			return Igloo{ID: "igloo-1", Owner: "user-1", Rules: Rules{Mode: "allowlist", Domains: []string{"allowed.example", "allowed.example:80", "missing.example"}}}, nil
+		},
+		Resolve: func(_ context.Context, host string) ([]netip.Addr, error) {
+			if host == "missing.example" {
+				return nil, errors.New("no such host")
+			}
+			var out []netip.Addr
+			for _, a := range addrs {
+				out = append(out, netip.MustParseAddr(a))
+			}
+			return out, nil
+		},
+		Dial: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			h.mu.Lock()
+			h.dialed = append(h.dialed, addr)
+			h.mu.Unlock()
+			var d net.Dialer
+			return d.DialContext(ctx, network, upstream)
+		},
+		Denied: func(_ context.Context, ig Igloo, host string, port int, reason string) {
+			h.mu.Lock()
+			h.denied = append(h.denied, fmt.Sprintf("%s %s:%d %s", ig.ID, host, port, reason))
+			h.mu.Unlock()
+		},
+	}
+	h.proxy = httptest.NewServer(p)
+	t.Cleanup(h.proxy.Close)
+	return h
+}
+
+// connect sends a CONNECT for target and returns the connection and the
+// status line.
+func (h *harness) connect(t *testing.T, target string) (net.Conn, *bufio.Reader, int) {
+	t.Helper()
+	c, err := net.Dial("tcp", h.proxy.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	if _, err := fmt.Fprintf(c, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", target, target); err != nil {
+		t.Fatal(err)
+	}
+	br := bufio.NewReader(c)
+	resp, err := http.ReadResponse(br, &http.Request{Method: http.MethodConnect})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	return c, br, resp.StatusCode
+}
+
+func echoServer(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() { _, _ = io.Copy(c, c); _ = c.Close() }()
+		}
+	}()
+	return ln.Addr().String()
+}
+
+func TestConnectTunnelsToTheCheckedAddress(t *testing.T) {
+	h := newHarness(t, echoServer(t), "93.184.216.34")
+	c, br, status := h.connect(t, "allowed.example:443")
+	if status != http.StatusOK {
+		t.Fatalf("status %d", status)
+	}
+	if _, err := fmt.Fprint(c, "ping\n"); err != nil {
+		t.Fatal(err)
+	}
+	line, err := br.ReadString('\n')
+	if err != nil || line != "ping\n" {
+		t.Fatalf("echo %q, %v", line, err)
+	}
+	if len(h.dialed) != 1 || h.dialed[0] != "93.184.216.34:443" {
+		t.Errorf("dialed %v, want the resolved address", h.dialed)
+	}
+}
+
+func TestConnectRefusals(t *testing.T) {
+	for _, c := range []struct {
+		name, target string
+		addrs        []string
+		want         string
+	}{
+		{"a host the rules refuse", "blocked.example:443", []string{"93.184.216.34"}, "igloo-1 blocked.example:443 not_allowed"},
+		{"a name that resolves inside the firm", "allowed.example:443", []string{"10.1.2.3"}, "igloo-1 allowed.example:443 internal_address"},
+		{"one internal address among public ones", "allowed.example:443", []string{"93.184.216.34", "127.0.0.1"}, "igloo-1 allowed.example:443 internal_address"},
+		{"the shared address space", "allowed.example:443", []string{"100.64.0.9"}, "igloo-1 allowed.example:443 internal_address"},
+		{"an IPv4-mapped private address", "allowed.example:443", []string{"::ffff:192.168.1.1"}, "igloo-1 allowed.example:443 internal_address"},
+		{"a name that does not resolve", "missing.example:443", nil, "igloo-1 missing.example:443 unresolved"},
+		{"an IP literal", "93.184.216.34:443", nil, "igloo-1 93.184.216.34:443 ip_literal"},
+		{"no port", "allowed.example", nil, "igloo-1 allowed.example:0 bad_host"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t, echoServer(t), c.addrs...)
+			if _, _, status := h.connect(t, c.target); status != http.StatusForbidden {
+				t.Errorf("status %d, want 403", status)
+			}
+			if len(h.dialed) != 0 {
+				t.Errorf("dialed %v", h.dialed)
+			}
+			if len(h.denied) != 1 || h.denied[0] != c.want {
+				t.Errorf("denied %v, want %q", h.denied, c.want)
+			}
+		})
+	}
+}
+
+func TestPlainHTTPIsForwardedWithoutTheIgloosAddress(t *testing.T) {
+	var got http.Header
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Clone()
+		_, _ = io.WriteString(w, "hello from "+r.Host+r.URL.Path) //nolint:gosec // G705: a test server answering the test
+	}))
+	defer upstream.Close()
+	h := newHarness(t, upstream.Listener.Addr().String(), "93.184.216.34")
+	proxyURL, _ := url.Parse(h.proxy.URL)
+	client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxyURL)}}
+
+	resp, err := client.Get("http://allowed.example:80/debian/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || string(body) != "hello from allowed.example:80/debian/" {
+		t.Fatalf("%d %q", resp.StatusCode, body)
+	}
+	if v := got.Get("X-Forwarded-For"); v != "" {
+		t.Errorf("X-Forwarded-For %q leaks the igloo's address", v)
+	}
+	if len(h.dialed) != 1 || h.dialed[0] != "93.184.216.34:80" {
+		t.Errorf("dialed %v", h.dialed)
+	}
+
+	resp, err = client.Get("http://blocked.example/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Errorf("a refused host answered %d", resp.StatusCode)
+	}
+}
+
+func TestOnlyCONNECTAndPlainHTTPAreProxied(t *testing.T) {
+	h := newHarness(t, echoServer(t), "93.184.216.34")
+	for _, raw := range []string{
+		"GET / HTTP/1.1\r\nHost: allowed.example\r\n\r\n",                        // not a proxy request
+		"GET https://allowed.example/ HTTP/1.1\r\nHost: allowed.example\r\n\r\n", // https must use CONNECT
+		"GET ftp://allowed.example/ HTTP/1.1\r\nHost: allowed.example\r\n\r\n",   // another scheme
+	} {
+		c, err := net.Dial("tcp", h.proxy.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fmt.Fprint(c, raw); err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.ReadResponse(bufio.NewReader(c), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		_ = c.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("%q answered %d", strings.SplitN(raw, "\r\n", 2)[0], resp.StatusCode)
+		}
+	}
+	if len(h.dialed) != 0 {
+		t.Errorf("dialed %v", h.dialed)
+	}
+}
+
+func TestAnUnknownSourceGetsNothing(t *testing.T) {
+	p := &Proxy{Igloo: func(context.Context, netip.Addr) (Igloo, error) { return Igloo{}, ErrUnknownIgloo }}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodConnect, "github.com:443", nil)
+	req.RemoteAddr = "10.77.0.9:40000"
+	p.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("status %d", rec.Code)
+	}
+}
+
+func TestPublic(t *testing.T) {
+	for addr, want := range map[string]bool{
+		"93.184.216.34": true, "2606:2800:220:1::": true,
+		"10.0.0.1": false, "172.16.5.4": false, "192.168.0.1": false, "127.0.0.1": false, "169.254.169.254": false,
+		"100.64.0.1": false, "0.0.0.0": false, "255.255.255.255": false, "224.0.0.1": false, "198.18.0.1": false,
+		"::1": false, "fe80::1": false, "fd00::1": false, "::ffff:10.0.0.1": false, "64:ff9b::a00:1": false, "2002:a00:1::": false,
+	} {
+		if got := public(netip.MustParseAddr(addr)); got != want {
+			t.Errorf("public(%s) = %v", addr, got)
+		}
+	}
+}

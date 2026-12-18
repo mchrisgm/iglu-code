@@ -43,3 +43,41 @@ everything in and out by default, and allows only:
 Rules for attached data sources, hosted sites and local IDE access are added by those
 features. Any other rule on an igloo's container, including one added by hand on
 Proxmox, is removed the next time Iglu applies the firewall.
+
+## The egress proxy
+
+Igloos reach the outside only through Iglu's egress proxy on Iglu's address, port
+3128. It knows an igloo by its source address, which the firewall's IP filter pins,
+and decides on the host and port of each request. It never reads TLS.
+
+What an igloo may reach depends on its **Network access** setting:
+
+| Mode | Allowed |
+|---|---|
+| `none` | Source control only: `github.com`, `*.githubusercontent.com`, `dev.azure.com`, `*.visualstudio.com` |
+| `allowlist` | Source control, `login.microsoftonline.com`, the Debian security mirror, and the igloo's extra domains |
+| `open` | Anything on ports 443 and 80 |
+
+In every mode:
+
+- Domains in **Egress blocklist** (`network.egress_blocklist`) are refused first, on
+  any port.
+- Domains in **Public registry domains** (`network.public_registry_domains`: PyPI,
+  npm, conda, Maven, NuGet, Go, crates.io, CRAN, Open VSX, the VS Code marketplace
+  and more) are refused unless the owner's policies allow public registries. Both
+  settings take effect at once.
+- A domain means port 443. Another port must be listed with the host, such as
+  `git.example.com:8443`. `*.example.com` covers every subdomain, but not
+  `example.com` itself.
+- IP addresses are refused, and so is any name that resolves to an address that is
+  not public (private, loopback, link-local, shared or reserved). The proxy connects
+  to the address it checked, so a name cannot be pointed inside the firm.
+- `https://` goes through `CONNECT`; plain `http://` is forwarded without the
+  igloo's address.
+- A stopped, quarantined or unknown igloo gets nothing.
+
+Every refusal is logged and written to the audit log as `egress.deny`, with the
+igloo, its owner, the host, the port and the reason (`blocklisted`,
+`public_registry_blocked`, `not_allowed`, `ip_literal`, `internal_address`,
+`unresolved`, `bad_host`, `unknown_igloo`). `/readyz` fails while the proxy is not
+listening (the `egress` worker).

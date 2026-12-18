@@ -39,6 +39,27 @@ func (q *Queries) BusyIPs(ctx context.Context, coolDownSeconds float64) ([]netip
 	return items, nil
 }
 
+const egressIgloo = `-- name: EgressIgloo :one
+SELECT i.id, i.owner_id, i.settings_json
+FROM ip_allocations a JOIN igloos i ON i.id = a.igloo_id
+WHERE a.ip = $1 AND a.released_at IS NULL AND i.status IN ('configuring', 'cloning', 'running')
+`
+
+type EgressIglooRow struct {
+	ID           pgtype.UUID
+	OwnerID      pgtype.UUID
+	SettingsJson []byte
+}
+
+// The igloo an egress request comes from, by its active address. A
+// quarantined or stopped igloo is not found, so it reaches nothing.
+func (q *Queries) EgressIgloo(ctx context.Context, ip netip.Addr) (EgressIglooRow, error) {
+	row := q.db.QueryRow(ctx, egressIgloo, ip)
+	var i EgressIglooRow
+	err := row.Scan(&i.ID, &i.OwnerID, &i.SettingsJson)
+	return i, err
+}
+
 const insertIPAllocation = `-- name: InsertIPAllocation :exec
 INSERT INTO ip_allocations (ip, igloo_id) VALUES ($1, $2)
 `

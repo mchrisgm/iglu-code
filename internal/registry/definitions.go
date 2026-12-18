@@ -469,6 +469,38 @@ var globalSettings = []Definition{
 		Since:       "0.1.0",
 		EnvSeed:     "IGLU_DNS",
 	},
+	{
+		Key:         "network.egress_blocklist",
+		Label:       "Egress blocklist",
+		Help:        "Domains no igloo may reach through the egress proxy, in any network mode and on any port. It wins over every allow.",
+		Type:        TypeList,
+		Elem:        TypeDomain,
+		Default:     []string{},
+		Category:    "network_egress",
+		Subcategory: "Egress",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		Since:       "0.1.0",
+	},
+	{
+		Key:   "network.public_registry_domains",
+		Label: "Public registry domains",
+		Help: "The public package registries. While a person's policies do not allow public registries, igloos cannot reach these, " +
+			"even with open internet, and use the firm's registry profiles instead.",
+		Type: TypeList,
+		Elem: TypeDomain,
+		Default: []string{"pypi.org", "files.pythonhosted.org", "registry.npmjs.org", "registry.yarnpkg.com", "repo.anaconda.com",
+			"conda.anaconda.org", "repo1.maven.org", "repo.maven.apache.org", "plugins.gradle.org", "api.nuget.org", "www.nuget.org",
+			"proxy.golang.org", "sum.golang.org", "crates.io", "static.crates.io", "index.crates.io", "cloud.r-project.org",
+			"cran.r-project.org", "rubygems.org", "open-vsx.org", "marketplace.visualstudio.com", "*.vsassets.io"},
+		Category:    "network_egress",
+		Subcategory: "Egress",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		Since:       "0.1.0",
+	},
 }
 
 var (
