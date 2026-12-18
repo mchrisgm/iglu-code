@@ -241,3 +241,30 @@ func TestForGroupIsWhatAMemberGetsThroughIt(t *testing.T) {
 		t.Errorf("Parent cores = %v (%v), want 4", value(t, got["igloos.cores"]), err)
 	}
 }
+
+func TestAPersonsOverrideCountsUntilItEnds(t *testing.T) {
+	s, pool := newService(t)
+	listening, stop := context.WithCancel(context.Background())
+	defer stop()
+	anna := sql(t, pool, `INSERT INTO users (display_name) VALUES ('Anna')`)
+	devs := sql(t, pool, `INSERT INTO groups (name) VALUES ('Developers')`)
+	exec(t, pool, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, devs, anna)
+	policy(t, pool, "Big", "grant", `{"igloos.cores": 8}`, devs)
+	policy(t, pool, "Cap", "restrict", `{"igloos.cores": 4}`, devs)
+	if got := coresOf(t, s, anna); got != 4.0 {
+		t.Fatalf("cores = %v, want 4 under the cap", got)
+	}
+	go s.Run(listening)
+	eventually(t, "listening", s.cache.listening)
+	exec(t, pool, `INSERT INTO user_overrides (user_id, fields, reason, expires_at) VALUES ($1, '{"igloos.cores": 16, "igloos.nope": 1}', 'Training', now() + interval '700 milliseconds')`, anna)
+	eventually(t, "the override reaching the cache", func() bool { return coresOf(t, s, anna) == 16.0 })
+	got, err := s.For(context.Background(), anna)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if from := got["igloos.cores"].From(); from.Layer != LayerOverride || from.Reason != "Training" {
+		t.Errorf("cores from %+v, want the override", from)
+	}
+	// An ending fires no trigger; the cache does not outlive it.
+	eventually(t, "the override ending", func() bool { return coresOf(t, s, anna) == 4.0 })
+}

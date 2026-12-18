@@ -27,6 +27,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/settings"
@@ -368,6 +369,7 @@ func run(ctx context.Context) error {
 		Environment:    api.Environment(os.Getenv),
 		Groups:         groups.New(pool),
 		Policies:       policies.New(pool),
+		Overrides:      overrides.New(pool),
 		Entitlements:   ents,
 		StepUpWindow:   func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
 		Providers:      providers,

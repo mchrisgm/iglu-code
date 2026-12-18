@@ -35,6 +35,8 @@ export function fromWords(step: EntitlementStep): string {
       return `Granted by ${step.policy} v${step.version}, through ${step.group}`
     case 'restrict':
       return `Capped by ${step.policy} v${step.version}, through ${step.group}`
+    case 'override':
+      return `Set for this person by an override: ${step.reason}`
     case 'ceiling':
       return 'Held to the global ceiling'
     case 'rule':

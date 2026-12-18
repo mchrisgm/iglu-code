@@ -1855,6 +1855,140 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/overrides:
+    get:
+      operationId: listOverrides
+      summary: Every user override.
+      description: |
+        Needs `policies.read` for the whole organisation. Ended overrides
+        are listed (with `active` false) until someone removes them.
+      tags: [admin]
+      responses:
+        "200":
+          description: The overrides, by the person's name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [overrides]
+                properties:
+                  overrides:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/UserOverride"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/overrides/{user}:
+    get:
+      operationId: getOverride
+      summary: One person's user override.
+      description: |
+        Needs `policies.read` for the person's part of the organisation.
+        404 `not_found` when they have none.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The override.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserOverride"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: putOverride
+      summary: Give a person a user override, or replace theirs.
+      description: |
+        Needs `policies.propose` for the person's part of the organisation
+        and a recent sign-in (spec §5.1). The override sets the fields it
+        names for this person after every policy, restrictions included;
+        the global ceilings still cap it. `version` 0 creates one (409
+        `stale` when they have one already); otherwise it is the version
+        the caller read. A reason is required; `expires_at` is optional and
+        must be in the future. 422 `invalid` or `invalid_field` names the
+        part in `details.field`.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fields, reason, version]
+              properties:
+                fields:
+                  type: object
+                  additionalProperties: true
+                  description: Registry key → value, only the fields to set.
+                reason:
+                  type: string
+                  maxLength: 2000
+                expires_at:
+                  type: string
+                  format: date-time
+                version:
+                  type: integer
+                  minimum: 0
+      responses:
+        "200":
+          description: The override as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserOverride"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteOverride
+      summary: Remove a person's user override.
+      description: |
+        Needs `policies.propose` for the person's part of the organisation
+        and a recent sign-in. 404 `not_found` when they have none.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Removed.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/settings/{key}/usage:
     get:
       operationId: getSettingUsage
@@ -2638,6 +2772,36 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/EntitlementStep"
+    UserOverride:
+      type: object
+      required: [user_id, user, fields, reason, version, updated_by, updated_at, active]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        user:
+          type: string
+          description: The person's display name.
+        fields:
+          type: object
+          additionalProperties: true
+        reason:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+          description: When it ends; absent when it lasts until removed.
+        version:
+          type: integer
+        updated_by:
+          type: string
+          description: Who made the last change; empty when unknown.
+        updated_at:
+          type: string
+          format: date-time
+        active:
+          type: boolean
+          description: It has not ended.
     SettingGroupValue:
       type: object
       required: [group_id, group, policy_id, policy, kind, version, value, users]
@@ -2667,10 +2831,11 @@ components:
       properties:
         layer:
           type: string
-          enum: [default, global, grant, restrict, ceiling, rule]
+          enum: [default, global, grant, restrict, override, ceiling, rule]
           description: |
             Where the value came from: the built-in default, the global value,
-            a grant or restrict policy, a global ceiling, or a cross-field rule.
+            a grant or restrict policy, the person's user override, a global
+            ceiling, or a cross-field rule.
         value:
           description: What this layer offered, which is not always the result.
         changed:
@@ -2693,7 +2858,7 @@ components:
           format: uuid
         reason:
           type: string
-          description: For a cross-field rule, why it changed the value.
+          description: For a cross-field rule, why it changed the value; for an override, why the person has it.
     SettingsCheck:
       type: object
       required: [settings]

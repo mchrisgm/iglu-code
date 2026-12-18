@@ -1112,6 +1112,64 @@ export interface paths {
         patch: operations["changeSettings"];
         trace?: never;
     };
+    "/api/admin/overrides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every user override.
+         * @description Needs `policies.read` for the whole organisation. Ended overrides
+         *     are listed (with `active` false) until someone removes them.
+         */
+        get: operations["listOverrides"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/overrides/{user}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One person's user override.
+         * @description Needs `policies.read` for the person's part of the organisation.
+         *     404 `not_found` when they have none.
+         */
+        get: operations["getOverride"];
+        /**
+         * Give a person a user override, or replace theirs.
+         * @description Needs `policies.propose` for the person's part of the organisation
+         *     and a recent sign-in (spec §5.1). The override sets the fields it
+         *     names for this person after every policy, restrictions included;
+         *     the global ceilings still cap it. `version` 0 creates one (409
+         *     `stale` when they have one already); otherwise it is the version
+         *     the caller read. A reason is required; `expires_at` is optional and
+         *     must be in the future. 422 `invalid` or `invalid_field` names the
+         *     part in `details.field`.
+         */
+        put: operations["putOverride"];
+        post?: never;
+        /**
+         * Remove a person's user override.
+         * @description Needs `policies.propose` for the person's part of the organisation
+         *     and a recent sign-in. 404 `not_found` when they have none.
+         */
+        delete: operations["deleteOverride"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/settings/{key}/usage": {
         parameters: {
             query?: never;
@@ -1596,6 +1654,28 @@ export interface components {
             value: unknown;
             steps: components["schemas"]["EntitlementStep"][];
         };
+        UserOverride: {
+            /** Format: uuid */
+            user_id: string;
+            /** @description The person's display name. */
+            user: string;
+            fields: {
+                [key: string]: unknown;
+            };
+            reason: string;
+            /**
+             * Format: date-time
+             * @description When it ends; absent when it lasts until removed.
+             */
+            expires_at?: string;
+            version: number;
+            /** @description Who made the last change; empty when unknown. */
+            updated_by: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description It has not ended. */
+            active: boolean;
+        };
         SettingGroupValue: {
             /** Format: uuid */
             group_id: string;
@@ -1613,10 +1693,11 @@ export interface components {
         EntitlementStep: {
             /**
              * @description Where the value came from: the built-in default, the global value,
-             *     a grant or restrict policy, a global ceiling, or a cross-field rule.
+             *     a grant or restrict policy, the person's user override, a global
+             *     ceiling, or a cross-field rule.
              * @enum {string}
              */
-            layer: "default" | "global" | "grant" | "restrict" | "ceiling" | "rule";
+            layer: "default" | "global" | "grant" | "restrict" | "override" | "ceiling" | "rule";
             /** @description What this layer offered, which is not always the result. */
             value: unknown;
             /** @description This step moved the value. */
@@ -1631,7 +1712,7 @@ export interface components {
             group?: string;
             /** Format: uuid */
             group_id?: string;
-            /** @description For a cross-field rule, why it changed the value. */
+            /** @description For a cross-field rule, why it changed the value; for an override, why the person has it. */
             reason?: string;
         };
         SettingsCheck: {
@@ -3497,6 +3578,118 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listOverrides: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The overrides, by the person's name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        overrides: components["schemas"]["UserOverride"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getOverride: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The override. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOverride"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    putOverride: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Registry key → value, only the fields to set. */
+                    fields: {
+                        [key: string]: unknown;
+                    };
+                    reason: string;
+                    /** Format: date-time */
+                    expires_at?: string;
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The override as stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOverride"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteOverride: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getSettingUsage: {

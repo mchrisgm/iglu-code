@@ -2309,3 +2309,32 @@ themselves, "including nested groups". It does not say what
 - **Count cost**: `UsersReachedBy` calls `member_groups_of` once per person
   (`shortcut:` comment in the query); fine to a few thousand people.
 
+## D-102: User overrides (§5.1, §5.3)
+
+- **Where an override sits in the merge.** §5.3 lists it after grants and
+  before restrictions, but §5.1 says only an override or a temporary grant
+  can loosen an inherited restriction for one person, and §5.7's resolution
+  order puts it after "policies" and before the ceiling clamp. Two of three
+  agree, so an override comes after every policy, restrictions included, and
+  only the global ceilings and cross-field rules come after it. An override
+  that could not loosen a restriction would be of little use.
+- **It sets, not merges.** Each field it names takes the override's value,
+  even a lower one; an object keeps the parts it leaves out. Lists replace
+  the person's list rather than adding to it, so an admin can also narrow one
+  person's access.
+- **One per person**, replaced as a whole with a version check, like
+  policies. Fields must be registry fields with `user_override` scope and
+  pass their check; a reason (1 to 500 characters) is required; an end date,
+  if given, must be in the future. Fields that later leave the registry or
+  fail a tightened check are skipped in the merge, as for policies.
+- **Ending**: an override past its end stops counting at once; the cache
+  entry ends with it (no trigger fires on time passing). It stays listed,
+  marked not active, until someone removes it, so the record is kept.
+- **Permissions**: `policies.read` to read and `policies.propose` to change,
+  checked against the person's part of the organisation (`{user}` in the
+  path); there is no separate override permission in §4.1. Four-eyes
+  approval waits for change requests in P1 (D-089).
+- **Explanation**: a step with layer `override` carrying the reason.
+- **Split**: 11j1 is storage, merge and API; 11j2 is the screen on a
+  person's page in Admin → Users.
+

@@ -289,11 +289,28 @@ of every group nested below it.
 
 Primary key `(group_id, policy_id)`. Index on `policy_id`.
 
+### `user_overrides`
+
+One person's user override (spec §5.1): policy fields set for them after every
+policy, with a reason and an optional end (migration `00020`). At most one per person;
+a change replaces it.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `user_id` | `uuid` | no | Primary key; foreign key to `users`, deleted with them. |
+| `fields` | `jsonb` | no | Registry key → value; a non-empty object, checked against the registry in code. |
+| `reason` | `text` | no | 1 to 500 characters after trimming. |
+| `expires_at` | `timestamptz` | yes | When it stops counting; null means until removed. |
+| `version` | `integer` | no | Goes up by one with every change. |
+| `updated_by` | `uuid` | yes | Who made the last change; set to null if they are deleted. |
+| `created_at`, `updated_at` | `timestamptz` | no | |
+
 ### `notify_entitlements()`
 
 A trigger function (migration `00019`). After any statement that changes `groups`,
 `group_parents`, `group_members`, `group_external_links`, `external_groups`,
-`identities`, `policies`, `group_policies`, `settings` or `setting_ceilings`, it sends
+`identities`, `policies`, `group_policies`, `settings`, `setting_ceilings` or
+`user_overrides` (added in `00020`), it sends
 a notice on the channel `iglu_entitlements`. Every server instance listens there and
 drops the entitlements it has cached (spec §5.3, §26).
 

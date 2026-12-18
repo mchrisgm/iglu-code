@@ -30,6 +30,24 @@ named `<group> · <setting>` holding only that value and attaches it to the grou
 one step. To put the value in a different policy, edit that policy in Admin →
 Policies.
 
+## User overrides
+
+A **user override** sets policy fields for one person, with a required reason and an
+optional end date. It counts after every policy, restrictions included, so it can
+loosen a restriction for that one person; the global ceilings still cap it. A person
+has at most one override, and a change replaces it. Once its end date passes it stops
+counting at once, and it stays listed until someone removes it.
+
+- `GET /api/admin/overrides` lists them; `GET /api/admin/overrides/{user}` reads one.
+- `PUT /api/admin/overrides/{user}` with `{"version": 0, "reason": "…",
+  "fields": {"igloos.cores": 16}, "expires_at": "2027-01-31T18:00:00Z"}` creates one;
+  later changes name the `version` they read.
+- `DELETE /api/admin/overrides/{user}` removes it.
+
+Reading needs `policies.read` and changing needs `policies.propose`, both for the
+person's part of the organisation. In P0 a change applies at once; approval by a
+second person comes with change requests (spec §13.1).
+
 ## Ceilings
 
 An admin can give a policy field a **ceiling** in Admin → Settings: the most any
@@ -43,8 +61,9 @@ removing a ceiling is reviewed and saved with the other settings changes, and ne
 
 A person gets the policies on every group they are in (added by hand, or through a
 linked Microsoft Entra group or GitHub team), on every group above those, and on
-Everyone. Grants are merged by each field's rule, then restrictions and ceilings
-cap the result, then cross-field rules apply (spec §5.3). Where policies only
+Everyone. Grants are merged by each field's rule, then restrictions cap the result,
+then the person's user override sets its fields, then the global ceilings cap
+everything and cross-field rules apply (spec §5.3). Where policies only
 suggest a value, the nearest group's suggestion wins; Everyone is the farthest.
 
 Anyone signed in can see their own result at `GET /api/entitlements`: each field's

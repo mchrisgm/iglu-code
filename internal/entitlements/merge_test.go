@@ -233,3 +233,30 @@ func TestEveryRegistryPolicyFieldHasAnEntitlement(t *testing.T) {
 		}
 	}
 }
+
+func TestAUserOverrideSetsItsFieldsAndOnlyTheCeilingCapsIt(t *testing.T) {
+	got := compute(t, Input{
+		Grants:    []Source{src("Developers", "Developers", 0, `{"igloos.cores":8,"workspace.default_app":"vscode","features.download_approval":{"min_approvals":2}}`)},
+		Restricts: []Source{src("Firm-Ceilings", "All Staff", 1, `{"igloos.cores":4,"features.docker":false}`)},
+		Ceilings:  raws(`{"igloos.cores":12}`),
+		Override: &Override{Reason: "Model training", Fields: raws(`{"igloos.cores":16,"features.docker":true,"workspace.default_app":"jupyterlab",
+			"network.egress_sets":["cran"],"features.download_approval":{"approvers":["security"]}}`)},
+	})
+	want(t, got, "igloos.cores", "12") // loosens the restriction, held to the ceiling
+	want(t, got, "features.docker", "true")
+	want(t, got, "workspace.default_app", `"jupyterlab"`)
+	want(t, got, "network.egress_sets", `["cran"]`)
+	want(t, got, "features.download_approval", `{"approvers":["security"],"min_approvals":2}`) // parts it leaves out stay
+	want(t, got, "network.network_mode", `"none"`)                                             // fields it does not set are untouched
+	if from := got["features.docker"].From(); from.Layer != LayerOverride || from.Reason != "Model training" {
+		t.Errorf("docker from %+v, want the override", from)
+	}
+	if from := got["igloos.cores"].From(); from.Layer != LayerCeiling {
+		t.Errorf("cores from %+v, want the ceiling", from)
+	}
+	// An override that sets what the person has already does not move it.
+	same := compute(t, Input{Grants: []Source{src("D", "D", 0, `{"igloos.cores":8}`)}, Override: &Override{Reason: "r", Fields: raws(`{"igloos.cores":8}`)}})
+	if from := same["igloos.cores"].From(); from.Layer != LayerGrant {
+		t.Errorf("cores from %+v, want the grant", from)
+	}
+}
