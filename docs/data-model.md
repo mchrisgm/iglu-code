@@ -235,6 +235,13 @@ and whose membership has not ended, groups linked to an Entra group their active
 Microsoft account holds, and every group above those. Groups reached only through a
 GitHub team are left out.
 
+### `member_groups_of(person uuid)`
+
+A SQL function (migration `00016`) that returns the ids of the groups a person is in
+directly, for the scope of a role: groups they were added to by hand and whose
+membership has not ended, and groups linked to an Entra group or GitHub team that an
+active account of theirs holds. No groups above are included.
+
 ## Internal
 
 ### `first_start_imports`

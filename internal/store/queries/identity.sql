@@ -191,7 +191,8 @@ SELECT u.id, u.display_name, u.status, coalesce(u.suspended_reason, '')::text AS
        coalesce(u.department, '')::text AS department, coalesce(u.job_title, '')::text AS job_title,
        coalesce(u.cost_centre, '')::text AS cost_centre, u.last_login_at
 FROM users u
-WHERE (@everywhere::bool OR u.cost_centre = ANY(@cost_centres::text[]))
+WHERE (@everywhere::bool OR u.cost_centre = ANY(@cost_centres::text[])
+       OR EXISTS (SELECT 1 FROM member_groups_of(u.id) AS g WHERE g = ANY(@groups::uuid[])))
   AND (@status::text = '' OR u.status = @status::text)
   AND (@query::text = ''
        OR position(lower(@query::text) in lower(u.display_name)) > 0

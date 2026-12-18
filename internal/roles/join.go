@@ -56,8 +56,12 @@ func (s *Service) MayJoin(ctx context.Context, actorID string, actor Permissions
 		if json.Unmarshal(a.ScopeJson, &scope) != nil {
 			continue // covers nothing, as in Effective
 		}
+		within, err := s.within(ctx, q, scope)
+		if err != nil {
+			return err
+		}
 		names = append(names, set[a.RoleID.String()].Name)
-		missing = append(missing, missingToGive(set, a.RoleID.String(), scope, actor)...)
+		missing = append(missing, missingToGive(set, a.RoleID.String(), scope, within, actor)...)
 	}
 	slices.Sort(names)
 	slices.Sort(missing)

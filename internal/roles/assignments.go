@@ -130,9 +130,33 @@ func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions,
 			return invalid("Name at least one cost centre for the scope.")
 		}
 		n.Scope = Scope{Type: ScopeCostCentres, Values: values}
+	case ScopeGroups:
+		ids := uuids(n.Scope.GroupIDs)
+		if len(ids) == 0 || len(ids) != len(n.Scope.GroupIDs) {
+			return invalid("Name the groups of the scope by their ids.")
+		}
+		found, err := store.New(s.pool).GroupsForScope(ctx, ids)
+		if err != nil {
+			return Assignment{}, fmt.Errorf("roles: assign: %w", err)
+		}
+		var named, groups []string
+		for _, id := range ids {
+			named = append(named, id.String())
+		}
+		for _, g := range found {
+			if g.IsBuiltin {
+				return invalid("Everyone holds every person; give the role for the whole organisation instead.")
+			}
+			groups = append(groups, g.ID)
+		}
+		slices.Sort(named)
+		slices.Sort(groups)
+		if !slices.Equal(slices.Compact(named), groups) {
+			return invalid("There is no group with one of those ids.")
+		}
+		n.Scope = Scope{Type: ScopeGroups, GroupIDs: groups, IncludeDescendants: n.Scope.IncludeDescendants}
 	default:
-		// shortcut: group scopes arrive with groups (STATUS row 11).
-		return invalid("The scope is the whole organisation or a list of cost centres.")
+		return invalid("The scope is the whole organisation, some groups or some cost centres.")
 	}
 
 	q := store.New(s.pool)
@@ -204,7 +228,11 @@ func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions,
 		return invalid("A role is given to a person, an Iglu group or an Entra group.")
 	}
 
-	if missing := missingToGive(set, roleID.String(), n.Scope, actor); len(missing) > 0 {
+	within, err := s.within(ctx, q, n.Scope)
+	if err != nil {
+		return Assignment{}, err
+	}
+	if missing := missingToGive(set, roleID.String(), n.Scope, within, actor); len(missing) > 0 {
 		return Assignment{}, &Problem{"escalation", "Denied: you can give only what you hold yourself, for the same part of the organisation or wider. You do not hold: " + strings.Join(missing, ", ") + "."}
 	}
 
@@ -236,18 +264,39 @@ func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions,
 	return Assignment{}, errors.New("roles: assign: the new assignment is gone") // removed in the same instant
 }
 
+// within is what the actor must cover to give a role at scope: everything
+// for the whole organisation, each cost centre, or each group with the
+// groups above it, and, when the scope includes descendants, whatever might
+// sit just below each group.
+func (s *Service) within(ctx context.Context, q *store.Queries, scope Scope) ([]Resource, error) {
+	var out []Resource
+	switch scope.Type {
+	case ScopeGlobal:
+		return []Resource{{}}, nil
+	case ScopeCostCentres:
+		for _, v := range scope.Values {
+			out = append(out, Resource{CostCentre: v})
+		}
+	case ScopeGroups:
+		for _, id := range scope.GroupIDs {
+			above, err := q.GroupsAbove(ctx, uuids([]string{id}))
+			if err != nil {
+				return nil, fmt.Errorf("roles: assign: %w", err)
+			}
+			out = append(out, Resource{GroupIDs: []string{id}, Above: above})
+			if scope.IncludeDescendants {
+				out = append(out, Resource{Above: append([]string{id}, above...)})
+			}
+		}
+	}
+	return out, nil
+}
+
 // missingToGive is what the role gives at that scope and the actor does not
 // hold there, sorted. Nobody can give what they do not hold, at that scope or
 // wider (spec §4.1). A permission that cannot be scoped does not count in a
 // scoped assignment, so it is not asked of the giver either.
-func missingToGive(set Set, role string, scope Scope, actor Permissions) []string {
-	within := []Resource{{}}
-	if scope.Type == ScopeCostCentres {
-		within = nil
-		for _, v := range scope.Values {
-			within = append(within, Resource{CostCentre: v})
-		}
-	}
+func missingToGive(set Set, role string, scope Scope, within []Resource, actor Permissions) []string {
 	var missing []string
 	for permission := range set.Effective(role) {
 		if info, _ := Lookup(permission); scope.Type != ScopeGlobal && !info.Scopeable {

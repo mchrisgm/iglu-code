@@ -153,3 +153,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - A role can be given to an Iglu group. It reaches the group's members and the
   members of the groups nested under it; membership through a GitHub team does not
   count. Adding people to such a group needs what giving the role needs.
+- A role can be scoped to Iglu groups, with or without the groups below them. Such
+  a role acts on those groups and their people, and the Users and Groups lists
+  show only those.

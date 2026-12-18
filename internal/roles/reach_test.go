@@ -17,18 +17,19 @@ func TestReachIsWhereAPermissionIsHeld(t *testing.T) {
 		permission Permission
 		everywhere bool
 		centres    []string
+		groups     int
 	}{
-		{"users.read", false, []string{"CC-100", "CC-200", "CC-300"}},
-		{"users.suspend", true, nil},
-		{"roles.read", false, nil},
+		{"users.read", false, []string{"CC-100", "CC-200", "CC-300"}, 1},
+		{"users.suspend", true, nil, 0},
+		{"roles.read", false, nil, 0},
 	} {
-		if everywhere, centres := held.Reach(c.permission); everywhere != c.everywhere || !slices.Equal(centres, c.centres) {
-			t.Errorf("Reach(%s) = %v %v, want %v %v", c.permission, everywhere, centres, c.everywhere, c.centres)
+		if everywhere, centres, groups := held.Reach(c.permission); everywhere != c.everywhere || !slices.Equal(centres, c.centres) || len(groups) != c.groups {
+			t.Errorf("Reach(%s) = %v %v %v, want %v %v and %d group scopes", c.permission, everywhere, centres, groups, c.everywhere, c.centres, c.groups)
 		}
 	}
 	// Roles count only in a session signed in with Microsoft.
 	held.microsoft = false
-	if everywhere, centres := held.Reach("users.suspend"); everywhere || centres != nil {
+	if everywhere, centres, groups := held.Reach("users.read"); everywhere || centres != nil || groups != nil {
 		t.Errorf("Reach in a GitHub session = %v %v", everywhere, centres)
 	}
 }

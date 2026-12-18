@@ -200,14 +200,23 @@ It changes nothing and needs `roles.manage`.
 
 `POST /api/admin/role-assignments` gives a role. It needs `roles.assign` and a recent
 sign-in. Name the role, the person (`user`, by id), Iglu group (`iglu_group`, by id) or
-Entra group (`entra_group`, by object ID), and the scope: `{"type":"global"}` or
-`{"type":"cost_centres","values":["CC-100"]}`. `expires_at` and `reason` are optional.
+Entra group (`entra_group`, by object ID), and the scope: `{"type":"global"}`,
+`{"type":"cost_centres","values":["CC-100"]}` or
+`{"type":"groups","group_ids":["…"],"include_descendants":true}`. `expires_at` and
+`reason` are optional.
+
+A scope of groups covers the groups named and the people in them directly: added by
+hand, or holding a linked Entra group or GitHub team. With `include_descendants` it
+also covers every group below them and their people. The Users and Groups lists show
+someone with such a role only what it covers. `Everyone` cannot be a scope; use the
+whole organisation instead.
 
 Iglu refuses when:
 
 - you would give a role to yourself, or to a group you are in (for an Iglu group,
   also a group above yours);
-- the role gives something you do not hold for that scope or wider. An admin does
+- the role gives something you do not hold for that scope or wider (a role you
+  hold for a group alone does not reach the groups below it); An admin does
   not hold the audit, barrier and privacy permissions, so `auditor`,
   `command_auditor`, `compliance` and `privacy_officer` cannot be given by an admin.
   Give the first of each with `ROLE_MAP`; after that, someone who holds the role and

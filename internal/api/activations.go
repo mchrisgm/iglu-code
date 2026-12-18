@@ -11,11 +11,8 @@ import (
 
 func eligibleRole(e roles.EligibleRole) (EligibleRole, error) {
 	out := EligibleRole{
-		Role: RoleRef{Name: e.RoleName}, Scope: AssignmentScope{Type: AssignmentScopeType(e.Scope.Type)},
+		Role: RoleRef{Name: e.RoleName}, Scope: scopeOut(e.Scope),
 		MaxHours: e.MaxHours, ExpiresAt: e.ExpiresAt, ActiveUntil: e.ActiveUntil,
-	}
-	if e.Scope.Type == roles.ScopeCostCentres {
-		out.Scope.Values = &e.Scope.Values
 	}
 	if err := out.AssignmentId.UnmarshalText([]byte(e.AssignmentID)); err != nil {
 		return EligibleRole{}, err

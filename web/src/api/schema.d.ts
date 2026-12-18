@@ -1064,6 +1064,10 @@ export interface components {
             type: "global" | "cost_centres" | "groups";
             /** @description The cost centres, for `cost_centres`. */
             values?: string[];
+            /** @description The Iglu groups, for `groups`. The scope covers their direct members and the groups themselves. */
+            group_ids?: string[];
+            /** @description For `groups`: also the groups below them, and their members. Defaults to false. */
+            include_descendants?: boolean;
         };
         NewRoleAssignment: {
             /** Format: uuid */

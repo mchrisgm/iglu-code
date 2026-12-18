@@ -17,9 +17,11 @@ type UserFilter struct {
 	Query string
 	// Status is "active", "suspended" or empty for both.
 	Status string
-	// Everywhere lists the whole organisation; otherwise only CostCentres.
+	// Everywhere lists the whole organisation; otherwise only the people in
+	// CostCentres or directly in the Groups (by id).
 	Everywhere  bool
 	CostCentres []string
+	Groups      []string
 }
 
 // ListedUser is a person as the admin area lists them.
@@ -43,7 +45,7 @@ func (s *Service) Users(ctx context.Context, f UserFilter) ([]ListedUser, bool, 
 		centres = []string{}
 	}
 	rows, err := q.ListUsers(ctx, store.ListUsersParams{
-		Everywhere: f.Everywhere, CostCentres: centres, Status: f.Status,
+		Everywhere: f.Everywhere, CostCentres: centres, Groups: groupIDs(f.Groups), Status: f.Status,
 		Query: strings.TrimSpace(f.Query), MaxRows: usersPage + 1, // one more, to know there are more
 	})
 	if err != nil {
@@ -73,4 +75,16 @@ func (s *Service) Users(ctx context.Context, f UserFilter) ([]ListedUser, bool, 
 		u.Accounts = append(u.Accounts, Identity{Provider: Provider(a.Provider), Login: a.Login, LinkedAt: a.LinkedAt.Time, Active: a.Status == "active"})
 	}
 	return out, more, nil
+}
+
+// groupIDs parses group ids, leaving out what is not one.
+func groupIDs(ids []string) []pgtype.UUID {
+	out := make([]pgtype.UUID, 0, len(ids))
+	for _, id := range ids {
+		var key pgtype.UUID
+		if key.Scan(id) == nil {
+			out = append(out, key)
+		}
+	}
+	return out
 }

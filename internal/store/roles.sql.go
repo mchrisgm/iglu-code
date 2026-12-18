@@ -358,6 +358,95 @@ func (q *Queries) GetAssignment(ctx context.Context, id pgtype.UUID) (GetAssignm
 	return i, err
 }
 
+const groupsAbove = `-- name: GroupsAbove :many
+WITH RECURSIVE up(id) AS (
+    SELECT p.parent_group_id FROM group_parents p WHERE p.group_id = ANY($1::uuid[])
+    UNION
+    SELECT p.parent_group_id FROM up JOIN group_parents p ON p.group_id = up.id
+)
+SELECT id::text FROM up ORDER BY 1
+`
+
+// Every group above these, not these themselves.
+func (q *Queries) GroupsAbove(ctx context.Context, groups []pgtype.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, groupsAbove, groups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const groupsBelow = `-- name: GroupsBelow :many
+WITH RECURSIVE down(id) AS (
+    SELECT g.id FROM groups g WHERE g.id = ANY($1::uuid[])
+    UNION
+    SELECT p.group_id FROM down JOIN group_parents p ON p.parent_group_id = down.id
+)
+SELECT id::text FROM down ORDER BY 1
+`
+
+// These groups and every group below them.
+func (q *Queries) GroupsBelow(ctx context.Context, groups []pgtype.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, groupsBelow, groups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const groupsForScope = `-- name: GroupsForScope :many
+SELECT id::text, is_builtin FROM groups WHERE id = ANY($1::uuid[])
+`
+
+type GroupsForScopeRow struct {
+	ID        string
+	IsBuiltin bool
+}
+
+func (q *Queries) GroupsForScope(ctx context.Context, groups []pgtype.UUID) ([]GroupsForScopeRow, error) {
+	rows, err := q.db.Query(ctx, groupsForScope, groups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GroupsForScopeRow
+	for rows.Next() {
+		var i GroupsForScopeRow
+		if err := rows.Scan(&i.ID, &i.IsBuiltin); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const holdsEntraGroup = `-- name: HoldsEntraGroup :one
 SELECT EXISTS (
     SELECT 1
@@ -688,6 +777,30 @@ func (q *Queries) MarkImported(ctx context.Context, name string) (int64, error) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const memberGroupsOf = `-- name: MemberGroupsOf :many
+SELECT g::text AS id FROM member_groups_of($1::uuid) AS g ORDER BY 1
+`
+
+func (q *Queries) MemberGroupsOf(ctx context.Context, person pgtype.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, memberGroupsOf, person)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const microsoftLogin = `-- name: MicrosoftLogin :one
