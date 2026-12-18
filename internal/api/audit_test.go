@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -89,5 +90,46 @@ func TestAdminActionsAreAudited(t *testing.T) {
 	}
 	if strings.Join(admin, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("events:\n%s\nwant:\n%s", strings.Join(admin, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestControlPlaneChangesAreAudited(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol") // admin
+	frank := signIn(t, s, "microsoft", "frank") // policy admin
+	signIn(t, s, "microsoft", "nina")
+	carolID, frankID, nina := userID(t, pool, "Carol Clark"), userID(t, pool, "Frank Foster"), userID(t, pool, "Nina Nash")
+
+	if rec := send(s, http.MethodPatch, "/api/admin/settings", `{"changes":[{"key":"admins.min_admins","value":1}]}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("settings = %d %s", rec.Code, rec.Body)
+	}
+	group := decode[Group](t, send(s, http.MethodPost, "/api/admin/groups", fmt.Sprintf(`{"name":"Technology","owners":[%q]}`, carolID), carol))
+	policy := decode[Policy](t, send(s, http.MethodPost, "/api/admin/policies", `{"name":"Developers","kind":"grant","fields":{"igloos.cores":8}}`, frank))
+	if rec := send(s, http.MethodPost, "/api/admin/groups/"+group.Id.String()+"/policies", fmt.Sprintf(`{"policy":%q}`, policy.Id), frank); rec.Code != http.StatusNoContent {
+		t.Fatalf("attach = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPut, "/api/admin/overrides/"+nina, `{"version":0,"reason":"Model training","fields":{"igloos.cores":16}}`, frank); rec.Code != http.StatusOK {
+		t.Fatalf("override = %d %s", rec.Code, rec.Body)
+	}
+
+	var got []string
+	for _, line := range events(t, pool) {
+		if !strings.HasPrefix(line, "auth.") {
+			got = append(got, line)
+		}
+	}
+	g, p := group.Id.String(), policy.Id.String()
+	want := []string{
+		`settings.change success ` + carolID + ` admins.min_admins {"after": 1, "reset": false, "before": 2}`,
+		`group.create success ` + carolID + ` ` + g + ` {"name": "Technology", "cost_centre": ""}`,
+		`policy.create success ` + frankID + ` ` + p + ` {"kind": "grant", "name": "Developers", "fields": {"igloos.cores": 8}, "version": 1}`,
+		`policy.attach success ` + frankID + ` ` + g + ` {"policy": "` + p + `"}`,
+		`override.set success ` + frankID + ` ` + nina + ` {"fields": {"igloos.cores": 16}, "reason": "Model training", "version": 1, "expires_at": null}`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("events:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if v, err := s.audit.Verify(context.Background()); err != nil || v.BrokenAt != 0 {
+		t.Errorf("verify = %+v %v", v, err)
 	}
 }

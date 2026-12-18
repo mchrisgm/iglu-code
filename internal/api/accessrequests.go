@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"net/http"
 	"time"
 
@@ -49,9 +49,10 @@ func (s *Server) CreateAccessRequest(ctx context.Context, request CreateAccessRe
 	if err != nil {
 		return nil, err
 	}
-	// shortcut: a log line stands in for the audit event and the notice to
-	// deciders until those exist (STATUS rows 12 and 13, issue #54).
-	slog.InfoContext(ctx, "access requested", "request_id", r.ID, "field", r.Field, "days", r.Days, "by", session.UserID)
+	// shortcut: no notice to deciders until notifications exist (STATUS row
+	// 13, issue #54).
+	s.record(ctx, audit.Event{Action: "access_request.create", TargetType: "access_request", TargetID: r.ID, Outcome: audit.Success,
+		Details: map[string]any{"field": r.Field, "value": r.Value, "days": r.Days, "justification": r.Justification}})
 	out, err := accessRequest(r)
 	return CreateAccessRequest201JSONResponse(out), err
 }
@@ -78,6 +79,7 @@ func (s *Server) WithdrawAccessRequest(ctx context.Context, request WithdrawAcce
 	if err != nil {
 		return nil, err
 	}
+	s.record(ctx, audit.Event{Action: "access_request.withdraw", TargetType: "access_request", TargetID: request.Id.String(), Outcome: audit.Success})
 	return WithdrawAccessRequest204Response{}, nil
 }
 
@@ -126,10 +128,10 @@ func (s *Server) DecideAccessRequest(ctx context.Context, request DecideAccessRe
 	if err != nil {
 		return nil, err
 	}
-	// shortcut: a log line stands in for the audit event, the notice to the
-	// requester and the reconcile of their igloos until those exist (STATUS
-	// rows 12, 13 and the igloo rows, issue #54).
-	slog.InfoContext(ctx, "access request decided", "request_id", r.ID, "status", r.Status, "by", session.UserID)
+	// shortcut: no notice to the requester and no reconcile of their igloos
+	// until those exist (STATUS row 13 and the igloo rows, issue #54).
+	s.record(ctx, audit.Event{Action: "access_request.decide", TargetType: "access_request", TargetID: r.ID, Outcome: audit.Success,
+		Details: map[string]any{"status": r.Status, "field": r.Field, "value": r.Value, "days": r.Days, "note": r.Note, "grant_expires_at": r.GrantExpiresAt}})
 	out, err := accessRequest(r)
 	return DecideAccessRequest200JSONResponse(out), err
 }

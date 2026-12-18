@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"net/http"
 	"time"
 
@@ -57,6 +58,8 @@ func (s *Server) PutOverride(ctx context.Context, request PutOverrideRequestObje
 	if err != nil {
 		return nil, err
 	}
+	s.record(ctx, audit.Event{Action: "override.set", TargetType: "user", TargetID: request.User.String(), Outcome: audit.Success,
+		Details: map[string]any{"fields": o.Fields, "reason": o.Reason, "expires_at": o.ExpiresAt, "version": o.Version}})
 	out, err := overrideRow(o)
 	return PutOverride200JSONResponse(out), err
 }
@@ -70,6 +73,7 @@ func (s *Server) DeleteOverride(ctx context.Context, request DeleteOverrideReque
 	if err != nil {
 		return nil, err
 	}
+	s.record(ctx, audit.Event{Action: "override.delete", TargetType: "user", TargetID: request.User.String(), Outcome: audit.Success})
 	return DeleteOverride204Response{}, nil
 }
 

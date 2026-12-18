@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"regexp"
 	"slices"
 
@@ -60,7 +61,11 @@ func (s *Server) ChangeSettings(ctx context.Context, request ChangeSettingsReque
 		r.body.Message = why
 		return r, nil
 	}
-	err := s.settings.Apply(ctx, me.UserID, changes)
+	before, err := s.settings.Values(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	err = s.settings.Apply(ctx, me.UserID, changes)
 	if invalid, ok := errors.AsType[*settings.Invalid](err); ok {
 		r := refusals["invalid"]
 		r.body.Message = "Some of these changes cannot be made. Nothing was changed."
@@ -78,6 +83,9 @@ func (s *Server) ChangeSettings(ctx context.Context, request ChangeSettingsReque
 	if err != nil {
 		return nil, err
 	}
+	for _, c := range changes {
+		s.record(ctx, settingEvent(c, find(before, c.Key), find(values, c.Key)))
+	}
 	out := ChangeSettings200JSONResponse{Applied: []SettingValue{}}
 	sent := map[string]bool{}   // a value and a ceiling change show the setting once
 	for _, c := range changes { // in the order they were sent
@@ -90,6 +98,30 @@ func (s *Server) ChangeSettings(ctx context.Context, request ChangeSettingsReque
 		}
 	}
 	return out, nil
+}
+
+// settingEvent records one setting change with the value, or ceiling, before
+// and after; a sensitive setting's values are never written (spec §21).
+func settingEvent(c settings.Change, before, after settings.Value) audit.Event {
+	e := audit.Event{Action: "settings.change", TargetType: "setting", TargetID: c.Key, Outcome: audit.Success,
+		Details: map[string]any{"before": before.Value, "after": after.Value, "reset": c.Reset}}
+	if c.Ceiling {
+		e.Action = "settings.ceiling.change"
+		e.Details["before"], e.Details["after"] = before.Ceiling, after.Ceiling
+	}
+	if def, ok := registry.Lookup(c.Key); !ok || def.Sensitive {
+		e.Details["before"], e.Details["after"] = "masked", "masked"
+	}
+	return e
+}
+
+func find(values []settings.Value, key string) settings.Value {
+	for _, v := range values {
+		if v.Key == key {
+			return v
+		}
+	}
+	return settings.Value{}
 }
 
 // locksOut explains a change that would end the person's own admin rights,
