@@ -75,11 +75,19 @@ func (d Definition) validate(typ Type, raw json.RawMessage) error {
 			if err != nil {
 				return fmt.Errorf("item %d is not valid", i+1)
 			}
-			if err := d.validate(d.Elem, itemRaw); err != nil {
+			if d.Elem == TypeObject && d.Item != nil {
+				err = d.Item.validate(TypeObject, itemRaw)
+			} else {
+				err = d.validate(d.Elem, itemRaw)
+			}
+			if err != nil {
 				return fmt.Errorf("item %d: %w", i+1, err)
 			}
 		}
 		return nil
+
+	case TypeObject:
+		return d.validateObject(v)
 	}
 
 	// Every remaining type with a validator is a JSON string.
@@ -208,4 +216,56 @@ func seedJSON(typ, elem Type, text string) (json.RawMessage, error) {
 		return json.Marshal(items)
 	}
 	return json.Marshal(text)
+}
+
+// validateObject checks an object against its declared parts: fixed keys
+// (Fields, each optional and checked by its own definition; with Required,
+// present) or free keys matching KeyPattern with values of one type (Values).
+// An object with neither has no validator and is refused.
+func (d Definition) validateObject(v any) error {
+	obj, ok := v.(map[string]any)
+	if !ok {
+		return errors.New("must be an object")
+	}
+	switch {
+	case len(d.Fields) > 0:
+		for key, value := range obj {
+			i := slices.IndexFunc(d.Fields, func(f Definition) bool { return f.Key == key })
+			if i < 0 {
+				return fmt.Errorf("%q is not one of its parts", key)
+			}
+			if err := d.Fields[i].validateValue(value); err != nil {
+				return fmt.Errorf("%s: %w", key, err)
+			}
+		}
+		for _, f := range d.Fields {
+			if _, present := obj[f.Key]; f.Required && !present {
+				return fmt.Errorf("%s is required", f.Key)
+			}
+		}
+		return nil
+	case d.Values != nil:
+		re, err := regexp.Compile(d.KeyPattern)
+		if err != nil || d.KeyPattern == "" {
+			return errors.New("this setting has no valid key pattern")
+		}
+		for key, value := range obj {
+			if !re.MatchString(key) {
+				return fmt.Errorf("%q is not a valid name here", key)
+			}
+			if err := d.Values.validateValue(value); err != nil {
+				return fmt.Errorf("%s: %w", key, err)
+			}
+		}
+		return nil
+	}
+	return errors.New("this object has no declared parts")
+}
+
+func (d Definition) validateValue(v any) error {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return errors.New("the value is not valid")
+	}
+	return d.validate(d.Type, raw)
 }

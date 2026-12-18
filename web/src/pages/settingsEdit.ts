@@ -9,10 +9,13 @@ export type Draft = Record<string, Change>
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const choices = (def: SettingDefinition) => def.type === 'list' && !!def.allowed?.length
+// shortcut: objects are edited as JSON text here; part-by-part forms come with the policy editor (#88).
+const asJSON = (def: SettingDefinition) => def.type === 'object' || def.elem === 'object'
 
 /** A value as its control holds it: a switch, ticked choices, or text. */
 export function toInput(def: SettingDefinition, value: unknown): Input {
   if (def.type === 'bool') return value === true
+  if (asJSON(def)) return JSON.stringify(value ?? def.default)
   if (Array.isArray(value)) return choices(def) ? value.map(String) : value.join(', ')
   return value == null ? '' : String(value)
 }
@@ -34,6 +37,17 @@ const range = (def: SettingDefinition, noun: string) =>
 export function parse(def: SettingDefinition, input: Input): { value: unknown } | { problem: string } {
   if (typeof input !== 'string') return { value: input }
   const text = input.trim()
+  if (asJSON(def)) {
+    const example = def.type === 'object' ? '{"keep_daily": 7}' : '[{"id": "firm-data"}]'
+    try {
+      const value: unknown = JSON.parse(text)
+      const fits = def.type === 'object' ? typeof value === 'object' && value !== null && !Array.isArray(value) : Array.isArray(value)
+      if (fits) return { value }
+    } catch {
+      // falls through to the problem below
+    }
+    return { problem: `Enter the value as JSON, such as ${example}.` }
+  }
   if (def.type === 'int' || def.type === 'number') {
     const n = Number(text)
     const fits = text !== '' && Number.isFinite(n) && (def.type === 'number' || Number.isInteger(n)) && (def.min == null || n >= def.min) && (def.max == null || n <= def.max)
@@ -52,7 +66,10 @@ export function hint(def: SettingDefinition): string {
       return `${range(def, 'A number')}.`
     case 'duration':
       return 'A length of time such as 30m or 2h.'
+    case 'object':
+      return 'Write the value as JSON. The settings reference lists its parts.'
     case 'list':
+      if (asJSON(def)) return 'Write the list as JSON. The settings reference lists the parts of each item.'
       return choices(def) ? '' : 'Separate items with commas. Leave empty for none.'
     case 'regex':
       return 'A regular expression.'

@@ -16,8 +16,9 @@ test('an auditor browses, searches and filters the settings', async ({ page }, t
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible()
 
   // It opens on the first category that has settings, and the address says which.
-  await expect(page).toHaveURL(/\/admin\/settings\/identity_sessions$/)
-  await expect(page.getByRole('heading', { name: 'Identity & sessions', level: 2 })).toBeVisible()
+  await expect(page).toHaveURL(/\/admin\/settings\/general$/)
+  await expect(page.getByRole('heading', { name: 'General', level: 2 })).toBeVisible()
+  await pick(page, project, 'Identity & sessions')
   const list = page.getByRole('list', { name: 'Settings' })
   const environment = page.getByRole('list', { name: 'Environment values' })
   const providers = list.getByRole('listitem').filter({ hasText: 'Sign-in providers' })
@@ -51,8 +52,8 @@ test('an auditor browses, searches and filters the settings', async ({ page }, t
   await expect(environment).toHaveCount(0)
 
   // Most categories fill up as the features they control are built.
-  await pick(page, project, 'General')
-  await expect(page.getByText('No settings in General yet')).toBeVisible()
+  await pick(page, project, 'Notifications')
+  await expect(page.getByText('No settings in Notifications yet')).toBeVisible()
 
   // A search looks in every category and says where each setting lives.
   await page.getByRole('searchbox', { name: 'Search settings' }).fill('PROXIES')
@@ -65,7 +66,7 @@ test('an auditor browses, searches and filters the settings', async ({ page }, t
   await settled(page)
   expect((await scan(page)).violations).toEqual([])
   await page.getByRole('button', { name: 'Clear search' }).click()
-  await expect(page.getByRole('heading', { name: 'General', level: 2 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Notifications', level: 2 })).toBeVisible()
 
   // The filters narrow what is listed.
   await pick(page, project, 'System')
@@ -265,6 +266,30 @@ test('an old sign-in is renewed and the unsaved changes come back', async ({ pag
   await expect(page.getByRole('status').filter({ hasText: 'signed in again' })).toContainText('Your changes are back')
   await expect(unsaved).toContainText('1 unsaved change')
   await expect(page.getByRole('list', { name: 'Settings' })).toContainText('^nobody$')
+  await unsaved.getByRole('button', { name: 'Discard' }).click()
+  await expect(unsaved).toHaveCount(0)
+})
+
+test('an object setting is shown in words and edited as JSON', async ({ page }) => {
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/settings/cluster_backup_dr')
+  const row = page.getByRole('list', { name: 'Settings' }).getByRole('listitem').filter({ hasText: 'Backups kept' })
+  await expect(row).toContainText('None')
+  await row.getByRole('button', { name: 'Change Backups kept' }).click()
+  const edit = page.getByRole('dialog', { name: 'Backups kept' })
+  const box = edit.getByRole('textbox', { name: 'Backups kept' })
+  await expect(edit).toContainText('Write the value as JSON.')
+  await box.fill('{keep_daily: 7}')
+  await edit.getByRole('button', { name: 'Add to changes' }).click()
+  await expect(edit).toContainText('Enter the value as JSON, such as {"keep_daily": 7}.')
+  await box.fill('{"keep_daily": 7, "keep_weekly": 4}')
+  await edit.getByRole('button', { name: 'Add to changes' }).click()
+  await expect(edit).toHaveCount(0)
+  const unsaved = page.getByRole('region', { name: 'Unsaved changes' })
+  await unsaved.getByRole('button', { name: 'Review changes' }).click()
+  const review = page.getByRole('dialog', { name: /^Review / })
+  await expect(review).toContainText('keep daily 7, keep weekly 4')
+  await review.getByRole('button', { name: 'Keep editing' }).click()
   await unsaved.getByRole('button', { name: 'Discard' }).click()
   await expect(unsaved).toHaveCount(0)
 })

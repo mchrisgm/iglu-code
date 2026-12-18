@@ -28,6 +28,12 @@ describe('showValue', () => {
     expect(showValue(def({ unit: 'hours' }), 4)).toBe('4 hours')
     expect(showValue(def({}), 2)).toBe('2')
   })
+  it('says an object part by part, never as raw JSON', () => {
+    expect(showValue(def({ type: 'object' }), { keep_daily: 7, keep_weekly: 4 })).toBe('keep daily 7, keep weekly 4')
+    expect(showValue(def({ type: 'object' }), { python: ['3.12.*', '3.13.*'] })).toBe('python 3.12.*, 3.13.*')
+    expect(showValue(def({ type: 'object' }), {})).toBe('None')
+    expect(showValue(def({ type: 'list', elem: 'object' }), [{ id: 'firm-data', due_days: 14 }])).toBe('id firm-data, due days 14')
+  })
   it('lists the items of a list, and says when there are none', () => {
     expect(showValue(def({ type: 'list' }), ['microsoft', 'github'])).toBe('microsoft, github')
     expect(showValue(def({ type: 'list' }), [])).toBe('None')

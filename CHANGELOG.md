@@ -173,3 +173,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - The rest of the plain policy fields are in the registry too: packages, source
   control, projects, workspace apps, GPUs, team templates, collaboration,
   saving, jobs, hosting, AI assistants and secrets.
+- Policy fields whose values have parts are in the registry: virtual machine
+  sizes, site ports and share lengths, language versions and defaults, code
+  quality, igloo backups and required tutorials. Settings shows them in words,
+  and for now they are edited as JSON, checked part by part.

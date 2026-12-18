@@ -1947,3 +1947,40 @@ themselves, "including nested groups". It does not say what
   rather than permissions: `workspace.default_app` and the VM size ranges,
   `hosting.ports` and `hosting.max_days`, and the whole `learning` block.
 
+## D-086: Policy fields with object values, and preferences (§5.2, §5.3)
+
+- **Objects in the registry**: an object declares its parts. `Fields` are fixed
+  keys (backup retention, VM sizes, `hosting.max_days`), each declared like a
+  setting with its own type, unit and merge rule; unknown keys are refused.
+  `Values` with `KeyPattern` is an object with free keys of one value type
+  (`runtimes.allowed`: language name → versions). `Item` declares the objects of
+  a list (`learning.required_tutorials`). The object merges part by part
+  (`fieldwise`), as §5.3 says for nested objects.
+- **Preferences** (`workspace.default_app`, `runtimes.defaults`,
+  `code_quality.profile`) suggest rather than grant, so a new merge rule,
+  `preference`: the person's override wins, and among policies the one attached
+  to the group nearest the person. The spec names no rule for them; this is the
+  simplest that lets a team choose its own default without anyone gaining access.
+  A preference can never open anything: the allowed list (`workspace.apps`,
+  `runtimes.allowed`) still decides.
+- **VM size ranges** are one object `workspace.vm_sizes` with ceilings for cores,
+  memory and disk, each merging with max, apart from the container ceilings.
+- **`hosting.ports`** is a list of ports or ranges (`1024-65535`, `8888`), each
+  1 to 65535, merging with union; §24.5 writes one range as a string, and a list
+  lets two policies add up. Iglu's own ports stay excluded whatever is listed.
+- **Backups**: `backup.schedule` orders `off < weekly < daily` (more backups, more
+  storage) and merges to the most permissive; retention counts merge with max.
+  They sit in Cluster, backup & DR, where the spec puts backup schedules.
+- **Requirements and minimums**: `code_quality.mode` (`off < warn < enforce`) is a
+  requirement, merging to the strictest, and advisory, like the secret-scanning
+  hooks (§5.6). `learning.recert_days` merges with min (the shortest period
+  applies) and 0 means never, so the merge in 11g must skip zeros.
+  `required_tutorials` items union by `id`; for a tutorial named twice the
+  earliest due date applies.
+- **Learning** sits in General, where §5.7's table puts onboarding and learning;
+  so Settings now opens on General.
+- **Editing in Settings**: objects are shown in words and edited as JSON text for
+  now, with the server checking every part; part-by-part forms come with the
+  policy editor (#88).
+- **Left for 11e3b and 11e3c**: `data_access` and `data_access_restrict` (§8.3),
+  `download_approval` (§16), and the `defaults` block.
