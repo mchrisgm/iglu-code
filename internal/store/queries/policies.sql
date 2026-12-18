@@ -33,3 +33,12 @@ AND NOT EXISTS (SELECT 1 FROM group_policies WHERE policy_id = $1);
 
 -- name: GetBuiltinGroupID :one
 SELECT id FROM groups WHERE is_builtin AND name = $1;
+
+-- name: DetachPolicy :execrows
+DELETE FROM group_policies WHERE group_id = $1 AND policy_id = $2;
+
+-- name: PolicyIDsOfGroup :many
+SELECT policy_id FROM group_policies WHERE group_id = $1;
+
+-- name: GroupExists :one
+SELECT EXISTS (SELECT 1 FROM groups WHERE id = $1);
