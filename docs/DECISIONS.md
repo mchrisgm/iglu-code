@@ -2499,3 +2499,24 @@ themselves, "including nested groups". It does not say what
   event.
 - **Free text the person wrote** (override reason, justification, decision note)
   is kept as written: it is the record of why. Names stay out of details.
+
+## D-110: The audit API (§21)
+
+- **Routes** as §26 names them: `GET /api/admin/audit`, `/export`, `/verify`.
+  Reading and verifying need `audit.read`, exporting `audit.export`; both are
+  global-only (§4.1).
+- **Paging is keyset**, newest first by `id` with `before`, so a page is cheap
+  however long the log. The newest-first and oldest-first searches are two
+  queries, not one with a computed `ORDER BY`, so each walks the primary key.
+- **Filters:** `actor` (user ID) and `actor_upn` (through the HMAC index, since
+  names are sealed and cannot be searched); `action` is a prefix with LIKE
+  wildcards escaped; `q` searches `details_json` as text, any case. Free text
+  cannot reach names, IPs or browsers, which are sealed.
+- **Exports stream** page by page, oldest first, never whole in memory. CSV
+  cells that would start a formula (`= + - @`, tab, CR) are prefixed with `'`.
+  Each export is recorded as `audit.export` with its filters; a UPN filter is
+  recorded only as `given`.
+- **Shredded actors** read `Former user #<first 8 of the ID>`; Iglu's own events
+  read `Iglu`, failed sign-ins `Unknown`.
+- shortcut: no size cap on an export and no rate limit beyond the global one;
+  revisit with retention (12e) when the log can be years long.

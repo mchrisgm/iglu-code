@@ -31,3 +31,37 @@ INSERT INTO server_keys (name, key_enc) VALUES ($1, $2) ON CONFLICT (name) DO NO
 
 -- name: ServerKey :one
 SELECT key_enc FROM server_keys WHERE name = $1;
+
+-- name: FindAuditEventsNewest :many
+-- Events matching every filter given, newest first, older than the cursor.
+-- LIKE patterns arrive escaped with backslashes. Two queries, not one with
+-- a computed ORDER BY, so each walks the primary key without sorting.
+SELECT * FROM audit_events
+WHERE (sqlc.narg(actor)::uuid IS NULL OR actor_user_id = sqlc.narg(actor))
+  AND (sqlc.narg(upn_hmac)::bytea IS NULL OR actor_upn_hmac = sqlc.narg(upn_hmac))
+  AND (sqlc.narg(action_prefix)::text IS NULL OR action LIKE sqlc.narg(action_prefix) || '%')
+  AND (sqlc.narg(target_type)::text IS NULL OR target_type = sqlc.narg(target_type))
+  AND (sqlc.narg(target_id)::text IS NULL OR target_id = sqlc.narg(target_id))
+  AND (sqlc.narg(outcome)::text IS NULL OR outcome = sqlc.narg(outcome))
+  AND (sqlc.narg(from_ts)::timestamptz IS NULL OR ts >= sqlc.narg(from_ts))
+  AND (sqlc.narg(to_ts)::timestamptz IS NULL OR ts < sqlc.narg(to_ts))
+  AND (sqlc.narg(text)::text IS NULL OR details_json::text ILIKE '%' || sqlc.narg(text) || '%')
+  AND (sqlc.narg(before_id)::bigint IS NULL OR id < sqlc.narg(before_id))
+ORDER BY id DESC
+LIMIT @max_rows;
+
+-- name: FindAuditEventsOldest :many
+-- As FindAuditEventsNewest, oldest first, newer than the cursor (exports).
+SELECT * FROM audit_events
+WHERE (sqlc.narg(actor)::uuid IS NULL OR actor_user_id = sqlc.narg(actor))
+  AND (sqlc.narg(upn_hmac)::bytea IS NULL OR actor_upn_hmac = sqlc.narg(upn_hmac))
+  AND (sqlc.narg(action_prefix)::text IS NULL OR action LIKE sqlc.narg(action_prefix) || '%')
+  AND (sqlc.narg(target_type)::text IS NULL OR target_type = sqlc.narg(target_type))
+  AND (sqlc.narg(target_id)::text IS NULL OR target_id = sqlc.narg(target_id))
+  AND (sqlc.narg(outcome)::text IS NULL OR outcome = sqlc.narg(outcome))
+  AND (sqlc.narg(from_ts)::timestamptz IS NULL OR ts >= sqlc.narg(from_ts))
+  AND (sqlc.narg(to_ts)::timestamptz IS NULL OR ts < sqlc.narg(to_ts))
+  AND (sqlc.narg(text)::text IS NULL OR details_json::text ILIKE '%' || sqlc.narg(text) || '%')
+  AND (sqlc.narg(after_id)::bigint IS NULL OR id > sqlc.narg(after_id))
+ORDER BY id
+LIMIT @max_rows;

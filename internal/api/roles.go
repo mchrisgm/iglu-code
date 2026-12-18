@@ -20,13 +20,16 @@ import (
 // that is not listed here, so a new admin route is closed until someone
 // decides who may use it (spec §4.1: routes never check roles by name).
 var adminOperations = map[string]roles.Permission{
-	"ListRoles":       "roles.read",
-	"GetRole":         "roles.read",
-	"ListPermissions": "roles.read",
-	"CreateRole":      "roles.manage",
-	"ChangeRole":      "roles.manage",
-	"GetRoleImpact":   "roles.manage",
-	"DeleteRole":      "roles.manage",
+	"ListAuditEvents":   "audit.read",
+	"ExportAuditEvents": "audit.export",
+	"VerifyAuditChain":  "audit.read",
+	"ListRoles":         "roles.read",
+	"GetRole":           "roles.read",
+	"ListPermissions":   "roles.read",
+	"CreateRole":        "roles.manage",
+	"ChangeRole":        "roles.manage",
+	"GetRoleImpact":     "roles.manage",
+	"DeleteRole":        "roles.manage",
 
 	"ListRoleAssignments":  "roles.read",
 	"CreateRoleAssignment": "roles.assign",

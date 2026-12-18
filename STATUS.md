@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** the audit API: filters, export, verify (row 12c).
+**Next task:** the Admin → Audit screen (row 12d).
 
 ## Open pull requests
 
-- `feat/p0-21-audit-control-events`: control-plane events in the audit log (§21).
+- `feat/p0-21-audit-api`: search, export and verify the audit log (§21).
 
 ## Merged pull requests
 
@@ -112,6 +112,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#111](https://github.com/mchrisgm/iglu-code/pull/111) The access requests queue for deciders (§5.5).
 - [#112](https://github.com/mchrisgm/iglu-code/pull/112) The append-only audit store and its hash chain (§21).
 - [#114](https://github.com/mchrisgm/iglu-code/pull/114) Sign-in, user and role events in the audit log (§21).
+- [#115](https://github.com/mchrisgm/iglu-code/pull/115) Group, policy and settings events in the audit log (§21).
 
 ## P0 order of work
 
@@ -215,8 +216,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 11k2b | The deciders' queue screen: Requests page for group owners and holders of `access_requests.decide` (D-106) | §5.5 | done (#111) |
 | 12a | Audit store: append-only chain under an advisory lock, per-user data keys, verify (D-107) | §21, §21.1 | done (#112) |
 | 12b1 | Record sign-in, sign-out, links, user and role events (D-108) | §21 | done (#114) |
-| 12b2 | Record group, policy, override, access request and settings events (D-109) | §21 | in review |
-| 12c | Audit API: filters, CSV and JSON export, verify chain | §21 | |
+| 12b2 | Record group, policy, override, access request and settings events (D-109) | §21 | done (#115) |
+| 12c | Audit API: filters, CSV and JSON export, verify chain (D-110) | §21 | in review |
 | 12d | Admin → Audit screen | §21 | |
 | 12e | Retention with checkpoints and archive, nightly verify, JSONL file sink | §21 | |
 | 13 | In-app notifications | §22 | |
