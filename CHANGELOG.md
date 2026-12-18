@@ -191,3 +191,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Settings that policies set can have a global ceiling, kept apart from the global
   value, that caps what any policy gives: `PATCH /api/admin/settings` with
   `"ceiling": true`.
+- Admin → Settings shows each such setting's ceiling and lets an admin set, change
+  or remove it, reviewed and saved with the other changes.

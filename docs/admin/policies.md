@@ -9,6 +9,15 @@ reaches that group's members and the members of every group below it.
 The policy editor arrives with the screens for policies. Until then, policies are
 managed through the API described in `api/openapi.yaml`.
 
+## Ceilings
+
+An admin can give a policy field a **ceiling** in Admin → Settings: the most any
+policy can give for it, whatever group it is attached to. A policy that gives more
+is held to the ceiling. The ceiling does not change the global value. Only numbers,
+choices from a list, and objects with such parts can have one. Setting, changing or
+removing a ceiling is reviewed and saved with the other settings changes, and needs
+`settings.manage`.
+
 ## Who may do what
 
 | What | Needs |

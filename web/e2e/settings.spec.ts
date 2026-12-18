@@ -293,3 +293,68 @@ test('an object setting is shown in words and edited as JSON', async ({ page }) 
   await unsaved.getByRole('button', { name: 'Discard' }).click()
   await expect(unsaved).toHaveCount(0)
 })
+
+const capped: Record<string, string> = { desktop: 'Igloos per person', 'phone-360': 'Running igloos per person' }
+
+test('an admin sets a ceiling no policy can pass, then removes it', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const label = capped[project]
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/settings/igloos_resources')
+  const row = page.getByRole('list', { name: 'Settings' }).getByRole('listitem').filter({ has: page.getByText(label, { exact: true }) })
+  const edit = page.getByRole('dialog', { name: `${label}: ceiling` })
+  const unsaved = page.getByRole('region', { name: 'Unsaved changes' })
+  const review = page.getByRole('dialog', { name: 'Review 1 change' })
+  const ceilingButton = row.getByRole('button', { name: `Change the ceiling of ${label}` })
+  await expect(row).toBeVisible()
+  // An earlier run that stopped half way may have left a ceiling.
+  if ((await ceilingButton.textContent()) === 'Change ceiling') {
+    await ceilingButton.click()
+    await edit.getByRole('button', { name: 'Remove ceiling' }).click()
+    await unsaved.getByRole('button', { name: 'Review changes' }).click()
+    await review.getByRole('button', { name: 'Save 1 change' }).click()
+  }
+  await expect(row).toContainText('CeilingNo ceiling')
+  await expect(ceilingButton).toHaveText('Set ceiling')
+
+  await ceilingButton.click()
+  await expect(edit).toContainText('The most any policy can give for this setting.')
+  await expect(edit.getByRole('button', { name: 'Remove ceiling' })).toHaveCount(0)
+  await edit.getByRole('textbox', { name: label }).fill('-1')
+  await edit.getByRole('button', { name: 'Add to changes' }).click()
+  await expect(edit).toContainText('Enter a whole number of at least 0.')
+  await edit.getByRole('textbox', { name: label }).fill('4')
+  await edit.getByRole('button', { name: 'Add to changes' }).click()
+  await expect(row).toContainText('New ceiling4')
+  await expect(row).toContainText('Not saved')
+  await unsaved.getByRole('button', { name: 'Review changes' }).click()
+  await expect(review).toContainText(`${label}: ceiling`)
+  await expect(review).toContainText('FromNo ceiling')
+  await expect(review).toContainText('To4')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  if (process.env.IGLU_SCREENSHOTS === '1') {
+    await page.screenshot({ path: `../docs/screenshots/settings-ceiling-${project}.png` })
+  }
+  await review.getByRole('button', { name: 'Save 1 change' }).click()
+  await expect(unsaved).toHaveCount(0)
+  await expect(row).toContainText('Ceiling4')
+  await expect(ceilingButton).toHaveText('Change ceiling')
+  // The value itself is untouched, and its own change is separate.
+  await expect(row.getByText('Changed', { exact: true })).toHaveCount(0)
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+
+  // Removing it is a change of its own, named in the review.
+  await ceilingButton.click()
+  await expect(edit.getByRole('textbox', { name: label })).toHaveValue('4')
+  await edit.getByRole('button', { name: 'Remove ceiling' }).click()
+  await expect(row).toContainText('New ceilingNo ceiling')
+  await unsaved.getByRole('button', { name: 'Review changes' }).click()
+  await expect(review).toContainText('From4')
+  await expect(review).toContainText('ToNo ceiling')
+  await review.getByRole('button', { name: 'Save 1 change' }).click()
+  await expect(row).toContainText('CeilingNo ceiling')
+  await expect(ceilingButton).toHaveText('Set ceiling')
+})

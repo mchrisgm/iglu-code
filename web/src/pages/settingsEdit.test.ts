@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SettingDefinition, SettingValue } from '../api/client'
-import { hint, parse, restored, toInput, withChange } from './settingsEdit'
+import { draftKey, hint, parse, restored, toInput, withCeiling, withChange } from './settingsEdit'
 
 const def = (over: Partial<SettingDefinition>): SettingDefinition => ({
   key: 'admins.min_admins',
@@ -105,6 +105,37 @@ describe('restored', () => {
     for (const junk of [undefined, null, 'x', 3, [], { 'admins.min_admins': 'x' }, { 'admins.min_admins': { key: 'identity.entra_tenant_id', value: 1 } }, { 'admins.min_admins': { key: 'admins.min_admins' } }]) {
       expect(restored(junk, registry)).toEqual({})
     }
+  })
+})
+
+describe('withCeiling', () => {
+  const cores = def({ key: 'igloos.cores', default: 0, min: 0, max: undefined, has_ceiling: true, scopes: ['global', 'policy'] })
+  const value: SettingValue = { key: 'igloos.cores', value: 2, changed: true, differs_from_seed: false }
+  it('keeps a ceiling apart from a change to the value', () => {
+    const draft = withChange({}, cores, value, { key: 'igloos.cores', value: 4 })
+    expect(withCeiling(draft, value, { key: 'igloos.cores', value: 16, ceiling: true })).toEqual({
+      'igloos.cores': { key: 'igloos.cores', value: 4 },
+      'igloos.cores#ceiling': { key: 'igloos.cores', value: 16, ceiling: true },
+    })
+  })
+  it('drops a ceiling equal to the one in force, and a removal when there is none', () => {
+    expect(withCeiling({}, { ...value, ceiling: 16 }, { key: 'igloos.cores', value: 16, ceiling: true })).toEqual({})
+    expect(withCeiling({}, value, { key: 'igloos.cores', reset: true, ceiling: true })).toEqual({})
+    expect(withCeiling({}, { ...value, ceiling: 16 }, { key: 'igloos.cores', reset: true, ceiling: true })).toEqual({
+      'igloos.cores#ceiling': { key: 'igloos.cores', reset: true, ceiling: true },
+    })
+  })
+  it('names a ceiling change apart from a value change', () => {
+    expect(draftKey({ key: 'a', value: 1 })).toBe('a')
+    expect(draftKey({ key: 'a', value: 1, ceiling: true })).toBe('a#ceiling')
+  })
+  it('takes back ceiling changes kept across a sign-in, only for settings that have ceilings', () => {
+    const kept = {
+      'igloos.cores#ceiling': { key: 'igloos.cores', value: 16, ceiling: true },
+      'admins.min_admins#ceiling': { key: 'admins.min_admins', value: 3, ceiling: true },
+      'igloos.cores': { key: 'igloos.cores', reset: true, ceiling: true },
+    }
+    expect(restored(kept, [cores, def({})])).toEqual({ 'igloos.cores#ceiling': { key: 'igloos.cores', value: 16, ceiling: true } })
   })
 })
 
