@@ -387,6 +387,76 @@ func (q *Queries) ProvisionPlan(ctx context.Context, id pgtype.UUID) (ProvisionP
 	return i, err
 }
 
+const reclampIglooSettings = `-- name: ReclampIglooSettings :execrows
+UPDATE igloos SET settings_json = $1 WHERE id = $2 AND settings_json = $3
+`
+
+type ReclampIglooSettingsParams struct {
+	SettingsJson []byte
+	ID           pgtype.UUID
+	Was          []byte
+}
+
+// Stores settings re-clamped to shrunk entitlements, unless they changed
+// meanwhile.
+func (q *Queries) ReclampIglooSettings(ctx context.Context, arg ReclampIglooSettingsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reclampIglooSettings, arg.SettingsJson, arg.ID, arg.Was)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const reconcileTargets = `-- name: ReconcileTargets :many
+SELECT id, owner_id, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, settings_hash
+FROM igloos
+WHERE status = 'running' AND vmid IS NOT NULL AND ip IS NOT NULL AND node <> ''
+ORDER BY id
+`
+
+type ReconcileTargetsRow struct {
+	ID                   pgtype.UUID
+	OwnerID              pgtype.UUID
+	Node                 string
+	Vmid                 pgtype.Int4
+	Ip                   *netip.Addr
+	AgentCertFingerprint string
+	AgentControlSealed   []byte
+	SettingsJson         []byte
+	SettingsHash         string
+}
+
+// Running igloos, for the reconcile loop (spec §12.5).
+func (q *Queries) ReconcileTargets(ctx context.Context) ([]ReconcileTargetsRow, error) {
+	rows, err := q.db.Query(ctx, reconcileTargets)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReconcileTargetsRow
+	for rows.Next() {
+		var i ReconcileTargetsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.Node,
+			&i.Vmid,
+			&i.Ip,
+			&i.AgentCertFingerprint,
+			&i.AgentControlSealed,
+			&i.SettingsJson,
+			&i.SettingsHash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const registerTemplate = `-- name: RegisterTemplate :exec
 INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)

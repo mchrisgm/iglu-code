@@ -97,5 +97,8 @@ func (s *Service) listen(ctx context.Context) error {
 			return err
 		}
 		s.cache.flush(true)
+		if s.Changed != nil {
+			s.Changed()
+		}
 	}
 }

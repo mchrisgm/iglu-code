@@ -356,7 +356,6 @@ func run(ctx context.Context) error {
 	go sessions.Run(ctx, sessionSweep)
 	// Entitlements are cached while this hears every change (spec §5.3, §26).
 	ents := entitlements.NewService(pool, config)
-	go ents.Run(ctx)
 	// The audit chain is checked every night, and copied to a file when asked (spec §21).
 	auditLog := audit.New(pool, cfg.keys)
 	notices := notify.New(pool)
@@ -394,8 +393,13 @@ func run(ctx context.Context) error {
 		}()
 		provisioner := igloos.NewProvisioner(iglooRecords, iglooNet, pvePool, storage)
 		iglooRecords.Enrolled = provisioner.Wake
+		// Running igloos follow their settings and their owners' entitlements
+		// (spec §12.5): every minute, and at once when entitlements change.
+		reconciler := igloos.NewReconciler(iglooRecords, iglooNet, ents, notices)
+		ents.Changed = reconciler.Wake
 		if cfg.mock {
 			provisioner.Dial = mockDial
+			reconciler.Dial = mockDial
 			go runMockAgents(ctx, pool, iglooRecords)
 		}
 		// The queue starts once recovery has run, so recovery never judges an
@@ -403,8 +407,11 @@ func run(ctx context.Context) error {
 		go func() {
 			recoverIgloos(ctx, iglooRecords)
 			provisioner.Run(ctx)
+			reconciler.Run(ctx, time.Minute)
 		}()
 	}
+	// Started once ents.Changed is set, which it reads.
+	go ents.Run(ctx)
 	if cfg.auditRetention.Dir == "" {
 		slog.Warn("AUDIT_ARCHIVE_DIR is not set, so old audit events are kept forever")
 	}

@@ -249,3 +249,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   agent enrols every igloo.
 - The agent applies each igloo's settings to code-server (downloads, uploads,
   telemetry off) and to `sudo` before the `base` snapshot.
+- The reconcile loop: every minute and on every entitlement change, running igloos are
+  held to their owners' entitlements (owners are told), their agent configuration and
+  their baseline firewall. New notification kind `igloo.settings_tightened`.

@@ -1,0 +1,135 @@
+package igloos
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/notify"
+)
+
+// ents is a person's entitlements, by setting.
+type ents map[string]string
+
+func (e ents) For(context.Context, string) (map[string]entitlements.Field, error) {
+	out := map[string]entitlements.Field{}
+	for k, v := range e {
+		out[k] = entitlements.Field{Value: json.RawMessage(v)}
+	}
+	return out, nil
+}
+
+var generous = ents{"igloos.cores": "8", "igloos.memory_mb": "8192", "igloos.disk_gb": "50", "features.sudo": "true"}
+
+// running builds an igloo to running, then gives it sudo, as if the owner
+// had edited its settings, and returns a reconciler for it.
+func (f *fixture) running(t *testing.T, e ents) (pgtype.UUID, *dialled, *Reconciler) {
+	t.Helper()
+	d := &dialled{}
+	id, _, p := f.enrolled(t, d)
+	if _, err := p.Next(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if status, reason := f.statusOf(t, id); status != "running" {
+		t.Fatalf("status %s (%s)", status, reason)
+	}
+	if _, err := f.pool.Exec(context.Background(), `UPDATE igloos SET settings_json = settings_json || '{"features.sudo": true}' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	r := NewReconciler(f.Service, testNetwork, e, notify.New(f.pool))
+	r.Dial = d.dial
+	return id, d, r
+}
+
+func (f *fixture) fixes(t *testing.T, id pgtype.UUID) []string {
+	t.Helper()
+	var out []string
+	for _, e := range f.events(t, id, "reconcile.fixed") {
+		out = append(out, e["what"].(string))
+	}
+	return out
+}
+
+func TestReconcileAppliesChangedSettingsToTheAgentOnce(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, d, r := f.running(t, generous)
+	d.applied = nil
+
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.applied) != 1 || d.applied[0] != (agentapi.Config{Sudo: true}) {
+		t.Fatalf("applied %v", d.applied)
+	}
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.applied) != 1 {
+		t.Errorf("an igloo in line was configured again: %v", d.applied)
+	}
+	if got := f.fixes(t, id); len(got) != 1 || got[0] != "agent_config" || f.audits(t, "igloo.reconcile", "success") != 1 {
+		t.Errorf("fixes %v", got)
+	}
+}
+
+func TestReconcileTightensSettingsWhenEntitlementsShrink(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	shrunk := ents{"igloos.cores": "8", "igloos.memory_mb": "8192", "igloos.disk_gb": "50", "features.sudo": "false"}
+	id, d, r := f.running(t, shrunk)
+	d.applied = nil
+
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var sudo bool
+	if err := f.pool.QueryRow(ctx, `SELECT (settings_json->>'features.sudo')::bool FROM igloos WHERE id = $1`, id).Scan(&sudo); err != nil {
+		t.Fatal(err)
+	}
+	if sudo {
+		t.Error("sudo is still on after the entitlement was taken away")
+	}
+	got := f.fixes(t, id)
+	if len(got) != 1 || got[0] != "settings" {
+		t.Errorf("fixes %v", got)
+	}
+	if len(d.applied) != 0 {
+		t.Errorf("the agent was sent %v, but it already had sudo off", d.applied)
+	}
+	var notices int
+	if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM notifications WHERE kind = $1", notify.IglooTightened).Scan(&notices); err != nil || notices != 1 {
+		t.Errorf("owner notices %d, %v", notices, err)
+	}
+	ev := f.events(t, id, "reconcile.fixed")[0]["changes"].(map[string]any)["features.sudo"].(map[string]any)
+	if ev["before"] != true || ev["after"] != false {
+		t.Errorf("recorded change %v", ev)
+	}
+}
+
+func TestReconcileRestoresTheBaselineFirewall(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, _, r := f.running(t, generous)
+	vmid := f.vmidOf(t, id)
+	before, _ := f.fake.FirewallRules(ctx, "pve-mock", vmid)
+	if err := f.fake.DeleteFirewallRule(ctx, "pve-mock", vmid, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := f.fake.FirewallRules(ctx, "pve-mock", vmid)
+	if len(after) != len(before) {
+		t.Errorf("rules %d after, %d before", len(after), len(before))
+	}
+	got := f.fixes(t, id)
+	if len(got) != 2 || got[1] != "firewall" {
+		t.Errorf("fixes %v", got)
+	}
+}

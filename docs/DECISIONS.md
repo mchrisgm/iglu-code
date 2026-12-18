@@ -3004,3 +3004,32 @@ themselves, "including nested groups". It does not say what
   the JSON sent, for the reconcile loop (14f) to spot drift.
 - **Step order.** `agent`, `settings`, `snapshot`, so the `base` snapshot holds the
   applied configuration.
+
+## D-124: The reconcile loop, first slice (§12.5, §5.4)
+
+- **When.** Every 60 s, and at once after any change the entitlements listener hears
+  (groups, memberships, policies, overrides, grants, settings: the `iglu_entitlements`
+  channel). `entitlements.Service.Changed` wakes the loop; `ents.Run` now starts after
+  the hook is set. Templates, catalogues, registries and budgets join the wake list
+  with their features.
+- **One instance at a time.** A pass holds `pg_try_advisory_xact_lock` on a fixed key;
+  another instance skips its pass rather than doing the same work twice. Inside, a
+  pool of 8 workers (spec default) takes running igloos; one igloo's failure is logged
+  and the rest go on.
+- **Settings.** The stored settings go through `entitlements.ValidateSettings`, the
+  same pure function as the dry run (§5.4). Only when it reports violations are the
+  clamped settings stored (compare-and-set on the old value, so an edit in between
+  wins), with an `igloo.reconcile` audit entry and a `reconcile.fixed` event holding
+  each field's before and after, and an `igloo.settings_tightened` notice (warning,
+  mutable) to the owner. Grown entitlements never change stored settings.
+- **Agent configuration.** The configuration the settings call for is hashed and
+  compared with `igloos.settings_hash`; on a difference it is pushed and the hash
+  stored, audited with both hashes. A shrink that leaves the agent's configuration
+  unchanged sends nothing.
+- **Firewall.** `network.Apply` with the baseline; any rule added or removed outside
+  Iglu is reverted and audited. The firewall options are re-sent each pass
+  (idempotent on Proxmox).
+- **Not yet (14f2, after actions in 14g).** Resources, docker and drive mounts on the
+  next safe restart with a "Restart now" notice, idle stop, max lifetime, suspended
+  users and blocked templates all need start and stop. Network, data, hosting, secrets
+  and AI lowering comes with those features (P1).
