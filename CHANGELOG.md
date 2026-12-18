@@ -297,3 +297,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   within what your policies allow, checked as you go. A summary says what the igloo
   will and will not be able to do and which policy set each limit, locked items offer
   Request access, and after Create the dialog follows the igloo to Ready.
+- Up to five personal presets in the new-igloo dialog: save the choices under a name
+  and start from them later; they are checked again when used.

@@ -14,6 +14,8 @@ const removeAll = (page: Page) =>
     const list = async () => ((await (await fetch('/api/igloos')).json()) as { igloos: { id: string; name: string }[] }).igloos
     for (const i of await list()) await fetch(`/api/igloos/${i.id}?confirm=${i.name}`, { method: 'DELETE' })
     for (let tries = 0; (await list()).length > 0 && tries < 100; tries++) await new Promise((r) => setTimeout(r, 200))
+    const { presets } = (await (await fetch('/api/me/igloo-presets')).json()) as { presets: { id: string }[] }
+    for (const p of presets) await fetch(`/api/me/igloo-presets/${p.id}`, { method: 'DELETE' })
   })
 
 test('the new-igloo dialog offers only what the person may choose and follows the igloo to Ready', async ({ page }, testInfo) => {
@@ -42,6 +44,19 @@ test('the new-igloo dialog offers only what the person may choose and follows th
   expect((await scan(page)).violations).toEqual([])
   expect(await overflow(page)).toBe(0)
   await shot(page, 'new-igloo', project)
+
+  // Saved as a preset, and used again after a change.
+  await summary.getByRole('button', { name: 'Save as my preset' }).click()
+  const save = page.getByRole('dialog', { name: 'Save as my preset' })
+  await save.getByRole('textbox', { name: 'Preset name' }).fill('Small')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  await shot(page, 'new-igloo-preset', project)
+  await save.getByRole('button', { name: 'Save preset' }).click()
+  await expect(save).toBeHidden()
+  await cores.fill('3')
+  await summary.getByRole('combobox', { name: 'Start from a preset' }).selectOption({ label: 'Small' })
+  await expect(cores).toHaveValue('2')
 
   // More than the entitlement is refused by the live check, and Create waits.
   const create = dialog.getByRole('button', { name: 'Create igloo' })

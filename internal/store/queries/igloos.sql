@@ -226,3 +226,23 @@ FROM igloos WHERE owner_id = @owner_id;
 -- The newest version of each template (spec §12.7), for the new-igloo dialog.
 SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at
 FROM templates ORDER BY id, built_at DESC, version DESC;
+
+-- name: PresetsOf :many
+-- A person's new-igloo presets, by name (spec §6).
+SELECT * FROM igloo_presets WHERE user_id = @user_id ORDER BY name;
+
+-- name: LockPresetsOf :exec
+-- Serialises saving presets for one person, so the limit of five holds.
+SELECT pg_advisory_xact_lock(hashtextextended('igloo_presets:' || @user_id::text, 0));
+
+-- name: CountPresetsOtherThan :one
+SELECT count(*) FROM igloo_presets WHERE user_id = @user_id AND name <> @name;
+
+-- name: UpsertPreset :one
+INSERT INTO igloo_presets (user_id, name, template_id, settings)
+VALUES (@user_id, @name, @template_id, @settings)
+ON CONFLICT (user_id, name) DO UPDATE SET template_id = excluded.template_id, settings = excluded.settings, updated_at = now()
+RETURNING *;
+
+-- name: DeletePreset :execrows
+DELETE FROM igloo_presets WHERE id = @id AND user_id = @user_id;

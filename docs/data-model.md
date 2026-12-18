@@ -589,6 +589,21 @@ instead of acting again. Older rows are deleted the next time that person sends 
 | `body` | `bytea` | yes | The answer's JSON body. |
 | `created_at` | `timestamptz` | no | |
 
+### `igloo_presets`
+
+A person's named sets of new-igloo choices (migration `00034`, spec §6), at most five
+each. Settings are kept as chosen; they are checked against the person's entitlements
+when saved and again by the dialog when used.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key. |
+| `user_id` | `uuid` | no | References `users`, deleted with it. Unique with `name`. |
+| `name` | `text` | no | 1 to 60 characters. Saving under an existing name replaces that preset. |
+| `template_id` | `text` | no | The template chosen; empty for none. |
+| `settings` | `jsonb` | no | An object of igloo setting keys and values. |
+| `updated_at` | `timestamptz` | no | |
+
 ## Internal
 
 ### `first_start_imports`

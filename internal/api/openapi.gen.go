@@ -1234,6 +1234,19 @@ type IglooOrphan struct {
 	Vmid int    `json:"vmid"`
 }
 
+// IglooPreset defines model for IglooPreset.
+type IglooPreset struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+
+	// Settings Igloo setting key → value, as chosen when saved.
+	Settings map[string]any `json:"settings"`
+
+	// TemplateId Empty when the preset names no template.
+	TemplateId string    `json:"template_id"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
 // Me defines model for Me.
 type Me struct {
 	AuthProvider ProviderID         `json:"auth_provider"`
@@ -1294,6 +1307,13 @@ type NewIgloo struct {
 	// Settings Igloo setting key → chosen value, as for validate-settings.
 	Settings   map[string]any `json:"settings"`
 	TemplateId string         `json:"template_id"`
+}
+
+// NewIglooPreset defines model for NewIglooPreset.
+type NewIglooPreset struct {
+	Name       string         `json:"name"`
+	Settings   map[string]any `json:"settings"`
+	TemplateId *string        `json:"template_id,omitempty"`
 }
 
 // NewRoleAssignment defines model for NewRoleAssignment.
@@ -2232,6 +2252,9 @@ type SnapshotIglooJSONRequestBody SnapshotIglooJSONBody
 // CreateAccessRequestJSONRequestBody defines body for CreateAccessRequest for application/json ContentType.
 type CreateAccessRequestJSONRequestBody CreateAccessRequestJSONBody
 
+// SaveIglooPresetJSONRequestBody defines body for SaveIglooPreset for application/json ContentType.
+type SaveIglooPresetJSONRequestBody = NewIglooPreset
+
 // ActivateMyRoleJSONRequestBody defines body for ActivateMyRole for application/json ContentType.
 type ActivateMyRoleJSONRequestBody ActivateMyRoleJSONBody
 
@@ -2483,6 +2506,15 @@ type ServerInterface interface {
 	// UnlinkIdentity Unlink one of the signed-in person's accounts.
 	// (DELETE /api/me/identities/{id})
 	UnlinkIdentity(w http.ResponseWriter, r *http.Request, id ProviderID)
+	// ListIglooPresets The signed-in person's new-igloo presets, by name.
+	// (GET /api/me/igloo-presets)
+	ListIglooPresets(w http.ResponseWriter, r *http.Request)
+	// SaveIglooPreset Save the new-igloo dialog's choices as a named preset.
+	// (POST /api/me/igloo-presets)
+	SaveIglooPreset(w http.ResponseWriter, r *http.Request)
+	// DeleteIglooPreset Delete one of the signed-in person's presets.
+	// (DELETE /api/me/igloo-presets/{id})
+	DeleteIglooPreset(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// StartLink Start linking another provider's account to the signed-in person.
 	// (POST /api/me/link/{provider})
 	StartLink(w http.ResponseWriter, r *http.Request, provider Provider)
@@ -4872,6 +4904,60 @@ func (siw *ServerInterfaceWrapper) UnlinkIdentity(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListIglooPresets operation middleware
+func (siw *ServerInterfaceWrapper) ListIglooPresets(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIglooPresets(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveIglooPreset operation middleware
+func (siw *ServerInterfaceWrapper) SaveIglooPreset(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveIglooPreset(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteIglooPreset operation middleware
+func (siw *ServerInterfaceWrapper) DeleteIglooPreset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteIglooPreset(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // StartLink operation middleware
 func (siw *ServerInterfaceWrapper) StartLink(w http.ResponseWriter, r *http.Request) {
 
@@ -5567,6 +5653,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/access-requests", wrapper.CreateAccessRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/access-requests/fields", wrapper.ListRequestableFields)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/access-requests/{id}/withdraw", wrapper.WithdrawAccessRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/igloo-presets", wrapper.ListIglooPresets)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/igloo-presets", wrapper.SaveIglooPreset)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/igloo-presets/{id}", wrapper.DeleteIglooPreset)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/access-requests", wrapper.ListAccessRequestsToDecide)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/access-requests/{id}/decision", wrapper.DecideAccessRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/overrides", wrapper.ListOverrides)
@@ -11152,6 +11241,165 @@ func (response UnlinkIdentity409JSONResponse) VisitUnlinkIdentityResponse(w http
 	return err
 }
 
+type ListIglooPresetsRequestObject struct {
+}
+
+type ListIglooPresetsResponseObject interface {
+	VisitListIglooPresetsResponse(w http.ResponseWriter) error
+}
+
+type ListIglooPresets200JSONResponse struct {
+	Presets []IglooPreset `json:"presets"`
+}
+
+func (response ListIglooPresets200JSONResponse) VisitListIglooPresetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooPresets401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListIglooPresets401JSONResponse) VisitListIglooPresetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveIglooPresetRequestObject struct {
+	Body *SaveIglooPresetJSONRequestBody
+}
+
+type SaveIglooPresetResponseObject interface {
+	VisitSaveIglooPresetResponse(w http.ResponseWriter) error
+}
+
+type SaveIglooPreset200JSONResponse IglooPreset
+
+func (response SaveIglooPreset200JSONResponse) VisitSaveIglooPresetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveIglooPreset400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SaveIglooPreset400JSONResponse) VisitSaveIglooPresetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveIglooPreset401JSONResponse Error
+
+func (response SaveIglooPreset401JSONResponse) VisitSaveIglooPresetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveIglooPreset409JSONResponse Error
+
+func (response SaveIglooPreset409JSONResponse) VisitSaveIglooPresetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveIglooPreset422JSONResponse Error
+
+func (response SaveIglooPreset422JSONResponse) VisitSaveIglooPresetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIglooPresetRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type DeleteIglooPresetResponseObject interface {
+	VisitDeleteIglooPresetResponse(w http.ResponseWriter) error
+}
+
+type DeleteIglooPreset204Response struct {
+}
+
+func (response DeleteIglooPreset204Response) VisitDeleteIglooPresetResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteIglooPreset401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteIglooPreset401JSONResponse) VisitDeleteIglooPresetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIglooPreset404JSONResponse Error
+
+func (response DeleteIglooPreset404JSONResponse) VisitDeleteIglooPresetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type StartLinkRequestObject struct {
 	Provider Provider `json:"provider"`
 }
@@ -12228,6 +12476,15 @@ type StrictServerInterface interface {
 	// UnlinkIdentity Unlink one of the signed-in person's accounts.
 	// (DELETE /api/me/identities/{id})
 	UnlinkIdentity(ctx context.Context, request UnlinkIdentityRequestObject) (UnlinkIdentityResponseObject, error)
+	// ListIglooPresets The signed-in person's new-igloo presets, by name.
+	// (GET /api/me/igloo-presets)
+	ListIglooPresets(ctx context.Context, request ListIglooPresetsRequestObject) (ListIglooPresetsResponseObject, error)
+	// SaveIglooPreset Save the new-igloo dialog's choices as a named preset.
+	// (POST /api/me/igloo-presets)
+	SaveIglooPreset(ctx context.Context, request SaveIglooPresetRequestObject) (SaveIglooPresetResponseObject, error)
+	// DeleteIglooPreset Delete one of the signed-in person's presets.
+	// (DELETE /api/me/igloo-presets/{id})
+	DeleteIglooPreset(ctx context.Context, request DeleteIglooPresetRequestObject) (DeleteIglooPresetResponseObject, error)
 	// StartLink Start linking another provider's account to the signed-in person.
 	// (POST /api/me/link/{provider})
 	StartLink(ctx context.Context, request StartLinkRequestObject) (StartLinkResponseObject, error)
@@ -14529,6 +14786,87 @@ func (sh *strictHandler) UnlinkIdentity(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UnlinkIdentityResponseObject); ok {
 		if err := validResponse.VisitUnlinkIdentityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListIglooPresets operation middleware
+func (sh *strictHandler) ListIglooPresets(w http.ResponseWriter, r *http.Request) {
+	var request ListIglooPresetsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIglooPresets(ctx, request.(ListIglooPresetsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIglooPresets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIglooPresetsResponseObject); ok {
+		if err := validResponse.VisitListIglooPresetsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SaveIglooPreset operation middleware
+func (sh *strictHandler) SaveIglooPreset(w http.ResponseWriter, r *http.Request) {
+	var request SaveIglooPresetRequestObject
+
+	var body SaveIglooPresetJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SaveIglooPreset(ctx, request.(SaveIglooPresetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SaveIglooPreset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SaveIglooPresetResponseObject); ok {
+		if err := validResponse.VisitSaveIglooPresetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteIglooPreset operation middleware
+func (sh *strictHandler) DeleteIglooPreset(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request DeleteIglooPresetRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteIglooPreset(ctx, request.(DeleteIglooPresetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteIglooPreset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteIglooPresetResponseObject); ok {
+		if err := validResponse.VisitDeleteIglooPresetResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

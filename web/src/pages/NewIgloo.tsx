@@ -16,6 +16,7 @@ type Requestable = { max_days: number; fields: SettingDefinition[]; categories: 
 type Settings = Record<string, unknown>
 type Loaded = { choices: Choices; ents: Map<string, Entitlement>; defaults: Settings; requestable: Requestable }
 type Row = Clone & { id: number }
+type Preset = components['schemas']['IglooPreset']
 
 /** How long the dialog waits after the last change before it checks the settings (spec §6). */
 const checkAfter = 300
@@ -310,6 +311,15 @@ function SetUp({ loaded, taken, onDirty, onCancel, onCreated }: { loaded: Loaded
           </p>
         )}
         {asked && <p className="notice" role="status">{asked}</p>}
+        <Presets
+          current={{ template_id: template, settings: chosen() }}
+          onUse={(p) => {
+            onDirty()
+            // Checked again by the live check, as entitlements may have changed since it was saved (spec §6).
+            setSettings({ ...defaults, ...p.settings })
+            if (usable.some((t) => t.id === p.template_id)) setTemplate(p.template_id)
+          }}
+        />
         <div className="new-igloo__buttons">
           <Button
             onClick={() => {
@@ -339,6 +349,119 @@ function SetUp({ loaded, taken, onDirty, onCancel, onCreated }: { loaded: Loaded
         />
       )}
     </div>
+  )
+}
+
+/** Up to five named sets of choices to start from (spec §6), saved and deleted here. */
+function Presets({ current, onUse }: { current: { template_id: string; settings: Settings }; onUse: (p: Preset) => void }) {
+  const [presets, setPresets] = useState<Preset[]>()
+  const [saving, setSaving] = useState(false)
+  const load = () => getJSON<{ presets: Preset[] }>('/api/me/igloo-presets').then((r) => setPresets(r.presets), () => setPresets([]))
+  useEffect(() => {
+    load()
+  }, [])
+  if (!presets) return null
+  return (
+    <div className="new-igloo__presets" data-tour="new-igloo-presets">
+      {presets.length > 0 && (
+        <Select
+          label="Start from a preset"
+          value=""
+          onChange={(e) => {
+            const p = presets.find((x) => x.id === e.target.value)
+            if (p) onUse(p)
+          }}
+        >
+          <option value="">Choose a preset</option>
+          {presets.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </Select>
+      )}
+      <div>
+        <Button variant="ghost" onClick={() => setSaving(true)} data-tour="new-igloo-save-preset">
+          Save as my preset
+        </Button>
+      </div>
+      {saving && (
+        <SavePreset
+          presets={presets}
+          current={current}
+          onClose={() => setSaving(false)}
+          onChanged={() => {
+            load()
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function SavePreset({ presets, current, onClose, onChanged }: { presets: Preset[]; current: { template_id: string; settings: Settings }; onClose: () => void; onChanged: () => void }) {
+  const formId = useId()
+  const [name, setName] = useState('')
+  const [sending, setSending] = useState(false)
+  const [problem, setProblem] = useState('')
+  const full = presets.length >= 5 && !presets.some((p) => p.name === name.trim())
+  const save = (e: FormEvent) => {
+    e.preventDefault()
+    if (!name.trim()) return setProblem('Give the preset a name.')
+    setSending(true)
+    setProblem('')
+    sendJSON<Preset>('POST', '/api/me/igloo-presets', { name: name.trim(), ...current }).then(
+      () => {
+        onChanged()
+        onClose()
+      },
+      (err: unknown) => {
+        setSending(false)
+        const { detail } = err instanceof ApiError ? err : new ApiError(0)
+        setProblem(detail || 'Unable to save the preset. Check your connection and try again.')
+      },
+    )
+  }
+  const remove = (p: Preset) =>
+    sendJSON('DELETE', `/api/me/igloo-presets/${p.id}`).then(onChanged, () => setProblem(`Unable to delete ${p.name}. Check your connection and try again.`))
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Save as my preset"
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" type="submit" form={formId} loading={sending} disabled={full} data-tour="new-igloo-preset-save">
+            Save preset
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} className="page__form" onSubmit={save} noValidate>
+        <TextField
+          label="Preset name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={60}
+          help={full ? 'You have 5 presets. Delete one below, or use the name of one to replace it.' : 'The template and settings chosen now. A preset of the same name is replaced.'}
+          error={problem || undefined}
+          autoComplete="off"
+        />
+      </form>
+      {presets.length > 0 && (
+        <ul className="rows" aria-label="Your presets">
+          {presets.map((p) => (
+            <li key={p.id} className="rows__split">
+              <span className="rows__grow">{p.name}</span>
+              <Button variant="ghost" aria-label={`Delete ${p.name}`} onClick={() => remove(p)}>
+                Delete
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Dialog>
   )
 }
 
