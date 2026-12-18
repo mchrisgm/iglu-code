@@ -59,6 +59,25 @@ type Status struct {
 	DiskUsed      uint64 `json:"disk_used_bytes"`
 }
 
+// Config is POST /apply-config (spec §12.4): what the igloo's settings say
+// about code-server and the dev user. The agent decides which files that
+// means; Iglu never names a path or a command.
+// shortcut: code-server flags and sudo only. The extension gallery and
+// allowlist, proxy variables, registry files and CA bundles join it with
+// registries and the egress proxy (§9, §7, P1); the command-audit hook,
+// secret scanning and settings sync with their features (§12.13, §12.12, §26).
+type Config struct {
+	FileDownloads bool `json:"file_downloads"`
+	FileUploads   bool `json:"file_uploads"`
+	Sudo          bool `json:"sudo"`
+}
+
+// Applied is the answer to POST /apply-config: the services the agent
+// restarted because their configuration changed.
+type Applied struct {
+	Restarted []string `json:"restarted"`
+}
+
 // Fingerprint is how a certificate is pinned: lower-case hex SHA-256 of its
 // DER bytes.
 func Fingerprint(der []byte) string {
@@ -138,6 +157,12 @@ func (c *Client) Status(ctx context.Context) (Status, error) {
 // Heartbeat implements POST /heartbeat: the agent is up and answering.
 func (c *Client) Heartbeat(ctx context.Context) error {
 	return c.do(ctx, http.MethodPost, "/heartbeat", nil, nil)
+}
+
+// ApplyConfig implements POST /apply-config.
+func (c *Client) ApplyConfig(ctx context.Context, cfg Config) (Applied, error) {
+	var a Applied
+	return a, c.do(ctx, http.MethodPost, "/apply-config", cfg, &a)
 }
 
 // Sync implements POST /sync: the agent flushes the igloo's disks.

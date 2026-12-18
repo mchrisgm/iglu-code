@@ -20,6 +20,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"os/exec"
 	"os/signal"
 	"strings"
 	"syscall"
@@ -79,6 +80,9 @@ func run(ctx context.Context, args []string, stderr io.Writer) error {
 	srv := &agent.Server{
 		Iglu: igluIP, ControlHash: control, Version: version, Started: time.Now(),
 		Root: "/", Now: time.Now, Sync: syscall.Sync,
+		Files: agent.DefaultFiles(func(unit string) error {
+			return exec.CommandContext(ctx, "systemctl", "restart", unit).Run() //nolint:gosec // units come from agent.Files, never from Iglu
+		}),
 	}
 	hs := &http.Server{
 		Addr: fmt.Sprintf(":%d", agentapi.Port), Handler: srv.Handler(),

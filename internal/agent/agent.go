@@ -40,6 +40,8 @@ type Server struct {
 	Now  func() time.Time
 	// Sync flushes the disks (syscall.Sync outside tests).
 	Sync func()
+	// Files is where apply-config writes.
+	Files Files
 }
 
 // Handler returns the agent's routes behind the address, token and
@@ -52,6 +54,7 @@ func (s *Server) Handler() http.Handler {
 		s.Sync()
 		w.WriteHeader(http.StatusNoContent)
 	})
+	mux.HandleFunc("POST /apply-config", s.applyConfig)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if reason := agentapi.Authorize(r, s.Iglu, s.ControlHash, s.Now()); reason != "" {
 			slog.Warn("a call to the agent was refused", "from", r.RemoteAddr, "path", r.URL.Path, "reason", reason)
@@ -117,9 +120,16 @@ func Certificate(dir string) (tls.Certificate, error) {
 }
 
 // writeFile writes a file only root can read, replacing it whole.
-func writeFile(name string, data []byte) error {
+func writeFile(name string, data []byte) error { return writeMode(name, data, 0o600) }
+
+// writeMode replaces a file whole with the given mode, so a reader never
+// sees half of it.
+func writeMode(name string, data []byte, mode os.FileMode) error {
 	tmp := name + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	if err := os.WriteFile(tmp, data, mode); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp, mode); err != nil { // WriteFile's mode passes through the umask
 		return err
 	}
 	if err := os.Rename(tmp, name); err != nil {

@@ -2976,3 +2976,31 @@ themselves, "including nested groups". It does not say what
   key; a loop enrols every started mock igloo each second through the real `Enrol`
   checks, and Iglu dials a fake agent that answers `/status`.
 - **Not yet.** Token rotation on resume and revocation on quarantine (row 17 and P1).
+
+## D-123: What apply-config does in P0 (§12.4)
+
+- **Iglu sends values, the agent picks the files.** `POST /apply-config` takes
+  `{file_downloads, file_uploads, sudo}` (unknown fields refused, 64 KB cap). Iglu
+  derives them from the igloo's settings: downloads only when `features.file_download`
+  is `on` (with `approval` the only way out is the Downloads panel, §16), uploads only
+  when `features.file_upload` is `on`, sudo from `features.sudo`.
+- **code-server through its config file.** Checked against code-server's
+  `src/node/cli.ts`: the YAML config file's `key: true` becomes `--key`, and the flags
+  `disable-file-downloads`, `disable-file-uploads`, `disable-telemetry` and
+  `disable-update-check` exist. The agent writes `/etc/iglu/code-server.yaml` (0644,
+  `bind-addr: 0.0.0.0:8080`, `auth: none`), which the template's `code-server.service`
+  names in `CODE_SERVER_CONFIG`. A control that is off is left out rather than written
+  as `false`, because code-server would pass `--key=false`.
+- **Restart only what changed.** The file is compared byte for byte; code-server is
+  restarted (`systemctl restart code-server.service`, a fixed command) only when it
+  changes.
+- **sudo.** `/etc/sudoers.d/iglu-dev` holds `dev ALL=(ALL:ALL) NOPASSWD: ALL` (0440)
+  when on, and is removed when off. Its content is fixed, so it cannot break sudoers.
+- **Extensions are left for P1.** VS Code's `extensions.allowed` is an application
+  setting the `dev` user can edit in code-server, and the gallery is set through the
+  openvsx registry (§9, P1). Without the egress proxy (§7, P1) neither is a control, so
+  both come with registries.
+- **Settings hash.** After a successful apply, `igloos.settings_hash` is the SHA-256 of
+  the JSON sent, for the reconcile loop (14f) to spot drift.
+- **Step order.** `agent`, `settings`, `snapshot`, so the `base` snapshot holds the
+  applied configuration.

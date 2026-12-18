@@ -107,7 +107,12 @@ WHERE id = (
     WHERE status = 'configuring' AND status_detail = 'Waiting for the agent'
     ORDER BY status_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-RETURNING id, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed;
+RETURNING id, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json;
+
+-- name: SetIglooSettingsHash :exec
+-- Records the hash of the configuration the agent last applied, which the
+-- reconcile loop compares (spec §12.5).
+UPDATE igloos SET settings_hash = @settings_hash WHERE id = @id;
 
 -- name: SetIglooAgentVersion :exec
 UPDATE igloos SET agent_version = @agent_version WHERE id = @id;

@@ -32,6 +32,7 @@ func serve(t *testing.T, iglu netip.Addr) (netip.AddrPort, string, *int) {
 		Iglu: iglu, ControlHash: agentapi.Hash(control), Version: "2026.12.1",
 		Started: time.Now().Add(-time.Minute), Root: t.TempDir(), Now: time.Now, Sync: func() { syncs++ },
 	}
+	s.Files, _ = testFiles(t)
 	ts := httptest.NewUnstartedServer(s.Handler())
 	ts.TLS = &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}}
 	ts.StartTLS()
@@ -185,3 +186,5 @@ func TestEnrolReportsARefusal(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+func mustLoopback() netip.Addr { return netip.MustParseAddr("127.0.0.1") }

@@ -50,7 +50,7 @@ WHERE id = (
     WHERE status = 'configuring' AND status_detail = 'Waiting for the agent'
     ORDER BY status_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-RETURNING id, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed
+RETURNING id, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json
 `
 
 type ClaimEnrolledIglooRow struct {
@@ -60,6 +60,7 @@ type ClaimEnrolledIglooRow struct {
 	Ip                   *netip.Addr
 	AgentCertFingerprint string
 	AgentControlSealed   []byte
+	SettingsJson         []byte
 }
 
 // Takes the igloo that enrolled longest ago for its first configure (spec
@@ -75,6 +76,7 @@ func (q *Queries) ClaimEnrolledIgloo(ctx context.Context) (ClaimEnrolledIglooRow
 		&i.Ip,
 		&i.AgentCertFingerprint,
 		&i.AgentControlSealed,
+		&i.SettingsJson,
 	)
 	return i, err
 }
@@ -478,6 +480,22 @@ type SetIglooNodeParams struct {
 
 func (q *Queries) SetIglooNode(ctx context.Context, arg SetIglooNodeParams) error {
 	_, err := q.db.Exec(ctx, setIglooNode, arg.Node, arg.ID)
+	return err
+}
+
+const setIglooSettingsHash = `-- name: SetIglooSettingsHash :exec
+UPDATE igloos SET settings_hash = $1 WHERE id = $2
+`
+
+type SetIglooSettingsHashParams struct {
+	SettingsHash string
+	ID           pgtype.UUID
+}
+
+// Records the hash of the configuration the agent last applied, which the
+// reconcile loop compares (spec §12.5).
+func (q *Queries) SetIglooSettingsHash(ctx context.Context, arg SetIglooSettingsHashParams) error {
+	_, err := q.db.Exec(ctx, setIglooSettingsHash, arg.SettingsHash, arg.ID)
 	return err
 }
 
