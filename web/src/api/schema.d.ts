@@ -627,8 +627,66 @@ export interface paths {
          */
         get: operations["listGroupMembers"];
         put?: never;
-        post?: never;
+        /**
+         * Add people to a group by hand.
+         * @description Needs `groups.members.manage` for the group and a sign-in from the
+         *     last few minutes. All of them or none, at most 1,000 at a time.
+         *     Someone who is a member already gets the new end. 422
+         *     `unknown_member` when one of them is not a person in Iglu, 409
+         *     `builtin_group` for a built-in group.
+         */
+        post: operations["addGroupMembers"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/groups/{group}/members/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add people from a pasted list or a CSV file, with a preview.
+         * @description Needs `groups.members.manage` for the group and a sign-in from the
+         *     last few minutes. Each entry is a UPN, an email address or a GitHub
+         *     login, matched whatever the case. `list` splits the text at line
+         *     ends, commas, semicolons and spaces. `csv` reads the first column of
+         *     each row and skips a header row. Without `apply` nothing changes and
+         *     the answer is the preview: every entry with the person it matched
+         *     or why it will be skipped. With `apply`, the entries that matched
+         *     are added and the rest are skipped. At most 1,000 entries.
+         */
+        post: operations["importGroupMembers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/groups/{group}/members/{user}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take away a membership that was added by hand.
+         * @description Needs `groups.members.manage` for the group and a sign-in from the
+         *     last few minutes. 409 `not_direct` when the person was not added by
+         *     hand: someone who is a member through a linked group stays until the
+         *     link is removed.
+         */
+        delete: operations["removeGroupMember"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1272,6 +1330,24 @@ export interface components {
             owners?: string[];
             /** @description Replaces the groups it is nested under. */
             parents?: string[];
+        };
+        GroupImport: {
+            /** @description How many people were added or given the new end; 0 for a preview. */
+            added: number;
+            rows: components["schemas"]["GroupImportRow"][];
+        };
+        GroupImportRow: {
+            /** @description The entry as it was given. */
+            input: string;
+            /**
+             * @description `ok` will be added; `already_member` is a member by hand already
+             *     and gets the new end; `duplicate` names someone an earlier entry
+             *     names; `not_found` matches nobody who has signed in to Iglu;
+             *     `ambiguous` matches more than one person.
+             * @enum {string}
+             */
+            status: "ok" | "already_member" | "duplicate" | "not_found" | "ambiguous";
+            user?: components["schemas"]["NamedRef"];
         };
         /**
          * @description A link to a group at a sign-in provider. Whoever holds it is a member
@@ -2264,6 +2340,109 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    addGroupMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    users: string[];
+                    /**
+                     * Format: date-time
+                     * @description When the memberships end. Left out, they do not end.
+                     */
+                    expires_at?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Added. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    importGroupMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    format: "list" | "csv";
+                    text: string;
+                    /**
+                     * Format: date-time
+                     * @description When the memberships end. Left out, they do not end.
+                     */
+                    expires_at?: string;
+                    /** @description Add the people that matched. Left out or false, only preview. */
+                    apply?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Every entry and what happens to it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupImport"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    removeGroupMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     suspendUser: {

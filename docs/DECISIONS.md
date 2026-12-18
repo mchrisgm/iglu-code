@@ -1700,3 +1700,28 @@ and the two REST calls. A real sign-in needs a GitHub App.
 - **Owners are replaced through `PATCH`** for now; the `/owners`, `/members`
   and `/external-links` routes, and what a group's owners may do without an
   admin role, are the next slices (STATUS rows 11b3 to 11b5).
+
+## D-075: Adding, importing and removing group members through the API (§5.1, §28)
+
+- **Three routes, all needing `groups.members.manage` for the group** and a
+  recent sign-in: `POST /groups/{group}/members` (people by id, all or none),
+  `POST /groups/{group}/members/import` and
+  `DELETE /groups/{group}/members/{user}`.
+- **One import route serves the pasted list and the CSV file.** `list` splits
+  at line ends, commas, semicolons and spaces. `csv` reads the first column
+  and skips a first row whose first cell is a heading such as `upn` or
+  `email`; other columns are ignored.
+- **An entry is a UPN, an email address or a GitHub login**, matched whatever
+  the case against people's email and their logins at every provider,
+  including an account that is switched off (it still names the person).
+- **The validation preview is the same call without `apply`.** Each entry
+  comes back as `ok`, `already_member`, `duplicate`, `not_found` or
+  `ambiguous`. With `apply`, the people that matched are added and the rest
+  are skipped, so three unknown names do not block a file of five hundred.
+  The preview needs the recent sign-in too, as every admin `POST` does.
+- **Someone who has not signed in yet is `not_found`.** Pending members
+  (§4.2) are a later tier; the status is where they will show.
+- **One end date for the whole import**, as for adding by hand. A date per
+  row can come with a second CSV column if it is asked for.
+- **A name that matches two people is `ambiguous` and skipped**, never
+  guessed.

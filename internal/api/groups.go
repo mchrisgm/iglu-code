@@ -141,6 +141,7 @@ var groupRefusals = map[string]int{
 	"invalid": http.StatusUnprocessableEntity, "no_owner": http.StatusUnprocessableEntity, "unknown_owner": http.StatusUnprocessableEntity,
 	"unknown_parent": http.StatusUnprocessableEntity, "builtin_parent": http.StatusUnprocessableEntity,
 	"cycle": http.StatusUnprocessableEntity, "too_deep": http.StatusUnprocessableEntity,
+	"unknown_member": http.StatusUnprocessableEntity, "not_direct": http.StatusConflict,
 }
 
 // groupRefusal turns a *groups.Problem into its answer. Any other error,
@@ -292,6 +293,63 @@ func (s *Server) DeleteGroup(ctx context.Context, request DeleteGroupRequestObje
 	return DeleteGroup204Response{}, nil
 }
 
+// AddGroupMembers adds people to a group by hand, all or none (spec §5.1).
+func (s *Server) AddGroupMembers(ctx context.Context, request AddGroupMembersRequestObject) (AddGroupMembersResponseObject, error) {
+	session, _ := currentSession(ctx)
+	err := s.groups.AddMembers(ctx, request.Group.String(), session.UserID, *ids(&request.Body.Users), request.Body.ExpiresAt)
+	if r, ok := groupRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	slog.InfoContext(ctx, "group members added", "group_id", request.Group.String(), "people", len(request.Body.Users), "by", session.UserID)
+	return AddGroupMembers204Response{}, nil
+}
+
+// ImportGroupMembers previews, then adds, the people named in a pasted list
+// or a CSV file (spec §5.1).
+func (s *Server) ImportGroupMembers(ctx context.Context, request ImportGroupMembersRequestObject) (ImportGroupMembersResponseObject, error) {
+	session, _ := currentSession(ctx)
+	body := request.Body
+	rows, added, err := s.groups.Import(ctx, request.Group.String(), session.UserID, string(body.Format), body.Text, body.ExpiresAt, deref(body.Apply))
+	if r, ok := groupRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := ImportGroupMembers200JSONResponse{Added: added, Rows: make([]GroupImportRow, len(rows))}
+	for i, row := range rows {
+		out.Rows[i] = GroupImportRow{Input: row.Input, Status: GroupImportRowStatus(row.Status)}
+		if row.User.ID != "" {
+			user, err := namedRef(row.User)
+			if err != nil {
+				return nil, err
+			}
+			out.Rows[i].User = &user
+		}
+	}
+	if added > 0 {
+		slog.InfoContext(ctx, "group members added", "group_id", request.Group.String(), "people", added, "by", session.UserID)
+	}
+	return out, nil
+}
+
+// RemoveGroupMember takes away a membership that was added by hand.
+func (s *Server) RemoveGroupMember(ctx context.Context, request RemoveGroupMemberRequestObject) (RemoveGroupMemberResponseObject, error) {
+	session, _ := currentSession(ctx)
+	err := s.groups.RemoveMember(ctx, request.Group.String(), request.User.String())
+	if r, ok := groupRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	slog.InfoContext(ctx, "group member removed", "group_id", request.Group.String(), "user_id", request.User.String(), "by", session.UserID)
+	return RemoveGroupMember204Response{}, nil
+}
+
 func refIDs(refs []groups.Ref) []string {
 	out := make([]string, len(refs))
 	for i, r := range refs {
@@ -300,6 +358,9 @@ func refIDs(refs []groups.Ref) []string {
 	return out
 }
 
-func (r refused) VisitCreateGroupResponse(w http.ResponseWriter) error { return r.write(w) }
-func (r refused) VisitChangeGroupResponse(w http.ResponseWriter) error { return r.write(w) }
-func (r refused) VisitDeleteGroupResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitCreateGroupResponse(w http.ResponseWriter) error        { return r.write(w) }
+func (r refused) VisitChangeGroupResponse(w http.ResponseWriter) error        { return r.write(w) }
+func (r refused) VisitDeleteGroupResponse(w http.ResponseWriter) error        { return r.write(w) }
+func (r refused) VisitAddGroupMembersResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r refused) VisitImportGroupMembersResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitRemoveGroupMemberResponse(w http.ResponseWriter) error  { return r.write(w) }

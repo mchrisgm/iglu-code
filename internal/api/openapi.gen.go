@@ -74,6 +74,33 @@ func (e AssignmentScopeType) Valid() bool {
 	}
 }
 
+// Defines values for GroupImportRowStatus.
+const (
+	GroupImportRowStatusAlreadyMember GroupImportRowStatus = "already_member"
+	GroupImportRowStatusAmbiguous     GroupImportRowStatus = "ambiguous"
+	GroupImportRowStatusDuplicate     GroupImportRowStatus = "duplicate"
+	GroupImportRowStatusNotFound      GroupImportRowStatus = "not_found"
+	GroupImportRowStatusOk            GroupImportRowStatus = "ok"
+)
+
+// Valid indicates whether the value is a known member of the GroupImportRowStatus enum.
+func (e GroupImportRowStatus) Valid() bool {
+	switch e {
+	case GroupImportRowStatusAlreadyMember:
+		return true
+	case GroupImportRowStatusAmbiguous:
+		return true
+	case GroupImportRowStatusDuplicate:
+		return true
+	case GroupImportRowStatusNotFound:
+		return true
+	case GroupImportRowStatusOk:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	HealthStatusOk HealthStatus = "ok"
@@ -229,52 +256,70 @@ func (e SettingDefinitionScopes) Valid() bool {
 
 // Defines values for SettingDefinitionType.
 const (
-	Bool           SettingDefinitionType = "bool"
-	Cidr           SettingDefinitionType = "cidr"
-	Cron           SettingDefinitionType = "cron"
-	Domain         SettingDefinitionType = "domain"
-	Duration       SettingDefinitionType = "duration"
-	Enum           SettingDefinitionType = "enum"
-	Int            SettingDefinitionType = "int"
-	List           SettingDefinitionType = "list"
-	NamingTemplate SettingDefinitionType = "naming_template"
-	Number         SettingDefinitionType = "number"
-	Object         SettingDefinitionType = "object"
-	Regex          SettingDefinitionType = "regex"
-	SecretRef      SettingDefinitionType = "secret_ref"
-	String         SettingDefinitionType = "string"
+	SettingDefinitionTypeBool           SettingDefinitionType = "bool"
+	SettingDefinitionTypeCidr           SettingDefinitionType = "cidr"
+	SettingDefinitionTypeCron           SettingDefinitionType = "cron"
+	SettingDefinitionTypeDomain         SettingDefinitionType = "domain"
+	SettingDefinitionTypeDuration       SettingDefinitionType = "duration"
+	SettingDefinitionTypeEnum           SettingDefinitionType = "enum"
+	SettingDefinitionTypeInt            SettingDefinitionType = "int"
+	SettingDefinitionTypeList           SettingDefinitionType = "list"
+	SettingDefinitionTypeNamingTemplate SettingDefinitionType = "naming_template"
+	SettingDefinitionTypeNumber         SettingDefinitionType = "number"
+	SettingDefinitionTypeObject         SettingDefinitionType = "object"
+	SettingDefinitionTypeRegex          SettingDefinitionType = "regex"
+	SettingDefinitionTypeSecretRef      SettingDefinitionType = "secret_ref"
+	SettingDefinitionTypeString         SettingDefinitionType = "string"
 )
 
 // Valid indicates whether the value is a known member of the SettingDefinitionType enum.
 func (e SettingDefinitionType) Valid() bool {
 	switch e {
-	case Bool:
+	case SettingDefinitionTypeBool:
 		return true
-	case Cidr:
+	case SettingDefinitionTypeCidr:
 		return true
-	case Cron:
+	case SettingDefinitionTypeCron:
 		return true
-	case Domain:
+	case SettingDefinitionTypeDomain:
 		return true
-	case Duration:
+	case SettingDefinitionTypeDuration:
 		return true
-	case Enum:
+	case SettingDefinitionTypeEnum:
 		return true
-	case Int:
+	case SettingDefinitionTypeInt:
 		return true
-	case List:
+	case SettingDefinitionTypeList:
 		return true
-	case NamingTemplate:
+	case SettingDefinitionTypeNamingTemplate:
 		return true
-	case Number:
+	case SettingDefinitionTypeNumber:
 		return true
-	case Object:
+	case SettingDefinitionTypeObject:
 		return true
-	case Regex:
+	case SettingDefinitionTypeRegex:
 		return true
-	case SecretRef:
+	case SettingDefinitionTypeSecretRef:
 		return true
-	case String:
+	case SettingDefinitionTypeString:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImportGroupMembersJSONBodyFormat.
+const (
+	ImportGroupMembersJSONBodyFormatCsv  ImportGroupMembersJSONBodyFormat = "csv"
+	ImportGroupMembersJSONBodyFormatList ImportGroupMembersJSONBodyFormat = "list"
+)
+
+// Valid indicates whether the value is a known member of the ImportGroupMembersJSONBodyFormat enum.
+func (e ImportGroupMembersJSONBodyFormat) Valid() bool {
+	switch e {
+	case ImportGroupMembersJSONBodyFormatCsv:
+		return true
+	case ImportGroupMembersJSONBodyFormatList:
 		return true
 	default:
 		return false
@@ -540,6 +585,34 @@ type GroupDraft struct {
 	// Parents The groups to nest it under.
 	Parents *[]openapi_types.UUID `json:"parents,omitempty"`
 }
+
+// GroupImport defines model for GroupImport.
+type GroupImport struct {
+	// Added How many people were added or given the new end; 0 for a preview.
+	Added int              `json:"added"`
+	Rows  []GroupImportRow `json:"rows"`
+}
+
+// GroupImportRow defines model for GroupImportRow.
+type GroupImportRow struct {
+	// Input The entry as it was given.
+	Input string `json:"input"`
+
+	// Status `ok` will be added; `already_member` is a member by hand already
+	// and gets the new end; `duplicate` names someone an earlier entry
+	// names; `not_found` matches nobody who has signed in to Iglu;
+	// `ambiguous` matches more than one person.
+	Status GroupImportRowStatus `json:"status"`
+
+	// User A group or a person, by id and name.
+	User *NamedRef `json:"user,omitempty"`
+}
+
+// GroupImportRowStatus `ok` will be added; `already_member` is a member by hand already
+// and gets the new end; `duplicate` names someone an earlier entry
+// names; `not_found` matches nobody who has signed in to Iglu;
+// `ambiguous` matches more than one person.
+type GroupImportRowStatus string
 
 // GroupLink A link to a group at a sign-in provider. Whoever holds it is a member
 // while they do.
@@ -951,6 +1024,27 @@ type SettingValue struct {
 // Provider defines model for Provider.
 type Provider = ProviderID
 
+// AddGroupMembersJSONBody defines body for AddGroupMembers for application/json ContentType.
+type AddGroupMembersJSONBody struct {
+	// ExpiresAt When the memberships end. Left out, they do not end.
+	ExpiresAt *time.Time           `json:"expires_at,omitempty"`
+	Users     []openapi_types.UUID `json:"users"`
+}
+
+// ImportGroupMembersJSONBody defines body for ImportGroupMembers for application/json ContentType.
+type ImportGroupMembersJSONBody struct {
+	// Apply Add the people that matched. Left out or false, only preview.
+	Apply *bool `json:"apply,omitempty"`
+
+	// ExpiresAt When the memberships end. Left out, they do not end.
+	ExpiresAt *time.Time                       `json:"expires_at,omitempty"`
+	Format    ImportGroupMembersJSONBodyFormat `json:"format"`
+	Text      string                           `json:"text"`
+}
+
+// ImportGroupMembersJSONBodyFormat defines model for ImportGroupMembersJSONBody.Format.
+type ImportGroupMembersJSONBodyFormat string
+
 // FindPeopleForRolesParams defines parameters for FindPeopleForRoles.
 type FindPeopleForRolesParams struct {
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
@@ -1027,6 +1121,12 @@ type CreateGroupJSONRequestBody = GroupDraft
 // ChangeGroupJSONRequestBody defines body for ChangeGroup for application/json ContentType.
 type ChangeGroupJSONRequestBody = GroupChange
 
+// AddGroupMembersJSONRequestBody defines body for AddGroupMembers for application/json ContentType.
+type AddGroupMembersJSONRequestBody AddGroupMembersJSONBody
+
+// ImportGroupMembersJSONRequestBody defines body for ImportGroupMembers for application/json ContentType.
+type ImportGroupMembersJSONRequestBody ImportGroupMembersJSONBody
+
 // CreateRoleAssignmentJSONRequestBody defines body for CreateRoleAssignment for application/json ContentType.
 type CreateRoleAssignmentJSONRequestBody = NewRoleAssignment
 
@@ -1071,6 +1171,15 @@ type ServerInterface interface {
 	// ListGroupMembers The people in a group, and how each one belongs.
 	// (GET /api/admin/groups/{group}/members)
 	ListGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
+	// AddGroupMembers Add people to a group by hand.
+	// (POST /api/admin/groups/{group}/members)
+	AddGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
+	// ImportGroupMembers Add people from a pasted list or a CSV file, with a preview.
+	// (POST /api/admin/groups/{group}/members/import)
+	ImportGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
+	// RemoveGroupMember Take away a membership that was added by hand.
+	// (DELETE /api/admin/groups/{group}/members/{user})
+	RemoveGroupMember(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, user openapi_types.UUID)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(w http.ResponseWriter, r *http.Request)
@@ -1367,6 +1476,93 @@ func (siw *ServerInterfaceWrapper) ListGroupMembers(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListGroupMembers(w, r, group)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddGroupMembers operation middleware
+func (siw *ServerInterfaceWrapper) AddGroupMembers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddGroupMembers(w, r, group)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ImportGroupMembers operation middleware
+func (siw *ServerInterfaceWrapper) ImportGroupMembers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportGroupMembers(w, r, group)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveGroupMember operation middleware
+func (siw *ServerInterfaceWrapper) RemoveGroupMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "user" -------------
+	var user openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveGroupMember(w, r, group, user)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2368,6 +2564,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.GetGroup)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.ChangeGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}/members", wrapper.ListGroupMembers)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups/{group}/members", wrapper.AddGroupMembers)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups/{group}/members/import", wrapper.ImportGroupMembers)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/groups/{group}/members/{user}", wrapper.RemoveGroupMember)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/suspend", wrapper.SuspendUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/reinstate", wrapper.ReinstateUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/signout", wrapper.SignOutUser)
@@ -2991,6 +3190,259 @@ func (response ListGroupMembers404JSONResponse) VisitListGroupMembersResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddGroupMembersRequestObject struct {
+	Group openapi_types.UUID `json:"group"`
+	Body  *AddGroupMembersJSONRequestBody
+}
+
+type AddGroupMembersResponseObject interface {
+	VisitAddGroupMembersResponse(w http.ResponseWriter) error
+}
+
+type AddGroupMembers204Response struct {
+}
+
+func (response AddGroupMembers204Response) VisitAddGroupMembersResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AddGroupMembers401JSONResponse struct{ ErrorJSONResponse }
+
+func (response AddGroupMembers401JSONResponse) VisitAddGroupMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddGroupMembers403JSONResponse Error
+
+func (response AddGroupMembers403JSONResponse) VisitAddGroupMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddGroupMembers404JSONResponse Error
+
+func (response AddGroupMembers404JSONResponse) VisitAddGroupMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddGroupMembers409JSONResponse Error
+
+func (response AddGroupMembers409JSONResponse) VisitAddGroupMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddGroupMembers422JSONResponse Error
+
+func (response AddGroupMembers422JSONResponse) VisitAddGroupMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportGroupMembersRequestObject struct {
+	Group openapi_types.UUID `json:"group"`
+	Body  *ImportGroupMembersJSONRequestBody
+}
+
+type ImportGroupMembersResponseObject interface {
+	VisitImportGroupMembersResponse(w http.ResponseWriter) error
+}
+
+type ImportGroupMembers200JSONResponse GroupImport
+
+func (response ImportGroupMembers200JSONResponse) VisitImportGroupMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportGroupMembers401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ImportGroupMembers401JSONResponse) VisitImportGroupMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportGroupMembers403JSONResponse Error
+
+func (response ImportGroupMembers403JSONResponse) VisitImportGroupMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportGroupMembers404JSONResponse Error
+
+func (response ImportGroupMembers404JSONResponse) VisitImportGroupMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportGroupMembers409JSONResponse Error
+
+func (response ImportGroupMembers409JSONResponse) VisitImportGroupMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportGroupMembers422JSONResponse Error
+
+func (response ImportGroupMembers422JSONResponse) VisitImportGroupMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveGroupMemberRequestObject struct {
+	Group openapi_types.UUID `json:"group"`
+	User  openapi_types.UUID `json:"user"`
+}
+
+type RemoveGroupMemberResponseObject interface {
+	VisitRemoveGroupMemberResponse(w http.ResponseWriter) error
+}
+
+type RemoveGroupMember204Response struct {
+}
+
+func (response RemoveGroupMember204Response) VisitRemoveGroupMemberResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveGroupMember401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RemoveGroupMember401JSONResponse) VisitRemoveGroupMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveGroupMember403JSONResponse Error
+
+func (response RemoveGroupMember403JSONResponse) VisitRemoveGroupMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveGroupMember404JSONResponse Error
+
+func (response RemoveGroupMember404JSONResponse) VisitRemoveGroupMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveGroupMember409JSONResponse Error
+
+func (response RemoveGroupMember409JSONResponse) VisitRemoveGroupMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5074,6 +5526,15 @@ type StrictServerInterface interface {
 	// ListGroupMembers The people in a group, and how each one belongs.
 	// (GET /api/admin/groups/{group}/members)
 	ListGroupMembers(ctx context.Context, request ListGroupMembersRequestObject) (ListGroupMembersResponseObject, error)
+	// AddGroupMembers Add people to a group by hand.
+	// (POST /api/admin/groups/{group}/members)
+	AddGroupMembers(ctx context.Context, request AddGroupMembersRequestObject) (AddGroupMembersResponseObject, error)
+	// ImportGroupMembers Add people from a pasted list or a CSV file, with a preview.
+	// (POST /api/admin/groups/{group}/members/import)
+	ImportGroupMembers(ctx context.Context, request ImportGroupMembersRequestObject) (ImportGroupMembersResponseObject, error)
+	// RemoveGroupMember Take away a membership that was added by hand.
+	// (DELETE /api/admin/groups/{group}/members/{user})
+	RemoveGroupMember(ctx context.Context, request RemoveGroupMemberRequestObject) (RemoveGroupMemberResponseObject, error)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(ctx context.Context, request ListPermissionsRequestObject) (ListPermissionsResponseObject, error)
@@ -5466,6 +5927,99 @@ func (sh *strictHandler) ListGroupMembers(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListGroupMembersResponseObject); ok {
 		if err := validResponse.VisitListGroupMembersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddGroupMembers operation middleware
+func (sh *strictHandler) AddGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID) {
+	var request AddGroupMembersRequestObject
+
+	request.Group = group
+
+	var body AddGroupMembersJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddGroupMembers(ctx, request.(AddGroupMembersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddGroupMembers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddGroupMembersResponseObject); ok {
+		if err := validResponse.VisitAddGroupMembersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ImportGroupMembers operation middleware
+func (sh *strictHandler) ImportGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID) {
+	var request ImportGroupMembersRequestObject
+
+	request.Group = group
+
+	var body ImportGroupMembersJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ImportGroupMembers(ctx, request.(ImportGroupMembersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportGroupMembers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportGroupMembersResponseObject); ok {
+		if err := validResponse.VisitImportGroupMembersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveGroupMember operation middleware
+func (sh *strictHandler) RemoveGroupMember(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, user openapi_types.UUID) {
+	var request RemoveGroupMemberRequestObject
+
+	request.Group = group
+	request.User = user
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveGroupMember(ctx, request.(RemoveGroupMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveGroupMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveGroupMemberResponseObject); ok {
+		if err := validResponse.VisitRemoveGroupMemberResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
