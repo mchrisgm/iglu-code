@@ -205,6 +205,12 @@ func definitions(keep func(registry.Definition) bool) SettingsRegistry {
 		if len(d.Allowed) > 0 {
 			def.Allowed = &d.Allowed
 		}
+		if d.ZeroIsUnlimited {
+			def.ZeroIsUnlimited = &d.ZeroIsUnlimited
+		}
+		if d.EmptyMeansAll {
+			def.EmptyMeansAll = &d.EmptyMeansAll
+		}
 		for _, scope := range d.Scopes {
 			def.Scopes = append(def.Scopes, SettingDefinitionScopes(scope))
 		}

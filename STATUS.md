@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** the access request screens (row 11k2).
+**Next task:** the deciders' queue screen (row 11k2b).
 
 ## Open pull requests
 
-- `feat/p0-5.5-access-requests`: access requests and temporary grants, backend (§5.5).
+- `feat/p0-5.5-access-request-screens`: Profile → What you can use, Request access, your requests (§5.5).
 
 ## Merged pull requests
 
@@ -107,6 +107,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#105](https://github.com/mchrisgm/iglu-code/pull/105) Per-group values on a setting in Admin → Settings (§5.7).
 - [#106](https://github.com/mchrisgm/iglu-code/pull/106) User overrides: storage, merge and API (§5.1).
 - [#107](https://github.com/mchrisgm/iglu-code/pull/107) Admin → Overrides: the list and the editor (§5.1).
+- [#109](https://github.com/mchrisgm/iglu-code/pull/109) Access requests and temporary grants: backend (§5.5).
 
 ## P0 order of work
 
@@ -205,8 +206,9 @@ One feature is one branch and one pull request. Dependencies first.
 | 11i3 | Per-group values on a setting in Admin → Settings, with **Add a value for a group** (D-101) | §5.7 | done (#105) |
 | 11j1 | User overrides: storage, the merge, the API (D-102) | §5.1, §5.3 | done (#106) |
 | 11j2 | Admin → Overrides: the list and the editor (D-103) | §5.1 | done (#107) |
-| 11k1 | Access requests and temporary grants: storage, routing, the merge, the API (D-104) | §5.5 | in review |
-| 11k2 | Request access, My requests and the deciders' queue screens | §5.5 | |
+| 11k1 | Access requests and temporary grants: storage, routing, the merge, the API (D-104) | §5.5 | done (#109) |
+| 11k2a | Profile: What you can use with locks, Request access, your requests (D-105) | §5.5 | in review |
+| 11k2b | The deciders' queue screen | §5.5 | |
 | 12 | Audit log | §21 | |
 | 13 | In-app notifications | §22 | |
 | 14 | Proxmox client, provisioning, enrolment, agent, reconcile, actions | §12.1–12.6 | |

@@ -1925,6 +1925,36 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/me/access-requests/fields:
+    get:
+      operationId: listRequestableFields
+      summary: What a person can request access to, and for how long.
+      description: |
+        The definitions of the policy fields a person can ask for (spec
+        §5.5), so the Request access form can be drawn, and the most days
+        a request may ask for (`access_requests.max_days`).
+      tags: [me]
+      responses:
+        "200":
+          description: The fields.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [max_days, fields, categories]
+                properties:
+                  max_days:
+                    type: integer
+                  categories:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SettingCategory"
+                  fields:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SettingDefinition"
+        "401":
+          $ref: "#/components/responses/Error"
   /api/me/access-requests/{id}/withdraw:
     post:
       operationId: withdrawAccessRequest
@@ -2886,6 +2916,12 @@ components:
         four_eyes:
           type: boolean
           description: A change needs a second person's approval.
+        zero_is_unlimited:
+          type: boolean
+          description: Only when true; a number of 0 means no limit.
+        empty_means_all:
+          type: boolean
+          description: Only when true; an empty list allows everything.
         since:
           type: string
         env_seed:

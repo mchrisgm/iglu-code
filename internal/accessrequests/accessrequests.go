@@ -129,7 +129,7 @@ func (s *Service) Create(ctx context.Context, userID string, d Draft) (Request, 
 // with the draft.
 func (s *Service) check(d Draft) (string, error) {
 	def, ok := registry.Lookup(d.Field)
-	if !ok || !requestable(def) {
+	if !ok || !Requestable(def) {
 		return "", &Problem{Code: "invalid_field", Field: "field", Message: fmt.Sprintf("%q is not something a person can request.", d.Field)}
 	}
 	if err := def.Validate(d.Value); err != nil {
@@ -145,10 +145,10 @@ func (s *Service) check(d Draft) (string, error) {
 	return justification, nil
 }
 
-// requestable says whether a person may ask for a field: one an override
+// Requestable says whether a person may ask for a field: one an override
 // could set them, which opens something. Preferences, a data source's rules
 // (asked for through data access requests, spec §8) and requirements are not.
-func requestable(def registry.Definition) bool {
+func Requestable(def registry.Definition) bool {
 	if !slices.Contains(def.Scopes, registry.ScopeUserOverride) {
 		return false
 	}

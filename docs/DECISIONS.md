@@ -2387,3 +2387,25 @@ themselves, "including nested groups". It does not say what
 - **Later**: the 24 h warning, notices, audit events and igloo reconcile
   wait for notifications, the audit log and igloos (#108); a log line stands
   in for the audit event meanwhile.
+
+## D-105: Where people request access (§5.5)
+
+- **Profile → What you can use** until the new-igloo dialog exists (§6):
+  the spec puts the effective-policy table, lock icons and access requests
+  on the profile too (§29), so they start there. The dialog will reuse the
+  same lock rule and Request access form.
+- **What is listed**: only fields a person can request
+  (`GET /api/me/access-requests/fields`, the D-104 rule), grouped by
+  category and collapsed, each with its value and, from the explanation
+  map, where it came from. The full table of every entitlement waits for
+  the igloo dialog.
+- **Locked** means the value opens nothing: off, the first choice, an empty
+  list or a number of 0, except where the registry says 0 is no limit or an
+  empty list allows everything (now sent as `zero_is_unlimited` and
+  `empty_means_all` on setting definitions). Request access is offered on
+  every row, since a person may need more of something they have.
+- **The form** uses the settings control for the value (starting from the
+  current value), a justification and a number of days, which defaults to 7
+  or the setting's maximum if lower.
+- **Withdraw** acts at once without asking: nothing is lost, and the person
+  can ask again.

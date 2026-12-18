@@ -56,6 +56,15 @@ func (s *Server) CreateAccessRequest(ctx context.Context, request CreateAccessRe
 	return CreateAccessRequest201JSONResponse(out), err
 }
 
+// ListRequestableFields lists what a person can request access to.
+func (s *Server) ListRequestableFields(ctx context.Context, _ ListRequestableFieldsRequestObject) (ListRequestableFieldsResponseObject, error) {
+	if _, ok := currentSession(ctx); !ok {
+		return ListRequestableFields401JSONResponse{unauthenticated}, nil
+	}
+	defs := definitions(accessrequests.Requestable)
+	return ListRequestableFields200JSONResponse{MaxDays: s.accessRequests.MaxDays(), Fields: defs.Settings, Categories: defs.Categories}, nil
+}
+
 // WithdrawAccessRequest closes one's own open request.
 func (s *Server) WithdrawAccessRequest(ctx context.Context, request WithdrawAccessRequestRequestObject) (WithdrawAccessRequestResponseObject, error) {
 	session, ok := currentSession(ctx)

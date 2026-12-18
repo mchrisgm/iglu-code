@@ -16,6 +16,7 @@ import {
   type SessionInfo,
 } from '../api/client'
 import { Button, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { Access } from './Access'
 import { scopeText } from './assignmentView'
 import {
   endedMessage,
@@ -76,6 +77,7 @@ export function Profile() {
       </section>
       {me.auth_provider === 'microsoft' && <EligibleRoles activated={result.activated} />}
       {me.auth_provider === 'microsoft' && <Permissions />}
+      <Access />
       <Accounts me={me} notice={result.notice} />
       <Sessions />
     </main>
