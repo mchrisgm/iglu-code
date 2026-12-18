@@ -2782,3 +2782,39 @@ themselves, "including nested groups". It does not say what
   them.
 - **Moved to 14g:** the per-igloo lock and `Idempotency-Key`, which only matter once
   there are actions to run.
+
+## D-119: Igloo addresses and the baseline firewall (§7.1, §7.3)
+
+- **Why now.** Provisioning (§12.2 steps 2 and 4) sets a static `net0` and applies the
+  firewall. An igloo must never run before it is isolated, so the network comes first,
+  as row 14c1, ahead of the provisioning steps (14c2).
+- **Settings, not bootstrap.** §5.7 says every upper-case name other than its bootstrap
+  list is a setting, so `IGLU_SUBNET`, `PVE_BRIDGE`, `IGLU_GATEWAY_IP` and `IGLU_DNS`
+  seed `network.igloo_subnet`, `igloo_bridge`, `igloo_gateway` and `igloo_dns`. The
+  registry test that refused any `IGLU_` seed now refuses §5.7's bootstrap names and
+  `*_SECRET` instead. The spec names no setting for the address igloos reach Iglu on (the
+  internal listener and egress proxy VIP of §15.4); it is `network.iglu_internal_ip`,
+  seeded from `INTERNAL_LISTENER_IP`. All five are four-eyes and need a restart; Iglu
+  refuses to start with Proxmox connected if they do not fit (IPv4 subnet of at least 8
+  addresses without host bits, gateway and Iglu's address inside it).
+- **Addresses.** The lowest free address, skipping network, broadcast, gateway, Iglu's
+  address and the resolver, under an advisory lock, with the spec's partial unique
+  index (`ip_allocations_active`) as the backstop. A first version relied on the index
+  and retried; under ten concurrent creates it ran out of retries, so allocation is now
+  serialised like container ids. Released addresses cool down for 10 minutes.
+- **MAC.** `02:` followed by 5 bytes of SHA-256 of the igloo id: locally administered,
+  unicast, stable across restarts, unique in `igloos`.
+- **Baseline firewall.** Options `enable=1, ipfilter=1, macfilter=1, policy_in=DROP,
+  policy_out=DROP`. Rules: in from Iglu's address to TCP 8080–8089 (§7.3 names the agent
+  and workspace-app ports; the agent's `:8081` is in that range); out to Iglu's address
+  on TCP 3128 and 8788, and to the resolver on UDP and TCP 53. Comments follow
+  `iglu:<igloo-id>:<connection-id>`. Endpoints and fields checked in the Proxmox API
+  schema (`/nodes/{node}/lxc/{vmid}/firewall/options`, `/rules`, `/rules/{pos}`; all
+  need `VM.Config.Network`, already in the token's role).
+- **Applying.** `network.Apply` sets the options, then removes every rule that is not
+  wanted, including hand-made ones (§7.3: everything else is dropped), highest position
+  first so positions stay valid, and adds what is missing. It reports whether anything
+  changed, which the reconcile loop (14f) will audit.
+- **Not yet:** the cluster IPSets `iglu_infra` and `iglu_services`, the gateway's
+  nftables config and `scripts/verify-network.sh` (§7.2) need the deploy docs; data
+  source rules come with §8; hosted-site and SSH rules with §24 and local IDE.

@@ -94,3 +94,27 @@ func TestCachedRepeatsAnAnswerForItsLifetime(t *testing.T) {
 		t.Errorf("checked %d times", calls)
 	}
 }
+
+func TestTheIglooNetworkMustFitTogether(t *testing.T) {
+	good := map[string]any{"network.igloo_subnet": "10.77.0.0/22", "network.igloo_bridge": "vmbr1", "network.igloo_gateway": "10.77.0.1",
+		"network.iglu_internal_ip": "10.77.0.2", "network.igloo_dns": "10.77.0.1"}
+	read := func(over map[string]any) func(string, any) error {
+		return func(key string, into any) error {
+			v := good[key]
+			if o, ok := over[key]; ok {
+				v = o
+			}
+			raw, _ := json.Marshal(v)
+			return json.Unmarshal(raw, into)
+		}
+	}
+	cfg, err := loadNetwork(read(nil))
+	if err != nil || cfg.Subnet.String() != "10.77.0.0/22" || cfg.Internal.String() != "10.77.0.2" {
+		t.Fatalf("good network = %+v, %v", cfg, err)
+	}
+	for key, bad := range map[string]string{"network.igloo_subnet": "10.77.0.0", "network.igloo_gateway": "10.99.0.1", "network.igloo_dns": "resolver"} {
+		if _, err := loadNetwork(read(map[string]any{key: bad})); err == nil || !strings.Contains(err.Error(), key) {
+			t.Errorf("%s = %q gave %v", key, bad, err)
+		}
+	}
+}

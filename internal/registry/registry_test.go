@@ -249,6 +249,12 @@ func TestParseSeedTurnsEnvironmentTextIntoAValidatedValue(t *testing.T) {
 	}
 }
 
+// bootstrap are spec §5.7's names that stay outside the dashboard.
+var bootstrap = map[string]bool{
+	"IGLU_DATABASE_URL": true, "IGLU_ENC_KEYS": true, "IGLU_BASE_URL": true, "IGLU_BOOTSTRAP_ADMIN_UPNS": true,
+	"ROLE_MAP": true, "IGLU_MOCK": true, "IGLU_ALLOW_INSECURE_DEV": true,
+}
+
 func TestEnvironmentSeedNamesAreUniqueAndUpperCase(t *testing.T) {
 	seen := map[string]string{}
 	for _, d := range All() {
@@ -258,8 +264,11 @@ func TestEnvironmentSeedNamesAreUniqueAndUpperCase(t *testing.T) {
 		if !regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`).MatchString(d.EnvSeed) {
 			t.Errorf("%s: seed name %q is not an upper-case environment name", d.Key, d.EnvSeed)
 		}
-		if strings.HasPrefix(d.EnvSeed, "IGLU_") {
-			t.Errorf("%s: %q looks like a bootstrap variable; those are not settings (spec §5.7)", d.Key, d.EnvSeed)
+		// Spec §5.7 names the bootstrap variables that stay outside the
+		// dashboard; every other upper-case name, IGLU_SUBNET included, is a
+		// setting.
+		if bootstrap[d.EnvSeed] || strings.HasSuffix(d.EnvSeed, "_SECRET") {
+			t.Errorf("%s: %q is a bootstrap variable or secret; those are not settings (spec §5.7)", d.Key, d.EnvSeed)
 		}
 		if other, dup := seen[d.EnvSeed]; dup {
 			t.Errorf("%s and %s share the seed name %s", d.Key, other, d.EnvSeed)

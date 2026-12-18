@@ -308,6 +308,11 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if pve != nil {
+		if _, err := loadNetwork(config.Decode); err != nil {
+			return err
+		}
+	}
 
 	access := roles.New(pool, cfg.bootstrapAdmins...)
 	access.RoleMap = cfg.roleMap

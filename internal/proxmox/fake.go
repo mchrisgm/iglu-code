@@ -36,6 +36,9 @@ type FakeContainer struct {
 	Config    url.Values
 	Disks     map[string]string
 	Snapshots []string
+	// Firewall holds the firewall options and Rules its rules, in order.
+	Firewall url.Values
+	Rules    []Rule
 }
 
 type fakeTask struct {
@@ -82,6 +85,11 @@ func (f *Fake) Container(vmid int) (FakeContainer, bool) {
 		out.Disks[k] = v
 	}
 	out.Snapshots = append([]string(nil), c.Snapshots...)
+	out.Firewall = url.Values{}
+	for k, v := range c.Firewall {
+		out.Firewall[k] = append([]string(nil), v...)
+	}
+	out.Rules = append([]Rule(nil), c.Rules...)
 	return out, true
 }
 
@@ -265,6 +273,66 @@ func (f *Fake) Wait(ctx context.Context, upid string) error {
 	if t.err != "" {
 		return &Error{Kind: TaskFailed, Op: "task " + upid, Message: t.err}
 	}
+	return nil
+}
+
+// FirewallOptions implements API.
+func (f *Fake) FirewallOptions(_ context.Context, node string, vmid int, values url.Values) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, err := f.container("PUT firewall/options", node, vmid)
+	if err != nil {
+		return err
+	}
+	if c.Firewall == nil {
+		c.Firewall = url.Values{}
+	}
+	for k, v := range values {
+		c.Firewall[k] = append([]string(nil), v...)
+	}
+	return nil
+}
+
+// FirewallRules implements API.
+func (f *Fake) FirewallRules(_ context.Context, node string, vmid int) ([]Rule, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, err := f.container("GET firewall/rules", node, vmid)
+	if err != nil {
+		return nil, err
+	}
+	out := append([]Rule(nil), c.Rules...)
+	for i := range out {
+		out[i].Pos = i
+	}
+	return out, nil
+}
+
+// AddFirewallRule implements API. Like Proxmox, it puts the new rule first.
+func (f *Fake) AddFirewallRule(_ context.Context, node string, vmid int, rule Rule) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, err := f.container("POST firewall/rules", node, vmid)
+	if err != nil {
+		return err
+	}
+	rule.Pos = 0
+	c.Rules = append([]Rule{rule}, c.Rules...)
+	return nil
+}
+
+// DeleteFirewallRule implements API.
+func (f *Fake) DeleteFirewallRule(_ context.Context, node string, vmid int, pos int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, err := f.container("DELETE firewall/rules", node, vmid)
+	if err != nil {
+		return err
+	}
+	if pos < 0 || pos >= len(c.Rules) {
+		return &Error{Kind: Failed, Op: "DELETE firewall/rules", Status: http.StatusInternalServerError, Message: fmt.Sprintf("no rule at position %d", pos)}
+	}
+	c.Rules = append(c.Rules[:pos], c.Rules[pos+1:]...)
 	return nil
 }
 

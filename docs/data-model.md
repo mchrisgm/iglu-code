@@ -524,6 +524,21 @@ igloo owns it.
 | `node`, `name`, `tags` | `text` | no | As Proxmox reports them. |
 | `first_seen`, `last_seen` | `timestamptz` | no | |
 
+### `ip_allocations`
+
+Static igloo addresses (migration `00027`, spec §7.1). A row is active until
+`released_at` is set; a released address cools down for 10 minutes. A partial unique
+index on active addresses, and an advisory lock around allocation, keep two igloos
+from sharing one. Migration `00027` also makes `igloos.mac` unique.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `bigserial` | no | Primary key. |
+| `ip` | `inet` | no | Unique while `released_at` is null. |
+| `igloo_id` | `uuid` | yes | References `igloos`; set to null if the igloo row goes. |
+| `allocated_at` | `timestamptz` | no | |
+| `released_at` | `timestamptz` | yes | Start of the cool-down. |
+
 ## Internal
 
 ### `first_start_imports`
