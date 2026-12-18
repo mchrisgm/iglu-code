@@ -1,19 +1,26 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router'
-import { ApiError, getJSON, sendJSON, type Me, type PermissionCategory, type Person, type Role, type RoleAssignment } from '../api/client'
-import { Button, Checkbox, ErrorState, Select, Skeleton, TextField } from '../components'
+import { ApiError, getJSON, sendJSON, type Group, type Me, type PermissionCategory, type Person, type Role, type RoleAssignment } from '../api/client'
+import { Button, Checkbox, ErrorState, Icon, Select, Skeleton, TextField } from '../components'
 import { costCentres, endOfDay, ignoredWhenScoped, missingToGive, who } from './assignmentView'
 import { stepUp } from './roleDraft'
 import './shell.css'
 import { StepUp } from './StepUp'
+import { useGroups } from './useGroups'
 import { useLoad } from './useLoad'
 
 type Draft = {
   roleId: string
-  kind: 'user' | 'entra_group'
+  kind: 'user' | 'iglu_group' | 'entra_group'
   person?: Person
+  /** The Entra group's object ID, as typed. */
   groupId: string
-  scoped: boolean
+  /** The Iglu group's id, as chosen. */
+  igluGroup: string
+  scope: 'global' | 'groups' | 'cost_centres'
+  scopeGroups: string[]
+  /** The groups below the scope's groups count too. */
+  below: boolean
   centres: string
   ends: string
   reason: string
@@ -22,15 +29,33 @@ type Draft = {
   hours: string
 }
 
-const empty: Draft = { roleId: '', kind: 'user', groupId: '', scoped: false, centres: '', ends: '', reason: '', eligible: false, hours: '' }
+const empty: Draft = {
+  roleId: '',
+  kind: 'user',
+  groupId: '',
+  igluGroup: '',
+  scope: 'global',
+  scopeGroups: [],
+  below: false,
+  centres: '',
+  ends: '',
+  reason: '',
+  eligible: false,
+  hours: '',
+}
+
+const toggled = (list: string[], item: string, on: boolean) => (on ? [...list, item] : list.filter((other) => other !== item))
 
 const isDraft = (value: unknown): value is Draft => {
   const d = value as Partial<Draft> | null
   const person = d?.person as Partial<Person> | undefined
   return (
-    [d?.roleId, d?.groupId, d?.centres, d?.ends, d?.reason, d?.hours].every((v) => typeof v === 'string') &&
-    (d?.kind === 'user' || d?.kind === 'entra_group') &&
-    typeof d.scoped === 'boolean' &&
+    [d?.roleId, d?.groupId, d?.igluGroup, d?.centres, d?.ends, d?.reason, d?.hours].every((v) => typeof v === 'string') &&
+    (d?.kind === 'user' || d?.kind === 'iglu_group' || d?.kind === 'entra_group') &&
+    (d.scope === 'global' || d.scope === 'groups' || d.scope === 'cost_centres') &&
+    Array.isArray(d.scopeGroups) &&
+    d.scopeGroups.every((v) => typeof v === 'string') &&
+    typeof d.below === 'boolean' &&
     typeof d.eligible === 'boolean' &&
     (person === undefined || [person.id, person.name, person.login].every((v) => typeof v === 'string'))
   )
@@ -89,15 +114,19 @@ function Form({ roles, categories }: { roles: Role[]; categories: PermissionCate
   const [askSignIn, setAskSignIn] = useState(false)
   const set = (change: Partial<Draft>) => setDraft((d) => ({ ...d, ...change }))
 
+  // Everyone holds every person, so it is neither a holder nor a scope.
+  const groups = useGroups(me).groups?.filter((g) => !g.builtin)
   const role = roles.find((r) => r.id === draft.roleId)
   const centres = costCentres(draft.centres)
-  const ignored = draft.scoped ? ignoredWhenScoped(role, categories) : []
+  const scoped = draft.scope !== 'global'
+  const ignored = scoped ? ignoredWhenScoped(role, categories) : []
   // A hint only: the server decides, for the scope asked for.
-  const unheld = missingToGive(role, me.permissions, draft.scoped, categories)
-  const principal = draft.kind === 'user' ? draft.person?.id : draft.groupId.trim()
+  const unheld = missingToGive(role, me.permissions, scoped, categories)
+  const principal = { user: draft.person?.id, iglu_group: draft.igluGroup, entra_group: draft.groupId.trim() }[draft.kind]
+  const scopeOK = draft.scope === 'global' || (draft.scope === 'groups' ? draft.scopeGroups.length > 0 : centres.length > 0)
   const typedHours = draft.eligible ? draft.hours.trim() : ''
   const hoursOK = typedHours === '' || (/^\d{1,2}$/.test(typedHours) && Number(typedHours) >= 1 && Number(typedHours) <= 24)
-  const complete = role && principal && (!draft.scoped || centres.length > 0) && hoursOK
+  const complete = role && principal && scopeOK && hoursOK
 
   const give = (event: FormEvent) => {
     event.preventDefault()
@@ -109,7 +138,12 @@ function Form({ roles, categories }: { roles: Role[]; categories: PermissionCate
       role_id: role.id,
       principal_type: draft.kind,
       principal_id: principal,
-      scope: draft.scoped ? { type: 'cost_centres', values: centres } : { type: 'global' },
+      scope:
+        draft.scope === 'groups'
+          ? { type: 'groups', group_ids: draft.scopeGroups, include_descendants: draft.below }
+          : draft.scope === 'cost_centres'
+            ? { type: 'cost_centres', values: centres }
+            : { type: 'global' },
       expires_at: endOfDay(draft.ends),
       reason: draft.reason.trim() || undefined,
       eligible: draft.eligible || undefined,
@@ -165,9 +199,12 @@ function Form({ roles, categories }: { roles: Role[]; categories: PermissionCate
           <h2 id="who-heading">Who gets it</h2>
           <Select label="Give it to" value={draft.kind} onChange={(e) => set({ kind: e.target.value as Draft['kind'] })}>
             <option value="user">A person</option>
+            <option value="iglu_group">An Iglu group</option>
             <option value="entra_group">An Entra group</option>
           </Select>
-          {draft.kind === 'entra_group' ? (
+          {draft.kind === 'iglu_group' ? (
+            <GroupChoice groups={groups} error={asked && !principal ? 'Choose a group.' : undefined} value={draft.igluGroup} onChange={(igluGroup) => set({ igluGroup })} />
+          ) : draft.kind === 'entra_group' ? (
             <TextField
               label="Group object ID"
               help="The Object ID of the group in Microsoft Entra. Its members get the role when they next sign in."
@@ -195,13 +232,34 @@ function Form({ roles, categories }: { roles: Role[]; categories: PermissionCate
 
         <section aria-labelledby="scope-heading">
           <h2 id="scope-heading">Where and how long</h2>
-          <Checkbox
-            label="Limit to cost centres"
-            note="The role then counts only for people and igloos in those cost centres."
-            checked={draft.scoped}
-            onChange={(e) => set({ scoped: e.target.checked })}
-          />
-          {draft.scoped && (
+          <Select
+            label="Where it counts"
+            help="For part of the organisation, the role counts only for those people, their igloos and, for groups, the groups themselves."
+            value={draft.scope}
+            onChange={(e) => set({ scope: e.target.value as Draft['scope'] })}
+            data-tour="assignment-scope"
+          >
+            <option value="global">The whole organisation</option>
+            <option value="groups">Some groups</option>
+            <option value="cost_centres">Some cost centres</option>
+          </Select>
+          {draft.scope === 'groups' && (
+            <ScopeGroups
+              groups={groups}
+              chosen={draft.scopeGroups}
+              error={asked && draft.scopeGroups.length === 0 ? 'Choose at least one group.' : undefined}
+              onChange={(scopeGroups) => set({ scopeGroups })}
+            />
+          )}
+          {draft.scope === 'groups' && (
+            <Checkbox
+              label="Include the groups below"
+              note="The groups nested under those chosen, and their people, count too."
+              checked={draft.below}
+              onChange={(e) => set({ below: e.target.checked })}
+            />
+          )}
+          {draft.scope === 'cost_centres' && (
             <TextField
               label="Cost centres"
               help="Separate them with commas. For example CC-100, CC-200."
@@ -214,7 +272,7 @@ function Form({ roles, categories }: { roles: Role[]; categories: PermissionCate
           )}
           {ignored.length > 0 && (
             <p className="notice" data-tour="assignment-scope-warning">
-              Limited to cost centres, {role?.name} does not give {ignored.join(', ')}. {ignored.length === 1 ? 'That permission counts' : 'Those permissions count'} only for the whole
+              Limited to part of the organisation, {role?.name} does not give {ignored.join(', ')}. {ignored.length === 1 ? 'That permission counts' : 'Those permissions count'} only for the whole
               organisation.
             </p>
           )}
@@ -271,6 +329,49 @@ function Form({ roles, categories }: { roles: Role[]; categories: PermissionCate
       </form>
       <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
     </main>
+  )
+}
+
+/** The Iglu group a role is given to. */
+function GroupChoice({ groups, value, error, onChange }: { groups?: Group[]; value: string; error?: string; onChange: (id: string) => void }) {
+  if (!groups) return <Skeleton label="Loading groups" lines={1} />
+  if (groups.length === 0) return <p className="notice">There are no groups you can see. Groups are made in Admin → Groups.</p>
+  return (
+    <Select
+      label="Group"
+      help="Its members get the role, and so do the members of the groups below it. Membership through a GitHub team does not count."
+      error={error}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      data-tour="assignment-group"
+    >
+      <option value="">Choose a group</option>
+      {groups.map((g) => (
+        <option key={g.id} value={g.id}>
+          {g.name}
+        </option>
+      ))}
+    </Select>
+  )
+}
+
+/** The groups a role counts for. */
+function ScopeGroups({ groups, chosen, error, onChange }: { groups?: Group[]; chosen: string[]; error?: string; onChange: (ids: string[]) => void }) {
+  if (!groups) return <Skeleton label="Loading groups" lines={2} />
+  if (groups.length === 0) return <p className="notice">There are no groups you can see. Choose another scope.</p>
+  return (
+    <fieldset className="checks" aria-describedby={error ? 'scope-groups-error' : undefined} data-tour="assignment-scope-groups">
+      <legend>Groups it counts for</legend>
+      {error && (
+        <p id="scope-groups-error" className="field__error">
+          <Icon name="alert" />
+          {error}
+        </p>
+      )}
+      {groups.map((g) => (
+        <Checkbox key={g.id} label={g.name} checked={chosen.includes(g.id)} onChange={(e) => onChange(toggled(chosen, g.id, e.target.checked))} />
+      ))}
+    </fieldset>
   )
 }
 

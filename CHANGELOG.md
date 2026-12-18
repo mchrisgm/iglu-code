@@ -156,3 +156,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - A role can be scoped to Iglu groups, with or without the groups below them. Such
   a role acts on those groups and their people, and the Users and Groups lists
   show only those.
+- The Give-role screen gives a role to an Iglu group and scopes a role to some
+  groups. The Assignments list and the admin directory name those groups.

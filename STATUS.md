@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** the Give-role screen for groups (row 11c3).
+**Next task:** Admin → Groups screens (row 11d).
 
 ## Open pull requests
 
-- `feat/p0-4.1-group-scopes`: roles scoped to Iglu groups (§4.1).
+- `feat/p0-4.1-give-role-groups`: the Give-role screen for Iglu groups and group scopes (§4.1, §29).
 
 ## Merged pull requests
 
@@ -82,6 +82,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#76](https://github.com/mchrisgm/iglu-code/pull/76) Group owners and external links routes (§5.1, §28).
 - [#77](https://github.com/mchrisgm/iglu-code/pull/77) What a group's owners may see and do without an admin role (§5.1).
 - [#79](https://github.com/mchrisgm/iglu-code/pull/79) Roles given to Iglu groups (§4.1, §5.1).
+- [#80](https://github.com/mchrisgm/iglu-code/pull/80) Roles scoped to Iglu groups (§4.1).
 
 ## P0 order of work
 
@@ -155,8 +156,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 11b4 | Group `PUT /owners`, `POST /external-links` and `DELETE /external-links/{provider}/{ref}`, all needing `groups.manage` (D-076) | §5.1, §28 | merged (#76) |
 | 11b5 | Group owners without an admin role: see the groups they own and the groups below, manage the members of the groups they own; everything else needs `groups.manage` (D-077) | §5.1 | merged (#77) |
 | 11c1 | A role given to an Iglu group reaches its members and the groups nested under it; GitHub-team membership does not count; a group that holds a role cannot be deleted (D-078). Gap: the fewest-admins guard on group changes ([#78](https://github.com/mchrisgm/iglu-code/issues/78)) | §4.1, §5.1 | merged (#79) |
-| 11c2 | The `groups` scope of an assignment: checked group ids, `include_descendants`, the Users and Groups lists it opens (D-079) | §4.1, §5.1 | in review |
-| 11c3 | Give-role screen: pick an Iglu group as the holder and as the scope; group names in the admin directory and "my permissions" | §4.1, §29 | |
+| 11c2 | The `groups` scope of an assignment: checked group ids, `include_descendants`, the Users and Groups lists it opens (D-079) | §4.1, §5.1 | merged (#80) |
+| 11c3 | Give-role screen: pick an Iglu group as the holder and as the scope; group names in Assignments and the admin directory (D-080) | §4.1, §29 | in review |
 | 11d | **Admin → Groups**: list, a group's page (parents, children, members marked direct, via external link or inherited), adding members | §5.1, §29 | |
 | 11e | Policy fields in the settings registry: types, defaults, merge rules, enum order, hard or advisory | §5.2, §5.6 | |
 | 11f | Stored policies (grant and restrict, versioned), attached to groups; built-in `no-access` on `Everyone`; policies API | §5.1, §28 | |
@@ -234,6 +235,8 @@ for each feature lands in that feature's PR (§30).
 - Roles given to Iglu groups (D-078): removing someone from a group that holds
   `admin` is not checked against `admins.min_admins`
   ([#78](https://github.com/mchrisgm/iglu-code/issues/78)).
+- Give-role screen (D-080): "My permissions" names a group by id
+  ([#81](https://github.com/mchrisgm/iglu-code/issues/81)).
 
 - Settings → System (D-070): listener addresses, TLS certificate paths and break-glass
   are not listed until the server reads them from its environment (rows 14, 18 and P1).

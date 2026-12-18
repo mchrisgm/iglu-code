@@ -7,6 +7,7 @@ import { hours } from './profileCopy'
 import { RolesTabs } from './Roles'
 import './shell.css'
 import { StepUp } from './StepUp'
+import { useGroups } from './useGroups'
 import { useLoad } from './useLoad'
 
 /** Admin → Roles & admins → Assignments: who holds which role, for what and until when (spec §4.1). */
@@ -14,6 +15,7 @@ export function Assignments() {
   const me = useOutletContext<Me>()
   const canAssign = me.permissions.includes('roles.assign')
   const loaded = useLoad(() => getJSON<{ assignments: RoleAssignment[] }>('/api/admin/role-assignments'))
+  const { names } = useGroups(me)
   // What was just done, here or on the page before this one.
   const arrived = (useLocation().state as { notice?: string } | null)?.notice
   const [notice, setNotice] = useState(arrived)
@@ -31,7 +33,7 @@ export function Assignments() {
         )}
       </div>
       <RolesTabs />
-      <p className="page__hint">An assignment gives a role to a person or a group, for the whole organisation or some cost centres.</p>
+      <p className="page__hint">An assignment gives a role to a person or a group, for the whole organisation, some groups or some cost centres.</p>
       {notice && (
         <p className="notice" role="status">
           {notice}
@@ -66,7 +68,7 @@ export function Assignments() {
                     {a.status === 'active' && ends.warn && <StatusBadge tone="info">{ends.text}</StatusBadge>}
                   </div>
                   <div className="rows__meta">
-                    <span>{scopeText(a.scope)}</span>
+                    <span>{scopeText(a.scope, names)}</span>
                     {!(a.status === 'active' && ends.warn) && <span>{ends.text}</span>}
                     {a.eligible && <span>Only when activated{a.max_activation_hours ? `, for up to ${hours(a.max_activation_hours)} at a time` : ''}</span>}
                     {a.status === 'inactive' && <span>The account does not match the admin account rule</span>}

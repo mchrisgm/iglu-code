@@ -63,6 +63,7 @@ export async function sendJSON<T>(method: 'POST' | 'PATCH' | 'DELETE', path: str
 }
 export type AssignmentScope = components['schemas']['AssignmentScope']
 export type RoleAssignment = components['schemas']['RoleAssignment']
+export type Group = components['schemas']['Group']
 export type Person = components['schemas']['Person']
 export type EligibleRole = components['schemas']['EligibleRole']
 export type MyPermissions = components['schemas']['MyPermissions']
