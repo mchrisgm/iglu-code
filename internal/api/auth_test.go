@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -75,6 +76,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		Overrides:      overrides.New(pool),
 		AccessRequests: accessrequests.New(pool),
 		Entitlements:   entitlements.NewService(pool, settings.New(pool)),
+		Audit:          audit.New(pool, keys),
 		Providers: map[identity.Provider]identity.Authenticator{
 			identity.Microsoft: mock.IdP(identity.Microsoft),
 			identity.GitHub:    mock.IdP(identity.GitHub),

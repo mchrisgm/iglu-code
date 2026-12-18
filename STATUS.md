@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** record existing events in the audit log (row 12b).
+**Next task:** record control-plane events in the audit log (row 12b2).
 
 ## Open pull requests
 
-- `feat/p0-21-audit-store`: the audit store and its chain (§21).
+- `feat/p0-21-audit-identity-events`: sign-in, user and role events in the audit log (§21).
 
 ## Merged pull requests
 
@@ -110,6 +110,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#109](https://github.com/mchrisgm/iglu-code/pull/109) Access requests and temporary grants: backend (§5.5).
 - [#110](https://github.com/mchrisgm/iglu-code/pull/110) Profile → What you can use, Request access, your requests (§5.5).
 - [#111](https://github.com/mchrisgm/iglu-code/pull/111) The access requests queue for deciders (§5.5).
+- [#112](https://github.com/mchrisgm/iglu-code/pull/112) The append-only audit store and its hash chain (§21).
 
 ## P0 order of work
 
@@ -211,8 +212,9 @@ One feature is one branch and one pull request. Dependencies first.
 | 11k1 | Access requests and temporary grants: storage, routing, the merge, the API (D-104) | §5.5 | done (#109) |
 | 11k2a | Profile: What you can use with locks, Request access, your requests (D-105) | §5.5 | done (#110) |
 | 11k2b | The deciders' queue screen: Requests page for group owners and holders of `access_requests.decide` (D-106) | §5.5 | done (#111) |
-| 12a | Audit store: append-only chain under an advisory lock, per-user data keys, verify (D-107) | §21, §21.1 | in review |
-| 12b | Record the events of identity, roles, groups, policies, overrides, access requests, settings | §21 | |
+| 12a | Audit store: append-only chain under an advisory lock, per-user data keys, verify (D-107) | §21, §21.1 | done (#112) |
+| 12b1 | Record sign-in, sign-out, links, user and role events (D-108) | §21 | in review |
+| 12b2 | Record group, policy, override, access request and settings events | §21 | |
 | 12c | Audit API: filters, CSV and JSON export, verify chain | §21 | |
 | 12d | Admin → Audit screen | §21 | |
 | 12e | Retention with checkpoints and archive, nightly verify, JSONL file sink | §21 | |
@@ -234,6 +236,8 @@ for each feature lands in that feature's PR (§30).
 
 ## Known gaps
 
+- Audit events are written after the change, in their own transaction, so a crash
+  between the two loses the event ([#113](https://github.com/mchrisgm/iglu-code/issues/113), D-108).
 - Access requests: no 24 h warning before a grant ends, no notices to deciders or
   requesters, a log line for audit, no igloo reconcile and no public holidays in the
   escalation, until notifications, the audit log and igloos exist

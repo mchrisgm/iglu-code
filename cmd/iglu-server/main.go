@@ -21,6 +21,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/api"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/entra"
 	"github.com/mchrisgm/iglu-code/internal/github"
@@ -381,6 +382,7 @@ func run(ctx context.Context) error {
 		Policies:       policies.New(pool),
 		Overrides:      overrides.New(pool),
 		AccessRequests: requests,
+		Audit:          audit.New(pool, cfg.keys),
 		Entitlements:   ents,
 		StepUpWindow:   func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
 		Providers:      providers,

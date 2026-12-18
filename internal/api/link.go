@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"log/slog"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
@@ -72,7 +73,8 @@ func (s *Server) finishLink(ctx context.Context, request FinishLoginRequestObjec
 		slog.ErrorContext(ctx, "account link failed", "error", err.Error())
 		return fail("failed", "internal error")
 	}
-	slog.InfoContext(ctx, "account linked", "provider", string(profile.Provider), "user_id", session.UserID, "login", profile.Login)
+	s.record(ctx, audit.Event{Action: "identity.link", TargetType: "user", TargetID: session.UserID, Outcome: audit.Success,
+		Details: map[string]any{"provider": string(profile.Provider)}})
 	return done("linked=" + string(profile.Provider))
 }
 
@@ -92,7 +94,8 @@ func (s *Server) UnlinkIdentity(ctx context.Context, request UnlinkIdentityReque
 	case err != nil:
 		return nil, err
 	}
-	slog.InfoContext(ctx, "account unlinked", "provider", string(provider), "user_id", session.UserID)
+	s.record(ctx, audit.Event{Action: "identity.unlink", TargetType: "user", TargetID: session.UserID, Outcome: audit.Success,
+		Details: map[string]any{"provider": string(provider)}})
 	// Sessions that signed in with the account have ended, this one included
 	// if it was one of them.
 	signedOut := session.AuthProvider == provider
