@@ -40,10 +40,10 @@ export function Shell() {
           <Logo title="" />
           <span className="topbar__name">Iglu</span>
         </Link>
-        {me.status === 'ready' && adminHome(me.data.permissions) && (
+        {me.status === 'ready' && adminHome(me.data) && (
           <nav aria-label="Main">
             <Link
-              to={adminHome(me.data.permissions)!}
+              to={adminHome(me.data)!}
               className="topbar__link"
               aria-current={pathname.startsWith('/admin/') ? 'page' : undefined}
               data-tour="admin-link"
@@ -68,10 +68,10 @@ export function Shell() {
           <strong>Admin mode</strong> This session holds admin permissions. It ends after at most 15 minutes without use.
         </p>
       )}
-      {me.status === 'ready' && pathname.startsWith('/admin/') && adminHome(me.data.permissions) && (
+      {me.status === 'ready' && pathname.startsWith('/admin/') && adminHome(me.data) && (
         <nav className="sections" aria-label="Admin" data-tour="admin-sections">
           {adminSections
-            .filter((section) => me.data.permissions.includes(section.needs))
+            .filter((section) => opens(me.data, section))
             .map((section) => (
               <Link key={section.to} to={section.to} aria-current={section === adminSection(pathname) ? 'page' : undefined}>
                 {section.name}
@@ -113,8 +113,11 @@ const adminSections = [
 const adminSection = (pathname: string) =>
   adminSections.filter((section) => pathname.startsWith(section.under)).sort((a, b) => b.under.length - a.under.length)[0]
 
+/** Whether this person can read a part of the admin area: its permission, or for Groups owning a group (spec §5.1). */
+const opens = (me: Me, section: (typeof adminSections)[number]) => me.permissions.includes(section.needs) || (section.needs === 'groups.read' && me.owns_groups)
+
 /** Where the Admin link leads: the first part of the admin area this person can read, if any. */
-const adminHome = (permissions: string[]): string | undefined => adminSections.find((section) => permissions.includes(section.needs))?.to
+const adminHome = (me: Me): string | undefined => adminSections.find((section) => opens(me, section))?.to
 
 /** The dashboard's place. Igloos arrive with the lifecycle work (STATUS.md). */
 export function Dashboard() {

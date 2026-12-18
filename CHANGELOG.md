@@ -164,3 +164,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - A group's page adds people from a pasted list or a CSV file, with a preview of
   what happens to each entry and an optional end date, and removes members
   added by hand.
+- People who own a group but hold no admin role get the Admin link, showing
+  Groups only, so they can find and staff their groups.

@@ -1883,3 +1883,14 @@ themselves, "including nested groups". It does not say what
 - **Dialogs** space their fields with the body's grid gap (one change in the
   design system's dialog), as forms with several fields now appear in them.
 
+## D-083: Owners without a role find Groups from the Admin link (§5.1)
+
+- `GET /api/me` carries `owns_groups`, from the same check that opens the
+  Groups routes to owners (D-077): a Microsoft session whose person owns a
+  group. Like `permissions`, it only decides what the screens show.
+- Such a person gets the **Admin** link and, in the admin area, only the Groups
+  section. The admin-mode bar stays for sessions that hold admin permissions:
+  owning a group is not admin mode.
+- The link keeps the name "Admin" rather than "Groups", so the top bar reads the
+  same for everyone who reaches the admin area.
+

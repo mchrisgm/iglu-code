@@ -9,6 +9,8 @@ GitHub teams people sign in with, and can be linked to them.
 **Admin → Groups** lists the groups you can read: every group with `groups.read`
 for the whole organisation, the groups in your cost centres or scope with a
 narrower role, and the groups you own (and those below them) if you have no role.
+Owners without a role reach it from the **Admin** link too, which then shows
+only Groups. Owning counts only when you signed in with Microsoft, like roles.
 Search by part of a name or a cost centre. Each row shows the cost centre, the
 groups it sits under, how many groups are below it and who owns it. `Everyone` is
 built in: it holds every person and cannot be changed.

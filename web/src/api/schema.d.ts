@@ -1002,6 +1002,12 @@ export interface components {
              *     hiding screens only: every route checks again.
              */
             permissions: string[];
+            /**
+             * @description Whether this session owns an Iglu group, which opens the Groups
+             *     screens without an admin role (counted in Microsoft sessions only,
+             *     like roles). For showing screens only: every route checks again.
+             */
+            owns_groups: boolean;
         };
         Identity: {
             provider: components["schemas"]["ProviderID"];
