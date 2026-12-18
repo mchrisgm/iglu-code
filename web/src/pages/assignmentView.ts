@@ -31,9 +31,11 @@ export function ignoredWhenScoped(role: Role | undefined, categories: Permission
   return (role?.effective ?? []).map((e) => e.permission).filter((p) => global.has(p))
 }
 
-/** Who an assignment is for, in words. A group has no name here, only its Entra object ID. */
-export const who = (a: Pick<RoleAssignment, 'principal_type' | 'principal_id' | 'principal_name'>): string =>
-  a.principal_type === 'user' ? a.principal_name : `Entra group ${a.principal_id}`
+/** Who an assignment is for, in words. An Entra group has no name here, only its object ID. */
+export const who = (a: Pick<RoleAssignment, 'principal_type' | 'principal_id' | 'principal_name'>): string => {
+  if (a.principal_type === 'iglu_group') return `Group ${a.principal_name}`
+  return a.principal_type === 'user' ? a.principal_name : `Entra group ${a.principal_id}`
+}
 
 /** What a role gives that the giver does not hold: a hint, since the server decides. */
 export function missingToGive(role: Role | undefined, held: string[], scoped: boolean, categories: PermissionCategory[]): string[] {
@@ -42,9 +44,10 @@ export function missingToGive(role: Role | undefined, held: string[], scoped: bo
   return (role?.effective ?? []).map((e) => e.permission).filter((p) => !held.includes(p) && !skipped.includes(p))
 }
 
-/** How an admin came to hold a role, in the admin directory (spec §4.1). A group has no name here, only its Entra object ID. */
+/** How an admin came to hold a role, in the admin directory (spec §4.1). A group has no name here, only its id. */
 export function heldThrough(role: AdminRole): string {
   if (role.principal_type === 'user') return 'Given directly'
+  if (role.principal_type === 'iglu_group') return `Through group ${role.principal_id}`
   return role.principal_type === 'emergency_list' ? 'From the emergency admin list' : `Through Entra group ${role.principal_id}`
 }
 

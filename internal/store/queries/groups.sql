@@ -26,6 +26,9 @@ INSERT INTO groups (name, description, cost_centre) VALUES ($1, $2, $3) RETURNIN
 -- name: UpdateGroup :exec
 UPDATE groups SET name = $2, description = $3, cost_centre = $4, version = version + 1 WHERE id = $1;
 
+-- name: CountRolesGivenToGroup :one
+SELECT count(*) FROM role_assignments WHERE principal_type = 'iglu_group' AND principal_id = sqlc.arg(id)::uuid::text;
+
 -- name: DeleteGroup :exec
 DELETE FROM groups WHERE id = $1;
 

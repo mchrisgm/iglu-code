@@ -96,6 +96,9 @@ func (s *Service) AddMembers(ctx context.Context, group, actor string, users []s
 }
 
 // RemoveMember takes away a membership that was added by hand.
+//
+// shortcut: admins.min_admins is not checked when this takes the admin role
+// away from someone who held it through the group; see issue #78.
 func (s *Service) RemoveMember(ctx context.Context, group, user string) error {
 	_, _, key, err := s.find(ctx, group, true)
 	if err != nil {

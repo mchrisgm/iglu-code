@@ -69,6 +69,7 @@ WHERE (NOT a.eligible OR EXISTS (
         WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
           AND g.group_id = a.principal_id
     ))
+    OR (a.principal_type = 'iglu_group' AND a.principal_id IN (SELECT g::text FROM role_groups_of(u.id) AS g))
   )
 ORDER BY a.created_at, a.id
 `
@@ -249,6 +250,7 @@ WHERE a.eligible
         WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
           AND g.group_id = a.principal_id
     ))
+    OR (a.principal_type = 'iglu_group' AND a.principal_id IN (SELECT g::text FROM role_groups_of(u.id) AS g))
   )
 ORDER BY r.name, a.created_at, a.id
 `
@@ -378,13 +380,38 @@ func (q *Queries) HoldsEntraGroup(ctx context.Context, arg HoldsEntraGroupParams
 	return exists, err
 }
 
+const igluGroupForRoles = `-- name: IgluGroupForRoles :one
+SELECT g.is_builtin, g.name, (g.id IN (SELECT role_groups_of($1::uuid)))::bool AS giver_in
+FROM groups g WHERE g.id = $2
+`
+
+type IgluGroupForRolesParams struct {
+	Giver pgtype.UUID
+	ID    pgtype.UUID
+}
+
+type IgluGroupForRolesRow struct {
+	IsBuiltin bool
+	Name      string
+	GiverIn   bool
+}
+
+// An Iglu group a role could be given to, and whether the giver counts in it.
+func (q *Queries) IgluGroupForRoles(ctx context.Context, arg IgluGroupForRolesParams) (IgluGroupForRolesRow, error) {
+	row := q.db.QueryRow(ctx, igluGroupForRoles, arg.Giver, arg.ID)
+	var i IgluGroupForRolesRow
+	err := row.Scan(&i.IsBuiltin, &i.Name, &i.GiverIn)
+	return i, err
+}
+
 const listAssignments = `-- name: ListAssignments :many
 SELECT a.id, a.role_id, r.name AS role_name, a.principal_type, a.principal_id, a.scope_json,
        a.eligible, a.max_activation_hours, a.expires_at, a.reason, a.created_by, a.created_at,
-       coalesce(u.display_name, '')::text AS principal_name, coalesce(i.login, '')::text AS principal_login
+       coalesce(u.display_name, g.name, '')::text AS principal_name, coalesce(i.login, '')::text AS principal_login
 FROM role_assignments a
 JOIN roles r ON r.id = a.role_id
 LEFT JOIN users u ON a.principal_type = 'user' AND u.id::text = a.principal_id
+LEFT JOIN groups g ON a.principal_type = 'iglu_group' AND g.id::text = a.principal_id
 LEFT JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
 ORDER BY a.created_at, a.id
 `
@@ -407,7 +434,7 @@ type ListAssignmentsRow struct {
 }
 
 // Every assignment, oldest first. For a person, their name and the sign-in
-// name of their active Microsoft account come along.
+// name of their active Microsoft account come along; for an Iglu group, its name.
 func (q *Queries) ListAssignments(ctx context.Context) ([]ListAssignmentsRow, error) {
 	rows, err := q.db.Query(ctx, listAssignments)
 	if err != nil {
@@ -502,6 +529,7 @@ WHERE (a.expires_at IS NULL OR a.expires_at > $1)
         SELECT 1 FROM external_groups g
         WHERE g.provider = i.provider AND g.subject = i.subject AND g.group_id = a.principal_id
     ))
+    OR (a.principal_type = 'iglu_group' AND a.principal_id IN (SELECT g::text FROM role_groups_of(u.id) AS g))
   )
 ORDER BY u.display_name, u.id, a.created_at, a.id
 `
@@ -712,6 +740,7 @@ WHERE a.role_id = ANY($1::uuid[]) AND a.id IS DISTINCT FROM $2::uuid
         SELECT 1 FROM external_groups g
         WHERE g.provider = i.provider AND g.subject = i.subject AND g.group_id = a.principal_id
     ))
+    OR (a.principal_type = 'iglu_group' AND a.principal_id IN (SELECT g::text FROM role_groups_of(u.id) AS g))
   )
 `
 
@@ -747,6 +776,51 @@ func (q *Queries) RoleHolders(ctx context.Context, arg RoleHoldersParams) ([]Rol
 	for rows.Next() {
 		var i RoleHoldersRow
 		if err := rows.Scan(&i.ID, &i.Login); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const rolesGivenToGroupsOrAbove = `-- name: RolesGivenToGroupsOrAbove :many
+WITH RECURSIVE up(id) AS (
+    SELECT unnest($2::uuid[])
+    UNION
+    SELECT p.parent_group_id FROM up JOIN group_parents p ON p.group_id = up.id
+)
+SELECT a.role_id, a.scope_json
+FROM role_assignments a
+WHERE a.principal_type = 'iglu_group' AND a.principal_id IN (SELECT up.id::text FROM up)
+  AND (a.expires_at IS NULL OR a.expires_at > $1)
+ORDER BY a.created_at, a.id
+`
+
+type RolesGivenToGroupsOrAboveParams struct {
+	At     pgtype.Timestamptz
+	Groups []pgtype.UUID
+}
+
+type RolesGivenToGroupsOrAboveRow struct {
+	RoleID    pgtype.UUID
+	ScopeJson []byte
+}
+
+// The roles given to these Iglu groups or to a group above one of them: what
+// someone who starts counting in them would get.
+func (q *Queries) RolesGivenToGroupsOrAbove(ctx context.Context, arg RolesGivenToGroupsOrAboveParams) ([]RolesGivenToGroupsOrAboveRow, error) {
+	rows, err := q.db.Query(ctx, rolesGivenToGroupsOrAbove, arg.At, arg.Groups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RolesGivenToGroupsOrAboveRow
+	for rows.Next() {
+		var i RolesGivenToGroupsOrAboveRow
+		if err := rows.Scan(&i.RoleID, &i.ScopeJson); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

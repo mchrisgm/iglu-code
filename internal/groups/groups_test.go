@@ -264,6 +264,18 @@ func TestAGroupIsChangedByVersionAndDeletedWhenNothingHangsBelow(t *testing.T) {
 	if err := s.Delete(ctx, child.ID); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
+	// A group that a role is given to stays until the role is taken away:
+	// nothing else would clear the assignment.
+	if _, err := pool.Exec(ctx, `WITH r AS (INSERT INTO roles (name) VALUES ('desk') RETURNING id)
+		INSERT INTO role_assignments (role_id, principal_type, principal_id) SELECT id, 'iglu_group', $1 FROM r`, tech.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(ctx, tech.ID); code(err) != "has_roles" {
+		t.Errorf("delete a group that holds a role = %v", err)
+	}
+	if _, err := pool.Exec(ctx, "DELETE FROM role_assignments WHERE principal_id = $1", tech.ID); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.Delete(ctx, tech.ID); err != nil {
 		t.Fatalf("delete: %v", err)
 	}

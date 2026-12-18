@@ -1761,3 +1761,44 @@ them only if they also own them", and does not say what editing covers.
   account rule (`ADMIN_UPN_PATTERN`) does not apply: owners are ordinary
   staff accounts.
 - **Every other admin route stays closed** to someone who only owns groups.
+
+## D-078: Roles given to Iglu groups (§4.1, §5.1)
+
+The spec lets a role be given to a user, an Iglu group or an Entra group, and
+says a group's members include those of its children. It does not say which
+kinds of membership count for a role.
+
+- **Who the role reaches**: people added to the group by hand whose membership
+  has not ended, people who hold an Entra group the group is linked to (by a
+  Microsoft account that is switched on), and the same for every group nested
+  under it. A role given to a child does not reach the parent's members.
+- **Membership through a GitHub team never gives a role.** Admin permissions
+  count only in a Microsoft session (D-044), and a GitHub team is managed
+  outside the organisation's directory, so it is left out even where the person
+  also has a Microsoft account.
+- **One place decides**: the SQL function `role_groups_of(person)`, used by
+  the four queries that ask who holds a role. A change to group membership
+  counts at the next request; nothing is cached.
+- **Refused**: a group that does not exist (422 `invalid`); a built-in group,
+  since `Everyone` would make the role everyone's (422 `invalid`); a group the
+  giver counts in, including a group above their own, as with Entra groups
+  (403 `forbidden`).
+- **Putting people into a group that holds a role is giving the role.** So
+  adding members (by hand or by an applied import), linking an Entra group, and
+  nesting a group under one that holds a role, or under a group below it, need
+  `roles.assign` and everything those roles give, as giving them directly would
+  (403 `forbidden`). Nobody puts themselves in that way: not by adding
+  themselves, linking an Entra group they hold or nesting a group they are in.
+  Without this, `groups.members.manage` or a group's owner could hand out any
+  role an admin had given the group. Groups no role reaches are unaffected, so
+  owners keep staffing ordinary groups. Taking people out, previews and GitHub
+  links give nothing and stay as they were. The check runs just before the
+  change rather than in its transaction (a `shortcut:` in `roles.MayJoin`).
+- **A group that holds a role cannot be deleted** (409 `has_roles`). An
+  assignment names its principal by id in a text column, without a foreign
+  key, so a deleted group would leave an assignment that points at nothing.
+  Taking the roles away first is one more step and leaves a record of it.
+- **Not yet**: the fewest-admins guard (`admins.min_admins`) does not run when
+  someone is removed from a group that holds `admin` (issue #78). The admin
+  directory and "my permissions" show such a group by its id; names come with
+  the Give-role screen (row 11c3).

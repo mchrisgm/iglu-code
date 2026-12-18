@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
@@ -143,7 +144,7 @@ func groupLinks(links []groups.Link) []GroupLink {
 // groupRefusals are the answers to what the groups package refuses.
 var groupRefusals = map[string]int{
 	"not_found": http.StatusNotFound,
-	"conflict":  http.StatusConflict, "builtin": http.StatusConflict, "name_taken": http.StatusConflict, "has_children": http.StatusConflict,
+	"conflict":  http.StatusConflict, "builtin": http.StatusConflict, "name_taken": http.StatusConflict, "has_children": http.StatusConflict, "has_roles": http.StatusConflict,
 	"invalid": http.StatusUnprocessableEntity, "no_owner": http.StatusUnprocessableEntity, "unknown_owner": http.StatusUnprocessableEntity,
 	"unknown_parent": http.StatusUnprocessableEntity, "builtin_parent": http.StatusUnprocessableEntity,
 	"cycle": http.StatusUnprocessableEntity, "too_deep": http.StatusUnprocessableEntity,
@@ -170,6 +171,20 @@ func groupRefusal(err error) (refused, bool) {
 
 func denied(why string) refused {
 	return refused{status: http.StatusForbidden, body: Error{Error: "forbidden", Message: why}}
+}
+
+// mayJoin refuses when the people about to count in these groups would get
+// a role from them that the caller could not give (spec §4.1).
+func (s *Server) mayJoin(ctx context.Context, into []string, who roles.Joining) (refused, bool, error) {
+	session, held, err := s.actor(ctx)
+	if err != nil {
+		return refused{}, false, err
+	}
+	err = s.roles.MayJoin(ctx, session.UserID, held, into, who)
+	if r, ok := refusal(err); ok {
+		return r, true, nil
+	}
+	return refused{}, false, err
 }
 
 // mayNest says whether the caller manages every one of these groups. Putting
@@ -273,6 +288,19 @@ func (s *Server) ChangeGroup(ctx context.Context, request ChangeGroupRequestObje
 	} else if !ok {
 		return denied(nestingDenied), nil
 	}
+	var added []string
+	for _, id := range d.Parents {
+		if !slices.Contains(refIDs(now.Parents), id) {
+			added = append(added, id)
+		}
+	}
+	if len(added) > 0 {
+		if r, no, err := s.mayJoin(ctx, added, roles.Joining{Group: now.ID}); err != nil {
+			return nil, err
+		} else if no {
+			return r, nil
+		}
+	}
 	changed, err := s.groups.Change(ctx, now.ID, body.Version, d)
 	if r, ok := groupRefusal(err); ok {
 		return r, nil
@@ -302,6 +330,11 @@ func (s *Server) DeleteGroup(ctx context.Context, request DeleteGroupRequestObje
 // AddGroupMembers adds people to a group by hand, all or none (spec §5.1).
 func (s *Server) AddGroupMembers(ctx context.Context, request AddGroupMembersRequestObject) (AddGroupMembersResponseObject, error) {
 	session, _ := currentSession(ctx)
+	if r, no, err := s.mayJoin(ctx, []string{request.Group.String()}, roles.Joining{Users: *ids(&request.Body.Users)}); err != nil {
+		return nil, err
+	} else if no {
+		return r, nil
+	}
 	err := s.groups.AddMembers(ctx, request.Group.String(), session.UserID, *ids(&request.Body.Users), request.Body.ExpiresAt)
 	if r, ok := groupRefusal(err); ok {
 		return r, nil
@@ -318,6 +351,23 @@ func (s *Server) AddGroupMembers(ctx context.Context, request AddGroupMembersReq
 func (s *Server) ImportGroupMembers(ctx context.Context, request ImportGroupMembersRequestObject) (ImportGroupMembersResponseObject, error) {
 	session, _ := currentSession(ctx)
 	body := request.Body
+	if deref(body.Apply) {
+		// Who the list names is known only from a preview.
+		preview, _, err := s.groups.Import(ctx, request.Group.String(), session.UserID, string(body.Format), body.Text, body.ExpiresAt, false)
+		var joining roles.Joining
+		for _, row := range preview {
+			if row.Status == "ok" {
+				joining.Users = append(joining.Users, row.User.ID)
+			}
+		}
+		if err == nil && len(joining.Users) > 0 {
+			if r, no, err := s.mayJoin(ctx, []string{request.Group.String()}, joining); err != nil {
+				return nil, err
+			} else if no {
+				return r, nil
+			}
+		}
+	}
 	rows, added, err := s.groups.Import(ctx, request.Group.String(), session.UserID, string(body.Format), body.Text, body.ExpiresAt, deref(body.Apply))
 	if r, ok := groupRefusal(err); ok {
 		return r, nil
@@ -381,6 +431,13 @@ func (s *Server) SetGroupOwners(ctx context.Context, request SetGroupOwnersReque
 func (s *Server) AddGroupLink(ctx context.Context, request AddGroupLinkRequestObject) (AddGroupLinkResponseObject, error) {
 	session, _ := currentSession(ctx)
 	l := groups.Link{Provider: string(request.Body.Provider), Ref: request.Body.Ref, Name: request.Body.Name}
+	if l.Provider == "microsoft" { // a GitHub team never gives a role (D-078)
+		if r, no, err := s.mayJoin(ctx, []string{request.Group.String()}, roles.Joining{EntraGroup: strings.ToLower(l.Ref)}); err != nil {
+			return nil, err
+		} else if no {
+			return r, nil
+		}
+	}
 	err := s.groups.AddLink(ctx, request.Group.String(), l)
 	if r, ok := groupRefusal(err); ok {
 		return r, nil

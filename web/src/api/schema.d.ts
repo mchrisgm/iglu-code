@@ -365,7 +365,7 @@ export interface paths {
          * @description Needs `roles.manage`. Stores nothing, so it needs no recent sign-in.
          *     Give the role's own permissions and parents as they would be saved;
          *     leaving one out means none. The answer counts the people who hold the
-         *     role now, directly, through an Entra group or through a role that
+         *     role now, directly, through a group or through a role that
          *     inherits from it, and lists what the role would start and stop giving.
          *     Refuses what saving would refuse: 422 `invalid` and 409 `builtin_role`.
          */
@@ -392,7 +392,7 @@ export interface paths {
         get: operations["listRoleAssignments"];
         put?: never;
         /**
-         * Give a role to a person or an Entra group.
+         * Give a role to a person, an Iglu group or an Entra group.
          * @description Needs `roles.assign` and a recent sign-in. The caller must hold
          *     everything the role gives, for the same scope or wider, and cannot
          *     give a role to themselves or to a group they belong to. The `admin`
@@ -486,7 +486,7 @@ export interface paths {
         /**
          * The admin directory: everyone who holds a role, and how.
          * @description Needs `roles.read`. Lists people who have signed in with Microsoft
-         *     and hold a role themselves, through an Entra group or from the
+         *     and hold a role themselves, through a group or from the
          *     emergency admin list, by name. A just-in-time role is listed whether
          *     or not it is active.
          */
@@ -596,8 +596,8 @@ export interface paths {
          * Delete a group.
          * @description Needs `groups.manage` for the group and a sign-in from the last few
          *     minutes. Its members, owners and links go with it. 409 `has_children`
-         *     while other groups are nested under it, 409 `builtin_group` for a
-         *     built-in group.
+         *     while other groups are nested under it, 409 `has_roles` while a role
+         *     is given to it, 409 `builtin_group` for a built-in group.
          */
         delete: operations["deleteGroup"];
         options?: never;
@@ -1068,9 +1068,9 @@ export interface components {
         NewRoleAssignment: {
             /** Format: uuid */
             role_id: string;
-            /** @description `user` or `entra_group`. */
+            /** @description `user`, `iglu_group` or `entra_group`. */
             principal_type: string;
-            /** @description The person's id, or the Entra group's object ID. */
+            /** @description The person's id, the Iglu group's id, or the Entra group's object ID. */
             principal_id: string;
             scope: components["schemas"]["AssignmentScope"];
             /** Format: date-time */
@@ -1126,9 +1126,9 @@ export interface components {
             role: components["schemas"]["RoleRef"];
             /** @description The roles this one inherits from, however far up. */
             inherits: string[];
-            /** @description `user` (given to the person), `entra_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS. */
+            /** @description `user` (given to the person), `iglu_group`, `entra_group`, or `emergency_list` for IGLU_BOOTSTRAP_ADMIN_UPNS. */
             principal_type: string;
-            /** @description The Entra group's object ID. Only for a group. */
+            /** @description The Iglu group's id or the Entra group's object ID. Only for a group. */
             principal_id?: string;
             scope: components["schemas"]["AssignmentScope"];
             /** Format: date-time */

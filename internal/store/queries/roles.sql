@@ -47,6 +47,7 @@ WHERE (NOT a.eligible OR EXISTS (
         WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
           AND g.group_id = a.principal_id
     ))
+    OR (a.principal_type = 'iglu_group' AND a.principal_id IN (SELECT g::text FROM role_groups_of(u.id) AS g))
   )
 ORDER BY a.created_at, a.id;
 
@@ -90,13 +91,14 @@ DELETE FROM roles WHERE id = $1 AND NOT is_builtin;
 
 -- name: ListAssignments :many
 -- Every assignment, oldest first. For a person, their name and the sign-in
--- name of their active Microsoft account come along.
+-- name of their active Microsoft account come along; for an Iglu group, its name.
 SELECT a.id, a.role_id, r.name AS role_name, a.principal_type, a.principal_id, a.scope_json,
        a.eligible, a.max_activation_hours, a.expires_at, a.reason, a.created_by, a.created_at,
-       coalesce(u.display_name, '')::text AS principal_name, coalesce(i.login, '')::text AS principal_login
+       coalesce(u.display_name, g.name, '')::text AS principal_name, coalesce(i.login, '')::text AS principal_login
 FROM role_assignments a
 JOIN roles r ON r.id = a.role_id
 LEFT JOIN users u ON a.principal_type = 'user' AND u.id::text = a.principal_id
+LEFT JOIN groups g ON a.principal_type = 'iglu_group' AND g.id::text = a.principal_id
 LEFT JOIN identities i ON i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
 ORDER BY a.created_at, a.id;
 
@@ -143,6 +145,7 @@ WHERE a.role_id = ANY(@role_ids::uuid[]) AND a.id IS DISTINCT FROM @without::uui
         SELECT 1 FROM external_groups g
         WHERE g.provider = i.provider AND g.subject = i.subject AND g.group_id = a.principal_id
     ))
+    OR (a.principal_type = 'iglu_group' AND a.principal_id IN (SELECT g::text FROM role_groups_of(u.id) AS g))
   );
 
 -- name: FindPeople :many
@@ -179,6 +182,7 @@ WHERE a.eligible
         WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
           AND g.group_id = a.principal_id
     ))
+    OR (a.principal_type = 'iglu_group' AND a.principal_id IN (SELECT g::text FROM role_groups_of(u.id) AS g))
   )
 ORDER BY r.name, a.created_at, a.id;
 
@@ -207,6 +211,7 @@ WHERE (a.expires_at IS NULL OR a.expires_at > @at)
         SELECT 1 FROM external_groups g
         WHERE g.provider = i.provider AND g.subject = i.subject AND g.group_id = a.principal_id
     ))
+    OR (a.principal_type = 'iglu_group' AND a.principal_id IN (SELECT g::text FROM role_groups_of(u.id) AS g))
   )
 ORDER BY u.display_name, u.id, a.created_at, a.id;
 
@@ -225,3 +230,22 @@ ORDER BY u.display_name, u.id;
 SELECT u.status, coalesce(u.cost_centre, '')::text AS cost_centre,
        EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active') AS microsoft
 FROM users u WHERE u.id = $1;
+
+-- name: IgluGroupForRoles :one
+-- An Iglu group a role could be given to, and whether the giver counts in it.
+SELECT g.is_builtin, g.name, (g.id IN (SELECT role_groups_of(@giver::uuid)))::bool AS giver_in
+FROM groups g WHERE g.id = @id;
+
+-- name: RolesGivenToGroupsOrAbove :many
+-- The roles given to these Iglu groups or to a group above one of them: what
+-- someone who starts counting in them would get.
+WITH RECURSIVE up(id) AS (
+    SELECT unnest(sqlc.arg(groups)::uuid[])
+    UNION
+    SELECT p.parent_group_id FROM up JOIN group_parents p ON p.group_id = up.id
+)
+SELECT a.role_id, a.scope_json
+FROM role_assignments a
+WHERE a.principal_type = 'iglu_group' AND a.principal_id IN (SELECT up.id::text FROM up)
+  AND (a.expires_at IS NULL OR a.expires_at > sqlc.arg(at))
+ORDER BY a.created_at, a.id;

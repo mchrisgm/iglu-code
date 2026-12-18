@@ -187,32 +187,24 @@ func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions,
 		if member {
 			return Assignment{}, self
 		}
+	case PrincipalIgluGroup:
+		// A group's members get the role, also those of the groups below it.
+		g, err := q.IgluGroupForRoles(ctx, store.IgluGroupForRolesParams{Giver: by, ID: principal})
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return invalid("There is no group with that id.")
+		case err != nil:
+			return Assignment{}, fmt.Errorf("roles: assign: %w", err)
+		case g.IsBuiltin:
+			return invalid(g.Name + " holds every person, so a role given to it would be everyone's. Give the role to a group IT made.")
+		case g.GiverIn:
+			return Assignment{}, self
+		}
 	default:
-		// shortcut: Iglu groups arrive with groups (STATUS row 11).
-		return invalid("A role is given to a person or an Entra group.")
+		return invalid("A role is given to a person, an Iglu group or an Entra group.")
 	}
 
-	// Nobody can give what they do not hold, at that scope or wider (spec
-	// §4.1). A permission that cannot be scoped does not count in a scoped
-	// assignment, so it is not asked of the giver either.
-	within := []Resource{{}}
-	if n.Scope.Type == ScopeCostCentres {
-		within = nil
-		for _, v := range n.Scope.Values {
-			within = append(within, Resource{CostCentre: v})
-		}
-	}
-	var missing []string
-	for permission := range set.Effective(roleID.String()) {
-		if info, _ := Lookup(permission); n.Scope.Type != ScopeGlobal && !info.Scopeable {
-			continue
-		}
-		if slices.ContainsFunc(within, func(on Resource) bool { return !actor.Authorize(permission, on).Allowed }) {
-			missing = append(missing, string(permission))
-		}
-	}
-	if len(missing) > 0 {
-		slices.Sort(missing)
+	if missing := missingToGive(set, roleID.String(), n.Scope, actor); len(missing) > 0 {
 		return Assignment{}, &Problem{"escalation", "Denied: you can give only what you hold yourself, for the same part of the organisation or wider. You do not hold: " + strings.Join(missing, ", ") + "."}
 	}
 
@@ -242,6 +234,31 @@ func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions,
 		}
 	}
 	return Assignment{}, errors.New("roles: assign: the new assignment is gone") // removed in the same instant
+}
+
+// missingToGive is what the role gives at that scope and the actor does not
+// hold there, sorted. Nobody can give what they do not hold, at that scope or
+// wider (spec §4.1). A permission that cannot be scoped does not count in a
+// scoped assignment, so it is not asked of the giver either.
+func missingToGive(set Set, role string, scope Scope, actor Permissions) []string {
+	within := []Resource{{}}
+	if scope.Type == ScopeCostCentres {
+		within = nil
+		for _, v := range scope.Values {
+			within = append(within, Resource{CostCentre: v})
+		}
+	}
+	var missing []string
+	for permission := range set.Effective(role) {
+		if info, _ := Lookup(permission); scope.Type != ScopeGlobal && !info.Scopeable {
+			continue
+		}
+		if slices.ContainsFunc(within, func(on Resource) bool { return !actor.Authorize(permission, on).Allowed }) {
+			missing = append(missing, string(permission))
+		}
+	}
+	slices.Sort(missing)
+	return missing
 }
 
 // Unassign removes an assignment on behalf of the person actorID (spec
