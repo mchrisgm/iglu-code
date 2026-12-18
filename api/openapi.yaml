@@ -2072,6 +2072,131 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/notifications:
+    get:
+      operationId: listNotifications
+      summary: The signed-in person's notifications, newest first.
+      description: |
+        In-app notifications (spec §22), with the count of unread ones. Pass
+        `next_before` from one page as `before` to get the next.
+      tags: [me]
+      parameters:
+        - name: before
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: A page of notifications.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [notifications, unread]
+                properties:
+                  notifications:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Notification"
+                  unread:
+                    type: integer
+                  next_before:
+                    type: string
+                    format: uuid
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/notifications/read:
+    post:
+      operationId: markNotificationsRead
+      summary: Mark notifications read.
+      description: Marks the listed notifications read, or all of them when `ids` is empty or absent.
+      tags: [me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        "200":
+          description: How many are still unread.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [unread]
+                properties:
+                  unread:
+                    type: integer
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/notifications/kinds:
+    get:
+      operationId: listNotificationKinds
+      summary: The kinds of notification, and which the signed-in person has muted.
+      tags: [me]
+      responses:
+        "200":
+          description: Every kind.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [kinds]
+                properties:
+                  kinds:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NotificationKind"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/notifications/kinds/{kind}:
+    put:
+      operationId: setNotificationMute
+      summary: Mute or unmute a kind of notification.
+      description: 422 `invalid` for an unknown kind or a critical one, which cannot be muted.
+      tags: [me]
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [muted]
+              properties:
+                muted:
+                  type: boolean
+      responses:
+        "204":
+          description: Saved.
+        "401":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/me/access-requests:
     get:
       operationId: listMyAccessRequests
@@ -3009,6 +3134,44 @@ components:
           type: string
           enum: [active, expired, inactive]
           description: "`inactive`: the account does not match the admin account rule."
+    Notification:
+      type: object
+      required: [id, kind, title, body, link, severity, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        link:
+          type: string
+          description: A path inside Iglu, or empty.
+        severity:
+          type: string
+          enum: [info, warning, critical]
+        created_at:
+          type: string
+          format: date-time
+        read_at:
+          type: string
+          format: date-time
+    NotificationKind:
+      type: object
+      required: [id, label, critical, muted]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        critical:
+          type: boolean
+          description: Critical kinds always arrive and cannot be muted.
+        muted:
+          type: boolean
     AuditEvent:
       type: object
       required: [id, ts, actor, action, target_type, target_id, outcome, request_id, details]

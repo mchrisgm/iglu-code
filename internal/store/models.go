@@ -119,6 +119,23 @@ type Identity struct {
 	TokenCheckedAt pgtype.Timestamptz
 }
 
+type Notification struct {
+	ID        pgtype.UUID
+	UserID    pgtype.UUID
+	Kind      string
+	Title     string
+	Body      string
+	Link      string
+	Severity  string
+	CreatedAt pgtype.Timestamptz
+	ReadAt    pgtype.Timestamptz
+}
+
+type NotificationMute struct {
+	UserID pgtype.UUID
+	Kind   string
+}
+
 type Policy struct {
 	ID          pgtype.UUID
 	Name        string

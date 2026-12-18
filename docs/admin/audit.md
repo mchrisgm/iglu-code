@@ -58,8 +58,9 @@ was changed, removed or reordered. Everything from there on can no longer be tru
 At about 03:00 UTC Iglu checks the whole chain, as `/verify` does, and records the
 result as `audit.verify`. With several instances, the first one to get there does the
 check and the others find it done. A break is recorded as `failure` with `broken_at`,
-and logged as an error. An alert to admins follows once notifications are built
-([#119](https://github.com/mchrisgm/iglu-code/issues/119)).
+logged as an error, and sent as a critical notification to everyone whose role gives
+`audit.read` or `alerts.read` for the whole organisation (see
+[Notifications](notifications.md)).
 
 ## Copying the log to a file
 

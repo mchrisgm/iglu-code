@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/mchrisgm/iglu-code/internal/audit"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 )
 
 // ListMyAccessRequests lists the signed-in person's requests (spec §5.5).
@@ -49,8 +52,7 @@ func (s *Server) CreateAccessRequest(ctx context.Context, request CreateAccessRe
 	if err != nil {
 		return nil, err
 	}
-	// shortcut: no notice to deciders until notifications exist (STATUS row
-	// 13, issue #54).
+	s.tellDeciders(ctx, session, r)
 	s.record(ctx, audit.Event{Action: "access_request.create", TargetType: "access_request", TargetID: r.ID, Outcome: audit.Success,
 		Details: map[string]any{"field": r.Field, "value": r.Value, "days": r.Days, "justification": r.Justification}})
 	out, err := accessRequest(r)
@@ -128,8 +130,9 @@ func (s *Server) DecideAccessRequest(ctx context.Context, request DecideAccessRe
 	if err != nil {
 		return nil, err
 	}
-	// shortcut: no notice to the requester and no reconcile of their igloos
-	// until those exist (STATUS row 13 and the igloo rows, issue #54).
+	// shortcut: no reconcile of the requester's igloos until igloos exist
+	// (the igloo rows, issue #108).
+	s.tellRequester(ctx, r)
 	s.record(ctx, audit.Event{Action: "access_request.decide", TargetType: "access_request", TargetID: r.ID, Outcome: audit.Success,
 		Details: map[string]any{"status": r.Status, "field": r.Field, "value": r.Value, "days": r.Days, "note": r.Note, "grant_expires_at": r.GrantExpiresAt}})
 	out, err := accessRequest(r)
@@ -193,3 +196,43 @@ func accessRefusal(err error) (refused, bool) {
 func (r refused) VisitCreateAccessRequestResponse(w http.ResponseWriter) error   { return r.write(w) }
 func (r refused) VisitWithdrawAccessRequestResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitDecideAccessRequestResponse(w http.ResponseWriter) error   { return r.write(w) }
+
+// tellDeciders tells who decides a new request first: the owners of the
+// requester's groups, or, when they have none, everyone who may decide any
+// request (spec §5.5, §22).
+//
+// shortcut: deciders with the role are not told again when a request goes
+// to them after two business days; the reminder job comes with issue #108.
+func (s *Server) tellDeciders(ctx context.Context, session identity.Session, r accessrequests.Request) {
+	if s.notify == nil {
+		return
+	}
+	deciders, err := s.notify.OwnersOfGroupsOf(ctx, session.UserID)
+	if err != nil {
+		slog.ErrorContext(ctx, "cannot list who to tell", "error", err.Error())
+	}
+	if len(deciders) == 0 {
+		deciders = s.holders(ctx, "access_requests.decide", session.UserID)
+	}
+	s.tell(ctx, deciders, notify.Notice{
+		Kind:  notify.AccessRequestPending,
+		Title: session.DisplayName + " asked for access",
+		Body:  fmt.Sprintf("%s: %s for %d days. %s", fieldLabel(r.Field), r.Value, r.Days, r.Justification),
+		Link:  "/requests",
+	})
+}
+
+// tellRequester tells the requester how their request was decided.
+func (s *Server) tellRequester(ctx context.Context, r accessrequests.Request) {
+	n := notify.Notice{Kind: notify.AccessRequestDecided, Link: "/profile",
+		Body: fmt.Sprintf("%s: %s for %d days.", fieldLabel(r.Field), r.Value, r.Days)}
+	if r.Status == "approved" {
+		n.Title = "Your access request was approved"
+	} else {
+		n.Title, n.Severity = "Your access request was denied", "warning"
+	}
+	if r.Note != "" {
+		n.Body += " " + r.DecidedBy + " wrote: " + r.Note
+	}
+	s.tell(ctx, []string{r.UserID}, n)
+}

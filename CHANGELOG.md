@@ -214,3 +214,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
   those they lack, where each value comes from, Request access, and their requests.
 - Requests: group owners and helpdesk see the access requests they may decide now,
   and approve or deny each with an optional note.
+- In-app notifications: deciders hear about new access requests, requesters about
+  decisions, admins about role activations, and auditors and security about a broken
+  audit chain. People can mute kinds that are not critical. API under
+  `/api/notifications`; see [Notifications](docs/admin/notifications.md).

@@ -260,6 +260,8 @@ such as the `security` role for whoever is on call.
 - The role counts at once and stops by itself: after the hours asked for, when the
   assignment's own end date arrives, or when the assignment is removed. A role that
   is active cannot be activated again until it has ended.
+- Every activation is in the audit log, and everyone holding the `admin` role is
+  notified of it (see [Notifications](notifications.md)).
 - For an assignment to an Entra group, each member activates for themselves.
 - Lowering `admins.activation_max_hours` shortens what existing eligible roles
   allow. An activation that is already running keeps its end time.

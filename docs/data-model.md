@@ -168,6 +168,21 @@ One row per "this principal holds this role" (migration `00009`).
 
 Indexes on `(principal_type, principal_id)` and on `role_id`.
 
+### `role_activations`
+
+When someone switched an eligible assignment on, and until when (migration `00012`,
+spec §4.1). A row whose `expires_at` has passed is history; nothing removes it.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key, generated. |
+| `assignment_id` | `uuid` | no | Foreign key to `role_assignments`, deleted with it. |
+| `user_id` | `uuid` | no | Who activated: for a group's assignment each member activates for themselves. Deleted with the user. |
+| `reason` | `text` | no | Not empty. |
+| `activated_at`, `expires_at` | `timestamptz` | no | `expires_at` is after `activated_at`. |
+
+Index on `(assignment_id, user_id, expires_at)`.
+
 ## Groups
 
 Iglu's own groups (spec §5.1), their members, links to Entra groups and GitHub teams,
@@ -407,6 +422,38 @@ So far only `audit.upn_hmac`, the key of the UPN lookup index.
 | `name` | `text` | no | Primary key. |
 | `key_enc` | `bytea` | no | Sealed with the keyring, bound to the name. |
 | `created_at` | `timestamptz` | no | |
+
+## Notifications
+
+### `notifications`
+
+One notice for one person (migration `00024`, spec §22). Kinds come from
+`internal/notify`.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key, generated. |
+| `user_id` | `uuid` | no | Who it is for; foreign key to `users`, deleted with them. |
+| `kind` | `text` | no | Dotted, such as `access_request.pending`. |
+| `title` | `text` | no | 1 to 200 characters. |
+| `body` | `text` | no | Up to 2000 characters; empty by default. |
+| `link` | `text` | no | Empty, or a path inside Iglu (starts with one `/`). |
+| `severity` | `text` | no | `info`, `warning` or `critical`. |
+| `created_at` | `timestamptz` | no | |
+| `read_at` | `timestamptz` | yes | Null while unread. |
+
+Indexes on `(user_id, created_at DESC, id DESC)` for the list, and on `user_id`
+of unread rows for the count.
+
+### `notification_mutes`
+
+The kinds a person has muted (migration `00024`). Code refuses to mute a critical
+kind, and a critical notice is delivered whatever this table says.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `user_id` | `uuid` | no | Foreign key to `users`, deleted with them. |
+| `kind` | `text` | no | Primary key with `user_id`. |
 
 ## Internal
 

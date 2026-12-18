@@ -1,0 +1,132 @@
+package notify
+
+import (
+	"context"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/store/storetest"
+)
+
+func newService(t *testing.T) (*Service, *pgxpool.Pool) {
+	t.Helper()
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	return New(pool), pool
+}
+
+func person(t *testing.T, pool *pgxpool.Pool, name string) string {
+	t.Helper()
+	var id string
+	if err := pool.QueryRow(context.Background(), `INSERT INTO users (display_name) VALUES ($1) RETURNING id::text`, name).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestNoticesArriveListAndMarkRead(t *testing.T) {
+	s, pool := newService(t)
+	ctx := context.Background()
+	ann, bob := person(t, pool, "Ann"), person(t, pool, "Bob")
+	for i := range 3 {
+		n := Notice{Kind: AccessRequestDecided, Title: "Your request was approved", Link: "/profile/access"}
+		if i == 2 {
+			n.Title = "Newest"
+		}
+		if sent, err := s.Send(ctx, []string{ann}, n); err != nil || sent != 1 {
+			t.Fatalf("send = %d %v", sent, err)
+		}
+	}
+	if sent, err := s.Send(ctx, []string{bob, ann}, Notice{Kind: AccessRequestPending, Title: "A request waits"}); err != nil || sent != 2 {
+		t.Fatalf("send to two = %d %v", sent, err)
+	}
+
+	page, err := s.List(ctx, ann, "", 2)
+	if err != nil || len(page) != 2 || page[0].Title != "A request waits" || page[1].Title != "Newest" || page[0].Severity != "info" {
+		t.Fatalf("first page = %+v %v", page, err)
+	}
+	rest, err := s.List(ctx, ann, page[1].ID, 10)
+	if err != nil || len(rest) != 2 {
+		t.Fatalf("next page = %+v %v", rest, err)
+	}
+	if n, _ := s.Unread(ctx, ann); n != 4 {
+		t.Fatalf("unread = %d, want 4", n)
+	}
+	if n, err := s.MarkRead(ctx, ann, []string{page[0].ID}); err != nil || n != 1 {
+		t.Fatalf("mark one = %d %v", n, err)
+	}
+	// Someone else's notice is not theirs to mark.
+	other, _ := s.List(ctx, bob, "", 1)
+	if n, err := s.MarkRead(ctx, ann, []string{other[0].ID}); err != nil || n != 0 {
+		t.Fatalf("mark another's = %d %v", n, err)
+	}
+	if n, err := s.MarkRead(ctx, ann, nil); err != nil || n != 3 {
+		t.Fatalf("mark all = %d %v", n, err)
+	}
+	if n, _ := s.Unread(ctx, ann); n != 0 {
+		t.Fatalf("unread after = %d", n)
+	}
+	if n, _ := s.Unread(ctx, bob); n != 1 {
+		t.Fatalf("bob's unread = %d, want 1", n)
+	}
+}
+
+func TestMutedKindsStayQuietExceptCriticalOnes(t *testing.T) {
+	s, pool := newService(t)
+	ctx := context.Background()
+	ann := person(t, pool, "Ann")
+	if err := s.SetMute(ctx, ann, AccessRequestPending, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetMute(ctx, ann, AuditChainBroken, true); err == nil {
+		t.Fatal("muted a critical kind")
+	}
+	if err := s.SetMute(ctx, ann, "made.up", true); err == nil {
+		t.Fatal("muted an unknown kind")
+	}
+	if sent, _ := s.Send(ctx, []string{ann}, Notice{Kind: AccessRequestPending, Title: "Waits"}); sent != 0 {
+		t.Fatalf("a muted kind arrived")
+	}
+	if sent, _ := s.Send(ctx, []string{ann}, Notice{Kind: AuditChainBroken, Title: "Broken"}); sent != 1 {
+		t.Fatalf("a critical kind did not arrive")
+	}
+	list, _ := s.List(ctx, ann, "", 10)
+	if len(list) != 1 || list[0].Severity != "critical" {
+		t.Fatalf("list = %+v", list)
+	}
+	if muted, _ := s.Mutes(ctx, ann); len(muted) != 1 || muted[0] != AccessRequestPending {
+		t.Fatalf("mutes = %v", muted)
+	}
+	if err := s.SetMute(ctx, ann, AccessRequestPending, false); err != nil {
+		t.Fatal(err)
+	}
+	if sent, _ := s.Send(ctx, []string{ann}, Notice{Kind: AccessRequestPending, Title: "Waits"}); sent != 1 {
+		t.Fatalf("an unmuted kind did not arrive")
+	}
+}
+
+func TestSuspendedPeopleAndBadNoticesGetNothing(t *testing.T) {
+	s, pool := newService(t)
+	ctx := context.Background()
+	ann := person(t, pool, "Ann")
+	if _, err := pool.Exec(ctx, `UPDATE users SET status = 'suspended', suspended_reason = 'manual' WHERE id = $1`, ann); err != nil {
+		t.Fatal(err)
+	}
+	if sent, err := s.Send(ctx, []string{ann}, Notice{Kind: AccessRequestPending, Title: "Waits"}); err != nil || sent != 0 {
+		t.Fatalf("send to suspended = %d %v", sent, err)
+	}
+	for _, bad := range []Notice{{Kind: "made.up", Title: "x"}, {Kind: AccessRequestPending}, {Kind: AccessRequestPending, Title: "x", Link: "https://evil.example"}} {
+		if _, err := s.Send(ctx, []string{ann}, bad); err == nil {
+			t.Errorf("sent %+v", bad)
+		}
+	}
+}

@@ -2,10 +2,12 @@ package api
 
 import (
 	"context"
-	"github.com/mchrisgm/iglu-code/internal/audit"
+	"fmt"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
@@ -59,8 +61,12 @@ func (s *Server) ActivateMyRole(ctx context.Context, request ActivateMyRoleReque
 	if err != nil {
 		return nil, err
 	}
-	// shortcut: no notice to admins until notifications exist (STATUS row
-	// 13, issue #54).
+	s.tell(ctx, s.holders(ctx, "roles.manage", session.UserID), notify.Notice{
+		Kind:  notify.RoleActivated,
+		Title: session.DisplayName + " activated " + active.RoleName,
+		Body:  fmt.Sprintf("Scope %s, until %s UTC. Reason: %s", active.Scope.String(), active.ActiveUntil.UTC().Format("2 Jan 15:04"), deref(request.Body.Reason)),
+		Link:  "/admin/admins",
+	})
 	s.record(ctx, audit.Event{Action: "role.activate", TargetType: "role_assignment", TargetID: active.AssignmentID, Outcome: audit.Success,
 		Details: map[string]any{"role": active.RoleName, "scope": active.Scope.String(), "until": active.ActiveUntil.UTC().Format(time.RFC3339), "reason": deref(request.Body.Reason)}})
 	out, err := eligibleRole(active)

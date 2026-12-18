@@ -23,6 +23,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/roles"
@@ -77,6 +78,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		AccessRequests: accessrequests.New(pool),
 		Entitlements:   entitlements.NewService(pool, settings.New(pool)),
 		Audit:          audit.New(pool, keys),
+		Notify:         notify.New(pool),
 		Providers: map[identity.Provider]identity.Authenticator{
 			identity.Microsoft: mock.IdP(identity.Microsoft),
 			identity.GitHub:    mock.IdP(identity.GitHub),

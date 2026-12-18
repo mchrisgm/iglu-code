@@ -73,6 +73,9 @@ takes away what the person already has: it merges with their value by the field'
 grant rule. The explanation of their entitlements names it as an approved access
 request, with its justification.
 
+Deciders are notified when a request arrives, and the requester when it is decided
+(see [Notifications](notifications.md)).
+
 People ask from **Profile → What you can use**, which lists every field they could
 request by category, with a lock on those they lack and where each value comes from.
 Their requests are listed below it, with **Withdraw** on an open one.

@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** in-app notifications (row 13).
+**Next task:** notifications UI: bell, list page, mute settings (row 13b).
 
 ## Open pull requests
 
-- `feat/p0-21-audit-retention`: audit retention, checkpoints and archives (§21).
+- `feat/p0-22-notifications`: notifications store, API and first notices (§22).
 
 ## Merged pull requests
 
@@ -116,6 +116,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#116](https://github.com/mchrisgm/iglu-code/pull/116) Search, export and verify the audit log (§21).
 - [#118](https://github.com/mchrisgm/iglu-code/pull/118) The Admin → Audit log screen (§21).
 - [#120](https://github.com/mchrisgm/iglu-code/pull/120) Audit file sink and nightly chain check (§21).
+- [#121](https://github.com/mchrisgm/iglu-code/pull/121) Audit retention, signed checkpoints and archives (§21).
 
 ## P0 order of work
 
@@ -223,8 +224,10 @@ One feature is one branch and one pull request. Dependencies first.
 | 12c | Audit API: filters, CSV and JSON export, verify chain (D-110) | §21 | done (#116) |
 | 12d | Admin → Audit screen; fixed mock-mode key (D-111) | §21 | done (#118) |
 | 12e1 | JSONL file sink (`AUDIT_LOG_FILE`) and nightly chain check (D-112) | §21 | done (#120) |
-| 12e2 | Retention (`AUDIT_RETENTION_DAYS`, `AUDIT_ARCHIVE_DIR`) with signed checkpoints and archive (D-113) | §21 | in review |
-| 13 | In-app notifications | §22 | |
+| 12e2 | Retention (`AUDIT_RETENTION_DAYS`, `AUDIT_ARCHIVE_DIR`) with signed checkpoints and archive (D-113) | §21 | done (#121) |
+| 13a | Notifications store and API, mutes, notices for access requests, role activations and a broken audit chain (D-114) | §22 | in review |
+| 13b | Bell with unread count, Notifications page, mark read, mute settings | §22 | |
+| 13c | Timed notices: role assignment expiry (7 days, 1 day), grant ending in 24 h, escalated access requests ([#108](https://github.com/mchrisgm/iglu-code/issues/108)) | §22, §4.1, §5.5 | |
 | 14 | Proxmox client, provisioning, enrolment, agent, reconcile, actions | §12.1–12.6 | |
 | 15 | Cloning existing repos | §10 | |
 | 16 | New-igloo setup dialog with "Start from" | §6 | |
@@ -242,16 +245,14 @@ for each feature lands in that feature's PR (§30).
 
 ## Known gaps
 
-- A broken audit chain is logged and recorded, but alerts no one until notifications land
-  ([#119](https://github.com/mchrisgm/iglu-code/issues/119), D-112).
 - Audit events are not written when the keyring cannot open a stored audit key
   ([#117](https://github.com/mchrisgm/iglu-code/issues/117), D-111).
 - Audit events are written after the change, in their own transaction, so a crash
   between the two loses the event ([#113](https://github.com/mchrisgm/iglu-code/issues/113), D-108).
-- Access requests: no 24 h warning before a grant ends, no notices to deciders or
-  requesters, a log line for audit, no igloo reconcile and no public holidays in the
-  escalation, until notifications, the audit log and igloos exist
-  ([#108](https://github.com/mchrisgm/iglu-code/issues/108), D-104).
+- Access requests: no 24 h warning before a grant ends and no reminder when a request
+  escalates (row 13c), no igloo reconcile and no public holidays in the escalation,
+  until timed notices and igloos exist
+  ([#108](https://github.com/mchrisgm/iglu-code/issues/108), D-104, D-114).
 - Data access restrict entries (§8.3) are collected in entitlements but applied to
   the grant rules they match only once data sources exist (§8, P1), because a
   selector can only be matched against real sources (D-093).

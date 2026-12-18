@@ -66,6 +66,9 @@ type Log struct {
 	pool *pgxpool.Pool
 	keys *keyring.Keyring
 	Now  func() time.Time
+	// Broken, when set, raises the alert after the nightly check finds the
+	// chain broken at the given row (spec §21).
+	Broken func(ctx context.Context, brokenAt int64)
 }
 
 // New returns a Log that seals personal fields under keys.
