@@ -71,7 +71,29 @@ func (s *Server) GetGroup(ctx context.Context, request GetGroupRequestObject) (G
 		Version: row.Version, Owners: row.Owners, Parents: row.Parents, Children: row.Children,
 		Links: groupLinks(links),
 	}
+	if !g.Builtin {
+		if out.CanManageMembers, err = s.managesMembers(ctx, g); err != nil {
+			return nil, err
+		}
+	}
 	return out, nil
+}
+
+// managesMembers says whether the reader may add and remove the group's
+// members, as admit would decide for AddGroupMembers.
+func (s *Server) managesMembers(ctx context.Context, g groups.Group) (bool, error) {
+	session, held, err := s.actor(ctx)
+	if err != nil {
+		return false, err
+	}
+	on, err := s.roles.GroupResource(ctx, g.ID, g.CostCentre)
+	if err != nil {
+		return false, err
+	}
+	if held.Authorize("groups.members.manage", on).Allowed {
+		return true, nil
+	}
+	return s.owns(ctx, session, "AddGroupMembers", g.ID)
 }
 
 // ListGroupMembers lists the people in a group and how each one belongs.

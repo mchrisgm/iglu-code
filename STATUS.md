@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** adding, importing and removing group members from the screens (row 11d2).
+**Next task:** a way into Groups for owners without a role (row 11d3).
 
 ## Open pull requests
 
-- `feat/p0-5.1-groups-screens`: Admin → Groups list and a group's page, read-only (§5.1, §29).
+- `feat/p0-5.1-group-members`: adding, importing and removing group members from a group's page (§5.1, §29).
 
 ## Merged pull requests
 
@@ -84,6 +84,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#79](https://github.com/mchrisgm/iglu-code/pull/79) Roles given to Iglu groups (§4.1, §5.1).
 - [#80](https://github.com/mchrisgm/iglu-code/pull/80) Roles scoped to Iglu groups (§4.1).
 - [#82](https://github.com/mchrisgm/iglu-code/pull/82) Give-role screen for Iglu groups and group scopes (§4.1, §29).
+- [#83](https://github.com/mchrisgm/iglu-code/pull/83) Admin → Groups list and a group's page (§5.1, §29).
 
 ## P0 order of work
 
@@ -159,8 +160,9 @@ One feature is one branch and one pull request. Dependencies first.
 | 11c1 | A role given to an Iglu group reaches its members and the groups nested under it; GitHub-team membership does not count; a group that holds a role cannot be deleted (D-078). Gap: the fewest-admins guard on group changes ([#78](https://github.com/mchrisgm/iglu-code/issues/78)) | §4.1, §5.1 | merged (#79) |
 | 11c2 | The `groups` scope of an assignment: checked group ids, `include_descendants`, the Users and Groups lists it opens (D-079) | §4.1, §5.1 | merged (#80) |
 | 11c3 | Give-role screen: pick an Iglu group as the holder and as the scope; group names in Assignments and the admin directory (D-080) | §4.1, §29 | done (#82) |
-| 11d1 | **Admin → Groups**: list with search, a group's page (parents, children, owners, links, members marked direct, via external link or inherited) (D-081) | §5.1, §29 | in review |
-| 11d2 | Adding, importing (list or CSV, with preview) and removing members from a group's page; an entry point for owners without a role | §5.1, §29 | |
+| 11d1 | **Admin → Groups**: list with search, a group's page (parents, children, owners, links, members marked direct, via external link or inherited) (D-081) | §5.1, §29 | done (#83) |
+| 11d2 | Adding, importing (list or CSV, with preview) and removing members from a group's page (D-082) | §5.1, §29 | in review |
+| 11d3 | A way into Groups for owners without a role (`/api/me` says they own groups; Admin link and Groups section) | §5.1, §29 | |
 | 11e | Policy fields in the settings registry: types, defaults, merge rules, enum order, hard or advisory | §5.2, §5.6 | |
 | 11f | Stored policies (grant and restrict, versioned), attached to groups; built-in `no-access` on `Everyone`; policies API | §5.1, §28 | |
 | 11g | Entitlements: the merge, restrictions, global ceilings, cross-field rules, the explanation map, `GET /api/entitlements`, cache | §5.3 | |

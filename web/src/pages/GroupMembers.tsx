@@ -1,0 +1,187 @@
+import { useId, useState } from 'react'
+import { ApiError, sendJSON, type GroupDetail, type GroupImport, type GroupImportRow, type GroupMember } from '../api/client'
+import { Button, Dialog, TextField } from '../components'
+import { endOfDay } from './assignmentView'
+import { importAdds, importOutcome, memberSources } from './groupView'
+import { StepUp } from './StepUp'
+
+// shortcut: after signing in again the person types the list again; keep the
+// draft across the step-up (as Give role does) if people find that a chore.
+
+/** Adding people from a pasted list or a CSV file: preview first, then add (spec §5.1). */
+export function AddPeople({ group, onClose, onAdded }: { group: GroupDetail; onClose: () => void; onAdded: (added: number) => void }) {
+  const [text, setText] = useState('')
+  const [format, setFormat] = useState<'list' | 'csv'>('list')
+  const [ends, setEnds] = useState('')
+  const [preview, setPreview] = useState<GroupImportRow[]>()
+  const [asked, setAsked] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState<string>()
+  const [askSignIn, setAskSignIn] = useState(false)
+  const textId = useId()
+  const empty = text.trim() === ''
+
+  const changed = (next: { text?: string; format?: 'list' | 'csv'; ends?: string }) => {
+    if (next.text !== undefined) setText(next.text)
+    if (next.format !== undefined) setFormat(next.format)
+    if (next.ends !== undefined) setEnds(next.ends)
+    setPreview(undefined)
+    setFailed(undefined)
+  }
+
+  const send = (apply: boolean) => {
+    setAsked(true)
+    if (empty) return
+    setBusy(true)
+    setFailed(undefined)
+    sendJSON<GroupImport>('POST', `/api/admin/groups/${group.id}/members/import`, { format, text, expires_at: endOfDay(ends), apply }).then(
+      (answer) => {
+        setBusy(false)
+        if (apply) onAdded(answer.added)
+        else setPreview(answer.rows)
+      },
+      (error: unknown) => {
+        setBusy(false)
+        const { code, detail } = error instanceof ApiError ? error : new ApiError(0)
+        if (code === 'step_up_required') setAskSignIn(true)
+        else setFailed(detail || 'Unable to reach Iglu. Check your connection and try again.')
+      },
+    )
+  }
+
+  if (askSignIn) return <StepUp open onClose={onClose} />
+  const adds = preview ? importAdds(preview) : 0
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Add people to ${group.name}`}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          {preview ? (
+            <Button variant="primary" loading={busy} disabled={adds === 0} onClick={() => send(true)}>
+              {adds === 1 ? 'Add 1 person' : `Add ${adds} people`}
+            </Button>
+          ) : (
+            <Button variant="primary" loading={busy} onClick={() => send(false)}>
+              Preview
+            </Button>
+          )}
+        </>
+      }
+    >
+      <div className="field">
+        <label className="field__label" htmlFor={textId}>
+          People
+        </label>
+        <textarea
+          id={textId}
+          className="field__input field__input--area"
+          rows={6}
+          value={text}
+          onChange={(e) => changed({ text: e.target.value, format: format === 'csv' && e.target.value !== '' ? 'csv' : 'list' })}
+          aria-invalid={asked && empty ? true : undefined}
+          aria-describedby={`${textId}-note`}
+          placeholder={'alice@firm.example\nbob-brown'}
+          spellCheck={false}
+          maxLength={100_000}
+          data-tour="group-add-people"
+        />
+        {asked && empty ? (
+          <p id={`${textId}-note`} className="field__error">
+            Enter at least one sign-in name, email address or GitHub login.
+          </p>
+        ) : (
+          <p id={`${textId}-note`} className="field__help">
+            Sign-in names, email addresses or GitHub logins, one per line or separated by commas. Only people who have signed in to Iglu can be added.
+          </p>
+        )}
+      </div>
+      <TextField
+        label="Or read a CSV file"
+        type="file"
+        accept=".csv,text/csv"
+        help="The first column of each row is read, and a header row is skipped."
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          if (file) void file.text().then((content) => changed({ text: content, format: 'csv' }))
+        }}
+      />
+      <TextField
+        label="Membership ends"
+        type="date"
+        help="Optional. Memberships stop at the end of this day. Leave it empty for no end date."
+        value={ends}
+        onChange={(e) => changed({ ends: e.target.value })}
+      />
+      {preview && (
+        <section aria-label="Preview" data-tour="group-import-preview">
+          <p role="status">{adds === 0 ? 'Nobody in this list can be added.' : `${adds} of ${preview.length} entries can be added. The rest are skipped.`}</p>
+          <ul className="rows" aria-label="Entries">
+            {preview.map((row, i) => (
+              <li key={`${i}-${row.input}`}>
+                <span>{row.input}</span>
+                <div className="rows__meta">
+                  <span>{importOutcome(row)}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {failed && (
+        <p className="notice notice--error" role="alert">
+          {failed}
+        </p>
+      )}
+    </Dialog>
+  )
+}
+
+/** Taking away a membership added by hand is confirmed: it takes effect at once. */
+export function RemoveMember({ group, member, onClose, onRemoved }: { group: GroupDetail; member: GroupMember; onClose: () => void; onRemoved: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState<string>()
+  const [askSignIn, setAskSignIn] = useState(false)
+  const stays = memberSources({ ...member, direct: false }, new Date())
+
+  const remove = () => {
+    setBusy(true)
+    setFailed(undefined)
+    sendJSON<void>('DELETE', `/api/admin/groups/${group.id}/members/${member.user.id}`).then(onRemoved, (error: unknown) => {
+      setBusy(false)
+      const { code, detail } = error instanceof ApiError ? error : new ApiError(0)
+      if (code === 'step_up_required') setAskSignIn(true)
+      else setFailed(detail || 'Unable to remove the member. Check your connection and try again.')
+    })
+  }
+
+  if (askSignIn) return <StepUp open onClose={onClose} />
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Remove ${member.user.name} from ${group.name}?`}
+      footer={
+        <>
+          <Button onClick={onClose}>Keep them</Button>
+          <Button variant="danger" loading={busy} onClick={remove}>
+            Remove member
+          </Button>
+        </>
+      }
+    >
+      <p>
+        {stays.length === 0
+          ? 'They stop being a member at once, along with anything the group gives them. You can add them again later.'
+          : `Their membership added by hand ends at once. They stay a member in other ways: ${stays.join('; ')}.`}
+      </p>
+      {failed && (
+        <p className="notice notice--error" role="alert">
+          {failed}
+        </p>
+      )}
+    </Dialog>
+  )
+}

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import type { Group, GroupMember } from '../api/client'
-import { groupMatches, linkName, memberSources } from './groupView'
+import type { Group, GroupImportRow, GroupMember } from '../api/client'
+import { groupMatches, importAdds, importOutcome, linkName, memberSources } from './groupView'
 
 const member = (over: Partial<GroupMember>): GroupMember => ({ user: { id: 'u', name: 'Bob Brown' }, direct: false, via: [], inherited: [], ...over })
 const now = new Date(2026, 11, 18, 12)
@@ -26,4 +26,19 @@ test('finds groups by part of their name or cost centre, whatever the case', () 
   expect(groupMatches(g, ' quant ')).toBe(true)
   expect(groupMatches(g, 'cc-1')).toBe(true)
   expect(groupMatches(g, 'trading')).toBe(false)
+})
+
+const row = (status: GroupImportRow['status'], name?: string): GroupImportRow => ({ input: 'x@firm.example', status, user: name ? { id: 'u', name } : undefined })
+
+test('says what an import will do with each entry', () => {
+  expect(importOutcome(row('ok', 'Bob Brown'))).toBe('Will add Bob Brown')
+  expect(importOutcome(row('already_member', 'Bob Brown'))).toBe('Bob Brown is a member already; gets the new end date')
+  expect(importOutcome(row('duplicate', 'Bob Brown'))).toBe('Skipped: Bob Brown is named earlier in the list')
+  expect(importOutcome(row('not_found'))).toBe('Skipped: nobody who has signed in to Iglu matches')
+  expect(importOutcome(row('ambiguous'))).toBe('Skipped: matches more than one person')
+})
+
+test('counts the people an import adds', () => {
+  expect(importAdds([row('ok', 'A'), row('already_member', 'B'), row('duplicate', 'A'), row('not_found'), row('ambiguous')])).toBe(2)
+  expect(importAdds([])).toBe(0)
 })

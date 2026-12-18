@@ -2398,12 +2398,18 @@ components:
       allOf:
         - $ref: "#/components/schemas/Group"
         - type: object
-          required: [links]
+          required: [links, can_manage_members]
           properties:
             links:
               type: array
               items:
                 $ref: "#/components/schemas/GroupLink"
+            can_manage_members:
+              type: boolean
+              description: |
+                Whether the reader may add, import and remove this group's
+                members: `groups.members.manage` for the group, or owning it.
+                Always false for a built-in group.
     GroupMember:
       type: object
       required: [user, direct, via, inherited]

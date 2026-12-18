@@ -1,7 +1,8 @@
 import { Fragment, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { getJSON, type Group, type GroupDetail, type GroupMember, type NamedRef } from '../api/client'
-import { EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
+import { AddPeople, RemoveMember } from './GroupMembers'
 import { groupMatches, linkName, memberSources } from './groupView'
 import './shell.css'
 import { useLoad } from './useLoad'
@@ -105,6 +106,9 @@ export function GroupPage() {
 }
 
 function GroupView({ id }: { id: string }) {
+  const [adding, setAdding] = useState(false)
+  const [removing, setRemoving] = useState<GroupMember>()
+  const [done, setDone] = useState<string>()
   const loaded = useLoad(() =>
     Promise.all([getJSON<GroupDetail>(`/api/admin/groups/${id}`), getJSON<{ members: GroupMember[] }>(`/api/admin/groups/${id}/members`)]),
   )
@@ -154,7 +158,19 @@ function GroupView({ id }: { id: string }) {
         <dd>{group.links.length === 0 ? 'Nothing outside Iglu' : group.links.map(linkName).join(', ')}</dd>
       </dl>
       <section aria-labelledby="members-heading" data-tour="group-members">
-        <h2 id="members-heading">Members</h2>
+        <div className="page__section-header">
+          <h2 id="members-heading">Members</h2>
+          {group.can_manage_members && (
+            <Button onClick={() => setAdding(true)} data-tour="group-add">
+              Add people
+            </Button>
+          )}
+        </div>
+        {done && (
+          <p className="notice" role="status">
+            {done}
+          </p>
+        )}
         {group.builtin ? (
           <p className="page__hint">Everyone who signs in to Iglu is a member. They are not listed.</p>
         ) : members.length === 0 ? (
@@ -171,11 +187,39 @@ function GroupView({ id }: { id: string }) {
                     ))}
                   </div>
                 </div>
+                {group.can_manage_members && m.direct && (
+                  <Button variant="ghost" onClick={() => setRemoving(m)} aria-label={`Remove ${m.user.name}`}>
+                    Remove
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
         )}
       </section>
+      {adding && (
+        <AddPeople
+          group={group}
+          onClose={() => setAdding(false)}
+          onAdded={(added) => {
+            setAdding(false)
+            setDone(added === 1 ? 'Added 1 person.' : `Added ${added} people.`)
+            loaded.retry()
+          }}
+        />
+      )}
+      {removing && (
+        <RemoveMember
+          group={group}
+          member={removing}
+          onClose={() => setRemoving(undefined)}
+          onRemoved={() => {
+            setDone(`Removed ${removing.user.name}.`)
+            setRemoving(undefined)
+            loaded.retry()
+          }}
+        />
+      )}
     </main>
   )
 }
