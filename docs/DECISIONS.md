@@ -3774,3 +3774,33 @@ governance (change approval, export, barriers, quotas), on which several P0 gaps
 then capacity, templates and quarantine; then the user-facing features, with the
 tutorials last because they walk through everything else. Rows are split into slices
 when they start, as in P0.
+
+## D-152: iglu-hostd, slice 1a: daemon, mutual TLS and credentials (§8.5)
+
+P1 row 1 is split: 1a the daemon with mutual TLS, `list_mounts` and the credential
+actions, and the install script; 1b `mount_source`, `unmount_source`,
+`suspend_mount` and `resume_mount`; 1c `conntrack_flush`; 1d Iglu's side (node
+addresses and the client certificate in settings, mount state every 60 seconds,
+`/readyz` and System status, a fake for mock mode). `storage_encryption_check` comes
+with §18 (P2), which is what it serves.
+
+- **Its own CA.** `scripts/install-hostd.sh` makes a P-256 CA, a client certificate
+  for Iglu (`extendedKeyUsage=clientAuth`) and one per node (`serverAuth`, the
+  management IP as its SAN). The server requires a client certificate from that CA;
+  Go's verification also requires the client-auth usage, so a node's certificate,
+  though signed by the same CA, is refused. The CA key is meant to stay offline.
+- **A named address only.** `-listen` must be an IP and port; a wildcard is refused,
+  since it would also listen on the igloo bridge (spec §2: management network only).
+- **No mount namespacing in the unit** (`ProtectSystem`, `PrivateTmp`): the host must
+  see the mounts the service makes.
+- **Actions are `POST /<action>`** with strict JSON (unknown fields refused, bodies
+  capped at 8 KiB). Credential ids are `^[a-z0-9][a-z0-9-]{0,63}$`, so no id can leave
+  the credentials folder; files are written whole (temp file and rename) with mode
+  0600 in a 0700 folder on tmpfs. Content is never logged; every action and refusal
+  is, with the caller's address.
+- **`list_mounts` reads `/proc/self/mountinfo`**, keeping only mount points under
+  `/srv/iglu/drives/` (the prefix with its slash, so `/srv/iglu/drivesextra` is not
+  matched) and undoing its octal escapes.
+- `keyctl=1` for Docker igloos ([#128](https://github.com/mchrisgm/iglu-code/issues/128))
+  is not one of the actions §8.5 lists; whether hostd should set it is decided with
+  slice 1d.

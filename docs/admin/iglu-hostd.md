@@ -1,0 +1,64 @@
+# iglu-hostd, the helper on each Proxmox node
+
+Igloos are unprivileged containers, so they cannot mount SMB or NFS drives
+themselves. `iglu-hostd` runs as root on every Proxmox node and makes those mounts
+for Iglu under `/srv/iglu/drives/`; Proxmox then bind-mounts them into igloos (spec
+§8.5). It serves a fixed list of actions to Iglu alone, over mutual TLS, on the
+node's management address, and logs every action to journald.
+
+> Status: the daemon, its certificates and the credential and mount-listing actions
+> are built. Mounting, conntrack and Iglu's side (which nodes to call, health checks)
+> arrive in the next slices of P1 row 1.
+
+## Certificates
+
+`iglu-hostd` has its own certificate authority. Only certificates it signed for
+client use are let in, so a node's own certificate, or one from any other CA, is
+refused in the TLS handshake.
+
+On a trusted machine (not a node and not the Iglu server), make the CA and Iglu's
+client certificate once, then a certificate for each node's management address:
+
+```sh
+scripts/install-hostd.sh ca ./hostd-pki
+scripts/install-hostd.sh node ./hostd-pki pve1 10.0.10.11
+scripts/install-hostd.sh node ./hostd-pki pve2 10.0.10.12
+```
+
+`ca.key` signs new certificates. Keep it offline, away from the nodes and the Iglu
+server. `iglu.crt` and `iglu.key` are for the Iglu server; `ca.crt` lets it check the
+nodes. Certificates last 825 days; make new ones the same way before they run out.
+
+## Installing on a node
+
+Copy `ca.crt`, `<node>.crt`, `<node>.key` and the `iglu-hostd` binary (from
+`make build`, `bin/iglu-hostd`) to the node, then as root:
+
+```sh
+scripts/install-hostd.sh install ./hostd-pki pve1 10.0.10.11 ./iglu-hostd
+```
+
+This puts the certificates in `/etc/iglu-hostd/` (the key readable by root alone),
+the binary in `/usr/local/sbin/`, creates `/srv/iglu/drives/`, and starts the
+`iglu-hostd` systemd unit listening on `10.0.10.11:8790`.
+
+- `-listen` must be the management address. A wildcard such as `:8790` is refused,
+  because it would also listen on the igloo bridge.
+- The unit has no `ProtectSystem` or `PrivateTmp`: those give the service its own
+  mount namespace, and the host would not see the mounts it makes.
+- Mount credentials live in `/run/iglu-hostd/creds/` (tmpfs, root only) and are
+  dropped as soon as their mount is made.
+
+Allow TCP 8790 from the Iglu servers to each node's management address in the
+Proxmox cluster firewall, and from nowhere else.
+
+## Actions
+
+| Action | What it does |
+|---|---|
+| `list_mounts` | Lists the mounts under `/srv/iglu/drives/` from the node's mount table. |
+| `put_credential` | Stores a mount credentials file (at most 4 KiB) as `/run/iglu-hostd/creds/<id>`, mode 0600. The id is lower-case letters, digits and hyphens. The content is never logged. |
+| `drop_credential` | Removes a credentials file; one already gone is fine. |
+
+Every action is `POST /<action>` with a JSON body; unknown actions and unknown
+fields are refused. Read what it did with `journalctl -u iglu-hostd`.
