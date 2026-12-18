@@ -12,6 +12,7 @@ const paths = {
   chevron: 'M6 4l4 4-4 4',
   lock: 'M4.5 7.5h7v6h-7zM6 7.5v-2a2 2 0 0 1 4 0v2',
   spinner: 'M8 2.5A5.5 5.5 0 1 1 2.5 8',
+  bell: 'M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 13.5a1.5 1.5 0 0 0 3 0',
 } as const
 
 /** Names of the icons in the set. */

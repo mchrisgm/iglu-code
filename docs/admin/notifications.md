@@ -22,10 +22,20 @@ offboarded get nothing.
 More kinds arrive with the features that send them (igloo lifecycle, hosted sites,
 expiry warnings and the others listed in spec §22).
 
+## The bell and the Notifications page
+
+The bell in the top bar shows how many notices are unread (9+ above nine). It
+checks again on every page change and every minute. It opens **Notifications**,
+which lists every notice newest first, unread ones marked with a dot. Opening a
+notice's link marks it read; **Mark read** and **Mark all read** do the same without
+leaving the page.
+
+![The Notifications page](../screenshots/notifications-desktop.png)
+
 ## Muting
 
-People can mute any kind that is not critical. A critical kind, such as the broken
-audit chain alert, always arrives.
+Under **What you hear about** on the same page, people turn off any kind that is not
+critical. A critical kind, such as the broken audit chain alert, is always on.
 
 ## API
 

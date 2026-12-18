@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -28,7 +29,8 @@ func TestAccessRequestsTellDecidersAndTheRequester(t *testing.T) {
 
 	made := decode[AccessRequest](t, send(s, http.MethodPost, "/api/me/access-requests", `{"field":"igloos.cores","value":8,"justification":"Training","days":3}`, nina))
 	got := notices(t, s, jane, "")
-	if got.Unread != 1 || len(got.Notifications) != 1 || got.Notifications[0].Kind != "access_request.pending" || got.Notifications[0].Link != "/requests" {
+	if got.Unread != 1 || len(got.Notifications) != 1 || got.Notifications[0].Kind != "access_request.pending" || got.Notifications[0].Link != "/requests" ||
+		got.Notifications[0].Title != "Nina Nash asked for access" || !strings.Contains(got.Notifications[0].Body, ": 8, for 3 days. Training") {
 		t.Fatalf("Jane's notices = %+v", got)
 	}
 	if n := notices(t, s, dave, ""); n.Unread != 0 || len(n.Notifications) != 0 {
@@ -38,7 +40,8 @@ func TestAccessRequestsTellDecidersAndTheRequester(t *testing.T) {
 		t.Fatalf("decide = %d %s", rec.Code, rec.Body)
 	}
 	got = notices(t, s, nina, "")
-	if got.Unread != 1 || got.Notifications[0].Kind != "access_request.decided" || got.Notifications[0].Severity != Warning {
+	if got.Unread != 1 || got.Notifications[0].Kind != "access_request.decided" || got.Notifications[0].Severity != Warning ||
+		!strings.HasSuffix(got.Notifications[0].Body, ": 8, for 3 days. Jane Jones wrote: Not now") {
 		t.Fatalf("Nina's notices = %+v", got)
 	}
 

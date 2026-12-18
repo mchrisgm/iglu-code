@@ -660,3 +660,64 @@
     gap: 0;
   }
 }
+
+/* The bell on the navy bar, with the unread count on its corner. */
+.topbar__bell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  border-radius: var(--radius-control);
+  color: var(--color-text-on-inverse);
+}
+
+.topbar__bell .icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.topbar__bell:hover,
+.topbar__bell[aria-current='page'] {
+  color: var(--color-brand);
+}
+
+.topbar__count {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  min-width: 1.125rem;
+  padding: 0 var(--space-1);
+  border-radius: 999px;
+  background: var(--color-count-bg);
+  color: var(--color-count-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  line-height: 1.125rem;
+  text-align: center;
+}
+
+/* Notifications: the count and Mark all read on one line. */
+.notices__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.notices__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--color-unread-mark);
+}
+
+/* On a phone the logo alone names Iglu, leaving room for the links, the bell and the person. */
+@media (max-width: 30rem) {
+  .topbar__name {
+    display: none;
+  }
+}

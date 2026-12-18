@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router'
 import { getJSON, post, type Me } from '../api/client'
-import { Button, EmptyState, ErrorState, Logo, Skeleton } from '../components'
+import { Button, EmptyState, ErrorState, Icon, Logo, Skeleton } from '../components'
 import { decidesRequests } from './accessView'
+import { bellLabel, countText, unreadEvent } from './notificationView'
 import { returnPath } from './roleDraft'
 import './shell.css'
 import { useLoad } from './useLoad'
@@ -62,6 +63,7 @@ export function Shell() {
         )}
         {me.status === 'ready' && (
           <div className="topbar__user" data-tour="user-menu">
+            <Bell pathname={pathname} />
             <Link to="/profile" className="topbar__person" data-tour="profile-link">
               {me.data.display_name}
             </Link>
@@ -106,6 +108,44 @@ export function Shell() {
         </main>
       )}
     </>
+  )
+}
+
+/**
+ * The bell with the unread count (spec §22). It asks again on every page
+ * change and every minute, and hears at once when the Notifications page marks
+ * notices read.
+ */
+function Bell({ pathname }: { pathname: string }) {
+  const [unread, setUnread] = useState(0)
+  useEffect(() => {
+    let live = true
+    const ask = () =>
+      getJSON<{ unread: number }>('/api/notifications?limit=1').then(
+        (page) => live && setUnread(page.unread),
+        () => undefined, // keep the last count; the next ask may work
+      )
+    ask()
+    const timer = window.setInterval(ask, 60_000)
+    return () => {
+      live = false
+      window.clearInterval(timer)
+    }
+  }, [pathname])
+  useEffect(() => {
+    const heard = (e: Event) => setUnread((e as CustomEvent<number>).detail)
+    window.addEventListener(unreadEvent, heard)
+    return () => window.removeEventListener(unreadEvent, heard)
+  }, [])
+  return (
+    <Link to="/notifications" className="topbar__bell" aria-label={bellLabel(unread)} aria-current={pathname === '/notifications' ? 'page' : undefined} data-tour="notifications-bell">
+      <Icon name="bell" />
+      {unread > 0 && (
+        <span className="topbar__count" aria-hidden="true">
+          {countText(unread)}
+        </span>
+      )}
+    </Link>
   )
 }
 

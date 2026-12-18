@@ -2647,3 +2647,23 @@ themselves, "including nested groups". It does not say what
   temporary grant ends and the reminder when an access request escalates after two
   business days ([#108](https://github.com/mchrisgm/iglu-code/issues/108)). Other
   kinds in §22 arrive with the features that cause them.
+
+## D-115: The bell and the Notifications page (§22)
+
+- **One place.** The bell links to a page, `/notifications`, rather than opening a
+  dropdown: the list, paging and the mute settings fit one page, work the same at
+  360 px, and need no popover focus handling.
+- **Count.** The bell asks for the unread count on every page change and every
+  minute (`GET /api/notifications?limit=1`). There is no push channel yet; a minute
+  is fresh enough for approvals and alerts that have no deadline under an hour. The
+  page tells the bell at once when it marks notices read (a window event), so the
+  two never disagree on screen. The badge shows at most "9+"; the full count is in
+  the bell's accessible name.
+- **Reading.** Opening a notice does not mark the page read. Following a notice's
+  link marks that notice read; **Mark read** and **Mark all read** do so in place.
+- **Muting** sits on the same page as on/off checkboxes worded for the on state; a
+  critical kind shows checked and disabled with the reason.
+- **Severity** is shown with the existing badge: Warning uses the info tone and
+  Critical the danger tone. The warm accent stays reserved for "running".
+- **Notice text.** Access request notices say the value in words ("Docker: On, for
+  1 day."), as the screens do, instead of raw JSON.

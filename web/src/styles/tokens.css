@@ -50,6 +50,9 @@
   /* The strip that marks a session with admin permissions */
   --color-admin-bar: var(--ice-300);
   --color-admin-bar-text: var(--navy);
+  --color-count-bg: var(--ice-300);
+  --color-count-text: var(--navy);
+  --color-unread-mark: var(--ice-500);
 
   --color-border: var(--slate-200);
   --color-border-control: var(--slate-500);

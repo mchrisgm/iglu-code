@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** notifications UI: bell, list page, mute settings (row 13b).
+**Next task:** timed notices (row 13c).
 
 ## Open pull requests
 
-- `feat/p0-22-notifications`: notifications store, API and first notices (§22).
+- `feat/p0-22-notifications-ui`: bell, Notifications page and mute settings (§22).
 
 ## Merged pull requests
 
@@ -117,6 +117,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#118](https://github.com/mchrisgm/iglu-code/pull/118) The Admin → Audit log screen (§21).
 - [#120](https://github.com/mchrisgm/iglu-code/pull/120) Audit file sink and nightly chain check (§21).
 - [#121](https://github.com/mchrisgm/iglu-code/pull/121) Audit retention, signed checkpoints and archives (§21).
+- [#122](https://github.com/mchrisgm/iglu-code/pull/122) Notifications store, API, mutes and the first notices (§22).
 
 ## P0 order of work
 
@@ -225,8 +226,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 12d | Admin → Audit screen; fixed mock-mode key (D-111) | §21 | done (#118) |
 | 12e1 | JSONL file sink (`AUDIT_LOG_FILE`) and nightly chain check (D-112) | §21 | done (#120) |
 | 12e2 | Retention (`AUDIT_RETENTION_DAYS`, `AUDIT_ARCHIVE_DIR`) with signed checkpoints and archive (D-113) | §21 | done (#121) |
-| 13a | Notifications store and API, mutes, notices for access requests, role activations and a broken audit chain (D-114) | §22 | in review |
-| 13b | Bell with unread count, Notifications page, mark read, mute settings | §22 | |
+| 13a | Notifications store and API, mutes, notices for access requests, role activations and a broken audit chain (D-114) | §22 | done (#122) |
+| 13b | Bell with unread count, Notifications page, mark read, mute settings (D-115) | §22 | in review |
 | 13c | Timed notices: role assignment expiry (7 days, 1 day), grant ending in 24 h, escalated access requests ([#108](https://github.com/mchrisgm/iglu-code/issues/108)) | §22, §4.1, §5.5 | |
 | 14 | Proxmox client, provisioning, enrolment, agent, reconcile, actions | §12.1–12.6 | |
 | 15 | Cloning existing repos | §10 | |
