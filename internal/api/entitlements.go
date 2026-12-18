@@ -2,11 +2,13 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/registry"
 )
 
 // GetEntitlements answers with what the signed-in person may do and how each
@@ -54,4 +56,44 @@ func uuidOf(id string) openapi_types.UUID {
 	var out openapi_types.UUID
 	_ = out.UnmarshalText([]byte(id))
 	return out
+}
+
+// ValidateSettings is the new-igloo dialog's dry run (spec §5.4, §6): the
+// settings normalised against the signed-in person's entitlements, and what
+// was refused.
+func (s *Server) ValidateSettings(ctx context.Context, request ValidateSettingsRequestObject) (ValidateSettingsResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return ValidateSettings401JSONResponse{Error: unauthenticated.Error, Message: unauthenticated.Message}, nil
+	}
+	if request.Body == nil || request.Body.Settings == nil || len(request.Body.Settings) > 200 { // the limit in api/openapi.yaml
+		return ValidateSettings400JSONResponse{ErrorJSONResponse{Error: "bad_request", Message: "Send the settings as an object of at most 200 entries."}}, nil
+	}
+	settings := make(map[string]json.RawMessage, len(request.Body.Settings))
+	for key, v := range request.Body.Settings {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		settings[key] = raw
+	}
+	ents, err := s.entitlements.For(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	normalised, violations, err := entitlements.ValidateSettings(registry.All(), ents, settings)
+	if err != nil {
+		return nil, err
+	}
+	out := SettingsChecked{Settings: make(map[string]any, len(normalised)), Violations: make([]SettingViolation, len(violations))}
+	for key, raw := range normalised {
+		out.Settings[key] = raw
+	}
+	for i, v := range violations {
+		out.Violations[i] = SettingViolation{Field: v.Field, Code: SettingViolationCode(v.Code), Message: v.Message}
+		if v.Allowed != nil {
+			out.Violations[i].Allowed = v.Allowed
+		}
+	}
+	return ValidateSettings200JSONResponse(out), nil
 }

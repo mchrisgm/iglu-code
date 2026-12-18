@@ -356,6 +356,27 @@ func (e SettingDefinitionType) Valid() bool {
 	}
 }
 
+// Defines values for SettingViolationCode.
+const (
+	Invalid     SettingViolationCode = "invalid"
+	NotEntitled SettingViolationCode = "not_entitled"
+	Unknown     SettingViolationCode = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the SettingViolationCode enum.
+func (e SettingViolationCode) Valid() bool {
+	switch e {
+	case Invalid:
+		return true
+	case NotEntitled:
+		return true
+	case Unknown:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ImportGroupMembersJSONBodyFormat.
 const (
 	ImportGroupMembersJSONBodyFormatCsv  ImportGroupMembersJSONBodyFormat = "csv"
@@ -1181,6 +1202,35 @@ type SettingValue struct {
 	Value any `json:"value,omitempty"`
 }
 
+// SettingViolation defines model for SettingViolation.
+type SettingViolation struct {
+	// Allowed The person's entitlement for the field. Absent for an unknown setting.
+	Allowed any `json:"allowed,omitempty"`
+
+	// Code unknown: there is no such igloo setting; invalid: not a value the
+	// field takes; not_entitled: beyond what the person may choose.
+	Code    SettingViolationCode `json:"code"`
+	Field   string               `json:"field"`
+	Message string               `json:"message"`
+}
+
+// SettingViolationCode unknown: there is no such igloo setting; invalid: not a value the
+// field takes; not_entitled: beyond what the person may choose.
+type SettingViolationCode string
+
+// SettingsCheck defines model for SettingsCheck.
+type SettingsCheck struct {
+	// Settings Igloo setting key → chosen value. Leave a setting out to take its default.
+	Settings map[string]any `json:"settings"`
+}
+
+// SettingsChecked defines model for SettingsChecked.
+type SettingsChecked struct {
+	// Settings Every igloo setting key → the value it would have.
+	Settings   map[string]any     `json:"settings"`
+	Violations []SettingViolation `json:"violations"`
+}
+
 // Provider defines model for Provider.
 type Provider = ProviderID
 
@@ -1344,6 +1394,9 @@ type ChangeRoleJSONRequestBody = RoleChange
 // ChangeSettingsJSONRequestBody defines body for ChangeSettings for application/json ContentType.
 type ChangeSettingsJSONRequestBody ChangeSettingsJSONBody
 
+// ValidateSettingsJSONRequestBody defines body for ValidateSettings for application/json ContentType.
+type ValidateSettingsJSONRequestBody = SettingsCheck
+
 // ActivateMyRoleJSONRequestBody defines body for ActivateMyRole for application/json ContentType.
 type ActivateMyRoleJSONRequestBody ActivateMyRoleJSONBody
 
@@ -1481,6 +1534,9 @@ type ServerInterface interface {
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(w http.ResponseWriter, r *http.Request)
+	// ValidateSettings Check igloo settings against the signed-in person's entitlements.
+	// (POST /api/igloos/validate-settings)
+	ValidateSettings(w http.ResponseWriter, r *http.Request)
 	// GetMe The signed-in person.
 	// (GET /api/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -2591,6 +2647,20 @@ func (siw *ServerInterfaceWrapper) GetEntitlements(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ValidateSettings operation middleware
+func (siw *ServerInterfaceWrapper) ValidateSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ValidateSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
 
@@ -3081,6 +3151,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/entitlements", wrapper.GetEntitlements)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/validate-settings", wrapper.ValidateSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/link/{provider}", wrapper.StartLink)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/identities/{id}", wrapper.UnlinkIdentity)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/groups/refresh", wrapper.RefreshMyGroups)
@@ -6131,6 +6202,56 @@ func (response GetEntitlements401JSONResponse) VisitGetEntitlementsResponse(w ht
 	return err
 }
 
+type ValidateSettingsRequestObject struct {
+	Body *ValidateSettingsJSONRequestBody
+}
+
+type ValidateSettingsResponseObject interface {
+	VisitValidateSettingsResponse(w http.ResponseWriter) error
+}
+
+type ValidateSettings200JSONResponse SettingsChecked
+
+func (response ValidateSettings200JSONResponse) VisitValidateSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateSettings400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ValidateSettings400JSONResponse) VisitValidateSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateSettings401JSONResponse Error
+
+func (response ValidateSettings401JSONResponse) VisitValidateSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMeRequestObject struct {
 }
 
@@ -7018,6 +7139,9 @@ type StrictServerInterface interface {
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(ctx context.Context, request GetEntitlementsRequestObject) (GetEntitlementsResponseObject, error)
+	// ValidateSettings Check igloo settings against the signed-in person's entitlements.
+	// (POST /api/igloos/validate-settings)
+	ValidateSettings(ctx context.Context, request ValidateSettingsRequestObject) (ValidateSettingsResponseObject, error)
 	// GetMe The signed-in person.
 	// (GET /api/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -8318,6 +8442,37 @@ func (sh *strictHandler) GetEntitlements(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetEntitlementsResponseObject); ok {
 		if err := validResponse.VisitGetEntitlementsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ValidateSettings operation middleware
+func (sh *strictHandler) ValidateSettings(w http.ResponseWriter, r *http.Request) {
+	var request ValidateSettingsRequestObject
+
+	var body ValidateSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ValidateSettings(ctx, request.(ValidateSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ValidateSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ValidateSettingsResponseObject); ok {
+		if err := validResponse.VisitValidateSettingsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

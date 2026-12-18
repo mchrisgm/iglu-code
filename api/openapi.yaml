@@ -183,6 +183,35 @@ paths:
                 $ref: "#/components/schemas/Entitlements"
         "401":
           $ref: "#/components/responses/Error"
+  /api/igloos/validate-settings:
+    post:
+      operationId: validateSettings
+      summary: Check igloo settings against the signed-in person's entitlements.
+      description: |
+        The dry run behind the new-igloo dialog (spec §5.4, §6): settings may
+        be stricter than the entitlement, never wider. Answers with every
+        igloo setting normalised (a setting left out starts from the policy's
+        dialog default, held within the entitlement) and each violation,
+        clamped in the result. Changes nothing. The capacity, cost and budget
+        estimates join the answer with those features.
+      tags: [igloos]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsCheck"
+      responses:
+        "200":
+          description: The settings as they would be stored, and what was refused.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsChecked"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
   /api/me/link/{provider}:
     post:
       operationId: startLink
@@ -2511,6 +2540,43 @@ components:
         reason:
           type: string
           description: For a cross-field rule, why it changed the value.
+    SettingsCheck:
+      type: object
+      required: [settings]
+      properties:
+        settings:
+          type: object
+          description: Igloo setting key → chosen value. Leave a setting out to take its default.
+          maxProperties: 200
+          additionalProperties: true
+    SettingsChecked:
+      type: object
+      required: [settings, violations]
+      properties:
+        settings:
+          type: object
+          description: Every igloo setting key → the value it would have.
+          additionalProperties: true
+        violations:
+          type: array
+          items:
+            $ref: "#/components/schemas/SettingViolation"
+    SettingViolation:
+      type: object
+      required: [field, code, message]
+      properties:
+        field:
+          type: string
+        code:
+          type: string
+          enum: [unknown, invalid, not_entitled]
+          description: |
+            unknown: there is no such igloo setting; invalid: not a value the
+            field takes; not_entitled: beyond what the person may choose.
+        message:
+          type: string
+        allowed:
+          description: The person's entitlement for the field. Absent for an unknown setting.
     SettingValue:
       type: object
       required: [key, changed, differs_from_seed]
