@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** Azure DevOps repositories (row 15b).
+**Next task:** clone into an igloo (row 15c).
 
 ## Open pull requests
 
-- `feat/p0-10-repo-listing`: repositories and branches a person may clone (§10).
+- `feat/p0-10-ado-repos`: Azure DevOps repositories (§10).
 
 ## Merged pull requests
 
@@ -134,6 +134,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#137](https://github.com/mchrisgm/iglu-code/pull/137) Smaller resources on the next restart, restart action (§12.5).
 - [#138](https://github.com/mchrisgm/iglu-code/pull/138) Saving and stopping igloos past their lifetime or of suspended owners (§12.5, §12.8).
 - [#139](https://github.com/mchrisgm/iglu-code/pull/139) Suspended owners' igloos deleted after `identity.suspended_delete_days`; blocked templates' grace period (§4, §12.7).
+- [#140](https://github.com/mchrisgm/iglu-code/pull/140) Repositories and branches a person may clone, GitHub and mock (§10).
 
 ## P0 order of work
 
@@ -260,8 +261,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 14f2a | Smaller resources and docker on the next restart, the owner told once, `POST /api/igloos/{id}/restart` (D-128) | §12.5 | done (#137) |
 | 14f2b | Saving and stopping by rule: max lifetime (24 h warning), suspended owners; autosaves kept to three; start from `saved` (D-129) | §12.5, §12.8 | done (#138) |
 | 14f2c | Deleting suspended owners' igloos after `SUSPENDED_DELETE_DAYS`; blocked templates' grace period (D-130) | §4, §12.7 | done (#139) |
-| 15a | Listing the repositories and branches a person may clone; GitHub and mock providers (D-131) | §10 | in review |
-| 15b | Azure DevOps repository provider | §10 | |
+| 15a | Listing the repositories and branches a person may clone; GitHub and mock providers (D-131) | §10 | done (#140) |
+| 15b | Azure DevOps repository provider, `vso.code` consent at sign-in (D-132) | §10 | in review |
 | 15c | Clone into an igloo through the agent with a short-lived token; agent git status for row 17 | §10 | |
 | 16 | New-igloo setup dialog with "Start from" | §6 | |
 | 17 | Save state ("Finish work"), with the dirty-work warning on delete, reset, restore and transfer (needs git status, row 15) | §12.8 | |

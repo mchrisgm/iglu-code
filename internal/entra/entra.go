@@ -10,7 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -39,7 +41,16 @@ type Config struct {
 	RedirectURL string
 	// GraphURL is Microsoft Graph; empty means DefaultGraphURL.
 	GraphURL string
+	// AzureDevOps asks for read access to Azure DevOps code as the person
+	// (spec §10), for listing and cloning their repositories.
+	AzureDevOps bool
 }
+
+// AzureDevOpsScope is the delegated scope for reading Azure DevOps code:
+// the Azure DevOps resource id with vso.code. Microsoft Entra apps use the
+// same scopes as Azure DevOps OAuth (checked in Microsoft's Azure DevOps
+// docs, "Authorize access to REST APIs with OAuth 2.0").
+const AzureDevOpsScope = "499b84ac-1321-427f-aa17-267ca6975798/vso.code"
 
 // Provider is the Microsoft sign-in provider. It implements
 // identity.Authenticator.
@@ -49,6 +60,8 @@ type Provider struct {
 	graph  string
 	oauth  oauth2.Config
 	client *http.Client
+	// azureDevOps: also ask for, and refresh, an Azure DevOps token.
+	azureDevOps bool
 
 	mu       sync.Mutex
 	verifier *oidc.IDTokenVerifier // set once discovery has succeeded
@@ -66,10 +79,17 @@ func New(cfg Config) *Provider {
 	if graph == "" {
 		graph = DefaultGraphURL
 	}
+	scopes := []string{oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeEmail, oidc.ScopeOfflineAccess, "User.Read"}
+	if cfg.AzureDevOps {
+		// Consent for both resources at once; Graph stays first so the
+		// code and plain refreshes are redeemed for Graph.
+		scopes = append(scopes, AzureDevOpsScope)
+	}
 	return &Provider{
-		graph:  graph,
-		tenant: cfg.TenantID,
-		issuer: base + "/v2.0",
+		azureDevOps: cfg.AzureDevOps,
+		graph:       graph,
+		tenant:      cfg.TenantID,
+		issuer:      base + "/v2.0",
 		oauth: oauth2.Config{
 			ClientID:     cfg.ClientID,
 			ClientSecret: cfg.ClientSecret,
@@ -82,9 +102,7 @@ func New(cfg Config) *Provider {
 			},
 			// offline_access brings the refresh token Iglu keeps (sealed) to
 			// check the account later; User.Read is for the Graph profile.
-			// shortcut: the Azure DevOps scope of spec §4 is not asked for
-			// yet; add it with repo access, where incremental consent adds it.
-			Scopes: []string{oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeEmail, oidc.ScopeOfflineAccess, "User.Read"},
+			Scopes: scopes,
 		},
 		client: &http.Client{Timeout: 10 * time.Second},
 	}
@@ -202,8 +220,57 @@ func (p *Provider) Refresh(ctx context.Context, refreshToken string) (identity.R
 	if now.Groups, err = p.groups(ctx, token.AccessToken); err != nil {
 		return now, err
 	}
-	now.Directory, err = p.directory(ctx, token.AccessToken)
-	return now, err
+	if now.Directory, err = p.directory(ctx, token.AccessToken); err != nil {
+		return now, err
+	}
+	if p.azureDevOps {
+		p.addAzureDevOps(ctx, &now, refreshToken)
+	}
+	return now, nil
+}
+
+// addAzureDevOps redeems the refresh token again for an Azure DevOps token:
+// one refresh token serves every resource the person consented to, and the
+// scope picks the resource. A refusal (say, no consent yet) is logged and
+// leaves no token, so the person is asked to sign in again when listing
+// repositories; it never counts against the account.
+func (p *Provider) addAzureDevOps(ctx context.Context, now *identity.Refreshed, old string) {
+	rt := now.RefreshToken
+	if rt == "" {
+		rt = old
+	}
+	form := url.Values{
+		"grant_type": {"refresh_token"}, "refresh_token": {rt}, "scope": {AzureDevOpsScope + " " + oidc.ScopeOfflineAccess},
+		"client_id": {p.oauth.ClientID}, "client_secret": {p.oauth.ClientSecret},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.oauth.Endpoint.TokenURL, strings.NewReader(form.Encode()))
+	if err != nil {
+		slog.Warn("entra: no Azure DevOps token", "err", err)
+		return
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	res, err := p.client.Do(req)
+	if err != nil {
+		slog.Warn("entra: no Azure DevOps token", "err", err)
+		return
+	}
+	defer func() { _ = res.Body.Close() }()
+	var got struct {
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
+		ExpiresIn    int    `json:"expires_in"`
+		Error        string `json:"error"`
+		Description  string `json:"error_description"`
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&got); err != nil || res.StatusCode != http.StatusOK || got.AccessToken == "" {
+		// Only the error number is kept: the rest of the text is Microsoft's.
+		slog.Warn("entra: no Azure DevOps token", "status", res.StatusCode, "error", got.Error, "code", stsCode.FindString(got.Description))
+		return
+	}
+	now.AccessToken, now.AccessExpiry = got.AccessToken, time.Now().Add(time.Duration(got.ExpiresIn)*time.Second)
+	if got.RefreshToken != "" {
+		now.RefreshToken = got.RefreshToken
+	}
 }
 
 // directory asks Microsoft Graph, as the person, what the firm's directory

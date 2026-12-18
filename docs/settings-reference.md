@@ -1504,6 +1504,23 @@ Project collaborators. Whether a person may add collaborators to their projects.
 
 ## Source control
 
+### `source.ado_orgs`
+
+Azure DevOps organisations. The firm's Azure DevOps organisations. People who signed in with Microsoft see the repositories Azure DevOps lets them see in these organisations, so Iglu asks them to consent to reading Azure DevOps code. With none listed, Azure DevOps is off.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Azure DevOps |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `ADO_ORGS` environment variable |
+
 ### `source.providers`
 
 Source providers. The source control providers a person may connect igloos to.

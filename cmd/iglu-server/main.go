@@ -432,8 +432,9 @@ func run(ctx context.Context) error {
 		repoSources[source.AzureDevOps] = source.MockProvider{Name: source.AzureDevOps, Prefix: mock.AccessPrefix}
 	} else {
 		var tenant, client, githubClient string
-		var githubOrgs []string
+		var githubOrgs, adoOrgs []string
 		if err := errors.Join(
+			config.Decode("source.ado_orgs", &adoOrgs),
 			config.Decode("identity.entra_tenant_id", &tenant), config.Decode("identity.entra_client_id", &client),
 			config.Decode("identity.github_client_id", &githubClient), config.Decode("identity.github_orgs", &githubOrgs),
 		); err != nil {
@@ -441,8 +442,12 @@ func run(ctx context.Context) error {
 		}
 		switch entraCfg, missing := entraConfig(tenant, client, cfg.entraClientSecret, cfg.baseURL); len(missing) {
 		case 0:
+			entraCfg.AzureDevOps = len(adoOrgs) > 0
 			providers[identity.Microsoft] = entra.New(entraCfg)
-			slog.Info("Microsoft sign-in is on", "tenant", tenant, "redirect_uri", entraCfg.RedirectURL)
+			if entraCfg.AzureDevOps {
+				repoSources[source.AzureDevOps] = source.NewAzureDevOps(source.AzureDevOpsConfig{Orgs: adoOrgs})
+			}
+			slog.Info("Microsoft sign-in is on", "tenant", tenant, "redirect_uri", entraCfg.RedirectURL, "azure_devops_orgs", strings.Join(adoOrgs, ", "))
 		case 3:
 			slog.Info("Microsoft sign-in is off: it is not configured")
 		default:
