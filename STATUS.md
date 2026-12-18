@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** user activity, idle stop and upload/download blocking in the workspace proxy (row 18b).
+**Next task:** P0 close (row 19).
 
 ## Open pull requests
 
-- `feat/p0-20-workspace-ticket`: Open a workspace on its own origin: ticket, cookie, proxy (§20).
+- `feat/p0-20-workspace-activity`: Workspace activity, idle stop, port preview and file-read refusals (§20, §12.5).
 
 ## Merged pull requests
 
@@ -145,6 +145,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#148](https://github.com/mchrisgm/iglu-code/pull/148) Personal presets in the new-igloo dialog (§6).
 - [#149](https://github.com/mchrisgm/iglu-code/pull/149) Finish work, Resume, autosave interval and the unsaved-work warning (§12.8).
 - [#150](https://github.com/mchrisgm/iglu-code/pull/150) Save points on the card, resume from a save point (§12.8).
+- [#151](https://github.com/mchrisgm/iglu-code/pull/151) Open a workspace on its own origin: ticket, cookie, proxy (§20).
 
 ## P0 order of work
 
@@ -282,8 +283,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 16e | Up to 5 personal presets in the new-igloo dialog ("Save as my preset", validated again on use) (D-139) | §6 | done (#148) |
 | 17a | Finish work (unsaved-work check with changed files, save `save-…` or replace one when full, stop, `saved`), Resume re-applying settings, live autosaves every `autosave_interval_hours`, the warning on Finish and Delete (D-140) | §12.8 | done (#149) |
 | 17b | Resume from a chosen save point, the igloo's save-point list (live saves said to be crash-consistent), restore, reset and delete there with the warning on reset and restore (D-141) | §12.8 | done (#150) |
-| 18a | Workspace origin: 12-character short id, `IGLU_WORKSPACE_DOMAIN` (required outside dev) and path mode, Open with a one-time ticket, `__Host-iglu-ws` cookie re-checked every 5 min, 404 for anyone else, HTTP and WebSocket proxy with credentials stripped and Origin checked, friendly pages, mock workspace (D-142) | §20 | in review |
-| 18b | User-activity `last_active_at` (once a minute), idle stop through Park with its warning, blocking code-server upload/download and `/proxy/`, `/absproxy/` by setting (D-129, D-142) | §20, §12.5 | |
+| 18a | Workspace origin: 12-character short id, `IGLU_WORKSPACE_DOMAIN` (required outside dev) and path mode, Open with a one-time ticket, `__Host-iglu-ws` cookie re-checked every 5 min, 404 for anyone else, HTTP and WebSocket proxy with credentials stripped and Origin checked, friendly pages, mock workspace (D-142) | §20 | done (#151) |
+| 18b | User-activity `last_active_at` (once a minute), idle stop through Park with its warning, blocking code-server upload/download and `/proxy/`, `/absproxy/` by setting (D-129, D-142, D-143) | §20, §12.5 | in review |
 | 19 | P0 close: `ponytail-audit`, ship checklist, fixes, tier summary | | |
 
 Large rows (11, 14) will be split into several PRs when they are planned. Mock mode

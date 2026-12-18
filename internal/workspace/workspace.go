@@ -67,9 +67,13 @@ type Service struct {
 	// Upstream is the handler a request for a running igloo goes to: the
 	// proxy to its code-server, or the mock workspace.
 	Upstream func(ig store.Igloo) http.Handler
-	Now      func() time.Time
-	mu       sync.Mutex
-	known    map[string]*visit // by cookie hash
+	// Hosting says whether a person may host, which previewing ports needs
+	// (spec §20, hosting.enabled). Nil means nobody may.
+	Hosting func(ctx context.Context, userID string) bool
+	Now     func() time.Time
+	mu      sync.Mutex
+	known   map[string]*visit         // by cookie hash
+	active  map[pgtype.UUID]time.Time // when each igloo's activity was last written
 }
 
 // visit is a workspace cookie checked within the last recheck interval.
@@ -80,7 +84,7 @@ type visit struct {
 
 // New returns a Service proxying to each igloo's code-server.
 func New(pool *pgxpool.Pool, sessions Sessions, cfg Config) *Service {
-	s := &Service{pool: pool, sessions: sessions, cfg: cfg, Now: time.Now, known: map[string]*visit{}}
+	s := &Service{pool: pool, sessions: sessions, cfg: cfg, Now: time.Now, known: map[string]*visit{}, active: map[pgtype.UUID]time.Time{}}
 	s.Upstream = CodeServer
 	return s
 }

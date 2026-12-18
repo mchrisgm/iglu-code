@@ -242,3 +242,59 @@ func TestARunningIglooIsAutosavedOnItsInterval(t *testing.T) {
 		t.Error("the autosave was not audited once")
 	}
 }
+
+func TestAnIdleIglooIsWarnedThenSavedAndStopped(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, _, r := f.running(t, generous)
+	count := func(kind string) int {
+		var n int
+		if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM notifications WHERE kind = $1", kind).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	pass := func() {
+		t.Helper()
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+		f.actions.Wait()
+	}
+
+	// Just started after a long break: the idle time counts from the start.
+	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"igloos.idle_stop_minutes": 30}',
+		last_active_at = now() - interval '3 hours', status_at = now() - interval '5 minutes' WHERE id = $1`, id)
+	pass()
+	if status, _ := f.statusOf(t, id); status != "running" || count(notify.IglooIdleSoon) != 0 {
+		t.Fatalf("a just-started igloo: %s, %d warnings", status, count(notify.IglooIdleSoon))
+	}
+
+	f.exec(t, `UPDATE igloos SET last_active_at = now() - interval '25 minutes', status_at = now() - interval '2 hours' WHERE id = $1`, id)
+	pass()
+	pass()
+	if status, _ := f.statusOf(t, id); status != "running" || count(notify.IglooIdleSoon) != 1 {
+		t.Fatalf("idle for 25 of 30 minutes: %s, %d warnings", status, count(notify.IglooIdleSoon))
+	}
+
+	f.exec(t, `UPDATE igloos SET last_active_at = now() - interval '31 minutes' WHERE id = $1`, id)
+	pass()
+	if status, reason := f.statusOf(t, id); status != "saved" {
+		t.Fatalf("idle for 31 minutes: %s (%s)", status, reason)
+	}
+	ig, _ := f.Get(ctx, id.String())
+	if autos := f.autosaves(t, ig); len(autos) != 1 {
+		t.Errorf("autosaves %v", autos)
+	}
+	if count(notify.IglooIdleStopped) != 1 {
+		t.Errorf("idle-stopped notices %d", count(notify.IglooIdleStopped))
+	}
+	var reason string
+	if err := f.pool.QueryRow(ctx, `SELECT details_json->>'reason' FROM audit_events WHERE action = 'igloo.park'`).Scan(&reason); err != nil || reason != "the igloo was idle for 30 minutes" {
+		t.Errorf("park reason %q, %v", reason, err)
+	}
+	// Idle is not a rule against starting it again.
+	if _, err := f.Start(ctx, id.String(), audit.Event{Actor: audit.Actor{UserID: f.owner}}); err != nil {
+		t.Errorf("starting it again: %v", err)
+	}
+}

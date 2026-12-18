@@ -156,6 +156,22 @@ func (q *Queries) InsertWorkspaceTicket(ctx context.Context, arg InsertWorkspace
 	return err
 }
 
+const markIglooActive = `-- name: MarkIglooActive :exec
+UPDATE igloos SET last_active_at = $1 WHERE id = $2 AND last_active_at < $1
+`
+
+type MarkIglooActiveParams struct {
+	At pgtype.Timestamptz
+	ID pgtype.UUID
+}
+
+// Someone used the igloo's workspace (spec §20). Each instance writes at
+// most once a minute per igloo; a later time never goes back.
+func (q *Queries) MarkIglooActive(ctx context.Context, arg MarkIglooActiveParams) error {
+	_, err := q.db.Exec(ctx, markIglooActive, arg.At, arg.ID)
+	return err
+}
+
 const workspaceSession = `-- name: WorkspaceSession :one
 SELECT user_id, session_hash, igloo_id, expires_at FROM workspace_sessions WHERE hash = $1 AND expires_at > $2
 `
