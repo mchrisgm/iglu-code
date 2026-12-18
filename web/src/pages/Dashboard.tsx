@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router'
 import { ApiError, deleteJSON, getJSON, postJSON, type Me } from '../api/client'
 import { Button, Card, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
+import { NewIgloo } from './NewIgloo'
 import { actions, busy, lifetimeText, repoText, sizeText, statusLabel, statusTone, type Igloo } from './iglooView'
 import './dashboard.css'
 
@@ -16,6 +17,7 @@ export function Dashboard() {
   const [igloos, setIgloos] = useState<Igloo[]>()
   const [failed, setFailed] = useState(false)
   const [said, setSaid] = useState('')
+  const [making, setMaking] = useState(false)
   const known = useRef(new Map<string, Igloo['status']>())
 
   const load = () =>
@@ -46,9 +48,18 @@ export function Dashboard() {
     setIgloos((all) => all?.map((i) => (i.id === one.id ? one : i)))
   }
 
+  const newButton = (
+    <Button variant="primary" icon="plus" onClick={() => setMaking(true)} data-tour="new-igloo">
+      New igloo
+    </Button>
+  )
+
   return (
     <main className="page">
-      <h1>Dashboard</h1>
+      <div className="dashboard__head">
+        <h1>Dashboard</h1>
+        {igloos && igloos.length > 0 && newButton}
+      </div>
       <p className="visually-hidden" role="status">
         {said}
       </p>
@@ -61,7 +72,7 @@ export function Dashboard() {
           <Skeleton label="Loading your igloos" />
         )
       ) : igloos.length === 0 ? (
-        <EmptyState title="No igloos yet">
+        <EmptyState title="No igloos yet" action={newButton}>
           You’re signed in as {me.display_name}. An igloo is your own workspace, with your repositories and tools in it.
         </EmptyState>
       ) : (
@@ -73,6 +84,7 @@ export function Dashboard() {
           ))}
         </ul>
       )}
+      {making && <NewIgloo taken={igloos?.map((i) => i.name) ?? []} onClose={() => setMaking(false)} onCreated={() => load()} />}
     </main>
   )
 }

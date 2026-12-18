@@ -106,7 +106,7 @@ export function Access() {
 }
 
 /** Asking for one field's value, why, and for how long (spec §5.5). */
-function RequestAccess({ def, current, maxDays, onClose, onDone }: { def: SettingDefinition; current: unknown; maxDays: number; onClose: () => void; onDone: () => void }) {
+export function RequestAccess({ def, current, maxDays, onClose, onDone }: { def: SettingDefinition; current: unknown; maxDays: number; onClose: () => void; onDone: () => void }) {
   const formId = useId()
   const [input, setInput] = useState<Input>(() => toInput({ ...def, sensitive: false }, current))
   const [justification, setJustification] = useState('')

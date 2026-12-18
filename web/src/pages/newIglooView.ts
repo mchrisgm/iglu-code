@@ -1,0 +1,128 @@
+import type { Entitlement, SettingCategory, SettingDefinition } from '../api/client'
+import type { IglooStatus } from './iglooView'
+import { showValue } from './settingsView'
+
+/** How the dialog draws one igloo setting, held to the person's entitlement (spec §6: never a value outside it). */
+export type Control =
+  | { kind: 'number'; min: number; max: number | null; locked: boolean }
+  | { kind: 'switch'; locked: boolean; required: boolean }
+  | { kind: 'choice'; options: string[]; locked: boolean; required: boolean }
+  | { kind: 'pick'; options: string[]; locked: boolean }
+  | { kind: 'hidden' }
+
+// shortcut: objects (VM sizes, runtimes) and data access rules take their defaults; their controls land with VMs, runtimes and data sources (P1).
+const drawn = (def: SettingDefinition) => def.type !== 'object' && def.elem !== 'object' && def.key !== 'igloos.allowed_templates'
+
+export function control(def: SettingDefinition, ent: unknown): Control {
+  if (!drawn(def)) return { kind: 'hidden' }
+  const requirement = def.merge === 'strictest'
+  switch (def.type) {
+    case 'bool':
+      // A requirement that is on stays on; anything else may be turned on only if entitled.
+      return requirement ? { kind: 'switch', locked: ent === true, required: ent === true } : { kind: 'switch', locked: ent !== true, required: false }
+    case 'int':
+    case 'number': {
+      const n = typeof ent === 'number' ? ent : 0
+      const min = def.min ?? 0
+      if (def.zero_is_unlimited) return n === 0 ? { kind: 'number', min, max: null, locked: false } : { kind: 'number', min: Math.max(min, 1), max: n, locked: false }
+      return { kind: 'number', min, max: n, locked: n === 0 }
+    }
+    case 'enum': {
+      const allowed = def.allowed ?? []
+      const at = allowed.indexOf(String(ent))
+      if (def.merge === 'preference' || at < 0) return { kind: 'choice', options: allowed, locked: false, required: false }
+      if (requirement) return { kind: 'choice', options: allowed.slice(at), locked: false, required: at > 0 }
+      return { kind: 'choice', options: allowed.slice(0, at + 1), locked: at === 0, required: false }
+    }
+    case 'list': {
+      const items = Array.isArray(ent) ? ent.map(String) : []
+      if (def.empty_means_all && items.length === 0) return { kind: 'pick', options: def.allowed ?? [], locked: false }
+      return { kind: 'pick', options: items, locked: items.length === 0 }
+    }
+    default:
+      return { kind: 'hidden' }
+  }
+}
+
+const nameRule = /^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/
+
+/** A name within the igloo naming rule, from a repository's name, that none of the person's igloos has (spec §6). */
+export function suggestName(from: string, taken: string[]): string {
+  const last = from.split('/').pop() ?? ''
+  let base = last
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  if (!base) base = 'workspace'
+  if (base.length < 3) base = `${base}-igloo`
+  const fit = (s: string, room: number) => s.slice(0, room).replace(/-+$/, '')
+  let name = fit(base, 64)
+  for (let n = 2; taken.includes(name) || !nameRule.test(name); n++) name = `${fit(base, 64 - `-${n}`.length)}-${n}`
+  return name
+}
+
+export type Drawn = { def: SettingDefinition; control: Exclude<Control, { kind: 'hidden' }> }
+export type Section = { id: string; name: string; groups: { name: string; fields: Drawn[] }[] }
+
+/** The settings sections after Basics: the drawn fields by category, then subcategory, in registry order. */
+export function sections(categories: SettingCategory[], fields: SettingDefinition[], ents: Record<string, unknown>): Section[] {
+  return categories.flatMap((c) => {
+    const groups: Section['groups'] = []
+    for (const def of fields.filter((f) => f.category === c.id)) {
+      const ctl = control(def, ents[def.key])
+      if (ctl.kind === 'hidden') continue
+      const name = def.subcategory || c.name
+      const group = groups.find((g) => g.name === name) ?? groups[groups.push({ name, fields: [] }) - 1]
+      group.fields.push({ def, control: ctl })
+    }
+    return groups.length ? [{ id: c.id, name: c.name, groups }] : []
+  })
+}
+
+/** "From: Developers, policy Dev-Standard v3" for a value a policy decided; nothing for a default. */
+export function chipFor(e: Entitlement): string | undefined {
+  const step = [...e.steps].reverse().find((s) => s.changed)
+  if (!step) return undefined
+  if (step.layer === 'grant' || step.layer === 'restrict') return `From: ${step.group}, policy ${step.policy} v${step.version}`
+  if (step.layer === 'ceiling') return 'From: the firm-wide ceiling'
+  if (step.layer === 'override' || step.layer === 'temporary_grant') return 'From: a setting for you alone'
+  return undefined
+}
+
+export type Line = { key: string; text: string; from?: string }
+
+/** An enum value as a word: "allowlist" → "Allowlist". */
+export const choiceWord = (v: string) => (v ? v[0].toUpperCase() + v.slice(1).replaceAll('_', ' ') : v)
+
+/**
+ * "This igloo will be able to…" and "…will not be able to…" (spec §6), with a
+ * chip naming where the value came from wherever the choice sits at the
+ * entitlement, which is where a policy caps it.
+ */
+export function summary(defs: SettingDefinition[], ents: Map<string, Entitlement>, settings: Record<string, unknown>): { will: Line[]; wont: Line[] } {
+  const will: Line[] = []
+  const wont: Line[] = []
+  for (const def of defs) {
+    const e = ents.get(def.key)
+    const v = settings[def.key]
+    if (!e || v === undefined || def.merge === 'strictest') continue // requirements show in the form, as required by policy
+    const capped = JSON.stringify(v) === JSON.stringify(e.value) ? chipFor(e) : undefined
+    const line = (text: string): Line => (capped ? { key: def.key, text, from: capped } : { key: def.key, text })
+    const off = v === false || (v === 0 && !def.zero_is_unlimited) || (Array.isArray(v) && v.length === 0) || (def.type === 'enum' && def.merge !== 'preference' && v === def.allowed?.[0])
+    if (off) wont.push({ key: def.key, text: def.label })
+    else if (typeof v === 'boolean') will.push(line(def.label))
+    else if (def.type === 'enum') will.push(line(`${def.label}: ${choiceWord(String(v))}`))
+    else if (v === 0) will.push(line(`${def.label}: No limit`))
+    else will.push(line(`${def.label}: ${showValue({ ...def, sensitive: false }, v)}`))
+  }
+  return { will, wont }
+}
+
+const order: IglooStatus[] = ['queued', 'creating', 'starting', 'configuring', 'cloning', 'running']
+
+/** The stepper after Create (spec §6): Queued → Creating → Starting → Configuring → Cloning → Ready. */
+export function progress(status: IglooStatus, cloning: boolean): { steps: string[]; at: number; done: boolean; failed: boolean } {
+  const statuses = cloning ? order : order.filter((s) => s !== 'cloning')
+  const steps = statuses.map((s) => (s === 'running' ? 'Ready' : choiceWord(s)))
+  return { steps, at: statuses.indexOf(status), done: status === 'running', failed: status === 'error' }
+}

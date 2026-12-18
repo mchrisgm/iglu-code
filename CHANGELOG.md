@@ -292,3 +292,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - The Dashboard shows each igloo as a card with its status, template,
   repositories, size and time left, kept current while it changes, with Start, Stop
   and Delete.
+- **New igloo** on the Dashboard opens the setup dialog: start from repositories or
+  a blank workspace, pick a template, and choose size, network, features and the rest
+  within what your policies allow, checked as you go. A summary says what the igloo
+  will and will not be able to do and which policy set each limit, locked items offer
+  Request access, and after Create the dialog follows the igloo to Ready.

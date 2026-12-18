@@ -1,0 +1,657 @@
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { ApiError, getJSON, sendJSON, type Entitlement, type SettingCategory, type SettingDefinition } from '../api/client'
+import type { components } from '../api/schema'
+import { Button, Checkbox, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { RequestAccess } from './Access'
+import { busy, statusLabel, type Igloo } from './iglooView'
+import { choiceWord, progress, sections, suggestName, summary, type Drawn } from './newIglooView'
+import './new-igloo.css'
+
+type Choices = components['schemas']['IglooChoices']
+type Repo = components['schemas']['Repo']
+type Clone = components['schemas']['CloneRequest']
+type Violation = components['schemas']['SettingViolation']
+type Checked = components['schemas']['SettingsChecked']
+type Requestable = { max_days: number; fields: SettingDefinition[]; categories: SettingCategory[] }
+type Settings = Record<string, unknown>
+type Loaded = { choices: Choices; ents: Map<string, Entitlement>; defaults: Settings; requestable: Requestable }
+type Row = Clone & { id: number }
+
+/** How long the dialog waits after the last change before it checks the settings (spec §6). */
+const checkAfter = 300
+const watchEvery = 2000
+const maxRepos = 10
+
+const plural = new Intl.PluralRules('en')
+const countOf = (n: number, max: number, word: string) => `${word}: ${n} of ${max}`
+
+type Props = {
+  /** The names of the person's igloos, which a new one may not take. */
+  taken: string[]
+  onClose: () => void
+  /** The igloo was queued: the Dashboard lists it and keeps its card current. */
+  onCreated: (igloo: Igloo) => void
+}
+
+/** Making an igloo (spec §6): every control drawn from the person's entitlements, checked as they choose. */
+export function NewIgloo({ taken, onClose, onCreated }: Props) {
+  const [loaded, setLoaded] = useState<Loaded>()
+  const [failed, setFailed] = useState(false)
+  const [created, setCreated] = useState<Igloo>()
+  const [dirty, setDirty] = useState(false)
+  const [discarding, setDiscarding] = useState(false)
+
+  const load = () => {
+    setFailed(false)
+    Promise.all([
+      getJSON<Choices>('/api/igloos/choices'),
+      getJSON<{ fields: Entitlement[] }>('/api/entitlements'),
+      sendJSON<Checked>('POST', '/api/igloos/validate-settings', { settings: {} }),
+      getJSON<Requestable>('/api/me/access-requests/fields'),
+    ]).then(
+      ([choices, { fields }, checked, requestable]) => setLoaded({ choices, ents: new Map(fields.map((f) => [f.key, f])), defaults: checked.settings, requestable }),
+      () => setFailed(true),
+    )
+  }
+  useEffect(load, [])
+
+  const close = () => (dirty && !created ? setDiscarding(true) : onClose())
+
+  return (
+    <Dialog
+      open
+      size="large"
+      title={created ? `Making ${created.name}` : 'New igloo'}
+      onClose={onClose}
+      onCancel={(e) => {
+        if (dirty && !created) {
+          e.preventDefault()
+          setDiscarding(true)
+        }
+      }}
+      footer={
+        created ? (
+          <Button variant="primary" onClick={onClose}>
+            Close
+          </Button>
+        ) : undefined
+      }
+    >
+      {created ? (
+        <Progress first={created} />
+      ) : loaded ? (
+        <SetUp
+          loaded={loaded}
+          taken={taken}
+          onDirty={() => setDirty(true)}
+          onCancel={close}
+          onCreated={(i) => {
+            setCreated(i)
+            onCreated(i)
+          }}
+        />
+      ) : failed ? (
+        <ErrorState title="Can’t load your choices" onRetry={load}>
+          Check your connection and try again.
+        </ErrorState>
+      ) : (
+        <Skeleton label="Loading your choices" lines={6} />
+      )}
+      {discarding && (
+        <Dialog
+          open
+          onClose={() => setDiscarding(false)}
+          title="Discard this igloo?"
+          footer={
+            <>
+              <Button onClick={() => setDiscarding(false)}>Keep editing</Button>
+              <Button variant="danger" onClick={onClose} data-tour="new-igloo-discard">
+                Discard
+              </Button>
+            </>
+          }
+        >
+          <p>Your choices are not kept.</p>
+        </Dialog>
+      )}
+    </Dialog>
+  )
+}
+
+function SetUp({ loaded, taken, onDirty, onCancel, onCreated }: { loaded: Loaded; taken: string[]; onDirty: () => void; onCancel: () => void; onCreated: (i: Igloo) => void }) {
+  const { choices, ents, defaults, requestable } = loaded
+  const formId = useId()
+  const entValues = useMemo(() => Object.fromEntries([...ents].map(([k, e]) => [k, e.value])), [ents])
+  const drawn = useMemo(() => sections(choices.categories, choices.fields, entValues), [choices, entValues])
+  const keys = useMemo(() => drawn.flatMap((s) => s.groups.flatMap((g) => g.fields.map((f) => f.def.key))), [drawn])
+  const usable = choices.templates.filter((t) => t.allowed && t.status !== 'blocked')
+
+  const [from, setFrom] = useState<'clone' | 'blank'>('clone')
+  const [name, setName] = useState(() => suggestName('', taken))
+  const [named, setNamed] = useState(false) // the person typed a name: stop suggesting one
+  const [description, setDescription] = useState('')
+  const [template, setTemplate] = useState(usable[0]?.id ?? '')
+  const [rows, setRows] = useState<Row[]>([{ id: 0, provider: 'github', repo: '' }])
+  const [settings, setSettings] = useState<Settings>(defaults)
+  const [violations, setViolations] = useState<Violation[]>([])
+  const [problem, setProblem] = useState<{ name?: string; other?: string }>({})
+  const [sending, setSending] = useState(false)
+  const [asking, setAsking] = useState<SettingDefinition>()
+  const [asked, setAsked] = useState('')
+  const repos = useRepos()
+  const attempt = useRef<{ body: string; key: string }>(undefined)
+
+  const changed = <T,>(set: (v: T) => void) => (v: T) => {
+    onDirty()
+    set(v)
+  }
+  const chosen = () => Object.fromEntries(keys.map((k) => [k, settings[k]]))
+
+  // Check the settings a moment after the last change (spec §6: debounced, 300 ms).
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      sendJSON<Checked>('POST', '/api/igloos/validate-settings', { settings: chosen() }).then(
+        (r) => setViolations(r.violations),
+        () => undefined, // Create checks again and says what is wrong
+      )
+    }, checkAfter)
+    return () => clearTimeout(timer)
+  }, [settings])
+
+  const cloning = from === 'clone'
+  const picked = rows.filter((r) => r.repo)
+  // Name it after the first repository until the person names it.
+  useEffect(() => {
+    if (!named) setName(suggestName(cloning ? (picked[0]?.repo ?? '') : '', taken))
+  }, [named, cloning, picked[0]?.repo])
+
+  const full = choices.counts.igloos >= choices.counts.max_igloos
+  const stopped = full || !template || (cloning && picked.length === 0) || violations.length > 0
+
+  const create = (e: FormEvent) => {
+    e.preventDefault()
+    if (stopped) return
+    const body = JSON.stringify({
+      name,
+      description: description.trim() || undefined,
+      template_id: template,
+      repos: cloning ? picked.map(({ id: _, ...clone }) => clone) : undefined,
+      settings: chosen(),
+    })
+    // The same request keeps its key, so a retry after a lost answer makes one igloo.
+    if (attempt.current?.body !== body) attempt.current = { body, key: crypto.randomUUID() }
+    setSending(true)
+    setProblem({})
+    sendJSON<Igloo>('POST', '/api/igloos', JSON.parse(body), { 'Idempotency-Key': attempt.current.key }).then(onCreated, (err: unknown) => {
+      setSending(false)
+      const { status, code, detail, details } = err instanceof ApiError ? err : new ApiError(0)
+      if (code === 'settings_not_allowed' && Array.isArray(details.violations)) return setViolations(details.violations as Violation[])
+      if (code === 'name_taken' || code === 'bad_name') return setProblem({ name: detail })
+      setProblem({ other: (status && detail) || 'Unable to create the igloo. Check your connection and try again.' })
+    })
+  }
+
+  const s = summary(
+    choices.fields.filter((d) => keys.includes(d.key)),
+    ents,
+    settings,
+  )
+  const sectionList = [
+    { id: 'start', name: 'Start from' },
+    { id: 'basics', name: 'Basics' },
+    ...drawn.map((d) => ({ id: d.id, name: d.name })),
+  ]
+  const anchor = (id: string) => `${formId}-${id}`
+  const violationOf = (key: string) => violations.find((v) => v.field === key)
+
+  return (
+    <div className="new-igloo">
+      <nav className="new-igloo__nav" aria-label="Sections">
+        <ul>
+          {sectionList.map((x) => (
+            <li key={x.id}>
+              <button type="button" onClick={() => document.getElementById(anchor(x.id))?.scrollIntoView({ block: 'start' })}>
+                {x.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <form id={formId} className="new-igloo__form" onSubmit={create} noValidate>
+        <Part id={anchor('start')} title="Start from">
+          <fieldset className="new-igloo__group" data-tour="new-igloo-start">
+            <legend className="visually-hidden">Start from</legend>
+            <Radio name={`${formId}-from`} checked={cloning} onChange={() => changed(setFrom)('clone')} label="Clone a repository" note="One or more repositories you can reach, cloned when the igloo first starts." />
+            <Radio name={`${formId}-from`} checked={!cloning} onChange={() => changed(setFrom)('blank')} label="Blank workspace" note="An empty folder to start from." />
+          </fieldset>
+        </Part>
+        <Part id={anchor('basics')} title="Basics">
+          <TextField
+            label="Name"
+            value={name}
+            onChange={(e) => {
+              setNamed(true)
+              changed(setName)(e.target.value)
+            }}
+            help="Lower-case letters, numbers and hyphens, 3 to 64 characters. None of your igloos may have it already."
+            error={problem.name}
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={64}
+            data-tour="new-igloo-name"
+          />
+          <TextField label="Description (optional)" value={description} onChange={(e) => changed(setDescription)(e.target.value)} maxLength={500} />
+          <fieldset className="new-igloo__group" data-tour="new-igloo-templates">
+            <legend>Template</legend>
+            {choices.templates.length === 0 ? (
+              <p className="page__hint">No templates are registered yet. Ask IT to add one.</p>
+            ) : (
+              <div className="new-igloo__templates">
+                {choices.templates.map((t) => {
+                  const off = !t.allowed || t.status === 'blocked'
+                  return (
+                    <label key={t.id} className={`new-igloo__template${off ? ' new-igloo__template--off' : ''}`}>
+                      <input type="radio" name={`${formId}-template`} value={t.id} checked={template === t.id} disabled={off} onChange={() => changed(setTemplate)(t.id)} />
+                      <span className="new-igloo__template-head">
+                        <strong>{t.name}</strong>
+                        <StatusBadge tone="neutral">{t.version}</StatusBadge>
+                        {t.status !== 'current' && <StatusBadge tone={t.status === 'blocked' ? 'danger' : 'info'}>{choiceWord(t.status)}</StatusBadge>}
+                      </span>
+                      <span className="new-igloo__template-text">{off ? (t.allowed ? 'Blocked: igloos cannot be made from it.' : 'Not one you may use.') : t.description}</span>
+                    </label>
+                  )
+                })}
+              </div>
+            )}
+          </fieldset>
+          {cloning && <Repositories repos={repos} rows={rows} onRows={changed(setRows)} />}
+        </Part>
+        {drawn.map((section) => (
+          <Part key={section.id} id={anchor(section.id)} title={section.name}>
+            {section.groups.map((g) => (
+              <fieldset key={g.name} className="new-igloo__group">
+                <legend>{g.name}</legend>
+                {g.fields.map((f) => (
+                  <Field
+                    key={f.def.key}
+                    field={f}
+                    value={settings[f.def.key]}
+                    violation={violationOf(f.def.key)}
+                    requestable={requestable.fields.some((d) => d.key === f.def.key)}
+                    onAsk={() => setAsking(f.def)}
+                    onChange={(v) => changed(setSettings)({ ...settings, [f.def.key]: v })}
+                  />
+                ))}
+              </fieldset>
+            ))}
+          </Part>
+        ))}
+      </form>
+      <aside className="new-igloo__summary" aria-labelledby={`${formId}-summary`} data-tour="new-igloo-summary">
+        <h3 id={`${formId}-summary`}>Summary</h3>
+        <p className="new-igloo__counts">
+          {countOf(choices.counts.igloos, choices.counts.max_igloos, 'Igloos')} · {countOf(choices.counts.running, choices.counts.max_running, 'Running')}
+        </p>
+        <Lines title="This igloo will be able to…" lines={s.will} />
+        <Lines title="This igloo will not be able to…" lines={s.wont} />
+        {full && (
+          <p className="notice notice--error">
+            {choices.counts.max_igloos === 0 ? 'You may not make igloos yet. Request access to Igloos per person.' : 'You have as many igloos as you may. Delete one to make another.'}
+          </p>
+        )}
+        {violations.length > 0 && (
+          <p className="notice notice--error" role="alert">
+            {violations.length} {plural.select(violations.length) === 'one' ? 'setting needs' : 'settings need'} changing before you can create it.
+          </p>
+        )}
+        {problem.other && (
+          <p className="notice notice--error" role="alert">
+            {problem.other}
+          </p>
+        )}
+        {asked && <p className="notice" role="status">{asked}</p>}
+        <div className="new-igloo__buttons">
+          <Button
+            onClick={() => {
+              onDirty()
+              setSettings(defaults)
+            }}
+            data-tour="new-igloo-reset"
+          >
+            Reset to my defaults
+          </Button>
+          <Button onClick={onCancel}>Cancel</Button>
+          <Button variant="primary" type="submit" form={formId} loading={sending} disabled={stopped} data-tour="new-igloo-create">
+            Create igloo
+          </Button>
+        </div>
+      </aside>
+      {asking && (
+        <RequestAccess
+          def={asking}
+          current={ents.get(asking.key)?.value}
+          maxDays={requestable.max_days}
+          onClose={() => setAsking(undefined)}
+          onDone={() => {
+            setAsked(`Request for ${asking.label} sent. You’ll get a notice when it’s decided.`)
+            setAsking(undefined)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function Part({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section id={id} className="new-igloo__part" aria-labelledby={`${id}-title`}>
+      <h3 id={`${id}-title`}>{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+function Radio({ name, checked, onChange, label, note }: { name: string; checked: boolean; onChange: () => void; label: string; note: string }) {
+  const id = useId()
+  return (
+    <div className="check">
+      <input id={id} type="radio" className="check__box" name={name} checked={checked} onChange={onChange} aria-describedby={`${id}-note`} />
+      <label className="check__label" htmlFor={id}>
+        {label}
+      </label>
+      <p id={`${id}-note`} className="check__note">
+        {note}
+      </p>
+    </div>
+  )
+}
+
+function Lines({ title, lines }: { title: string; lines: { key: string; text: string; from?: string }[] }) {
+  if (lines.length === 0) return null
+  return (
+    <>
+      <h4>{title}</h4>
+      <ul className="new-igloo__lines">
+        {lines.map((l) => (
+          <li key={l.key}>
+            {l.text}
+            {l.from && <span className="new-igloo__chip">{l.from}</span>}
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+type FieldProps = { field: Drawn; value: unknown; violation?: Violation; requestable: boolean; onAsk: () => void; onChange: (v: unknown) => void }
+
+/** One setting, offering only what the person is entitled to, with Request access where it is locked (spec §6). */
+function Field({ field: { def, control }, value, violation, requestable, onAsk, onChange }: FieldProps) {
+  const id = useId()
+  const error = violation?.message
+  const ask = control.locked && requestable && (
+    <Button variant="ghost" icon="lock" aria-label={`Request access to ${def.label}`} onClick={onAsk} data-tour={`new-igloo-request-${def.key}`}>
+      Request access
+    </Button>
+  )
+  const lockNote = 'Locked by policy.'
+  switch (control.kind) {
+    case 'switch':
+      return (
+        <div className="new-igloo__field">
+          <Checkbox
+            label={def.label}
+            checked={value === true}
+            disabled={control.locked}
+            note={control.required ? 'On, required by policy.' : control.locked ? lockNote : def.help}
+            onChange={(e) => onChange(e.target.checked)}
+          />
+          {ask}
+          {error && <p className="notice notice--error">{error}</p>}
+        </div>
+      )
+    case 'number': {
+      const unit = def.unit ? ` ${def.unit}` : ''
+      const help = control.locked
+        ? lockNote
+        : control.max === null
+          ? `${def.help} Any number${control.min ? ` from ${control.min}` : ''}.`
+          : `${def.help} From ${control.min} to ${control.max}${unit}.`
+      const n = typeof value === 'number' ? value : control.min
+      return (
+        <div className="new-igloo__field">
+          <div className="field">
+            <label className="field__label" htmlFor={id}>
+              {def.unit ? `${def.label} (${def.unit})` : def.label}
+            </label>
+            <div className="new-igloo__number">
+              <input
+                id={id}
+                className="field__input"
+                type="number"
+                inputMode="numeric"
+                min={control.min}
+                max={control.max ?? undefined}
+                value={typeof value === 'number' ? String(value) : ''}
+                disabled={control.locked}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={`${id}-note`}
+                onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))}
+              />
+              {control.max !== null && !control.locked && (
+                <input
+                  type="range"
+                  className="new-igloo__slider"
+                  aria-label={`${def.label}, slider`}
+                  min={control.min}
+                  max={control.max}
+                  value={Math.min(Math.max(n, control.min), control.max)}
+                  onChange={(e) => onChange(Number(e.target.value))}
+                />
+              )}
+            </div>
+            {error ? (
+              <p id={`${id}-note`} className="field__error">
+                <Icon name="alert" />
+                {error}
+              </p>
+            ) : (
+              <p id={`${id}-note`} className="field__help">
+                {help}
+              </p>
+            )}
+          </div>
+          {ask}
+        </div>
+      )
+    }
+    case 'choice':
+      return (
+        <div className="new-igloo__field">
+          <Select
+            label={def.label}
+            value={String(value ?? '')}
+            disabled={control.locked}
+            onChange={(e) => onChange(e.target.value)}
+            help={control.locked ? lockNote : control.required ? `${def.help} Required by policy: at least ${choiceWord(control.options[0])}.` : def.help}
+            error={error}
+          >
+            {control.options.map((o) => (
+              <option key={o} value={o}>
+                {choiceWord(o)}
+              </option>
+            ))}
+          </Select>
+          {ask}
+        </div>
+      )
+    case 'pick': {
+      const list = Array.isArray(value) ? value.map(String) : []
+      return (
+        <fieldset className="new-igloo__field new-igloo__pick">
+          <legend>{def.label}</legend>
+          <p className="field__help">{control.locked ? `None available to you. ${lockNote}` : def.help}</p>
+          {control.options.map((o) => (
+            <Checkbox key={o} label={o} checked={list.includes(o)} onChange={(e) => onChange(control.options.filter((x) => (x === o ? e.target.checked : list.includes(x))))} />
+          ))}
+          {ask}
+          {error && <p className="notice notice--error">{error}</p>}
+        </fieldset>
+      )
+    }
+  }
+}
+
+type RepoList = { status: 'loading' } | { status: 'error' } | { status: 'ready'; repos: Repo[]; problems: { provider: string; message: string }[] }
+
+function useRepos(): RepoList {
+  const [list, setList] = useState<RepoList>({ status: 'loading' })
+  useEffect(() => {
+    getJSON<{ repos: Repo[]; problems: { provider: string; message: string }[] }>('/api/repos').then(
+      (r) => setList({ status: 'ready', ...r }),
+      () => setList({ status: 'error' }),
+    )
+  }, [])
+  return list
+}
+
+const providerName: Record<string, string> = { github: 'GitHub', azure_devops: 'Azure DevOps' }
+const repoKey = (r: { provider: string; full_name?: string; repo?: string }) => `${r.provider} ${r.full_name ?? r.repo}`
+
+/** The repositories to clone, each with its branch (spec §6, §10). */
+function Repositories({ repos, rows, onRows }: { repos: RepoList; rows: Row[]; onRows: (rows: Row[]) => void }) {
+  if (repos.status === 'loading') return <Skeleton label="Loading your repositories" lines={2} />
+  if (repos.status === 'error') return <p className="notice notice--error">Unable to list your repositories. Check your connection, or start from a blank workspace.</p>
+  const set = (id: number, part: Partial<Clone>) => onRows(rows.map((r) => (r.id === id ? { ...r, ...part } : r)))
+  return (
+    <fieldset className="new-igloo__group" data-tour="new-igloo-repos">
+      <legend>Repositories</legend>
+      {repos.problems.map((p) => (
+        <p key={p.provider} className="notice">
+          {providerName[p.provider] ?? p.provider}: {p.message}
+        </p>
+      ))}
+      {repos.repos.length === 0 ? (
+        <p className="page__hint">No repositories you may clone. Start from a blank workspace instead.</p>
+      ) : (
+        rows.map((row, at) => <RepoRow key={row.id} n={at + 1} row={row} repos={repos.repos} onChange={(part) => set(row.id, part)} onRemove={rows.length > 1 ? () => onRows(rows.filter((r) => r.id !== row.id)) : undefined} />)
+      )}
+      {repos.repos.length > 0 && rows.length < maxRepos && (
+        <div>
+          <Button icon="plus" onClick={() => onRows([...rows, { id: Math.max(...rows.map((r) => r.id)) + 1, provider: 'github', repo: '' }])}>
+            Add another repository
+          </Button>
+        </div>
+      )}
+    </fieldset>
+  )
+}
+
+function RepoRow({ n, row, repos, onChange, onRemove }: { n: number; row: Row; repos: Repo[]; onChange: (part: Partial<Clone>) => void; onRemove?: () => void }) {
+  const [branches, setBranches] = useState<string[] | 'loading' | 'error'>()
+  const chosen = repos.find((r) => row.repo && repoKey(r) === repoKey(row))
+  useEffect(() => {
+    if (!chosen) return setBranches(undefined)
+    setBranches('loading')
+    const q = new URLSearchParams({ provider: chosen.provider, repo: chosen.full_name })
+    getJSON<{ branches: string[] }>(`/api/repos/branches?${q}`).then(
+      (r) => setBranches(r.branches),
+      () => setBranches('error'),
+    )
+  }, [chosen?.provider, chosen?.full_name])
+  const providers = [...new Set(repos.map((r) => r.provider))]
+  const label = n === 1 ? 'Repository' : `Repository ${n}`
+  return (
+    <div className="new-igloo__repo">
+      <Select
+        label={label}
+        value={chosen ? repoKey(chosen) : ''}
+        onChange={(e) => {
+          const r = repos.find((x) => repoKey(x) === e.target.value)
+          onChange(r ? { provider: r.provider, repo: r.full_name, branch: undefined } : { repo: '' })
+        }}
+        data-tour="new-igloo-repo"
+      >
+        <option value="">Choose a repository</option>
+        {providers.map((p) => (
+          <optgroup key={p} label={providerName[p] ?? p}>
+            {repos
+              .filter((r) => r.provider === p)
+              .map((r) => (
+                <option key={repoKey(r)} value={repoKey(r)}>
+                  {r.full_name}
+                </option>
+              ))}
+          </optgroup>
+        ))}
+      </Select>
+      {chosen && (
+        <Select
+          label={n === 1 ? 'Branch' : `Branch ${n}`}
+          value={row.branch ?? chosen.default_branch}
+          disabled={!Array.isArray(branches)}
+          onChange={(e) => onChange({ branch: e.target.value === chosen.default_branch ? undefined : e.target.value })}
+          help={branches === 'error' ? 'Unable to list its branches; its default branch is cloned.' : undefined}
+        >
+          {(Array.isArray(branches) ? branches : [chosen.default_branch]).map((b) => (
+            <option key={b} value={b}>
+              {b === chosen.default_branch ? `${b} (default)` : b}
+            </option>
+          ))}
+        </Select>
+      )}
+      {chosen && <Checkbox label="Latest commit only" note="A shallow clone, quicker for large repositories." checked={row.shallow === true} onChange={(e) => onChange({ shallow: e.target.checked || undefined })} />}
+      {onRemove && (
+        <div>
+          <Button variant="ghost" onClick={onRemove} aria-label={`Remove ${label.toLowerCase()}`}>
+            Remove
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** After Create: the steps to Ready, followed live until it gets there or fails (spec §6). */
+function Progress({ first }: { first: Igloo }) {
+  const [igloo, setIgloo] = useState(first)
+  const cloning = igloo.repos.length > 0
+  const reached = useRef(0) // the last step reached, to mark where an error stopped it
+  const p = progress(igloo.status, cloning)
+  if (p.at >= 0) reached.current = p.at
+  useEffect(() => {
+    if (!busy(igloo.status)) return
+    const timer = setTimeout(() => getJSON<Igloo>(`/api/igloos/${igloo.id}`).then(setIgloo, () => setIgloo({ ...igloo })), watchEvery)
+    return () => clearTimeout(timer)
+  }, [igloo])
+  return (
+    <div className="new-igloo__progress" data-tour="new-igloo-progress">
+      <ol className="stepper">
+        {p.steps.map((step, i) => {
+          const state = p.done || i < reached.current ? 'done' : i === reached.current ? (p.failed ? 'failed' : 'now') : 'later'
+          return (
+            <li key={step} className={`stepper__step stepper__step--${state}`} aria-current={state === 'now' ? 'step' : undefined}>
+              <span className="stepper__mark" aria-hidden="true">
+                {state === 'done' ? <Icon name="check" /> : state === 'failed' ? <Icon name="alert" /> : i + 1}
+              </span>
+              <span>
+                {step}
+                {state === 'done' && <span className="visually-hidden">, done</span>}
+                {state === 'failed' && <span className="visually-hidden">, failed</span>}
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+      <p role="status">
+        {p.done ? `${igloo.name} is ready.` : p.failed ? '' : `${statusLabel(igloo.status)}${igloo.status_detail ? `: ${igloo.status_detail}` : ''}…`}
+      </p>
+      {p.failed && (
+        <p className="notice notice--error" role="alert">
+          {igloo.error || 'It stopped with an error.'} Its card on the Dashboard shows what you can do next.
+        </p>
+      )}
+      {!p.done && !p.failed && <p className="page__hint">You can close this. It carries on, and its card on the Dashboard shows how it is going.</p>}
+    </div>
+  )
+}
