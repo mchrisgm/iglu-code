@@ -43,6 +43,9 @@ type Service struct {
 	// First and Last bound the container ids igloos may use.
 	First, Last int
 	Now         func() time.Time
+	// Queued, if set, is called after an igloo is queued, so a provisioner
+	// takes it at once.
+	Queued func()
 	// Enrolled, if set, is called after an igloo enrols, so its first
 	// configure starts at once.
 	Enrolled func()

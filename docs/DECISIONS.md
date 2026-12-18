@@ -3291,3 +3291,38 @@ themselves, "including nested groups". It does not say what
 - git runs as `dev` with `GIT_OPTIONAL_LOCKS=0`, so asking never writes the index.
   A repository git cannot read is left out and logged.
 
+## D-135: Making an igloo (§6, §12.2)
+
+- **`POST /api/igloos`** takes the dialog's answer: name, description, template,
+  up to 10 repositories (as for clone) and the settings. It judges the settings
+  with the same pure `entitlements.ValidateSettings` as the dry run and the
+  reconcile loop, and the template against `igloos.allowed_templates`. Anything
+  beyond the entitlement answers 422 with every violation and records
+  `settings.tamper` (the only refusal the audit log keeps, since the spec asks for
+  it). The normalised settings are stored, so the igloo starts from exactly what the
+  dry run showed.
+- **The template version** is the newest built one of the template (`built_at`);
+  a blocked newest version refuses (409 `template_blocked`). Choosing an older
+  version is P1, with template versioning (§12.7).
+- **Counts.** `igloos.max_igloos` counts the owner's igloos other than pull request
+  ones; `igloos.max_running_igloos` counts igloos running or on their way (every
+  status but stopped, saved, archived, error, deleting and quarantined). A new igloo
+  starts, so both are checked, under an advisory lock per owner so two requests
+  cannot both take the last place. Starting a stopped or saved igloo now checks the
+  running limit too (409 `running_limit`). shortcut: start checks without the lock.
+- **Names** are unique per owner (unique index, migration `00033`; 409
+  `name_taken`). Naming rules are P1 (§10.1), so P0 keeps the igloo name check
+  from migration `00026`; the dialog suggests a free name from the repository or
+  "workspace".
+- **Repositories** are checked as for clone (the owner must be able to clone each)
+  and cloned at the first configure (D-133).
+- **Idempotency.** The key's target is the SHA-256 of the request body, so the same
+  key with another body is refused (422) rather than answered with the first igloo.
+- **`GET /api/igloos/choices`** gives the dialog the igloo settings' definitions,
+  the newest version of every template with whether the person may use it, and
+  their counts against their limits. Values and explanations stay in
+  `GET /api/entitlements`, defaults in `validate-settings`, so nothing is computed
+  twice.
+- **Not here:** capacity, cost and budget estimates (P1, P2), presets and the
+  dialog itself (row 16 slices).
+

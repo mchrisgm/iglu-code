@@ -40,8 +40,8 @@ SELECT vmid, node, name, tags, first_seen, last_seen FROM igloo_orphans ORDER BY
 
 -- name: InsertIgloo :one
 -- A new igloo waits in the provision queue.
-INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json)
-VALUES (@owner_id, @name, @description, @template_id, @template_version, @settings_json)
+INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json)
+VALUES (@owner_id, @name, @description, @template_id, @template_version, @settings_json, coalesce(sqlc.narg(repo_refs_json)::jsonb, '[]'))
 RETURNING id;
 
 -- name: ClaimQueuedIgloo :one
@@ -209,3 +209,20 @@ SELECT i.id FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE u.status = 'suspended' AND u.suspended_at < @before AND NOT i.legal_hold
   AND i.status IN ('queued', 'running', 'stopped', 'saved', 'error')
 ORDER BY i.id;
+
+-- name: LockOwnerIgloos :exec
+-- Serialises creating igloos for one person, so the count limits hold when
+-- two requests arrive together.
+SELECT pg_advisory_xact_lock(hashtextextended('igloos.create:' || @owner_id::text, 0));
+
+-- name: CountIgloosOf :one
+-- How many igloos a person has (pull request igloos count separately), and
+-- how many of them are running or on their way to running.
+SELECT count(*) FILTER (WHERE kind = 'normal') AS total,
+       count(*) FILTER (WHERE status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')) AS running
+FROM igloos WHERE owner_id = @owner_id;
+
+-- name: LatestTemplates :many
+-- The newest version of each template (spec §12.7), for the new-igloo dialog.
+SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at
+FROM templates ORDER BY id, built_at DESC, version DESC;

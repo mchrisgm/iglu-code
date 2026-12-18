@@ -1,0 +1,84 @@
+package api
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
+)
+
+func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
+	s, pool := authServer(t)
+	dave := signIn(t, s, "microsoft", "dave")
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	s.igloos.Repos = oneRepo{}
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES
+			('base', '1', 'Base', 'base', 'current', 9000), ('gpu', '1', 'GPU', 'base', 'current', 9001), ('old', '1', 'Old', 'base', 'blocked', 9002);
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Developers', 'grant',
+			'{"igloos.max_igloos": 2, "igloos.max_running_igloos": 1, "igloos.cores": 4, "igloos.allowed_templates": ["base", "old"]}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := send(s, http.MethodGet, "/api/igloos/choices", "", dave)
+	choices := decode[IglooChoices](t, rec)
+	if rec.Code != http.StatusOK || choices.Counts.MaxIgloos != 2 || choices.Counts.MaxRunning != 1 || choices.Counts.Igloos != 0 || len(choices.Templates) != 3 {
+		t.Fatalf("choices = %d %+v", rec.Code, choices)
+	}
+	allowed := map[string]bool{}
+	for _, c := range choices.Templates {
+		allowed[c.Id] = c.Allowed
+	}
+	if !allowed["base"] || allowed["gpu"] || allowed["old"] {
+		t.Errorf("allowed templates = %v, want base only (old is blocked)", allowed)
+	}
+	for _, f := range choices.Fields {
+		if f.Key == "igloos.max_igloos" {
+			t.Errorf("a count limit is not an igloo setting")
+		}
+	}
+
+	// Beyond the entitlement: refused with each violation, and recorded.
+	rec = sendJSONKeyed(s, "/api/igloos", "", `{"name":"risk-model","template_id":"gpu","settings":{"igloos.cores":8}}`, dave)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"field":"igloos.cores"`) || !strings.Contains(rec.Body.String(), `"field":"template_id"`) {
+		t.Fatalf("tampered = %d %s", rec.Code, rec.Body)
+	}
+	var tampered int
+	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM audit_events WHERE action = 'settings.tamper' AND outcome = 'denied'").Scan(&tampered); err != nil || tampered != 1 {
+		t.Fatalf("%d settings.tamper events, %v", tampered, err)
+	}
+
+	body := `{"name":"risk-model","template_id":"base","repos":[{"provider":"github","repo":"firm/app"}],"settings":{"igloos.cores":2}}`
+	rec = sendJSONKeyed(s, "/api/igloos", "new-1", body, dave)
+	made := decode[Igloo](t, rec)
+	if rec.Code != http.StatusAccepted || made.Status != IglooStatusQueued || made.TemplateId != "base" {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body)
+	}
+	if again := sendJSONKeyed(s, "/api/igloos", "new-1", body, dave); again.Code != http.StatusAccepted || decode[Igloo](t, again).Id != made.Id {
+		t.Fatalf("repeat = %d %s", again.Code, again.Body)
+	}
+	if other := sendJSONKeyed(s, "/api/igloos", "new-1", strings.Replace(body, "risk-model", "other", 1), dave); other.Code != http.StatusUnprocessableEntity {
+		t.Errorf("same key, other body = %d %s", other.Code, other.Body)
+	}
+	var cores string
+	if err := pool.QueryRow(t.Context(), "SELECT settings_json->>'igloos.cores' FROM igloos WHERE name = 'risk-model'").Scan(&cores); err != nil || cores != "2" {
+		t.Fatalf("stored cores %q, %v", cores, err)
+	}
+
+	for _, c := range []struct {
+		body string
+		want int
+	}{
+		{`{"name":"second","template_id":"base","settings":{}}`, http.StatusConflict}, // one running already
+		{`{"name":"Bad Name","template_id":"base","settings":{}}`, http.StatusBadRequest},
+		{`{"name":"third","template_id":"base","repos":[{"provider":"github","repo":"firm/secret"}],"settings":{}}`, http.StatusNotFound},
+		{`{"name":"third","template_id":"base","settings":[]}`, http.StatusBadRequest},
+	} {
+		if rec := sendJSONKeyed(s, "/api/igloos", "", c.body, dave); rec.Code != c.want {
+			t.Errorf("%s = %d %s, want %d", c.body, rec.Code, rec.Body, c.want)
+		}
+	}
+}

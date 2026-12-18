@@ -280,3 +280,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
   running igloo, under `/home/dev/work`, with the owner's own access; the first
   configure clones the repositories an igloo was created with. A failed clone leaves
   the igloo running and notifies the owner.
+- `POST /api/igloos` makes an igloo from the new-igloo dialog's answer, checking the
+  settings and template against the person's entitlements again (a value beyond them
+  answers 422 and records `settings.tamper`) and their igloo and running limits;
+  `GET /api/igloos/choices` gives the dialog the igloo settings, templates and
+  counts. Igloo names are unique per person. Starting an igloo checks the running
+  limit too.

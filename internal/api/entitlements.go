@@ -106,15 +106,9 @@ func (s *Server) ValidateSettings(ctx context.Context, request ValidateSettingsR
 	if err != nil {
 		return nil, err
 	}
-	out := SettingsChecked{Settings: make(map[string]any, len(normalised)), Violations: make([]SettingViolation, len(violations))}
+	out := SettingsChecked{Settings: make(map[string]any, len(normalised)), Violations: violationsOut(violations)}
 	for key, raw := range normalised {
 		out.Settings[key] = raw
-	}
-	for i, v := range violations {
-		out.Violations[i] = SettingViolation{Field: v.Field, Code: SettingViolationCode(v.Code), Message: v.Message}
-		if v.Allowed != nil {
-			out.Violations[i].Allowed = v.Allowed
-		}
 	}
 	return ValidateSettings200JSONResponse(out), nil
 }

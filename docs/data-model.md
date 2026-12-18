@@ -479,7 +479,7 @@ those whose feature is not built yet keep an empty default.
 | `id` | `uuid` | no | Primary key. |
 | `short_id` | `text` | no | Generated: the first 8 hex digits of `id`, unique. Used in the container tag `iglu-<short_id>`. |
 | `owner_id` | `uuid` | no | References `users`. |
-| `name` | `text` | no | `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`. |
+| `name` | `text` | no | `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`, unique among the owner's igloos (index `igloos_owner_name`, migration `00033`). |
 | `description` | `text` | no | Up to 500 characters. |
 | `kind` | `text` | no | `normal` or `pr`. |
 | `workspace_kind` | `text` | no | `lxc`, `vm_linux` or `vm_windows`. |

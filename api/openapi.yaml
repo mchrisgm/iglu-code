@@ -284,6 +284,68 @@ paths:
                       $ref: "#/components/schemas/Igloo"
         "401":
           $ref: "#/components/responses/Error"
+    post:
+      operationId: createIgloo
+      summary: Make an igloo.
+      description: |
+        Checks the settings again against the signed-in person's entitlements
+        (spec §6): a value beyond them answers 422 with each violation and
+        records `settings.tamper`, since the dialog never offers one. The
+        template must be one the person may use (`igloos.allowed_templates`)
+        and not blocked; each repository one they may clone. The igloo is
+        queued at once and answered with 202; provisioning, enrolment and the
+        first clones follow in the background. 409 `name_taken` when the
+        person already has an igloo of that name, `igloo_limit` or
+        `running_limit` at their count limits, `template_blocked`.
+        Repeating a request with the same `Idempotency-Key` returns the
+        first answer; the same key with another body is refused.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewIgloo"
+      responses:
+        "202":
+          description: The igloo, queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/choices:
+    get:
+      operationId: getIglooChoices
+      summary: What the new-igloo dialog offers the signed-in person.
+      description: |
+        The igloo settings the dialog draws (their definitions, in the
+        registry's categories), the newest version of every template with
+        whether the person may use it, and their igloo counts against their
+        limits (spec §6). Their values and limits come from
+        `GET /api/entitlements`, and the starting values from
+        `POST /api/igloos/validate-settings` with no settings.
+      tags: [igloos]
+      responses:
+        "200":
+          description: The choices.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooChoices"
+        "401":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}:
     get:
       operationId: getIgloo
@@ -555,7 +617,8 @@ paths:
         in the background, then the igloo is `running` (spec §12.6). Starting
         an igloo that is starting or running changes nothing. An igloo whose
         owner is suspended (`owner_suspended`) or that has reached its
-        maximum lifetime (`expired`) stays stopped: 409. Open to the owner and to holders of
+        maximum lifetime (`expired`) stays stopped: 409, as does one whose
+        owner already runs as many igloos as they may (`running_limit`). Open to the owner and to holders of
         `igloos.control` (with a fresh sign-in) for the owner's part of the
         organisation. Repeating a request with the same `Idempotency-Key`
         returns the first answer.
@@ -3342,6 +3405,80 @@ components:
         shallow:
           type: boolean
           description: Clone only the latest commit (`--depth 1`), for large repositories.
+    NewIgloo:
+      type: object
+      additionalProperties: false
+      required: [name, template_id, settings]
+      properties:
+        name:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$"
+          description: Unique among the person's igloos.
+        description:
+          type: string
+          maxLength: 500
+        template_id:
+          type: string
+          maxLength: 63
+        repos:
+          type: array
+          maxItems: 10
+          description: Cloned when the igloo first starts. Leave out for a blank workspace.
+          items:
+            $ref: "#/components/schemas/CloneRequest"
+        settings:
+          type: object
+          description: Igloo setting key → chosen value, as for validate-settings.
+          maxProperties: 200
+          additionalProperties: true
+    IglooChoices:
+      type: object
+      required: [categories, fields, templates, counts]
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/SettingCategory"
+        fields:
+          type: array
+          description: The igloo settings, in registry order.
+          items:
+            $ref: "#/components/schemas/SettingDefinition"
+        templates:
+          type: array
+          items:
+            $ref: "#/components/schemas/TemplateChoice"
+        counts:
+          type: object
+          required: [igloos, max_igloos, running, max_running]
+          properties:
+            igloos:
+              type: integer
+            max_igloos:
+              type: integer
+            running:
+              type: integer
+              description: Running, or on the way to running.
+            max_running:
+              type: integer
+    TemplateChoice:
+      type: object
+      required: [id, version, name, description, status, allowed]
+      properties:
+        id:
+          type: string
+        version:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+          enum: [current, deprecated, blocked]
+        allowed:
+          type: boolean
+          description: In the person's `igloos.allowed_templates`; a blocked template is never offered.
     SourceProvider:
       type: string
       enum: [github, azure_devops]
