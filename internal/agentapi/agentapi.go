@@ -171,6 +171,10 @@ func (c *Client) Sync(ctx context.Context) error {
 }
 
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
+	return c.call(ctx, c.hc, method, path, in, out)
+}
+
+func (c *Client) call(ctx context.Context, hc *http.Client, method, path string, in, out any) error {
 	var body io.Reader
 	if in != nil {
 		raw, err := json.Marshal(in)
@@ -188,11 +192,15 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := c.hc.Do(req)
+	resp, err := hc.Do(req)
 	if err != nil {
 		return fmt.Errorf("the agent cannot be reached: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 == 4 && resp.StatusCode != http.StatusUnauthorized {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return &Refused{Status: resp.StatusCode, Message: strings.TrimSpace(string(msg))}
+	}
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("the agent answered %s to %s %s", resp.Status, method, path)
 	}

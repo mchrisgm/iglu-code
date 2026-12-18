@@ -24,6 +24,8 @@ type dialled struct {
 	statusAnswers int
 	applied       []agentapi.Config
 	synced        int
+	cloned        []agentapi.CloneRequest
+	cloneErr      error
 }
 
 func (d *dialled) Sync(context.Context) error {

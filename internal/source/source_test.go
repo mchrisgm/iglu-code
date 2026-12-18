@@ -129,3 +129,20 @@ func TestGitHubListsTheAppsInstallationsOnTheFirmsOrgs(t *testing.T) {
 		t.Errorf("an expired token: %v", err)
 	}
 }
+
+func TestAuthorizationClonesAsThePerson(t *testing.T) {
+	s := New(nil, func(_ context.Context, _, provider string) (string, error) {
+		if provider == "none" {
+			return "", ErrSignIn
+		}
+		return "tok", nil
+	}, nil)
+	for provider, want := range map[string]string{GitHub: "Basic eC1hY2Nlc3MtdG9rZW46dG9r", AzureDevOps: "bearer tok"} {
+		if got, err := s.Authorization(context.Background(), "u", provider); err != nil || got != want {
+			t.Errorf("Authorization(%s) = %q, %v; want %q", provider, got, err, want)
+		}
+	}
+	if _, err := s.Authorization(context.Background(), "u", "none"); !errors.Is(err, ErrSignIn) {
+		t.Errorf("Authorization signed out = %v", err)
+	}
+}

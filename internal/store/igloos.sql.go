@@ -114,17 +114,19 @@ WHERE id = (
     WHERE status = 'configuring' AND status_detail = 'Waiting for the agent'
     ORDER BY status_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-RETURNING id, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json
+RETURNING id, owner_id, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, repo_refs_json
 `
 
 type ClaimEnrolledIglooRow struct {
 	ID                   pgtype.UUID
+	OwnerID              pgtype.UUID
 	Node                 string
 	Vmid                 pgtype.Int4
 	Ip                   *netip.Addr
 	AgentCertFingerprint string
 	AgentControlSealed   []byte
 	SettingsJson         []byte
+	RepoRefsJson         []byte
 }
 
 // Takes the igloo that enrolled longest ago for its first configure (spec
@@ -135,12 +137,14 @@ func (q *Queries) ClaimEnrolledIgloo(ctx context.Context) (ClaimEnrolledIglooRow
 	var i ClaimEnrolledIglooRow
 	err := row.Scan(
 		&i.ID,
+		&i.OwnerID,
 		&i.Node,
 		&i.Vmid,
 		&i.Ip,
 		&i.AgentCertFingerprint,
 		&i.AgentControlSealed,
 		&i.SettingsJson,
+		&i.RepoRefsJson,
 	)
 	return i, err
 }

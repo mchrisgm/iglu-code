@@ -3251,3 +3251,32 @@ themselves, "including nested groups". It does not say what
 - **Branches.** `refs?filter=heads/&$top=1000`, following the `X-MS-ContinuationToken`
   response header (as Microsoft's Go client reads it), at most five pages.
 
+## D-133: Cloning into an igloo (§10, §12.2, §12.4)
+
+- **Whose access.** P0 clones with the owner's own provider token (D-131, D-132);
+  the credential broker with short-lived, repository-scoped tokens is P1 (§0, §10).
+  So only the owner may clone into an igloo: an admin's `igloos.control` does not
+  extend to the owner's access at GitHub or Azure DevOps (403 `owner_only`).
+- **How the token travels.** Iglu sends the agent an `Authorization` header value
+  over the pinned, token-authenticated channel. The agent passes it to git as
+  `http.<scheme>://<host>/.extraHeader` through `GIT_CONFIG_COUNT`/`KEY`/`VALUE`
+  environment variables, so it reaches only the repository's host and is in no
+  command line, file or remote URL. Azure DevOps takes `bearer <token>` (Microsoft's
+  "git -c http.extraheader=AUTHORIZATION: bearer" for Entra tokens). GitHub takes the
+  token as the HTTP password; Iglu sends Basic `x-access-token:<token>`, the form GitHub
+  documents for app installation tokens. Not yet tried against real GitHub with a
+  user-to-server token; the mock covers the path.
+- **The agent's checks.** `POST /clone` takes a request, never a command: an https
+  URL without credentials, query or fragment; one folder name (`DirFor` of the
+  repository name) under `/home/dev/work`; an optional branch that cannot read as an
+  option or break git's ref rules; a one-line header. It refuses an existing folder
+  (409), runs `git clone [--depth 1] [--branch B] -- URL DEST` as `dev` with a fixed
+  environment, and answers git's last line (token masked) on failure (422).
+- **Status and failures.** `running → cloning → running` through the action
+  framework; the first configure clones `repo_refs_json` after the base snapshot, so
+  Reset returns to the igloo as configured, before repositories (`configuring →
+  cloning → running`, §12.2). A failed clone does not put the igloo in error: it
+  records `clone.failed` and sends the owner an `igloo.clone_failed` notice.
+  shortcut: no progress streaming and a 10-minute cap per clone; the progress bar
+  comes with the setup dialog (row 16).
+

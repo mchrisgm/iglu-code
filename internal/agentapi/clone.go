@@ -1,0 +1,100 @@
+package agentapi
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// CloneTimeout is how long one clone may take, end to end.
+// shortcut: a clone longer than this fails; the dialog's shallow toggle is
+// the way round it until progress streaming arrives with the setup dialog.
+const CloneTimeout = 10 * time.Minute
+
+// CloneRequest is POST /clone (spec §10): which repository, into which
+// folder under the dev user's work folder, at which branch. The agent
+// builds git's command line itself; nothing here is run as a command.
+type CloneRequest struct {
+	// URL is the repository's https address, without credentials.
+	URL string `json:"url"`
+	// Dir is one folder name under the work folder (/home/dev/work).
+	Dir     string `json:"dir"`
+	Branch  string `json:"branch,omitempty"`
+	Shallow bool   `json:"shallow,omitempty"`
+	// Authorization is the HTTP Authorization header git sends to the
+	// repository's host for this clone only. It is never written to disk.
+	Authorization string `json:"authorization,omitempty"`
+}
+
+// Cloned is the answer to POST /clone.
+type Cloned struct {
+	Dir string `json:"dir"`
+}
+
+var (
+	dirName    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$`)
+	branchName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._/-]{0,249}$`)
+)
+
+// Check refuses a request the agent must not run: anything but a plain
+// https address, a folder that is not one plain name, a branch git could
+// read as an option or that git would refuse, or a header that could
+// smuggle another.
+func (c CloneRequest) Check() error {
+	u, err := url.Parse(c.URL)
+	switch {
+	case err != nil || u.Scheme != "https" || u.Host == "" || u.Opaque != "":
+		return errors.New("the repository address must be https")
+	case u.User != nil || u.RawQuery != "" || u.Fragment != "":
+		return errors.New("the repository address must not carry credentials, a query or a fragment")
+	case !dirName.MatchString(c.Dir):
+		return errors.New("the folder must be one name of letters, digits, dots, dashes or underscores")
+	case c.Branch != "" && (!branchName.MatchString(c.Branch) || strings.Contains(c.Branch, "..") || strings.Contains(c.Branch, "//") ||
+		strings.HasSuffix(c.Branch, "/") || strings.HasSuffix(c.Branch, ".lock")):
+		return errors.New("the branch name is not one git accepts")
+	case strings.ContainsAny(c.Authorization, "\r\n"):
+		return errors.New("the authorization header must be one line")
+	}
+	return nil
+}
+
+// DirFor turns a repository name into a folder name Check accepts.
+func DirFor(name string) string {
+	var b strings.Builder
+	for _, r := range name {
+		switch {
+		case r < 128 && (r == '.' || r == '_' || r == '-' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'):
+			b.WriteRune(r)
+		default:
+			b.WriteByte('-')
+		}
+	}
+	dir := strings.TrimLeft(b.String(), ".-")
+	if len(dir) > 100 {
+		dir = dir[:100]
+	}
+	if dir == "" {
+		return "repo"
+	}
+	return dir
+}
+
+// Refused is an agent's 4xx answer, with the reason it gave.
+type Refused struct {
+	Status  int
+	Message string
+}
+
+func (r *Refused) Error() string { return r.Message }
+
+// Clone implements POST /clone. It may take up to CloneTimeout.
+func (c *Client) Clone(ctx context.Context, req CloneRequest) (Cloned, error) {
+	var out Cloned
+	long := *c.hc
+	long.Timeout = CloneTimeout
+	return out, c.call(ctx, &long, http.MethodPost, "/clone", req, &out)
+}

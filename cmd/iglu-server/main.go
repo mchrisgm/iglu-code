@@ -365,6 +365,9 @@ func run(ctx context.Context) error {
 	go reminders.New(pool, notices, access).Run(ctx, 15*time.Minute)
 	go auditLog.RunDaily(ctx, cfg.auditRetention)
 	var iglooRecords *igloos.Service
+	// startIgloos starts the igloo workers once the service is complete
+	// (its repository source is made below, with sign-in).
+	startIgloos := func() {}
 	if pve != nil {
 		var vmids string
 		if err := config.Decode("cluster.pve_vmid_range", &vmids); err != nil {
@@ -401,15 +404,20 @@ func run(ctx context.Context) error {
 		ents.Changed = reconciler.Wake
 		if cfg.mock {
 			iglooRecords.Dial = mockDial
-			go runMockAgents(ctx, pool, iglooRecords)
 		}
-		// The queue starts once recovery has run, so recovery never judges an
-		// igloo this instance is building.
-		go func() {
-			recoverIgloos(ctx, iglooRecords)
-			provisioner.Run(ctx)
-			reconciler.Run(ctx, time.Minute)
-		}()
+		iglooRecords.Notices = notices
+		startIgloos = func() {
+			if cfg.mock {
+				go runMockAgents(ctx, pool, iglooRecords)
+			}
+			// The queue starts once recovery has run, so recovery never judges
+			// an igloo this instance is building.
+			go func() {
+				recoverIgloos(ctx, iglooRecords)
+				provisioner.Run(ctx)
+				reconciler.Run(ctx, time.Minute)
+			}()
+		}
 	}
 	// Started once ents.Changed is set, which it reads.
 	go ents.Run(ctx)
@@ -486,6 +494,10 @@ func run(ctx context.Context) error {
 	}()
 
 	repos := source.New(repoSources, repoTokens(sessions, refreshers), ents)
+	if iglooRecords != nil {
+		iglooRecords.Repos = repos
+	}
+	startIgloos()
 
 	// Spec §2 puts the main origin on the LAN, behind the firm's TLS reverse proxy.
 	ln, err := net.Listen("tcp", mainAddr) //nolint:gosec // G102: see above

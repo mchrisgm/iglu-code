@@ -456,6 +456,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clone a repository into a running igloo.
+         * @description Spec §10: clones a repository the igloo's owner may clone (see
+         *     `GET /api/repos`) into a folder named after it under
+         *     `/home/dev/work`, with the owner's own access at the provider. Only
+         *     the owner may: an admin's control of igloos does not extend to the
+         *     owner's access (403). The igloo moves to `cloning` at once and the
+         *     answer is 202; it is `running` again when git is done. A clone that
+         *     fails (a missing branch, a folder of that name already there) leaves
+         *     the igloo running, records a `clone.failed` event and sends the
+         *     owner an `igloo.clone_failed` notice. 404 also for a repository the
+         *     owner may not clone; 400 for a branch git would not accept; 409 when
+         *     the igloo is not running or the owner must sign in with the
+         *     provider again. `Idempotency-Key` as for start.
+         */
+        post: operations["cloneIntoIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/validate-settings": {
         parameters: {
             query?: never;
@@ -1908,6 +1939,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        CloneRequest: {
+            provider: components["schemas"]["SourceProvider"];
+            /** @description The repository's full name, as `GET /api/repos` gives it. */
+            repo: string;
+            /** @description The branch to check out; the repository's default when left out. */
+            branch?: string;
+            /** @description Clone only the latest commit (`--depth 1`), for large repositories. */
+            shallow?: boolean;
+        };
         /** @enum {string} */
         SourceProvider: "github" | "azure_devops";
         Repo: {
@@ -3401,6 +3441,45 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    cloneIntoIgloo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloneRequest"];
+            };
+        };
         responses: {
             /** @description The igloo as it is now. */
             202: {

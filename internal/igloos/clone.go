@@ -1,0 +1,105 @@
+package igloos
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/source"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// RepoRef is one repository to clone into an igloo, as the igloo's
+// repo_refs_json lists them (spec §10, §27).
+type RepoRef struct {
+	Provider string `json:"provider"`
+	// Repo is the repository's full name at its provider.
+	Repo    string `json:"repo"`
+	Branch  string `json:"branch,omitempty"`
+	Shallow bool   `json:"shallow,omitempty"`
+}
+
+// RepoSource is what Iglu knows of the repositories a person may clone.
+type RepoSource interface {
+	Repo(ctx context.Context, userID, provider, fullName string) (source.Repo, error)
+	// Authorization is the HTTP Authorization header that clones as the
+	// person at the provider.
+	Authorization(ctx context.Context, userID, provider string) (string, error)
+}
+
+// Clone clones a repository the owner may clone into their running igloo,
+// with the owner's own provider access (spec §10). A clone that fails
+// leaves the igloo running and tells the owner why.
+func (s *Service) Clone(ctx context.Context, id string, by audit.Event, ref RepoRef) (Igloo, error) {
+	return s.act(ctx, id, by, &action{
+		name: "clone", from: []string{"running"}, to: "cloning", detail: "Cloning " + ref.Repo,
+		check: func(ctx context.Context, ig Igloo) error {
+			_, err := s.cloneRequest(ctx, ig.OwnerID, ref)
+			return err
+		},
+		details: map[string]any{"provider": ref.Provider, "repo": ref.Repo, "branch": ref.Branch},
+		work: func(ctx context.Context, ig Igloo, _ string) error {
+			agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+			if err != nil {
+				return err
+			}
+			return s.cloneInto(ctx, ig.ID, ig.OwnerID, agent, ref)
+		},
+	})
+}
+
+// cloneRequest is what the agent is asked for ref, or a Refusal saying why
+// the owner may not clone it.
+func (s *Service) cloneRequest(ctx context.Context, owner pgtype.UUID, ref RepoRef) (agentapi.CloneRequest, error) {
+	if s.Repos == nil {
+		return agentapi.CloneRequest{}, &Refusal{Code: "no_repo", Message: "No repository provider is set up."}
+	}
+	repo, err := s.Repos.Repo(ctx, owner.String(), ref.Provider, ref.Repo)
+	var auth string
+	if err == nil {
+		auth, err = s.Repos.Authorization(ctx, owner.String(), ref.Provider)
+	}
+	switch {
+	case errors.Is(err, source.ErrNoRepo):
+		return agentapi.CloneRequest{}, &Refusal{Code: "no_repo", Message: ref.Repo + " is not a repository the igloo's owner may clone."}
+	case errors.Is(err, source.ErrSignIn):
+		return agentapi.CloneRequest{}, &Refusal{Code: "sign_in", Message: "The igloo's owner must sign in with this provider again before cloning from it."}
+	case err != nil:
+		return agentapi.CloneRequest{}, err
+	}
+	req := agentapi.CloneRequest{URL: repo.CloneURL, Dir: agentapi.DirFor(repo.Name), Branch: ref.Branch, Shallow: ref.Shallow, Authorization: auth}
+	if err := req.Check(); err != nil {
+		return req, &Refusal{Code: "bad_clone", Message: err.Error()}
+	}
+	return req, nil
+}
+
+// cloneInto asks the agent to clone ref and records how it went. Only a
+// database failure is returned: a clone that fails is the owner's to fix,
+// not the igloo's.
+func (s *Service) cloneInto(ctx context.Context, id, owner pgtype.UUID, agent Agent, ref RepoRef) error {
+	q := store.New(s.pool)
+	req, err := s.cloneRequest(ctx, owner, ref)
+	var got agentapi.Cloned
+	if err == nil {
+		got, err = agent.Clone(ctx, req)
+	}
+	if err == nil {
+		return event(ctx, q, id, "clone.done", map[string]any{"provider": ref.Provider, "repo": ref.Repo, "branch": ref.Branch, "dir": got.Dir})
+	}
+	reason := err.Error()
+	if err := event(ctx, q, id, "clone.failed", map[string]any{"provider": ref.Provider, "repo": ref.Repo, "error": reason}); err != nil {
+		return err
+	}
+	if s.Notices != nil {
+		_, err = s.Notices.Send(ctx, []string{owner.String()}, notify.Notice{
+			Kind: notify.IglooCloneFailed, Severity: "warning", Link: "/?igloo=" + id.String(),
+			Title: "A repository was not cloned", Body: ref.Repo + " could not be cloned: " + reason,
+		})
+	}
+	return err
+}

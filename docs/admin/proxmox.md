@@ -144,6 +144,13 @@ checks off, and with downloads and uploads disabled unless the igloo's
 code-server only when that file changes. With `features.sudo` on it adds
 `/etc/sudoers.d/iglu-dev` (`dev` may use sudo); with it off the file is removed.
 
+`POST /clone` runs `git clone` as `dev` into `/home/dev/work/<repository name>`, so the
+template needs a `dev` user and git 2.31 or later (the token travels in git's
+`GIT_CONFIG_*` environment as an `Authorization` header for the repository's host
+alone, never on the command line or on disk). Only https addresses are cloned (spec
+§7: SSH to git hosts is blocked). A clone may take up to 10 minutes; use the shallow
+option for very large repositories.
+
 Every minute, and at once when groups, policies, overrides, grants or settings change,
 Iglu reconciles each running igloo, eight at a time and from one Iglu instance at a
 time. It lowers the igloo's settings to whatever the owner's entitlements now allow

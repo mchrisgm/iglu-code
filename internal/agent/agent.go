@@ -42,6 +42,8 @@ type Server struct {
 	Sync func()
 	// Files is where apply-config writes.
 	Files Files
+	// Git is how clone runs.
+	Git Git
 }
 
 // Handler returns the agent's routes behind the address, token and
@@ -55,6 +57,7 @@ func (s *Server) Handler() http.Handler {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /apply-config", s.applyConfig)
+	mux.HandleFunc("POST /clone", s.clone)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if reason := agentapi.Authorize(r, s.Iglu, s.ControlHash, s.Now()); reason != "" {
 			slog.Warn("a call to the agent was refused", "from", r.RemoteAddr, "path", r.URL.Path, "reason", reason)

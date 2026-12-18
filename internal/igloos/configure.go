@@ -22,6 +22,7 @@ type Agent interface {
 	ApplyConfig(ctx context.Context, cfg agentapi.Config) (agentapi.Applied, error)
 	// Sync flushes the igloo's disks, before a stop or a snapshot.
 	Sync(ctx context.Context) error
+	Clone(ctx context.Context, req agentapi.CloneRequest) (agentapi.Cloned, error)
 }
 
 // Dialer reaches the agent at addr, trusting the certificate with the
@@ -36,10 +37,10 @@ func DialAgent(addr netip.AddrPort, pin, control string) Agent {
 // configure is an enrolled igloo's first configure (spec §12.2 step 7): it
 // checks the agent answers through its pinned certificate, records the
 // agent's version, takes the base snapshot and marks the igloo running.
-// shortcut: only the agent configuration is pushed; registries, secrets,
-// data, sites, settings sync and repos come with their own features (§9,
-// §12.10, §8.6, §24, §26, §11.1), each adding a step here before the
-// snapshot. With no repos there is no cloning status.
+// The chosen repositories are cloned after the snapshot, in status cloning.
+// shortcut: only the agent configuration and repos are pushed; registries,
+// secrets, data, sites, settings sync and repo setup steps come with their
+// own features (§9, §12.10, §8.6, §24, §26, §11.1), each adding a step here.
 func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) error {
 	svc, pve := b.p.svc, b.p.svc.pve
 	if !row.Vmid.Valid || row.Node == "" {
@@ -74,6 +75,26 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 	})
 	if err != nil {
 		return err
+	}
+	var refs []RepoRef
+	if err := json.Unmarshal(row.RepoRefsJson, &refs); err != nil {
+		return fmt.Errorf("the igloo's repositories cannot be read: %w", err)
+	}
+	if len(refs) > 0 {
+		if err := b.move(ctx, "cloning"); err != nil {
+			return err
+		}
+		err = b.do(ctx, "clone", "Cloning the repositories", func() error {
+			for _, ref := range refs {
+				if err := svc.cloneInto(ctx, row.ID, row.OwnerID, agent, ref); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
 	}
 	return b.move(ctx, "running")
 }

@@ -107,7 +107,7 @@ WHERE id = (
     WHERE status = 'configuring' AND status_detail = 'Waiting for the agent'
     ORDER BY status_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-RETURNING id, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json;
+RETURNING id, owner_id, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, repo_refs_json;
 
 -- name: SetIglooSettingsHash :exec
 -- Records the hash of the configuration the agent last applied, which the
