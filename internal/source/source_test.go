@@ -1,0 +1,131 @@
+package source
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
+)
+
+type ents map[string]string
+
+func (e ents) For(context.Context, string) (map[string]entitlements.Field, error) {
+	out := map[string]entitlements.Field{}
+	for k, v := range e {
+		out[k] = entitlements.Field{Value: json.RawMessage(v)}
+	}
+	return out, nil
+}
+
+// counting counts how often a provider is asked.
+type counting struct {
+	Provider
+	asked int
+}
+
+func (c *counting) Repos(ctx context.Context, token string) ([]Repo, error) {
+	c.asked++
+	return c.Provider.Repos(ctx, token)
+}
+
+func tokens(_ context.Context, userID, provider string) (string, error) {
+	if userID == "nobody" {
+		return "", ErrSignIn
+	}
+	return "mock-" + provider, nil
+}
+
+func names(repos []Repo) string {
+	var out []string
+	for _, r := range repos {
+		out = append(out, r.Provider+":"+r.FullName)
+	}
+	return strings.Join(out, " ")
+}
+
+func TestReposFollowTheEntitledProvidersAndPatterns(t *testing.T) {
+	ctx := context.Background()
+	gh := &counting{Provider: MockProvider{Name: GitHub, Prefix: "mock-github"}}
+	ado := &counting{Provider: MockProvider{Name: AzureDevOps, Prefix: "mock-azure_devops"}}
+	s := New(map[string]Provider{GitHub: gh, AzureDevOps: ado}, tokens, ents{
+		"source.providers":           `["github"]`,
+		"source.repo_allow_patterns": `["firm/*"]`,
+	})
+
+	repos, problems, err := s.Repos(ctx, "alice", false)
+	if err != nil || len(problems) != 0 {
+		t.Fatal(err, problems)
+	}
+	if got := names(repos); got != "github:firm/iglu-demo github:firm/risk-dashboard" {
+		t.Errorf("repos %s", got)
+	}
+	if ado.asked != 0 {
+		t.Error("a provider the person is not entitled to was asked")
+	}
+	if _, _, err := s.Repos(ctx, "alice", false); err != nil || gh.asked != 1 {
+		t.Errorf("the list was not cached: asked %d, %v", gh.asked, err)
+	}
+	s.Now = func() time.Time { return time.Now().Add(CacheFor + time.Second) }
+	if _, _, _ = s.Repos(ctx, "alice", false); gh.asked != 2 {
+		t.Errorf("an old list was used: asked %d", gh.asked)
+	}
+	if _, _, _ = s.Repos(ctx, "alice", true); gh.asked != 3 {
+		t.Errorf("a fresh list was not asked for: asked %d", gh.asked)
+	}
+
+	if _, err := s.Branches(ctx, "alice", GitHub, "firm-ds/notebooks"); !errors.Is(err, ErrNoRepo) {
+		t.Errorf("branches of a repository outside the patterns: %v", err)
+	}
+	if b, err := s.Branches(ctx, "alice", GitHub, "FIRM/iglu-demo"); err != nil || strings.Join(b, ",") != "develop,main" {
+		t.Errorf("branches %v, %v", b, err)
+	}
+	repos, problems, err = s.Repos(ctx, "nobody", false)
+	if err != nil || len(repos) != 0 || len(problems) != 1 || !strings.Contains(problems[0].Message, "Sign in") {
+		t.Errorf("without a token: %v %v %v", repos, problems, err)
+	}
+}
+
+func TestGitHubListsTheAppsInstallationsOnTheFirmsOrgs(t *testing.T) {
+	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer ghu-alice" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/user/installations":
+			_, _ = w.Write([]byte(`{"installations":[{"id":1,"account":{"login":"Firm"}},{"id":2,"account":{"login":"elsewhere"}}]}`))
+		case "/user/installations/1/repositories":
+			_, _ = w.Write([]byte(`{"total_count":1,"repositories":[{"name":"app","full_name":"Firm/app","private":true,"default_branch":"main",
+				"clone_url":"https://github.com/Firm/app.git","html_url":"https://github.com/Firm/app","owner":{"login":"Firm"},"permissions":{"push":true}}]}`))
+		case "/repos/Firm/app/branches":
+			_, _ = w.Write([]byte(`[{"name":"main"},{"name":"feature/x"}]`))
+		default:
+			t.Errorf("unexpected %s", r.URL)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer gh.Close()
+	p := NewGitHub(GitHubConfig{APIURL: gh.URL, Orgs: []string{"firm"}})
+
+	repos, err := p.Repos(context.Background(), "ghu-alice")
+	if err != nil || len(repos) != 1 {
+		t.Fatalf("repos %v, %v", repos, err)
+	}
+	want := Repo{Provider: GitHub, Org: "Firm", Name: "app", FullName: "Firm/app", CloneURL: "https://github.com/Firm/app.git",
+		WebURL: "https://github.com/Firm/app", DefaultBranch: "main", Private: true, CanPush: true}
+	if repos[0] != want {
+		t.Errorf("repo %+v", repos[0])
+	}
+	if b, err := p.Branches(context.Background(), "ghu-alice", repos[0]); err != nil || strings.Join(b, ",") != "main,feature/x" {
+		t.Errorf("branches %v, %v", b, err)
+	}
+	if _, err := p.Repos(context.Background(), "expired"); !errors.Is(err, ErrSignIn) {
+		t.Errorf("an expired token: %v", err)
+	}
+}

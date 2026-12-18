@@ -269,3 +269,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
   (default 14) unless on legal hold. Igloos on a blocked template version keep running
   for `igloos.blocked_template_grace_days` (default 14), with a notice to the owner,
   then are saved and stopped.
+- `GET /api/repos` lists the repositories a person may clone (GitHub, and both
+  providers in mock mode), filtered by their `source.providers` and
+  `source.repo_allow_patterns`; `GET /api/repos/branches` lists a repository's
+  branches. The GitHub App now needs **Contents: Read-only**.

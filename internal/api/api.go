@@ -24,6 +24,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/settings"
+	"github.com/mchrisgm/iglu-code/internal/source"
 )
 
 //go:generate go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0 -config oapi-codegen.yaml ../../api/openapi.yaml
@@ -70,6 +71,8 @@ type Config struct {
 	// Igloos keeps igloo records in step with Proxmox (spec §12). Nil while
 	// Proxmox is not connected.
 	Igloos *igloos.Service
+	// Source lists the repositories people may clone (spec §10).
+	Source *source.Service
 	// Environment says which bootstrap values the server was started with
 	// (see Environment). Their values never reach this package.
 	Environment map[string]bool
@@ -105,6 +108,7 @@ type Server struct {
 	audit          *audit.Log
 	notify         *notify.Service
 	igloos         *igloos.Service
+	source         *source.Service
 	providers      map[identity.Provider]identity.Authenticator
 	allowed        func() []identity.Provider
 	mock           bool
@@ -135,6 +139,7 @@ func New(cfg Config) *Server {
 		audit:          cfg.Audit,
 		notify:         cfg.Notify,
 		igloos:         cfg.Igloos,
+		source:         cfg.Source,
 		environment:    cfg.Environment,
 		stepUpWindow:   cfg.StepUpWindow,
 		providers:      cfg.Providers,

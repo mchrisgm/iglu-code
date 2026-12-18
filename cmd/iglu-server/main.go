@@ -42,6 +42,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/reminders"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/settings"
+	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/webui"
 )
@@ -422,9 +423,13 @@ func run(ctx context.Context) error {
 	// Mock mode signs in its own cast; otherwise each provider is on once
 	// its configuration is complete.
 	providers := map[identity.Provider]identity.Authenticator{}
+	// Where people's repositories are listed from (spec §10).
+	repoSources := map[string]source.Provider{}
 	if cfg.mock {
 		providers[identity.Microsoft] = mock.IdP(identity.Microsoft)
 		providers[identity.GitHub] = mock.IdP(identity.GitHub)
+		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix}
+		repoSources[source.AzureDevOps] = source.MockProvider{Name: source.AzureDevOps, Prefix: mock.AccessPrefix}
 	} else {
 		var tenant, client, githubClient string
 		var githubOrgs []string
@@ -446,6 +451,7 @@ func run(ctx context.Context) error {
 		switch githubCfg, missing := githubConfig(githubClient, cfg.githubClientSecret, githubOrgs, cfg.baseURL); len(missing) {
 		case 0:
 			providers[identity.GitHub] = github.New(githubCfg)
+			repoSources[source.GitHub] = source.NewGitHub(source.GitHubConfig{Orgs: githubOrgs})
 			slog.Info("GitHub sign-in is on", "orgs", strings.Join(githubOrgs, ", "), "redirect_uri", githubCfg.RedirectURL)
 		case 3:
 			slog.Info("GitHub sign-in is off: it is not configured")
@@ -474,6 +480,8 @@ func run(ctx context.Context) error {
 		<-refreshed
 	}()
 
+	repos := source.New(repoSources, repoTokens(sessions, refreshers), ents)
+
 	// Spec §2 puts the main origin on the LAN, behind the firm's TLS reverse proxy.
 	ln, err := net.Listen("tcp", mainAddr) //nolint:gosec // G102: see above
 	if err != nil {
@@ -501,6 +509,7 @@ func run(ctx context.Context) error {
 		AccessRequests: requests,
 		Audit:          auditLog,
 		Igloos:         iglooRecords,
+		Source:         repos,
 		Notify:         notices,
 		Entitlements:   ents,
 		StepUpWindow:   func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
@@ -515,6 +524,20 @@ func run(ctx context.Context) error {
 		},
 		Mock: cfg.mock,
 	}))
+}
+
+// repoTokens acts as a person at a source provider with the account they
+// signed in with there: GitHub for GitHub; Azure DevOps joins with its own
+// provider (STATUS row 15b).
+func repoTokens(sessions *identity.Service, refreshers map[identity.Provider]identity.Refresher) source.Tokens {
+	accounts := map[string]identity.Provider{source.GitHub: identity.GitHub, source.AzureDevOps: identity.Microsoft}
+	return func(ctx context.Context, userID, provider string) (string, error) {
+		token, err := sessions.AccessToken(ctx, refreshers, userID, accounts[provider])
+		if errors.Is(err, identity.ErrNoToken) || errors.Is(err, identity.ErrRevoked) {
+			return "", fmt.Errorf("%w: %w", source.ErrSignIn, err)
+		}
+		return token, err
+	}
 }
 
 // alertBrokenChain tells everyone who reads the audit log or handles alerts

@@ -296,16 +296,16 @@ func (e PolicyKind) Valid() bool {
 
 // Defines values for ProviderID.
 const (
-	Github    ProviderID = "github"
-	Microsoft ProviderID = "microsoft"
+	ProviderIDGithub    ProviderID = "github"
+	ProviderIDMicrosoft ProviderID = "microsoft"
 )
 
 // Valid indicates whether the value is a known member of the ProviderID enum.
 func (e ProviderID) Valid() bool {
 	switch e {
-	case Github:
+	case ProviderIDGithub:
 		return true
-	case Microsoft:
+	case ProviderIDMicrosoft:
 		return true
 	default:
 		return false
@@ -528,6 +528,24 @@ func (e SettingViolationCode) Valid() bool {
 	case NotEntitled:
 		return true
 	case Unknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SourceProvider.
+const (
+	SourceProviderAzureDevops SourceProvider = "azure_devops"
+	SourceProviderGithub      SourceProvider = "github"
+)
+
+// Valid indicates whether the value is a known member of the SourceProvider enum.
+func (e SourceProvider) Valid() bool {
+	switch e {
+	case SourceProviderAzureDevops:
+		return true
+	case SourceProviderGithub:
 		return true
 	default:
 		return false
@@ -1350,6 +1368,25 @@ type ReadinessChecks string
 // ReadinessStatus defines model for Readiness.Status.
 type ReadinessStatus string
 
+// Repo defines model for Repo.
+type Repo struct {
+	// CanPush The provider lets the person push. Whether an igloo may is `source.git_push`.
+	CanPush       bool   `json:"can_push"`
+	CloneUrl      string `json:"clone_url"`
+	DefaultBranch string `json:"default_branch"`
+
+	// FullName org/repo, or org/project/repo for Azure DevOps.
+	FullName string `json:"full_name"`
+	Name     string `json:"name"`
+	Org      string `json:"org"`
+	Private  bool   `json:"private"`
+
+	// Project The Azure DevOps project; absent for GitHub.
+	Project  *string        `json:"project,omitempty"`
+	Provider SourceProvider `json:"provider"`
+	WebUrl   string         `json:"web_url"`
+}
+
 // Role defines model for Role.
 type Role struct {
 	// Builtin A built-in role's own permissions and parents cannot be changed.
@@ -1649,6 +1686,9 @@ type SettingsRegistry struct {
 	Categories []SettingCategory   `json:"categories"`
 	Settings   []SettingDefinition `json:"settings"`
 }
+
+// SourceProvider defines model for SourceProvider.
+type SourceProvider string
 
 // UserOverride defines model for UserOverride.
 type UserOverride struct {
@@ -1983,6 +2023,19 @@ type SetNotificationMuteJSONBody struct {
 // MarkNotificationsReadJSONBody defines body for MarkNotificationsRead for application/json ContentType.
 type MarkNotificationsReadJSONBody struct {
 	Ids *[]openapi_types.UUID `json:"ids,omitempty"`
+}
+
+// ListReposParams defines parameters for ListRepos.
+type ListReposParams struct {
+	Refresh *bool `form:"refresh,omitempty" json:"refresh,omitempty"`
+}
+
+// ListRepoBranchesParams defines parameters for ListRepoBranches.
+type ListRepoBranchesParams struct {
+	Provider SourceProvider `form:"provider" json:"provider"`
+
+	// Repo The repository's full name, as listed.
+	Repo string `form:"repo" json:"repo"`
 }
 
 // FinishLoginParams defines parameters for FinishLogin.
@@ -2346,6 +2399,12 @@ type ServerInterface interface {
 	// MarkNotificationsRead Mark notifications read.
 	// (POST /api/notifications/read)
 	MarkNotificationsRead(w http.ResponseWriter, r *http.Request)
+	// ListRepos The repositories the signed-in person may clone.
+	// (GET /api/repos)
+	ListRepos(w http.ResponseWriter, r *http.Request, params ListReposParams)
+	// ListRepoBranches The branches of a repository the signed-in person may clone.
+	// (GET /api/repos/branches)
+	ListRepoBranches(w http.ResponseWriter, r *http.Request, params ListRepoBranchesParams)
 	// FinishLogin The provider sends the browser back here after sign-in.
 	// (GET /auth/callback/{provider})
 	FinishLogin(w http.ResponseWriter, r *http.Request, provider Provider, params FinishLoginParams)
@@ -4820,6 +4879,85 @@ func (siw *ServerInterfaceWrapper) MarkNotificationsRead(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// ListRepos operation middleware
+func (siw *ServerInterfaceWrapper) ListRepos(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListReposParams
+
+	// ------------- Optional query parameter "refresh" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "refresh", r.URL.Query(), &params.Refresh, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "refresh"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "refresh", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRepos(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRepoBranches operation middleware
+func (siw *ServerInterfaceWrapper) ListRepoBranches(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRepoBranchesParams
+
+	// ------------- Required query parameter "provider" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "provider", r.URL.Query(), &params.Provider, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "provider"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRepoBranches(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // FinishLogin operation middleware
 func (siw *ServerInterfaceWrapper) FinishLogin(w http.ResponseWriter, r *http.Request) {
 
@@ -5127,6 +5265,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/entitlements", wrapper.GetEntitlements)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/repos", wrapper.ListRepos)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/repos/branches", wrapper.ListRepoBranches)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos", wrapper.ListIgloos)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}", wrapper.DeleteIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}", wrapper.GetIgloo)
@@ -11081,6 +11221,114 @@ func (response MarkNotificationsRead401JSONResponse) VisitMarkNotificationsReadR
 	return err
 }
 
+type ListReposRequestObject struct {
+	Params ListReposParams
+}
+
+type ListReposResponseObject interface {
+	VisitListReposResponse(w http.ResponseWriter) error
+}
+
+type ListRepos200JSONResponse struct {
+	Problems []struct {
+		Message  string         `json:"message"`
+		Provider SourceProvider `json:"provider"`
+	} `json:"problems"`
+	Repos []Repo `json:"repos"`
+}
+
+func (response ListRepos200JSONResponse) VisitListReposResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepos401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListRepos401JSONResponse) VisitListReposResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoBranchesRequestObject struct {
+	Params ListRepoBranchesParams
+}
+
+type ListRepoBranchesResponseObject interface {
+	VisitListRepoBranchesResponse(w http.ResponseWriter) error
+}
+
+type ListRepoBranches200JSONResponse struct {
+	Branches []string `json:"branches"`
+}
+
+func (response ListRepoBranches200JSONResponse) VisitListRepoBranchesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoBranches401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListRepoBranches401JSONResponse) VisitListRepoBranchesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoBranches404JSONResponse Error
+
+func (response ListRepoBranches404JSONResponse) VisitListRepoBranchesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoBranches502JSONResponse Error
+
+func (response ListRepoBranches502JSONResponse) VisitListRepoBranchesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type FinishLoginRequestObject struct {
 	Provider Provider `json:"provider"`
 	Params   FinishLoginParams
@@ -11543,6 +11791,12 @@ type StrictServerInterface interface {
 	// MarkNotificationsRead Mark notifications read.
 	// (POST /api/notifications/read)
 	MarkNotificationsRead(ctx context.Context, request MarkNotificationsReadRequestObject) (MarkNotificationsReadResponseObject, error)
+	// ListRepos The repositories the signed-in person may clone.
+	// (GET /api/repos)
+	ListRepos(ctx context.Context, request ListReposRequestObject) (ListReposResponseObject, error)
+	// ListRepoBranches The branches of a repository the signed-in person may clone.
+	// (GET /api/repos/branches)
+	ListRepoBranches(ctx context.Context, request ListRepoBranchesRequestObject) (ListRepoBranchesResponseObject, error)
 	// FinishLogin The provider sends the browser back here after sign-in.
 	// (GET /auth/callback/{provider})
 	FinishLogin(ctx context.Context, request FinishLoginRequestObject) (FinishLoginResponseObject, error)
@@ -14007,6 +14261,58 @@ func (sh *strictHandler) MarkNotificationsRead(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(MarkNotificationsReadResponseObject); ok {
 		if err := validResponse.VisitMarkNotificationsReadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRepos operation middleware
+func (sh *strictHandler) ListRepos(w http.ResponseWriter, r *http.Request, params ListReposParams) {
+	var request ListReposRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRepos(ctx, request.(ListReposRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRepos")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListReposResponseObject); ok {
+		if err := validResponse.VisitListReposResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRepoBranches operation middleware
+func (sh *strictHandler) ListRepoBranches(w http.ResponseWriter, r *http.Request, params ListRepoBranchesParams) {
+	var request ListRepoBranchesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRepoBranches(ctx, request.(ListRepoBranchesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRepoBranches")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRepoBranchesResponseObject); ok {
+		if err := validResponse.VisitListRepoBranchesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

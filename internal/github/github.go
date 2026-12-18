@@ -164,7 +164,7 @@ func (p *Provider) Refresh(ctx context.Context, refreshToken string) (identity.R
 	case err != nil:
 		return identity.Refreshed{}, fmt.Errorf("github: refresh: %w", err)
 	}
-	now := identity.Refreshed{RefreshToken: token.RefreshToken}
+	now := identity.Refreshed{RefreshToken: token.RefreshToken, AccessToken: token.AccessToken, AccessExpiry: token.Expiry}
 	member, err := p.activeMember(ctx, token.AccessToken)
 	switch {
 	case err != nil:

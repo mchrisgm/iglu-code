@@ -23,6 +23,7 @@ under your organisation, with these choices:
 |---|---|
 | Callback URL | `https://<your Iglu address>/auth/callback/github` |
 | Organisation permissions | **Members: Read-only** |
+| Repository permissions | **Contents: Read-only** (Metadata: Read-only comes with it) |
 | Where can this app be installed? | Only on this account |
 | Expire user authorization tokens (Optional features) | On, which is GitHub's default |
 
@@ -30,6 +31,11 @@ Then generate a **client secret**, note the **Client ID** (not the App ID), and
 **install the app** on each organisation whose members may sign in. Iglu asks GitHub
 about a person's membership as that person, and GitHub answers only for organisations
 the app is installed on.
+
+The same installations decide which repositories people can pick when they clone into
+an igloo: Iglu lists, as the person, the repositories they can see on organisations
+the app is installed on and that `identity.github_orgs` allows, then narrows them with
+the `source.repo_allow_patterns` policy setting.
 
 GitHub then issues tokens that expire, each with a refresh token. Iglu stores the
 refresh token encrypted ([Encryption keys](encryption-keys.md)) and asks for expiring

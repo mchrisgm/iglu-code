@@ -1,0 +1,212 @@
+// Package source lists the repositories a person may clone into an igloo
+// (spec §10): what the provider already lets them see, held to their
+// entitled providers and repository patterns.
+package source
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
+)
+
+// Provider names, as the source.providers policy field spells them.
+const (
+	GitHub      = "github"
+	AzureDevOps = "azure_devops"
+)
+
+// Repo is one repository a person can see at a provider.
+type Repo struct {
+	Provider string
+	// Org, Project (Azure DevOps only) and Name locate it; FullName joins
+	// them with "/", which is what repository patterns match.
+	Org, Project, Name, FullName string
+	CloneURL, WebURL             string
+	DefaultBranch                string
+	Private                      bool
+	// CanPush says the provider lets the person push; Iglu's own
+	// source.git_push decides whether an igloo may.
+	CanPush bool
+}
+
+// Provider lists repositories and branches with the person's own access
+// token, so they see only what the provider already lets them see.
+type Provider interface {
+	Repos(ctx context.Context, token string) ([]Repo, error)
+	Branches(ctx context.Context, token string, repo Repo) ([]string, error)
+}
+
+// Tokens gives an access token that acts as the person at a provider.
+// ErrSignIn (wrapped) means they must sign in with it first.
+type Tokens func(ctx context.Context, userID, provider string) (string, error)
+
+// ErrSignIn means Iglu holds no way to act as the person at the provider:
+// they have not signed in with it, or must sign in again.
+var ErrSignIn = errors.New("source: sign in with the provider first")
+
+// ErrNoRepo means the repository is not one the person may use.
+var ErrNoRepo = errors.New("source: no such repository")
+
+// Entitlements gives a person's entitlements.
+type Entitlements interface {
+	For(ctx context.Context, userID string) (map[string]entitlements.Field, error)
+}
+
+// CacheFor is how long a person's repository list is kept (spec §10).
+const CacheFor = 5 * time.Minute
+
+// Problem is a provider whose repositories could not be listed.
+type Problem struct{ Provider, Message string }
+
+// Service lists repositories through the configured providers.
+type Service struct {
+	providers map[string]Provider
+	tokens    Tokens
+	ents      Entitlements
+	Now       func() time.Time
+
+	mu    sync.Mutex
+	cache map[string]cached
+}
+
+type cached struct {
+	repos []Repo
+	at    time.Time
+}
+
+// New returns a Service over the providers that are configured.
+func New(providers map[string]Provider, tokens Tokens, ents Entitlements) *Service {
+	return &Service{providers: providers, tokens: tokens, ents: ents, Now: time.Now, cache: map[string]cached{}}
+}
+
+// rules are what a person's entitlements say about repositories.
+type rules struct {
+	providers []string
+	patterns  []string
+}
+
+func (s *Service) rules(ctx context.Context, userID string) (rules, error) {
+	ents, err := s.ents.For(ctx, userID)
+	if err != nil {
+		return rules{}, err
+	}
+	var r rules
+	for key, into := range map[string]*[]string{"source.providers": &r.providers, "source.repo_allow_patterns": &r.patterns} {
+		if f, ok := ents[key]; ok && len(f.Value) > 0 {
+			if err := json.Unmarshal(f.Value, into); err != nil {
+				return rules{}, fmt.Errorf("source: %s: %w", key, err)
+			}
+		}
+	}
+	return r, nil
+}
+
+// allowed says whether the patterns let the repository through; no
+// patterns let every repository through (spec §5.2: empty means all).
+func (r rules) allowed(repo Repo) bool {
+	if len(r.patterns) == 0 {
+		return true
+	}
+	for _, p := range r.patterns {
+		if ok, _ := path.Match(strings.ToLower(p), strings.ToLower(repo.FullName)); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// Repos lists the repositories the person may clone, from every entitled
+// and configured provider, cached for CacheFor unless fresh is set. A
+// provider that fails is named in problems; the others still list.
+func (s *Service) Repos(ctx context.Context, userID string, fresh bool) (repos []Repo, problems []Problem, err error) {
+	r, err := s.rules(ctx, userID)
+	if err != nil {
+		return nil, nil, err
+	}
+	repos = []Repo{}
+	for _, name := range r.providers {
+		p, ok := s.providers[name]
+		if !ok {
+			continue
+		}
+		got, err := s.list(ctx, userID, name, p, fresh)
+		if err != nil {
+			msg := "The repositories could not be listed just now. Try again in a minute."
+			if errors.Is(err, ErrSignIn) {
+				msg = "Sign in with this provider from your profile to see its repositories."
+			}
+			problems = append(problems, Problem{Provider: name, Message: msg})
+			continue
+		}
+		for _, repo := range got {
+			if r.allowed(repo) {
+				repos = append(repos, repo)
+			}
+		}
+	}
+	slices.SortFunc(repos, func(a, b Repo) int { return strings.Compare(a.Provider+"/"+a.FullName, b.Provider+"/"+b.FullName) })
+	return repos, problems, nil
+}
+
+func (s *Service) list(ctx context.Context, userID, name string, p Provider, fresh bool) ([]Repo, error) {
+	key := userID + "/" + name
+	s.mu.Lock()
+	c, ok := s.cache[key]
+	s.mu.Unlock()
+	if ok && !fresh && s.Now().Sub(c.at) < CacheFor {
+		return c.repos, nil
+	}
+	token, err := s.tokens(ctx, userID, name)
+	if err != nil {
+		return nil, err
+	}
+	repos, err := p.Repos(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	s.cache[key] = cached{repos: repos, at: s.Now()}
+	s.mu.Unlock()
+	return repos, nil
+}
+
+// Repo returns one repository the person may clone, by provider and full
+// name, or ErrNoRepo.
+func (s *Service) Repo(ctx context.Context, userID, provider, fullName string) (Repo, error) {
+	repos, _, err := s.Repos(ctx, userID, false)
+	if err != nil {
+		return Repo{}, err
+	}
+	for _, r := range repos {
+		if r.Provider == provider && strings.EqualFold(r.FullName, fullName) {
+			return r, nil
+		}
+	}
+	return Repo{}, ErrNoRepo
+}
+
+// Branches lists a repository's branches, if the person may clone it.
+func (s *Service) Branches(ctx context.Context, userID, provider, fullName string) ([]string, error) {
+	repo, err := s.Repo(ctx, userID, provider, fullName)
+	if err != nil {
+		return nil, err
+	}
+	token, err := s.tokens(ctx, userID, provider)
+	if err != nil {
+		return nil, err
+	}
+	branches, err := s.providers[provider].Branches(ctx, token, repo)
+	if err != nil {
+		return nil, err
+	}
+	slices.Sort(branches)
+	return branches, nil
+}

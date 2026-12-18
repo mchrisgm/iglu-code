@@ -120,6 +120,10 @@ func (idp IdP) Exchange(_ context.Context, code, _ string) (identity.Profile, er
 	return identity.Profile{}, fmt.Errorf("mock: nobody called %q can sign in with %s", code, provider)
 }
 
+// AccessPrefix starts every mock access token; the person's code follows,
+// which is how the mock source provider knows who is asking.
+const AccessPrefix = "mock-access-"
+
 // Refresh implements identity.Refresher. Nobody in the mock directory ever
 // leaves or moves, so every account stays good and keeps its token, groups
 // and place in the firm.
@@ -128,6 +132,7 @@ func (idp IdP) Refresh(_ context.Context, refreshToken string) (identity.Refresh
 	for _, p := range directory {
 		if refreshToken == "mock-refresh-"+p.code {
 			now.Groups, now.Directory = idp.groups(p), idp.directory(p)
+			now.AccessToken, now.AccessExpiry = AccessPrefix+p.code, time.Now().Add(time.Hour)
 		}
 	}
 	return now, nil
