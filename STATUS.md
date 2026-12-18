@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** audit retention, nightly verify and the file sink (row 12e).
+**Next task:** audit retention with checkpoints and archive (row 12e2).
 
 ## Open pull requests
 
-- `feat/p0-21-audit-screen`: the Admin → Audit log screen (§21).
+- `feat/p0-21-audit-sink`: audit file sink and nightly chain check (§21).
 
 ## Merged pull requests
 
@@ -114,6 +114,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#114](https://github.com/mchrisgm/iglu-code/pull/114) Sign-in, user and role events in the audit log (§21).
 - [#115](https://github.com/mchrisgm/iglu-code/pull/115) Group, policy and settings events in the audit log (§21).
 - [#116](https://github.com/mchrisgm/iglu-code/pull/116) Search, export and verify the audit log (§21).
+- [#118](https://github.com/mchrisgm/iglu-code/pull/118) The Admin → Audit log screen (§21).
 
 ## P0 order of work
 
@@ -219,8 +220,9 @@ One feature is one branch and one pull request. Dependencies first.
 | 12b1 | Record sign-in, sign-out, links, user and role events (D-108) | §21 | done (#114) |
 | 12b2 | Record group, policy, override, access request and settings events (D-109) | §21 | done (#115) |
 | 12c | Audit API: filters, CSV and JSON export, verify chain (D-110) | §21 | done (#116) |
-| 12d | Admin → Audit screen; fixed mock-mode key (D-111) | §21 | in review |
-| 12e | Retention with checkpoints and archive, nightly verify, JSONL file sink | §21 | |
+| 12d | Admin → Audit screen; fixed mock-mode key (D-111) | §21 | done (#118) |
+| 12e1 | JSONL file sink (`AUDIT_LOG_FILE`) and nightly chain check (D-112) | §21 | in review |
+| 12e2 | Retention (`AUDIT_RETENTION_DAYS`) with signed checkpoints and archive | §21 | |
 | 13 | In-app notifications | §22 | |
 | 14 | Proxmox client, provisioning, enrolment, agent, reconcile, actions | §12.1–12.6 | |
 | 15 | Cloning existing repos | §10 | |
@@ -239,6 +241,8 @@ for each feature lands in that feature's PR (§30).
 
 ## Known gaps
 
+- A broken audit chain is logged and recorded, but alerts no one until notifications land
+  ([#119](https://github.com/mchrisgm/iglu-code/issues/119), D-112).
 - Audit events are not written when the keyring cannot open a stored audit key
   ([#117](https://github.com/mchrisgm/iglu-code/issues/117), D-111).
 - Audit events are written after the change, in their own transaction, so a crash

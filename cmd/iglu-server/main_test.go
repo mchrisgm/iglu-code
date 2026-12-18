@@ -251,3 +251,23 @@ func TestLoadConfigReadsTheBootstrapAdmins(t *testing.T) {
 		t.Errorf("without the variable: %q, want nobody", cfg.bootstrapAdmins)
 	}
 }
+
+func TestLoadConfigReadsTheAuditFile(t *testing.T) {
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		value, want string
+		problem     bool
+	}{
+		{"", "", false},
+		{dir + "/audit.jsonl", dir + "/audit.jsonl", false},
+		{"audit.jsonl", "", true},                // relative
+		{dir + "/missing/audit.jsonl", "", true}, // no such folder
+		{dir, "", true},                          // a folder, not a file
+	} {
+		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_MOCK": "1", "AUDIT_LOG_FILE": tc.value}
+		cfg, problems := loadConfig(func(k string) string { return env[k] })
+		if cfg.auditFile != tc.want || (len(problems) > 0) != tc.problem {
+			t.Errorf("AUDIT_LOG_FILE=%q: file %q, problems %q", tc.value, cfg.auditFile, problems)
+		}
+	}
+}

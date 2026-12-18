@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -136,6 +137,9 @@ type config struct {
 	// bootstrapAdmins is the emergency admin list: Microsoft sign-in names
 	// that hold the admin role whatever is stored (spec §4).
 	bootstrapAdmins []string
+	// auditFile, when set, receives a JSONL copy of the audit log for a
+	// SIEM, renamed with its date each day (spec §21).
+	auditFile string
 }
 
 // loadConfig reads the bootstrap configuration and returns every problem with
@@ -197,6 +201,15 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	for _, upn := range strings.Split(getenv("IGLU_BOOTSTRAP_ADMIN_UPNS"), ",") {
 		if upn = strings.TrimSpace(upn); upn != "" {
 			cfg.bootstrapAdmins = append(cfg.bootstrapAdmins, upn)
+		}
+	}
+	if path := getenv("AUDIT_LOG_FILE"); path != "" {
+		if info, err := os.Stat(filepath.Dir(path)); !filepath.IsAbs(path) || err != nil || !info.IsDir() {
+			problems = append(problems, "AUDIT_LOG_FILE must be an absolute path in a folder that exists, such as /var/log/iglu/audit.jsonl")
+		} else if info, err := os.Stat(path); err == nil && info.IsDir() {
+			problems = append(problems, "AUDIT_LOG_FILE names a folder; give the file inside it, such as "+filepath.Join(path, "audit.jsonl"))
+		} else {
+			cfg.auditFile = path
 		}
 	}
 	return cfg, problems
@@ -306,6 +319,12 @@ func run(ctx context.Context) error {
 	// Entitlements are cached while this hears every change (spec §5.3, §26).
 	ents := entitlements.NewService(pool, config)
 	go ents.Run(ctx)
+	// The audit chain is checked every night, and copied to a file when asked (spec §21).
+	auditLog := audit.New(pool, cfg.keys)
+	go auditLog.RunDaily(ctx)
+	if cfg.auditFile != "" {
+		go audit.NewSink(auditLog, cfg.auditFile).Run(ctx, 5*time.Second)
+	}
 
 	// Mock mode signs in its own cast; otherwise each provider is on once
 	// its configuration is complete.
@@ -383,7 +402,7 @@ func run(ctx context.Context) error {
 		Policies:       policies.New(pool),
 		Overrides:      overrides.New(pool),
 		AccessRequests: requests,
-		Audit:          audit.New(pool, cfg.keys),
+		Audit:          auditLog,
 		Entitlements:   ents,
 		StepUpWindow:   func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
 		Providers:      providers,
