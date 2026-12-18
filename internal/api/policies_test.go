@@ -43,7 +43,7 @@ func TestPoliciesAreReadAndChangedByThoseWhoMay(t *testing.T) {
 	rec := send(s, http.MethodGet, policiesPath, "", erin)
 	list := decode[ListPolicies200JSONResponse](t, rec)
 	if rec.Code != http.StatusOK || len(list.Policies) != 1 || list.Policies[0].Name != "no-access" || !list.Policies[0].Builtin ||
-		list.Policies[0].Attached != 1 || list.Policies[0].Kind != Grant || len(list.Policies[0].Fields) != 0 {
+		list.Policies[0].Attached != 1 || list.Policies[0].Kind != PolicyKindGrant || len(list.Policies[0].Fields) != 0 {
 		t.Fatalf("GET = %d %s", rec.Code, rec.Body)
 	}
 	noAccess := policiesPath + "/" + list.Policies[0].Id.String()
@@ -53,7 +53,7 @@ func TestPoliciesAreReadAndChangedByThoseWhoMay(t *testing.T) {
 	refusedWith("an auditor", http.MethodPost, policiesPath, draft, erin, http.StatusForbidden, "forbidden")
 	rec = send(s, http.MethodPost, policiesPath, draft, frank)
 	devs := decode[Policy](t, rec)
-	if rec.Code != http.StatusCreated || devs.Name != "Developers" || devs.Description != "Bigger igloos" || devs.Kind != Grant ||
+	if rec.Code != http.StatusCreated || devs.Name != "Developers" || devs.Description != "Bigger igloos" || devs.Kind != PolicyKindGrant ||
 		devs.Version != 1 || devs.Builtin || devs.Attached != 0 || fmt.Sprint(devs.Fields) != "map[igloos.cores:8]" {
 		t.Fatalf("POST = %d %s", rec.Code, rec.Body)
 	}

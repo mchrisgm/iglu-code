@@ -2177,3 +2177,27 @@ themselves, "including nested groups". It does not say what
   none, leaves nothing to save.
 - **Refusals**: the server names refused changes by key, so a refusal shows on
   every change to that setting in the review.
+
+## D-096: Entitlements from the database and `GET /api/entitlements` (§5.3)
+
+- **Which groups**: the groups a person is in (`member_groups_of`: hand-added
+  memberships that have not ended, and Entra or GitHub links; GitHub counts
+  here, as it does for scopes, because §5.3 step 1 names external links), every
+  group above them, and `Everyone`. Memberships removed by an access review
+  come with access reviews (§13).
+- **Depth**: a group a person is in is 0, each level up adds 1, and `Everyone`
+  counts as 6, farther than any nesting (five deep at most, D-071). Depth only
+  decides suggestions (preferences), where the nearest group wins, so a
+  group's suggestion beats the organisation-wide one.
+- **Once per policy**: a policy on several of a person's groups counts once,
+  through the nearest (then the group name), so lists of rules are not
+  doubled and the explanation names one group.
+- **Stale fields**: a stored policy field that has left the registry or no
+  longer passes its check is skipped, like a stale stored setting, rather
+  than failing everyone's entitlements.
+- **API**: `GET /api/entitlements` serves the signed-in person only, needs no
+  permission, and lists every policy field by key with its steps (the
+  explanation map); the last step that changed the value decided it. User
+  overrides (11j) and temporary grants (11k) join the steps when they land.
+- **Split**: computed on every request here; the per-person cache with
+  `LISTEN/NOTIFY` invalidation is 11g5.

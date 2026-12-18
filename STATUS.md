@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** a person's entitlements from their groups and policies, cached, with `GET /api/entitlements` (row 11g4).
+**Next task:** cache entitlements per person and invalidate them on every related change (row 11g5).
 
 ## Open pull requests
 
-- `feat/p0-5.7-ceilings-screen`: ceilings in Admin → Settings (§5.7).
+- `feat/p0-5.3-entitlements-api`: entitlements from the database and `GET /api/entitlements` (§5.3).
 
 ## Merged pull requests
 
@@ -98,6 +98,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#95](https://github.com/mchrisgm/iglu-code/pull/95) The entitlements merge (§5.3).
 - [#96](https://github.com/mchrisgm/iglu-code/pull/96) Cross-field rules in entitlements (§5.3).
 - [#97](https://github.com/mchrisgm/iglu-code/pull/97) Stored global ceilings (§5.3, §5.7).
+- [#98](https://github.com/mchrisgm/iglu-code/pull/98) Ceilings in Admin → Settings (§5.7).
 
 ## P0 order of work
 
@@ -187,8 +188,9 @@ One feature is one branch and one pull request. Dependencies first.
 | 11g1 | Entitlements merge: grants by each field's rule, restrictions and ceilings as caps, preferences from the nearest group, the steps behind each value (D-092) | §5.3, §5.7 | done (#95) |
 | 11g2 | Cross-field rules: local editor, export and local forwarding off unless file transfer allows them (D-093) | §5.3 | done (#96) |
 | 11g3a | Stored global ceilings and the settings API for them (D-094) | §5.3, §5.7 | done (#97) |
-| 11g3b | Ceilings shown and edited in Admin → Settings (D-095) | §5.7 | in review |
-| 11g4 | A person's groups and policies from the database, cache with invalidation, `GET /api/entitlements` with the explanation map | §5.3 | |
+| 11g3b | Ceilings shown and edited in Admin → Settings (D-095) | §5.7 | done (#98) |
+| 11g4 | A person's groups and policies from the database, `GET /api/entitlements` with the explanation map (D-096) | §5.3 | in review |
+| 11g5 | Entitlements cached per person, invalidated on every related change (`LISTEN/NOTIFY`, §26) | §5.3 | |
 | 11h | `validate_settings(entitlements, settings)` | §5.4 | |
 | 11i | Policy editor, a group's **Effective settings**, per-group values on Admin → Settings | §5.2, §5.7, §29 | |
 | 11j | User overrides, with reason and expiry | §5.1 | |

@@ -18,6 +18,18 @@ choices from a list, and objects with such parts can have one. Setting, changing
 removing a ceiling is reviewed and saved with the other settings changes, and needs
 `settings.manage`.
 
+## What a person ends up with
+
+A person gets the policies on every group they are in (added by hand, or through a
+linked Microsoft Entra group or GitHub team), on every group above those, and on
+Everyone. Grants are merged by each field's rule, then restrictions and ceilings
+cap the result, then cross-field rules apply (spec §5.3). Where policies only
+suggest a value, the nearest group's suggestion wins; Everyone is the farthest.
+
+Anyone signed in can see their own result at `GET /api/entitlements`: each field's
+value and the steps that led to it, naming the policy, its version and the group it
+came through.
+
 ## Who may do what
 
 | What | Needs |

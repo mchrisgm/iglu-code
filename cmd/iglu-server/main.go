@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/api"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/entra"
 	"github.com/mchrisgm/iglu-code/internal/github"
 	"github.com/mchrisgm/iglu-code/internal/groups"
@@ -364,6 +365,7 @@ func run(ctx context.Context) error {
 		Environment:    api.Environment(os.Getenv),
 		Groups:         groups.New(pool),
 		Policies:       policies.New(pool),
+		Entitlements:   entitlements.NewService(pool, config),
 		StepUpWindow:   func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
 		Providers:      providers,
 		AllowedProviders: func() []identity.Provider {

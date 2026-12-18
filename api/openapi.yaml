@@ -163,6 +163,26 @@ paths:
                 $ref: "#/components/schemas/Me"
         "401":
           $ref: "#/components/responses/Error"
+  /api/entitlements:
+    get:
+      operationId: getEntitlements
+      summary: What the signed-in person may do, with how each value was reached.
+      description: |
+        Every policy field's value for the signed-in person (spec §5.3): the
+        policies on their groups and the groups above them, merged, then
+        restrictions, global ceilings and cross-field rules. Each field lists
+        the steps that led to it, the explanation map; the last step that
+        changed the value decided it.
+      tags: [me]
+      responses:
+        "200":
+          description: The person's entitlements, by field key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Entitlements"
+        "401":
+          $ref: "#/components/responses/Error"
   /api/me/link/{provider}:
     post:
       operationId: startLink
@@ -2437,6 +2457,60 @@ components:
           description: |
             Change the ceiling, which caps what any policy gives, rather than
             the global value. Only for settings whose definition has `has_ceiling`.
+    Entitlements:
+      type: object
+      required: [fields]
+      properties:
+        fields:
+          type: array
+          description: One entry per policy field, by key.
+          items:
+            $ref: "#/components/schemas/Entitlement"
+    Entitlement:
+      type: object
+      required: [key, value, steps]
+      properties:
+        key:
+          type: string
+        value:
+          description: The value the person has.
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/EntitlementStep"
+    EntitlementStep:
+      type: object
+      required: [layer, value, changed]
+      properties:
+        layer:
+          type: string
+          enum: [default, global, grant, restrict, ceiling, rule]
+          description: |
+            Where the value came from: the built-in default, the global value,
+            a grant or restrict policy, a global ceiling, or a cross-field rule.
+        value:
+          description: What this layer offered, which is not always the result.
+        changed:
+          type: boolean
+          description: This step moved the value.
+        policy:
+          type: string
+          description: For a policy step, the policy's name.
+        policy_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          description: The policy's version when it was read.
+        group:
+          type: string
+          description: For a policy step, the group it reached the person through.
+        group_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          description: For a cross-field rule, why it changed the value.
     SettingValue:
       type: object
       required: [key, changed, differs_from_seed]

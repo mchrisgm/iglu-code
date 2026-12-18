@@ -1,0 +1,134 @@
+package entitlements
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/settings"
+	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/store/storetest"
+)
+
+func newService(t *testing.T) (*Service, *pgxpool.Pool) {
+	t.Helper()
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if err := groups.Sync(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if err := policies.Sync(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	return NewService(pool, settings.New(pool)), pool
+}
+
+// sql runs statements and returns the first column of the last one's row.
+func sql(t *testing.T, pool *pgxpool.Pool, query string, args ...any) string {
+	t.Helper()
+	var out string
+	if err := pool.QueryRow(context.Background(), query+" RETURNING id::text", args...).Scan(&out); err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	return out
+}
+
+func exec(t *testing.T, pool *pgxpool.Pool, query string, args ...any) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), query, args...); err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+}
+
+func policy(t *testing.T, pool *pgxpool.Pool, name, kind, fields string, onGroups ...string) {
+	t.Helper()
+	id := sql(t, pool, `INSERT INTO policies (name, kind, fields) VALUES ($1, $2, $3)`, name, kind, fields)
+	for _, g := range onGroups {
+		exec(t, pool, `INSERT INTO group_policies (group_id, policy_id) VALUES ($1, $2)`, g, id)
+	}
+}
+
+func value(t *testing.T, f Field) any {
+	t.Helper()
+	var v any
+	if err := json.Unmarshal(f.Value, &v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func TestForMergesThePoliciesOnAPersonsGroups(t *testing.T) {
+	s, pool := newService(t)
+	ctx := context.Background()
+	anna := sql(t, pool, `INSERT INTO users (display_name) VALUES ('Anna')`)
+	ben := sql(t, pool, `INSERT INTO users (display_name) VALUES ('Ben')`)
+	parent := sql(t, pool, `INSERT INTO groups (name) VALUES ('Parent')`)
+	child := sql(t, pool, `INSERT INTO groups (name) VALUES ('Child')`)
+	everyone := sql(t, pool, `UPDATE groups SET name = name WHERE name = 'Everyone'`)
+	exec(t, pool, `INSERT INTO group_parents (group_id, parent_group_id) VALUES ($1, $2)`, child, parent)
+	exec(t, pool, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, child, anna)
+	exec(t, pool, `INSERT INTO group_members (group_id, user_id, expires_at) VALUES ($1, $2, now() - interval '1 day')`, child, ben)
+	exec(t, pool, `INSERT INTO settings (key, value_json) VALUES ('igloos.max_igloos', '1')`)
+	exec(t, pool, `INSERT INTO setting_ceilings (key, value_json) VALUES ('igloos.memory_mb', '8192')`)
+	policy(t, pool, "Parent grant", "grant", `{"igloos.max_igloos": 2, "igloos.memory_mb": 16384}`, parent)
+	policy(t, pool, "Child grant", "grant", `{"igloos.max_igloos": 3, "igloos.cores": 4}`, child)
+	// On two of Anna's groups: it counts once, from the nearer.
+	policy(t, pool, "Shared", "grant", `{"igloos.disk_gb": 50}`, child, parent)
+	// A suggestion: the nearest group's wins, and Everyone is the farthest.
+	policy(t, pool, "Everyone app", "grant", `{"workspace.default_app": "terminal"}`, everyone)
+	policy(t, pool, "Parent app", "grant", `{"workspace.default_app": "rstudio"}`, parent)
+	policy(t, pool, "Everyone cap", "restrict", `{"igloos.cores": 2, "igloos.gone_field": 1}`, everyone)
+	policy(t, pool, "Out of date", "grant", `{"igloos.max_running_igloos": -5}`, everyone)
+
+	got, err := s.For(ctx, anna)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, from := value(t, got["igloos.max_igloos"]), got["igloos.max_igloos"].From(); v != 3.0 || from.Policy != "Child grant" || from.Group != "Child" || from.Version != 1 {
+		t.Errorf("max_igloos = %v from %+v, want 3 from Child grant on Child", v, from)
+	}
+	if v, from := value(t, got["igloos.cores"]), got["igloos.cores"].From(); v != 2.0 || from.Layer != LayerRestrict || from.Group != "Everyone" {
+		t.Errorf("cores = %v from %+v, want 2 from the restriction on Everyone", v, from)
+	}
+	if v, from := value(t, got["igloos.memory_mb"]), got["igloos.memory_mb"].From(); v != 8192.0 || from.Layer != LayerCeiling {
+		t.Errorf("memory_mb = %v from %+v, want the ceiling 8192", v, from)
+	}
+	if v := value(t, got["workspace.default_app"]); v != "rstudio" {
+		t.Errorf("default_app = %v, want rstudio from Parent, nearer than Everyone", v)
+	}
+	var shared []Step
+	for _, st := range got["igloos.disk_gb"].Steps {
+		if st.Policy == "Shared" {
+			shared = append(shared, st)
+		}
+	}
+	if len(shared) != 1 || shared[0].Group != "Child" {
+		t.Errorf("Shared steps = %+v, want one, through Child", shared)
+	}
+	if _, ok := got["igloos.gone_field"]; ok {
+		t.Error("a field that left the registry is in the result")
+	}
+	if v := value(t, got["igloos.max_running_igloos"]); v != 0.0 {
+		t.Errorf("max_running_igloos = %v, want the default 0: a stored value that no longer passes is left out", v)
+	}
+
+	// Ben's membership has ended: only Everyone reaches him, and the global value is his.
+	got, err = s.For(ctx, ben)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, from := value(t, got["igloos.max_igloos"]), got["igloos.max_igloos"].From(); v != 1.0 || from.Layer != LayerGlobal {
+		t.Errorf("Ben's max_igloos = %v from %+v, want the global 1", v, from)
+	}
+}

@@ -193,3 +193,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   `"ceiling": true`.
 - Admin → Settings shows each such setting's ceiling and lets an admin set, change
   or remove it, reviewed and saved with the other changes.
+- `GET /api/entitlements` tells a signed-in person what they may do: every policy
+  field's value from the policies on their groups, with the steps that led to it.
