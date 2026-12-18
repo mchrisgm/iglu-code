@@ -1,0 +1,260 @@
+package igloos
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// ShutdownGrace is how long a stopping container may shut down on its own
+// before Proxmox stops it (spec §12.6).
+const ShutdownGrace = 30 * time.Second
+
+// ErrNotFound means there is no igloo with the id.
+var ErrNotFound = errors.New("no such igloo")
+
+// Busy refuses an action because of the igloo's status: another action is
+// running, or the igloo is in no state for this one.
+type Busy struct{ Status string }
+
+func (b *Busy) Error() string { return "the igloo is " + b.Status }
+
+// Igloo is an igloo's record.
+type Igloo = store.Igloo
+
+// Get returns one igloo.
+func (s *Service) Get(ctx context.Context, id string) (Igloo, error) {
+	var uid pgtype.UUID
+	if err := uid.Scan(id); err != nil {
+		return Igloo{}, ErrNotFound
+	}
+	ig, err := store.New(s.pool).IglooByID(ctx, uid)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Igloo{}, ErrNotFound
+	}
+	return ig, err
+}
+
+// Of lists a person's igloos, newest first.
+func (s *Service) Of(ctx context.Context, owner string) ([]Igloo, error) {
+	var uid pgtype.UUID
+	if err := uid.Scan(owner); err != nil {
+		return nil, err
+	}
+	return store.New(s.pool).IgloosOf(ctx, uid)
+}
+
+// action is one thing done to an existing igloo: it moves the igloo from one
+// status to a transitional one at once, does its work in the background and
+// then moves it on.
+type action struct {
+	name, from, to, detail, done string
+	// already are the statuses in which the action has nothing to do.
+	already []string
+	work    func(ctx context.Context, ig Igloo) error
+}
+
+// Start starts a stopped igloo's container and waits for its agent (spec
+// §12.6). by says who asked, for the audit record.
+func (s *Service) Start(ctx context.Context, id string, by audit.Event) (Igloo, error) {
+	return s.act(ctx, id, by, action{
+		name: "start", from: "stopped", to: "starting", detail: "Starting the container", done: "running",
+		already: []string{"starting", "running"},
+		work:    s.startWork,
+	})
+}
+
+// Stop flushes a running igloo's disks and shuts its container down, forced
+// after ShutdownGrace (spec §12.6).
+func (s *Service) Stop(ctx context.Context, id string, by audit.Event) (Igloo, error) {
+	return s.act(ctx, id, by, action{
+		name: "stop", from: "running", to: "stopping", detail: "Shutting down", done: "stopped",
+		already: []string{"stopping", "stopped"},
+		work:    s.stopWork,
+	})
+}
+
+func (s *Service) startWork(ctx context.Context, ig Igloo) error {
+	if err := s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) }); err != nil {
+		return fmt.Errorf("the container did not start: %w", err)
+	}
+	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+	if err != nil {
+		return err
+	}
+	if err := s.awaitAgent(ctx, ig.ID, agent); err != nil {
+		return fmt.Errorf("the agent did not answer after the start: %w", err)
+	}
+	return nil
+}
+
+func (s *Service) stopWork(ctx context.Context, ig Igloo) error {
+	// A stop goes ahead without the flush: the shutdown syncs the disks too.
+	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+	if err == nil {
+		err = agent.Sync(ctx)
+	}
+	if err != nil {
+		slog.Warn("the igloo's disks were not flushed before it stopped", "igloo", ig.ID.String(), "error", err.Error())
+	}
+	if err := s.task(ctx, func() (string, error) {
+		return s.pve.Shutdown(ctx, ig.Node, int(ig.Vmid.Int32), ShutdownGrace)
+	}); err != nil {
+		return fmt.Errorf("the container did not stop: %w", err)
+	}
+	return nil
+}
+
+// task starts a Proxmox task and waits for it to end.
+func (s *Service) task(ctx context.Context, start func() (string, error)) error {
+	upid, err := start()
+	if err != nil {
+		return err
+	}
+	return s.pve.Wait(ctx, upid)
+}
+
+// act moves the igloo into the action's transitional status, with an event
+// and an audit record in the same transaction, and starts the work. An igloo
+// already where the action leads is returned as it is.
+func (s *Service) act(ctx context.Context, id string, by audit.Event, a action) (Igloo, error) {
+	ig, err := s.Get(ctx, id)
+	if err != nil {
+		return ig, err
+	}
+	if slices.Contains(a.already, ig.Status) {
+		return ig, nil
+	}
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		moved, err := q.BeginIglooAction(ctx, store.BeginIglooActionParams{ID: ig.ID, Status: a.to, Detail: a.detail, ExpectedStatus: a.from})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return &Busy{Status: ig.Status}
+		}
+		if err != nil {
+			return err
+		}
+		ig = moved
+		if err := event(ctx, q, ig.ID, "action."+a.name, map[string]any{"by": by.Actor.UserID}); err != nil {
+			return err
+		}
+		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo."+a.name, "igloo", ig.ID.String(), audit.Success
+		by.Details = map[string]any{"owner": ig.OwnerID.String(), "from": a.from}
+		return s.audit.Record(ctx, tx, by)
+	})
+	var busy *Busy
+	if errors.As(err, &busy) {
+		// Another request moved it first: report where it is now.
+		if now, getErr := s.Get(ctx, id); getErr == nil {
+			if slices.Contains(a.already, now.Status) {
+				return now, nil
+			}
+			busy.Status = now.Status
+		}
+	}
+	if err != nil {
+		return Igloo{}, err
+	}
+	s.actions.Add(1)
+	go s.finish(context.WithoutCancel(ctx), ig, a)
+	return ig, nil
+}
+
+// finish does an action's work and moves the igloo on, or puts it in error.
+// It outlives the request (ctx is detached from it); a crash part way leaves
+// the igloo in its transitional status for recovery (StuckAfter) to find.
+func (s *Service) finish(ctx context.Context, ig Igloo, a action) {
+	defer s.actions.Done()
+	ctx, cancel := context.WithTimeout(ctx, StuckAfter)
+	defer cancel()
+	began := time.Now()
+	err := a.work(ctx, ig)
+	q := store.New(s.pool)
+	if err == nil {
+		var n int64
+		n, err = q.MoveIglooStatus(ctx, store.MoveIglooStatusParams{ID: ig.ID, Status: a.done, ExpectedStatus: a.to})
+		if err == nil && n > 0 {
+			err = event(ctx, q, ig.ID, "action.done", map[string]any{"action": a.name, "ms": time.Since(began).Milliseconds()})
+		}
+		if err == nil {
+			return
+		}
+	}
+	reason := err.Error()
+	slog.Error("an igloo action failed", "igloo", ig.ID.String(), "action", a.name, "error", reason)
+	n, dbErr := q.MarkIglooError(ctx, store.MarkIglooErrorParams{ID: ig.ID, Error: reason, ExpectedStatus: a.to})
+	if dbErr == nil && n > 0 {
+		dbErr = event(ctx, q, ig.ID, "action.failed", map[string]any{"action": a.name, "error": reason})
+	}
+	if dbErr != nil {
+		slog.Error("the failed action was not recorded; recovery will catch it", "igloo", ig.ID.String(), "error", dbErr.Error())
+	}
+}
+
+func event(ctx context.Context, q *store.Queries, id pgtype.UUID, kind string, data map[string]any) error {
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return err
+	}
+	return q.InsertIglooEvent(ctx, store.InsertIglooEventParams{IglooID: id, Kind: kind, DataJson: raw})
+}
+
+// ErrKeyReused refuses an Idempotency-Key first used for another action.
+var ErrKeyReused = errors.New("the Idempotency-Key was used for another request")
+
+// ErrKeyInFlight refuses an Idempotency-Key whose first request is running.
+var ErrKeyInFlight = errors.New("the first request with this Idempotency-Key is still running")
+
+// Once runs do at most once per person and key for 24 hours (spec §12.1):
+// a repeat of the same operation on the same target gets the first answer
+// back. Answers of 500 and over are not kept, so a retry runs again.
+func (s *Service) Once(ctx context.Context, user, key, operation, target string, do func() (int, []byte, error)) (int, []byte, error) {
+	var uid pgtype.UUID
+	if err := uid.Scan(user); err != nil {
+		return 0, nil, err
+	}
+	q := store.New(s.pool)
+	if err := q.PurgeIdempotencyKeys(ctx, uid); err != nil {
+		return 0, nil, err
+	}
+	n, err := q.ClaimIdempotencyKey(ctx, store.ClaimIdempotencyKeyParams{UserID: uid, Key: key, Operation: operation, Target: target})
+	if err != nil {
+		return 0, nil, err
+	}
+	if n == 0 {
+		first, err := q.IdempotencyKey(ctx, store.IdempotencyKeyParams{UserID: uid, Key: key})
+		switch {
+		case err != nil:
+			return 0, nil, err
+		case first.Operation != operation || first.Target != target:
+			return 0, nil, ErrKeyReused
+		case first.Status == 0:
+			return 0, nil, ErrKeyInFlight
+		}
+		return int(first.Status), first.Body, nil
+	}
+	status, body, err := do()
+	var code int32
+	if status >= 100 && status <= 599 {
+		code = int32(status)
+	} else if err == nil {
+		err = fmt.Errorf("%d is not an HTTP status", status)
+	}
+	if err != nil || code >= 500 {
+		// A detached context: the key must be released even if the request
+		// was cancelled, or every retry would be told it is still running.
+		forgetErr := q.ForgetIdempotencyKey(context.WithoutCancel(ctx), store.ForgetIdempotencyKeyParams{UserID: uid, Key: key})
+		return status, body, errors.Join(err, forgetErr)
+	}
+	return status, body, q.FinishIdempotencyKey(context.WithoutCancel(ctx), store.FinishIdempotencyKeyParams{UserID: uid, Key: key, Status: code, Body: body})
+}

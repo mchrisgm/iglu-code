@@ -43,6 +43,70 @@ func (q *Queries) AgentControls(ctx context.Context) ([]AgentControlsRow, error)
 	return items, nil
 }
 
+const beginIglooAction = `-- name: BeginIglooAction :one
+UPDATE igloos SET status = $1, status_detail = $2, status_at = now(), error = ''
+WHERE id = $3 AND status = $4
+RETURNING id, short_id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed
+`
+
+type BeginIglooActionParams struct {
+	Status         string
+	Detail         string
+	ID             pgtype.UUID
+	ExpectedStatus string
+}
+
+// Moves an igloo into an action's transitional status, unless its status is
+// not the one the action starts from. The status is the igloo's lock: one
+// action at a time, across every Iglu instance (spec §12.1).
+func (q *Queries) BeginIglooAction(ctx context.Context, arg BeginIglooActionParams) (Igloo, error) {
+	row := q.db.QueryRow(ctx, beginIglooAction,
+		arg.Status,
+		arg.Detail,
+		arg.ID,
+		arg.ExpectedStatus,
+	)
+	var i Igloo
+	err := row.Scan(
+		&i.ID,
+		&i.ShortID,
+		&i.OwnerID,
+		&i.Name,
+		&i.Description,
+		&i.Kind,
+		&i.WorkspaceKind,
+		&i.Node,
+		&i.AppsJson,
+		&i.GpuJson,
+		&i.PrRefJson,
+		&i.TemplateID,
+		&i.TemplateVersion,
+		&i.Vmid,
+		&i.Ip,
+		&i.Mac,
+		&i.Status,
+		&i.StatusAt,
+		&i.StatusDetail,
+		&i.Error,
+		&i.SettingsJson,
+		&i.SettingsHash,
+		&i.BillingGroupID,
+		&i.AgentTokenHash,
+		&i.AgentCertFingerprint,
+		&i.AgentVersion,
+		&i.RepoRefsJson,
+		&i.LegalHold,
+		&i.QuarantineJson,
+		&i.SavedAt,
+		&i.ArchiveRef,
+		&i.CreatedAt,
+		&i.LastActiveAt,
+		&i.ExpiresAt,
+		&i.AgentControlSealed,
+	)
+	return i, err
+}
+
 const claimEnrolledIgloo = `-- name: ClaimEnrolledIgloo :one
 UPDATE igloos SET status_detail = 'Checking the agent'
 WHERE id = (
@@ -79,6 +143,32 @@ func (q *Queries) ClaimEnrolledIgloo(ctx context.Context) (ClaimEnrolledIglooRow
 		&i.SettingsJson,
 	)
 	return i, err
+}
+
+const claimIdempotencyKey = `-- name: ClaimIdempotencyKey :execrows
+INSERT INTO idempotency_keys (user_id, key, operation, target) VALUES ($1, $2, $3, $4)
+ON CONFLICT (user_id, key) DO NOTHING
+`
+
+type ClaimIdempotencyKeyParams struct {
+	UserID    pgtype.UUID
+	Key       string
+	Operation string
+	Target    string
+}
+
+// Takes a key for a request; no row when the key was already used.
+func (q *Queries) ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyKeyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, claimIdempotencyKey,
+		arg.UserID,
+		arg.Key,
+		arg.Operation,
+		arg.Target,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const claimQueuedIgloo = `-- name: ClaimQueuedIgloo :one
@@ -173,6 +263,116 @@ func (q *Queries) EnrolIgloo(ctx context.Context, arg EnrolIglooParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const finishIdempotencyKey = `-- name: FinishIdempotencyKey :exec
+UPDATE idempotency_keys SET status = $1, body = $2 WHERE user_id = $3 AND key = $4
+`
+
+type FinishIdempotencyKeyParams struct {
+	Status int32
+	Body   []byte
+	UserID pgtype.UUID
+	Key    string
+}
+
+func (q *Queries) FinishIdempotencyKey(ctx context.Context, arg FinishIdempotencyKeyParams) error {
+	_, err := q.db.Exec(ctx, finishIdempotencyKey,
+		arg.Status,
+		arg.Body,
+		arg.UserID,
+		arg.Key,
+	)
+	return err
+}
+
+const forgetIdempotencyKey = `-- name: ForgetIdempotencyKey :exec
+DELETE FROM idempotency_keys WHERE user_id = $1 AND key = $2
+`
+
+type ForgetIdempotencyKeyParams struct {
+	UserID pgtype.UUID
+	Key    string
+}
+
+func (q *Queries) ForgetIdempotencyKey(ctx context.Context, arg ForgetIdempotencyKeyParams) error {
+	_, err := q.db.Exec(ctx, forgetIdempotencyKey, arg.UserID, arg.Key)
+	return err
+}
+
+const idempotencyKey = `-- name: IdempotencyKey :one
+SELECT operation, target, status, body FROM idempotency_keys WHERE user_id = $1 AND key = $2
+`
+
+type IdempotencyKeyParams struct {
+	UserID pgtype.UUID
+	Key    string
+}
+
+type IdempotencyKeyRow struct {
+	Operation string
+	Target    string
+	Status    int32
+	Body      []byte
+}
+
+func (q *Queries) IdempotencyKey(ctx context.Context, arg IdempotencyKeyParams) (IdempotencyKeyRow, error) {
+	row := q.db.QueryRow(ctx, idempotencyKey, arg.UserID, arg.Key)
+	var i IdempotencyKeyRow
+	err := row.Scan(
+		&i.Operation,
+		&i.Target,
+		&i.Status,
+		&i.Body,
+	)
+	return i, err
+}
+
+const iglooByID = `-- name: IglooByID :one
+SELECT id, short_id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed FROM igloos WHERE id = $1
+`
+
+func (q *Queries) IglooByID(ctx context.Context, id pgtype.UUID) (Igloo, error) {
+	row := q.db.QueryRow(ctx, iglooByID, id)
+	var i Igloo
+	err := row.Scan(
+		&i.ID,
+		&i.ShortID,
+		&i.OwnerID,
+		&i.Name,
+		&i.Description,
+		&i.Kind,
+		&i.WorkspaceKind,
+		&i.Node,
+		&i.AppsJson,
+		&i.GpuJson,
+		&i.PrRefJson,
+		&i.TemplateID,
+		&i.TemplateVersion,
+		&i.Vmid,
+		&i.Ip,
+		&i.Mac,
+		&i.Status,
+		&i.StatusAt,
+		&i.StatusDetail,
+		&i.Error,
+		&i.SettingsJson,
+		&i.SettingsHash,
+		&i.BillingGroupID,
+		&i.AgentTokenHash,
+		&i.AgentCertFingerprint,
+		&i.AgentVersion,
+		&i.RepoRefsJson,
+		&i.LegalHold,
+		&i.QuarantineJson,
+		&i.SavedAt,
+		&i.ArchiveRef,
+		&i.CreatedAt,
+		&i.LastActiveAt,
+		&i.ExpiresAt,
+		&i.AgentControlSealed,
+	)
+	return i, err
+}
+
 const iglooOrphans = `-- name: IglooOrphans :many
 SELECT vmid, node, name, tags, first_seen, last_seen FROM igloo_orphans ORDER BY vmid
 `
@@ -193,6 +393,67 @@ func (q *Queries) IglooOrphans(ctx context.Context) ([]IglooOrphan, error) {
 			&i.Tags,
 			&i.FirstSeen,
 			&i.LastSeen,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const igloosOf = `-- name: IgloosOf :many
+SELECT id, short_id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed FROM igloos WHERE owner_id = $1 ORDER BY created_at DESC, id
+`
+
+// A person's igloos, newest first.
+func (q *Queries) IgloosOf(ctx context.Context, ownerID pgtype.UUID) ([]Igloo, error) {
+	rows, err := q.db.Query(ctx, igloosOf, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Igloo
+	for rows.Next() {
+		var i Igloo
+		if err := rows.Scan(
+			&i.ID,
+			&i.ShortID,
+			&i.OwnerID,
+			&i.Name,
+			&i.Description,
+			&i.Kind,
+			&i.WorkspaceKind,
+			&i.Node,
+			&i.AppsJson,
+			&i.GpuJson,
+			&i.PrRefJson,
+			&i.TemplateID,
+			&i.TemplateVersion,
+			&i.Vmid,
+			&i.Ip,
+			&i.Mac,
+			&i.Status,
+			&i.StatusAt,
+			&i.StatusDetail,
+			&i.Error,
+			&i.SettingsJson,
+			&i.SettingsHash,
+			&i.BillingGroupID,
+			&i.AgentTokenHash,
+			&i.AgentCertFingerprint,
+			&i.AgentVersion,
+			&i.RepoRefsJson,
+			&i.LegalHold,
+			&i.QuarantineJson,
+			&i.SavedAt,
+			&i.ArchiveRef,
+			&i.CreatedAt,
+			&i.LastActiveAt,
+			&i.ExpiresAt,
+			&i.AgentControlSealed,
 		); err != nil {
 			return nil, err
 		}
@@ -385,6 +646,16 @@ func (q *Queries) ProvisionPlan(ctx context.Context, id pgtype.UUID) (ProvisionP
 		&i.TemplateStatus,
 	)
 	return i, err
+}
+
+const purgeIdempotencyKeys = `-- name: PurgeIdempotencyKeys :exec
+DELETE FROM idempotency_keys WHERE user_id = $1 AND created_at < now() - interval '24 hours'
+`
+
+// Forgets a person's keys older than a day.
+func (q *Queries) PurgeIdempotencyKeys(ctx context.Context, userID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, purgeIdempotencyKeys, userID)
+	return err
 }
 
 const reclampIglooSettings = `-- name: ReclampIglooSettings :execrows

@@ -33,21 +33,14 @@ type Provisioner struct {
 	pool, storage string
 	// Workers is how many igloos are built at once by this instance.
 	Workers int
-	// Dial reaches an enrolled igloo's agent (DialAgent outside tests and
-	// mock mode).
-	Dial Dialer
-	// agentWait is how long the first configure waits for a newly enrolled
-	// agent to answer (it starts serving just after it enrols), asking every
-	// retry.
-	agentWait, retry time.Duration
-	wake             chan struct{}
+	wake    chan struct{}
 }
 
 // NewProvisioner returns a Provisioner with four workers.
 func NewProvisioner(svc *Service, net network.Config, pool, storage string) *Provisioner {
 	return &Provisioner{
 		svc: svc, network: net, pool: pool, storage: storage, Workers: 4,
-		Dial: DialAgent, agentWait: time.Minute, retry: 2 * time.Second, wake: make(chan struct{}, 1),
+		wake: make(chan struct{}, 1),
 	}
 }
 

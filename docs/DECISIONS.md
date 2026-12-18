@@ -3033,3 +3033,44 @@ themselves, "including nested groups". It does not say what
   next safe restart with a "Restart now" notice, idle stop, max lifetime, suspended
   users and blocked templates all need start and stop. Network, data, hosting, secrets
   and AI lowering comes with those features (P1).
+
+## D-125: Starting and stopping igloos, the per-igloo lock and `Idempotency-Key` (§12.6, §12.1)
+
+- **The lock is the status.** An action moves the igloo from the status it starts from
+  to a transitional one in one `UPDATE … WHERE status = expected` (start: `stopped` →
+  `starting`; stop: `running` → `stopping`). That is the per-igloo lock across every
+  instance, with no lock table and nothing to release; the move, an igloo event and the
+  audit entry share a transaction. The spec's "async lock" is this plus the background
+  work.
+- **Asynchronous.** The request answers 202 with the igloo in its transitional status;
+  the work runs in a goroutine with a context detached from the request and bounded by
+  15 minutes, then moves the igloo on or into `error` (event `action.failed`). A crash
+  part way is caught by the existing recovery rule for stuck statuses. No queue table:
+  actions are short and the transitional status already records that one is running.
+- **Already there.** Starting a starting or running igloo, or stopping a stopping or
+  stopped one, answers 202 with the igloo as it is, records nothing and does nothing.
+  Any other status is 409 `busy` naming the status.
+- **Stop.** The agent's `POST /sync` first (best effort: a failure is logged and the
+  stop goes on, as the shutdown syncs too), then Proxmox `shutdown` with `timeout=30`
+  and `forceStop=1`. **Start.** Proxmox `start`, then the agent's `/status` for up to a
+  minute, recording its version. A restarted igloo keeps its agent token: enrolment
+  still requires `agent_token_hash IS NULL`, so `starting` after a restart opens no
+  enrolment.
+- **Who.** The owner; otherwise `igloos.control` (Microsoft sessions only) for the
+  owner's part of the organisation, which is an admin action and so needs a sign-in in
+  the step-up window (§4). `igloos.read_all` or `igloos.control` lets an admin see the
+  igloo; anyone else gets 404 so an igloo's existence does not leak. Refusals record
+  nothing, as for every other route.
+- **`Idempotency-Key`.** Optional header, 1–255 printable ASCII. Table
+  `idempotency_keys` keyed by (person, key) holds the operation, the target, the HTTP
+  status and the body. The first request claims the key with `INSERT … ON CONFLICT DO
+  NOTHING`; a repeat gets the stored bytes back (refusals included, so the answer
+  never changes), a repeat while the first runs gets 409 `in_progress`, and the key on
+  another operation or igloo gets 422 `idempotency_key_reused`. Answers of 500 and over
+  and errors release the key so a retry runs. Keys live 24 hours; a person's expired
+  rows are deleted when they next send a key. A key whose request died with the process
+  stays "in progress" until it expires; the client sends a new key.
+- **Listing.** `GET /api/igloos` is the caller's own igloos, newest first. Seeing other
+  people's igloos is the admin "All igloos" page, later.
+- Also documented `igloo.enrol` and `igloo.reconcile` in `docs/audit-events.md`, which
+  earlier slices left out.

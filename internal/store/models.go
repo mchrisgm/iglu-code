@@ -109,6 +109,16 @@ type GroupPolicy struct {
 	PolicyID pgtype.UUID
 }
 
+type IdempotencyKey struct {
+	UserID    pgtype.UUID
+	Key       string
+	Operation string
+	Target    string
+	Status    int32
+	Body      []byte
+	CreatedAt pgtype.Timestamptz
+}
+
 type Identity struct {
 	Provider       string
 	Subject        string

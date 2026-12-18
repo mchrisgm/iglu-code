@@ -158,6 +158,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the signed-in person's igloos.
+         * @description Newest first. Other people's igloos are listed on the admin pages.
+         */
+        get: operations["listIgloos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One igloo.
+         * @description Open to its owner, and to holders of `igloos.read_all` for the
+         *     owner's part of the organisation. Anyone else is told it does not
+         *     exist.
+         */
+        get: operations["getIgloo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a stopped igloo.
+         * @description Moves the igloo to `starting` at once and answers 202; the container
+         *     starts and the agent is checked in the background, then the igloo is
+         *     `running` (spec §12.6). Starting an igloo that is starting or running
+         *     changes nothing. Open to the owner and to holders of
+         *     `igloos.control` (with a fresh sign-in) for the owner's part of the
+         *     organisation. Repeating a request with the same `Idempotency-Key`
+         *     returns the first answer.
+         */
+        post: operations["startIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop a running igloo.
+         * @description Moves the igloo to `stopping` at once and answers 202. In the
+         *     background the agent flushes the disks, then the container shuts
+         *     down, forced after 30 seconds, and the igloo is `stopped` (spec
+         *     §12.6). Stopping an igloo that is stopping or stopped changes
+         *     nothing. Who may, and `Idempotency-Key`, as for start.
+         */
+        post: operations["stopIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/validate-settings": {
         parameters: {
             query?: never;
@@ -1610,6 +1702,29 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Igloo: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            owner_id: string;
+            name: string;
+            description: string;
+            /** @enum {string} */
+            status: "queued" | "creating" | "starting" | "configuring" | "cloning" | "running" | "stopping" | "stopped" | "saving" | "saved" | "restoring" | "archived" | "quarantined" | "error" | "deleting";
+            /** @description What the igloo is doing within its status; empty when nothing. */
+            status_detail: string;
+            /** @description Why the igloo is in error; empty otherwise. */
+            error: string;
+            template_id: string;
+            template_version: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When the status last changed.
+             */
+            status_at: string;
+        };
         /** @enum {string} */
         ProviderID: "microsoft" | "github";
         AuthProviders: {
@@ -2435,6 +2550,13 @@ export interface components {
         };
     };
     parameters: {
+        IglooId: string;
+        /**
+         * @description Any value up to 255 printable ASCII characters, new for each action
+         *     the person means. For 24 hours, the same key from the same person
+         *     returns the first answer instead of acting again (spec §12.1).
+         */
+        IdempotencyKey: string;
         AccessRequestId: string;
         Provider: components["schemas"]["ProviderID"];
         /** @description A registry key, such as `igloos.max_running_igloos`. */
@@ -2632,6 +2754,123 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    listIgloos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person's igloos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        igloos: components["schemas"]["Igloo"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    startIgloo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    stopIgloo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     validateSettings: {

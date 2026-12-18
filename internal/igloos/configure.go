@@ -10,6 +10,8 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -18,6 +20,8 @@ import (
 type Agent interface {
 	Status(ctx context.Context) (agentapi.Status, error)
 	ApplyConfig(ctx context.Context, cfg agentapi.Config) (agentapi.Applied, error)
+	// Sync flushes the igloo's disks, before a stop or a snapshot.
+	Sync(ctx context.Context) error
 }
 
 // Dialer reaches the agent at addr, trusting the certificate with the
@@ -39,32 +43,16 @@ func DialAgent(addr netip.AddrPort, pin, control string) Agent {
 func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) error {
 	svc, pve := b.p.svc, b.p.svc.pve
 	q := store.New(svc.pool)
-	if row.Ip == nil || !row.Vmid.Valid || row.Node == "" || row.AgentControlSealed == nil {
-		return errors.New("the igloo's record is missing its address, container or agent credentials")
+	if !row.Vmid.Valid || row.Node == "" {
+		return errors.New("the igloo's record is missing its container")
 	}
-	control, err := svc.keys.Open(row.AgentControlSealed, controlContext(row.ID))
+	agent, err := svc.agent(row.ID, row.Ip, row.AgentCertFingerprint, row.AgentControlSealed)
 	if err != nil {
-		return fmt.Errorf("the agent's control token cannot be opened with IGLU_ENC_KEYS: %w", err)
+		return err
 	}
-	agent := b.p.Dial(netip.AddrPortFrom(*row.Ip, agentapi.Port), row.AgentCertFingerprint, string(control))
 
 	err = b.do(ctx, "agent", "Checking the agent", func() error {
-		var st agentapi.Status
-		var err error
-		for deadline := time.Now().Add(b.p.agentWait); ; {
-			if st, err = agent.Status(ctx); err == nil {
-				break
-			}
-			if time.Now().After(deadline) {
-				return err
-			}
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(b.p.retry):
-			}
-		}
-		return q.SetIglooAgentVersion(ctx, store.SetIglooAgentVersionParams{ID: row.ID, AgentVersion: st.Version})
+		return svc.awaitAgent(ctx, row.ID, agent)
 	})
 	if err != nil {
 		return err
@@ -119,4 +107,39 @@ func ConfigHash(cfg agentapi.Config) string {
 	raw, _ := json.Marshal(cfg) // a struct of bools always marshals
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
+}
+
+// agent reaches an enrolled igloo's agent with its pinned certificate and
+// its control token.
+func (s *Service) agent(id pgtype.UUID, ip *netip.Addr, pin string, sealed []byte) (Agent, error) {
+	if ip == nil || sealed == nil {
+		return nil, errors.New("the igloo has no address or no agent credentials")
+	}
+	control, err := s.keys.Open(sealed, controlContext(id))
+	if err != nil {
+		return nil, fmt.Errorf("the agent's control token cannot be opened with IGLU_ENC_KEYS: %w", err)
+	}
+	return s.Dial(netip.AddrPortFrom(*ip, agentapi.Port), pin, string(control)), nil
+}
+
+// awaitAgent asks the agent for its status until it answers, for up to
+// agentWait (it starts serving a moment after its container starts), and
+// records its version.
+func (s *Service) awaitAgent(ctx context.Context, id pgtype.UUID, agent Agent) error {
+	var st agentapi.Status
+	var err error
+	for deadline := time.Now().Add(s.agentWait); ; {
+		if st, err = agent.Status(ctx); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(s.retry):
+		}
+	}
+	return store.New(s.pool).SetIglooAgentVersion(ctx, store.SetIglooAgentVersionParams{ID: id, AgentVersion: st.Version})
 }

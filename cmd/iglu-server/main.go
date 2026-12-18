@@ -398,8 +398,7 @@ func run(ctx context.Context) error {
 		reconciler := igloos.NewReconciler(iglooRecords, iglooNet, ents, notices)
 		ents.Changed = reconciler.Wake
 		if cfg.mock {
-			provisioner.Dial = mockDial
-			reconciler.Dial = mockDial
+			iglooRecords.Dial = mockDial
 			go runMockAgents(ctx, pool, iglooRecords)
 		}
 		// The queue starts once recovery has run, so recovery never judges an

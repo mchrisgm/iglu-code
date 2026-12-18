@@ -153,3 +153,36 @@ ORDER BY id;
 -- Stores settings re-clamped to shrunk entitlements, unless they changed
 -- meanwhile.
 UPDATE igloos SET settings_json = @settings_json WHERE id = @id AND settings_json = @was;
+
+-- name: IglooByID :one
+SELECT * FROM igloos WHERE id = @id;
+
+-- name: IgloosOf :many
+-- A person's igloos, newest first.
+SELECT * FROM igloos WHERE owner_id = @owner_id ORDER BY created_at DESC, id;
+
+-- name: BeginIglooAction :one
+-- Moves an igloo into an action's transitional status, unless its status is
+-- not the one the action starts from. The status is the igloo's lock: one
+-- action at a time, across every Iglu instance (spec §12.1).
+UPDATE igloos SET status = @status, status_detail = @detail, status_at = now(), error = ''
+WHERE id = @id AND status = @expected_status
+RETURNING *;
+
+-- name: PurgeIdempotencyKeys :exec
+-- Forgets a person's keys older than a day.
+DELETE FROM idempotency_keys WHERE user_id = @user_id AND created_at < now() - interval '24 hours';
+
+-- name: ClaimIdempotencyKey :execrows
+-- Takes a key for a request; no row when the key was already used.
+INSERT INTO idempotency_keys (user_id, key, operation, target) VALUES (@user_id, @key, @operation, @target)
+ON CONFLICT (user_id, key) DO NOTHING;
+
+-- name: IdempotencyKey :one
+SELECT operation, target, status, body FROM idempotency_keys WHERE user_id = @user_id AND key = @key;
+
+-- name: FinishIdempotencyKey :exec
+UPDATE idempotency_keys SET status = @status, body = @body WHERE user_id = @user_id AND key = @key;
+
+-- name: ForgetIdempotencyKey :exec
+DELETE FROM idempotency_keys WHERE user_id = @user_id AND key = @key;

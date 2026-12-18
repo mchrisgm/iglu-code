@@ -3,16 +3,13 @@ package igloos
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
-	"net/netip"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/network"
@@ -43,8 +40,6 @@ type Reconciler struct {
 	network network.Config
 	ents    Entitlements
 	notices *notify.Service
-	// Dial reaches an igloo's agent (DialAgent outside tests and mock mode).
-	Dial Dialer
 	// Workers is how many igloos are reconciled at once (spec: 8).
 	Workers int
 	wake    chan struct{}
@@ -52,7 +47,7 @@ type Reconciler struct {
 
 // NewReconciler returns a Reconciler with eight workers.
 func NewReconciler(svc *Service, net network.Config, ents Entitlements, notices *notify.Service) *Reconciler {
-	return &Reconciler{svc: svc, network: net, ents: ents, notices: notices, Dial: DialAgent, Workers: 8, wake: make(chan struct{}, 1)}
+	return &Reconciler{svc: svc, network: net, ents: ents, notices: notices, Workers: 8, wake: make(chan struct{}, 1)}
 }
 
 // Wake runs a pass now, for a change to groups, policies, overrides, grants
@@ -183,14 +178,10 @@ func (r *Reconciler) agentConfig(ctx context.Context, t store.ReconcileTargetsRo
 	if hash == t.SettingsHash {
 		return nil
 	}
-	if t.AgentControlSealed == nil {
-		return errors.New("the igloo has no agent credentials")
-	}
-	control, err := r.svc.keys.Open(t.AgentControlSealed, controlContext(t.ID))
+	agent, err := r.svc.agent(t.ID, t.Ip, t.AgentCertFingerprint, t.AgentControlSealed)
 	if err != nil {
-		return fmt.Errorf("the agent's control token cannot be opened with IGLU_ENC_KEYS: %w", err)
+		return err
 	}
-	agent := r.Dial(netip.AddrPortFrom(*t.Ip, agentapi.Port), t.AgentCertFingerprint, string(control))
 	if _, err := agent.ApplyConfig(ctx, cfg); err != nil {
 		return fmt.Errorf("agent: %w", err)
 	}

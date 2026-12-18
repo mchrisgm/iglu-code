@@ -573,6 +573,20 @@ from sharing one. Migration `00027` also makes `igloos.mac` unique.
 | `allocated_at` | `timestamptz` | no | |
 | `released_at` | `timestamptz` | yes | Start of the cool-down. |
 
+### `idempotency_keys`
+
+Answers to igloo actions sent with an `Idempotency-Key` header (migration `00031`,
+spec §12.1). For 24 hours the same key from the same person gets the first answer back
+instead of acting again. Older rows are deleted the next time that person sends a key.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `user_id`, `key` | `uuid`, `text` | no | Primary key. `user_id` references `users`, deleted with it. The key is 1 to 255 printable ASCII characters. |
+| `operation`, `target` | `text` | no | What the key was first used for (such as `stop` and the igloo id). Another use of the key is refused. |
+| `status` | `integer` | no | The answer's HTTP status; 0 while the first request runs. |
+| `body` | `bytea` | yes | The answer's JSON body. |
+| `created_at` | `timestamptz` | no | |
+
 ## Internal
 
 ### `first_start_imports`

@@ -183,6 +183,117 @@ paths:
                 $ref: "#/components/schemas/Entitlements"
         "401":
           $ref: "#/components/responses/Error"
+  /api/igloos:
+    get:
+      operationId: listIgloos
+      summary: List the signed-in person's igloos.
+      description: Newest first. Other people's igloos are listed on the admin pages.
+      tags: [igloos]
+      responses:
+        "200":
+          description: The person's igloos.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [igloos]
+                properties:
+                  igloos:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Igloo"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}:
+    get:
+      operationId: getIgloo
+      summary: One igloo.
+      description: |
+        Open to its owner, and to holders of `igloos.read_all` for the
+        owner's part of the organisation. Anyone else is told it does not
+        exist.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The igloo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/start:
+    post:
+      operationId: startIgloo
+      summary: Start a stopped igloo.
+      description: |
+        Moves the igloo to `starting` at once and answers 202; the container
+        starts and the agent is checked in the background, then the igloo is
+        `running` (spec §12.6). Starting an igloo that is starting or running
+        changes nothing. Open to the owner and to holders of
+        `igloos.control` (with a fresh sign-in) for the owner's part of the
+        organisation. Repeating a request with the same `Idempotency-Key`
+        returns the first answer.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/stop:
+    post:
+      operationId: stopIgloo
+      summary: Stop a running igloo.
+      description: |
+        Moves the igloo to `stopping` at once and answers 202. In the
+        background the agent flushes the disks, then the container shuts
+        down, forced after 30 seconds, and the igloo is `stopped` (spec
+        §12.6). Stopping an igloo that is stopping or stopped changes
+        nothing. Who may, and `Idempotency-Key`, as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/igloos/validate-settings:
     post:
       operationId: validateSettings
@@ -2756,6 +2867,25 @@ components:
         The server-side session (spec §4). Requests that change something must
         also carry an `Origin` header naming this server, and JSON bodies.
   parameters:
+    IglooId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Any value up to 255 printable ASCII characters, new for each action
+        the person means. For 24 hours, the same key from the same person
+        returns the first answer instead of acting again (spec §12.1).
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
     AccessRequestId:
       name: id
       in: path
@@ -2785,6 +2915,40 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
   schemas:
+    Igloo:
+      type: object
+      required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        owner_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+          enum: [queued, creating, starting, configuring, cloning, running, stopping, stopped, saving, saved, restoring, archived, quarantined, error, deleting]
+        status_detail:
+          type: string
+          description: What the igloo is doing within its status; empty when nothing.
+        error:
+          type: string
+          description: Why the igloo is in error; empty otherwise.
+        template_id:
+          type: string
+        template_version:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        status_at:
+          type: string
+          format: date-time
+          description: When the status last changed.
     ProviderID:
       type: string
       enum: [microsoft, github]

@@ -51,7 +51,7 @@ func TestMockIgloosEnrolAndRun(t *testing.T) {
 		Internal: netip.MustParseAddr("10.77.0.2"), DNS: netip.MustParseAddr("10.77.0.1"),
 	}
 	p := igloos.NewProvisioner(svc, subnet, "", "")
-	p.Dial = mockDial
+	svc.Dial = mockDial
 	status := func() string {
 		var s, reason string
 		if err := pool.QueryRow(ctx, "SELECT status, error FROM igloos WHERE id = $1", id).Scan(&s, &reason); err != nil {
