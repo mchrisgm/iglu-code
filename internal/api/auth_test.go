@@ -220,7 +220,7 @@ func TestSignInSetsAHardenedSessionCookieAndMeAnswers(t *testing.T) {
 
 	rec := call(s, http.MethodGet, "/api/me", session)
 	me := decode[Me](t, rec)
-	if rec.Code != http.StatusOK || me.DisplayName != "Alice Adams" || me.AuthProvider != ProviderIDMicrosoft || me.Email == nil || *me.Email != "alice@firm.example" {
+	if rec.Code != http.StatusOK || me.DisplayName != "Alice Adams" || me.AuthProvider != SessionProviderMicrosoft || me.Email == nil || *me.Email != "alice@firm.example" {
 		t.Errorf("GET /api/me = %d %+v", rec.Code, me)
 	}
 	if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {

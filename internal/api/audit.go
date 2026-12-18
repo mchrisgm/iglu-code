@@ -48,7 +48,7 @@ func (s *Server) auditActor(ctx context.Context, session identity.Session) audit
 		a.UserAgent = truncate(x.r.UserAgent(), 512)
 	}
 	if s.roles != nil {
-		held, err := s.roles.Effective(ctx, session.UserID, session.AuthProvider == identity.Microsoft)
+		held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
 		if err != nil {
 			slog.ErrorContext(ctx, "roles unknown for an audit event", "error", err.Error())
 		}

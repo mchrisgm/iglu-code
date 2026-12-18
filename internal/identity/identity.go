@@ -314,16 +314,20 @@ func (s *Service) SessionByKey(ctx context.Context, id []byte) (Session, error) 
 			return Session{}, fmt.Errorf("identity: session: %w", err)
 		}
 	}
+	authenticated := row.AuthenticatedAt.Time // the zero time when the column is NULL
+	if Provider(row.AuthProvider) == BreakGlass {
+		// It cannot sign in again, and lasts only while the account is on.
+		authenticated = now
+	}
 	return Session{
-		Ref:          hex.EncodeToString(id[:8]),
-		Key:          id,
-		UserID:       row.UserID.String(),
-		DisplayName:  row.DisplayName,
-		Email:        row.Email.String,
-		AuthProvider: Provider(row.AuthProvider),
-		SignedInAt:   row.CreatedAt.Time,
-		// The zero time when the column is NULL.
-		AuthenticatedAt: row.AuthenticatedAt.Time,
+		Ref:             hex.EncodeToString(id[:8]),
+		Key:             id,
+		UserID:          row.UserID.String(),
+		DisplayName:     row.DisplayName,
+		Email:           row.Email.String,
+		AuthProvider:    Provider(row.AuthProvider),
+		SignedInAt:      row.CreatedAt.Time,
+		AuthenticatedAt: authenticated,
 	}, nil
 }
 

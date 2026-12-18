@@ -88,6 +88,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 `make build` also builds `bin/iglu-agent`, the agent that runs inside every igloo
 ([Proxmox](docs/admin/proxmox.md#the-agent)), and `bin/iglu-admin`, the host-side tool. It reads
 `IGLU_DATABASE_URL` and `IGLU_ENC_KEYS` like the server. Its commands are
+`iglu-admin breakglass setup|enable|disable` ([Break-glass account](docs/admin/break-glass.md)),
 `iglu-admin rotate-keys` ([Encryption keys](docs/admin/encryption-keys.md)),
 `iglu-admin verify-audit-archive FILE...` ([Audit log](docs/admin/audit.md)), and
 `iglu-admin template register` and `iglu-admin internal-ca`
@@ -281,7 +282,6 @@ could work around it (spec §5.6). The table is generated from the settings regi
 Iglu is built in three tiers (spec §0). The core tier (P0) is nearly done. These parts
 of it are still missing and are being built now:
 
-- the break-glass account (§4);
 - the admin "merge users" tool (§4);
 - the warning when fewer than two people hold `admin` (§4.1);
 - editing a saved or running igloo's settings (§5.4, §12.6);

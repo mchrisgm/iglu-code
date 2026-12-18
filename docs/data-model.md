@@ -106,7 +106,7 @@ SHA-256, so a copy of the table cannot be used to sign in.
 |---|---|---|---|
 | `id_hash` | `bytea` | no | Primary key. SHA-256 of the cookie token. |
 | `user_id` | `uuid` | no | Foreign key to `users`, deleted with the user. |
-| `auth_provider` | `text` | no | The provider this session signed in with. |
+| `auth_provider` | `text` | no | The provider this session signed in with: `microsoft`, `github` or `breakglass`. |
 | `ip` | `inet` | yes | The client address at sign-in. |
 | `user_agent` | `text` | no | The browser at sign-in. |
 | `created_at` | `timestamptz` | no | When the person signed in. |
@@ -389,7 +389,7 @@ Retention deletes old rows only through `audit_purge(upto)` (migration `00023`),
 | `actor_display_enc` | `bytea` | yes | The actor's name, sealed with their data key. |
 | `actor_upn_hmac` | `bytea` | yes | HMAC-SHA-256 of the lower-case UPN, for lookups. |
 | `actor_roles` | `text[]` | no | The actor's roles at the time. |
-| `auth_provider` | `text` | no | `microsoft`, `github` or empty. |
+| `auth_provider` | `text` | no | `microsoft`, `github`, `breakglass` or empty. |
 | `session_id` | `text` | no | Empty when there was no session. |
 | `action` | `text` | no | Dotted, from `docs/audit-events.md`. |
 | `target_type`, `target_id` | `text` | no | Empty when there is no target. |
@@ -631,6 +631,20 @@ so signing out or an ended session ends it too).
 | `session_hash` | `bytea` | no | References `sessions (id_hash)`, deleted with it. |
 | `igloo_id` | `uuid` | no | References `igloos`, deleted with it. |
 | `expires_at` | `timestamptz` | no | Indexed. |
+
+### `break_glass`
+
+The one break-glass account (migration `00036`, spec §4). At most one row; see
+[Break-glass account](admin/break-glass.md).
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `only_row` | `boolean` | no | Primary key, always `true`, so there is never a second row. |
+| `user_id` | `uuid` | no | The "Break-glass admin" user. References `users`, unique. |
+| `totp_secret_enc` | `bytea` | no | The TOTP key, encrypted with `IGLU_ENC_KEYS` and resealed by `iglu-admin rotate-keys`. |
+| `password_hash` | `bytea` | yes | SHA-256 of the current one-time password; cleared once it is used. |
+| `enabled_until` | `timestamptz` | yes | The end of the window; null when off. |
+| `last_step` | `bigint` | no | The last TOTP time step used, so no code works twice. |
 
 ## Internal
 

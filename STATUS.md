@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** P0 close: rows 19b to 19g, then the tier summary.
+**Next task:** P0 close: rows 19c to 19g, then the tier summary.
 
 ## Open pull requests
 
-- `docs/p0-not-implemented`: README "Not implemented" by section, stale known gaps removed, rows 19a to 19g.
+- `feat/p0-4-break-glass`: the break-glass account: `iglu-admin breakglass setup|enable|disable`, one-time password plus TOTP, red bar, alerts, audit (D-145).
 
 ## Merged pull requests
 
@@ -148,6 +148,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#151](https://github.com/mchrisgm/iglu-code/pull/151) Open a workspace on its own origin: ticket, cookie, proxy (§20).
 - [#152](https://github.com/mchrisgm/iglu-code/pull/152) Workspace activity, idle stop, port preview and file-read refusals (§20, §12.5).
 - [#153](https://github.com/mchrisgm/iglu-code/pull/153) P0 audit fixes: WebSockets close on sign-out, cookie cache sweep, workspace edge middleware (§20, §31).
+- [#154](https://github.com/mchrisgm/iglu-code/pull/154) README "Not implemented" by section, stale known gaps removed, rows 19a to 19g (§0).
 
 ## P0 order of work
 
@@ -288,8 +289,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 18a | Workspace origin: 12-character short id, `IGLU_WORKSPACE_DOMAIN` (required outside dev) and path mode, Open with a one-time ticket, `__Host-iglu-ws` cookie re-checked every 5 min, 404 for anyone else, HTTP and WebSocket proxy with credentials stripped and Origin checked, friendly pages, mock workspace (D-142) | §20 | done (#151) |
 | 18b | User-activity `last_active_at` (once a minute), idle stop through Park with its warning, blocking code-server upload/download and `/proxy/`, `/absproxy/` by setting (D-129, D-142, D-143) | §20, §12.5 | done (#152) |
 | 19 | P0 close: `ponytail-audit`, ship checklist, fixes, tier summary | §31, §33 | in progress: audit fixes done (#153, D-144); the ship checklist found rows 19a to 19g |
-| 19a | README "Not implemented" by section; stale "Known gaps" removed | §0 | in review |
-| 19b | Break-glass account: `iglu-admin breakglass enable --minutes 60`, one-time password plus TOTP, red banner, alert to all admins, audited | §4, §31 | |
+| 19a | README "Not implemented" by section; stale "Known gaps" removed | §0 | done (#154) |
+| 19b | Break-glass account: `iglu-admin breakglass enable --minutes 60`, one-time password plus TOTP, red banner, alert to all admins, audited | §4, §31 | in review (D-145) |
 | 19c | Merge users (`users.merge`), audited | §4 | |
 | 19d | Warning in the admin area when fewer than 2 active people hold `admin` | §4.1 | |
 | 19e | Edit settings on a saved or running igloo, with restart notes | §5.4, §12.6 | |
@@ -350,7 +351,7 @@ for each feature lands in that feature's PR (§30).
 
 - Mock mode (D-023): `make demo-fresh` arrives with the setup wizard (§29.1, P1).
 
-- Sign-in (D-024): break-glass is row 19b; pre-provisioned users are P1 (§4.2). Step-up before linking an
+- Sign-in (D-024): pre-provisioned users are P1 (§4.2). Step-up before linking an
   identity, an extra the spec does not ask for, is [#41](https://github.com/mchrisgm/iglu-code/issues/41).
 
 - Linking (D-032): the admin "merge users" tool is row 19c. The "Link Microsoft to

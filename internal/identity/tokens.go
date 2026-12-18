@@ -2,7 +2,10 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"fmt"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -67,7 +70,27 @@ func (s *Service) Reseal(ctx context.Context) (done, failed int, err error) {
 			}
 			done++
 		}
-		return nil
+		// The break-glass account's TOTP secret (spec §4).
+		glass, err := q.BreakGlassForUpdate(ctx)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && !s.keys.Stale(glass.TotpSecretEnc) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		plain, err := s.keys.Open(glass.TotpSecretEnc, glassContext)
+		if err != nil {
+			failed++
+			return nil
+		}
+		sealed, err := s.keys.Seal(plain, glassContext)
+		if err == nil {
+			err = q.ResealBreakGlass(ctx, sealed)
+		}
+		if err == nil {
+			done++
+		}
+		return err
 	})
 	return done, failed, err
 }

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
-	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
@@ -28,7 +27,7 @@ func (s *Server) ListMyEligibleRoles(ctx context.Context, _ ListMyEligibleRolesR
 	if !ok {
 		return ListMyEligibleRoles401JSONResponse{unauthenticated}, nil
 	}
-	list, err := s.roles.Eligible(ctx, session.UserID, session.AuthProvider == identity.Microsoft)
+	list, err := s.roles.Eligible(ctx, session.UserID, session.Admin())
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +46,7 @@ func (s *Server) ActivateMyRole(ctx context.Context, request ActivateMyRoleReque
 	if !ok {
 		return ActivateMyRole401JSONResponse{unauthenticated}, nil
 	}
-	microsoft := session.AuthProvider == identity.Microsoft
+	microsoft := session.Admin()
 	// Activating turns admin powers on, so it is a change like any other
 	// (spec §4, step-up). A session that cannot hold a role is told that
 	// instead of being sent to sign in again.

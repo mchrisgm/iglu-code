@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 
-	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
@@ -14,7 +13,7 @@ func (s *Server) ListMyPermissions(ctx context.Context, _ ListMyPermissionsReque
 	if !ok {
 		return ListMyPermissions401JSONResponse{unauthenticated}, nil
 	}
-	held, err := s.roles.Effective(ctx, session.UserID, session.AuthProvider == identity.Microsoft)
+	held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
 	if err != nil {
 		return nil, err
 	}

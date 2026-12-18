@@ -46,6 +46,15 @@ type AuditEvent struct {
 	Hash            []byte
 }
 
+type BreakGlass struct {
+	OnlyRow       bool
+	UserID        pgtype.UUID
+	TotpSecretEnc []byte
+	PasswordHash  []byte
+	EnabledUntil  pgtype.Timestamptz
+	LastStep      int64
+}
+
 type ExternalGroup struct {
 	Provider string
 	Subject  string

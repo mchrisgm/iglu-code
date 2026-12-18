@@ -71,14 +71,14 @@ export function Profile() {
             </>
           )}
           <dt>Signed in with</dt>
-          <dd>{providerName[me.auth_provider]}</dd>
+          <dd>{me.auth_provider === 'breakglass' ? 'The break-glass account' : providerName[me.auth_provider]}</dd>
         </dl>
         {me.auth_provider === 'microsoft' && <RefreshGroups done={result.refreshed} />}
       </section>
       {me.auth_provider === 'microsoft' && <EligibleRoles activated={result.activated} />}
       {me.auth_provider === 'microsoft' && <Permissions />}
       <Access />
-      <Accounts me={me} notice={result.notice} />
+      {me.auth_provider !== 'breakglass' && <Accounts me={me} notice={result.notice} />}
       <Sessions />
     </main>
   )

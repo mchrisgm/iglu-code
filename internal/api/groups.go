@@ -9,14 +9,13 @@ import (
 	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/groups"
-	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
 // ListGroups lists the groups the caller's role reaches (spec §5.1).
 func (s *Server) ListGroups(ctx context.Context, _ ListGroupsRequestObject) (ListGroupsResponseObject, error) {
 	me, _ := currentSession(ctx)
-	held, err := s.roles.Effective(ctx, me.UserID, me.AuthProvider == identity.Microsoft)
+	held, err := s.roles.Effective(ctx, me.UserID, me.Admin())
 	if err != nil {
 		return nil, err
 	}

@@ -138,7 +138,7 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 		WriteError(w, http.StatusForbidden, "forbidden", "Denied: this action is not open to anyone yet.", nil)
 		return false
 	}
-	held, err := s.roles.Effective(ctx, session.UserID, session.AuthProvider == identity.Microsoft)
+	held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
 	if err != nil {
 		slog.ErrorContext(ctx, "permission check failed", "error", err.Error())
 		WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
@@ -339,7 +339,7 @@ func (r refused) VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error 
 // actor is the session of an admitted request and what it may do.
 func (s *Server) actor(ctx context.Context) (identity.Session, roles.Permissions, error) {
 	session, _ := currentSession(ctx) // the guard admitted it, so there is one
-	held, err := s.roles.Effective(ctx, session.UserID, session.AuthProvider == identity.Microsoft)
+	held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
 	return session, held, err
 }
 

@@ -384,7 +384,7 @@ func run(ctx context.Context) error {
 	// A session that holds a role is an admin session, with stricter limits.
 	sessions.Limits = func(ctx context.Context, userID string, provider identity.Provider) (time.Duration, time.Duration, error) {
 		lifetime, idle := sessionTimeouts(config)
-		return access.SessionLimits(ctx, userID, provider == identity.Microsoft, lifetime, idle, adminSessionLifetime(config))
+		return access.SessionLimits(ctx, userID, provider.Admin(), lifetime, idle, adminSessionLifetime(config))
 	}
 	go sessions.Run(ctx, sessionSweep)
 	// Entitlements are cached while this hears every change (spec §5.3, §26).

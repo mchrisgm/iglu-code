@@ -27,6 +27,9 @@ func (s *Server) StartLink(ctx context.Context, request StartLinkRequestObject) 
 	if !ok {
 		return StartLink401JSONResponse{unauthenticated}, nil
 	}
+	if session.AuthProvider == identity.BreakGlass {
+		return StartLink403JSONResponse{Error: "forbidden", Message: "The break-glass account cannot have other accounts linked to it."}, nil
+	}
 	provider, enabled := s.provider(identity.Provider(request.Provider))
 	if !enabled {
 		return StartLink404JSONResponse(providerNotEnabled), nil

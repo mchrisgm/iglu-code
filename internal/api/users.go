@@ -50,7 +50,7 @@ func (s *Server) SignOutUser(ctx context.Context, request SignOutUserRequestObje
 // role limited to some cost centres, the people in those.
 func (s *Server) ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error) {
 	me, _ := currentSession(ctx)
-	held, err := s.roles.Effective(ctx, me.UserID, me.AuthProvider == identity.Microsoft)
+	held, err := s.roles.Effective(ctx, me.UserID, me.Admin())
 	if err != nil {
 		return nil, err
 	}

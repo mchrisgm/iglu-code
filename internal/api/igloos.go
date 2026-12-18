@@ -474,7 +474,7 @@ func (s *Server) iglooFor(ctx context.Context, session identity.Session, id, per
 	if ig.OwnerID.String() == session.UserID {
 		return ig, true, true, nil
 	}
-	if s.roles == nil || session.AuthProvider != identity.Microsoft {
+	if s.roles == nil || !session.Admin() {
 		return ig, false, false, nil
 	}
 	held, err := s.roles.Effective(ctx, session.UserID, true)
