@@ -1894,3 +1894,33 @@ themselves, "including nested groups". It does not say what
 - The link keeps the name "Admin" rather than "Groups", so the top bar reads the
   same for everyone who reaches the admin area.
 
+## D-084: Policy fields in the registry (§5.2, §5.6, §5.7)
+
+- **Keys** are the §5.2 block and field names joined by a dot, such as
+  `igloos.max_running_igloos` and `features.file_download`, so the policy editor
+  and the spec read the same. (§5.7's example `igloos.max_running` is only an
+  example.)
+- **Scopes**: every policy field also has global scope (the firm-wide value
+  before any policy, step 2 of §5.7) and user-override scope; the fields chosen
+  in the new-igloo dialog also have igloo scope. So they appear in Admin →
+  Settings under their category.
+- **Defaults grant nothing**: zero, off, `none`, empty. A person with no policy
+  has no access (§5.1). Lifetime and idle stop default to 30 days and 60 minutes,
+  because for them 0 means no limit.
+- **Zero means no limit** is a flag on the definition (`ZeroIsUnlimited`), only
+  with merge max, so the merge in 11g treats 0 as the largest value.
+- **Enum order**: `Allowed` lists values from least to most permissive, or for a
+  requirement (merge `strictest`) from least to most strict. Merges compare
+  positions in that list.
+- **Requirements**: `audit.command_audit`, `audit.session_recording` and
+  `hygiene.secret_scanning` merge to the strictest value. `budget.hard_budget_stop`
+  merges with OR, as §5.3 says for booleans.
+- **Control** follows §5.6: terminal, extensions, command audit and secret
+  scanning are advisory; the rest here are hard. The README table is generated
+  between markers by `make generate`, and a test fails when it is stale.
+- **Ceilings** (§5.3 step 5) are declared with the merge in 11g, where they are
+  read.
+- **Split**: plain fields in two PRs (11e1, 11e2); fields with object values
+  (data access rules, download approval and the like) in 11e3 with the object
+  validators they need.
+

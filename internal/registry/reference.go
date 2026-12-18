@@ -2,7 +2,9 @@ package registry
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -53,6 +55,36 @@ func Reference() string {
 	return b.String()
 }
 
+// ControlTable renders the README's table of which policy fields are enforced
+// outside the user's reach and which are advisory (spec §5.6).
+func ControlTable() string {
+	var b strings.Builder
+	b.WriteString("<!-- control-table:start (generated from internal/registry by `make generate`) -->\n")
+	b.WriteString("| Policy field | What it controls | Control |\n|---|---|---|\n")
+	for _, d := range definitions {
+		if !slices.Contains(d.Scopes, ScopePolicy) {
+			continue
+		}
+		control := "hard"
+		if d.Control == ControlAdvisory {
+			control = "advisory"
+		}
+		fmt.Fprintf(&b, "| `%s` | %s | %s |\n", d.Key, d.Label, control)
+	}
+	b.WriteString("<!-- control-table:end -->")
+	return b.String()
+}
+
+// WithControlTable replaces the control table in a README with the current one.
+func WithControlTable(readme string) (string, error) {
+	const start, end = "<!-- control-table:start", "<!-- control-table:end -->"
+	i, j := strings.Index(readme, start), strings.Index(readme, end)
+	if i < 0 || j < i {
+		return "", errors.New("README has no control-table markers")
+	}
+	return readme[:i] + ControlTable() + readme[j+len(end):], nil
+}
+
 func typeText(d Definition) string {
 	text := string(d.Type)
 	if d.Type == TypeList {
@@ -69,6 +101,9 @@ func typeText(d Definition) string {
 	}
 	if d.Unit != "" {
 		text += ", in " + d.Unit
+	}
+	if d.ZeroIsUnlimited {
+		text += ", 0 means no limit"
 	}
 	return text
 }
