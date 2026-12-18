@@ -90,6 +90,17 @@ type MountRequest struct {
 	Seal bool `json:"seal,omitempty"`
 }
 
+// Flows is conntrack_flush: the established flows from an igloo to a target
+// that a removed firewall rule no longer allows (spec §8.6). Protocol and
+// Port narrow it to one service; both empty means every flow to Target.
+type Flows struct {
+	Igloo  string `json:"igloo_ip"`
+	Target string `json:"target_ip"`
+	// Protocol is tcp or udp, and is needed with Port.
+	Protocol string `json:"protocol,omitempty"`
+	Port     int    `json:"port,omitempty"`
+}
+
 // Mounted is the answer to mount_source.
 type Mounted struct {
 	Path string `json:"path"`
@@ -170,6 +181,12 @@ func (c *Client) Mount(ctx context.Context, m MountRequest) (string, error) {
 // Unmount unmounts a drive; one not mounted is fine.
 func (c *Client) Unmount(ctx context.Context, d Drive) error {
 	return c.call(ctx, "unmount_source", d, nil)
+}
+
+// FlushFlows ends established flows from an igloo to a target; none to end
+// is fine.
+func (c *Client) FlushFlows(ctx context.Context, f Flows) error {
+	return c.call(ctx, "conntrack_flush", f, nil)
 }
 
 func (c *Client) call(ctx context.Context, action string, in, out any) error {

@@ -45,6 +45,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /drop_credential", s.dropCredential)
 	mux.HandleFunc("POST /mount_source", s.mountSource)
 	mux.HandleFunc("POST /unmount_source", s.unmountSource)
+	mux.HandleFunc("POST /conntrack_flush", s.conntrackFlush)
 	return mux
 }
 

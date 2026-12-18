@@ -353,3 +353,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   alone over mutual TLS on the management address; mounting drives comes next.
 - `iglu-hostd` mounts and unmounts SMB and NFS drives on the node with the options
   §8.5 sets, under paths it works out itself.
+- `iglu-hostd` ends an igloo's established flows to a target (`conntrack_flush`), for
+  when Iglu takes away the firewall rule that allowed them.
