@@ -3326,3 +3326,23 @@ themselves, "including nested groups". It does not say what
 - **Not here:** capacity, cost and budget estimates (P1, P2), presets and the
   dialog itself (row 16 slices).
 
+## D-136: The mock organisation (§30)
+
+- **Seeded once**, at the first mock start on a database (skipped when a group
+  named All Staff exists), through the groups and policies services, so every value
+  passes the same validation as an admin's edit.
+- **Groups and nesting** as §30: All Staff → Technology → Developers, All Staff →
+  Research → Analysts, All Staff → Trading, and Contractors. Members come through
+  links, as in a real tenant: each mock Microsoft account holds the Entra group of
+  its team (Developers: alice, kim; Analysts: bob, kim, maya, sam; Trading: pete),
+  and hugo's GitHub account the Contractors team.
+- **Owners.** A group needs one, and owners are users, so the seed makes the owner's
+  user and Microsoft identity ahead of their first sign-in (the subject the mock IdP
+  gives them): Carol owns the groups, Fiona Research and Jane Analysts (§30).
+- **Policies** carry the fields whose features exist so far: Firm-Ceilings
+  (restrict), Dev-Standard, AI-Pilot, Jobs-Scheduled, Hosting-Firm, Analyst-Notebook,
+  Contractor-Basic and the restrict policy No-Download-No-AI. Each grows as its
+  features land (data sources, registries, templates such as python-data).
+- **Not here:** the information barrier between Research and Trading, pooled quotas
+  (§5.8, §5.9: P1), budgets, and Sam as a pending user (§4.2: P1).
+

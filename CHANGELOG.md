@@ -286,3 +286,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   `GET /api/igloos/choices` gives the dialog the igloo settings, templates and
   counts. Igloo names are unique per person. Starting an igloo checks the running
   limit too.
+- Mock mode seeds the demo organisation of the spec (§30) at its first start:
+  nested groups linked to the mock directory's Entra groups and GitHub team, with
+  their grant and restrict policies, so the demo people can make igloos.

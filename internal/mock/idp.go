@@ -180,7 +180,13 @@ func RoleMap() string {
 // account one team. More arrive with the group links that use them.
 func (idp IdP) groups(p person) []identity.ExternalGroup {
 	if identity.Provider(idp) == identity.GitHub {
-		return []identity.ExternalGroup{{ID: "9001", Name: "firm/everyone"}}
+		groups := []identity.ExternalGroup{{ID: "9001", Name: "firm/everyone"}}
+		for _, t := range Teams {
+			if slices.Contains(t.Members, p.code) && t.GitHub != "" {
+				groups = append(groups, identity.ExternalGroup{ID: t.GitHub, Name: "firm/" + strings.ToLower(t.Name)})
+			}
+		}
+		return groups
 	}
 	groups := []identity.ExternalGroup{{ID: "00000000-0000-4000-8000-00000000a115", Name: ""}}
 	if p.role != "" {
@@ -189,5 +195,28 @@ func (idp IdP) groups(p person) []identity.ExternalGroup {
 	if p.code == "maya" {
 		groups = append(groups, identity.ExternalGroup{ID: OnCallGroup})
 	}
+	for _, t := range Teams {
+		if slices.Contains(t.Members, p.code) && t.Entra != "" {
+			groups = append(groups, identity.ExternalGroup{ID: t.Entra})
+		}
+	}
 	return groups
+}
+
+// Team is one of the seed groups of spec §30 that people belong to, and
+// the Entra group or GitHub team that brings its members.
+type Team struct {
+	Name    string
+	Entra   string // object ID; empty for a GitHub team
+	GitHub  string // numeric team ID; empty for an Entra group
+	Members []string
+}
+
+// Teams are the seed groups with members. Their parents and policies are
+// seeded by the server in mock mode.
+var Teams = []Team{
+	{Name: "Developers", Entra: "00000000-0000-4000-8000-000000000201", Members: []string{"alice", "kim"}},
+	{Name: "Analysts", Entra: "00000000-0000-4000-8000-000000000202", Members: []string{"bob", "kim", "maya", "sam"}},
+	{Name: "Trading", Entra: "00000000-0000-4000-8000-000000000203", Members: []string{"pete"}},
+	{Name: "Contractors", GitHub: "9002", Members: []string{"hugo"}},
 }
