@@ -253,3 +253,11 @@ DELETE FROM igloo_presets WHERE id = @id AND user_id = @user_id;
 UPDATE igloos SET settings_json = @settings_json
 WHERE id = @id AND settings_json = @was AND status IN ('running', 'stopped', 'saved')
 RETURNING *;
+
+-- name: AgentVersions :many
+-- How many igloos run each agent version, for System status (spec §19.1).
+SELECT agent_version, count(*)::int AS igloos FROM igloos WHERE agent_version <> '' GROUP BY agent_version ORDER BY agent_version;
+
+-- name: TemplateCodeServers :many
+-- Each template version's code-server, from its package manifest.
+SELECT id, version, coalesce(package_manifest_json->>'code-server', '')::text AS code_server FROM templates ORDER BY id, version;

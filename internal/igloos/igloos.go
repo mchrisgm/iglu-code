@@ -261,3 +261,15 @@ func (s *Service) Orphans(ctx context.Context) ([]Orphan, error) {
 	}
 	return out, nil
 }
+
+// Versions says which agent versions igloos run, with how many run each, and
+// each template's code-server version (spec §19.1, System status).
+func (s *Service) Versions(ctx context.Context) ([]store.AgentVersionsRow, []store.TemplateCodeServersRow, error) {
+	q := store.New(s.pool)
+	agents, err := q.AgentVersions(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	templates, err := q.TemplateCodeServers(ctx)
+	return agents, templates, err
+}

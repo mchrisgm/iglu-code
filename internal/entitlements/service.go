@@ -25,6 +25,9 @@ type Service struct {
 	// Changed, if set, is called after each change to what entitlements are
 	// made of, so the reconcile loop runs at once (spec §12.5).
 	Changed func()
+	// Listening, if set, hears whether the change listener is connected, as
+	// its heartbeat (spec §19.1).
+	Listening func(up bool)
 }
 
 // NewService returns a Service that reads policies through pool and global

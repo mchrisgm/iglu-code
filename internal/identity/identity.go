@@ -12,7 +12,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/netip"
 	"sync"
 	"time"
@@ -628,23 +627,6 @@ func (s *Service) Sweep(ctx context.Context) (int64, error) {
 		return 0, fmt.Errorf("identity: sweep sessions: %w", err)
 	}
 	return n, nil
-}
-
-// Run sweeps ended sessions every interval until ctx is cancelled. A failed
-// sweep is logged and tried again next time.
-func (s *Service) Run(ctx context.Context, interval time.Duration) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			if _, err := s.Sweep(ctx); err != nil && ctx.Err() == nil {
-				slog.ErrorContext(ctx, "session sweep failed", "error", err.Error())
-			}
-		}
-	}
 }
 
 // SessionRef is the first 8 bytes, in hex, of the stored hash of a session

@@ -341,3 +341,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
   entitlements, and says which changes wait for a restart; the card then offers
   Restart now. A disk can grow but not shrink. Each edit is audited as
   `igloo.settings`.
+- `/readyz` also checks Microsoft's signing keys and that every background worker beat
+  in the last 2 minutes. Admin → System status shows each check with its cause, Iglu's
+  version, the igloo agent and template code-server versions, and each worker's last
+  heartbeat and last good run.

@@ -51,27 +51,15 @@ func NewReconciler(svc *Service, net network.Config, ents Entitlements, notices 
 	return &Reconciler{svc: svc, network: net, ents: ents, notices: notices, Workers: 8, wake: make(chan struct{}, 1)}
 }
 
+// Woken receives when a pass is wanted now.
+func (r *Reconciler) Woken() <-chan struct{} { return r.wake }
+
 // Wake runs a pass now, for a change to groups, policies, overrides, grants
 // or settings.
 func (r *Reconciler) Wake() {
 	select {
 	case r.wake <- struct{}{}:
 	default:
-	}
-}
-
-// Run reconciles every interval, and at once when woken, until ctx ends.
-func (r *Reconciler) Run(ctx context.Context, interval time.Duration) {
-	for {
-		if err := r.Pass(ctx); err != nil && ctx.Err() == nil {
-			slog.Error("the reconcile pass failed", "error", err.Error())
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-r.wake:
-		case <-time.After(interval):
-		}
 	}
 }
 

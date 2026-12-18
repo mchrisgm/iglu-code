@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -115,33 +114,21 @@ func TestLoadFallsBackToTheDefaultForAStoredValueThatIsNoLongerValid(t *testing.
 	}
 }
 
-func TestRunPicksUpChangesMadeByAnotherInstance(t *testing.T) {
+func TestLoadPicksUpChangesMadeByAnotherInstance(t *testing.T) {
 	pool := newPool(t)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx := context.Background()
 	reader, writer := loaded(t, pool), loaded(t, pool)
-
-	done := make(chan struct{})
-	go func() {
-		reader.Run(ctx, 20*time.Millisecond)
-		close(done)
-	}()
-
 	if err := writer.Set(ctx, boolKey, json.RawMessage(`false`)); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for decodeBool(t, reader, boolKey) {
-		if time.Now().After(deadline) {
-			t.Fatal("the reader never saw the other instance's change")
-		}
-		time.Sleep(10 * time.Millisecond)
+	if !decodeBool(t, reader, boolKey) {
+		t.Fatal("the reader changed before it reloaded")
 	}
-
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("Run did not stop when its context was cancelled")
+	if err := reader.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if decodeBool(t, reader, boolKey) {
+		t.Error("the reader did not see the other instance's change")
 	}
 }
 

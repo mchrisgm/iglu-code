@@ -34,7 +34,10 @@ type Provisioner struct {
 	pool, storage string
 	// Workers is how many igloos are built at once by this instance.
 	Workers int
-	wake    chan struct{}
+	// Beat, if set, hears each turn of every worker and its error, as its
+	// heartbeat (spec §19.1).
+	Beat func(error)
+	wake chan struct{}
 }
 
 // NewProvisioner returns a Provisioner with four workers.
@@ -65,6 +68,9 @@ func (p *Provisioner) Run(ctx context.Context) {
 				took, err := p.Next(ctx)
 				if err != nil {
 					slog.Error("the provision queue cannot be read", "error", err.Error())
+				}
+				if p.Beat != nil {
+					p.Beat(err)
 				}
 				if took {
 					continue

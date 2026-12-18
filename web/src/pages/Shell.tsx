@@ -191,6 +191,7 @@ const adminSections = [
   { name: 'Policies', to: '/admin/policies', needs: 'policies.read', under: '/admin/policies' },
   { name: 'Overrides', to: '/admin/overrides', needs: 'policies.read', under: '/admin/overrides' },
   { name: 'Settings', to: '/admin/settings', needs: 'system.read', under: '/admin/settings' },
+  { name: 'System status', to: '/admin/system', needs: 'system.read', under: '/admin/system' },
   { name: 'Audit log', to: '/admin/audit', needs: 'audit.read', under: '/admin/audit' },
 ]
 

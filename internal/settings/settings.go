@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -59,24 +58,6 @@ func (s *Service) Load(ctx context.Context) error {
 	s.values = values
 	s.mu.Unlock()
 	return nil
-}
-
-// Run reloads the values every interval until ctx is cancelled, so a change
-// made through another server instance takes effect here too. A failed reload
-// is logged and the previous values stay in use.
-func (s *Service) Run(ctx context.Context, interval time.Duration) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			if err := s.Load(ctx); err != nil && ctx.Err() == nil {
-				slog.ErrorContext(ctx, "settings reload failed; keeping the previous values", "error", err.Error())
-			}
-		}
-	}
 }
 
 // Decode writes the current global value of key, or its registry default, into

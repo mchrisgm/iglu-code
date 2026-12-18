@@ -65,6 +65,7 @@ type Provider struct {
 
 	mu       sync.Mutex
 	verifier *oidc.IDTokenVerifier // set once discovery has succeeded
+	jwksURL  string                // the signing keys' address, from discovery
 }
 
 // New returns a provider. It does not contact Microsoft until the first
@@ -391,8 +392,38 @@ func (p *Provider) idTokenVerifier(ctx context.Context) (*oidc.IDTokenVerifier, 
 	if err != nil {
 		return nil, fmt.Errorf("entra: discovery: %w", err)
 	}
-	p.verifier = discovered.Verifier(&oidc.Config{ClientID: p.oauth.ClientID})
+	var claims struct {
+		JWKS string `json:"jwks_uri"`
+	}
+	if err := discovered.Claims(&claims); err != nil {
+		return nil, fmt.Errorf("entra: discovery: %w", err)
+	}
+	p.verifier, p.jwksURL = discovered.Verifier(&oidc.Config{ClientID: p.oauth.ClientID}), claims.JWKS
 	return p.verifier, nil
+}
+
+// Ready checks that the tenant's signing keys can be fetched, so sign-in
+// works (spec §19.1, "Entra JWKS cached"). Call it through a cache.
+func (p *Provider) Ready(ctx context.Context) error {
+	if _, err := p.idTokenVerifier(ctx); err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.jwksURL, nil)
+	if err != nil {
+		return fmt.Errorf("entra: keys: %w", err)
+	}
+	res, err := p.client.Do(req)
+	if err != nil {
+		return fmt.Errorf("entra: keys: %w", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	var set struct {
+		Keys []json.RawMessage `json:"keys"`
+	}
+	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&set) != nil || len(set.Keys) == 0 {
+		return fmt.Errorf("entra: keys: no signing keys (HTTP %d)", res.StatusCode)
+	}
+	return nil
 }
 
 var (

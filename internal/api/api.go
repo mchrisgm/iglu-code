@@ -25,6 +25,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
+	"github.com/mchrisgm/iglu-code/internal/workers"
 	"github.com/mchrisgm/iglu-code/internal/workspace"
 )
 
@@ -41,6 +42,8 @@ type Check func(ctx context.Context) error
 type Config struct {
 	// Checks are the readiness checks by name, as shown by /readyz (spec §19.1).
 	Checks map[string]Check
+	// Workers holds the background workers' heartbeats, for System status.
+	Workers *workers.Monitor
 	// TrustedProxies returns the current system.trusted_proxy_cidrs setting.
 	// It is called on every request; nil means no proxy is trusted.
 	TrustedProxies func() []netip.Prefix
@@ -96,6 +99,7 @@ type Config struct {
 // Server serves every route in api/openapi.yaml.
 type Server struct {
 	checks         map[string]Check
+	workers        *workers.Monitor
 	trustedProxies func() []netip.Prefix
 	limiter        *rateLimiter
 	ui             fs.FS
@@ -130,6 +134,7 @@ func New(cfg Config) *Server {
 	}
 	s := &Server{
 		checks:         cfg.Checks,
+		workers:        cfg.Workers,
 		trustedProxies: cfg.TrustedProxies,
 		limiter:        newRateLimiter(globalRatePerMinute),
 		ui:             cfg.UI,
@@ -234,8 +239,25 @@ func (s *Server) GetHealthz(context.Context, GetHealthzRequestObject) (GetHealth
 // GetReadyz runs every readiness check and names the failing ones with a 503
 // (spec §19.1). Causes go to the log, never to this unauthenticated response.
 func (s *Server) GetReadyz(ctx context.Context, _ GetReadyzRequestObject) (GetReadyzResponseObject, error) {
-	// Checks run together, so the response takes one timeout at worst, not one
-	// per failing dependency.
+	result := Readiness{Status: ReadinessStatusOk, Checks: make(map[string]ReadinessChecks, len(s.checks))}
+	for name, err := range s.runChecks(ctx) {
+		if err != nil {
+			slog.WarnContext(ctx, "readiness check failing", "check", name, "error", err.Error())
+			result.Checks[name] = ReadinessChecksFailing
+			result.Status = ReadinessStatusFailing
+			continue
+		}
+		result.Checks[name] = ReadinessChecksOk
+	}
+	if result.Status == ReadinessStatusFailing {
+		return GetReadyz503JSONResponse(result), nil
+	}
+	return GetReadyz200JSONResponse(result), nil
+}
+
+// runChecks runs every readiness check together, so the answer takes one
+// timeout at worst, not one per failing dependency.
+func (s *Server) runChecks(ctx context.Context) map[string]error {
 	type outcome struct {
 		name string
 		err  error
@@ -244,21 +266,12 @@ func (s *Server) GetReadyz(ctx context.Context, _ GetReadyzRequestObject) (GetRe
 	for name, check := range s.checks {
 		go func() { outcomes <- outcome{name, runCheck(ctx, check)} }()
 	}
-	result := Readiness{Status: ReadinessStatusOk, Checks: make(map[string]ReadinessChecks, len(s.checks))}
+	out := make(map[string]error, len(s.checks))
 	for range s.checks {
 		o := <-outcomes
-		if o.err != nil {
-			slog.WarnContext(ctx, "readiness check failing", "check", o.name, "error", o.err.Error())
-			result.Checks[o.name] = ReadinessChecksFailing
-			result.Status = ReadinessStatusFailing
-			continue
-		}
-		result.Checks[o.name] = ReadinessChecksOk
+		out[o.name] = o.err
 	}
-	if result.Status == ReadinessStatusFailing {
-		return GetReadyz503JSONResponse(result), nil
-	}
-	return GetReadyz200JSONResponse(result), nil
+	return out
 }
 
 // runCheck runs one check with a timeout and turns a panic into a failure, so

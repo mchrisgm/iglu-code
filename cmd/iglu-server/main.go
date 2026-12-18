@@ -46,6 +46,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/webui"
+	"github.com/mchrisgm/iglu-code/internal/workers"
 	"github.com/mchrisgm/iglu-code/internal/workspace"
 )
 
@@ -338,7 +339,9 @@ func run(ctx context.Context) error {
 	if err := config.Load(ctx); err != nil {
 		return err
 	}
-	go config.Run(ctx, settingsReload)
+	// Every background worker beats here, for /readyz and System status (spec §19.1).
+	monitor := workers.New()
+	go monitor.Every(ctx, "settings", settingsReload, nil, config.Load)
 	pve, err := connectProxmox(ctx, cfg.mock, cfg.pveTokenSecret, config.Decode)
 	if err != nil {
 		return err
@@ -386,7 +389,10 @@ func run(ctx context.Context) error {
 		lifetime, idle := sessionTimeouts(config)
 		return access.SessionLimits(ctx, userID, provider.Admin(), lifetime, idle, adminSessionLifetime(config))
 	}
-	go sessions.Run(ctx, sessionSweep)
+	go monitor.Every(ctx, "sessions", sessionSweep, nil, func(ctx context.Context) error {
+		_, err := sessions.Sweep(ctx)
+		return err
+	})
 	// Entitlements are cached while this hears every change (spec §5.3, §26).
 	ents := entitlements.NewService(pool, config)
 	// The audit chain is checked every night, and copied to a file when asked (spec §21).
@@ -394,8 +400,8 @@ func run(ctx context.Context) error {
 	notices := notify.New(pool)
 	auditLog.Broken = alertBrokenChain(access, notices)
 	// Timed notices: roles and grants about to end, requests owners left (spec §22).
-	go reminders.New(pool, notices, access).Run(ctx, 15*time.Minute)
-	go auditLog.RunDaily(ctx, cfg.auditRetention)
+	go monitor.Every(ctx, "reminders", 15*time.Minute, nil, reminders.New(pool, notices, access).Once)
+	go monitor.Every(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx, cfg.auditRetention) })
 	var iglooRecords *igloos.Service
 	// startIgloos starts the igloo workers once the service is complete
 	// (its repository source is made below, with sign-in).
@@ -439,6 +445,10 @@ func run(ctx context.Context) error {
 			iglooRecords.Dial = mockDial
 		}
 		iglooRecords.Notices = notices
+		provisioner.Beat = func(err error) { monitor.Beat("provisioner", err) }
+		// Named now, so /readyz says they have not started while recovery runs.
+		monitor.Register("provisioner")
+		monitor.Register("reconciler")
 		startIgloos = func() {
 			if cfg.mock {
 				go runMockAgents(ctx, pool, iglooRecords)
@@ -448,22 +458,32 @@ func run(ctx context.Context) error {
 			go func() {
 				recoverIgloos(ctx, iglooRecords)
 				provisioner.Run(ctx)
-				reconciler.Run(ctx, time.Minute)
+				monitor.Every(ctx, "reconciler", time.Minute, reconciler.Woken(), reconciler.Pass)
 			}()
 		}
 	}
-	// Started once ents.Changed is set, which it reads.
+	ents.Listening = func(up bool) { monitor.Up("entitlements", up) }
+	monitor.Register("entitlements")
+	// Started once ents.Changed and ents.Listening are set, which it reads.
 	go ents.Run(ctx)
 	if cfg.auditRetention.Dir == "" {
 		slog.Warn("AUDIT_ARCHIVE_DIR is not set, so old audit events are kept forever")
 	}
 	if cfg.auditFile != "" {
-		go audit.NewSink(auditLog, cfg.auditFile).Run(ctx, 5*time.Second)
+		sink := audit.NewSink(auditLog, cfg.auditFile)
+		go func() {
+			defer func() { _ = sink.Close() }()
+			monitor.Every(ctx, "audit-file", 5*time.Second, nil, func(ctx context.Context) error {
+				_, err := sink.Flush(ctx)
+				return err
+			})
+		}()
 	}
 
 	// Mock mode signs in its own cast; otherwise each provider is on once
 	// its configuration is complete.
 	providers := map[identity.Provider]identity.Authenticator{}
+	var entraReady api.Check // set when Microsoft sign-in is on
 	// Where people's repositories are listed from (spec §10).
 	repoSources := map[string]source.Provider{}
 	if cfg.mock {
@@ -484,7 +504,9 @@ func run(ctx context.Context) error {
 		switch entraCfg, missing := entraConfig(tenant, client, cfg.entraClientSecret, cfg.baseURL); len(missing) {
 		case 0:
 			entraCfg.AzureDevOps = len(adoOrgs) > 0
-			providers[identity.Microsoft] = entra.New(entraCfg)
+			microsoft := entra.New(entraCfg)
+			providers[identity.Microsoft] = microsoft
+			entraReady = cached(5*time.Minute, microsoft.Ready)
 			if entraCfg.AzureDevOps {
 				repoSources[source.AzureDevOps] = source.NewAzureDevOps(source.AzureDevOpsConfig{Orgs: adoOrgs})
 			}
@@ -517,7 +539,16 @@ func run(ctx context.Context) error {
 	refreshed := make(chan struct{})
 	go func() {
 		defer close(refreshed)
-		sessions.RunRefresh(refreshCtx, refreshers, tokenRefresh)
+		// Due accounts are checked every minute, so each is asked about
+		// once an interval and the work is spread out.
+		monitor.Every(refreshCtx, "token-refresh", time.Minute, nil, func(ctx context.Context) error {
+			got, err := sessions.RefreshDue(ctx, refreshers, tokenRefresh)
+			if got != (identity.RefreshResult{}) {
+				slog.InfoContext(ctx, "token refresh", "checked", got.Checked, "revoked", got.Revoked,
+					"suspended", got.Suspended, "failed", got.Failed, "skipped", got.Skipped)
+			}
+			return err
+		})
 	}()
 	// However the server stops, an account being checked is finished first,
 	// or the new token its provider just issued would be lost.
@@ -545,6 +576,10 @@ func run(ctx context.Context) error {
 	if pve != nil {
 		checks["proxmox"] = proxmoxReady(pve)
 	}
+	if entraReady != nil {
+		checks["entra"] = entraReady
+	}
+	checks["workers"] = monitor.Check
 	workspaces := workspace.New(pool, sessions, cfg.workspace)
 	workspaces.Hosting = func(ctx context.Context, userID string) bool {
 		held, err := ents.For(ctx, userID)
@@ -559,6 +594,7 @@ func run(ctx context.Context) error {
 	}
 	app := api.New(api.Config{
 		Checks:         checks,
+		Workers:        monitor,
 		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
 		UI:             webui.Files(),
 		Identity:       sessions,
