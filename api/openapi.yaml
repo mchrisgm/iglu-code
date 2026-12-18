@@ -1596,6 +1596,32 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/admin/warnings:
+    get:
+      operationId: listAdminWarnings
+      summary: What the admin area should warn about.
+      description: |
+        Needs `roles.read`. For now one warning, `few_admins`, when fewer
+        active people hold the admin role than `admins.min_admins`, and never
+        fewer than two (spec §4.1). An empty list when all is well.
+      tags: [admin]
+      responses:
+        "200":
+          description: The warnings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [warnings]
+                properties:
+                  warnings:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminWarning"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/admin/admins/{user}/revoke-sessions:
     post:
       operationId: revokeAdminSessions
@@ -4477,6 +4503,16 @@ components:
           description: |
             Whether you may merge this person into someone else. For showing
             the button only: the route checks again, for both people.
+    AdminWarning:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [few_admins]
+        message:
+          type: string
+          description: What is wrong and what to do, in a sentence or two.
     MergeUser:
       type: object
       required: [into]

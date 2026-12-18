@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
-import { getJSON, post, type Me } from '../api/client'
+import { getJSON, post, type AdminWarning, type Me } from '../api/client'
 import { Button, ErrorState, Icon, Logo, Skeleton } from '../components'
 import { decidesRequests } from './accessView'
 import { bellLabel, countText, unreadEvent } from './notificationView'
@@ -95,6 +95,9 @@ export function Shell() {
             ))}
         </nav>
       )}
+      {me.status === 'ready' && pathname.startsWith('/admin/') && me.data.permissions.includes('roles.read') && (
+        <AdminWarnings pathname={pathname} canAssign={me.data.permissions.includes('roles.assign')} />
+      )}
       {signOutFailed && (
         <p className="banner" role="alert">
           Unable to sign out. Check your connection and try again.
@@ -115,6 +118,31 @@ export function Shell() {
       )}
     </>
   )
+}
+
+/**
+ * What the admin area warns about on every one of its pages (spec §4.1), asked
+ * again on each page change so a fix clears it. A failed check shows nothing:
+ * the pages themselves say when Iglu cannot be reached.
+ */
+function AdminWarnings({ pathname, canAssign }: { pathname: string; canAssign: boolean }) {
+  const [warnings, setWarnings] = useState<AdminWarning[]>([])
+  useEffect(() => {
+    let live = true
+    getJSON<{ warnings: AdminWarning[] }>('/api/admin/warnings').then(
+      (got) => live && setWarnings(got.warnings),
+      () => live && setWarnings([]),
+    )
+    return () => {
+      live = false
+    }
+  }, [pathname])
+  return warnings.map((w) => (
+    <p key={w.code} className="banner" role="status" data-tour={`admin-warning-${w.code}`}>
+      <Icon name="alert" /> {w.message}{' '}
+      {w.code === 'few_admins' && canAssign && <Link to="/admin/assignments/new">Give the admin role</Link>}
+    </p>
+  ))
 }
 
 /**

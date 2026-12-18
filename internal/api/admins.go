@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -85,4 +86,23 @@ func (s *Server) RevokeAdminSessions(ctx context.Context, request RevokeAdminSes
 	}
 	s.record(ctx, audit.Event{Action: "user.sessions.revoke", TargetType: "user", TargetID: request.User.String(), Outcome: audit.Success})
 	return RevokeAdminSessions204Response{}, nil
+}
+
+// ListAdminWarnings is what the admin area warns about (spec §4.1): too few
+// people with the admin role, so losing one more would lock everyone out.
+func (s *Server) ListAdminWarnings(ctx context.Context, _ ListAdminWarningsRequestObject) (ListAdminWarningsResponseObject, error) {
+	out := ListAdminWarnings200JSONResponse{Warnings: []AdminWarning{}} // never null in JSON
+	have, need, err := s.roles.AdminCount(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if have < need {
+		people := "people hold"
+		if have == 1 {
+			people = "person holds"
+		}
+		out.Warnings = append(out.Warnings, AdminWarning{Code: FewAdmins, Message: fmt.Sprintf(
+			"Only %d %s the admin role, and Iglu needs at least %d. Give it to someone else, so losing one admin cannot lock everyone out.", have, people, need)})
+	}
+	return out, nil
 }

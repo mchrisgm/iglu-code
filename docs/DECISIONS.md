@@ -3646,3 +3646,28 @@ The spec says only that an admin "merge users" tool exists and is audited, with 
 - The confirmation dialog names the consequence and needs the person kept chosen
   from a search; it does not ask for a typed name, since only admins see it and the
   button names the person kept.
+
+## D-147: The too-few-admins warning (§4.1)
+
+The spec: "The admin dashboard warns when fewer than 2 active admins exist, or when
+four-eyes approval (§13.1) is impossible because only one person holds
+`changes.approve`." Iglu has no single admin dashboard yet, so:
+
+- **The warning is a red bar under the admin sections, on every admin page,** for
+  anyone with `roles.read` (every built-in admin-area role has it). It is asked for
+  again on each page change, so giving the role clears it at once. Those with
+  `roles.assign` get a "Give the admin role" link.
+- **"Active admins" counts as the minimum-admins refusals do** (D-036): active people
+  with an active Microsoft account who can use the full `admin` role now, inside the
+  admin account rule; not eligible, scoped or expired assignments, and not the
+  emergency list.
+- **The threshold is the larger of two and `admins.min_admins`.** The spec says
+  "fewer than 2", and a higher minimum makes the refusals bite sooner, so the warning
+  should come first.
+- **`GET /api/admin/warnings`** returns a list of `{code, message}`, so later warnings
+  (the four-eyes one with change approval, §13.1, P1; the System status page, row 19f)
+  can join without a new route.
+- **The four-eyes warning waits for change approval** (§13.1), which is not built:
+  warning that nobody can approve changes that need no approval would only confuse.
+- A failed check shows nothing rather than an error: the page itself says when Iglu
+  cannot be reached.

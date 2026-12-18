@@ -1077,6 +1077,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/warnings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the admin area should warn about.
+         * @description Needs `roles.read`. For now one warning, `few_admins`, when fewer
+         *     active people hold the admin role than `admins.min_admins`, and never
+         *     fewer than two (spec §4.1). An empty list when all is well.
+         */
+        get: operations["listAdminWarnings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/admins/{user}/revoke-sessions": {
         parameters: {
             query?: never;
@@ -2655,6 +2677,12 @@ export interface components {
              *     the button only: the route checks again, for both people.
              */
             can_merge: boolean;
+        };
+        AdminWarning: {
+            /** @enum {string} */
+            code: "few_admins";
+            /** @description What is wrong and what to do, in a sentence or two. */
+            message: string;
         };
         MergeUser: {
             /**
@@ -4597,6 +4625,30 @@ export interface operations {
                 content: {
                     "application/json": {
                         admins: components["schemas"]["Admin"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listAdminWarnings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The warnings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        warnings: components["schemas"]["AdminWarning"][];
                     };
                 };
             };
