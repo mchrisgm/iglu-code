@@ -1,0 +1,183 @@
+import { describe, expect, it } from 'vitest'
+import type { Entitlement, SettingDefinition } from '../api/client'
+import { chipFor, control, progress, sections, suggestName, summary } from './newIglooView'
+
+const def = (over: Partial<SettingDefinition>): SettingDefinition => ({
+  key: 'x.y',
+  label: 'Thing',
+  help: '',
+  type: 'bool',
+  default: false,
+  category: 'igloos_resources',
+  subcategory: 'Size',
+  scopes: ['global', 'policy', 'user_override', 'igloo'],
+  control: 'hard',
+  restart: 'none',
+  sensitive: false,
+  four_eyes: false,
+  since: '0.1.0',
+  has_ceiling: false,
+  ...over,
+})
+
+describe('control', () => {
+  it('caps a number at the entitlement', () => {
+    expect(control(def({ type: 'int', min: 0, merge: 'max' }), 8)).toEqual({ kind: 'number', min: 0, max: 8, locked: false })
+  })
+
+  it('locks a number the person has none of', () => {
+    expect(control(def({ type: 'int', min: 0, merge: 'max' }), 0)).toMatchObject({ locked: true, max: 0 })
+  })
+
+  it('leaves a number with no limit open, and keeps 0 out when it would mean no limit', () => {
+    const lifetime = def({ type: 'int', min: 0, merge: 'max', zero_is_unlimited: true })
+    expect(control(lifetime, 0)).toEqual({ kind: 'number', min: 0, max: null, locked: false })
+    expect(control(lifetime, 30)).toEqual({ kind: 'number', min: 1, max: 30, locked: false })
+  })
+
+  it('locks a switch the person may not turn on', () => {
+    expect(control(def({ merge: 'or' }), false)).toEqual({ kind: 'switch', locked: true, required: false })
+    expect(control(def({ merge: 'or' }), true)).toEqual({ kind: 'switch', locked: false, required: false })
+  })
+
+  it('offers enum choices only up to the entitled one', () => {
+    const mode = def({ type: 'enum', allowed: ['none', 'allowlist', 'open'], merge: 'most_permissive' })
+    expect(control(mode, 'allowlist')).toEqual({ kind: 'choice', options: ['none', 'allowlist'], locked: false, required: false })
+    expect(control(mode, 'none')).toMatchObject({ options: ['none'], locked: true })
+  })
+
+  it('offers a requirement only as strict or stricter', () => {
+    const audit = def({ type: 'enum', allowed: ['off', 'warn', 'block'], merge: 'strictest' })
+    expect(control(audit, 'warn')).toEqual({ kind: 'choice', options: ['warn', 'block'], locked: false, required: true })
+    expect(control(audit, 'off')).toMatchObject({ options: ['off', 'warn', 'block'], required: false })
+  })
+
+  it('offers every choice of a preference', () => {
+    const app = def({ type: 'enum', allowed: ['vscode', 'jupyterlab'], merge: 'preference' })
+    expect(control(app, 'vscode')).toMatchObject({ options: ['vscode', 'jupyterlab'], locked: false })
+  })
+
+  it('offers only the entitled items of a list', () => {
+    const sets = def({ type: 'list', elem: 'string', merge: 'union' })
+    expect(control(sets, ['python-docs'])).toEqual({ kind: 'pick', options: ['python-docs'], locked: false })
+    expect(control(sets, [])).toEqual({ kind: 'pick', options: [], locked: true })
+    const all = def({ type: 'list', elem: 'enum', allowed: ['a', 'b'], merge: 'union', empty_means_all: true })
+    expect(control(all, [])).toEqual({ kind: 'pick', options: ['a', 'b'], locked: false })
+  })
+
+  it('hides what the dialog does not draw yet, and the templates it picks apart', () => {
+    expect(control(def({ type: 'object', merge: 'fieldwise' }), {})).toEqual({ kind: 'hidden' })
+    expect(control(def({ type: 'list', elem: 'object', merge: 'rules' }), [])).toEqual({ kind: 'hidden' })
+    expect(control(def({ key: 'igloos.allowed_templates', type: 'list', elem: 'string', merge: 'union' }), ['base'])).toEqual({ kind: 'hidden' })
+  })
+})
+
+describe('suggestName', () => {
+  it('makes a name that fits the rule from a repository name', () => {
+    expect(suggestName('Risk_Models', [])).toBe('risk-models')
+    expect(suggestName('firm/QuantResearch/pricing', [])).toBe('pricing')
+    expect(suggestName('x', [])).toBe('x-igloo')
+    expect(suggestName('', [])).toBe('workspace')
+    expect(suggestName('a'.repeat(80), [])).toHaveLength(64)
+  })
+
+  it('keeps clear of the names the person has', () => {
+    expect(suggestName('pricing', ['pricing', 'pricing-2'])).toBe('pricing-3')
+    expect(suggestName('b'.repeat(70), ['b'.repeat(64)])).toBe(`${'b'.repeat(62)}-2`)
+  })
+})
+
+describe('sections', () => {
+  it('groups the drawn fields by category and subcategory, in registry order', () => {
+    const fields = [
+      def({ key: 'igloos.cores', type: 'int', merge: 'max', subcategory: 'Size' }),
+      def({ key: 'network.network_mode', type: 'enum', allowed: ['none'], merge: 'most_permissive', category: 'network_egress', subcategory: 'Egress' }),
+      def({ key: 'features.terminal', merge: 'or', subcategory: 'Workspace features' }),
+      def({ key: 'runtimes.allowed', type: 'object', merge: 'fieldwise', category: 'languages_tools_quality' }),
+    ]
+    const ents = { 'igloos.cores': 4, 'network.network_mode': 'none', 'features.terminal': true, 'runtimes.allowed': {} }
+    const categories = [
+      { id: 'igloos_resources', name: 'Igloos & resources' },
+      { id: 'network_egress', name: 'Network & egress' },
+      { id: 'languages_tools_quality', name: 'Languages' },
+    ]
+    const got = sections(categories, fields, ents)
+    expect(got.map((s) => [s.id, s.name, s.groups.map((g) => [g.name, g.fields.map((f) => f.def.key)])])).toEqual([
+      ['igloos_resources', 'Igloos & resources', [['Size', ['igloos.cores']], ['Workspace features', ['features.terminal']]]],
+      ['network_egress', 'Network & egress', [['Egress', ['network.network_mode']]]],
+    ])
+  })
+})
+
+const ent = (key: string, value: unknown, policy?: string): Entitlement => ({
+  key,
+  value,
+  steps: policy
+    ? [
+        { layer: 'default', value: false, changed: false },
+        { layer: 'grant', value, changed: true, policy, version: 3, group: 'Developers' },
+      ]
+    : [{ layer: 'default', value, changed: false }],
+})
+
+describe('summary', () => {
+  const terminal = def({ key: 'features.terminal', label: 'Terminal', merge: 'or' })
+  const docker = def({ key: 'features.docker', label: 'Docker', merge: 'or' })
+  const mode = def({ key: 'network.network_mode', label: 'Network access', type: 'enum', allowed: ['none', 'allowlist', 'open'], merge: 'most_permissive' })
+  const cores = def({ key: 'igloos.cores', label: 'Cores per igloo', type: 'int', merge: 'max' })
+  const sets = def({ key: 'network.egress_sets', label: 'Egress sets', type: 'list', merge: 'union' })
+
+  it('sorts what the igloo will and will not be able to do, with where a capped value came from', () => {
+    const ents = new Map([
+      ['features.terminal', ent('features.terminal', true, 'Dev-Standard')],
+      ['features.docker', ent('features.docker', false)],
+      ['network.network_mode', ent('network.network_mode', 'allowlist', 'Dev-Standard')],
+      ['igloos.cores', ent('igloos.cores', 8, 'Dev-Standard')],
+      ['network.egress_sets', ent('network.egress_sets', [])],
+    ])
+    const settings = { 'features.terminal': true, 'features.docker': false, 'network.network_mode': 'allowlist', 'igloos.cores': 4, 'network.egress_sets': [] }
+    const audit = def({ key: 'audit.command_audit', label: 'Command audit', type: 'enum', allowed: ['off', 'commands'], merge: 'strictest' })
+    ents.set('audit.command_audit', ent('audit.command_audit', 'off'))
+    const gpus = def({ key: 'gpu.max_per_igloo', label: 'GPUs per igloo', type: 'int', merge: 'max' })
+    const lifetime = def({ key: 'igloos.max_lifetime_days', label: 'Igloo lifetime', type: 'int', merge: 'max', zero_is_unlimited: true })
+    ents.set('gpu.max_per_igloo', ent('gpu.max_per_igloo', 0))
+    ents.set('igloos.max_lifetime_days', ent('igloos.max_lifetime_days', 0))
+    const got = summary([terminal, docker, mode, cores, sets, audit, gpus, lifetime], ents, {
+      ...settings,
+      'audit.command_audit': 'off',
+      'gpu.max_per_igloo': 0,
+      'igloos.max_lifetime_days': 0,
+    })
+    expect(got.will).toEqual([
+      { key: 'features.terminal', text: 'Terminal', from: 'From: Developers, policy Dev-Standard v3' },
+      { key: 'network.network_mode', text: 'Network access: Allowlist', from: 'From: Developers, policy Dev-Standard v3' },
+      { key: 'igloos.cores', text: 'Cores per igloo: 4' },
+      { key: 'igloos.max_lifetime_days', text: 'Igloo lifetime: No limit' },
+    ])
+    expect(got.wont).toEqual([
+      { key: 'features.docker', text: 'Docker' },
+      { key: 'network.egress_sets', text: 'Egress sets' },
+      { key: 'gpu.max_per_igloo', text: 'GPUs per igloo' },
+    ])
+  })
+})
+
+describe('chipFor', () => {
+  it('names the group and policy for a policy step, and says the rest in words', () => {
+    expect(chipFor(ent('k', 8, 'Dev-Standard'))).toBe('From: Developers, policy Dev-Standard v3')
+    expect(chipFor(ent('k', 8))).toBeUndefined()
+  })
+})
+
+describe('progress', () => {
+  it('walks the steps, leaving Cloning out of a blank workspace', () => {
+    expect(progress('queued', true)).toEqual({ steps: ['Queued', 'Creating', 'Starting', 'Configuring', 'Cloning', 'Ready'], at: 0, done: false, failed: false })
+    expect(progress('cloning', true).at).toBe(4)
+    expect(progress('configuring', false)).toEqual({ steps: ['Queued', 'Creating', 'Starting', 'Configuring', 'Ready'], at: 3, done: false, failed: false })
+    expect(progress('running', false)).toMatchObject({ at: 4, done: true })
+  })
+
+  it('stops at an error', () => {
+    expect(progress('error', true)).toMatchObject({ failed: true, done: false })
+  })
+})

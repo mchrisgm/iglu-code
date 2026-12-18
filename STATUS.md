@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** the new-igloo dialog (row 16d).
+**Next task:** personal presets in the new-igloo dialog (row 16e).
 
 ## Open pull requests
 
-- `feat/p0-6-dashboard-cards`: igloo cards on the Dashboard (§29).
+- `feat/p0-6-new-igloo-dialog`: the new-igloo dialog (§6).
 
 ## Merged pull requests
 
@@ -140,6 +140,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#143](https://github.com/mchrisgm/iglu-code/pull/143) Git status of an igloo's repositories in the agent's status (§12.4).
 - [#144](https://github.com/mchrisgm/iglu-code/pull/144) Making igloos through the API, with the dialog's choices (§6, §12.2).
 - [#145](https://github.com/mchrisgm/iglu-code/pull/145) The demo organisation of §30 seeded in mock mode (§30).
+- [#146](https://github.com/mchrisgm/iglu-code/pull/146) Igloo cards on the Dashboard: status, start, stop and delete (§6, §29).
 
 ## P0 order of work
 
@@ -272,8 +273,9 @@ One feature is one branch and one pull request. Dependencies first.
 | 15d | Agent git status of cloned repositories, for the dirty-work warning (row 17) (D-134) | §12.4 | done (#143) |
 | 16a | Making an igloo: `POST /api/igloos` (settings checked again, `settings.tamper`, counts, unique names, Idempotency-Key) and `GET /api/igloos/choices`; running limit at start (D-135) | §6, §12.2 | done (#144) |
 | 16b | Mock seed groups and policies of §30 (All Staff, Technology, Developers, Research, Analysts, Contractors; Firm-Ceilings, Dev-Standard, Analyst-Notebook, Contractor-Basic, No-Download-No-AI) as far as built features go (D-136) | §30 | done (#145) |
-| 16c | Dashboard igloo cards with status, start, stop and delete, refreshed while busy (D-137) | §6, §29 | in review |
-| 16d | New-igloo dialog: Start from (clone a repo, blank workspace), sections drawn from the igloo settings, live validation, sticky summary, progress stepper; "Reset to my defaults" and up to 5 personal presets | §6 | |
+| 16c | Dashboard igloo cards with status, start, stop and delete, refreshed while busy (D-137) | §6, §29 | done (#146) |
+| 16d | New-igloo dialog: Start from (clone a repo, blank workspace), sections drawn from the igloo settings, live validation, sticky summary with policy chips, Request access on locked items, "Reset to my defaults", progress stepper (D-138) | §6 | in review |
+| 16e | Up to 5 personal presets in the new-igloo dialog ("Save as my preset", validated again on use) | §6 | |
 | 17 | Save state ("Finish work"), with the dirty-work warning on delete, reset, restore and transfer (needs git status, row 15) | §12.8 | |
 | 18 | Workspace proxy, with `last_active_at` and idle stop (D-129) | §20, §12.5 | |
 | 19 | P0 close: `ponytail-audit`, ship checklist, fixes, tier summary | | |
@@ -288,6 +290,12 @@ for each feature lands in that feature's PR (§30).
 
 ## Known gaps
 
+- New-igloo dialog (D-138): "Start from" offers clone and blank (projects and new
+  repositories are P1, §10.1). VM sizes, runtimes and data access rules take their
+  defaults until VMs, runtimes and data sources land (P1); `.iglu.yml` suggestions with
+  §11.1, "Open in new igloo" from a repo or PR with the repo browser, capacity, cost and
+  budget status in the summary with §14 and §5.8, template vulnerability summaries with
+  §12.7. Presets are row 16e.
 - `apply-config` covers code-server's download, upload and telemetry flags and sudo.
   The extension gallery and allowlist, proxy variables, registry files and CA bundles
   come with registries and the egress proxy (§9, §7, P1); the command-audit hook,

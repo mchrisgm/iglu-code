@@ -3362,3 +3362,37 @@ themselves, "including nested groups". It does not say what
   read out once through a polite live region. shortcut: polling, not a push channel;
   move to server-sent events with the live operations console (§19.5, P1).
 
+
+## D-138: The new-igloo dialog (§6)
+
+- **Controls come from the entitlement, never beyond it.** Each igloo setting is drawn
+  by its type and merge rule: numbers from the setting's minimum to the entitled
+  maximum (no upper bound where 0 means no limit, and then 0 is not offered below a
+  set limit), switches that only an entitled person can turn on, enum choices up to
+  the entitled one (from it upwards for requirements such as command audit, which show
+  "required by policy"), and lists as ticks of the entitled items. Something the person
+  has none of shows locked, with Request access when the field can be asked for
+  (§5.5), opening the same request dialog as the Access page.
+- **Sections follow the registry's categories** of the igloo settings, in its order,
+  then its subcategories, instead of a hand-written list per §6 heading: a new igloo
+  setting appears without UI work. Objects (VM sizes, runtimes) and data access rules
+  are not drawn yet and take their defaults. shortcut: their controls come with VMs,
+  runtimes and data sources (P1).
+- **Live check:** 300 ms after the last change the dialog posts the drawn settings to
+  `validate-settings`; each violation shows on its field and Create waits until none
+  are left. Create sends an `Idempotency-Key` that stays the same for the same body, so
+  a retry after a lost answer cannot make two igloos.
+- **Summary:** "will" and "will not be able to" lines for each drawn setting, with a
+  "From: group, policy vN" chip wherever the choice sits at the entitlement and a
+  policy decided it. Requirements are left out of the summary: the form says them.
+  Create, Cancel and "Reset to my defaults" sit at the end of the summary, which is
+  sticky on wide screens and follows the form on narrow ones.
+- **Name:** made from the first repository's name (or `workspace`) to fit the naming
+  rule, with `-2`, `-3` against the person's igloo names, until they type their own.
+- **Layout:** a large dialog variant, wide on a desk and a full-screen sheet below
+  40rem; Escape or Cancel with changes asks "Discard this igloo?" first.
+- **After Create** the dialog follows the igloo every 2 seconds through Queued,
+  Creating, Starting, Configuring, Cloning (only with repositories) and Ready, or
+  shows where it failed; it can be closed while the card carries on.
+- **Presets** ("Save as my preset", up to 5) need a table and an API, so they are their
+  own slice (row 16e).

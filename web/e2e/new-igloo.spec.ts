@@ -1,0 +1,77 @@
+import type { Page } from '@playwright/test'
+import { expect, overflow, scan, settled, signInAs, test } from './helpers'
+
+const shot = async (page: Page, name: string, project: string) => {
+  if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/${name}-${project}.png`, fullPage: true })
+}
+
+// People no other test makes igloos for, one per project: both may clone the
+// Azure DevOps repositories and make up to four igloos.
+const people: Record<string, string> = { desktop: 'Alice Adams', 'phone-360': 'Bob Brown' }
+
+const removeAll = (page: Page) =>
+  page.evaluate(async () => {
+    const list = async () => ((await (await fetch('/api/igloos')).json()) as { igloos: { id: string; name: string }[] }).igloos
+    for (const i of await list()) await fetch(`/api/igloos/${i.id}?confirm=${i.name}`, { method: 'DELETE' })
+    for (let tries = 0; (await list()).length > 0 && tries < 100; tries++) await new Promise((r) => setTimeout(r, 200))
+  })
+
+test('the new-igloo dialog offers only what the person may choose and follows the igloo to Ready', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  await signInAs(page, 'Microsoft', people[project])
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  await removeAll(page)
+  await page.reload()
+
+  await page.getByRole('button', { name: 'New igloo' }).click()
+  const dialog = page.getByRole('dialog', { name: 'New igloo' })
+  await dialog.getByRole('combobox', { name: 'Repository' }).selectOption({ label: 'firm/QuantResearch/pricing' })
+  await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('pricing')
+  await expect(dialog.getByRole('combobox', { name: 'Branch' })).toBeEnabled()
+
+  // A size within the entitlement; the summary says where the caps come from.
+  const cores = dialog.getByRole('spinbutton', { name: 'Cores per igloo' })
+  await cores.fill('2')
+  await dialog.getByRole('spinbutton', { name: 'Memory per igloo (MB)' }).fill('4096')
+  await dialog.getByRole('spinbutton', { name: 'Disk per igloo (GB)' }).fill('20')
+  const summary = dialog.getByRole('complementary', { name: 'Summary' })
+  await expect(summary).toContainText('This igloo will be able to…')
+  await expect(summary).toContainText('Cores per igloo: 2')
+  await expect(summary).toContainText(/From: \w+, policy [\w-]+ v\d+/)
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  await shot(page, 'new-igloo', project)
+
+  // More than the entitlement is refused by the live check, and Create waits.
+  const create = dialog.getByRole('button', { name: 'Create igloo' })
+  await cores.fill('99')
+  await expect(dialog.getByText('This is beyond what you may choose.')).toBeVisible()
+  await expect(create).toBeDisabled()
+  await cores.fill('2')
+  await expect(create).toBeEnabled()
+
+  // Escape with changes asks first.
+  await page.keyboard.press('Escape')
+  const discard = page.getByRole('dialog', { name: 'Discard this igloo?' })
+  await expect(discard).toBeVisible()
+  await discard.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(discard).toBeHidden()
+  await expect(dialog).toBeVisible()
+
+  await create.click()
+  const making = page.getByRole('dialog', { name: 'Making pricing' })
+  await expect(making.getByRole('listitem').first()).toContainText('Queued')
+  await expect(making.getByText('pricing is ready.')).toBeVisible({ timeout: 30_000 })
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  await shot(page, 'new-igloo-progress', project)
+  await making.getByRole('button', { name: 'Close', exact: true }).last().click()
+  await expect(making).toBeHidden()
+
+  const card = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'pricing' }) })
+  await expect(card).toContainText('Running')
+  await expect(card).toContainText('2 cores · 4 GB memory · 20 GB disk')
+  await expect(card).toContainText('firm/QuantResearch/pricing')
+  await removeAll(page)
+})

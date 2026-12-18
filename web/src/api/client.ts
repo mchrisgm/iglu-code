@@ -57,8 +57,8 @@ export type Role = components['schemas']['Role']
 export type RoleImpact = components['schemas']['RoleImpact']
 
 /** Sends a change with a JSON body and returns the JSON answer, or nothing for an empty one. The server checks its Origin. */
-export async function sendJSON<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
-  const res = await call(path, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+export async function sendJSON<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
+  const res = await call(path, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) })
   return (res.status === 204 ? undefined : await res.json()) as T
 }
 export type AssignmentScope = components['schemas']['AssignmentScope']
