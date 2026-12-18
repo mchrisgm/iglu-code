@@ -1,8 +1,11 @@
 package registry
 
-// definitions is the registry. Each setting is added by the feature that reads
-// it, with its key in the spec's matching category (spec §5.7).
-var definitions = []Definition{
+// definitions is the registry: the global settings, then the policy fields.
+var definitions = append(globalSettings, policyFields...)
+
+// globalSettings are added by the feature that reads each one, with its key in
+// the spec's matching category (spec §5.7).
+var globalSettings = []Definition{
 	{
 		Key:         "system.auto_migrate",
 		Label:       "Apply database migrations on startup",
@@ -218,6 +221,9 @@ var definitions = []Definition{
 	},
 }
 
-var yes = true
+var (
+	yes  = true
+	zero = new(float64)
+)
 
 func seconds(n float64) *float64 { return &n }

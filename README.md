@@ -133,6 +133,52 @@ Entra. See [Roles through Entra PIM groups](docs/admin/roles.md#roles-through-en
 
 Recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
 
+## Hard and advisory controls
+
+A policy field marked **hard** is enforced where the user cannot reach it: by the
+server, the hypervisor's firewall, the egress proxy or the credentials Iglu issues.
+One marked **advisory** is best effort, because people control their own igloo and
+could work around it (spec §5.6). The table is generated from the settings registry.
+
+<!-- control-table:start (generated from internal/registry by `make generate`) -->
+| Policy field | What it controls | Control |
+|---|---|---|
+| `igloos.max_igloos` | Igloos per person | hard |
+| `igloos.max_running_igloos` | Running igloos per person | hard |
+| `igloos.max_pr_igloos` | Pull request igloos per person | hard |
+| `igloos.cores` | Cores per igloo | hard |
+| `igloos.memory_mb` | Memory per igloo | hard |
+| `igloos.disk_gb` | Disk per igloo | hard |
+| `igloos.max_lifetime_days` | Igloo lifetime | hard |
+| `igloos.idle_stop_minutes` | Stop when idle after | hard |
+| `igloos.allowed_templates` | Templates | hard |
+| `network.network_mode` | Network access | hard |
+| `network.egress_sets` | Egress sets | hard |
+| `network.extra_domains` | Extra domains | hard |
+| `features.terminal` | Terminal | advisory |
+| `features.extensions` | Editor extensions | advisory |
+| `features.extension_allowlist` | Extension allowlist | advisory |
+| `features.sudo` | Administrator rights in the igloo | hard |
+| `features.docker` | Docker | hard |
+| `features.snapshots` | Save points | hard |
+| `features.reset` | Reset | hard |
+| `features.file_upload` | File upload | hard |
+| `features.file_download` | File download | hard |
+| `features.duplicate` | Duplicate igloos | hard |
+| `features.transfer` | Transfer igloos | hard |
+| `features.export` | Export igloos | hard |
+| `audit.command_audit` | Command audit | advisory |
+| `audit.session_recording` | Desktop session recording | hard |
+| `hygiene.secret_scanning` | Secret scanning | advisory |
+| `sharing.share_view` | Share a view | hard |
+| `sharing.share_scope` | Share with | hard |
+| `sharing.share_max_days` | Longest share | hard |
+| `sync.settings_sync` | Settings sync | hard |
+| `sync.dotfiles` | Dotfiles | hard |
+| `sync.local_ide` | Local editor | hard |
+| `budget.hard_budget_stop` | Stop at the budget | hard |
+<!-- control-table:end -->
+
 ## Not implemented
 
 Everything beyond the server skeleton, its database layer and the health endpoints. The order of work is in [STATUS.md](STATUS.md).

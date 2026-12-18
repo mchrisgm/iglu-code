@@ -166,3 +166,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
   added by hand.
 - People who own a group but hold no admin role get the Admin link, showing
   Groups only, so they can find and staff their groups.
+- The first policy fields (igloo counts and sizes, network, workspace features,
+  file transfer, sharing, requirements such as command audit) are in the settings
+  registry with their merge rules, and the README lists which are hard controls
+  and which are advisory.

@@ -4,7 +4,7 @@
 // types, are generated from this package so they cannot drift.
 package registry
 
-//go:generate go run ./gen ../../docs/settings-reference.md
+//go:generate go run ./gen ../../docs/settings-reference.md ../../README.md
 
 // Type is the kind of value a setting holds.
 type Type string
@@ -87,8 +87,11 @@ type Definition struct {
 
 	// Value. Default is the Go value that marshals to the default JSON. Min and
 	// Max bound int and number values, and duration values in seconds. Pattern
-	// constrains string values; Allowed lists enum values; Elem is the element
-	// type of a list.
+	// constrains string values; Elem is the element type of a list. Allowed
+	// lists enum values in order: for a policy field, from least to most
+	// permissive, or for a requirement (merge strictest) from least to most
+	// strict, so a merge can compare them (spec §5.2). ZeroIsUnlimited marks a
+	// number where 0 means no limit, such as a lifetime of 0 days.
 	Type    Type
 	Default any
 	Min     *float64
@@ -97,6 +100,8 @@ type Definition struct {
 	Allowed []string
 	Elem    Type
 	Unit    string
+
+	ZeroIsUnlimited bool
 
 	// Placement in the dashboard.
 	Category    string // a Category ID
