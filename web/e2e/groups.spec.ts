@@ -81,3 +81,65 @@ test('an auditor reads groups, and someone without a role or a group of their ow
   await page.goto('/admin/groups/00000000-0000-0000-0000-000000000000')
   await expect(page.getByRole('heading', { name: /You don’t have access to this group|There is no such group/ })).toBeVisible()
 })
+
+test('an admin previews a pasted list, adds the people who match, and removes one', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const team = `Team ${project}`
+  await signInAs(page, 'Microsoft', 'Dave Diaz')
+  await signInAs(page, 'Microsoft', 'Erin Evans')
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/groups')
+  await expect(page.getByRole('list', { name: 'Groups' })).toBeVisible()
+  const id = await ensureGroup(page, team)
+  // Start from nobody added by hand, whatever an earlier run left.
+  await page.evaluate(async (id) => {
+    const { members } = (await (await fetch(`/api/admin/groups/${id}/members`)).json()) as { members: { user: { id: string }; direct: boolean }[] }
+    for (const m of members.filter((m) => m.direct)) await fetch(`/api/admin/groups/${id}/members/${m.user.id}`, { method: 'DELETE' })
+  }, id)
+  await page.goto(`/admin/groups/${id}`)
+  await expect(page.getByText('Nobody is in this group yet')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Add people' }).click()
+  const dialog = page.getByRole('dialog', { name: `Add people to ${team}` })
+  await dialog.getByRole('button', { name: 'Preview' }).click()
+  await expect(dialog.getByText('Enter at least one sign-in name, email address or GitHub login.')).toBeVisible()
+  await dialog.getByRole('textbox', { name: 'People' }).fill('dave@firm.example, ERIN@firm.example\nnobody@firm.example\ndave@firm.example')
+  await dialog.getByRole('button', { name: 'Preview' }).click()
+  const entries = dialog.getByRole('list', { name: 'Entries' })
+  await expect(entries.getByRole('listitem')).toHaveCount(4)
+  await expect(entries).toContainText('Will add Dave Diaz')
+  await expect(entries).toContainText('Will add Erin Evans')
+  await expect(entries).toContainText('Skipped: nobody who has signed in to Iglu matches')
+  await expect(entries).toContainText('Skipped: Dave Diaz is named earlier in the list')
+  await expect(dialog.getByRole('status')).toHaveText('2 of 4 entries can be added. The rest are skipped.')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  await shot(page, 'group-add-preview', project)
+
+  await dialog.getByRole('button', { name: 'Add 2 people' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText('Added 2 people.')).toBeVisible()
+  const members = page.getByRole('list', { name: 'Members' })
+  await expect(members.getByRole('listitem')).toHaveCount(2)
+  await expect(members.getByRole('listitem').filter({ hasText: 'Dave Diaz' })).toContainText('Added by Carol Clark')
+
+  await page.getByRole('button', { name: 'Remove Dave Diaz' }).click()
+  const confirm = page.getByRole('dialog', { name: `Remove Dave Diaz from ${team}?` })
+  await expect(confirm).toContainText('They stop being a member at once')
+  await confirm.getByRole('button', { name: 'Remove member' }).click()
+  await expect(page.getByText('Removed Dave Diaz.')).toBeVisible()
+  await expect(members.getByRole('listitem')).toHaveCount(1)
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  await shot(page, 'group-members-managed', project)
+})
+
+test('someone who reads groups but cannot manage members gets no buttons for it', async ({ page }) => {
+  await signInAs(page, 'Microsoft', 'Erin Evans') // auditor
+  await page.goto('/admin/groups')
+  await page.getByRole('list', { name: 'Groups' }).getByRole('link').filter({ hasNotText: 'Everyone' }).first().click()
+  await expect(page.getByRole('heading', { level: 2, name: 'Members' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add people' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Remove / })).toHaveCount(0)
+})

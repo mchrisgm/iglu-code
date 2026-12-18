@@ -161,3 +161,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Admin → Groups lists the groups you can read, with search, and each group's
   page shows where it sits, who owns it, what it is linked to and every member
   with how they are in it: added by hand, through a link, or from a group below.
+- A group's page adds people from a pasted list or a CSV file, with a preview of
+  what happens to each entry and an optional end date, and removes members
+  added by hand.

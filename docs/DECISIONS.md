@@ -1860,5 +1860,26 @@ themselves, "including nested groups". It does not say what
   already limited to the groups the reader can see.
 - **Navigation**: "Groups" sits in the admin sections for `groups.read`.
   Owners without a role can open `/admin/groups` (the API lets them, D-077),
-  but nothing links there for them yet; that entry point comes with 11d2.
+  but nothing links there for them yet; that entry point is row 11d3.
+
+## D-082: Managing a group's members from its page (§5.1, §29)
+
+- **Whether to offer it**: `GET /api/admin/groups/{group}` carries
+  `can_manage_members`, decided as the member routes decide
+  (`groups.members.manage` for the group, or owning it) and always false for a
+  built-in group. The browser cannot tell owning from the permissions list, and
+  the server stays the only judge: the routes still check every change.
+- **One form for a list and a CSV file**: both go to the import route (D-075).
+  Picking a file puts its text in the box and reads it as CSV, so the person
+  sees exactly what is sent. Adding one person is a list of one; there is no
+  separate people picker.
+- **Preview first, always**: the only way to add is from a preview, and editing
+  the list, the file or the end date drops the preview. The button says how
+  many people it adds.
+- **Removing** is offered only for memberships added by hand, and confirmed. The
+  dialog says when the person stays a member through a link or a group below.
+- **Step-up**: a stale sign-in opens the sign-in-again dialog; the typed list is
+  not kept (a `shortcut:` comment in `GroupMembers.tsx`).
+- **Dialogs** space their fields with the body's grid gap (one change in the
+  design system's dialog), as forms with several fields now appear in them.
 

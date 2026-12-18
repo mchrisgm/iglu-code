@@ -53,6 +53,22 @@ func TestAnOwnerSeesTheirGroupsAndManagesTheirMembersWithoutARole(t *testing.T) 
 		want("GET members of "+id, call(s, http.MethodGet, base+"/"+id+"/members", dave), status)
 	}
 
+	// The group's page says whether its members can be managed from it.
+	manages := func(id string, session *http.Cookie) bool {
+		t.Helper()
+		return decode[GroupDetail](t, call(s, http.MethodGet, base+"/"+id, session)).CanManageMembers
+	}
+	if !manages(quants, dave) || manages(rates, dave) {
+		t.Errorf("an owner manages members of = owned %v, below %v; want true, false", manages(quants, dave), manages(rates, dave))
+	}
+	carol := signIn(t, s, "microsoft", "carol") // admin
+	if !manages(risk, carol) || manages(everyone, carol) {
+		t.Errorf("an admin manages members of = Risk %v, Everyone %v; want true, false", manages(risk, carol), manages(everyone, carol))
+	}
+	if manages(risk, signIn(t, s, "microsoft", "erin")) { // auditor: reads groups only
+		t.Error("an auditor manages members of Risk")
+	}
+
 	// Editing: the members of a group Dave owns himself.
 	add := fmt.Sprintf(`{"users":[%q]}`, bobID)
 	want("adding to an owned group", send(s, http.MethodPost, base+"/"+quants+"/members", add, dave), http.StatusNoContent)

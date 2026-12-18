@@ -558,6 +558,11 @@ type GroupDetail struct {
 	// Builtin Built-in groups ship with Iglu and cannot be changed or deleted.
 	Builtin bool `json:"builtin"`
 
+	// CanManageMembers Whether the reader may add, import and remove this group's
+	// members: `groups.members.manage` for the group, or owning it.
+	// Always false for a built-in group.
+	CanManageMembers bool `json:"can_manage_members"`
+
 	// Children The groups nested under this one.
 	Children []NamedRef `json:"children"`
 

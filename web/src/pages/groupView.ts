@@ -1,4 +1,4 @@
-import type { Group, GroupLink, GroupMember } from '../api/client'
+import type { Group, GroupImportRow, GroupLink, GroupMember } from '../api/client'
 import { expiry } from './assignmentView'
 
 /** A link to a provider's group, in words. */
@@ -25,3 +25,23 @@ export function groupMatches(g: Group, typed: string): boolean {
   const q = typed.trim().toLowerCase()
   return q === '' || g.name.toLowerCase().includes(q) || g.cost_centre.toLowerCase().includes(q)
 }
+
+/** What an import does with one entry, in words. */
+export function importOutcome(row: GroupImportRow): string {
+  const name = row.user?.name ?? row.input
+  switch (row.status) {
+    case 'ok':
+      return `Will add ${name}`
+    case 'already_member':
+      return `${name} is a member already; gets the new end date`
+    case 'duplicate':
+      return `Skipped: ${name} is named earlier in the list`
+    case 'not_found':
+      return 'Skipped: nobody who has signed in to Iglu matches'
+    case 'ambiguous':
+      return 'Skipped: matches more than one person'
+  }
+}
+
+/** How many people applying the import adds or gives the new end date. */
+export const importAdds = (rows: GroupImportRow[]): number => rows.filter((r) => r.status === 'ok' || r.status === 'already_member').length

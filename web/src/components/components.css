@@ -169,6 +169,11 @@
   transition: border-color var(--motion-fast) var(--ease-settle);
 }
 
+.field__input--area {
+  padding: var(--space-2) var(--space-3);
+  resize: vertical;
+}
+
 .field__input::placeholder {
   color: var(--color-text-secondary);
   opacity: 1;
@@ -267,6 +272,8 @@
 }
 
 .dialog__body {
+  display: grid;
+  gap: var(--space-4);
   padding: var(--space-3) var(--space-4) 0;
 }
 

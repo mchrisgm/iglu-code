@@ -1436,6 +1436,12 @@ export interface components {
         };
         GroupDetail: components["schemas"]["Group"] & {
             links: components["schemas"]["GroupLink"][];
+            /**
+             * @description Whether the reader may add, import and remove this group's
+             *     members: `groups.members.manage` for the group, or owning it.
+             *     Always false for a built-in group.
+             */
+            can_manage_members: boolean;
         };
         GroupMember: {
             user: components["schemas"]["NamedRef"];
