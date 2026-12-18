@@ -2,9 +2,12 @@ package agent
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
@@ -45,9 +48,9 @@ func TestRepoStatusSaysWhatWouldBeLost(t *testing.T) {
 	want := []agentapi.RepoStatus{
 		{Dir: "clean", Branch: "main", Upstream: true},
 		// feature has no upstream: its one commit is on no remote.
-		{Dir: "dirty", Branch: "feature", Changed: 1, Unpushed: 1},
+		{Dir: "dirty", Branch: "feature", Changed: 1, Unpushed: 1, Files: []string{"notes.txt"}},
 	}
-	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("status = %+v, want like %+v", got, want)
 	}
 	if !got[1].Dirty() || got[0].Dirty() {
@@ -58,5 +61,24 @@ func TestRepoStatusSaysWhatWouldBeLost(t *testing.T) {
 func TestRepoStatusOfNoWorkFolderIsEmpty(t *testing.T) {
 	if got := (Git{WorkDir: filepath.Join(t.TempDir(), "none"), Run: localGit}).status(context.Background()); len(got) != 0 {
 		t.Errorf("status = %+v", got)
+	}
+}
+
+func TestParseStatusNamesChangedFilesUpToALimit(t *testing.T) {
+	out := "# branch.oid abc\n# branch.head main\n" +
+		"1 .M N... 100644 100644 100644 aaa bbb src/a file.go\n" +
+		"2 R. N... 100644 100644 100644 aaa bbb R100 new.go\told.go\n" +
+		"u UU N... 100644 100644 100644 100644 aaa bbb ccc both.go\n" +
+		"? draft.md\n"
+	r := parseStatus("app", []byte(out))
+	if want := []string{"src/a file.go", "new.go", "both.go", "draft.md"}; r.Changed != 4 || !reflect.DeepEqual(r.Files, want) {
+		t.Errorf("parsed %+v, want files %v", r, want)
+	}
+	var many strings.Builder
+	for i := range maxFiles + 5 {
+		fmt.Fprintf(&many, "? f%d\n", i)
+	}
+	if r := parseStatus("app", []byte(many.String())); r.Changed != maxFiles+5 || len(r.Files) != maxFiles {
+		t.Errorf("%d changed, %d named", r.Changed, len(r.Files))
 	}
 }

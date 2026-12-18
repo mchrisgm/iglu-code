@@ -60,6 +60,15 @@ func (g Git) status(ctx context.Context) []agentapi.RepoStatus {
 	return repos
 }
 
+// maxFiles is how many changed files a repository's status names; Changed
+// still counts them all.
+const maxFiles = 20
+
+// pathFields is how many space-separated fields come before the path in
+// each kind of porcelain v2 entry: ordinary, renamed or copied, unmerged,
+// untracked.
+var pathFields = map[byte]int{'1': 8, '2': 9, 'u': 10, '?': 1}
+
 // parseStatus reads git status --porcelain=v2 --branch.
 func parseStatus(dir string, out []byte) agentapi.RepoStatus {
 	r := agentapi.RepoStatus{Dir: dir}
@@ -77,6 +86,12 @@ func parseStatus(dir string, out []byte) agentapi.RepoStatus {
 		case strings.HasPrefix(line, "#"), line == "":
 		default:
 			r.Changed++
+			if n, ok := pathFields[line[0]]; ok && len(r.Files) < maxFiles {
+				if f := strings.SplitN(line, " ", n+1); len(f) == n+1 {
+					path, _, _ := strings.Cut(f[n], "\t") // a rename's original path follows a tab
+					r.Files = append(r.Files, path)
+				}
+			}
 		}
 	}
 	return r

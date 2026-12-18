@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** save state, "Finish work" (row 17).
+**Next task:** Resume from a save point and the save-point list on the igloo (row 17b).
 
 ## Open pull requests
 
-- `feat/p0-6-igloo-presets`: personal presets in the new-igloo dialog (§6).
+- `feat/p0-12.8-finish-work`: Finish work, Resume, autosave interval and the unsaved-work warning (§12.8).
 
 ## Merged pull requests
 
@@ -142,6 +142,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#145](https://github.com/mchrisgm/iglu-code/pull/145) The demo organisation of §30 seeded in mock mode (§30).
 - [#146](https://github.com/mchrisgm/iglu-code/pull/146) Igloo cards on the Dashboard: status, start, stop and delete (§6, §29).
 - [#147](https://github.com/mchrisgm/iglu-code/pull/147) The new-igloo setup dialog (§6).
+- [#148](https://github.com/mchrisgm/iglu-code/pull/148) Personal presets in the new-igloo dialog (§6).
 
 ## P0 order of work
 
@@ -276,8 +277,9 @@ One feature is one branch and one pull request. Dependencies first.
 | 16b | Mock seed groups and policies of §30 (All Staff, Technology, Developers, Research, Analysts, Contractors; Firm-Ceilings, Dev-Standard, Analyst-Notebook, Contractor-Basic, No-Download-No-AI) as far as built features go (D-136) | §30 | done (#145) |
 | 16c | Dashboard igloo cards with status, start, stop and delete, refreshed while busy (D-137) | §6, §29 | done (#146) |
 | 16d | New-igloo dialog: Start from (clone a repo, blank workspace), sections drawn from the igloo settings, live validation, sticky summary with policy chips, Request access on locked items, "Reset to my defaults", progress stepper (D-138) | §6 | done (#147) |
-| 16e | Up to 5 personal presets in the new-igloo dialog ("Save as my preset", validated again on use) (D-139) | §6 | in review |
-| 17 | Save state ("Finish work"), with the dirty-work warning on delete, reset, restore and transfer (needs git status, row 15) | §12.8 | |
+| 16e | Up to 5 personal presets in the new-igloo dialog ("Save as my preset", validated again on use) (D-139) | §6 | done (#148) |
+| 17a | Finish work (unsaved-work check with changed files, save `save-…` or replace one when full, stop, `saved`), Resume re-applying settings, live autosaves every `autosave_interval_hours`, the warning on Finish and Delete (D-140) | §12.8 | in review |
+| 17b | Resume from a chosen save point, the igloo's save-point list (live autosaves marked crash-consistent), the warning on reset and restore | §12.8 | |
 | 18 | Workspace proxy, with `last_active_at` and idle stop (D-129) | §20, §12.5 | |
 | 19 | P0 close: `ponytail-audit`, ship checklist, fixes, tier summary | | |
 
@@ -303,8 +305,12 @@ for each feature lands in that feature's PR (§30).
   secret scanning and settings sync with their features (D-123).
 - Templates are built by hand until `scripts/build-template.sh` and template versioning
   (§12.7, P1); `docs/admin/proxmox.md` says what a template needs (CA, agent, key).
-- Agent tokens are not yet rotated on resume or revoked on quarantine; that comes with
-  resume (§12.8, row 17) and quarantine (§15, P1) (D-122).
+- Agent tokens are not yet rotated on resume or revoked on quarantine; the agent has no
+  way to take a new control token yet, so both come with quarantine and agent updates
+  (§15, P1) (D-122, D-140).
+- Finish work (D-140) does not yet warn about running jobs (§23), export settings sync
+  (§26) or record the save point's size for metering (§14); those come with their
+  features in P1. Transfer's warning comes with transfer.
 - Docker igloos get `nesting=1` but not `keyctl=1`, which Proxmox reserves for
   `root@pam`; it needs iglu-hostd ([#128](https://github.com/mchrisgm/iglu-code/issues/128), D-120).
 - Audit events are not written when the keyring cannot open a stored audit key

@@ -315,3 +315,63 @@ func TestDeletingAnIglooNeedsItsNameTyped(t *testing.T) {
 		}
 	}
 }
+
+func TestFinishWorkThroughTheAPI(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	alice := signIn(t, s, "microsoft", "alice")
+	dave := signIn(t, s, "microsoft", "dave")
+	fake := proxmox.NewFake(9000)
+	s.igloos = igloos.New(pool, fake, s.audit, nil, 20000, 29999)
+	upid, err := fake.Clone(ctx, proxmox.CloneRequest{Node: proxmox.FakeNode, Template: 9000, NewID: 20001, Hostname: "iglu-alpha"})
+	if err == nil {
+		err = fake.Wait(ctx, upid)
+	}
+	if err == nil {
+		upid, err = fake.Start(ctx, proxmox.FakeNode, 20001)
+	}
+	if err == nil {
+		err = fake.Wait(ctx, upid)
+	}
+	var id string
+	if err == nil {
+		err = pool.QueryRow(ctx, `INSERT INTO igloos (owner_id, name, status, node, vmid)
+			SELECT id, 'alpha', 'running', $1, 20001 FROM users WHERE display_name = 'Alice Adams' RETURNING id::text`, proxmox.FakeNode).Scan(&id)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := "/api/igloos/" + id
+
+	// An agent that cannot be reached tells nothing either way.
+	rec := call(s, http.MethodGet, base+"/unsaved-work", alice)
+	if got := decode[UnsavedWork](t, rec); rec.Code != http.StatusOK || got.Checked || len(got.Repos) != 0 {
+		t.Errorf("unsaved work = %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(s, http.MethodGet, base+"/unsaved-work", dave); rec.Code != http.StatusNotFound {
+		t.Errorf("Dave asking = %d", rec.Code)
+	}
+	if rec := sendJSONKeyed(s, base+"/finish", "", `{"note":"line\nbreak"}`, alice); rec.Code != http.StatusBadRequest {
+		t.Errorf("a note with a line break = %d", rec.Code)
+	}
+	if rec := sendJSONKeyed(s, base+"/finish", "", `{}`, dave); rec.Code != http.StatusNotFound {
+		t.Errorf("Dave finishing = %d", rec.Code)
+	}
+	rec = sendJSONKeyed(s, base+"/finish", "finish-1", `{"note":"end of day"}`, alice)
+	if rec.Code != http.StatusAccepted || decode[Igloo](t, rec).Status != IglooStatusSaving {
+		t.Fatalf("finish = %d %s", rec.Code, rec.Body)
+	}
+	if got := settled(t, pool, id, "saving"); got != "saved" {
+		t.Fatalf("after finishing the igloo is %s", got)
+	}
+	rec = call(s, http.MethodGet, base+"/save-points", alice)
+	points := decode[struct {
+		SavePoints []SavePoint `json:"save_points"`
+	}](t, rec).SavePoints
+	if len(points) != 1 || points[0].Kind != Auto || points[0].Note != "end of day" {
+		t.Errorf("save points after finishing with none named allowed: %+v", points)
+	}
+	if rec := sendJSONKeyed(s, base+"/finish", "", `{}`, alice); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "busy" {
+		t.Errorf("finishing a saved igloo = %d %s", rec.Code, rec.Body)
+	}
+}

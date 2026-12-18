@@ -26,6 +26,7 @@ type dialled struct {
 	synced        int
 	cloned        []agentapi.CloneRequest
 	cloneErr      error
+	repos         []agentapi.RepoStatus
 }
 
 func (d *dialled) Sync(context.Context) error {
@@ -51,7 +52,7 @@ func (d *dialled) Status(context.Context) (agentapi.Status, error) {
 		return agentapi.Status{}, errors.New("connection refused")
 	}
 	d.statusAnswers++
-	return agentapi.Status{Version: "2026.12.1"}, nil
+	return agentapi.Status{Version: "2026.12.1", Repos: d.repos}, nil
 }
 
 // enrolled builds an igloo, enrols it and returns its credentials and a

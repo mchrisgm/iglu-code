@@ -110,6 +110,8 @@ type RepoStatus struct {
 	// commits ahead of it, or without one, its commits on no remote.
 	Upstream bool `json:"upstream"`
 	Unpushed int  `json:"unpushed"`
+	// Files names the first of the changed files, as git status gives them.
+	Files []string `json:"files,omitempty"`
 }
 
 // Dirty says the repository holds work that is on no remote.

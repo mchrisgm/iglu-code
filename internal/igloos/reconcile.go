@@ -32,9 +32,9 @@ type Entitlements interface {
 // Reconciler keeps running igloos as their settings and their owners'
 // entitlements say (spec §12.5).
 // shortcut: settings re-clamping, the agent configuration, the baseline
-// firewall, resources waiting for a restart, lifetime, suspended owners
-// and blocked templates only. Drive mounts (§8.5, P1), idle stop (row 18),
-// budgets, PR cleanup, autosave intervals and the rest join the loop with
+// firewall, resources waiting for a restart, lifetime, suspended owners,
+// blocked templates and autosave intervals only. Drive mounts (§8.5, P1),
+// idle stop (row 18), budgets, PR cleanup and the rest join the loop with
 // their own features.
 type Reconciler struct {
 	svc     *Service
@@ -132,6 +132,12 @@ func (r *Reconciler) deleteLongSuspended(ctx context.Context) {
 func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error {
 	if parked, err := r.rules(ctx, t); err != nil || parked {
 		return err
+	}
+	if due, err := autosaveDue(t.SettingsJson, t.StatusAt.Time, r.svc.Now()); err != nil || due {
+		if err == nil {
+			_, err = r.svc.Autosave(ctx, t.ID.String())
+		}
+		return err // the rest waits for the next pass, once it is running again
 	}
 	settings, err := r.reclamp(ctx, t)
 	if err != nil {

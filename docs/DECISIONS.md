@@ -3410,3 +3410,43 @@ themselves, "including nested groups". It does not say what
 - **Endpoints** sit under `/api/me/igloo-presets` (list, save, delete). They are not
   audited: a preset is a personal convenience that grants nothing, like a muted
   notice kind.
+
+## D-140: Finish work, Resume and the autosave interval (§12.8)
+
+- **Finish is one action on the igloo** (`POST /api/igloos/{id}/finish`, 202, then
+  `saving` and `saved`), like the other lifecycle actions: CAS on the status, audited
+  as `igloo.finish`, the work in the background. It flushes the disks, stops the
+  container as Stop does, and takes `save-<UTC time>` with the note. With
+  `saving.save_points_max` 0 the save is an autosave (`auto-…`, pruned to three), so
+  a person without named save points can still finish.
+- **Unsaved work is checked on the server too.** Before anything changes, Iglu asks the
+  agent's `/status` and refuses with 409 `unsaved_work` (the repositories in
+  `details.repos`) unless `save_anyway`. The dialog asks first through
+  `GET /api/igloos/{id}/unsaved-work`, so the person sees the list before choosing;
+  the server check catches a change made in between. An agent that does not answer
+  is not a reason to refuse: nothing is known, and Finish goes ahead.
+- **Changed files are named.** §12.8 asks for the repositories and files. The agent's
+  git status now names the first 20 changed paths per repository from porcelain v2
+  (ordinary, renamed, unmerged and untracked entries) and still counts them all, so a
+  repository with thousands of changes does not make a huge answer.
+- **Full save points:** 409 `save_points_full`; the dialog then lists the named save
+  points and sends `replace`. The old one is deleted after the stop and before the new
+  snapshot, so a failure in between leaves one fewer save point, never one too many.
+  A replacement on an igloo on legal hold is refused (`kept`).
+- **Resume is Start on a saved igloo**, labelled Resume on the card. Every start now
+  re-applies the igloo's current settings through the agent after it answers (§12.8:
+  entitlements may have changed while saved); the baseline firewall is put back by
+  the reconcile loop. Secrets, registries, data, drive mounts and hosted sites join
+  when they exist (P1). Resuming from a chosen save point is row 17b.
+- **Autosave interval:** the reconcile loop takes a live autosave (`igloo.autosave`,
+  flush first, back to `running`, then prune to three) when the igloo has been in its
+  current status for `saving.autosave_interval_hours`. Every start, save or stop moves
+  `status_at`, so the interval counts from the last of them with no extra column or
+  snapshot listing on each pass. The other reconcile fixes wait for the next pass.
+- **The warning on Delete** uses the same list; reset and restore get it with their UI
+  (row 17b), transfer with transfer.
+- **Not yet:** running-jobs warning (§23), settings sync export (§26), recording the
+  snapshot size for metering (§14) and rotating the agent's tokens on resume (D-122:
+  the agent has no endpoint to take a new control token; it comes with agent updates
+  and quarantine, §15). Mock mode: the mock agent reports one repository, `notes`, with
+  two changed files, so the warning can be seen in `make demo`.
