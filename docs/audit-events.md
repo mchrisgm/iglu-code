@@ -32,3 +32,17 @@ changes nothing and records nothing, except a refused sign-in.
 | `role.create`, `role.change`, `role.delete` | role | A custom role is made, changed or deleted. | `name`, `version` |
 | `role.assignment.create`, `role.assignment.delete` | role_assignment | A role is given or taken away. | `role`, `principal_type`, `principal_id`, `scope`, `eligible` |
 | `role.activate` | role_assignment | Someone switches on an eligible role. | `role`, `scope`, `until`, `reason` |
+| `group.create`, `group.change`, `group.delete` | group | A group is made, changed or deleted. | `name`, `cost_centre`, `version` |
+| `group.members.add` | group | People are added by hand or by import. | `users` (IDs), `expires_at`, `import` (`list` or `csv`) |
+| `group.members.remove` | group | A hand-added member is removed. | `users` |
+| `group.owners.change` | group | A group's owners are replaced. | `owners` (IDs), `version` |
+| `group.link.add`, `group.link.remove` | group | A group is linked to, or unlinked from, an Entra group or GitHub team. | `provider`, `ref` |
+| `policy.create`, `policy.change` | policy | A policy is made or replaced. | `name`, `kind`, `version`, `fields` (the whole policy) |
+| `policy.delete` | policy | A policy is deleted. | |
+| `policy.attach`, `policy.detach` | group | A policy is put on, or taken off, a group. | `policy` |
+| `policy.group_value.set` | policy | A per-group value is set from Settings. | as `policy.change`, plus `group`, `key` |
+| `override.set`, `override.delete` | user | A person's override is set or removed. | `fields`, `reason`, `expires_at`, `version` |
+| `access_request.create` | access_request | Someone asks for access. | `field`, `value`, `days`, `justification` |
+| `access_request.withdraw` | access_request | They withdraw it. | |
+| `access_request.decide` | access_request | An owner or helpdesk approves or denies it; an approval is the grant. | `status`, `field`, `value`, `days`, `note`, `grant_expires_at` |
+| `settings.change`, `settings.ceiling.change` | setting | An admin changes a setting's value or its ceiling. | `before`, `after` (`masked` for sensitive settings), `reset` |

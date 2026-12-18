@@ -3,7 +3,7 @@ package api
 import (
 	"context"
 	"errors"
-	"log/slog"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"net/http"
 	"slices"
 	"strings"
@@ -241,7 +241,7 @@ const nestingDenied = "Denied: putting a group under another, or taking it out, 
 
 // CreateGroup makes a group (spec §5.1).
 func (s *Server) CreateGroup(ctx context.Context, request CreateGroupRequestObject) (CreateGroupResponseObject, error) {
-	session, held, err := s.actor(ctx)
+	_, held, err := s.actor(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -265,16 +265,15 @@ func (s *Server) CreateGroup(ctx context.Context, request CreateGroupRequestObje
 	if err != nil {
 		return nil, err
 	}
-	// shortcut: the server log is the only record of a group change; it
-	// becomes an audit event when the audit log lands (spec §21).
-	slog.InfoContext(ctx, "group created", "group", created.Name, "group_id", created.ID, "by", session.UserID)
+	s.record(ctx, audit.Event{Action: "group.create", TargetType: "group", TargetID: created.ID, Outcome: audit.Success,
+		Details: map[string]any{"name": created.Name, "cost_centre": created.CostCentre}})
 	out, err := group(created)
 	return CreateGroup201JSONResponse(out), err
 }
 
 // ChangeGroup changes a group; what the body leaves out stays (spec §5.1).
 func (s *Server) ChangeGroup(ctx context.Context, request ChangeGroupRequestObject) (ChangeGroupResponseObject, error) {
-	session, held, err := s.actor(ctx)
+	_, held, err := s.actor(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -343,14 +342,14 @@ func (s *Server) ChangeGroup(ctx context.Context, request ChangeGroupRequestObje
 	if err != nil {
 		return nil, err
 	}
-	slog.InfoContext(ctx, "group changed", "group", changed.Name, "group_id", changed.ID, "by", session.UserID)
+	s.record(ctx, audit.Event{Action: "group.change", TargetType: "group", TargetID: changed.ID, Outcome: audit.Success,
+		Details: map[string]any{"name": changed.Name, "cost_centre": changed.CostCentre, "version": changed.Version}})
 	out, err := group(changed)
 	return ChangeGroup200JSONResponse(out), err
 }
 
 // DeleteGroup deletes a group with its members, owners and links.
 func (s *Server) DeleteGroup(ctx context.Context, request DeleteGroupRequestObject) (DeleteGroupResponseObject, error) {
-	session, _ := currentSession(ctx)
 	err := s.groups.Delete(ctx, request.Group.String())
 	if r, ok := groupRefusal(err); ok {
 		return r, nil
@@ -358,7 +357,7 @@ func (s *Server) DeleteGroup(ctx context.Context, request DeleteGroupRequestObje
 	if err != nil {
 		return nil, err
 	}
-	slog.InfoContext(ctx, "group deleted", "group_id", request.Group.String(), "by", session.UserID)
+	s.record(ctx, audit.Event{Action: "group.delete", TargetType: "group", TargetID: request.Group.String(), Outcome: audit.Success})
 	return DeleteGroup204Response{}, nil
 }
 
@@ -377,7 +376,8 @@ func (s *Server) AddGroupMembers(ctx context.Context, request AddGroupMembersReq
 	if err != nil {
 		return nil, err
 	}
-	slog.InfoContext(ctx, "group members added", "group_id", request.Group.String(), "people", len(request.Body.Users), "by", session.UserID)
+	s.record(ctx, audit.Event{Action: "group.members.add", TargetType: "group", TargetID: request.Group.String(), Outcome: audit.Success,
+		Details: map[string]any{"users": *ids(&request.Body.Users), "expires_at": request.Body.ExpiresAt}})
 	return AddGroupMembers204Response{}, nil
 }
 
@@ -422,14 +422,20 @@ func (s *Server) ImportGroupMembers(ctx context.Context, request ImportGroupMemb
 		}
 	}
 	if added > 0 {
-		slog.InfoContext(ctx, "group members added", "group_id", request.Group.String(), "people", added, "by", session.UserID)
+		var users []string
+		for _, row := range rows {
+			if row.Status == "ok" && row.User.ID != "" {
+				users = append(users, row.User.ID)
+			}
+		}
+		s.record(ctx, audit.Event{Action: "group.members.add", TargetType: "group", TargetID: request.Group.String(), Outcome: audit.Success,
+			Details: map[string]any{"users": users, "expires_at": body.ExpiresAt, "import": string(body.Format)}})
 	}
 	return out, nil
 }
 
 // RemoveGroupMember takes away a membership that was added by hand.
 func (s *Server) RemoveGroupMember(ctx context.Context, request RemoveGroupMemberRequestObject) (RemoveGroupMemberResponseObject, error) {
-	session, _ := currentSession(ctx)
 	err := s.groups.RemoveMember(ctx, request.Group.String(), request.User.String())
 	if r, ok := groupRefusal(err); ok {
 		return r, nil
@@ -437,13 +443,13 @@ func (s *Server) RemoveGroupMember(ctx context.Context, request RemoveGroupMembe
 	if err != nil {
 		return nil, err
 	}
-	slog.InfoContext(ctx, "group member removed", "group_id", request.Group.String(), "user_id", request.User.String(), "by", session.UserID)
+	s.record(ctx, audit.Event{Action: "group.members.remove", TargetType: "group", TargetID: request.Group.String(), Outcome: audit.Success,
+		Details: map[string]any{"users": []string{request.User.String()}}})
 	return RemoveGroupMember204Response{}, nil
 }
 
 // SetGroupOwners replaces a group's owners (spec §5.1).
 func (s *Server) SetGroupOwners(ctx context.Context, request SetGroupOwnersRequestObject) (SetGroupOwnersResponseObject, error) {
-	session, _ := currentSession(ctx)
 	now, err := s.groups.Get(ctx, request.Group.String())
 	if err == nil {
 		now, err = s.groups.Change(ctx, now.ID, request.Body.Version, groups.Draft{
@@ -457,14 +463,14 @@ func (s *Server) SetGroupOwners(ctx context.Context, request SetGroupOwnersReque
 	if err != nil {
 		return nil, err
 	}
-	slog.InfoContext(ctx, "group owners changed", "group_id", now.ID, "owners", len(now.Owners), "by", session.UserID)
+	s.record(ctx, audit.Event{Action: "group.owners.change", TargetType: "group", TargetID: now.ID, Outcome: audit.Success,
+		Details: map[string]any{"owners": *ids(&request.Body.Owners), "version": now.Version}})
 	out, err := group(now)
 	return SetGroupOwners200JSONResponse(out), err
 }
 
 // AddGroupLink links a group to an Entra group or a GitHub team (spec §5.1).
 func (s *Server) AddGroupLink(ctx context.Context, request AddGroupLinkRequestObject) (AddGroupLinkResponseObject, error) {
-	session, _ := currentSession(ctx)
 	l := groups.Link{Provider: string(request.Body.Provider), Ref: request.Body.Ref, Name: request.Body.Name}
 	if l.Provider == "microsoft" { // a GitHub team never gives a role (D-078)
 		if r, no, err := s.mayJoin(ctx, []string{request.Group.String()}, roles.Joining{EntraGroup: strings.ToLower(l.Ref)}); err != nil {
@@ -480,13 +486,13 @@ func (s *Server) AddGroupLink(ctx context.Context, request AddGroupLinkRequestOb
 	if err != nil {
 		return nil, err
 	}
-	slog.InfoContext(ctx, "group linked", "group_id", request.Group.String(), "provider", l.Provider, "ref", l.Ref, "by", session.UserID)
+	s.record(ctx, audit.Event{Action: "group.link.add", TargetType: "group", TargetID: request.Group.String(), Outcome: audit.Success,
+		Details: map[string]any{"provider": l.Provider, "ref": l.Ref}})
 	return AddGroupLink204Response{}, nil
 }
 
 // RemoveGroupLink removes a group's link to an external group.
 func (s *Server) RemoveGroupLink(ctx context.Context, request RemoveGroupLinkRequestObject) (RemoveGroupLinkResponseObject, error) {
-	session, _ := currentSession(ctx)
 	err := s.groups.RemoveLink(ctx, request.Group.String(), string(request.Provider), request.Ref)
 	if r, ok := groupRefusal(err); ok {
 		return r, nil
@@ -494,7 +500,8 @@ func (s *Server) RemoveGroupLink(ctx context.Context, request RemoveGroupLinkReq
 	if err != nil {
 		return nil, err
 	}
-	slog.InfoContext(ctx, "group unlinked", "group_id", request.Group.String(), "provider", string(request.Provider), "ref", request.Ref, "by", session.UserID)
+	s.record(ctx, audit.Event{Action: "group.link.remove", TargetType: "group", TargetID: request.Group.String(), Outcome: audit.Success,
+		Details: map[string]any{"provider": string(request.Provider), "ref": request.Ref}})
 	return RemoveGroupLink204Response{}, nil
 }
 

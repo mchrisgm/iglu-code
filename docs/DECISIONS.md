@@ -2484,3 +2484,18 @@ themselves, "including nested groups". It does not say what
 - **Not yet recorded:** sessions that end by timeout (they end lazily on the next
   check) and break-glass use, which has no feature yet; both come with the
   session reaper and break-glass work.
+
+## D-109: Recording control-plane events (§21)
+
+- One event per change, written as in D-108: groups, members, owners, links,
+  policies, attachments, per-group values, overrides, access requests and
+  settings.
+- **Before and after:** a setting event carries both values (or ceilings), read
+  just before and after the change; a sensitive setting's values are written as
+  `masked`. A policy or override event carries the whole of it as it now stands,
+  so the one before it in the log is the "before". Members are named by user ID.
+- **An approval is the grant:** `access_request.decide` with `status: approved`
+  and `grant_expires_at` records the temporary grant; there is no separate grant
+  event.
+- **Free text the person wrote** (override reason, justification, decision note)
+  is kept as written: it is the record of why. Names stay out of details.

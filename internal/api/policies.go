@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"net/http"
 
 	"github.com/mchrisgm/iglu-code/internal/policies"
@@ -45,6 +46,7 @@ func (s *Server) CreatePolicy(ctx context.Context, request CreatePolicyRequestOb
 	if err != nil {
 		return nil, err
 	}
+	s.record(ctx, policyEvent("policy.create", p))
 	out, err := policyRow(p)
 	return CreatePolicy201JSONResponse(out), err
 }
@@ -63,6 +65,7 @@ func (s *Server) ChangePolicy(ctx context.Context, request ChangePolicyRequestOb
 	if err != nil {
 		return nil, err
 	}
+	s.record(ctx, policyEvent("policy.change", p))
 	out, err := policyRow(p)
 	return ChangePolicy200JSONResponse(out), err
 }
@@ -76,6 +79,7 @@ func (s *Server) DeletePolicy(ctx context.Context, request DeletePolicyRequestOb
 	if err != nil {
 		return nil, err
 	}
+	s.record(ctx, audit.Event{Action: "policy.delete", TargetType: "policy", TargetID: request.Policy.String(), Outcome: audit.Success})
 	return DeletePolicy204Response{}, nil
 }
 
@@ -101,6 +105,8 @@ func (s *Server) AttachGroupPolicy(ctx context.Context, request AttachGroupPolic
 	if err != nil {
 		return nil, err
 	}
+	s.record(ctx, audit.Event{Action: "policy.attach", TargetType: "group", TargetID: request.Group.String(), Outcome: audit.Success,
+		Details: map[string]any{"policy": request.Body.Policy.String()}})
 	return AttachGroupPolicy204Response{}, nil
 }
 
@@ -113,7 +119,15 @@ func (s *Server) DetachGroupPolicy(ctx context.Context, request DetachGroupPolic
 	if err != nil {
 		return nil, err
 	}
+	s.record(ctx, audit.Event{Action: "policy.detach", TargetType: "group", TargetID: request.Group.String(), Outcome: audit.Success,
+		Details: map[string]any{"policy": request.Policy.String()}})
 	return DetachGroupPolicy204Response{}, nil
+}
+
+// policyEvent records a policy as it now stands, every field included.
+func policyEvent(action string, p policies.Policy) audit.Event {
+	return audit.Event{Action: action, TargetType: "policy", TargetID: p.ID, Outcome: audit.Success,
+		Details: map[string]any{"name": p.Name, "kind": string(p.Kind), "version": p.Version, "fields": p.Fields}}
 }
 
 func policyDraft(name string, description *string, kind PolicyKind, fields *map[string]any) (policies.Draft, error) {
@@ -239,6 +253,9 @@ func (s *Server) SetGroupValue(ctx context.Context, request SetGroupValueRequest
 	if err != nil {
 		return nil, err
 	}
+	e := policyEvent("policy.group_value.set", p)
+	e.Details["group"], e.Details["key"] = b.Group.String(), request.Key
+	s.record(ctx, e)
 	out, err := policyRow(p)
 	return SetGroupValue200JSONResponse(out), err
 }
