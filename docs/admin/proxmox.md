@@ -132,11 +132,21 @@ Iglu presents to it. All three files are readable by root alone.
 It then serves HTTPS on port 8081 and accepts a call only when it comes from
 `network.iglu_internal_ip`, carries Iglu's token and is stamped within 60 seconds of
 the igloo's clock. Iglu, for its part, trusts only the certificate the agent named at
-enrolment. Today the agent answers `GET /status`, `POST /heartbeat` and `POST /sync`;
-it never runs a command Iglu names. It logs to the journal.
+enrolment. Today the agent answers `GET /status`, `POST /heartbeat`, `POST /sync` and
+`POST /apply-config`; it never runs a command Iglu names. It logs to the journal.
 
-Once an igloo enrols, Iglu checks its agent answers, records the agent's version, takes
-the `base` snapshot (what Reset goes back to) and marks the igloo running. An agent
+`POST /apply-config` writes code-server's configuration to
+`/etc/iglu/code-server.yaml`, so the template's `code-server.service` must run as `dev`
+with `CODE_SERVER_CONFIG=/etc/iglu/code-server.yaml`. code-server listens on port 8080
+without its own sign-in (only Iglu's host can reach it), with telemetry and update
+checks off, and with downloads and uploads disabled unless the igloo's
+`features.file_download` or `features.file_upload` is `on`. The agent restarts
+code-server only when that file changes. With `features.sudo` on it adds
+`/etc/sudoers.d/iglu-dev` (`dev` may use sudo); with it off the file is removed.
+
+Once an igloo enrols, Iglu checks its agent answers, records the agent's version,
+applies the igloo's settings, takes the `base` snapshot (what Reset goes back to) and
+marks the igloo running. An agent
 that does not answer within a minute puts the igloo in error.
 
 ## Bind mounts, snapshots and backups

@@ -490,7 +490,7 @@ those whose feature is not built yet keep an empty default.
 | `status` | `text` | no | `queued`, `creating`, `starting`, `configuring`, `cloning`, `running`, `stopping`, `stopped`, `saving`, `saved`, `restoring`, `archived`, `quarantined`, `error` or `deleting`. |
 | `status_at` | `timestamptz` | no | When `status` last changed; finds igloos stuck in a transitional state. |
 | `status_detail`, `error` | `text` | no | The step in progress; the readable reason for `error`. |
-| `settings_hash` | `text` | no | Hash of the applied settings. |
+| `settings_hash` | `text` | no | Hash of the agent configuration last applied (§12.4); the reconcile loop compares it (§12.5). |
 | `billing_group_id` | `uuid` | yes | Billing group (§17). |
 | `agent_token_hash` | `bytea` | yes | Hash of the agent's token (§12.3). |
 | `agent_control_sealed` | `bytea` | yes | The token Iglu presents to the agent, sealed with `IGLU_ENC_KEYS` (§12.4; the agent keeps only its hash). |

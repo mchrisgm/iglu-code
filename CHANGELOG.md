@@ -247,3 +247,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   to Iglu alone, with a pinned certificate, a token and a 60-second timestamp check.
   Enrolled igloos get their `base` snapshot and become running. In mock mode a mock
   agent enrols every igloo.
+- The agent applies each igloo's settings to code-server (downloads, uploads,
+  telemetry off) and to `sudo` before the `base` snapshot.

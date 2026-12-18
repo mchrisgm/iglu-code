@@ -22,6 +22,12 @@ type dialled struct {
 	pin, control  string
 	down          bool
 	statusAnswers int
+	applied       []agentapi.Config
+}
+
+func (d *dialled) ApplyConfig(_ context.Context, cfg agentapi.Config) (agentapi.Applied, error) {
+	d.applied = append(d.applied, cfg)
+	return agentapi.Applied{}, nil
 }
 
 func (d *dialled) dial(addr netip.AddrPort, pin, control string) Agent {
@@ -66,12 +72,15 @@ func TestAnEnrolledIglooIsConfiguredSnapshottedAndRunning(t *testing.T) {
 	if d.addr != netip.MustParseAddrPort("10.77.0.3:8081") || d.pin != testCertPin || d.control != creds.Control {
 		t.Errorf("Iglu dialled %v with pin %q and the issued control token: %v", d.addr, d.pin, d.control == creds.Control)
 	}
-	var version, detail string
-	if err := f.pool.QueryRow(ctx, "SELECT agent_version, status_detail FROM igloos WHERE id = $1", id).Scan(&version, &detail); err != nil {
+	var version, detail, hash string
+	if err := f.pool.QueryRow(ctx, "SELECT agent_version, status_detail, settings_hash FROM igloos WHERE id = $1", id).Scan(&version, &detail, &hash); err != nil {
 		t.Fatal(err)
 	}
 	if version != "2026.12.1" || detail != "" {
 		t.Errorf("agent version %q, detail %q", version, detail)
+	}
+	if len(d.applied) != 1 || hash != ConfigHash(d.applied[0]) {
+		t.Errorf("applied %v, recorded hash %q", d.applied, hash)
 	}
 	c, ok := f.fake.Container(f.vmidOf(t, id))
 	if !ok || !slices.Equal(c.Snapshots, []string{"base"}) {
@@ -81,7 +90,7 @@ func TestAnEnrolledIglooIsConfiguredSnapshottedAndRunning(t *testing.T) {
 	for _, e := range f.events(t, id, "provision.step") {
 		steps = append(steps, e["step"])
 	}
-	if !slices.Contains(steps, any("agent")) || !slices.Contains(steps, any("snapshot")) {
+	if !slices.Equal(steps[len(steps)-3:], []any{"agent", "settings", "snapshot"}) {
 		t.Errorf("steps %v", steps)
 	}
 	if took, err := p.Next(ctx); err != nil || took {
@@ -147,5 +156,27 @@ func TestRotateKeysSealsControlTokensAgain(t *testing.T) {
 	lost, _ := keyring.Parse(key("k3", 1))
 	if _, failed, _ := ResealAgentControls(ctx, f.pool, lost); failed != 1 {
 		t.Errorf("a token no key opens counted %d failures", failed)
+	}
+}
+
+func TestAgentConfigFollowsTheIgloosSettings(t *testing.T) {
+	for _, tc := range []struct {
+		settings string
+		want     agentapi.Config
+	}{
+		{`{}`, agentapi.Config{}},
+		{`{"features.file_download":"approval","features.file_upload":"off","features.sudo":false}`, agentapi.Config{}},
+		{`{"features.file_download":"on","features.file_upload":"on","features.sudo":true}`, agentapi.Config{FileDownloads: true, FileUploads: true, Sudo: true}},
+	} {
+		got, err := agentConfig([]byte(tc.settings))
+		if err != nil || got != tc.want {
+			t.Errorf("%s: %+v, %v", tc.settings, got, err)
+		}
+	}
+	if _, err := agentConfig([]byte(`{"features.sudo":"yes"}`)); err == nil {
+		t.Error("a malformed setting was accepted")
+	}
+	if ConfigHash(agentapi.Config{}) == ConfigHash(agentapi.Config{Sudo: true}) {
+		t.Error("different configurations share a hash")
 	}
 }
