@@ -90,6 +90,15 @@ func typeText(d Definition) string {
 	if d.Type == TypeList {
 		text += " of " + string(d.Elem)
 	}
+	if d.Item != nil {
+		text += ": " + partsText(d.Item.Fields)
+	}
+	if len(d.Fields) > 0 {
+		text += ": " + partsText(d.Fields)
+	}
+	if d.Values != nil {
+		text += fmt.Sprintf(" of %s → %s (merge %s)", d.KeyLabel, typeText(*d.Values), d.Values.Merge)
+	}
 	if len(d.Allowed) > 0 {
 		text += " (" + strings.Join(d.Allowed, ", ") + ")"
 	}
@@ -124,4 +133,16 @@ func yesNo(b bool) string {
 		return "yes"
 	}
 	return "no"
+}
+
+func partsText(parts []Definition) string {
+	texts := make([]string, len(parts))
+	for i, p := range parts {
+		required := ""
+		if p.Required {
+			required = ", required"
+		}
+		texts[i] = fmt.Sprintf("%s (%s%s, merge %s)", p.Key, typeText(p), required, p.Merge)
+	}
+	return strings.Join(texts, "; ")
 }

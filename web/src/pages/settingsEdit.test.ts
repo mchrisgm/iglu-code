@@ -106,3 +106,20 @@ describe('restored', () => {
     }
   })
 })
+
+describe('objects', () => {
+  const object = def({ key: 'backup.retention', type: 'object', default: {}, min: undefined, max: undefined })
+  const items = def({ key: 'learning.required_tutorials', type: 'list', elem: 'object', default: [], min: undefined, max: undefined })
+  it('are edited as JSON text', () => {
+    expect(toInput(object, { keep_daily: 7 })).toBe('{"keep_daily":7}')
+    expect(toInput(items, [{ id: 'a' }])).toBe('[{"id":"a"}]')
+    expect(parse(object, ' {"keep_daily": 7} ')).toEqual({ value: { keep_daily: 7 } })
+    expect(parse(items, '[{"id":"a"}]')).toEqual({ value: [{ id: 'a' }] })
+    expect(hint(object)).toMatch(/JSON/)
+  })
+  it('say when the text is not JSON of the right shape', () => {
+    expect(parse(object, '{keep_daily: 7}')).toHaveProperty('problem')
+    expect(parse(object, '[1]')).toHaveProperty('problem')
+    expect(parse(items, '{}')).toHaveProperty('problem')
+  })
+})

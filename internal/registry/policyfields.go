@@ -232,4 +232,65 @@ var policyFields = []Definition{
 		Type: TypeBool, Default: false, Category: "security_monitoring", Subcategory: "Secrets", Merge: MergeOr, Control: ControlHard}),
 	policy(Definition{Key: "secrets.max_personal", Label: "Personal secrets per person", Help: "How many personal secrets a person may keep.",
 		Type: TypeInt, Default: 0, Min: zero, Category: "security_monitoring", Subcategory: "Secrets", Merge: MergeMax, Control: ControlHard}),
+	// Objects and preferences (spec §5.2). Object parts merge by their own
+	// rules (§5.3); preferences suggest rather than grant (D-086).
+	policy(Definition{Key: "workspace.default_app", Label: "Default app", Help: "The app an igloo opens first, when it is one of the allowed apps. A suggestion: the person's own choice wins.",
+		Type: TypeEnum, Allowed: []string{"vscode", "jupyterlab", "rstudio", "terminal", "desktop"}, Default: "vscode", Category: "igloos_resources", Subcategory: "Workspace apps", Merge: MergePreference, Control: ControlAdvisory, Scopes: igloo}),
+	policy(Definition{Key: "workspace.vm_sizes", Label: "Virtual machine sizes", Help: "The largest virtual machine an igloo may be, apart from the container limits, since virtual machines need more memory.",
+		Type: TypeObject, Fields: []Definition{
+			{Key: "cores", Label: "Cores per virtual machine", Type: TypeInt, Min: zero, Merge: MergeMax},
+			{Key: "memory_mb", Label: "Memory per virtual machine", Type: TypeInt, Min: zero, Unit: "MB", Merge: MergeMax},
+			{Key: "disk_gb", Label: "Disk per virtual machine", Type: TypeInt, Min: zero, Unit: "GB", Merge: MergeMax},
+		}, Default: map[string]any{}, Category: "igloos_resources", Subcategory: "Size", Merge: MergeFieldwise, Control: ControlHard, Restart: RestartIgloo, Scopes: igloo}),
+	policy(Definition{Key: "hosting.ports", Label: "Site ports", Help: "The ports a live site may use, as single ports or ranges such as 1024-65535. Iglu's own ports are always excluded.",
+		Type: TypeList, Elem: TypeString, Pattern: "^" + port + "(-" + port + ")?$", Default: []string{}, Category: "hosting_web_names", Subcategory: "Sites", Merge: MergeUnion, Control: ControlHard}),
+	policy(Definition{Key: "hosting.max_days", Label: "Longest share", Help: "How long a site may stay shared with each audience before it must be renewed. 0 means no end.",
+		Type: TypeObject, Fields: []Definition{
+			{Key: "private", Label: "Only the owner", Type: TypeInt, Min: zero, Unit: "days", ZeroIsUnlimited: true, Merge: MergeMax},
+			{Key: "iglu_users", Label: "People who use Iglu", Type: TypeInt, Min: zero, Unit: "days", ZeroIsUnlimited: true, Merge: MergeMax},
+			{Key: "firm", Label: "The whole firm", Type: TypeInt, Min: zero, Unit: "days", ZeroIsUnlimited: true, Merge: MergeMax},
+		}, Default: map[string]any{}, Category: "hosting_web_names", Subcategory: "Sites", Merge: MergeFieldwise, Control: ControlHard}),
+
+	// Languages and code quality.
+	policy(Definition{Key: "runtimes.allowed", Label: "Language versions", Help: "The versions of each language an igloo may use, as versions or patterns such as 3.12.*.",
+		Type: TypeObject, KeyPattern: langKey, KeyLabel: "language name", Values: &Definition{Key: "versions", Label: "Versions", Type: TypeList, Elem: TypeString, Merge: MergeUnion},
+		Default: map[string]any{}, Category: "languages_tools_quality", Subcategory: "Runtimes", Merge: MergeFieldwise, Control: ControlHard, Scopes: igloo}),
+	policy(Definition{Key: "runtimes.defaults", Label: "Default language versions", Help: "The version of each language picked first in the new-igloo dialog. A suggestion, within the allowed versions.",
+		Type: TypeObject, KeyPattern: langKey, KeyLabel: "language name", Values: &Definition{Key: "version", Label: "Version", Type: TypeString, Merge: MergePreference},
+		Default: map[string]any{}, Category: "languages_tools_quality", Subcategory: "Runtimes", Merge: MergePreference, Control: ControlAdvisory}),
+	policy(Definition{Key: "runtimes.auto_patch", Label: "Patch versions automatically", Help: "Whether igloos move to a language's newest patch release on their own.",
+		Type: TypeBool, Default: true, Category: "languages_tools_quality", Subcategory: "Runtimes", Merge: MergeOr, Control: ControlHard}),
+	policy(Definition{Key: "code_quality.profile", Label: "Code-quality profile", Help: "The firm's lint and format profile that igloos use, by profile ID. Empty means the firm default.",
+		Type: TypeString, Default: "", Category: "languages_tools_quality", Subcategory: "Code quality", Merge: MergePreference, Control: ControlHard}),
+	policy(Definition{Key: "code_quality.mode", Label: "Code-quality checks", Help: "What the firm's checks do on commit: nothing, warn, or block. A requirement: the strictest value applies.",
+		Type: TypeEnum, Allowed: []string{"off", "warn", "enforce"}, Default: "off", Category: "languages_tools_quality", Subcategory: "Code quality", Merge: MergeStrictest, Control: ControlAdvisory}),
+
+	// Backups.
+	policy(Definition{Key: "backup.schedule", Label: "Igloo backups", Help: "How often a person's igloos are backed up: never, weekly or daily.",
+		Type: TypeEnum, Allowed: []string{"off", "weekly", "daily"}, Default: "off", Category: "cluster_backup_dr", Subcategory: "Igloo backups", Merge: MergeMostPermissive, Control: ControlHard}),
+	policy(Definition{Key: "backup.retention", Label: "Backups kept", Help: "How many daily, weekly and monthly backups of an igloo are kept.",
+		Type: TypeObject, Fields: []Definition{
+			{Key: "keep_daily", Label: "Daily backups", Type: TypeInt, Min: zero, Merge: MergeMax},
+			{Key: "keep_weekly", Label: "Weekly backups", Type: TypeInt, Min: zero, Merge: MergeMax},
+			{Key: "keep_monthly", Label: "Monthly backups", Type: TypeInt, Min: zero, Merge: MergeMax},
+		}, Default: map[string]any{}, Category: "cluster_backup_dr", Subcategory: "Igloo backups", Merge: MergeFieldwise, Control: ControlHard}),
+
+	// Learning.
+	policy(Definition{Key: "learning.required_tutorials", Label: "Required tutorials", Help: "Tutorials a person must finish, each due a number of days after their first sign-in. Every group's list adds up; for a tutorial named twice, the earliest due date applies.",
+		Type: TypeList, Elem: TypeObject, Item: &Definition{Key: "tutorial", Label: "Tutorial", Type: TypeObject, Fields: []Definition{
+			{Key: "id", Label: "Tutorial", Type: TypeString, Pattern: "^[a-z0-9][a-z0-9-]{0,79}$", Required: true, Merge: MergeUnion},
+			{Key: "due_days", Label: "Due after", Type: TypeInt, Min: zero, Unit: "days", Merge: MergeMin},
+		}}, Default: []map[string]any{}, Category: "general", Subcategory: "Learning", Merge: MergeUnion, Control: ControlHard}),
+	policy(Definition{Key: "learning.recert_days", Label: "Retake tutorials every", Help: "How often required tutorials must be taken again. 0 means never; otherwise the shortest period applies.",
+		Type: TypeInt, Default: 0, Min: zero, Unit: "days", ZeroIsUnlimited: true, Category: "general", Subcategory: "Learning", Merge: MergeMin, Control: ControlHard}),
+	policy(Definition{Key: "learning.practice_igloos", Label: "Practice igloos", Help: "Whether tutorials may start a short-lived practice igloo that does not count against the person's quota.",
+		Type: TypeBool, Default: true, Category: "general", Subcategory: "Learning", Merge: MergeOr, Control: ControlHard}),
+	policy(Definition{Key: "learning.nudges", Label: "Learning nudges", Help: "Whether Iglu suggests a short tutorial when a person first meets a feature.",
+		Type: TypeBool, Default: true, Category: "general", Subcategory: "Learning", Merge: MergeOr, Control: ControlHard}),
 }
+
+// port matches 1 to 65535; langKey a language name such as python or dotnet.
+const (
+	port    = `([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])`
+	langKey = `^[a-z][a-z0-9_]{0,19}$`
+)

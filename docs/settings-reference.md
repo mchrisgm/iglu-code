@@ -9,6 +9,76 @@ are listed in the README instead.
 Some settings name an environment variable under "First-start value from". It
 sets the value only when nothing is stored yet; after that the stored value wins.
 
+## General
+
+### `learning.required_tutorials`
+
+Required tutorials. Tutorials a person must finish, each due a number of days after their first sign-in. Every group's list adds up; for a tutorial named twice, the earliest due date applies.
+
+| | |
+|---|---|
+| Type | list of object: id (string, required, merge union); due_days (int, min 0, in days, merge min) |
+| Default | `[]` |
+| Subcategory | Learning |
+| Scopes | global, policy, user_override |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `learning.recert_days`
+
+Retake tutorials every. How often required tutorials must be taken again. 0 means never; otherwise the shortest period applies.
+
+| | |
+|---|---|
+| Type | int, min 0, in days, 0 means no limit |
+| Default | `0` |
+| Subcategory | Learning |
+| Scopes | global, policy, user_override |
+| Policy merge | min |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `learning.practice_igloos`
+
+Practice igloos. Whether tutorials may start a short-lived practice igloo that does not count against the person's quota.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `true` |
+| Subcategory | Learning |
+| Scopes | global, policy, user_override |
+| Policy merge | or |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `learning.nudges`
+
+Learning nudges. Whether Iglu suggests a short tutorial when a person first meets a feature.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `true` |
+| Subcategory | Learning |
+| Scopes | global, policy, user_override |
+| Policy merge | or |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Identity & sessions
 
 ### `identity.login_providers`
@@ -772,6 +842,40 @@ Longest session. How long one collaboration session may last.
 | Policy merge | max |
 | Control | hard |
 | Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `workspace.default_app`
+
+Default app. The app an igloo opens first, when it is one of the allowed apps. A suggestion: the person's own choice wins.
+
+| | |
+|---|---|
+| Type | enum (vscode, jupyterlab, rstudio, terminal, desktop) |
+| Default | `"vscode"` |
+| Subcategory | Workspace apps |
+| Scopes | global, policy, user_override, igloo |
+| Policy merge | preference |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `workspace.vm_sizes`
+
+Virtual machine sizes. The largest virtual machine an igloo may be, apart from the container limits, since virtual machines need more memory.
+
+| | |
+|---|---|
+| Type | object: cores (int, min 0, merge max); memory_mb (int, min 0, in MB, merge max); disk_gb (int, min 0, in GB, merge max) |
+| Default | `{}` |
+| Subcategory | Size |
+| Scopes | global, policy, user_override, igloo |
+| Policy merge | fieldwise |
+| Control | hard |
+| Restart needed | igloo |
 | Needs a second approver | no |
 | Sensitive | no |
 | Since | 0.1.0 |
@@ -1559,6 +1663,40 @@ Local forwarding. Whether the iglu command-line tool may forward an igloo's port
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `hosting.ports`
+
+Site ports. The ports a live site may use, as single ports or ranges such as 1024-65535. Iglu's own ports are always excluded.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Sites |
+| Scopes | global, policy, user_override |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.max_days`
+
+Longest share. How long a site may stay shared with each audience before it must be renewed. 0 means no end.
+
+| | |
+|---|---|
+| Type | object: private (int, min 0, in days, 0 means no limit, merge max); iglu_users (int, min 0, in days, 0 means no limit, merge max); firm (int, min 0, in days, 0 means no limit, merge max) |
+| Default | `{}` |
+| Subcategory | Sites |
+| Scopes | global, policy, user_override |
+| Policy merge | fieldwise |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Jobs
 
 ### `jobs.jobs`
@@ -1747,6 +1885,129 @@ Stop at the budget. Whether going over a group's budget blocks new igloo starts 
 | Scopes | global, policy, user_override |
 | Policy merge | or |
 | Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+## Cluster, backup & DR
+
+### `backup.schedule`
+
+Igloo backups. How often a person's igloos are backed up: never, weekly or daily.
+
+| | |
+|---|---|
+| Type | enum (off, weekly, daily) |
+| Default | `"off"` |
+| Subcategory | Igloo backups |
+| Scopes | global, policy, user_override |
+| Policy merge | most_permissive |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `backup.retention`
+
+Backups kept. How many daily, weekly and monthly backups of an igloo are kept.
+
+| | |
+|---|---|
+| Type | object: keep_daily (int, min 0, merge max); keep_weekly (int, min 0, merge max); keep_monthly (int, min 0, merge max) |
+| Default | `{}` |
+| Subcategory | Igloo backups |
+| Scopes | global, policy, user_override |
+| Policy merge | fieldwise |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+## Languages, tools & code quality
+
+### `runtimes.allowed`
+
+Language versions. The versions of each language an igloo may use, as versions or patterns such as 3.12.*.
+
+| | |
+|---|---|
+| Type | object of language name → list of string (merge union) |
+| Default | `{}` |
+| Subcategory | Runtimes |
+| Scopes | global, policy, user_override, igloo |
+| Policy merge | fieldwise |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `runtimes.defaults`
+
+Default language versions. The version of each language picked first in the new-igloo dialog. A suggestion, within the allowed versions.
+
+| | |
+|---|---|
+| Type | object of language name → string (merge preference) |
+| Default | `{}` |
+| Subcategory | Runtimes |
+| Scopes | global, policy, user_override |
+| Policy merge | preference |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `runtimes.auto_patch`
+
+Patch versions automatically. Whether igloos move to a language's newest patch release on their own.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `true` |
+| Subcategory | Runtimes |
+| Scopes | global, policy, user_override |
+| Policy merge | or |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `code_quality.profile`
+
+Code-quality profile. The firm's lint and format profile that igloos use, by profile ID. Empty means the firm default.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Code quality |
+| Scopes | global, policy, user_override |
+| Policy merge | preference |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `code_quality.mode`
+
+Code-quality checks. What the firm's checks do on commit: nothing, warn, or block. A requirement: the strictest value applies.
+
+| | |
+|---|---|
+| Type | enum (off, warn, enforce) |
+| Default | `"off"` |
+| Subcategory | Code quality |
+| Scopes | global, policy, user_override |
+| Policy merge | strictest |
+| Control | advisory |
 | Restart needed | none |
 | Needs a second approver | no |
 | Sensitive | no |

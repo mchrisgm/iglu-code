@@ -9,9 +9,9 @@ package registry
 // Type is the kind of value a setting holds.
 type Type string
 
-// The value types a setting can have (spec §5.7). Cron, naming-template,
-// secret-reference and object values get their validators with the first
-// setting that uses them; until then Validate rejects them.
+// The value types a setting can have (spec §5.7). Cron, naming-template and
+// secret-reference values get their validators with the first setting that
+// uses them; until then Validate rejects them.
 const (
 	TypeBool           Type = "bool"
 	TypeInt            Type = "int"
@@ -54,6 +54,13 @@ const (
 	MergeMostPermissive  Merge = "most_permissive"
 	MergeLeastPermissive Merge = "least_permissive"
 	MergeStrictest       Merge = "strictest"
+	// MergeFieldwise merges an object part by part, each by its own rule
+	// (spec §5.3, "nested objects merge field by field").
+	MergeFieldwise Merge = "fieldwise"
+	// MergePreference is for a suggested value, such as the default app,
+	// rather than a permission: a user override wins, and among policies the
+	// one whose group is nearest the person (D-086).
+	MergePreference Merge = "preference"
 )
 
 // Control says whether a setting is enforced outside the user's reach (hard)
@@ -105,6 +112,17 @@ type Definition struct {
 
 	ZeroIsUnlimited bool
 	EmptyMeansAll   bool
+
+	// Objects. Fields are the parts of an object with fixed keys, each declared
+	// like a setting (Key is the part's name). Values is the type of every value
+	// of an object with free keys, which must match KeyPattern. Item declares
+	// the elements of a list of objects. KeyLabel names the free keys.
+	Fields     []Definition
+	Required   bool // for a part of an object: it must be present
+	Values     *Definition
+	KeyPattern string
+	KeyLabel   string
+	Item       *Definition
 
 	// Placement in the dashboard.
 	Category    string // a Category ID

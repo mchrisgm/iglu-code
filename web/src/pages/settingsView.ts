@@ -7,10 +7,17 @@ export type Filter = { category: string; q: string; changed?: boolean; fourEyes?
 export function showValue(def: SettingDefinition, value: unknown): string {
   if (def.sensitive) return 'Hidden'
   if (typeof value === 'boolean') return value ? 'On' : 'Off'
-  if (Array.isArray(value)) return value.length ? value.join(', ') : 'None'
+  if (Array.isArray(value)) return value.length ? value.map((item) => (isObject(item) ? parts(item) : item)).join(value.some(isObject) ? '; ' : ', ') : 'None'
+  if (isObject(value)) return Object.keys(value).length ? parts(value) : 'None'
   if (value === '' || value == null) return 'Not set'
   return def.unit ? `${value} ${def.unit}` : String(value)
 }
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const parts = (o: Record<string, unknown>) =>
+  Object.entries(o)
+    .map(([key, v]) => `${key.replaceAll('_', ' ')} ${Array.isArray(v) ? v.join(', ') : String(v)}`)
+    .join(', ')
 
 /** The settings to list, in the registry's order. A search looks in every category. */
 export function found(registry: SettingDefinition[], values: SettingValue[], categories: SettingCategory[], filter: Filter): SettingDefinition[] {

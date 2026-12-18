@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"encoding/json"
 	"os"
 	"slices"
 	"strings"
@@ -37,7 +38,7 @@ var specPolicyFields = strings.Fields(`
 
 // specDefaults are the policy fields whose default the spec names, which may
 // then grant something.
-var specDefaults = map[string]bool{"collab.max_minutes": true}
+var specDefaults = map[string]bool{"collab.max_minutes": true, "runtimes.auto_patch": true, "learning.practice_igloos": true, "learning.nudges": true}
 
 func TestTheSpecsPlainPolicyFieldsAreDeclared(t *testing.T) {
 	for _, key := range specPolicyFields {
@@ -61,6 +62,7 @@ func TestPolicyMergeRulesFitTheirType(t *testing.T) {
 		MergeUnion: {TypeList}, MergeIntersect: {TypeList},
 		MergeMostPermissive: {TypeEnum}, MergeLeastPermissive: {TypeEnum},
 		MergeStrictest: {TypeEnum, TypeBool},
+		MergeFieldwise: {TypeObject}, MergePreference: {TypeEnum, TypeString, TypeObject},
 	}
 	for _, d := range All() {
 		if d.Merge == "" {
@@ -69,8 +71,8 @@ func TestPolicyMergeRulesFitTheirType(t *testing.T) {
 		if !slices.Contains(fits[d.Merge], d.Type) {
 			t.Errorf("%s: merge %s does not fit type %s", d.Key, d.Merge, d.Type)
 		}
-		if d.ZeroIsUnlimited && d.Merge != MergeMax {
-			t.Errorf("%s: zero-means-unlimited needs merge max, got %s", d.Key, d.Merge)
+		if d.ZeroIsUnlimited && d.Merge != MergeMax && d.Merge != MergeMin {
+			t.Errorf("%s: zero-means-unlimited needs merge max or min, got %s", d.Key, d.Merge)
 		}
 		if d.EmptyMeansAll && d.Merge != MergeUnion {
 			t.Errorf("%s: empty-means-all needs merge union, got %s", d.Key, d.Merge)
@@ -92,7 +94,10 @@ func TestRequirementsMergeToTheStrictest(t *testing.T) {
 // grants nothing: off, none, zero, empty (spec §5.1: Everyone starts with no access).
 func TestPolicyFieldDefaultsGrantNothing(t *testing.T) {
 	for _, d := range All() {
-		if !slices.Contains(d.Scopes, ScopePolicy) || d.Merge == MergeStrictest || specDefaults[d.Key] {
+		// Requirements (strictest, or min where smaller is stricter) and
+		// preferences impose or suggest rather than grant.
+		if !slices.Contains(d.Scopes, ScopePolicy) || specDefaults[d.Key] ||
+			slices.Contains([]Merge{MergeStrictest, MergeMin, MergePreference}, d.Merge) {
 			continue
 		}
 		var ok bool
@@ -103,6 +108,10 @@ func TestPolicyFieldDefaultsGrantNothing(t *testing.T) {
 			ok = v == 0 && !d.ZeroIsUnlimited || d.ZeroIsUnlimited && v > 0
 		case string:
 			ok = len(d.Allowed) > 0 && v == d.Allowed[0]
+		case map[string]any:
+			ok = len(v) == 0
+		case []map[string]any:
+			ok = len(v) == 0
 		case []string:
 			// Where empty means "all" (repo patterns), another field grants
 			// first (the providers), so empty still opens nothing alone.
@@ -128,5 +137,91 @@ func TestReadmeControlTableIsCurrent(t *testing.T) {
 	}
 	if !strings.Contains(string(readme), table) {
 		t.Error("README.md's control table is out of date; run `make generate`")
+	}
+}
+
+// The §5.2 policy fields whose values are objects, maps, lists of objects or
+// preferences (row 11e3a).
+var specObjectFields = strings.Fields(`
+	workspace.default_app workspace.vm_sizes hosting.ports hosting.max_days
+	runtimes.allowed runtimes.defaults runtimes.auto_patch code_quality.profile code_quality.mode
+	backup.schedule backup.retention
+	learning.required_tutorials learning.recert_days learning.practice_igloos learning.nudges`)
+
+func TestTheSpecsObjectPolicyFieldsAreDeclared(t *testing.T) {
+	for _, key := range specObjectFields {
+		if d, ok := Lookup(key); !ok || !slices.Contains(d.Scopes, ScopePolicy) {
+			t.Errorf("%s is not a policy field in the registry", key)
+		}
+	}
+}
+
+// An object's parts merge by their own rules (spec §5.3: "nested objects merge
+// field by field"), so each part is declared like a field.
+func TestObjectPartsAreDeclaredLikeFields(t *testing.T) {
+	for _, d := range All() {
+		var parts []Definition
+		parts = append(parts, d.Fields...)
+		if d.Values != nil {
+			parts = append(parts, *d.Values)
+		}
+		if d.Item != nil {
+			parts = append(parts, d.Item.Fields...)
+		}
+		if d.Type == TypeObject && len(d.Fields) == 0 && d.Values == nil {
+			t.Errorf("%s: an object needs its fields or its value type", d.Key)
+		}
+		if d.Type == TypeList && d.Elem == TypeObject && d.Item == nil {
+			t.Errorf("%s: a list of objects needs its item", d.Key)
+		}
+		for _, p := range parts {
+			if p.Key == "" || p.Label == "" || p.Type == "" || p.Merge == "" {
+				t.Errorf("%s: part %q needs a key, label, type and merge rule", d.Key, p.Key)
+			}
+		}
+	}
+}
+
+func TestObjectValuesAreValidated(t *testing.T) {
+	retention, _ := Lookup("backup.retention")
+	allowed, _ := Lookup("runtimes.allowed")
+	tutorials, _ := Lookup("learning.required_tutorials")
+	ports, _ := Lookup("hosting.ports")
+	for _, c := range []struct {
+		d    Definition
+		raw  string
+		good bool
+	}{
+		{retention, `{"keep_daily":7,"keep_weekly":4}`, true},
+		{retention, `{"keep_daily":-1}`, false},
+		{retention, `{"keep_yearly":1}`, false},
+		{retention, `[1]`, false},
+		{allowed, `{"python":["3.12.*","3.13.*"],"r":["4.4.*"]}`, true},
+		{allowed, `{"Python 3":["3.12"]}`, false},
+		{allowed, `{"python":"3.12"}`, false},
+		{tutorials, `[{"id":"handling-firm-data","due_days":14}]`, true},
+		{tutorials, `[{"id":"handling-firm-data","due_days":"soon"}]`, false},
+		{tutorials, `[{"due_days":14}]`, false},
+		{ports, `["1024-65535","8888"]`, true},
+		{ports, `["80-"]`, false},
+		{ports, `["70000"]`, false},
+	} {
+		if err := c.d.Validate(json.RawMessage(c.raw)); (err == nil) != c.good {
+			t.Errorf("%s: Validate(%s) = %v, want accepted %v", c.d.Key, c.raw, err, c.good)
+		}
+	}
+}
+
+// The reference names an object's parts, so admins can write its value.
+func TestReferenceDescribesObjectParts(t *testing.T) {
+	ref := Reference()
+	for _, want := range []string{
+		"| Type | object: keep_daily (int, min 0, merge max); keep_weekly",
+		"| Type | object of language name → list of string (merge union)",
+		"| Type | list of object: id (string",
+	} {
+		if !strings.Contains(ref, want) {
+			t.Errorf("reference lacks %q", want)
+		}
 	}
 }
