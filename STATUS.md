@@ -4,11 +4,12 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** P0 close (row 19).
+**Next task:** P0 close: rows 19b to 19g, then the tier summary.
 
 ## Open pull requests
 
 - `fix/p0-20-workspace-hardening`: P0 audit fixes: WebSockets close on sign-out, cookie cache sweep, workspace edge middleware (D-144).
+- `docs/p0-not-implemented`: README "Not implemented" by section, stale known gaps removed, rows 19a to 19g.
 
 ## Merged pull requests
 
@@ -286,7 +287,14 @@ One feature is one branch and one pull request. Dependencies first.
 | 17b | Resume from a chosen save point, the igloo's save-point list (live saves said to be crash-consistent), restore, reset and delete there with the warning on reset and restore (D-141) | §12.8 | done (#150) |
 | 18a | Workspace origin: 12-character short id, `IGLU_WORKSPACE_DOMAIN` (required outside dev) and path mode, Open with a one-time ticket, `__Host-iglu-ws` cookie re-checked every 5 min, 404 for anyone else, HTTP and WebSocket proxy with credentials stripped and Origin checked, friendly pages, mock workspace (D-142) | §20 | done (#151) |
 | 18b | User-activity `last_active_at` (once a minute), idle stop through Park with its warning, blocking code-server upload/download and `/proxy/`, `/absproxy/` by setting (D-129, D-142, D-143) | §20, §12.5 | done (#152) |
-| 19 | P0 close: `ponytail-audit`, ship checklist, fixes, tier summary | §31, §33 | in progress: audit done, fixes in review (D-144) |
+| 19 | P0 close: `ponytail-audit`, ship checklist, fixes, tier summary | §31, §33 | in progress: audit fixes in review (D-144); the ship checklist found rows 19a to 19g |
+| 19a | README "Not implemented" by section; stale "Known gaps" removed | §0 | in review |
+| 19b | Break-glass account: `iglu-admin breakglass enable --minutes 60`, one-time password plus TOTP, red banner, alert to all admins, audited | §4, §31 | |
+| 19c | Merge users (`users.merge`), audited | §4 | |
+| 19d | Warning in the admin area when fewer than 2 active people hold `admin` | §4.1 | |
+| 19e | Edit settings on a saved or running igloo, with restart notes | §5.4, §12.6 | |
+| 19f | `/readyz` checks Entra JWKS and worker heartbeats; admin System status page | §19.1 | |
+| 19g | Igloo "ready" and "error" notices | §22 | |
 
 Large rows (11, 14) will be split into several PRs when they are planned. Mock mode
 for each feature lands in that feature's PR (§30).
@@ -332,41 +340,31 @@ for each feature lands in that feature's PR (§30).
 - Gate that has nothing to check yet (`data-tour` check, with the first tutorial):
   [#1](https://github.com/mchrisgm/iglu-code/issues/1), decision D-004.
 
-- Settings: the settings API and the Admin Settings area need roles first (rows 7 and
-  10). The "Differs from environment seed" badge arrives with that area (D-028).
-- Pagination (`?cursor=&limit=`, §3) lands with the first list endpoint; CSRF and
-  Origin checks land with sessions (§4). Both are noted in `api/openapi.yaml` or
-  DECISIONS and need no issue until a route needs them.
+- Paging (§3): the long lists page by keyset with `before` and `limit` rather than an
+  opaque `cursor` (D-110); shorter lists are capped or searched instead, each with a
+  `shortcut:` note.
 
-- Design system (D-021): no dark theme; React Router and `openapi-typescript` types arrive with
-  the first screen that needs them. The `impeccable` skill
+- Design system (D-021): no dark theme. The `impeccable` skill
   is not installed in the build environment; its published craft checklist was read
   from its repository and applied by hand.
 
-- Mock mode (D-023): only the switch and `make demo` exist; fakes and seed data arrive
-  with each feature, `make demo-fresh` with the setup wizard.
+- Mock mode (D-023): `make demo-fresh` arrives with the setup wizard (§29.1, P1).
 
-- Sign-in (D-024): conditional access pages, break-glass, step-up, bootstrap admins and
-  pre-provisioned users arrive with rows 9d to 9f and row 10. Step-up before linking an
+- Sign-in (D-024): break-glass is row 19b; pre-provisioned users are P1 (§4.2). Step-up before linking an
   identity, an extra the spec does not ask for, is [#41](https://github.com/mchrisgm/iglu-code/issues/41).
 
-- Linking (D-032): the admin "merge users" tool arrives with the admin area (after
-  row 10); linking and unlinking are logged and become audit events with the audit
-  log (§21); the "Link Microsoft to browse Azure DevOps" prompt on the Repos page
-  arrives with that page.
+- Linking (D-032): the admin "merge users" tool is row 19c. The "Link Microsoft to
+  browse Azure DevOps" prompt is on Profile; the repo browser that would also show it
+  comes with projects (§10.1, P1).
 
 - Stored tokens (D-034): the Azure DevOps scope is asked for with repository access;
   tokens are not revoked at the provider on unlink (row 9f5).
 
-- Offboarding (D-035): suspension ends sessions only. Cancelling jobs, revoking
-  shares and downloads, save points, stopping igloos and `SUSPENDED_DELETE_DAYS`
-  arrive with those features; suspending and reinstating by hand with roles (row
-  10); each change is logged and becomes an audit event with the audit log (§21).
+- Offboarding (D-035): suspension ends sessions, and saves and stops the person's
+  igloos, which are deleted after `identity.suspended_delete_days`. Cancelling jobs
+  and revoking shares and downloads come with those features (P1, P2).
   The Profile page shows a disabled account but has no "check again" button yet:
   signing in with that account, or unlinking and linking it, turns it back on.
-
-- External groups (D-036): stored but unused until group links (§5.1); the on-demand
-  "I just activated a role" refresh arrives with roles (row 10).
 
 - Settings (D-067): changes apply at once; four-eyes settings go through a change
   request once change approval exists (§13.1, P1). Changes are not in the audit log
@@ -386,11 +384,9 @@ for each feature lands in that feature's PR (§30).
   port preview for hosting (§24, P1).
 - Settings → System (D-070): listener addresses, TLS certificate paths and break-glass
   are not listed until the server reads them from its environment (rows 14, 18 and P1).
-- Settings (D-066): "Overridden in N policies" and `GET /api/admin/settings/{key}/usage`
-  arrive with groups and policies (row 11); a setting's history with §13.2 (P1).
+- Settings (D-066): a setting's history comes with §13.2 (P1).
 
-- Roles (D-038): Iglu-group principals and group scopes arrive with groups (row 11).
-  Four-eyes approval of role and assignment changes needs change approval (§13.1),
+- Roles (D-038): four-eyes approval of role and assignment changes needs change approval (§13.1),
   which the spec places in P1; until then role changes will apply at once.
   Effective permissions are read on every check and not cached per session (D-040).
 
