@@ -1,0 +1,181 @@
+import { Fragment, useState } from 'react'
+import { Link, useParams } from 'react-router'
+import { getJSON, type Group, type GroupDetail, type GroupMember, type NamedRef } from '../api/client'
+import { EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
+import { groupMatches, linkName, memberSources } from './groupView'
+import './shell.css'
+import { useLoad } from './useLoad'
+
+const back = (
+  <Link to="/admin/groups" className="page__back">
+    All groups
+  </Link>
+)
+
+/** Group links, separated by commas, or the words for none. */
+function GroupLinks({ refs, none }: { refs: NamedRef[]; none: string }) {
+  if (refs.length === 0) return <>{none}</>
+  return (
+    <>
+      {refs.map((g, i) => (
+        <Fragment key={g.id}>
+          {i > 0 && ', '}
+          <Link to={`/admin/groups/${g.id}`}>{g.name}</Link>
+        </Fragment>
+      ))}
+    </>
+  )
+}
+
+/** Admin → Groups: Iglu's own groups, nested, with their owners (spec §5.1). */
+export function Groups() {
+  const loaded = useLoad(() => getJSON<{ groups: Group[] }>('/api/admin/groups'))
+  const [q, setQ] = useState('')
+  return (
+    <main className="page">
+      <div className="page__section-header">
+        <h1>Groups</h1>
+      </div>
+      <p className="page__hint">Iglu’s own groups. A group’s members include those of the groups nested under it.</p>
+      {loaded.status === 'loading' && <Skeleton label="Loading groups" lines={6} />}
+      {loaded.status === 'error' &&
+        (loaded.error.status === 403 ? (
+          <ErrorState title="You don’t have access to groups">{loaded.error.detail || 'Reading them needs the groups.read permission, or owning a group.'}</ErrorState>
+        ) : (
+          <ErrorState title="Unable to load groups" onRetry={loaded.retry}>
+            Check your connection and try again.
+          </ErrorState>
+        ))}
+      {loaded.status === 'ready' && (
+        <GroupList groups={loaded.data.groups} q={q} setQ={setQ} />
+      )}
+    </main>
+  )
+}
+
+function GroupList({ groups, q, setQ }: { groups: Group[]; q: string; setQ: (q: string) => void }) {
+  if (groups.length === 0) return <EmptyState title="No groups you can see">Groups you own, or that your role covers, appear here.</EmptyState>
+  const shown = groups.filter((g) => groupMatches(g, q))
+  return (
+    <>
+      <div className="filters" role="search">
+        <TextField
+          label="Search groups"
+          type="search"
+          placeholder="Name or cost centre"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={80}
+          data-tour="groups-search"
+        />
+      </div>
+      {shown.length === 0 ? (
+        <EmptyState title={`No groups match “${q.trim()}”`}>Check the spelling, or search for part of the name or cost centre.</EmptyState>
+      ) : (
+        <ul className="rows" aria-label="Groups" data-tour="groups-list">
+          {shown.map((g) => (
+            <li key={g.id} className="rows__split">
+              <div className="rows__grow">
+                <div className="rows__title">
+                  <Link to={`/admin/groups/${g.id}`}>{g.name}</Link>
+                  {g.builtin && <StatusBadge tone="neutral">Built-in</StatusBadge>}
+                </div>
+                <div className="rows__meta">
+                  {g.cost_centre && <span>Cost centre {g.cost_centre}</span>}
+                  {g.parents.length > 0 && <span>Under {g.parents.map((p) => p.name).join(', ')}</span>}
+                  {g.children.length > 0 && <span>{g.children.length === 1 ? '1 group below' : `${g.children.length} groups below`}</span>}
+                  {g.owners.length > 0 && <span>Owned by {g.owners.map((o) => o.name).join(', ')}</span>}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}
+
+/** Admin → Groups → a group: where it sits, who owns it, what it is linked to and who is in it, and how (spec §5.1). */
+export function GroupPage() {
+  const { id = '' } = useParams()
+  // A link to another group keeps this route, so a key makes it load afresh.
+  return <GroupView key={id} id={id} />
+}
+
+function GroupView({ id }: { id: string }) {
+  const loaded = useLoad(() =>
+    Promise.all([getJSON<GroupDetail>(`/api/admin/groups/${id}`), getJSON<{ members: GroupMember[] }>(`/api/admin/groups/${id}/members`)]),
+  )
+  if (loaded.status !== 'ready') {
+    return (
+      <main className="page">
+        {back}
+        {loaded.status === 'loading' ? (
+          <Skeleton label="Loading the group" lines={8} />
+        ) : loaded.error.status === 404 ? (
+          <ErrorState title="There is no such group">It may have been deleted. Go back to all groups to find it.</ErrorState>
+        ) : loaded.error.status === 403 ? (
+          <ErrorState title="You don’t have access to this group">{loaded.error.detail || 'Reading it needs the groups.read permission for it, or owning it.'}</ErrorState>
+        ) : (
+          <ErrorState title="Unable to load the group" onRetry={loaded.retry}>
+            Check your connection and try again.
+          </ErrorState>
+        )}
+      </main>
+    )
+  }
+  const [group, { members }] = loaded.data
+  const now = new Date()
+  return (
+    <main className="page">
+      {back}
+      <div className="page__section-header">
+        <h1>{group.name}</h1>
+      </div>
+      {group.description && <p>{group.description}</p>}
+      <dl className="facts" data-tour="group-facts">
+        <dt>Kind</dt>
+        <dd>{group.builtin ? 'Built-in. It holds every person and cannot be changed.' : 'Made in Iglu'}</dd>
+        <dt>Cost centre</dt>
+        <dd>{group.cost_centre || 'None'}</dd>
+        <dt>Owners</dt>
+        <dd>{group.owners.length === 0 ? 'None' : group.owners.map((o) => o.name).join(', ')}</dd>
+        <dt>Under</dt>
+        <dd>
+          <GroupLinks refs={group.parents} none="No other group" />
+        </dd>
+        <dt>Groups below</dt>
+        <dd>
+          <GroupLinks refs={group.children} none="None" />
+        </dd>
+        <dt>Linked to</dt>
+        <dd>{group.links.length === 0 ? 'Nothing outside Iglu' : group.links.map(linkName).join(', ')}</dd>
+      </dl>
+      <section aria-labelledby="members-heading" data-tour="group-members">
+        <h2 id="members-heading">Members</h2>
+        {group.builtin ? (
+          <p className="page__hint">Everyone who signs in to Iglu is a member. They are not listed.</p>
+        ) : members.length === 0 ? (
+          <EmptyState title="Nobody is in this group yet">People added here, or who hold a linked Entra group or GitHub team, appear here, and so do the members of the groups below.</EmptyState>
+        ) : (
+          <ul className="rows" aria-label="Members">
+            {members.map((m) => (
+              <li key={m.user.id} className="rows__split">
+                <div className="rows__grow">
+                  <span>{m.user.name}</span>
+                  <div className="rows__meta">
+                    {memberSources(m, now).map((source) => (
+                      <span key={source}>{source}</span>
+                    ))}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </main>
+  )
+}

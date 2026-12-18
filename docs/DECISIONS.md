@@ -1844,3 +1844,21 @@ themselves, "including nested groups". It does not say what
   loads, they say "2 groups" or "Through a group" rather than show ids. The
   API keeps sending ids only, so nothing new is exposed to someone who
   cannot read groups.
+
+## D-081: Admin → Groups screens, read-only first (§5.1, §29)
+
+- **Split**: row 11d is two PRs. 11d1 is the list and a group's page; 11d2
+  adds members (by hand, pasted list or CSV with the preview from D-075) and
+  removes them. Each is a coherent screen on its own.
+- **Members**: one row per person, with every way they are in the group as
+  plain sentences ("Added by Carol Clark, ends …", "Through Entra group X",
+  "In Lab, below this group"), since §5.1 asks for direct, external and
+  inherited membership to be told apart and one person can be in several ways.
+- **Everyone**: its page says that every person is a member and lists nobody,
+  rather than paging through the whole directory.
+- **Search** is in the browser, by name or cost centre, like Users: the list is
+  already limited to the groups the reader can see.
+- **Navigation**: "Groups" sits in the admin sections for `groups.read`.
+  Owners without a role can open `/admin/groups` (the API lets them, D-077),
+  but nothing links there for them yet; that entry point comes with 11d2.
+

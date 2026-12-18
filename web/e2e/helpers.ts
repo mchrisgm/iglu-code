@@ -73,3 +73,22 @@ export async function choose(page: Page, role: string, person: string) {
   await page.getByRole('button', { name: `Choose ${person}` }).click()
   await expect(page.locator('[data-tour="assignment-person"]')).toContainText(person)
 }
+
+/** The id of the group with this name, made by whoever is signed in (as its owner) if it does not exist yet. */
+export async function ensureGroup(page: Page, name: string, parent?: string): Promise<string> {
+  return page.evaluate(
+    async ({ name, parent }) => {
+      const { groups } = (await (await fetch('/api/admin/groups')).json()) as { groups: { id: string; name: string }[] }
+      const found = groups.find((g) => g.name === name)
+      if (found) return found.id
+      const me = (await (await fetch('/api/me')).json()) as { id: string }
+      const res = await fetch('/api/admin/groups', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, owners: [me.id], parents: parent ? [parent] : [] }),
+      })
+      return ((await res.json()) as { id: string }).id
+    },
+    { name, parent },
+  )
+}

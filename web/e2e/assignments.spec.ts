@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { choose, expect, openAssignments, overflow, scan, settled, signInAs, test } from './helpers'
+import { choose, ensureGroup, expect, openAssignments, overflow, scan, settled, signInAs, test } from './helpers'
 
 const shot = async (page: Page, name: string, project: string) => {
   if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/${name}-${project}.png`, fullPage: true })
@@ -117,24 +117,6 @@ test('someone who only reads roles sees assignments and no way to change them', 
 })
 
 /** An Iglu group by name, made by the signed-in admin if no earlier run made it. */
-async function ensureGroup(page: Page, name: string, parent?: string): Promise<string> {
-  return page.evaluate(
-    async ({ name, parent }) => {
-      const { groups } = (await (await fetch('/api/admin/groups')).json()) as { groups: { id: string; name: string }[] }
-      const found = groups.find((g) => g.name === name)
-      if (found) return found.id
-      const me = (await (await fetch('/api/me')).json()) as { id: string }
-      const res = await fetch('/api/admin/groups', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, owners: [me.id], parents: parent ? [parent] : [] }),
-      })
-      return ((await res.json()) as { id: string }).id
-    },
-    { name, parent },
-  )
-}
-
 test('an admin gives a role to an Iglu group for some groups and those below', async ({ page }, testInfo) => {
   const project = testInfo.project.name
   const desk = `Desk ${project}`
