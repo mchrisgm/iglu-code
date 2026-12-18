@@ -15,6 +15,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
@@ -80,7 +81,7 @@ func startingIgloo(t *testing.T) (*igloos.Service, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := igloos.New(pool, proxmox.NewFake(9000), audit.New(pool, keys), 20000, 20099)
+	svc := igloos.New(pool, proxmox.NewFake(9000), audit.New(pool, keys), keys, 20000, 20099)
 	if err := igloos.RegisterTemplate(ctx, pool, igloos.Template{ID: "base", Version: "1", Name: "Base", Flavour: "base", VMID: 9000, BuildID: "b1"}, enrolKey); err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +117,9 @@ func enrol(h http.Handler, from, body string) *httptest.ResponseRecorder {
 func TestAnIglooEnrolsOverTheInternalListener(t *testing.T) {
 	svc, mac := startingIgloo(t)
 	_, h := New(svc)
-	body := `{"mac":"` + mac + `","enrol_key":"` + enrolKey + `","template_build_id":"b1","cert_sha256":"` + strings.Repeat("ab", 32) + `"}`
+	// The agent's own request type, so the two sides cannot drift apart.
+	raw, _ := json.Marshal(agentapi.EnrolRequest{MAC: mac, EnrolKey: enrolKey, TemplateBuildID: "b1", CertSHA256: strings.Repeat("ab", 32)})
+	body := string(raw)
 
 	if rec := enrol(h, "10.77.0.4", body); rec.Code != http.StatusForbidden || strings.Contains(rec.Body.String(), "address") {
 		t.Errorf("from another address: %d %s", rec.Code, rec.Body)
@@ -125,9 +128,9 @@ func TestAnIglooEnrolsOverTheInternalListener(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
-	var out struct{ Token string }
-	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || len(out.Token) != 43 {
-		t.Errorf("token %q, %v", out.Token, err)
+	var out agentapi.Credentials
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || len(out.Token) != 43 || len(out.Control) != 43 || out.Token == out.Control {
+		t.Errorf("credentials %+v, %v", out, err)
 	}
 	if rec.Header().Get("X-Request-ID") == "" {
 		t.Error("no request id: the standard chain is missing")

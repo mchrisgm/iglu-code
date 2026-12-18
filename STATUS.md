@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** the igloo agent and the `base` snapshot (row 14e).
+**Next task:** the agent's apply-config (row 14e2).
 
 ## Open pull requests
 
-- `feat/p0-12.3-enrolment`: internal CA, internal listener, enrolment, template registration (§12.3).
+- `feat/p0-12.4-agent`: the agent, its client and the first configure to running (§12.4).
 
 ## Merged pull requests
 
@@ -124,6 +124,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#126](https://github.com/mchrisgm/iglu-code/pull/126) Igloo records, container ids under a lock, startup recovery and the orphans list (§12.1).
 - [#127](https://github.com/mchrisgm/iglu-code/pull/127) Igloo addresses, fixed MACs and the baseline firewall (§7.1, §7.3).
 - [#129](https://github.com/mchrisgm/iglu-code/pull/129) Templates table, the provision queue and its steps (§12.2).
+- [#130](https://github.com/mchrisgm/iglu-code/pull/130) Internal CA, internal listener, agent enrolment and template registration (§12.3).
 
 ## P0 order of work
 
@@ -240,8 +241,9 @@ One feature is one branch and one pull request. Dependencies first.
 | 14b | Igloo records (`igloos`, `igloo_events`, `igloo_orphans`), container ids under a DB lock checked against the cluster, startup recovery (orphans, missing containers, stuck states), `GET /api/admin/igloos/orphans` (D-118) | §12.1, §27 | done (#126) |
 | 14c1 | Igloo network: `network.*` settings, static addresses with cool-down, fixed MACs, Proxmox firewall calls, the baseline firewall and applying it (D-119) | §7.1, §7.3 | done (#127) |
 | 14c2 | Provisioning queue and steps: `templates` table, FIFO queue shared by instances, clone, configure, resize, firewall, start, statuses, step durations as events (D-120) | §12.2, §12.7 | done (#129) |
-| 14d | Internal CA, internal listener on `:8788`, agent enrolment (`POST /internal/enrol`, per-igloo token), `iglu-admin template register` and `internal-ca` (D-121) | §12.3, §12.7 | in review |
-| 14e | The agent (`iglu-agent`): fixed actions, pinned TLS, token and timestamp checks; `configuring`, then the `base` snapshot (D-120) | §12.4, §12.2 | |
+| 14d | Internal CA, internal listener on `:8788`, agent enrolment (`POST /internal/enrol`, per-igloo token), `iglu-admin template register` and `internal-ca` (D-121) | §12.3, §12.7 | done (#130) |
+| 14e1 | The agent (`iglu-agent`): enrolment, pinned TLS, control token, address and timestamp checks, `/status`, `/heartbeat`, `/sync`; the first configure (agent check, `base` snapshot, `running`); mock agent (D-122) | §12.4, §12.2 | in review |
+| 14e2 | Agent `apply-config`: code-server flags, proxy environment, sudoers entry, pushed in the first configure | §12.4, §12.2 | |
 | 14f | Reconcile loop (60 s and on change), drift fixes, bounded workers | §12.5 | |
 | 14g | Actions: start, stop, snapshot, restore, reset, delete and the rest, each authorised and audited; the per-igloo lock and `Idempotency-Key` | §12.6, §12.1 | |
 | 15 | Cloning existing repos | §10 | |
@@ -260,6 +262,10 @@ for each feature lands in that feature's PR (§30).
 
 ## Known gaps
 
+- Templates are built by hand until `scripts/build-template.sh` and template versioning
+  (§12.7, P1); `docs/admin/proxmox.md` says what a template needs (CA, agent, key).
+- Agent tokens are not yet rotated on resume or revoked on quarantine; that comes with
+  resume (§12.8, row 17) and quarantine (§15, P1) (D-122).
 - Docker igloos get `nesting=1` but not `keyctl=1`, which Proxmox reserves for
   `root@pam`; it needs iglu-hostd ([#128](https://github.com/mchrisgm/iglu-code/issues/128), D-120).
 - Audit events are not written when the keyring cannot open a stored audit key

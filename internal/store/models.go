@@ -155,6 +155,7 @@ type Igloo struct {
 	CreatedAt            pgtype.Timestamptz
 	LastActiveAt         pgtype.Timestamptz
 	ExpiresAt            pgtype.Timestamptz
+	AgentControlSealed   []byte
 }
 
 type IglooEvent struct {

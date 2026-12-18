@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
@@ -25,13 +26,66 @@ import (
 // mockTemplate is the template container the mock Proxmox starts with.
 const mockTemplate = 9000
 
+// The mock template's build and enrolment key, which the mock agent enrols
+// with (spec §30). Mock mode only, so not a secret.
+const (
+	mockBuildID  = "base-2026.12.1-mock"
+	mockEnrolKey = "mock-template-enrolment-key-not-a-secret"
+	// mockAgentPin stands in for the fingerprint of the mock agent's
+	// certificate, which no TLS connection ever checks.
+	mockAgentPin = "0000000000000000000000000000000000000000000000000000000000000000"
+)
+
 // registerMockTemplate makes the mock Proxmox's template container the
 // "base" template, so mock igloos can be built (spec §30).
 func registerMockTemplate(ctx context.Context, pool *pgxpool.Pool) error {
-	return store.New(pool).UpsertTemplate(ctx, store.UpsertTemplateParams{
+	q := store.New(pool)
+	if err := q.UpsertTemplate(ctx, store.UpsertTemplateParams{
 		ID: "base", Version: "2026.12.1", Name: "Base", Description: "Debian with code-server and the Iglu agent.",
 		Flavour: "base", Status: "current", Vmid: mockTemplate,
+	}); err != nil {
+		return err
+	}
+	return q.SetTemplateEnrolKey(ctx, store.SetTemplateEnrolKeyParams{
+		ID: "base", Version: "2026.12.1", BuildID: mockBuildID, EnrolKeyHash: agentapi.Hash(mockEnrolKey),
 	})
+}
+
+// mockDial reaches the mock agent, whatever the igloo.
+func mockDial(netip.AddrPort, string, string) igloos.Agent {
+	return agentapi.Fake{Version: "mock"}
+}
+
+// bootMockAgents enrols every started mock igloo, as the agent in a real one
+// does on first boot (spec §12.3), through the same checks.
+func bootMockAgents(ctx context.Context, pool *pgxpool.Pool, svc *igloos.Service) error {
+	waiting, err := store.New(pool).UnenrolledIgloos(ctx)
+	if err != nil {
+		return err
+	}
+	for _, w := range waiting {
+		_, err := svc.Enrol(ctx, igloos.Enrolment{
+			Source: *w.Ip, MAC: w.Mac.String(), Key: mockEnrolKey, BuildID: w.BuildID, CertSHA256: mockAgentPin,
+		})
+		if err != nil && !errors.Is(err, igloos.ErrEnrolRefused) {
+			return err
+		}
+	}
+	return nil
+}
+
+// runMockAgents boots mock agents every second until ctx ends.
+func runMockAgents(ctx context.Context, pool *pgxpool.Pool, svc *igloos.Service) {
+	for {
+		if err := bootMockAgents(ctx, pool, svc); err != nil && ctx.Err() == nil {
+			slog.Error("the mock agents cannot enrol", "error", err.Error())
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 // internalPort is the internal listener's port (spec §2, "Listeners and ports").

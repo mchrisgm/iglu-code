@@ -1,0 +1,136 @@
+// Command iglu-agent runs inside every igloo (spec §12.3, §12.4). On first
+// boot it enrols with Iglu's internal listener; from then on it serves a
+// fixed set of actions over HTTPS on :8081 to Iglu's address alone.
+//
+// The template's systemd unit starts it as root, for example:
+//
+//	iglu-agent -iglu https://10.77.0.1:8788 -build-id base-2026.12.1-b7
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/agent"
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+)
+
+// version is set at build time (-ldflags "-X main.version=…").
+var version = "dev"
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, nil))) // journald keeps stdout
+	if err := run(ctx, os.Args[1:], os.Stderr); err != nil {
+		slog.Error("the agent stopped", "error", err.Error())
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, args []string, stderr io.Writer) error {
+	fs := flag.NewFlagSet("iglu-agent", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	iglu := fs.String("iglu", "", "the internal listener's URL, https://<Iglu's address on the igloo subnet>:8788")
+	buildID := fs.String("build-id", "", "the template build this igloo was cloned from")
+	keyFile := fs.String("enrol-key-file", "/etc/iglu/enrol.key", "the template-build enrolment key")
+	iface := fs.String("iface", "eth0", "the network interface whose MAC address identifies the igloo")
+	state := fs.String("state", "/var/lib/iglu", "where the agent keeps its certificate and tokens")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	u, err := url.Parse(*iglu)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
+		return errors.New("-iglu must be the internal listener's https URL")
+	}
+	igluIP, err := netip.ParseAddr(u.Hostname())
+	if err != nil {
+		return errors.New("-iglu must name Iglu by its IP address, the only address the agent accepts calls from")
+	}
+
+	cert, err := agent.Certificate(*state)
+	if err != nil {
+		return err
+	}
+	control, enrolled, err := agent.Enrolled(*state)
+	if err != nil {
+		return err
+	}
+	if !enrolled {
+		if control, err = enrol(ctx, *iglu, *buildID, *keyFile, *iface, *state, agentapi.Fingerprint(cert.Certificate[0])); err != nil {
+			return err
+		}
+	}
+
+	srv := &agent.Server{
+		Iglu: igluIP, ControlHash: control, Version: version, Started: time.Now(),
+		Root: "/", Now: time.Now, Sync: syscall.Sync,
+	}
+	hs := &http.Server{
+		Addr: fmt.Sprintf(":%d", agentapi.Port), Handler: srv.Handler(),
+		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}},
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	go func() {
+		<-ctx.Done()
+		shut, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = hs.Shutdown(shut)
+	}()
+	slog.Info("the agent is serving", "addr", hs.Addr, "version", version)
+	if err := hs.ListenAndServeTLS("", ""); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+// enrol keeps trying until Iglu answers: the network may come up after the
+// agent does. An igloo may enrol only in its first ten minutes, so a refusal
+// that lasts that long is final.
+func enrol(ctx context.Context, iglu, buildID, keyFile, iface, state, pin string) ([]byte, error) {
+	key, err := os.ReadFile(keyFile) //nolint:gosec // a path the template's unit file names
+	if err != nil {
+		return nil, fmt.Errorf("the enrolment key cannot be read: %w", err)
+	}
+	nic, err := net.InterfaceByName(iface)
+	if err != nil {
+		return nil, err
+	}
+	req := agentapi.EnrolRequest{
+		MAC: nic.HardwareAddr.String(), EnrolKey: strings.TrimSpace(string(key)),
+		TemplateBuildID: buildID, CertSHA256: pin,
+	}
+	// The internal CA is in the template's system trust store (spec §12.3).
+	hc := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}
+	deadline := time.Now().Add(11 * time.Minute)
+	for {
+		control, err := agent.Enrol(ctx, hc, iglu, req, state)
+		if err == nil {
+			slog.Info("the igloo enrolled")
+			return control, nil
+		}
+		if time.Now().After(deadline) {
+			return nil, err
+		}
+		slog.Warn("enrolment failed; trying again in 10 seconds", "error", err.Error())
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(10 * time.Second):
+		}
+	}
+}

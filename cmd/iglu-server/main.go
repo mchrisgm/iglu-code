@@ -371,7 +371,7 @@ func run(ctx context.Context) error {
 			return err
 		}
 		first, last, _ := proxmox.ParseVMIDRange(vmids) // checked by connectProxmox
-		iglooRecords = igloos.New(pool, pve, auditLog, first, last)
+		iglooRecords = igloos.New(pool, pve, auditLog, cfg.keys, first, last)
 		var pvePool, storage string
 		if err := errors.Join(config.Decode("cluster.pve_pool", &pvePool), config.Decode("cluster.pve_storage", &storage)); err != nil {
 			return err
@@ -393,6 +393,11 @@ func run(ctx context.Context) error {
 			}
 		}()
 		provisioner := igloos.NewProvisioner(iglooRecords, iglooNet, pvePool, storage)
+		iglooRecords.Enrolled = provisioner.Wake
+		if cfg.mock {
+			provisioner.Dial = mockDial
+			go runMockAgents(ctx, pool, iglooRecords)
+		}
 		// The queue starts once recovery has run, so recovery never judges an
 		// igloo this instance is building.
 		go func() {

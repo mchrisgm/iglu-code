@@ -1,0 +1,151 @@
+package igloos
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"errors"
+	"net/netip"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
+)
+
+// dialled records how Iglu reached the agent.
+type dialled struct {
+	addr          netip.AddrPort
+	pin, control  string
+	down          bool
+	statusAnswers int
+}
+
+func (d *dialled) dial(addr netip.AddrPort, pin, control string) Agent {
+	d.addr, d.pin, d.control = addr, pin, control
+	return d
+}
+
+func (d *dialled) Status(context.Context) (agentapi.Status, error) {
+	if d.down {
+		return agentapi.Status{}, errors.New("connection refused")
+	}
+	d.statusAnswers++
+	return agentapi.Status{Version: "2026.12.1"}, nil
+}
+
+// enrolled builds an igloo, enrols it and returns its credentials and a
+// provisioner whose agent calls d answers.
+func (f *fixture) enrolled(t *testing.T, d *dialled) (pgtype.UUID, agentapi.Credentials, *Provisioner) {
+	t.Helper()
+	id, req := f.starting(t)
+	creds, err := f.Enrol(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := NewProvisioner(f.Service, testNetwork, "iglu", "local-zfs")
+	p.Dial, p.agentWait, p.retry = d.dial, 50*time.Millisecond, 10*time.Millisecond
+	return id, creds, p
+}
+
+func TestAnEnrolledIglooIsConfiguredSnapshottedAndRunning(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	d := &dialled{}
+	id, creds, p := f.enrolled(t, d)
+
+	if took, err := p.Next(ctx); err != nil || !took {
+		t.Fatalf("Next = %v, %v", took, err)
+	}
+	if status, reason := f.statusOf(t, id); status != "running" || reason != "" {
+		t.Fatalf("status %s (%s)", status, reason)
+	}
+	if d.addr != netip.MustParseAddrPort("10.77.0.3:8081") || d.pin != testCertPin || d.control != creds.Control {
+		t.Errorf("Iglu dialled %v with pin %q and the issued control token: %v", d.addr, d.pin, d.control == creds.Control)
+	}
+	var version, detail string
+	if err := f.pool.QueryRow(ctx, "SELECT agent_version, status_detail FROM igloos WHERE id = $1", id).Scan(&version, &detail); err != nil {
+		t.Fatal(err)
+	}
+	if version != "2026.12.1" || detail != "" {
+		t.Errorf("agent version %q, detail %q", version, detail)
+	}
+	c, ok := f.fake.Container(f.vmidOf(t, id))
+	if !ok || !slices.Equal(c.Snapshots, []string{"base"}) {
+		t.Errorf("snapshots %v", c.Snapshots)
+	}
+	var steps []any
+	for _, e := range f.events(t, id, "provision.step") {
+		steps = append(steps, e["step"])
+	}
+	if !slices.Contains(steps, any("agent")) || !slices.Contains(steps, any("snapshot")) {
+		t.Errorf("steps %v", steps)
+	}
+	if took, err := p.Next(ctx); err != nil || took {
+		t.Errorf("a running igloo was taken again: %v %v", took, err)
+	}
+}
+
+func TestAnAgentThatNeverAnswersPutsTheIglooInError(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, _, p := f.enrolled(t, &dialled{down: true})
+	if _, err := p.Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if status, reason := f.statusOf(t, id); status != "error" || reason != "connection refused" {
+		t.Errorf("status %s (%s)", status, reason)
+	}
+	c, _ := f.fake.Container(f.vmidOf(t, id))
+	if len(c.Snapshots) != 0 {
+		t.Errorf("a base snapshot was taken of an igloo whose agent never answered: %v", c.Snapshots)
+	}
+	if ev := f.events(t, id, "provision.failed"); len(ev) != 1 || ev[0]["step"] != "agent" {
+		t.Errorf("failure events %v", ev)
+	}
+}
+
+func TestEnrolmentWakesTheProvisioner(t *testing.T) {
+	f := newFixture(t, 20000, 20099)
+	_, req := f.starting(t)
+	woken := 0
+	f.Enrolled = func() { woken++ }
+	if _, err := f.Enrol(context.Background(), req); err != nil || woken != 1 {
+		t.Errorf("Enrol: %v, woke %d times", err, woken)
+	}
+}
+
+func TestRotateKeysSealsControlTokensAgain(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	_, creds, _ := f.enrolled(t, &dialled{})
+	key := func(id string, b byte) string {
+		return id + ":" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{b}, 32))
+	}
+	rotated, err := keyring.Parse(key("k2", 9) + "," + key("k1", 7))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done, failed, err := ResealAgentControls(ctx, f.pool, rotated); done != 1 || failed != 0 || err != nil {
+		t.Fatalf("reseal: %d done, %d failed, %v", done, failed, err)
+	}
+	if done, _, _ := ResealAgentControls(ctx, f.pool, rotated); done != 0 {
+		t.Error("a second run sealed again")
+	}
+	newest, _ := keyring.Parse(key("k2", 9))
+	var sealed []byte
+	var id pgtype.UUID
+	if err := f.pool.QueryRow(ctx, "SELECT id, agent_control_sealed FROM igloos WHERE agent_control_sealed IS NOT NULL").Scan(&id, &sealed); err != nil {
+		t.Fatal(err)
+	}
+	if plain, err := newest.Open(sealed, controlContext(id)); err != nil || string(plain) != creds.Control {
+		t.Errorf("the newest key alone does not open the token: %v", err)
+	}
+	lost, _ := keyring.Parse(key("k3", 1))
+	if _, failed, _ := ResealAgentControls(ctx, f.pool, lost); failed != 1 {
+		t.Errorf("a token no key opens counted %d failures", failed)
+	}
+}
