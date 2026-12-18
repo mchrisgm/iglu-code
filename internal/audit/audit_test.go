@@ -127,6 +127,38 @@ func TestShreddingKeepsTheChainButHidesThePerson(t *testing.T) {
 	if v := verify(t, l); v.Checked != 1 || v.BrokenAt != 0 {
 		t.Fatalf("verify after shredding = %+v", v)
 	}
+	// If she signs in again she gets a new key; her old events stay unreadable.
+	if err := l.Write(ctx, login(anna)); err != nil {
+		t.Fatal(err)
+	}
+	found, err = l.Find(ctx, Filter{}, 0, 10)
+	if err != nil || len(found) != 2 {
+		t.Fatalf("find after coming back = %d %v", len(found), err)
+	}
+	if found[0].ActorName != "Anna Ash" || found[1].ActorName != "Former user #"+anna[:8] || found[1].IP != "" {
+		t.Fatalf("after coming back = %+v", found)
+	}
+}
+
+func TestAKeyThisKeyringCannotOpenLeavesTheRestReadable(t *testing.T) {
+	l, pool := newLog(t)
+	ctx := context.Background()
+	anna := person(t, pool, "Anna Ash")
+	if err := l.Write(ctx, login(anna)); err != nil {
+		t.Fatal(err)
+	}
+	// Another keyring, as after keys are lost: the event stays listed, the person unreadable.
+	other, err := keyring.Parse("k9:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, err := New(pool, other).Find(ctx, Filter{}, 0, 10)
+	if err != nil || len(found) != 1 {
+		t.Fatalf("find = %d %v", len(found), err)
+	}
+	if e := found[0]; e.ActorName != "Unreadable #"+anna[:8] || e.IP != "" || e.Action != "auth.login" {
+		t.Fatalf("with a key it cannot open = %+v", e)
+	}
 }
 
 func TestATamperedOrRemovedRowBreaksTheChain(t *testing.T) {

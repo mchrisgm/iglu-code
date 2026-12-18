@@ -155,6 +155,12 @@ func (o *opener) entries(ctx context.Context, rows []store.AuditEvent) ([]Entry,
 		}
 		e.ActorUserID = r.ActorUserID.String()
 		key, err := o.key(ctx, r.ActorUserID)
+		if errors.Is(err, keyring.ErrOpen) || errors.Is(err, keyring.ErrUnknownKey) {
+			// The keyring lost the key that sealed this person's: the event still counts.
+			e.ActorName = "Unreadable #" + e.ActorUserID[:8]
+			out = append(out, e)
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -172,6 +178,11 @@ func (o *opener) entries(ctx context.Context, rows []store.AuditEvent) ([]Entry,
 				continue
 			}
 			plain, err := key.Open(f.sealed, []byte("audit_events."+f.name))
+			if errors.Is(err, keyring.ErrOpen) {
+				// Sealed with a key since shredded: the person came back and has a new one.
+				e.ActorName, e.IP, e.UserAgent = "Former user #"+e.ActorUserID[:8], "", ""
+				break
+			}
 			if err != nil {
 				return nil, fmt.Errorf("audit: open %s of event %d: %w", f.name, r.ID, err)
 			}
