@@ -2,7 +2,7 @@ package api
 
 import (
 	"context"
-	"log/slog"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
@@ -20,10 +20,7 @@ func (s *Server) CheckAccess(ctx context.Context, request CheckAccessRequestObje
 	if err != nil {
 		return nil, err
 	}
-	// shortcut: a log line stands in for the audit event until the audit log
-	// exists (row 12, issue #59).
-	by, _ := currentSession(ctx)
-	slog.InfoContext(ctx, "access checked", "by", by.UserID, "user_id", request.Body.UserId.String(), "permission", request.Body.Permission,
-		"target_user_id", target, "allowed", decision.Allowed)
+	s.record(ctx, audit.Event{Action: "access.check", TargetType: "user", TargetID: request.Body.UserId.String(), Outcome: audit.Success,
+		Details: map[string]any{"permission": request.Body.Permission, "target_user_id": target, "allowed": decision.Allowed}})
 	return CheckAccess200JSONResponse{Allowed: decision.Allowed, Why: decision.Why}, nil
 }

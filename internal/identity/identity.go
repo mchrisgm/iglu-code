@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -155,6 +156,9 @@ type Client struct {
 
 // Session is a live session and the user it belongs to.
 type Session struct {
+	// Ref names the session in the audit log (spec §21) without being able
+	// to stand in for its cookie: see SessionRef.
+	Ref          string
 	UserID       string
 	DisplayName  string
 	Email        string
@@ -292,6 +296,7 @@ func (s *Service) Session(ctx context.Context, token string) (Session, error) {
 		}
 	}
 	return Session{
+		Ref:          SessionRef(token),
 		UserID:       row.UserID.String(),
 		DisplayName:  row.DisplayName,
 		Email:        row.Email.String,
@@ -616,6 +621,13 @@ func (s *Service) Run(ctx context.Context, interval time.Duration) {
 			}
 		}
 	}
+}
+
+// SessionRef is the first 8 bytes, in hex, of the stored hash of a session
+// token: enough to tell sessions apart in the audit log, and useless for
+// finding the token or the full stored hash.
+func SessionRef(token string) string {
+	return hex.EncodeToString(hash(token)[:8])
 }
 
 // hash is what the database stores in place of a session token. The token is

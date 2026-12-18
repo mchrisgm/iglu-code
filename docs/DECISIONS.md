@@ -2461,3 +2461,26 @@ themselves, "including nested groups". It does not say what
   rotation and the UPN is never stored.
 - **No foreign keys** from `audit_events` to `users`: an audit row must outlive
   the person it names, and `ON DELETE SET NULL` would be an update.
+
+## D-108: Recording identity and role events (§21)
+
+- **12b split:** 12b1 identity, users and roles (this); 12b2 groups, policies,
+  overrides, access requests and settings.
+- **Written after the change**, in a transaction of its own, by one helper
+  (`Server.record`), not yet inside each service's transaction as §21 asks.
+  A failed write is logged with the event's action, target and actor, so it is
+  never silent; a crash between the change and the event loses the event.
+  shortcut, issue #113: move each event into its change's transaction.
+- **The actor** is the session's person: name, UPN (the Microsoft e-mail),
+  provider, the roles they hold at that moment, IP and user agent. The session
+  is named by `SessionRef`: the first 8 bytes in hex of the stored token hash,
+  which tells sessions apart but cannot be turned back into the cookie or the
+  stored hash.
+- **Failed sign-ins** carry only the provider and a fixed reason code, never the
+  provider's own error text, and no IP: personal fields are sealed with the
+  actor's data key, and a failed sign-in has no known actor.
+- **Refusals** (403, 404, 409) record nothing yet; blocked attempts that the
+  spec names (barriers) are recorded with their own features.
+- **Not yet recorded:** sessions that end by timeout (they end lazily on the next
+  check) and break-glass use, which has no feature yet; both come with the
+  session reaper and break-glass work.

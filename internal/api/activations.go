@@ -2,7 +2,7 @@ package api
 
 import (
 	"context"
-	"log/slog"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
@@ -59,10 +59,10 @@ func (s *Server) ActivateMyRole(ctx context.Context, request ActivateMyRoleReque
 	if err != nil {
 		return nil, err
 	}
-	// shortcut: a log line stands in for the audit event and the notice to
-	// admins until those exist (STATUS rows 12 and 13, issue #54).
-	slog.InfoContext(ctx, "eligible role activated", "assignment_id", active.AssignmentID, "role", active.RoleName,
-		"scope", active.Scope.String(), "by", session.UserID, "until", active.ActiveUntil.Format(time.RFC3339))
+	// shortcut: no notice to admins until notifications exist (STATUS row
+	// 13, issue #54).
+	s.record(ctx, audit.Event{Action: "role.activate", TargetType: "role_assignment", TargetID: active.AssignmentID, Outcome: audit.Success,
+		Details: map[string]any{"role": active.RoleName, "scope": active.Scope.String(), "until": active.ActiveUntil.UTC().Format(time.RFC3339), "reason": deref(request.Body.Reason)}})
 	out, err := eligibleRole(active)
 	return ActivateMyRole201JSONResponse(out), err
 }

@@ -2,7 +2,7 @@ package api
 
 import (
 	"context"
-	"log/slog"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/roles"
@@ -17,9 +17,7 @@ func (s *Server) SuspendUser(ctx context.Context, request SuspendUserRequestObje
 		}
 		return nil, err
 	}
-	// shortcut: a log line stands in for the audit event until the audit log
-	// exists (row 12, issue #59).
-	slog.InfoContext(ctx, "user suspended by hand", "user_id", request.User.String(), "by", by.UserID)
+	s.record(ctx, audit.Event{Action: "user.suspend", TargetType: "user", TargetID: request.User.String(), Outcome: audit.Success})
 	return SuspendUser204Response{}, nil
 }
 
@@ -31,9 +29,7 @@ func (s *Server) ReinstateUser(ctx context.Context, request ReinstateUserRequest
 		}
 		return nil, err
 	}
-	by, _ := currentSession(ctx)
-	// shortcut: as in SuspendUser.
-	slog.InfoContext(ctx, "user reinstated by hand", "user_id", request.User.String(), "by", by.UserID)
+	s.record(ctx, audit.Event{Action: "user.reinstate", TargetType: "user", TargetID: request.User.String(), Outcome: audit.Success})
 	return ReinstateUser204Response{}, nil
 }
 

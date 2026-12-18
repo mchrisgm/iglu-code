@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"log/slog"
 	"math"
 	"mime"
@@ -217,6 +218,13 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 	}
 	fail := func(code, reason string) (FinishLoginResponseObject, error) {
 		slog.WarnContext(ctx, "sign-in refused", "provider", string(request.Provider), "reason", reason)
+		// The code, never the reason: that can hold the provider's own words.
+		outcome := audit.Failure
+		if code != "sign_in_failed" {
+			outcome = audit.Denied
+		}
+		s.record(ctx, audit.Event{Actor: audit.Actor{Provider: string(request.Provider)}, Action: "auth.login", Outcome: outcome,
+			Details: map[string]any{"reason": code}})
 		return redirect("/sign-in?error=" + code)
 	}
 
@@ -276,6 +284,9 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 			slog.ErrorContext(ctx, "cannot end the replaced session", "error", err.Error())
 		}
 	}
+	if session, err := s.identity.Session(ctx, token); err == nil {
+		s.record(ctx, audit.Event{Actor: s.auditActor(ctx, session), Action: "auth.login", TargetType: "user", TargetID: session.UserID, Outcome: audit.Success})
+	}
 	// No Max-Age: the cookie goes when the browser closes, and the server
 	// ends the session at its lifetime or idle timeout either way.
 	setCookie(ctx, sessionCookie, token, 0)
@@ -288,6 +299,9 @@ func (s *Server) Logout(ctx context.Context, _ LogoutRequestObject) (LogoutRespo
 	if c, err := x.r.Cookie(sessionCookie); err == nil && s.identity != nil {
 		if err := s.identity.SignOut(ctx, c.Value); err != nil {
 			return nil, err
+		}
+		if session, ok := currentSession(ctx); ok {
+			s.record(ctx, audit.Event{Action: "auth.logout", TargetType: "user", TargetID: session.UserID, Outcome: audit.Success})
 		}
 	}
 	setCookie(ctx, sessionCookie, "", -1)

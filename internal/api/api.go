@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
@@ -60,6 +61,8 @@ type Config struct {
 	AccessRequests *accessrequests.Service
 	// Entitlements works out what a person may do (spec §5.3).
 	Entitlements *entitlements.Service
+	// Audit records what people and Iglu do (spec §21). Nil records nothing.
+	Audit *audit.Log
 	// Environment says which bootstrap values the server was started with
 	// (see Environment). Their values never reach this package.
 	Environment map[string]bool
@@ -92,6 +95,7 @@ type Server struct {
 	overrides      *overrides.Service
 	accessRequests *accessrequests.Service
 	entitlements   *entitlements.Service
+	audit          *audit.Log
 	providers      map[identity.Provider]identity.Authenticator
 	allowed        func() []identity.Provider
 	mock           bool
@@ -119,6 +123,7 @@ func New(cfg Config) *Server {
 		overrides:      cfg.Overrides,
 		accessRequests: cfg.AccessRequests,
 		entitlements:   cfg.Entitlements,
+		audit:          cfg.Audit,
 		environment:    cfg.Environment,
 		stepUpWindow:   cfg.StepUpWindow,
 		providers:      cfg.Providers,

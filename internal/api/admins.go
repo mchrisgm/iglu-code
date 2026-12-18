@@ -2,7 +2,7 @@ package api
 
 import (
 	"context"
-	"log/slog"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -83,9 +83,6 @@ func (s *Server) RevokeAdminSessions(ctx context.Context, request RevokeAdminSes
 	if !found {
 		return RevokeAdminSessions404JSONResponse{Error: "not_found", Message: "There is no such person."}, nil
 	}
-	// shortcut: a log line stands in for the audit event until the audit log
-	// exists (row 12, issue #59).
-	by, _ := currentSession(ctx)
-	slog.InfoContext(ctx, "sessions revoked by an admin", "user_id", request.User.String(), "by", by.UserID)
+	s.record(ctx, audit.Event{Action: "user.sessions.revoke", TargetType: "user", TargetID: request.User.String(), Outcome: audit.Success})
 	return RevokeAdminSessions204Response{}, nil
 }

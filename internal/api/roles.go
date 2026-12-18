@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"log/slog"
 	"net/http"
 	"time"
@@ -382,7 +383,7 @@ func permissions(in *[]string) *[]roles.Permission {
 
 // CreateRole creates a custom role (spec §4.1).
 func (s *Server) CreateRole(ctx context.Context, request CreateRoleRequestObject) (CreateRoleResponseObject, error) {
-	session, held, err := s.actor(ctx)
+	_, held, err := s.actor(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -403,16 +404,15 @@ func (s *Server) CreateRole(ctx context.Context, request CreateRoleRequestObject
 	if err != nil {
 		return nil, err
 	}
-	// shortcut: the server log is the only record of a role change; it
-	// becomes an audit event when the audit log lands (spec §21).
-	slog.InfoContext(ctx, "role created", "role", created.Role.Name, "role_id", created.ID, "by", session.UserID)
+	s.record(ctx, audit.Event{Action: "role.create", TargetType: "role", TargetID: created.ID, Outcome: audit.Success,
+		Details: map[string]any{"name": created.Role.Name}})
 	out, err := role(created)
 	return CreateRole201JSONResponse(out), err
 }
 
 // ChangeRole changes a custom role (spec §4.1).
 func (s *Server) ChangeRole(ctx context.Context, request ChangeRoleRequestObject) (ChangeRoleResponseObject, error) {
-	session, held, err := s.actor(ctx)
+	_, held, err := s.actor(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -426,7 +426,8 @@ func (s *Server) ChangeRole(ctx context.Context, request ChangeRoleRequestObject
 	if err != nil {
 		return nil, err
 	}
-	slog.InfoContext(ctx, "role changed", "role", changed.Role.Name, "role_id", changed.ID, "version", changed.Role.Version, "by", session.UserID)
+	s.record(ctx, audit.Event{Action: "role.change", TargetType: "role", TargetID: changed.ID, Outcome: audit.Success,
+		Details: map[string]any{"name": changed.Role.Name, "version": changed.Role.Version}})
 	out, err := role(changed)
 	return ChangeRole200JSONResponse(out), err
 }
@@ -464,7 +465,6 @@ func (s *Server) GetRoleImpact(ctx context.Context, request GetRoleImpactRequest
 
 // DeleteRole deletes a custom role (spec §4.1).
 func (s *Server) DeleteRole(ctx context.Context, request DeleteRoleRequestObject) (DeleteRoleResponseObject, error) {
-	session, _ := currentSession(ctx)
 	err := s.roles.Delete(ctx, request.Id.String())
 	if r, ok := refusal(err); ok {
 		return r, nil
@@ -472,7 +472,7 @@ func (s *Server) DeleteRole(ctx context.Context, request DeleteRoleRequestObject
 	if err != nil {
 		return nil, err
 	}
-	slog.InfoContext(ctx, "role deleted", "role_id", request.Id.String(), "by", session.UserID)
+	s.record(ctx, audit.Event{Action: "role.delete", TargetType: "role", TargetID: request.Id.String(), Outcome: audit.Success})
 	return DeleteRole204Response{}, nil
 }
 
@@ -540,8 +540,9 @@ func (s *Server) CreateRoleAssignment(ctx context.Context, request CreateRoleAss
 	if err != nil {
 		return nil, err
 	}
-	slog.InfoContext(ctx, "role assigned", "assignment_id", created.ID, "role", created.RoleName,
-		"principal_type", created.PrincipalType, "principal_id", created.PrincipalID, "scope", created.Scope.String(), "by", session.UserID)
+	s.record(ctx, audit.Event{Action: "role.assignment.create", TargetType: "role_assignment", TargetID: created.ID, Outcome: audit.Success,
+		Details: map[string]any{"role": created.RoleName, "principal_type": created.PrincipalType, "principal_id": created.PrincipalID,
+			"scope": created.Scope.String(), "eligible": created.Eligible}})
 	out, err := assignment(created)
 	return CreateRoleAssignment201JSONResponse(out), err
 }
@@ -556,7 +557,7 @@ func (s *Server) DeleteRoleAssignment(ctx context.Context, request DeleteRoleAss
 	if err != nil {
 		return nil, err
 	}
-	slog.InfoContext(ctx, "role assignment removed", "assignment_id", request.Id.String(), "by", session.UserID)
+	s.record(ctx, audit.Event{Action: "role.assignment.delete", TargetType: "role_assignment", TargetID: request.Id.String(), Outcome: audit.Success})
 	return DeleteRoleAssignment204Response{}, nil
 }
 
