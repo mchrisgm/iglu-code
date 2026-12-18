@@ -2428,3 +2428,36 @@ themselves, "including nested groups". It does not say what
   holder of `access_requests.decide` with nothing to decide still sees the
   link and an empty "Nothing to decide" page. Count badges wait for
   notifications (#108).
+
+## D-107: The audit store and its chain (§21, §21.1)
+
+- **Row 12 in five PRs:** 12a the store, chain, data keys and verification; 12b
+  recording what identity, roles, groups, policies, overrides, access requests and
+  settings already do; 12c the API (filters, CSV and JSON export, verify); 12d
+  Admin → Audit; 12e retention with checkpoints and archive, the nightly verify and
+  the JSONL file sink. Erasure, export and the purge job are §21.1 screens that
+  come with privacy (P1); 12a lays the data keys they need.
+- **The hash covers the stored row**, ciphertexts included, as canonical JSON:
+  fixed field order, UTC time to the microsecond, `details_json` re-encoded with
+  sorted keys and numbers as written (jsonb reorders keys). So shredding a key
+  never changes a hash, and the same bytes verify after a round trip. `id`,
+  `prev_hash` and `hash` are outside the body; order is `id`, and the first row
+  links to 32 zero bytes.
+- **One chain:** `Record` takes `pg_advisory_xact_lock` on a fixed key, reads the
+  last hash and inserts, inside the caller's transaction, so an event is written
+  with the change it records or not at all. A batch with one malformed event
+  writes nothing.
+- **Append-only twice over:** a trigger refuses `UPDATE` and `TRUNCATE` for
+  everyone, and `docs/ops/audit-grants.sql` leaves the app's login role only
+  `SELECT` and `INSERT` (checked by hand against Postgres: insert works through
+  the identity column, update and delete are refused). Retention (12e) will delete
+  as the owner.
+- **Data keys:** 32 random bytes per person in `user_data_keys`, sealed by the
+  keyring and bound to the user ID, made on first use; personal fields are sealed
+  with that key through the same AES-256-GCM format, bound to the column name.
+  The row cascades with the user, so deleting a person shreds their audit fields.
+- **UPN lookups:** HMAC-SHA-256 of the lower-case UPN under a server key stored
+  sealed in `server_keys` (made on first use), so the index survives keyring
+  rotation and the UPN is never stored.
+- **No foreign keys** from `audit_events` to `users`: an audit row must outlive
+  the person it names, and `ON DELETE SET NULL` would be an update.

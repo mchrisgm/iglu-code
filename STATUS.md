@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** row 12 per the P0 order (row 11 complete once 11k2b merges).
+**Next task:** record existing events in the audit log (row 12b).
 
 ## Open pull requests
 
-- `feat/p0-5.5-decide-access-requests`: the deciders' queue screen (§5.5).
+- `feat/p0-21-audit-store`: the audit store and its chain (§21).
 
 ## Merged pull requests
 
@@ -109,6 +109,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#107](https://github.com/mchrisgm/iglu-code/pull/107) Admin → Overrides: the list and the editor (§5.1).
 - [#109](https://github.com/mchrisgm/iglu-code/pull/109) Access requests and temporary grants: backend (§5.5).
 - [#110](https://github.com/mchrisgm/iglu-code/pull/110) Profile → What you can use, Request access, your requests (§5.5).
+- [#111](https://github.com/mchrisgm/iglu-code/pull/111) The access requests queue for deciders (§5.5).
 
 ## P0 order of work
 
@@ -209,8 +210,12 @@ One feature is one branch and one pull request. Dependencies first.
 | 11j2 | Admin → Overrides: the list and the editor (D-103) | §5.1 | done (#107) |
 | 11k1 | Access requests and temporary grants: storage, routing, the merge, the API (D-104) | §5.5 | done (#109) |
 | 11k2a | Profile: What you can use with locks, Request access, your requests (D-105) | §5.5 | done (#110) |
-| 11k2b | The deciders' queue screen: Requests page for group owners and holders of `access_requests.decide` (D-106) | §5.5 | in review |
-| 12 | Audit log | §21 | |
+| 11k2b | The deciders' queue screen: Requests page for group owners and holders of `access_requests.decide` (D-106) | §5.5 | done (#111) |
+| 12a | Audit store: append-only chain under an advisory lock, per-user data keys, verify (D-107) | §21, §21.1 | in review |
+| 12b | Record the events of identity, roles, groups, policies, overrides, access requests, settings | §21 | |
+| 12c | Audit API: filters, CSV and JSON export, verify chain | §21 | |
+| 12d | Admin → Audit screen | §21 | |
+| 12e | Retention with checkpoints and archive, nightly verify, JSONL file sink | §21 | |
 | 13 | In-app notifications | §22 | |
 | 14 | Proxmox client, provisioning, enrolment, agent, reconcile, actions | §12.1–12.6 | |
 | 15 | Cloning existing repos | §10 | |

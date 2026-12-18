@@ -354,6 +354,57 @@ A trigger function (migration `00019`). After any statement that changes `groups
 a notice on the channel `iglu_entitlements`. Every server instance listens there and
 drops the entitlements it has cached (spec §5.3, §26).
 
+### `audit_events`
+
+The audit log (migration `00022`, spec §21). Append-only: a trigger refuses every
+`UPDATE` and `TRUNCATE`, and the app's database user should have no `DELETE`
+(`docs/ops/audit-grants.sql`). Rows form one SHA-256 chain:
+`hash = SHA-256(prev_hash || canonical JSON of the row)`, written under
+`pg_advisory_xact_lock`, so a changed, removed or reordered row breaks it.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `bigint` | no | Identity, the chain's order. |
+| `ts` | `timestamptz` | no | To the microsecond. |
+| `actor_user_id` | `uuid` | yes | Null for Iglu's own actions. No foreign key: rows outlive people. |
+| `actor_display_enc` | `bytea` | yes | The actor's name, sealed with their data key. |
+| `actor_upn_hmac` | `bytea` | yes | HMAC-SHA-256 of the lower-case UPN, for lookups. |
+| `actor_roles` | `text[]` | no | The actor's roles at the time. |
+| `auth_provider` | `text` | no | `microsoft`, `github` or empty. |
+| `session_id` | `text` | no | Empty when there was no session. |
+| `action` | `text` | no | Dotted, from `docs/audit-events.md`. |
+| `target_type`, `target_id` | `text` | no | Empty when there is no target. |
+| `outcome` | `text` | no | `success`, `failure` or `denied`. |
+| `ip_enc`, `user_agent_enc` | `bytea` | yes | Sealed with the actor's data key. |
+| `request_id` | `text` | no | The `X-Request-ID`. |
+| `details_json` | `jsonb` | no | An object; no personal data, tokens or secret values. |
+| `prev_hash`, `hash` | `bytea` | no | 32 bytes each; `hash` is unique. |
+
+Indexes on `ts`, `(actor_user_id, ts)`, `(action, ts)` and `(target_type, target_id, ts)`.
+
+### `user_data_keys`
+
+Each person's data key (migration `00022`, spec §21.1): 32 random bytes sealed by
+the keyring, made the first time an audit event names them. Deleting the row
+crypto-shreds their sealed audit fields; the chain still verifies.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `user_id` | `uuid` | no | Primary key; foreign key to `users`, deleted with them. |
+| `key_enc` | `bytea` | no | Sealed with the keyring, bound to the user ID. |
+| `created_at` | `timestamptz` | no | |
+
+### `server_keys`
+
+Server-wide keys made on first use and sealed by the keyring (migration `00022`).
+So far only `audit.upn_hmac`, the key of the UPN lookup index.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `name` | `text` | no | Primary key. |
+| `key_enc` | `bytea` | no | Sealed with the keyring, bound to the name. |
+| `created_at` | `timestamptz` | no | |
+
 ## Internal
 
 ### `first_start_imports`

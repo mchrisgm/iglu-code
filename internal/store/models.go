@@ -24,6 +24,27 @@ type AccessRequest struct {
 	CreatedAt     pgtype.Timestamptz
 }
 
+type AuditEvent struct {
+	ID              int64
+	Ts              pgtype.Timestamptz
+	ActorUserID     pgtype.UUID
+	ActorDisplayEnc []byte
+	ActorUpnHmac    []byte
+	ActorRoles      []string
+	AuthProvider    string
+	SessionID       string
+	Action          string
+	TargetType      string
+	TargetID        string
+	Outcome         string
+	IpEnc           []byte
+	UserAgentEnc    []byte
+	RequestID       string
+	DetailsJson     []byte
+	PrevHash        []byte
+	Hash            []byte
+}
+
 type ExternalGroup struct {
 	Provider string
 	Subject  string
@@ -148,6 +169,12 @@ type RoleParent struct {
 	ParentRoleID pgtype.UUID
 }
 
+type ServerKey struct {
+	Name      string
+	KeyEnc    []byte
+	CreatedAt pgtype.Timestamptz
+}
+
 type Session struct {
 	IDHash          []byte
 	UserID          pgtype.UUID
@@ -188,6 +215,12 @@ type User struct {
 	JobTitle        pgtype.Text
 	CostCentre      pgtype.Text
 	ManagerUserID   pgtype.UUID
+}
+
+type UserDataKey struct {
+	UserID    pgtype.UUID
+	KeyEnc    []byte
+	CreatedAt pgtype.Timestamptz
 }
 
 type UserOverride struct {
