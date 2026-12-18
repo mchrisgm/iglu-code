@@ -1984,3 +1984,33 @@ themselves, "including nested groups". It does not say what
   policy editor (#88).
 - **Left for 11e3b and 11e3c**: `data_access` and `data_access_restrict` (§8.3),
   `download_approval` (§16), and the `defaults` block.
+
+## D-087: Data access rules and download approval as policy fields (§8.3, §16.1)
+
+- **Keys**: `data.data_access`, `data.data_access_restrict`,
+  `data.download_from_drives` (the `data` block of §5.2) and
+  `features.download_approval` (it sits beside `file_download` in §5.2).
+- **Rules are kept apart**: a new merge rule, `rules`, for `data_access` and
+  `data_access_restrict`. §8.3 says grant rules stay separate per source (any
+  rule whose conditions are met may be used) and restrict entries cap every
+  matching rule, so a rule's parts have no merge of their own. 11g applies it.
+- **Restrict entries have no global value and no override**: the field's only
+  scope is `policy`. Admin → Settings now lists and writes only settings with a
+  value for everyone (`Definition.Global`); the registry endpoint still serves
+  every definition for the policy editor.
+- **Selectors** are checked for shape: one or more `slug:`, `tag:`, `env:`,
+  `class:` or `type:` terms joined by `&`, each value lower case. Whether a
+  source exists, and the rule that a restricted source matches only by slug, are
+  checked when entitlements are worked out (11g), since sources change.
+- **Hours** take the form `Mon-Fri 07:00-20:00` (one day or a range, then a
+  24-hour window), read in the display time zone.
+- **Approvers** are `group_owners`, `line_manager`, `role:<name>`,
+  `group:<id>` or `user:<id>`, one per entry, so §16.1's `users:[...]` becomes
+  one `user:` entry each and the list unions.
+- **Download approval merges** as §16.1 says: approvers and blocked types union,
+  `min_approvals` max (1 or 2), `self_approve_below_kb` min (0 = never, which
+  is also the strictest), `dlp_scan` strictest (`off < secrets <
+  secrets_and_patterns`); sizes, link life and uses max; booleans OR. Its
+  default is the spec's example with `dlp_scan: secrets`; it opens nothing,
+  since `file_download` defaults to off.
+

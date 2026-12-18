@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/registry"
@@ -25,10 +26,20 @@ func TestValuesShowsEveryDefaultWhenNothingIsStored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) != len(registry.All()) {
-		t.Fatalf("%d values, want one for each of the %d settings", len(all), len(registry.All()))
+	// Only settings with a value for everyone; restrict-only policy fields have none.
+	var defs []registry.Definition
+	for _, def := range registry.All() {
+		if slices.Contains(def.Scopes, registry.ScopeGlobal) {
+			defs = append(defs, def)
+		}
 	}
-	for i, def := range registry.All() { // registry order, so screens need not sort
+	if len(defs) == len(registry.All()) {
+		t.Fatal("expected a setting with no value for everyone")
+	}
+	if len(all) != len(defs) {
+		t.Fatalf("%d values, want one for each of the %d settings", len(all), len(defs))
+	}
+	for i, def := range defs { // registry order, so screens need not sort
 		v := all[i]
 		if v.Key != def.Key || v.Changed || v.DiffersFromSeed || v.UpdatedAt != nil || v.UpdatedBy != "" {
 			t.Errorf("value %d = %+v, want the untouched default of %s", i, v, def.Key)

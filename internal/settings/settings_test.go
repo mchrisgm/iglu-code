@@ -89,6 +89,9 @@ func TestSetRejectsInvalidValuesAndUnknownKeys(t *testing.T) {
 	if err := s.Set(ctx, "no.such.key", json.RawMessage(`true`)); err == nil {
 		t.Error("Set accepted an unregistered key")
 	}
+	if err := s.Set(ctx, "data.data_access_restrict", json.RawMessage(`[]`)); err == nil {
+		t.Error("Set accepted a value for everyone of a policy-only field")
+	}
 	var rows int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM settings").Scan(&rows); err != nil {
 		t.Fatal(err)

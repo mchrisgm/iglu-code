@@ -247,6 +247,10 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `learning.recert_days` | Retake tutorials every | hard |
 | `learning.practice_igloos` | Practice igloos | hard |
 | `learning.nudges` | Learning nudges | hard |
+| `data.data_access` | Data access rules | hard |
+| `data.data_access_restrict` | Data access limits | hard |
+| `data.download_from_drives` | Download from drives | hard |
+| `features.download_approval` | Download approval | hard |
 <!-- control-table:end -->
 
 ## Not implemented

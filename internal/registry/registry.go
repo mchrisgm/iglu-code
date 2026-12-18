@@ -4,6 +4,8 @@
 // types, are generated from this package so they cannot drift.
 package registry
 
+import "slices"
+
 //go:generate go run ./gen ../../docs/settings-reference.md ../../README.md
 
 // Type is the kind of value a setting holds.
@@ -61,6 +63,10 @@ const (
 	// rather than a permission: a user override wins, and among policies the
 	// one whose group is nearest the person (D-086).
 	MergePreference Merge = "preference"
+	// MergeRules keeps each policy's rules apart rather than combining them:
+	// any rule whose conditions are met may be used, and restrict entries cap
+	// every matching rule (spec §8.3). The parts of a rule have no merge.
+	MergeRules Merge = "rules"
 )
 
 // Control says whether a setting is enforced outside the user's reach (hard)
@@ -227,3 +233,7 @@ func Lookup(key string) (Definition, bool) {
 	}
 	return Definition{}, false
 }
+
+// Global reports whether the setting has a value for everyone, the one Admin →
+// Settings shows; a restrict-only policy field has none.
+func (d Definition) Global() bool { return slices.Contains(d.Scopes, ScopeGlobal) }

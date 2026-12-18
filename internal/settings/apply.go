@@ -41,6 +41,8 @@ func (s *Service) Apply(ctx context.Context, actorID string, changes []Change) e
 		switch {
 		case !ok:
 			problems[c.Key] = "There is no such setting."
+		case !def.Global():
+			problems[c.Key] = "This is set only in policies."
 		case seen[c.Key]:
 			problems[c.Key] = "The setting is named twice."
 		case c.Reset && c.Value != nil:

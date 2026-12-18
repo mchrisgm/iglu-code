@@ -56,6 +56,7 @@ const registry = [
   def({}),
   def({ key: 'admins.admin_upn_pattern', label: 'Admin account rule', help: 'A regular expression.', type: 'regex', default: '' }),
   def({ key: 'system.auto_migrate', label: 'Apply migrations at start', help: 'Whether the server updates its database.', category: 'system', four_eyes: false }),
+  def({ key: 'admins.policy_only', label: 'Set only in policies', scopes: ['policy'] }),
 ]
 const values: SettingValue[] = [
   { key: 'admins.min_admins', value: 3, changed: true, differs_from_seed: false },
@@ -68,6 +69,9 @@ describe('found', () => {
   it('shows one category in registry order', () => {
     expect(keys({ category: 'admins_roles', q: '' })).toEqual(['admins.min_admins', 'admins.admin_upn_pattern'])
     expect(keys({ category: 'general', q: '' })).toEqual([])
+  })
+  it('leaves out what has no value for everyone, which policies set', () => {
+    expect(keys({ category: 'general', q: 'policies' })).toEqual([])
   })
   it('searches every category by label, key, help and category name, whatever the case', () => {
     expect(keys({ category: 'general', q: 'ACCOUNT rule' })).toEqual(['admins.admin_upn_pattern'])

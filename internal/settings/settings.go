@@ -109,6 +109,9 @@ func (s *Service) Set(ctx context.Context, key string, raw json.RawMessage) erro
 	if !ok {
 		return fmt.Errorf("settings: %q is not in the registry", key)
 	}
+	if !def.Global() {
+		return fmt.Errorf("settings: %q has no value for everyone", key)
+	}
 	if err := def.Validate(raw); err != nil {
 		return fmt.Errorf("settings: %s: %w", key, err)
 	}

@@ -40,7 +40,7 @@ func (s *Service) Values(ctx context.Context, category string) ([]Value, error) 
 	defer s.mu.RUnlock()
 	var out []Value
 	for _, def := range registry.All() {
-		if category != "" && def.Category != category {
+		if category != "" && def.Category != category || !def.Global() {
 			continue
 		}
 		fallback, err := json.Marshal(def.Default)
