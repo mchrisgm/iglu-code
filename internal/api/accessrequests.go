@@ -217,7 +217,7 @@ func (s *Server) tellDeciders(ctx context.Context, session identity.Session, r a
 	s.tell(ctx, deciders, notify.Notice{
 		Kind:  notify.AccessRequestPending,
 		Title: session.DisplayName + " asked for access",
-		Body:  fmt.Sprintf("%s: %s for %d days. %s", fieldLabel(r.Field), r.Value, r.Days, r.Justification),
+		Body:  requestSummary(r) + " " + r.Justification,
 		Link:  "/requests",
 	})
 }
@@ -225,7 +225,7 @@ func (s *Server) tellDeciders(ctx context.Context, session identity.Session, r a
 // tellRequester tells the requester how their request was decided.
 func (s *Server) tellRequester(ctx context.Context, r accessrequests.Request) {
 	n := notify.Notice{Kind: notify.AccessRequestDecided, Link: "/profile",
-		Body: fmt.Sprintf("%s: %s for %d days.", fieldLabel(r.Field), r.Value, r.Days)}
+		Body: requestSummary(r)}
 	if r.Status == "approved" {
 		n.Title = "Your access request was approved"
 	} else {
@@ -235,4 +235,23 @@ func (s *Server) tellRequester(ctx context.Context, r accessrequests.Request) {
 		n.Body += " " + r.DecidedBy + " wrote: " + r.Note
 	}
 	s.tell(ctx, []string{r.UserID}, n)
+}
+
+// requestSummary says what was asked for in words: "Docker: On, for 1 day."
+func requestSummary(r accessrequests.Request) string {
+	value := string(r.Value)
+	var v any
+	if json.Unmarshal(r.Value, &v) == nil {
+		switch v := v.(type) {
+		case bool:
+			value = map[bool]string{true: "On", false: "Off"}[v]
+		case string:
+			value = v
+		}
+	}
+	days := fmt.Sprintf("%d days", r.Days)
+	if r.Days == 1 {
+		days = "1 day"
+	}
+	return fmt.Sprintf("%s: %s, for %s.", fieldLabel(r.Field), value, days)
 }

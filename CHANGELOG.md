@@ -218,3 +218,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   decisions, admins about role activations, and auditors and security about a broken
   audit chain. People can mute kinds that are not critical. API under
   `/api/notifications`; see [Notifications](docs/admin/notifications.md).
+- A bell in the top bar counts unread notifications and opens the Notifications page,
+  where people read them, mark them read and choose which kinds they hear about.
