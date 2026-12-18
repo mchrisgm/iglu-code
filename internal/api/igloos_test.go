@@ -374,4 +374,23 @@ func TestFinishWorkThroughTheAPI(t *testing.T) {
 	if rec := sendJSONKeyed(s, base+"/finish", "", `{}`, alice); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "busy" {
 		t.Errorf("finishing a saved igloo = %d %s", rec.Code, rec.Body)
 	}
+	// Restoring a saved igloo resumes it from that save point, within the running limit.
+	resume := `{"name":"` + points[0].Name + `","confirm":true}`
+	if rec := sendJSONKeyed(s, base+"/restore", "", resume, alice); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "running_limit" {
+		t.Errorf("resuming with no running igloos allowed = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(ctx, `
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Developers', 'grant', '{"igloos.max_running_igloos": 1}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`); err != nil {
+		t.Fatal(err)
+	}
+	if rec := sendJSONKeyed(s, base+"/restore", "resume-1", resume, alice); rec.Code != http.StatusAccepted {
+		t.Fatalf("resuming from %s = %d %s", points[0].Name, rec.Code, rec.Body)
+	}
+	// The igloo has no agent credentials, so the resume ends in error once restored.
+	settled(t, pool, id, "restoring")
+	var resumed int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action = 'igloo.restore' AND outcome = 'success'`).Scan(&resumed); err != nil || resumed != 1 {
+		t.Errorf("resumes audited: %d, %v", resumed, err)
+	}
 }

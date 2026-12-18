@@ -304,5 +304,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
   current settings. It first lists repositories with changed files or commits not
   pushed, and asks which save point to replace when you keep as many as allowed.
   Deleting a running igloo shows the same warning.
+- **Save points** on an igloo's card list its save points, newest first, to restore,
+  reset to how it was first set up, or delete, each confirmed with what is lost. On a
+  saved igloo, **Resume from here** resumes it from the save point you choose.
 - Running igloos are saved automatically every `saving.autosave_interval_hours`
   (off by default), keeping the newest three autosaves.

@@ -10,6 +10,7 @@ const shot = async (page: Page, name: string, project: string) => {
 const people: Record<string, string> = { desktop: 'Kim Khan', 'phone-360': 'Sam Singh' }
 
 test('an igloo shows as a card that can be stopped, started and deleted', async ({ page }, testInfo) => {
+  test.slow() // a whole lifecycle: make, stop, start, finish twice, resume, delete
   const project = testInfo.project.name
   await signInAs(page, 'Microsoft', people[project])
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
@@ -59,6 +60,29 @@ test('an igloo shows as a card that can be stopped, started and deleted', async 
   await expect(finish).toBeHidden()
   await expect(card).toContainText('Saved', { timeout: 20_000 })
   await card.getByRole('button', { name: 'Resume' }).click()
+  await expect(card).toContainText('Running', { timeout: 20_000 })
+
+  // Finish again, then resume from the first save point: the later one goes, after a confirmation naming it.
+  await card.getByRole('button', { name: 'Finish work' }).click()
+  await finish.getByRole('button', { name: 'Save anyway' }).click()
+  await expect(card).toContainText('Saved', { timeout: 20_000 })
+  await card.getByRole('button', { name: 'Save points' }).click()
+  const points = page.getByRole('dialog', { name: 'Save points of risk-model' })
+  const rows = points.getByRole('list', { name: 'Save points' }).getByRole('listitem')
+  await expect(rows).toHaveCount(3) // two saves and base
+  await expect(rows.nth(1)).toContainText('End of day')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  await shot(page, 'dashboard-save-points', project)
+  await rows.nth(1).getByRole('button', { name: /^Resume from/ }).click()
+  const confirmResume = page.getByRole('dialog', { name: 'Resume from this save point?' })
+  await expect(confirmResume).toContainText('These later save points are deleted too')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  await shot(page, 'dashboard-resume-from', project)
+  await confirmResume.getByRole('button', { name: 'Resume from here' }).click()
+  await expect(confirmResume).toBeHidden()
   await expect(card).toContainText('Running', { timeout: 20_000 })
 
   await card.getByRole('button', { name: 'Delete' }).click()

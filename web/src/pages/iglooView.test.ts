@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actions, busy, lifetimeText, repoText, sizeText, startLabel, statusLabel, statusTone, unsavedText } from './iglooView'
+import { actions, busy, deletable, lifetimeText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText } from './iglooView'
 
 describe('status', () => {
   it('words every status and marks running warm, error red', () => {
@@ -19,11 +19,11 @@ describe('status', () => {
   })
 
   it('offers start when stopped or saved and stop when running', () => {
-    expect(actions('stopped')).toEqual({ start: true, stop: false, finish: false, remove: true })
-    expect(actions('saved')).toEqual({ start: true, stop: false, finish: false, remove: true })
-    expect(actions('running')).toEqual({ start: false, stop: true, finish: true, remove: true })
-    expect(actions('creating')).toEqual({ start: false, stop: false, finish: false, remove: false })
-    expect(actions('error')).toEqual({ start: false, stop: false, finish: false, remove: true })
+    expect(actions('stopped')).toEqual({ start: true, stop: false, finish: false, savePoints: true, remove: true })
+    expect(actions('saved')).toEqual({ start: true, stop: false, finish: false, savePoints: true, remove: true })
+    expect(actions('running')).toEqual({ start: false, stop: true, finish: true, savePoints: true, remove: true })
+    expect(actions('creating')).toEqual({ start: false, stop: false, finish: false, savePoints: false, remove: false })
+    expect(actions('error')).toEqual({ start: false, stop: false, finish: false, savePoints: false, remove: true })
   })
 
   it('resumes a saved igloo and starts a stopped one', () => {
@@ -60,5 +60,25 @@ describe('unsaved work', () => {
     expect(unsavedText({ dir: 'notes', branch: 'main', changed: 2, unpushed: 0, files: [] })).toBe('notes on main: 2 changed files')
     expect(unsavedText({ dir: 'api', branch: 'fix', changed: 1, unpushed: 3, files: [] })).toBe('api on fix: 1 changed file, 3 commits not pushed')
     expect(unsavedText({ dir: 'web', branch: '', changed: 0, unpushed: 1, files: [] })).toBe('web: 1 commit not pushed')
+  })
+})
+
+describe('save points', () => {
+  it('names each kind and newest first', () => {
+    const points = [
+      { name: 'base', note: 'first configure', kind: 'base' as const },
+      { name: 'save-20261218-093000', note: 'before refactor', kind: 'save' as const, taken_at: '2026-12-18T09:30:00Z' },
+      { name: 'auto-20261218-120000', note: '', kind: 'auto' as const, taken_at: '2026-12-18T12:00:00Z' },
+    ]
+    expect(savePointRows(points).map((p) => p.name)).toEqual(['auto-20261218-120000', 'save-20261218-093000', 'base'])
+    expect(savePointKind('base')).toBe('As first set up')
+    expect(savePointKind('save')).toBe('Saved')
+    expect(savePointKind('auto')).toBe('Autosave')
+    expect(savePointKind('forensic')).toBe('Kept for review')
+    expect(savePointKind('other')).toBe('Taken outside Iglu')
+  })
+
+  it('lets people delete only their saves and autosaves', () => {
+    expect(['base', 'save', 'auto', 'forensic', 'other'].map((k) => deletable(k as 'base'))).toEqual([false, true, true, false, false])
   })
 })

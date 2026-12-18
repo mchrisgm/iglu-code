@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P0 (core)
-**Next task:** Resume from a save point and the save-point list on the igloo (row 17b).
+**Next task:** workspace proxy and idle stop (row 18).
 
 ## Open pull requests
 
-- `feat/p0-12.8-finish-work`: Finish work, Resume, autosave interval and the unsaved-work warning (§12.8).
+- `feat/p0-12.8-resume-save-point`: Save points on the card, resume from a save point (§12.8).
 
 ## Merged pull requests
 
@@ -143,6 +143,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#146](https://github.com/mchrisgm/iglu-code/pull/146) Igloo cards on the Dashboard: status, start, stop and delete (§6, §29).
 - [#147](https://github.com/mchrisgm/iglu-code/pull/147) The new-igloo setup dialog (§6).
 - [#148](https://github.com/mchrisgm/iglu-code/pull/148) Personal presets in the new-igloo dialog (§6).
+- [#149](https://github.com/mchrisgm/iglu-code/pull/149) Finish work, Resume, autosave interval and the unsaved-work warning (§12.8).
 
 ## P0 order of work
 
@@ -278,8 +279,8 @@ One feature is one branch and one pull request. Dependencies first.
 | 16c | Dashboard igloo cards with status, start, stop and delete, refreshed while busy (D-137) | §6, §29 | done (#146) |
 | 16d | New-igloo dialog: Start from (clone a repo, blank workspace), sections drawn from the igloo settings, live validation, sticky summary with policy chips, Request access on locked items, "Reset to my defaults", progress stepper (D-138) | §6 | done (#147) |
 | 16e | Up to 5 personal presets in the new-igloo dialog ("Save as my preset", validated again on use) (D-139) | §6 | done (#148) |
-| 17a | Finish work (unsaved-work check with changed files, save `save-…` or replace one when full, stop, `saved`), Resume re-applying settings, live autosaves every `autosave_interval_hours`, the warning on Finish and Delete (D-140) | §12.8 | in review |
-| 17b | Resume from a chosen save point, the igloo's save-point list (live autosaves marked crash-consistent), the warning on reset and restore | §12.8 | |
+| 17a | Finish work (unsaved-work check with changed files, save `save-…` or replace one when full, stop, `saved`), Resume re-applying settings, live autosaves every `autosave_interval_hours`, the warning on Finish and Delete (D-140) | §12.8 | done (#149) |
+| 17b | Resume from a chosen save point, the igloo's save-point list (live saves said to be crash-consistent), restore, reset and delete there with the warning on reset and restore (D-141) | §12.8 | in review |
 | 18 | Workspace proxy, with `last_active_at` and idle stop (D-129) | §20, §12.5 | |
 | 19 | P0 close: `ponytail-audit`, ship checklist, fixes, tier summary | | |
 

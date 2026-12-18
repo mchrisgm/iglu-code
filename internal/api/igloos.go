@@ -289,6 +289,13 @@ func (s *Server) rollback(name string, confirmed bool, restore func(context.Cont
 				details: map[string]any{"discards": append([]string{}, later...)},
 			}
 		}
+		if ig, err := s.igloos.Get(ctx, id); err != nil {
+			return ig, err
+		} else if ig.Status == "saved" { // restoring a saved igloo resumes it
+			if err := s.roomToRun(ctx, ig); err != nil {
+				return ig, err
+			}
+		}
 		return restore(ctx, id, name, by)
 	}
 }
@@ -320,21 +327,30 @@ func (s *Server) startIgloo(ctx context.Context, id string, by audit.Event) (igl
 		return ig, err
 	}
 	if ig.Status == "stopped" || ig.Status == "saved" {
-		owner := ig.OwnerID.String()
-		ents, err := s.entitlements.For(ctx, owner)
-		if err != nil {
+		if err := s.roomToRun(ctx, ig); err != nil {
 			return ig, err
-		}
-		count, err := s.igloos.Count(ctx, owner)
-		if err != nil {
-			return ig, err
-		}
-		// shortcut: two starts at once can both pass; the reconcile loop does not stop the extra one yet.
-		if count.Running >= int64(entitled[int](ents, "igloos.max_running_igloos")) {
-			return ig, &igloos.Refusal{Code: "running_limit", Message: "The owner has as many running igloos as they may. Stop one first."}
 		}
 	}
 	return s.igloos.Start(ctx, id, by)
+}
+
+// roomToRun refuses to start or resume an igloo when its owner already runs
+// as many as igloos.max_running_igloos allows.
+func (s *Server) roomToRun(ctx context.Context, ig igloos.Igloo) error {
+	owner := ig.OwnerID.String()
+	ents, err := s.entitlements.For(ctx, owner)
+	if err != nil {
+		return err
+	}
+	count, err := s.igloos.Count(ctx, owner)
+	if err != nil {
+		return err
+	}
+	// shortcut: two starts at once can both pass; the reconcile loop does not stop the extra one yet.
+	if count.Running >= int64(entitled[int](ents, "igloos.max_running_igloos")) {
+		return &igloos.Refusal{Code: "running_limit", Message: "The owner has as many running igloos as they may. Stop one first."}
+	}
+	return nil
 }
 
 func (s *Server) stopIgloo(ctx context.Context, id string, by audit.Event) (igloos.Igloo, error) {
