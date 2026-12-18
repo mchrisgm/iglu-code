@@ -2697,6 +2697,51 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/merge:
+    post:
+      operationId: mergeUser
+      summary: Merge a person into someone else.
+      description: |
+        Needs `users.merge` for both people's part of the organisation, and a
+        recent sign-in. Moves the sign-in accounts, igloos, presets, roles,
+        group memberships and ownerships, override, requests, grants and
+        notifications of the person in the path to `into`, signs the person
+        out and leaves them suspended as merged, which cannot be undone.
+        Their audit records keep their name. 409 `conflict` for yourself, for
+        the same person twice, for someone already merged, for the
+        break-glass account, when both have an account with the same
+        provider, and when both have a user override.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MergeUser"
+      responses:
+        "200":
+          description: Merged.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MergeResult"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/users/{user}/signout:
     post:
       operationId: signOutUser
@@ -4389,7 +4434,7 @@ components:
           type: string
     AdminUser:
       type: object
-      required: [id, name, status, accounts, can_suspend]
+      required: [id, name, status, accounts, can_suspend, can_merge]
       properties:
         id:
           type: string
@@ -4401,10 +4446,14 @@ components:
           enum: [active, suspended]
         suspended_by:
           type: string
-          enum: [person, provider]
+          enum: [person, provider, merged]
           description: |
             For someone suspended: `person` when it was done by hand,
-            `provider` when a sign-in provider stopped vouching for them.
+            `provider` when a sign-in provider stopped vouching for them,
+            `merged` when they were merged into someone else.
+        merged_into:
+          type: string
+          description: For someone merged, the name of the person they were merged into.
         department:
           type: string
         job_title:
@@ -4423,6 +4472,35 @@ components:
           description: |
             Whether you may suspend, reinstate and sign this person out. For
             showing buttons only: each route checks again.
+        can_merge:
+          type: boolean
+          description: |
+            Whether you may merge this person into someone else. For showing
+            the button only: the route checks again, for both people.
+    MergeUser:
+      type: object
+      required: [into]
+      additionalProperties: false
+      properties:
+        into:
+          type: string
+          format: uuid
+          description: The person to keep. Everything of the person in the path moves to them.
+    MergeResult:
+      type: object
+      required: [renamed_igloos]
+      properties:
+        renamed_igloos:
+          type: array
+          description: Igloos that took a new name because the person kept already had one by that name.
+          items:
+            type: object
+            required: [from, to]
+            properties:
+              from:
+                type: string
+              to:
+                type: string
     EnvironmentSetting:
       type: object
       description: A value Iglu reads from its environment at start (spec §5.7).

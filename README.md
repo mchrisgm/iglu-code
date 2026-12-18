@@ -282,7 +282,6 @@ could work around it (spec §5.6). The table is generated from the settings regi
 Iglu is built in three tiers (spec §0). The core tier (P0) is nearly done. These parts
 of it are still missing and are being built now:
 
-- the admin "merge users" tool (§4);
 - the warning when fewer than two people hold `admin` (§4.1);
 - editing a saved or running igloo's settings (§5.4, §12.6);
 - the Entra and background-worker readiness checks and the System status page (§19.1);

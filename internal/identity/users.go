@@ -27,8 +27,10 @@ type UserFilter struct {
 // ListedUser is a person as the admin area lists them.
 type ListedUser struct {
 	ID, Name, Status string
-	// SuspendedBy is "manual" or "provider" for someone suspended.
-	SuspendedBy                      string
+	// SuspendedBy is "manual", "provider" or "merged" for someone suspended.
+	SuspendedBy string
+	// MergedInto is the name of the person someone merged was merged into.
+	MergedInto                       string
 	Department, JobTitle, CostCentre string
 	LastLoginAt                      *time.Time
 	Accounts                         []Identity
@@ -58,7 +60,7 @@ func (s *Service) Users(ctx context.Context, f UserFilter) ([]ListedUser, bool, 
 	ids := make([]pgtype.UUID, len(rows))
 	for i, r := range rows {
 		out[i] = ListedUser{
-			ID: r.ID.String(), Name: r.DisplayName, Status: r.Status, SuspendedBy: r.SuspendedReason,
+			ID: r.ID.String(), Name: r.DisplayName, Status: r.Status, SuspendedBy: r.SuspendedReason, MergedInto: r.MergedInto,
 			Department: r.Department, JobTitle: r.JobTitle, CostCentre: r.CostCentre,
 		}
 		if r.LastLoginAt.Valid {

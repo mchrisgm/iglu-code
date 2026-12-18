@@ -3613,3 +3613,36 @@ may do. Choices:
   limit. A wrong password, a wrong or reused code and a closed window all get the same
   401 and an `auth.break_glass` `denied` record, so the response does not say which part
   was wrong.
+
+## D-146: Merging users (§4)
+
+The spec says only that an admin "merge users" tool exists and is audited, with the
+`users.merge` permission in the admin role. Choices:
+
+- **The person in the path is merged into `into`, who keeps their id.** Their
+  sign-in accounts move, and with them the provider groups and any Entra-group roles.
+  So do igloos, presets, role assignments and activations, group memberships and
+  ownerships, the user override, access requests and grants, notifications and
+  mutes, and the "manager" links that point at them. Their sessions and idempotency
+  keys are deleted.
+- **The merged record is kept, suspended with the reason `merged`** and `merged_into`
+  set. Deleting it would also delete its data key, which would shred its name in the
+  audit log (§21.1), and `updated_by`-style columns keep pointing at who actually did
+  things. It cannot be reinstated, suspended again or merged again; its row shows
+  "Merged into …" and no actions.
+- **Nothing is dropped silently.** Two accounts of the same provider are refused (a
+  person has one of each, D-032), and so are two user overrides. A group both are in
+  keeps the later end; a preset name both use keeps the kept person's; a pending
+  request for the same field is withdrawn. An igloo whose name is taken gets the first
+  free `-2`, `-3`, … ending, reported in the answer, the notice and the audit record.
+- **A test lists every foreign key to `users`** and fails when Merge does not say what
+  happens to one, so a new table cannot be forgotten.
+- **Both people need `users.merge` in their part of the organisation.** The guard
+  checks the person in the path; the handler checks `into`.
+- **No admin-minimum check.** Admin roles count only through a Microsoft account, and
+  two people who both have one cannot be merged, so a merge never lowers the count.
+- The break-glass account cannot be merged either way, and you cannot merge yourself
+  away. The merge is one transaction with both rows locked.
+- The confirmation dialog names the consequence and needs the person kept chosen
+  from a search; it does not ask for a typed name, since only admins see it and the
+  button names the person kept.

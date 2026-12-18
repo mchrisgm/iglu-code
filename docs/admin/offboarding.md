@@ -67,6 +67,31 @@ The same through the API: `GET /api/admin/users?q=name&status=suspended`, and
 Each one is in Iglu's log with who did it; they become audit events with the audit
 log.
 
+## Merging two records of one person
+
+When someone signed in once with Microsoft and once with GitHub before linking them,
+Iglu has two people for one. Someone with `users.merge` (the `admin` role) for both
+people's part of the organisation can merge them.
+
+In **Admin → Users**, find the record to merge away and choose **Merge…**. Search for
+the person to keep, pick them and confirm. Everything moves to the person kept: sign-in
+accounts, igloos, presets, roles, group memberships and ownerships, user override,
+access requests and grants, and notifications. An igloo whose name the person kept
+already uses gets `-2` (or the next free number) added, and Iglu says which. The record
+merged away is signed out and stays suspended as **Merged into …**. A merge cannot be
+undone; the audit log keeps both names.
+
+![Choosing the person to keep](../screenshots/users-merge-desktop.png)
+
+Iglu refuses a merge, with the reason, when:
+
+- both have an account with the same provider (unlink one first);
+- both have a user override (remove one first, so nothing is dropped unseen);
+- either one was already merged, or is the [break-glass account](break-glass.md);
+- you would merge yourself away.
+
+The API: `POST /api/admin/users/{id}/merge` with `{"into": "<id of the person kept>"}`.
+
 ## Good to know
 
 - Resetting someone's password or revoking their sessions in Entra also makes

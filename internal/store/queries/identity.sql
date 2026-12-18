@@ -140,7 +140,12 @@ UPDATE users SET status = 'suspended', suspended_reason = $2, suspended_at = now
 -- name: SuspendUserByHand :execrows
 -- Also for someone a provider suspended: by hand outranks it, so a provider
 -- vouching again does not let them back in.
-UPDATE users SET status = 'suspended', suspended_reason = 'manual', suspended_at = COALESCE(suspended_at, now()) WHERE id = $1;
+-- A merged user stays merged.
+UPDATE users SET status = 'suspended', suspended_reason = 'manual', suspended_at = COALESCE(suspended_at, now())
+WHERE id = $1 AND suspended_reason IS DISTINCT FROM 'merged';
+
+-- name: UserMergedInto :one
+SELECT merged_into FROM users WHERE id = $1;
 
 -- name: ReinstateUserByHand :execrows
 UPDATE users SET status = 'active', suspended_reason = NULL, suspended_at = NULL WHERE id = $1 AND suspended_reason = 'manual';
@@ -189,8 +194,10 @@ WHERE auth_provider = @provider AND user_id = ANY(@user_ids::uuid[])
 -- shortcut: reads every user; move to a trigram index past some 50,000 users.
 SELECT u.id, u.display_name, u.status, coalesce(u.suspended_reason, '')::text AS suspended_reason,
        coalesce(u.department, '')::text AS department, coalesce(u.job_title, '')::text AS job_title,
-       coalesce(u.cost_centre, '')::text AS cost_centre, u.last_login_at
+       coalesce(u.cost_centre, '')::text AS cost_centre, u.last_login_at,
+       coalesce(m.display_name, '')::text AS merged_into
 FROM users u
+LEFT JOIN users m ON m.id = u.merged_into
 WHERE (@everywhere::bool OR u.cost_centre = ANY(@cost_centres::text[])
        OR EXISTS (SELECT 1 FROM member_groups_of(u.id) AS g WHERE g = ANY(@groups::uuid[])))
   AND (@status::text = '' OR u.status = @status::text)

@@ -62,6 +62,7 @@ func (e AdminUserStatus) Valid() bool {
 
 // Defines values for AdminUserSuspendedBy.
 const (
+	AdminUserSuspendedByMerged   AdminUserSuspendedBy = "merged"
 	AdminUserSuspendedByPerson   AdminUserSuspendedBy = "person"
 	AdminUserSuspendedByProvider AdminUserSuspendedBy = "provider"
 )
@@ -69,6 +70,8 @@ const (
 // Valid indicates whether the value is a known member of the AdminUserSuspendedBy enum.
 func (e AdminUserSuspendedBy) Valid() bool {
 	switch e {
+	case AdminUserSuspendedByMerged:
+		return true
 	case AdminUserSuspendedByPerson:
 		return true
 	case AdminUserSuspendedByProvider:
@@ -788,6 +791,10 @@ type AdminRole struct {
 type AdminUser struct {
 	Accounts []Identity `json:"accounts"`
 
+	// CanMerge Whether you may merge this person into someone else. For showing
+	// the button only: the route checks again, for both people.
+	CanMerge bool `json:"can_merge"`
+
 	// CanSuspend Whether you may suspend, reinstate and sign this person out. For
 	// showing buttons only: each route checks again.
 	CanSuspend  bool               `json:"can_suspend"`
@@ -796,11 +803,15 @@ type AdminUser struct {
 	Id          openapi_types.UUID `json:"id"`
 	JobTitle    *string            `json:"job_title,omitempty"`
 	LastLoginAt *time.Time         `json:"last_login_at,omitempty"`
-	Name        string             `json:"name"`
-	Status      AdminUserStatus    `json:"status"`
+
+	// MergedInto For someone merged, the name of the person they were merged into.
+	MergedInto *string         `json:"merged_into,omitempty"`
+	Name       string          `json:"name"`
+	Status     AdminUserStatus `json:"status"`
 
 	// SuspendedBy For someone suspended: `person` when it was done by hand,
-	// `provider` when a sign-in provider stopped vouching for them.
+	// `provider` when a sign-in provider stopped vouching for them,
+	// `merged` when they were merged into someone else.
 	SuspendedBy *AdminUserSuspendedBy `json:"suspended_by,omitempty"`
 }
 
@@ -808,7 +819,8 @@ type AdminUser struct {
 type AdminUserStatus string
 
 // AdminUserSuspendedBy For someone suspended: `person` when it was done by hand,
-// `provider` when a sign-in provider stopped vouching for them.
+// `provider` when a sign-in provider stopped vouching for them,
+// `merged` when they were merged into someone else.
 type AdminUserSuspendedBy string
 
 // AssignmentScope The part of the organisation an assignment covers.
@@ -1295,6 +1307,21 @@ type Me struct {
 	// for every session not signed in with Microsoft. For showing and
 	// hiding screens only: every route checks again.
 	Permissions []string `json:"permissions"`
+}
+
+// MergeResult defines model for MergeResult.
+type MergeResult struct {
+	// RenamedIgloos Igloos that took a new name because the person kept already had one by that name.
+	RenamedIgloos []struct {
+		From string `json:"from"`
+		To   string `json:"to"`
+	} `json:"renamed_igloos"`
+}
+
+// MergeUser defines model for MergeUser.
+type MergeUser struct {
+	// Into The person to keep. Everything of the person in the path moves to them.
+	Into openapi_types.UUID `json:"into"`
 }
 
 // MockPerson defines model for MockPerson.
@@ -2306,6 +2333,9 @@ type ChangeSettingsJSONRequestBody ChangeSettingsJSONBody
 // SetGroupValueJSONRequestBody defines body for SetGroupValue for application/json ContentType.
 type SetGroupValueJSONRequestBody SetGroupValueJSONBody
 
+// MergeUserJSONRequestBody defines body for MergeUser for application/json ContentType.
+type MergeUserJSONRequestBody = MergeUser
+
 // CreateIglooJSONRequestBody defines body for CreateIgloo for application/json ContentType.
 type CreateIglooJSONRequestBody = NewIgloo
 
@@ -2509,6 +2539,9 @@ type ServerInterface interface {
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
+	// MergeUser Merge a person into someone else.
+	// (POST /api/admin/users/{user}/merge)
+	MergeUser(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
 	// ReinstateUser Reinstate a person suspended by hand.
 	// (POST /api/admin/users/{user}/reinstate)
 	ReinstateUser(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
@@ -4200,6 +4233,32 @@ func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// MergeUser operation middleware
+func (siw *ServerInterfaceWrapper) MergeUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user" -------------
+	var user openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MergeUser(w, r, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ReinstateUser operation middleware
 func (siw *ServerInterfaceWrapper) ReinstateUser(w http.ResponseWriter, r *http.Request) {
 
@@ -5853,6 +5912,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/policies/{policy}", wrapper.ChangePolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/suspend", wrapper.SuspendUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/reinstate", wrapper.ReinstateUser)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/merge", wrapper.MergeUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/signout", wrapper.SignOutUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/check-access", wrapper.CheckAccess)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/permissions", wrapper.ListPermissions)
@@ -9562,6 +9622,99 @@ func (response ListUsers422JSONResponse) VisitListUsersResponse(w http.ResponseW
 	return err
 }
 
+type MergeUserRequestObject struct {
+	User openapi_types.UUID `json:"user"`
+	Body *MergeUserJSONRequestBody
+}
+
+type MergeUserResponseObject interface {
+	VisitMergeUserResponse(w http.ResponseWriter) error
+}
+
+type MergeUser200JSONResponse MergeResult
+
+func (response MergeUser200JSONResponse) VisitMergeUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MergeUser401JSONResponse struct{ ErrorJSONResponse }
+
+func (response MergeUser401JSONResponse) VisitMergeUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MergeUser403JSONResponse Error
+
+func (response MergeUser403JSONResponse) VisitMergeUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MergeUser404JSONResponse Error
+
+func (response MergeUser404JSONResponse) VisitMergeUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MergeUser409JSONResponse Error
+
+func (response MergeUser409JSONResponse) VisitMergeUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MergeUser422JSONResponse Error
+
+func (response MergeUser422JSONResponse) VisitMergeUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReinstateUserRequestObject struct {
 	User openapi_types.UUID `json:"user"`
 }
@@ -12899,6 +13052,9 @@ type StrictServerInterface interface {
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
+	// MergeUser Merge a person into someone else.
+	// (POST /api/admin/users/{user}/merge)
+	MergeUser(ctx context.Context, request MergeUserRequestObject) (MergeUserResponseObject, error)
 	// ReinstateUser Reinstate a person suspended by hand.
 	// (POST /api/admin/users/{user}/reinstate)
 	ReinstateUser(ctx context.Context, request ReinstateUserRequestObject) (ReinstateUserResponseObject, error)
@@ -14580,6 +14736,39 @@ func (sh *strictHandler) ListUsers(w http.ResponseWriter, r *http.Request, param
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListUsersResponseObject); ok {
 		if err := validResponse.VisitListUsersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MergeUser operation middleware
+func (sh *strictHandler) MergeUser(w http.ResponseWriter, r *http.Request, user openapi_types.UUID) {
+	var request MergeUserRequestObject
+
+	request.User = user
+
+	var body MergeUserJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MergeUser(ctx, request.(MergeUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MergeUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MergeUserResponseObject); ok {
+		if err := validResponse.VisitMergeUserResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

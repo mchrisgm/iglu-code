@@ -1,0 +1,229 @@
+package roles
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// Rename is an igloo of the merged-away user that took a new name, because
+// the user kept already had one by its name.
+type Rename struct{ From, To string }
+
+// mergedColumns is every column that points at a user, and what Merge does
+// with it. A test checks the list against the database.
+var mergedColumns = map[string]string{
+	"identities.user_id":          "moved",
+	"sessions.user_id":            "deleted: the merged user is signed out",
+	"workspace_sessions.user_id":  "deleted with the sessions",
+	"workspace_tickets.user_id":   "deleted with the sessions",
+	"idempotency_keys.user_id":    "deleted: they only replay that user's own requests",
+	"igloos.owner_id":             "moved, renamed on a clash",
+	"igloo_presets.user_id":       "moved, except names the user kept already has",
+	"role_activations.user_id":    "moved",
+	"group_members.user_id":       "moved; a group both are in keeps the later end",
+	"group_owners.user_id":        "moved",
+	"user_overrides.user_id":      "moved; refused when both have one",
+	"access_requests.user_id":     "moved; a pending one both have for a field is withdrawn",
+	"grants.user_id":              "moved",
+	"notifications.user_id":       "moved",
+	"notification_mutes.user_id":  "moved",
+	"users.manager_user_id":       "moved",
+	"users.merged_into":           "moved, so earlier merges point at the user kept",
+	"user_data_keys.user_id":      "kept: it reads the merged user's audit records",
+	"break_glass.user_id":         "refused",
+	"settings.updated_by":         "kept: who did it stays in the history",
+	"setting_ceilings.updated_by": "kept",
+	"user_overrides.updated_by":   "kept",
+	"role_assignments.created_by": "kept",
+	"group_members.added_by":      "kept",
+	"access_requests.decided_by":  "kept",
+	"grants.granted_by":           "kept",
+}
+
+// mergeMoves runs in order with $1 the merged-away user and $2 the one kept.
+// Role assignments name a user as text, so they have no foreign key.
+var mergeMoves = []string{
+	"DELETE FROM sessions WHERE user_id = $1",
+	"DELETE FROM idempotency_keys WHERE user_id = $1",
+	"UPDATE identities SET user_id = $2 WHERE user_id = $1",
+	"UPDATE igloos SET owner_id = $2 WHERE owner_id = $1",
+	"DELETE FROM igloo_presets p WHERE p.user_id = $1 AND EXISTS (SELECT 1 FROM igloo_presets k WHERE k.user_id = $2 AND k.name = p.name)",
+	"UPDATE igloo_presets SET user_id = $2 WHERE user_id = $1",
+	"UPDATE role_assignments SET principal_id = $2::text WHERE principal_type = 'user' AND principal_id = $1::text",
+	"UPDATE role_activations SET user_id = $2 WHERE user_id = $1",
+	`INSERT INTO group_members (group_id, user_id, expires_at, added_by, added_at)
+	 SELECT group_id, $2, expires_at, added_by, added_at FROM group_members WHERE user_id = $1
+	 ON CONFLICT (group_id, user_id) DO UPDATE SET expires_at = CASE
+	     WHEN group_members.expires_at IS NULL OR EXCLUDED.expires_at IS NULL THEN NULL
+	     ELSE greatest(group_members.expires_at, EXCLUDED.expires_at) END`,
+	"DELETE FROM group_members WHERE user_id = $1",
+	"INSERT INTO group_owners (group_id, user_id) SELECT group_id, $2 FROM group_owners WHERE user_id = $1 ON CONFLICT DO NOTHING",
+	"DELETE FROM group_owners WHERE user_id = $1",
+	"UPDATE user_overrides SET user_id = $2 WHERE user_id = $1",
+	`UPDATE access_requests r SET status = 'withdrawn', decided_at = now()
+	 WHERE r.user_id = $1 AND r.status = 'pending'
+	   AND EXISTS (SELECT 1 FROM access_requests k WHERE k.user_id = $2 AND k.status = 'pending' AND k.field = r.field)`,
+	"UPDATE access_requests SET user_id = $2 WHERE user_id = $1",
+	"UPDATE grants SET user_id = $2 WHERE user_id = $1",
+	"UPDATE notifications SET user_id = $2 WHERE user_id = $1",
+	"INSERT INTO notification_mutes (user_id, kind) SELECT $2, kind FROM notification_mutes WHERE user_id = $1 ON CONFLICT DO NOTHING",
+	"DELETE FROM notification_mutes WHERE user_id = $1",
+	"UPDATE users SET manager_user_id = $2 WHERE manager_user_id = $1 AND id <> $2",
+	"UPDATE users SET manager_user_id = NULL WHERE id = $2 AND manager_user_id = $1",
+	"UPDATE users SET merged_into = $2 WHERE merged_into = $1",
+	"UPDATE users SET status = 'suspended', suspended_reason = 'merged', suspended_at = now(), merged_into = $2 WHERE id = $1",
+}
+
+// Merge moves everything of the user from into the user into, on behalf of
+// actorID, and leaves from suspended and pointing at into (spec §4). It
+// refuses a merge that would lose something: two accounts of one provider,
+// an override on each, the break-glass account.
+//
+// The admin minimum needs no check here: roles come with a Microsoft
+// account, and two users who both have one cannot be merged.
+func (s *Service) Merge(ctx context.Context, actorID, from, into string) ([]Rename, error) {
+	var fromID, intoID pgtype.UUID
+	if fromID.Scan(from) != nil || intoID.Scan(into) != nil {
+		return nil, errNoPerson
+	}
+	if from == into {
+		return nil, &Problem{"conflict", "Choose two different people."}
+	}
+	if actorID == from {
+		return nil, &Problem{"conflict", "You cannot merge yourself into someone else. Ask another admin."}
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("roles: merge: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // a no-op after Commit
+	if err := mergeable(ctx, tx, fromID, intoID); err != nil {
+		return nil, err
+	}
+	renamed, err := renameClashes(ctx, tx, fromID, intoID)
+	if err != nil {
+		return nil, err
+	}
+	for _, sql := range mergeMoves {
+		args := []any{fromID, intoID}
+		if !strings.Contains(sql, "$2") {
+			args = args[:1]
+		}
+		if _, err := tx.Exec(ctx, sql, args...); err != nil {
+			return nil, fmt.Errorf("roles: merge: %w", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("roles: merge: %w", err)
+	}
+	return renamed, nil
+}
+
+// mergeable locks both users and refuses what Merge must not do.
+func mergeable(ctx context.Context, tx pgx.Tx, from, into pgtype.UUID) error {
+	rows, err := tx.Query(ctx, "SELECT id, coalesce(suspended_reason, '') FROM users WHERE id IN ($1, $2) ORDER BY id FOR UPDATE", from, into)
+	if err != nil {
+		return fmt.Errorf("roles: merge: %w", err)
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct {
+		ID     pgtype.UUID
+		Reason string
+	}])
+	if err != nil {
+		return fmt.Errorf("roles: merge: %w", err)
+	}
+	if len(found) != 2 {
+		return errNoPerson
+	}
+	for _, u := range found {
+		if u.Reason == "merged" {
+			return &Problem{"conflict", "One of them was already merged into someone else. Merge with that person instead."}
+		}
+	}
+	q := store.New(tx)
+	for _, id := range []pgtype.UUID{from, into} {
+		glass, err := q.IsBreakGlassUser(ctx, id)
+		if err != nil {
+			return fmt.Errorf("roles: merge: %w", err)
+		}
+		if glass {
+			return &Problem{"conflict", "The break-glass account cannot be merged."}
+		}
+	}
+	var provider string
+	err = tx.QueryRow(ctx, `SELECT a.provider FROM identities a JOIN identities b ON a.provider = b.provider
+		WHERE a.user_id = $1 AND b.user_id = $2 LIMIT 1`, from, into).Scan(&provider)
+	switch {
+	case err == nil:
+		return &Problem{"conflict", "Both have a " + providerName(provider) + " account, and a person has one of each at most. Unlink one first."}
+	case !errors.Is(err, pgx.ErrNoRows):
+		return fmt.Errorf("roles: merge: %w", err)
+	}
+	var overrides int
+	if err := tx.QueryRow(ctx, "SELECT count(*) FROM user_overrides WHERE user_id IN ($1, $2)", from, into).Scan(&overrides); err != nil {
+		return fmt.Errorf("roles: merge: %w", err)
+	}
+	if overrides == 2 {
+		return &Problem{"conflict", "Both have a user override. Remove one first, so nothing is dropped without anyone deciding."}
+	}
+	return nil
+}
+
+func providerName(p string) string {
+	if p == "github" {
+		return "GitHub"
+	}
+	return "Microsoft"
+}
+
+// renameClashes gives each igloo of from whose name into already uses the
+// first free name with a -2, -3, … ending, as igloo names are unique per owner.
+func renameClashes(ctx context.Context, tx pgx.Tx, from, into pgtype.UUID) ([]Rename, error) {
+	rows, err := tx.Query(ctx, "SELECT owner_id = $1, id, name FROM igloos WHERE owner_id IN ($1, $2) ORDER BY name FOR UPDATE", from, into)
+	if err != nil {
+		return nil, fmt.Errorf("roles: merge: %w", err)
+	}
+	all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct {
+		Moving bool
+		ID     pgtype.UUID
+		Name   string
+	}])
+	if err != nil {
+		return nil, fmt.Errorf("roles: merge: %w", err)
+	}
+	taken := map[string]bool{}
+	for _, ig := range all {
+		taken[ig.Name] = true // both owners' names, so a new name clashes with neither
+	}
+	kept := map[string]bool{}
+	for _, ig := range all {
+		if !ig.Moving {
+			kept[ig.Name] = true
+		}
+	}
+	var renamed []Rename
+	for _, ig := range all {
+		if !ig.Moving || !kept[ig.Name] {
+			continue
+		}
+		name := ig.Name
+		for n := 2; taken[name]; n++ {
+			suffix := "-" + strconv.Itoa(n)
+			name = ig.Name[:min(len(ig.Name), 64-len(suffix))] + suffix
+		}
+		taken[name] = true
+		if _, err := tx.Exec(ctx, "UPDATE igloos SET name = $2 WHERE id = $1", ig.ID, name); err != nil {
+			return nil, fmt.Errorf("roles: merge: %w", err)
+		}
+		renamed = append(renamed, Rename{From: ig.Name, To: name})
+	}
+	return renamed, nil
+}

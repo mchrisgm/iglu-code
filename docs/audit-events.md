@@ -31,6 +31,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `identity.unlink` | user | Someone unlinks one. | `provider` |
 | `user.suspend` | user | An admin suspends a person by hand. | |
 | `user.reinstate` | user | An admin lets them back in. | |
+| `user.merge` | user | An admin merges this person into another ([When someone leaves](admin/offboarding.md#merging-two-records-of-one-person)). | `into`, `renamed_igloos` (`old → new`) |
 | `user.sessions.revoke` | user | An admin signs a person out everywhere. | |
 | `access.check` | user | An admin asks Check access about a person. | `permission`, `target_user_id`, `allowed` |
 | `role.create`, `role.change`, `role.delete` | role | A custom role is made, changed or deleted. | `name`, `version` |

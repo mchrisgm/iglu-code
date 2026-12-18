@@ -537,8 +537,10 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]L
 const listUsers = `-- name: ListUsers :many
 SELECT u.id, u.display_name, u.status, coalesce(u.suspended_reason, '')::text AS suspended_reason,
        coalesce(u.department, '')::text AS department, coalesce(u.job_title, '')::text AS job_title,
-       coalesce(u.cost_centre, '')::text AS cost_centre, u.last_login_at
+       coalesce(u.cost_centre, '')::text AS cost_centre, u.last_login_at,
+       coalesce(m.display_name, '')::text AS merged_into
 FROM users u
+LEFT JOIN users m ON m.id = u.merged_into
 WHERE ($1::bool OR u.cost_centre = ANY($2::text[])
        OR EXISTS (SELECT 1 FROM member_groups_of(u.id) AS g WHERE g = ANY($3::uuid[])))
   AND ($4::text = '' OR u.status = $4::text)
@@ -567,6 +569,7 @@ type ListUsersRow struct {
 	JobTitle        string
 	CostCentre      string
 	LastLoginAt     pgtype.Timestamptz
+	MergedInto      string
 }
 
 // People for the admin area, by name: the whole organisation (@everywhere)
@@ -599,6 +602,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 			&i.JobTitle,
 			&i.CostCentre,
 			&i.LastLoginAt,
+			&i.MergedInto,
 		); err != nil {
 			return nil, err
 		}
@@ -847,11 +851,13 @@ func (q *Queries) SuspendUser(ctx context.Context, arg SuspendUserParams) error 
 }
 
 const suspendUserByHand = `-- name: SuspendUserByHand :execrows
-UPDATE users SET status = 'suspended', suspended_reason = 'manual', suspended_at = COALESCE(suspended_at, now()) WHERE id = $1
+UPDATE users SET status = 'suspended', suspended_reason = 'manual', suspended_at = COALESCE(suspended_at, now())
+WHERE id = $1 AND suspended_reason IS DISTINCT FROM 'merged'
 `
 
 // Also for someone a provider suspended: by hand outranks it, so a provider
 // vouching again does not let them back in.
+// A merged user stays merged.
 func (q *Queries) SuspendUserByHand(ctx context.Context, id pgtype.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, suspendUserByHand, id)
 	if err != nil {
@@ -908,4 +914,15 @@ type TouchSessionParams struct {
 func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) error {
 	_, err := q.db.Exec(ctx, touchSession, arg.IDHash, arg.LastSeenAt)
 	return err
+}
+
+const userMergedInto = `-- name: UserMergedInto :one
+SELECT merged_into FROM users WHERE id = $1
+`
+
+func (q *Queries) UserMergedInto(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, userMergedInto, id)
+	var merged_into pgtype.UUID
+	err := row.Scan(&merged_into)
+	return merged_into, err
 }

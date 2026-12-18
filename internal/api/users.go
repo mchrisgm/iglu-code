@@ -33,6 +33,45 @@ func (s *Server) ReinstateUser(ctx context.Context, request ReinstateUserRequest
 	return ReinstateUser204Response{}, nil
 }
 
+// MergeUser merges the person in the path into another (spec §4). The guard
+// checked users.merge for the person merged away; the person kept needs it
+// too, so a role limited to one part of the organisation cannot pull
+// someone out of another part.
+func (s *Server) MergeUser(ctx context.Context, request MergeUserRequestObject) (MergeUserResponseObject, error) {
+	me, _ := currentSession(ctx)
+	into := request.Body.Into.String()
+	held, err := s.roles.Effective(ctx, me.UserID, me.Admin())
+	if err != nil {
+		return nil, err
+	}
+	on, err := s.roles.ResourceOf(ctx, into)
+	if err != nil {
+		return nil, err
+	}
+	if d := held.Authorize("users.merge", on); !d.Allowed {
+		return MergeUser403JSONResponse{Error: "forbidden", Message: d.Why}, nil
+	}
+	renamed, err := s.roles.Merge(ctx, me.UserID, request.User.String(), into)
+	if err != nil {
+		if r, ok := refusal(err); ok {
+			return r, nil
+		}
+		return nil, err
+	}
+	out := MergeUser200JSONResponse{RenamedIgloos: make([]struct {
+		From string `json:"from"`
+		To   string `json:"to"`
+	}, len(renamed))}
+	names := make([]string, len(renamed))
+	for i, r := range renamed {
+		out.RenamedIgloos[i].From, out.RenamedIgloos[i].To = r.From, r.To
+		names[i] = r.From + " → " + r.To
+	}
+	s.record(ctx, audit.Event{Action: "user.merge", TargetType: "user", TargetID: request.User.String(), Outcome: audit.Success,
+		Details: map[string]any{"into": into, "renamed_igloos": names}})
+	return out, nil
+}
+
 // SignOutUser signs a person out everywhere, under the name spec §28 gives
 // it for anyone; RevokeAdminSessions is the same thing for the directory.
 func (s *Server) SignOutUser(ctx context.Context, request SignOutUserRequestObject) (SignOutUserResponseObject, error) {
@@ -85,7 +124,8 @@ func (s *Server) ListUsers(ctx context.Context, request ListUsersRequestObject) 
 		if err != nil {
 			return nil, err
 		}
-		row.CanSuspend = u.ID != me.UserID && held.Authorize("users.suspend", on).Allowed
+		row.CanSuspend = u.ID != me.UserID && u.SuspendedBy != "merged" && held.Authorize("users.suspend", on).Allowed
+		row.CanMerge = u.ID != me.UserID && u.SuspendedBy != "merged" && held.Authorize("users.merge", on).Allowed
 		if err := row.Id.UnmarshalText([]byte(u.ID)); err != nil {
 			return nil, err
 		}
@@ -93,6 +133,8 @@ func (s *Server) ListUsers(ctx context.Context, request ListUsersRequestObject) 
 		case "":
 		case "provider":
 			row.SuspendedBy = new(AdminUserSuspendedByProvider)
+		case "merged":
+			row.SuspendedBy, row.MergedInto = new(AdminUserSuspendedByMerged), optional(u.MergedInto)
 		default:
 			row.SuspendedBy = new(AdminUserSuspendedByPerson)
 		}

@@ -357,6 +357,7 @@ type User struct {
 	CostCentre      pgtype.Text
 	ManagerUserID   pgtype.UUID
 	SuspendedAt     pgtype.Timestamptz
+	MergedInto      pgtype.UUID
 }
 
 type UserDataKey struct {
