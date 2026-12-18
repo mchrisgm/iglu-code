@@ -811,6 +811,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/groups/{group}/effective-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a member of the group gets through it.
+         * @description Needs `policies.read` for the group. Every policy field as the
+         *     group's own policies, those of every group above it and Everyone's
+         *     make it (spec §5.7, a group's Effective settings), with the steps
+         *     that led to each value. A person in other groups too may get more.
+         */
+        get: operations["getGroupEffectiveSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/groups/{group}/policies": {
         parameters: {
             query?: never;
@@ -2963,6 +2986,31 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    getGroupEffectiveSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The group's effective settings, by field key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entitlements"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listGroupPolicies: {

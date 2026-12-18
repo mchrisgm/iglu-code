@@ -300,6 +300,74 @@ func (q *Queries) PolicySourcesOf(ctx context.Context, person pgtype.UUID) ([]Po
 	return items, nil
 }
 
+const policySourcesOfGroup = `-- name: PolicySourcesOfGroup :many
+WITH RECURSIVE reach (group_id, depth) AS (
+    SELECT $1::uuid, 0
+    UNION
+    SELECT p.parent_group_id, r.depth + 1
+    FROM reach r JOIN group_parents p ON p.group_id = r.group_id
+    WHERE r.depth < 10
+), near AS (
+    SELECT group_id, min(depth)::int AS depth FROM (
+        SELECT group_id, depth FROM reach
+        UNION ALL
+        SELECT id, 6 FROM groups WHERE is_builtin AND name = 'Everyone'
+    ) AS all_groups
+    GROUP BY group_id
+)
+SELECT DISTINCT ON (p.id)
+    p.id AS policy_id, p.name AS policy, p.kind, p.version, p.fields,
+    g.id AS group_id, g.name AS group_name, near.depth
+FROM near
+JOIN group_policies gp ON gp.group_id = near.group_id
+JOIN policies p ON p.id = gp.policy_id
+JOIN groups g ON g.id = near.group_id
+ORDER BY p.id, near.depth, g.name
+`
+
+type PolicySourcesOfGroupRow struct {
+	PolicyID  pgtype.UUID
+	Policy    string
+	Kind      string
+	Version   int32
+	Fields    []byte
+	GroupID   pgtype.UUID
+	GroupName string
+	Depth     int32
+}
+
+// The policies a member of one group gets through it (spec §5.7, a group's
+// Effective settings): the group's own, every group above it, and Everyone,
+// each policy once from the nearest, as in PolicySourcesOf.
+func (q *Queries) PolicySourcesOfGroup(ctx context.Context, groupID pgtype.UUID) ([]PolicySourcesOfGroupRow, error) {
+	rows, err := q.db.Query(ctx, policySourcesOfGroup, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PolicySourcesOfGroupRow
+	for rows.Next() {
+		var i PolicySourcesOfGroupRow
+		if err := rows.Scan(
+			&i.PolicyID,
+			&i.Policy,
+			&i.Kind,
+			&i.Version,
+			&i.Fields,
+			&i.GroupID,
+			&i.GroupName,
+			&i.Depth,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updatePolicy = `-- name: UpdatePolicy :execrows
 UPDATE policies SET name = $2, description = $3, kind = $4, fields = $5,
     version = version + 1, updated_at = now()

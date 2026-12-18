@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, overflow, scan, settled, signInAs, test } from './helpers'
+import { ensureGroup, expect, overflow, scan, settled, signInAs, test } from './helpers'
 
 const shot = async (page: Page, name: string, project: string) => {
   if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/${name}-${project}.png`, fullPage: true })
@@ -85,4 +85,51 @@ test('an auditor reads policies but changes nothing', async ({ page }) => {
   await page.getByRole('link', { name: 'no-access', exact: true }).click()
   await expect(page.getByText('This policy sets nothing')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0)
+})
+
+test('an admin attaches a policy to a group and sees what its members get', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const group = `Policy team ${project}`
+  const policy = `Policy team grant ${project}`
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/policies')
+  const id = await ensureGroup(page, group)
+  // The policy is made afresh each run; one left by an earlier run is taken off and deleted first.
+  await page.evaluate(
+    async ({ id, policy }) => {
+      const { policies } = (await (await fetch('/api/admin/policies')).json()) as { policies: { id: string; name: string }[] }
+      const old = policies.find((p) => p.name === policy)
+      if (old) {
+        await fetch(`/api/admin/groups/${id}/policies/${old.id}`, { method: 'DELETE' })
+        await fetch(`/api/admin/policies/${old.id}`, { method: 'DELETE' })
+      }
+      const res = await fetch('/api/admin/policies', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: policy, description: '', kind: 'grant', fields: { 'igloos.cores': 6 } }),
+      })
+      if (res.status !== 201) throw new Error(`create policy: ${res.status}`)
+    },
+    { id, policy },
+  )
+  await page.goto(`/admin/groups/${id}`)
+  const attached = page.getByRole('list', { name: 'Policies on this group' })
+  await expect(page.getByText('No policies on this group')).toBeVisible()
+  await page.getByRole('button', { name: 'Attach a policy' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Attach a policy' })
+  await dialog.getByRole('combobox', { name: 'Policy' }).selectOption({ label: `${policy} (grant)` })
+  await dialog.getByRole('button', { name: 'Attach' }).click()
+  await expect(attached.getByRole('link', { name: policy })).toBeVisible()
+  const effective = page.getByRole('list', { name: 'Effective settings' })
+  const cores = effective.getByRole('listitem').filter({ hasText: 'Cores per igloo' })
+  await expect(cores).toContainText('6')
+  await expect(cores).toContainText(`Granted by ${policy} v1, through ${group}`)
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  await shot(page, 'group-policies', project)
+
+  await attached.getByRole('button', { name: `Take ${policy} off this group` }).click()
+  await expect(page.getByText('No policies on this group')).toBeVisible()
+  await expect(effective.getByRole('listitem').filter({ hasText: policy })).toHaveCount(0)
 })

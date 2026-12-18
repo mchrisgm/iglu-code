@@ -1,4 +1,4 @@
-import type { PolicyKind, SettingCategory, SettingDefinition } from '../api/client'
+import type { Entitlement, EntitlementStep, PolicyKind, SettingCategory, SettingDefinition } from '../api/client'
 
 /** A policy as the editor holds it until it is saved. */
 export type PolicyDraft = { name: string; description: string; kind: PolicyKind; fields: Record<string, unknown> }
@@ -18,4 +18,28 @@ export function keptDraft(kept: unknown, defs: SettingDefinition[]): PolicyDraft
   if (kept.kind !== 'grant' && kept.kind !== 'restrict') return undefined
   const fields = Object.fromEntries(Object.entries(kept.fields).filter(([key]) => defs.some((d) => d.key === key)))
   return { name: kept.name, description: kept.description, kind: kept.kind, fields }
+}
+
+/** The step that decided a value: the last one that changed it. */
+export const decidedBy = (e: Entitlement): EntitlementStep => [...e.steps].reverse().find((s) => s.changed) ?? e.steps[0]
+
+/** The fields a group's policies decide, as its Effective settings list them; defaults and global values are left out. */
+export function decided(fields: Entitlement[]): { field: Entitlement; step: EntitlementStep }[] {
+  return fields.map((field) => ({ field, step: decidedBy(field) })).filter(({ step }) => step.layer !== 'default' && step.layer !== 'global')
+}
+
+/** Where a value came from, in words. */
+export function fromWords(step: EntitlementStep): string {
+  switch (step.layer) {
+    case 'grant':
+      return `Granted by ${step.policy} v${step.version}, through ${step.group}`
+    case 'restrict':
+      return `Capped by ${step.policy} v${step.version}, through ${step.group}`
+    case 'ceiling':
+      return 'Held to the global ceiling'
+    case 'rule':
+      return `Turned off: ${step.reason}`
+    default:
+      return step.layer === 'global' ? 'The global value' : 'The default'
+  }
 }

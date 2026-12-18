@@ -214,3 +214,30 @@ func TestForIsCachedUntilARelatedChange(t *testing.T) {
 		t.Errorf("cores = %v after the listener stopped, want 8 read fresh", got)
 	}
 }
+
+func TestForGroupIsWhatAMemberGetsThroughIt(t *testing.T) {
+	s, pool := newService(t)
+	parent := sql(t, pool, `INSERT INTO groups (name) VALUES ('Parent')`)
+	child := sql(t, pool, `INSERT INTO groups (name) VALUES ('Child')`)
+	other := sql(t, pool, `INSERT INTO groups (name) VALUES ('Other')`)
+	everyone := sql(t, pool, `UPDATE groups SET name = name WHERE name = 'Everyone'`)
+	exec(t, pool, `INSERT INTO group_parents (group_id, parent_group_id) VALUES ($1, $2)`, child, parent)
+	policy(t, pool, "Parent grant", "grant", `{"igloos.cores": 4, "igloos.disk_gb": 50}`, parent)
+	policy(t, pool, "Child grant", "grant", `{"igloos.cores": 8}`, child)
+	policy(t, pool, "Other grant", "grant", `{"igloos.cores": 32}`, other)
+	policy(t, pool, "Everyone cap", "restrict", `{"igloos.disk_gb": 20}`, everyone)
+	got, err := s.ForGroup(context.Background(), child)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, from := value(t, got["igloos.cores"]), got["igloos.cores"].From(); v != 8.0 || from.Group != "Child" {
+		t.Errorf("cores = %v from %+v, want 8 from Child, not Other's 32", v, from)
+	}
+	if v, from := value(t, got["igloos.disk_gb"]), got["igloos.disk_gb"].From(); v != 20.0 || from.Group != "Everyone" {
+		t.Errorf("disk = %v from %+v, want Everyone's cap 20", v, from)
+	}
+	// The parent alone does not get the child's policies.
+	if got, err = s.ForGroup(context.Background(), parent); err != nil || value(t, got["igloos.cores"]) != 4.0 {
+		t.Errorf("Parent cores = %v (%v), want 4", value(t, got["igloos.cores"]), err)
+	}
+}

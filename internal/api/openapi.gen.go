@@ -1433,6 +1433,9 @@ type ServerInterface interface {
 	// ChangeGroup Change a group.
 	// (PATCH /api/admin/groups/{group})
 	ChangeGroup(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
+	// GetGroupEffectiveSettings What a member of the group gets through it.
+	// (GET /api/admin/groups/{group}/effective-settings)
+	GetGroupEffectiveSettings(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
 	// AddGroupLink Link a group to an Entra group or a GitHub team.
 	// (POST /api/admin/groups/{group}/external-links)
 	AddGroupLink(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
@@ -1757,6 +1760,32 @@ func (siw *ServerInterfaceWrapper) ChangeGroup(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeGroup(w, r, group)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetGroupEffectiveSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetGroupEffectiveSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetGroupEffectiveSettings(w, r, group)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3210,6 +3239,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups/{group}/members", wrapper.AddGroupMembers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups/{group}/members/import", wrapper.ImportGroupMembers)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/groups/{group}/members/{user}", wrapper.RemoveGroupMember)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}/effective-settings", wrapper.GetGroupEffectiveSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}/policies", wrapper.ListGroupPolicies)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups/{group}/policies", wrapper.AttachGroupPolicy)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/groups/{group}/policies/{policy}", wrapper.DetachGroupPolicy)
@@ -3776,6 +3806,70 @@ func (response ChangeGroup422JSONResponse) VisitChangeGroupResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGroupEffectiveSettingsRequestObject struct {
+	Group openapi_types.UUID `json:"group"`
+}
+
+type GetGroupEffectiveSettingsResponseObject interface {
+	VisitGetGroupEffectiveSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetGroupEffectiveSettings200JSONResponse Entitlements
+
+func (response GetGroupEffectiveSettings200JSONResponse) VisitGetGroupEffectiveSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGroupEffectiveSettings401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetGroupEffectiveSettings401JSONResponse) VisitGetGroupEffectiveSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGroupEffectiveSettings403JSONResponse Error
+
+func (response GetGroupEffectiveSettings403JSONResponse) VisitGetGroupEffectiveSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGroupEffectiveSettings404JSONResponse Error
+
+func (response GetGroupEffectiveSettings404JSONResponse) VisitGetGroupEffectiveSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -7101,6 +7195,9 @@ type StrictServerInterface interface {
 	// ChangeGroup Change a group.
 	// (PATCH /api/admin/groups/{group})
 	ChangeGroup(ctx context.Context, request ChangeGroupRequestObject) (ChangeGroupResponseObject, error)
+	// GetGroupEffectiveSettings What a member of the group gets through it.
+	// (GET /api/admin/groups/{group}/effective-settings)
+	GetGroupEffectiveSettings(ctx context.Context, request GetGroupEffectiveSettingsRequestObject) (GetGroupEffectiveSettingsResponseObject, error)
 	// AddGroupLink Link a group to an Entra group or a GitHub team.
 	// (POST /api/admin/groups/{group}/external-links)
 	AddGroupLink(ctx context.Context, request AddGroupLinkRequestObject) (AddGroupLinkResponseObject, error)
@@ -7521,6 +7618,32 @@ func (sh *strictHandler) ChangeGroup(w http.ResponseWriter, r *http.Request, gro
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangeGroupResponseObject); ok {
 		if err := validResponse.VisitChangeGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetGroupEffectiveSettings operation middleware
+func (sh *strictHandler) GetGroupEffectiveSettings(w http.ResponseWriter, r *http.Request, group openapi_types.UUID) {
+	var request GetGroupEffectiveSettingsRequestObject
+
+	request.Group = group
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetGroupEffectiveSettings(ctx, request.(GetGroupEffectiveSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetGroupEffectiveSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetGroupEffectiveSettingsResponseObject); ok {
+		if err := validResponse.VisitGetGroupEffectiveSettingsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

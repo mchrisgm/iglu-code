@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 import { getJSON, type Group, type GroupDetail, type GroupMember, type NamedRef } from '../api/client'
 import { Button, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
 import { AddPeople, RemoveMember } from './GroupMembers'
+import { GroupPolicies } from './GroupPolicies'
 import { groupMatches, linkName, memberSources } from './groupView'
 import './shell.css'
 import { useLoad } from './useLoad'
@@ -197,6 +198,7 @@ function GroupView({ id }: { id: string }) {
           </ul>
         )}
       </section>
+      <GroupPolicies group={group} />
       {adding && (
         <AddPeople
           group={group}

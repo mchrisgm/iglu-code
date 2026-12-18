@@ -45,6 +45,44 @@ func (s *Service) For(ctx context.Context, userID string) (map[string]Field, err
 	if err != nil {
 		return nil, fmt.Errorf("entitlements: policies: %w", err)
 	}
+	fields, err := s.compute(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
+	until := now.Add(maxAge)
+	end, err := s.queries.NextMembershipEnd(ctx, person)
+	if err != nil {
+		return nil, fmt.Errorf("entitlements: memberships: %w", err)
+	}
+	if end.Valid && end.Time.Before(until) {
+		until = end.Time
+	}
+	s.cache.put(userID, gen, entry{fields: fields, until: until})
+	return fields, nil
+}
+
+// ForGroup returns what a member of the group gets through it alone: its
+// policies, those of every group above it and Everyone's (spec §5.7, a
+// group's Effective settings). It is not cached.
+func (s *Service) ForGroup(ctx context.Context, groupID string) (map[string]Field, error) {
+	var group pgtype.UUID
+	if err := group.Scan(groupID); err != nil {
+		return nil, fmt.Errorf("entitlements: group id: %w", err)
+	}
+	rows, err := s.queries.PolicySourcesOfGroup(ctx, group)
+	if err != nil {
+		return nil, fmt.Errorf("entitlements: policies: %w", err)
+	}
+	same := make([]store.PolicySourcesOfRow, len(rows))
+	for i, row := range rows {
+		same[i] = store.PolicySourcesOfRow(row)
+	}
+	return s.compute(ctx, same)
+}
+
+// compute merges policy rows with the stored global values and ceilings.
+func (s *Service) compute(ctx context.Context, rows []store.PolicySourcesOfRow) (map[string]Field, error) {
+	var err error
 	var in Input
 	for _, row := range rows {
 		src := Source{Policy: row.Policy, PolicyID: row.PolicyID.String(), Version: int(row.Version), Group: row.GroupName, GroupID: row.GroupID.String(), Depth: int(row.Depth)}
@@ -70,20 +108,7 @@ func (s *Service) For(ctx context.Context, userID string) (map[string]Field, err
 	if in.Ceilings, err = s.settings.Ceilings(ctx); err != nil {
 		return nil, err
 	}
-	fields, err := Compute(registry.All(), in)
-	if err != nil {
-		return nil, err
-	}
-	until := now.Add(maxAge)
-	end, err := s.queries.NextMembershipEnd(ctx, person)
-	if err != nil {
-		return nil, fmt.Errorf("entitlements: memberships: %w", err)
-	}
-	if end.Valid && end.Time.Before(until) {
-		until = end.Time
-	}
-	s.cache.put(userID, gen, entry{fields: fields, until: until})
-	return fields, nil
+	return Compute(registry.All(), in)
 }
 
 // valid keeps the fields of a stored policy that still pass their field's

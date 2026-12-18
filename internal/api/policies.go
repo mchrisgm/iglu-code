@@ -188,5 +188,8 @@ func (r refused) VisitCreatePolicyResponse(w http.ResponseWriter) error      { r
 func (r refused) VisitChangePolicyResponse(w http.ResponseWriter) error      { return r.write(w) }
 func (r refused) VisitDeletePolicyResponse(w http.ResponseWriter) error      { return r.write(w) }
 func (r refused) VisitListGroupPoliciesResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitGetGroupEffectiveSettingsResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
 func (r refused) VisitAttachGroupPolicyResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitDetachGroupPolicyResponse(w http.ResponseWriter) error { return r.write(w) }

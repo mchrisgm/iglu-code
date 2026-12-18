@@ -85,3 +85,38 @@ func TestTheDialogChecksSettingsAgainstTheEntitlement(t *testing.T) {
 		t.Error("an unknown setting came back")
 	}
 }
+
+func TestAGroupsEffectiveSettingsAreReadWithPoliciesRead(t *testing.T) {
+	s, pool := authServer(t)
+	erin := signIn(t, s, "microsoft", "erin") // auditor: policies.read
+	dave := signIn(t, s, "microsoft", "dave")
+	var group string
+	if err := pool.QueryRow(t.Context(), `
+		WITH g AS (INSERT INTO groups (name) VALUES ('Quants') RETURNING id),
+		     p AS (INSERT INTO policies (name, kind, fields) VALUES ('Quant grant', 'grant', '{"igloos.cores": 16}') RETURNING id),
+		     a AS (INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM g, p)
+		SELECT id::text FROM g`).Scan(&group); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/admin/groups/" + group + "/effective-settings"
+	if rec := send(s, http.MethodGet, path, "", dave); rec.Code != http.StatusForbidden {
+		t.Errorf("no role = %d, want 403", rec.Code)
+	}
+	if rec := send(s, http.MethodGet, "/api/admin/groups/00000000-0000-4000-8000-000000000000/effective-settings", "", erin); rec.Code != http.StatusNotFound {
+		t.Errorf("no such group = %d %s, want 404", rec.Code, rec.Body)
+	}
+	rec := send(s, http.MethodGet, path, "", erin)
+	got := decode[Entitlements](t, rec)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET = %d %s", rec.Code, rec.Body)
+	}
+	for _, f := range got.Fields {
+		if f.Key == "igloos.cores" {
+			if last := f.Steps[len(f.Steps)-1]; f.Value != 16.0 || *last.Policy != "Quant grant" || *last.Group != "Quants" {
+				t.Errorf("cores = %v from %+v, want 16 from Quant grant", f.Value, last)
+			}
+			return
+		}
+	}
+	t.Error("no igloos.cores in the effective settings")
+}
