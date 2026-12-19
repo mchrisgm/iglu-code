@@ -1,0 +1,29 @@
+-- name: EgressSets :many
+SELECT s.*, coalesce(u.display_name, '')::text AS owner_name
+FROM egress_sets s LEFT JOIN users u ON u.id = s.owner_id ORDER BY lower(s.name);
+
+-- name: EgressSet :one
+SELECT s.*, coalesce(u.display_name, '')::text AS owner_name
+FROM egress_sets s LEFT JOIN users u ON u.id = s.owner_id WHERE s.id = @id;
+
+-- name: InsertEgressSet :one
+INSERT INTO egress_sets (id, name, description, domains, owner_id, review_due_at)
+VALUES (@id, @name, @description, @domains, @owner_id, @review_due_at)
+RETURNING id;
+
+-- name: UpdateEgressSet :one
+-- Changes a set only at the version the caller read.
+UPDATE egress_sets SET name = @name, description = @description, domains = @domains, owner_id = @owner_id,
+    review_due_at = @review_due_at, version = version + 1, updated_at = now()
+WHERE id = @id AND version = @version
+RETURNING id;
+
+-- name: DeleteEgressSet :execrows
+-- Deletes a set only while no policy and no igloo names it.
+DELETE FROM egress_sets s WHERE s.id = @id
+  AND NOT EXISTS (SELECT 1 FROM policies p WHERE p.fields->'network.egress_sets' @> to_jsonb(s.id))
+  AND NOT EXISTS (SELECT 1 FROM igloos i WHERE i.settings_json->'network.egress_sets' @> to_jsonb(s.id));
+
+-- name: EgressSetDomains :many
+-- The domains of the named sets, for the egress proxy.
+SELECT DISTINCT unnest(domains)::text FROM egress_sets WHERE id = ANY(@ids::text[]);

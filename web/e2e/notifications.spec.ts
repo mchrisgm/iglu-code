@@ -55,10 +55,12 @@ test('a requester hears about the decision, reads it and mutes the kind', async 
 
   const decisions = page.getByRole('checkbox', { name: 'Decisions on your access requests' })
   await expect(page.getByRole('checkbox', { name: 'A broken audit chain' })).toBeDisabled()
-  await decisions.uncheck()
+  // Reload only once the change is stored: the box flips before the request ends.
+  const saved = () => page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().includes('/api/notifications/kinds/'))
+  await Promise.all([saved(), decisions.uncheck()])
   await page.reload()
   await expect(decisions).not.toBeChecked()
-  await decisions.check()
+  await Promise.all([saved(), decisions.check()])
   await page.reload()
   await expect(decisions).toBeChecked()
 })

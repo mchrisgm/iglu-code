@@ -41,17 +41,18 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements) func(ctx conte
 		if err := json.Unmarshal(row.SettingsJson, &stored); err != nil {
 			return Igloo{}, fmt.Errorf("egress: settings of %s: %w", ig.ID, err)
 		}
+		var sets []string
 		fields, err := ents.For(ctx, ig.Owner)
 		if err != nil {
 			return Igloo{}, err
 		}
-		// shortcut: egress sets (network.egress_sets) are not resolved until they exist (P1 row 2b).
 		for _, f := range []struct {
 			raw  json.RawMessage
 			into any
 		}{
 			{stored["network.network_mode"], &ig.Rules.Mode},
 			{stored["network.extra_domains"], &ig.Rules.Domains},
+			{stored["network.egress_sets"], &sets},
 			{fields["packages.allow_public_registries"].Value, &ig.Rules.PublicRegistries},
 		} {
 			if len(f.raw) > 0 {
@@ -59,6 +60,13 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements) func(ctx conte
 					return Igloo{}, fmt.Errorf("egress: settings of %s: %w", ig.ID, err)
 				}
 			}
+		}
+		if ig.Rules.Mode == "allowlist" && len(sets) > 0 {
+			domains, err := q.EgressSetDomains(ctx, sets)
+			if err != nil {
+				return Igloo{}, fmt.Errorf("egress: sets of %s: %w", ig.ID, err)
+			}
+			ig.Rules.Domains = append(ig.Rules.Domains, domains...)
 		}
 		if err := global.Decode("network.egress_blocklist", &ig.Rules.Blocklist); err != nil {
 			return Igloo{}, err

@@ -942,6 +942,35 @@ type EffectivePermission struct {
 	Permission string   `json:"permission"`
 }
 
+// EgressSet A named list of destinations policies give igloos in allowlist mode (spec §7.6).
+type EgressSet struct {
+	Description string `json:"description"`
+
+	// Domains host or host:port; a host alone means port 443. `*.example.com` covers its subdomains.
+	Domains []string `json:"domains"`
+	Id      string   `json:"id"`
+	Name    string   `json:"name"`
+
+	// Owner A group or a person, by id and name.
+	Owner     *NamedRef          `json:"owner,omitempty"`
+	ReviewDue openapi_types.Date `json:"review_due"`
+	UpdatedAt time.Time          `json:"updated_at"`
+	Version   int                `json:"version"`
+}
+
+// EgressSetDraft defines model for EgressSetDraft.
+type EgressSetDraft struct {
+	Description *string  `json:"description,omitempty"`
+	Domains     []string `json:"domains"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// Owner The person who owns the set.
+	Owner     openapi_types.UUID `json:"owner"`
+	ReviewDue openapi_types.Date `json:"review_due"`
+}
+
 // EligibleRole defines model for EligibleRole.
 type EligibleRole struct {
 	// ActiveUntil The end of the running activation; absent when it is not active.
@@ -2061,6 +2090,38 @@ type ExportAuditEventsParamsFormat string
 // ExportAuditEventsParamsOutcome defines parameters for ExportAuditEvents.
 type ExportAuditEventsParamsOutcome string
 
+// CreateEgressSetJSONBody defines body for CreateEgressSet for application/json ContentType.
+type CreateEgressSetJSONBody struct {
+	Description *string  `json:"description,omitempty"`
+	Domains     []string `json:"domains"`
+
+	// Id 2 to 64 lower-case letters, digits and dashes; policies and igloos name the set by it.
+	Id string `json:"id"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// Owner The person who owns the set.
+	Owner     openapi_types.UUID `json:"owner"`
+	ReviewDue openapi_types.Date `json:"review_due"`
+}
+
+// ChangeEgressSetJSONBody defines body for ChangeEgressSet for application/json ContentType.
+type ChangeEgressSetJSONBody struct {
+	Description *string  `json:"description,omitempty"`
+	Domains     []string `json:"domains"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// Owner The person who owns the set.
+	Owner     openapi_types.UUID `json:"owner"`
+	ReviewDue openapi_types.Date `json:"review_due"`
+
+	// Version The set's version when it was read.
+	Version int `json:"version"`
+}
+
 // AddGroupMembersJSONBody defines body for AddGroupMembers for application/json ContentType.
 type AddGroupMembersJSONBody struct {
 	// ExpiresAt When the memberships end. Left out, they do not end.
@@ -2368,6 +2429,12 @@ type DecideAccessRequestJSONRequestBody DecideAccessRequestJSONBody
 // CheckAccessJSONRequestBody defines body for CheckAccess for application/json ContentType.
 type CheckAccessJSONRequestBody = AccessQuestion
 
+// CreateEgressSetJSONRequestBody defines body for CreateEgressSet for application/json ContentType.
+type CreateEgressSetJSONRequestBody CreateEgressSetJSONBody
+
+// ChangeEgressSetJSONRequestBody defines body for ChangeEgressSet for application/json ContentType.
+type ChangeEgressSetJSONRequestBody ChangeEgressSetJSONBody
+
 // CreateGroupJSONRequestBody defines body for CreateGroup for application/json ContentType.
 type CreateGroupJSONRequestBody = GroupDraft
 
@@ -2484,6 +2551,21 @@ type ServerInterface interface {
 	// CheckAccess Can this person do this, and why?
 	// (POST /api/admin/check-access)
 	CheckAccess(w http.ResponseWriter, r *http.Request)
+	// ListEgressSets List egress sets.
+	// (GET /api/admin/egress-sets)
+	ListEgressSets(w http.ResponseWriter, r *http.Request)
+	// CreateEgressSet Create an egress set.
+	// (POST /api/admin/egress-sets)
+	CreateEgressSet(w http.ResponseWriter, r *http.Request)
+	// DeleteEgressSet Delete an egress set.
+	// (DELETE /api/admin/egress-sets/{set})
+	DeleteEgressSet(w http.ResponseWriter, r *http.Request, set string)
+	// GetEgressSet One egress set.
+	// (GET /api/admin/egress-sets/{set})
+	GetEgressSet(w http.ResponseWriter, r *http.Request, set string)
+	// ChangeEgressSet Replace an egress set.
+	// (PUT /api/admin/egress-sets/{set})
+	ChangeEgressSet(w http.ResponseWriter, r *http.Request, set string)
 	// ListGroups List groups.
 	// (GET /api/admin/groups)
 	ListGroups(w http.ResponseWriter, r *http.Request)
@@ -3213,6 +3295,112 @@ func (siw *ServerInterfaceWrapper) CheckAccess(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CheckAccess(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListEgressSets operation middleware
+func (siw *ServerInterfaceWrapper) ListEgressSets(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEgressSets(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateEgressSet operation middleware
+func (siw *ServerInterfaceWrapper) CreateEgressSet(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateEgressSet(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteEgressSet operation middleware
+func (siw *ServerInterfaceWrapper) DeleteEgressSet(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "set" -------------
+	var set string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "set", r.PathValue("set"), &set, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "set", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteEgressSet(w, r, set)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetEgressSet operation middleware
+func (siw *ServerInterfaceWrapper) GetEgressSet(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "set" -------------
+	var set string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "set", r.PathValue("set"), &set, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "set", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetEgressSet(w, r, set)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeEgressSet operation middleware
+func (siw *ServerInterfaceWrapper) ChangeEgressSet(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "set" -------------
+	var set string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "set", r.PathValue("set"), &set, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "set", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeEgressSet(w, r, set)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6053,6 +6241,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}/policies", wrapper.ListGroupPolicies)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups/{group}/policies", wrapper.AttachGroupPolicy)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/groups/{group}/policies/{policy}", wrapper.DetachGroupPolicy)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/egress-sets", wrapper.ListEgressSets)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/egress-sets", wrapper.CreateEgressSet)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/egress-sets/{set}", wrapper.DeleteEgressSet)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/egress-sets/{set}", wrapper.GetEgressSet)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/egress-sets/{set}", wrapper.ChangeEgressSet)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies", wrapper.ListPolicies)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/policies", wrapper.CreatePolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies/fields", wrapper.ListPolicyFields)
@@ -6607,6 +6800,364 @@ func (response CheckAccess404JSONResponse) VisitCheckAccessResponse(w http.Respo
 type CheckAccess422JSONResponse Error
 
 func (response CheckAccess422JSONResponse) VisitCheckAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEgressSetsRequestObject struct {
+}
+
+type ListEgressSetsResponseObject interface {
+	VisitListEgressSetsResponse(w http.ResponseWriter) error
+}
+
+type ListEgressSets200JSONResponse struct {
+	Sets []EgressSet `json:"sets"`
+}
+
+func (response ListEgressSets200JSONResponse) VisitListEgressSetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEgressSets401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListEgressSets401JSONResponse) VisitListEgressSetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEgressSets403JSONResponse Error
+
+func (response ListEgressSets403JSONResponse) VisitListEgressSetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEgressSetRequestObject struct {
+	Body *CreateEgressSetJSONRequestBody
+}
+
+type CreateEgressSetResponseObject interface {
+	VisitCreateEgressSetResponse(w http.ResponseWriter) error
+}
+
+type CreateEgressSet201JSONResponse EgressSet
+
+func (response CreateEgressSet201JSONResponse) VisitCreateEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEgressSet401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateEgressSet401JSONResponse) VisitCreateEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEgressSet403JSONResponse Error
+
+func (response CreateEgressSet403JSONResponse) VisitCreateEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEgressSet409JSONResponse Error
+
+func (response CreateEgressSet409JSONResponse) VisitCreateEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEgressSet422JSONResponse Error
+
+func (response CreateEgressSet422JSONResponse) VisitCreateEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEgressSetRequestObject struct {
+	Set string `json:"set"`
+}
+
+type DeleteEgressSetResponseObject interface {
+	VisitDeleteEgressSetResponse(w http.ResponseWriter) error
+}
+
+type DeleteEgressSet204Response struct {
+}
+
+func (response DeleteEgressSet204Response) VisitDeleteEgressSetResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteEgressSet401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteEgressSet401JSONResponse) VisitDeleteEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEgressSet403JSONResponse Error
+
+func (response DeleteEgressSet403JSONResponse) VisitDeleteEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEgressSet404JSONResponse Error
+
+func (response DeleteEgressSet404JSONResponse) VisitDeleteEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEgressSet409JSONResponse Error
+
+func (response DeleteEgressSet409JSONResponse) VisitDeleteEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEgressSetRequestObject struct {
+	Set string `json:"set"`
+}
+
+type GetEgressSetResponseObject interface {
+	VisitGetEgressSetResponse(w http.ResponseWriter) error
+}
+
+type GetEgressSet200JSONResponse EgressSet
+
+func (response GetEgressSet200JSONResponse) VisitGetEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEgressSet401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetEgressSet401JSONResponse) VisitGetEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEgressSet403JSONResponse Error
+
+func (response GetEgressSet403JSONResponse) VisitGetEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEgressSet404JSONResponse Error
+
+func (response GetEgressSet404JSONResponse) VisitGetEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeEgressSetRequestObject struct {
+	Set  string `json:"set"`
+	Body *ChangeEgressSetJSONRequestBody
+}
+
+type ChangeEgressSetResponseObject interface {
+	VisitChangeEgressSetResponse(w http.ResponseWriter) error
+}
+
+type ChangeEgressSet200JSONResponse EgressSet
+
+func (response ChangeEgressSet200JSONResponse) VisitChangeEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeEgressSet401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeEgressSet401JSONResponse) VisitChangeEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeEgressSet403JSONResponse Error
+
+func (response ChangeEgressSet403JSONResponse) VisitChangeEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeEgressSet404JSONResponse Error
+
+func (response ChangeEgressSet404JSONResponse) VisitChangeEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeEgressSet409JSONResponse Error
+
+func (response ChangeEgressSet409JSONResponse) VisitChangeEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeEgressSet422JSONResponse Error
+
+func (response ChangeEgressSet422JSONResponse) VisitChangeEgressSetResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -13275,6 +13826,21 @@ type StrictServerInterface interface {
 	// CheckAccess Can this person do this, and why?
 	// (POST /api/admin/check-access)
 	CheckAccess(ctx context.Context, request CheckAccessRequestObject) (CheckAccessResponseObject, error)
+	// ListEgressSets List egress sets.
+	// (GET /api/admin/egress-sets)
+	ListEgressSets(ctx context.Context, request ListEgressSetsRequestObject) (ListEgressSetsResponseObject, error)
+	// CreateEgressSet Create an egress set.
+	// (POST /api/admin/egress-sets)
+	CreateEgressSet(ctx context.Context, request CreateEgressSetRequestObject) (CreateEgressSetResponseObject, error)
+	// DeleteEgressSet Delete an egress set.
+	// (DELETE /api/admin/egress-sets/{set})
+	DeleteEgressSet(ctx context.Context, request DeleteEgressSetRequestObject) (DeleteEgressSetResponseObject, error)
+	// GetEgressSet One egress set.
+	// (GET /api/admin/egress-sets/{set})
+	GetEgressSet(ctx context.Context, request GetEgressSetRequestObject) (GetEgressSetResponseObject, error)
+	// ChangeEgressSet Replace an egress set.
+	// (PUT /api/admin/egress-sets/{set})
+	ChangeEgressSet(ctx context.Context, request ChangeEgressSetRequestObject) (ChangeEgressSetResponseObject, error)
 	// ListGroups List groups.
 	// (GET /api/admin/groups)
 	ListGroups(ctx context.Context, request ListGroupsRequestObject) (ListGroupsResponseObject, error)
@@ -13832,6 +14398,146 @@ func (sh *strictHandler) CheckAccess(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CheckAccessResponseObject); ok {
 		if err := validResponse.VisitCheckAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListEgressSets operation middleware
+func (sh *strictHandler) ListEgressSets(w http.ResponseWriter, r *http.Request) {
+	var request ListEgressSetsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListEgressSets(ctx, request.(ListEgressSetsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListEgressSets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListEgressSetsResponseObject); ok {
+		if err := validResponse.VisitListEgressSetsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateEgressSet operation middleware
+func (sh *strictHandler) CreateEgressSet(w http.ResponseWriter, r *http.Request) {
+	var request CreateEgressSetRequestObject
+
+	var body CreateEgressSetJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateEgressSet(ctx, request.(CreateEgressSetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateEgressSet")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateEgressSetResponseObject); ok {
+		if err := validResponse.VisitCreateEgressSetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteEgressSet operation middleware
+func (sh *strictHandler) DeleteEgressSet(w http.ResponseWriter, r *http.Request, set string) {
+	var request DeleteEgressSetRequestObject
+
+	request.Set = set
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteEgressSet(ctx, request.(DeleteEgressSetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteEgressSet")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteEgressSetResponseObject); ok {
+		if err := validResponse.VisitDeleteEgressSetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetEgressSet operation middleware
+func (sh *strictHandler) GetEgressSet(w http.ResponseWriter, r *http.Request, set string) {
+	var request GetEgressSetRequestObject
+
+	request.Set = set
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetEgressSet(ctx, request.(GetEgressSetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetEgressSet")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetEgressSetResponseObject); ok {
+		if err := validResponse.VisitGetEgressSetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeEgressSet operation middleware
+func (sh *strictHandler) ChangeEgressSet(w http.ResponseWriter, r *http.Request, set string) {
+	var request ChangeEgressSetRequestObject
+
+	request.Set = set
+
+	var body ChangeEgressSetJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeEgressSet(ctx, request.(ChangeEgressSetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeEgressSet")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeEgressSetResponseObject); ok {
+		if err := validResponse.VisitChangeEgressSetResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -55,7 +55,7 @@ What an igloo may reach depends on its **Network access** setting:
 | Mode | Allowed |
 |---|---|
 | `none` | Source control only: `github.com`, `*.githubusercontent.com`, `dev.azure.com`, `*.visualstudio.com` |
-| `allowlist` | Source control, `login.microsoftonline.com`, the Debian security mirror, and the igloo's extra domains |
+| `allowlist` | Source control, `login.microsoftonline.com`, the Debian security mirror, the igloo's egress sets and its extra domains |
 | `open` | Anything on ports 443 and 80 |
 
 In every mode:
@@ -81,3 +81,19 @@ igloo, its owner, the host, the port and the reason (`blocklisted`,
 `public_registry_blocked`, `not_allowed`, `ip_literal`, `internal_address`,
 `unresolved`, `bad_host`, `unknown_igloo`). `/readyz` fails while the proxy is not
 listening (the `egress` worker).
+
+## Egress sets
+
+An egress set is a named list of destinations, such as "Python docs", that policies
+give through **Egress sets** (`network.egress_sets`). Igloos in allowlist mode may
+reach every domain in the sets they were created with.
+
+- Manage them with `catalog.egress.manage` through `/api/admin/egress-sets`; anyone
+  with `policies.read` can list them. Each change needs a recent sign-in and is
+  audited.
+- Each set has an id that policies name it by (such as `python-docs`, fixed once
+  made), a name, a description, an owner and a review date.
+- Entries are `example.com`, `*.example.com` or `example.com:8443`. A domain without
+  a port means 443.
+- A change reaches igloos with their next connection. A set that a policy or an
+  igloo names cannot be deleted.

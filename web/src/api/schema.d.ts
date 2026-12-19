@@ -1539,6 +1539,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/egress-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List egress sets.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can choose sets; a set holds only domain names. By name.
+         */
+        get: operations["listEgressSets"];
+        put?: never;
+        /**
+         * Create an egress set.
+         * @description Needs `catalog.egress.manage` and a sign-in from the last few minutes.
+         *     422 `invalid` names the field in `details.field`; 409 `id_taken` or
+         *     `name_taken` when another set has the id or the name.
+         */
+        post: operations["createEgressSet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/egress-sets/{set}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One egress set.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getEgressSet"];
+        /**
+         * Replace an egress set.
+         * @description Needs `catalog.egress.manage` and a sign-in from the last few minutes.
+         *     The change reaches igloos with their next connection. 409 `stale` when
+         *     the set changed since `version` was read; 422 `invalid` as for create.
+         */
+        put: operations["changeEgressSet"];
+        post?: never;
+        /**
+         * Delete an egress set.
+         * @description Needs `catalog.egress.manage` and a sign-in from the last few minutes.
+         *     409 `in_use` while a policy or an igloo names the set.
+         */
+        delete: operations["deleteEgressSet"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/policies": {
         parameters: {
             query?: never;
@@ -3166,6 +3224,33 @@ export interface components {
          * @enum {string}
          */
         PolicyKind: "grant" | "restrict";
+        /** @description A named list of destinations policies give igloos in allowlist mode (spec §7.6). */
+        EgressSet: {
+            id: string;
+            name: string;
+            description: string;
+            /** @description host or host:port; a host alone means port 443. `*.example.com` covers its subdomains. */
+            domains: string[];
+            owner?: components["schemas"]["NamedRef"];
+            /** Format: date */
+            review_due: string;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        EgressSetDraft: {
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            description?: string;
+            domains: string[];
+            /**
+             * Format: uuid
+             * @description The person who owns the set.
+             */
+            owner: string;
+            /** Format: date */
+            review_due: string;
+        };
         PolicyDraft: {
             /** @description 1 to 80 characters, unique whatever the case. */
             name: string;
@@ -5425,6 +5510,144 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listEgressSets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sets: components["schemas"]["EgressSet"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createEgressSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EgressSetDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes; policies and igloos name the set by it. */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The set. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EgressSet"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getEgressSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                set: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EgressSet"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeEgressSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                set: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EgressSetDraft"] & {
+                    /** @description The set's version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The set after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EgressSet"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteEgressSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                set: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listPolicies: {

@@ -135,7 +135,7 @@ func (d Definition) validate(typ Type, raw json.RawMessage) error {
 		return nil
 
 	case TypeDomain:
-		if !validDomain(s) {
+		if !ValidDomain(s) {
 			return errors.New(`must be a domain name, such as "example.com" or "*.example.com"`)
 		}
 		return nil
@@ -155,9 +155,9 @@ func (d Definition) checkRange(v float64) error {
 
 var domainLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
-// validDomain accepts a lower-case DNS name with at least two labels, with an
+// ValidDomain accepts a lower-case DNS name with at least two labels, with an
 // optional single leading "*." wildcard. IP addresses are not domains.
-func validDomain(s string) bool {
+func ValidDomain(s string) bool {
 	s = strings.TrimPrefix(s, "*.")
 	if len(s) == 0 || len(s) > 253 {
 		return false

@@ -15,6 +15,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
@@ -62,6 +63,8 @@ type Config struct {
 	Groups *groups.Service
 	// Policies reads and changes policies and what groups carry them (spec §5.1).
 	Policies *policies.Service
+	// EgressSets reads and changes the egress set catalogue (spec §7.6).
+	EgressSets *egress.Sets
 	// Overrides reads and changes user overrides (spec §5.1).
 	Overrides *overrides.Service
 	// AccessRequests keeps access requests and temporary grants (spec §5.5).
@@ -110,6 +113,7 @@ type Server struct {
 	environment    map[string]bool
 	groups         *groups.Service
 	policies       *policies.Service
+	egressSets     *egress.Sets
 	overrides      *overrides.Service
 	accessRequests *accessrequests.Service
 	entitlements   *entitlements.Service
@@ -143,6 +147,7 @@ func New(cfg Config) *Server {
 		settings:       cfg.Settings,
 		groups:         cfg.Groups,
 		policies:       cfg.Policies,
+		egressSets:     cfg.EgressSets,
 		overrides:      cfg.Overrides,
 		accessRequests: cfg.AccessRequests,
 		entitlements:   cfg.Entitlements,

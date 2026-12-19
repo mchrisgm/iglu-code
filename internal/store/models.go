@@ -55,6 +55,18 @@ type BreakGlass struct {
 	LastStep      int64
 }
 
+type EgressSet struct {
+	ID          string
+	Name        string
+	Description string
+	Domains     []string
+	OwnerID     pgtype.UUID
+	ReviewDueAt pgtype.Date
+	Version     int32
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
 type ExternalGroup struct {
 	Provider string
 	Subject  string
