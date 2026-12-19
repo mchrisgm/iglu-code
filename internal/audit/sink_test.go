@@ -76,6 +76,11 @@ func TestTheSinkCopiesEventsOnceWithoutPersonalData(t *testing.T) {
 	if err := l.Write(ctx, login(anna)); err != nil {
 		t.Fatal(err)
 	}
+	// A restarted sink dates the file by its modification time, so make that
+	// the sink's day whatever the real clock says.
+	if err := os.Chtimes(path, day, day); err != nil {
+		t.Fatal(err)
+	}
 	s = start()
 	flush(s, 1)
 	if got := lines(t, path); len(got) != 3 || got[0] != 1 || got[2] != 3 {
