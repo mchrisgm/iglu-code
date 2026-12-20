@@ -2351,6 +2351,39 @@ Backups kept. How many daily, weekly and monthly backups of an igloo are kept.
 
 ## Languages, tools & code quality
 
+### `runtimes.store_dir`
+
+Runtime store folder. The folder on the Iglu host where imported language and tool versions are kept, by checksum, and served to igloos. Put it on encrypted storage. Empty means nothing can be imported.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Runtimes |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `RUNTIME_STORE_DIR` environment variable |
+
+### `runtimes.download_hosts`
+
+Where runtimes are downloaded from. The only hosts an import may download a language or tool version from, redirects included, over HTTPS. Add the firm's Artifactory here to import from it instead.
+
+| | |
+|---|---|
+| Type | list of domain |
+| Default | `["github.com","objects.githubusercontent.com","release-assets.githubusercontent.com","nodejs.org","go.dev","dl.google.com","api.adoptium.net","cdn.posit.co","builds.dotnet.microsoft.com","dotnetcli.azureedge.net","static.rust-lang.org","registry.npmjs.org","files.pythonhosted.org"]` |
+| Subcategory | Runtimes |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `runtimes.allowed`
 
 Language versions. The versions of each language an igloo may use, as versions or patterns such as 3.12.*.

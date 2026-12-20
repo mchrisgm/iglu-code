@@ -4,12 +4,19 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
+	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -37,7 +44,7 @@ func seedMockRuntimes(ctx context.Context, pool *pgxpool.Pool) error {
 	for _, r := range mockRuntimes {
 		sum := sha256.Sum256([]byte(r.lang + r.version))
 		if err := q.UpsertRuntime(ctx, store.UpsertRuntimeParams{
-			Lang: r.lang, Version: r.version, ArtifactRef: "runtimes/" + r.lang + "/" + r.version + ".tar.zst", Sha256: hex.EncodeToString(sum[:]),
+			Lang: r.lang, Version: r.version, ArtifactRef: hex.EncodeToString(sum[:]), Sha256: hex.EncodeToString(sum[:]),
 			SignatureOk: r.lang == "python" || r.lang == "node", EolDate: pgtype.Date{Time: r.eol, Valid: !r.eol.IsZero()}, Notes: r.notes,
 		}); err != nil {
 			return err
@@ -56,4 +63,30 @@ func seedMockRuntimes(ctx context.Context, pool *pgxpool.Pool) error {
 		}
 	}
 	return nil
+}
+
+// mockRuntimeImports lets the mock import runtimes with nothing external
+// (spec §30): every download answers "iglu mock runtime <its URL>", so the
+// checksum to give is that text's SHA-256, and the store is a folder under
+// the system's temporary folder unless runtimes.store_dir names one.
+func mockRuntimeImports(ctx context.Context, config *settings.Service, svc *runtimes.Service) error {
+	svc.Client = &http.Client{Transport: mockUpstream{}}
+	var dir string
+	if err := config.Decode("runtimes.store_dir", &dir); err != nil || dir != "" {
+		return err
+	}
+	dir = filepath.Join(os.TempDir(), "iglu-mock-runtimes")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return err
+	}
+	raw, _ := json.Marshal(dir)
+	return config.Set(ctx, "runtimes.store_dir", raw)
+}
+
+type mockUpstream struct{}
+
+func (mockUpstream) RoundTrip(req *http.Request) (*http.Response, error) {
+	body := "iglu mock runtime " + req.URL.String()
+	return &http.Response{StatusCode: http.StatusOK, Status: "200 OK", Body: io.NopCloser(strings.NewReader(body)),
+		ContentLength: int64(len(body)), Request: req}, nil
 }

@@ -386,3 +386,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
   same settings and copies the work folder into it (at most `igloos.migrate_max_gb`,
   default 20 GB), then offers to delete the old igloo. Stopped igloos move too, even
   one whose template version is blocked past its grace period.
+- The runtime catalogue: admins list language and tool versions and publish,
+  deprecate or block them, and import a version into the runtime store
+  (`runtimes.store_dir`) from an allowed host (`runtimes.download_hosts`), kept only
+  when its SHA-256 matches upstream's published checksum.

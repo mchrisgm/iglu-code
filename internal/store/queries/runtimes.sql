@@ -22,3 +22,12 @@ INSERT INTO runtimes (lang, version, artifact_ref, sha256, signature_ok, eol_dat
 VALUES (@lang, @version, @artifact_ref, @sha256, @signature_ok, sqlc.narg(eol_date), @notes)
 ON CONFLICT (lang, version) DO UPDATE SET artifact_ref = EXCLUDED.artifact_ref, sha256 = EXCLUDED.sha256,
     signature_ok = EXCLUDED.signature_ok, eol_date = EXCLUDED.eol_date, notes = EXCLUDED.notes;
+
+-- name: ImportRuntime :execrows
+-- Adds an imported version, unpublished, or replaces the artifact of one
+-- not yet published; a published version keeps its artifact (no row).
+INSERT INTO runtimes (lang, version, artifact_ref, sha256, signature_ok, eol_date, notes)
+VALUES (@lang, @version, @artifact_ref, @sha256, false, sqlc.narg(eol_date), @notes)
+ON CONFLICT (lang, version) DO UPDATE SET artifact_ref = EXCLUDED.artifact_ref, sha256 = EXCLUDED.sha256,
+    signature_ok = false, eol_date = EXCLUDED.eol_date, notes = EXCLUDED.notes
+WHERE runtimes.published_at IS NULL;

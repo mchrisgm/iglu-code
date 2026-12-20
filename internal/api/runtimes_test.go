@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
@@ -57,5 +58,35 @@ func TestTheRuntimeCatalogueIsListedAndPublishedByCatalogueAdmins(t *testing.T) 
 	}
 	if actions != "runtime.publish,runtime.block,runtime.status" {
 		t.Errorf("audit %s", actions)
+	}
+}
+
+func TestARuntimeImportNeedsTheStoreAndAnAllowedHost(t *testing.T) {
+	s, pool := authServer(t)
+	s.runtimes = runtimes.New(pool)
+	carol := signIn(t, s, "microsoft", "carol") // admin: settings.manage
+	frank := signIn(t, s, "microsoft", "frank") // policy admin
+	const path = "/api/admin/runtimes/import"
+	sum := strings.Repeat("a", 64)
+	body := func(url string) string {
+		return `{"lang":"python","version":"3.13.1","url":"` + url + `","sha256":"` + sum + `"}`
+	}
+	expect := func(what, b string, who *http.Cookie, status int, code string) {
+		t.Helper()
+		rec := send(s, http.MethodPost, path, b, who)
+		if rec.Code != status || (code != "" && decode[Error](t, rec).Error != code) {
+			t.Errorf("%s: %d %s, want %d %s", what, rec.Code, rec.Body, status, code)
+		}
+	}
+	expect("a policy admin", body("https://nodejs.org/x.tar.gz"), frank, http.StatusForbidden, "forbidden")
+	expect("no store", body("https://nodejs.org/x.tar.gz"), carol, http.StatusConflict, "no_store")
+	if rec := send(s, http.MethodPatch, "/api/admin/settings", `{"changes":[{"key":"runtimes.store_dir","value":"`+t.TempDir()+`"}]}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("store_dir = %d %s", rec.Code, rec.Body)
+	}
+	expect("another host", body("https://evil.example/x.tar.gz"), carol, http.StatusUnprocessableEntity, "host_not_allowed")
+	expect("plain HTTP", body("http://nodejs.org/x.tar.gz"), carol, http.StatusUnprocessableEntity, "invalid")
+	expect("a missing field", `{"lang":"python"}`, carol, http.StatusUnprocessableEntity, "invalid")
+	if n := count(t, pool, "runtimes"); n != 0 {
+		t.Errorf("%d runtimes after refused imports", n)
 	}
 }

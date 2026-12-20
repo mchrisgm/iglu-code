@@ -4548,3 +4548,30 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **No change approval yet.** Publishing and blocking are in §13.1's scope; they apply
   at once until row 7 lands, as template statuses do (D-400).
 
+## D-413: Runtime import, the store and its checks (§12.22)
+
+- **20b split.** 20b1 downloads with the checksum check into the store; 20b2 adds the
+  signature check where upstream signs; 20b3 adds the Trivy scan, and publishing then
+  needs a scan without blocking findings. Installing in igloos (20e) serves the store
+  on the internal listener.
+- **Content-addressed store.** An artifact is kept as `<runtimes.store_dir>/<sha256>`,
+  mode 0640, written to a temporary file in the same folder, synced and renamed, so a
+  half-written or unverified file never carries a checksum name. `artifact_ref` is
+  that name. "Encrypted Iglu storage" is the folder's storage, as for other on-disk
+  data: the setting's help says to put it on encrypted storage.
+- **The admin gives the published checksum.** Upstream checksum formats differ
+  (`SHASUMS256.txt`, `.sha256` files, JSON indexes); "Check for updates" (20c) will
+  read them and fill it in. A mismatch throws the file away and is audited as a failure.
+- **Allowed hosts, not open egress.** `runtimes.download_hosts` (four-eyes) lists the
+  only hosts an import may use, checked for the first address and every redirect (at
+  most five), HTTPS on 443 only, no credentials in the address. This is "the Iglu
+  host's own allowlisted egress" for imports; the firm's Artifactory joins the list to
+  be the source. The default lists the upstream hosts of the seven languages and tools.
+- **Caps.** 2 GB and 30 minutes a download; the largest upstream builds are a few
+  hundred MB. The download runs in the request; the admin page (20d) shows it.
+- **A published version's artifact never changes.** Re-importing replaces only an
+  unpublished one, guarded in the database so a publish in between wins.
+- **Mock upstream.** In mock mode every download answers `iglu mock runtime <URL>` and
+  the store defaults to a folder under the temporary folder, so imports work end to
+  end with nothing external.
+

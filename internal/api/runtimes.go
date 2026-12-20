@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -55,16 +56,74 @@ func (s *Server) SetRuntimeStatus(ctx context.Context, request SetRuntimeStatusR
 	}
 	s.record(ctx, audit.Event{Action: action, TargetType: "runtime", TargetID: request.Lang + " " + request.Version,
 		Outcome: audit.Success, Details: map[string]any{"from": change.Was, "status": status}})
-	all, err := s.runtimes.List(ctx)
+	row, err := s.runtimeVersion(ctx, request.Lang, request.Version)
 	if err != nil {
 		return nil, err
 	}
+	return SetRuntimeStatus200JSONResponse(row), nil
+}
+
+// ImportRuntime downloads a runtime version into the runtime store,
+// checked against its published checksum, unpublished (spec §12.22).
+func (s *Server) ImportRuntime(ctx context.Context, request ImportRuntimeRequestObject) (ImportRuntimeResponseObject, error) {
+	if s.runtimes == nil {
+		return refused{status: http.StatusNotFound, body: Error{Error: "not_found", Message: "Iglu has no runtime catalogue."}}, nil
+	}
+	b := request.Body
+	var src runtimes.Source
+	if err := s.settings.Decode("runtimes.store_dir", &src.Dir); err != nil {
+		return nil, err
+	}
+	if err := s.settings.Decode("runtimes.download_hosts", &src.Hosts); err != nil {
+		return nil, err
+	}
+	in := runtimes.Import{Lang: b.Lang, Version: b.Version, URL: b.Url, SHA256: b.Sha256}
+	if b.EolDate != nil {
+		in.EOL = &b.EolDate.Time
+	}
+	if b.Notes != nil {
+		in.Notes = *b.Notes
+	}
+	target := b.Lang + " " + b.Version
+	_, err := s.runtimes.Import(ctx, in, src)
+	var no *runtimes.Refusal
+	if errors.As(err, &no) {
+		if no.Code == "checksum_mismatch" {
+			s.record(ctx, audit.Event{Action: "runtime.import", TargetType: "runtime", TargetID: target, Outcome: audit.Failure,
+				Details: map[string]any{"url": b.Url, "sha256": in.SHA256, "reason": no.Message}})
+		}
+		code := http.StatusUnprocessableEntity
+		switch no.Code {
+		case "no_store", "published":
+			code = http.StatusConflict
+		case "download_failed":
+			code = http.StatusBadGateway
+		}
+		return refused{status: code, body: Error{Error: no.Code, Message: no.Message}}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.record(ctx, audit.Event{Action: "runtime.import", TargetType: "runtime", TargetID: target, Outcome: audit.Success,
+		Details: map[string]any{"url": b.Url, "sha256": strings.ToLower(strings.TrimSpace(b.Sha256))}})
+	row, err := s.runtimeVersion(ctx, b.Lang, b.Version)
+	if err != nil {
+		return nil, err
+	}
+	return ImportRuntime200JSONResponse(row), nil
+}
+
+func (s *Server) runtimeVersion(ctx context.Context, lang, version string) (RuntimeVersion, error) {
+	all, err := s.runtimes.List(ctx)
+	if err != nil {
+		return RuntimeVersion{}, err
+	}
 	for _, r := range all {
-		if r.Lang == request.Lang && r.Version == request.Version {
-			return SetRuntimeStatus200JSONResponse(runtimeRow(r)), nil
+		if r.Lang == lang && r.Version == version {
+			return runtimeRow(r), nil
 		}
 	}
-	return nil, errors.New("api: the runtime version went away")
+	return RuntimeVersion{}, errors.New("api: the runtime version went away")
 }
 
 func runtimeRow(r runtimes.Runtime) RuntimeVersion {
@@ -87,3 +146,4 @@ func runtimeRow(r runtimes.Runtime) RuntimeVersion {
 }
 
 func (r refused) VisitSetRuntimeStatusResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitImportRuntimeResponse(w http.ResponseWriter) error    { return r.write(w) }

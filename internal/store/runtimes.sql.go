@@ -11,6 +11,40 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const importRuntime = `-- name: ImportRuntime :execrows
+INSERT INTO runtimes (lang, version, artifact_ref, sha256, signature_ok, eol_date, notes)
+VALUES ($1, $2, $3, $4, false, $5, $6)
+ON CONFLICT (lang, version) DO UPDATE SET artifact_ref = EXCLUDED.artifact_ref, sha256 = EXCLUDED.sha256,
+    signature_ok = false, eol_date = EXCLUDED.eol_date, notes = EXCLUDED.notes
+WHERE runtimes.published_at IS NULL
+`
+
+type ImportRuntimeParams struct {
+	Lang        string
+	Version     string
+	ArtifactRef string
+	Sha256      string
+	EolDate     pgtype.Date
+	Notes       string
+}
+
+// Adds an imported version, unpublished, or replaces the artifact of one
+// not yet published; a published version keeps its artifact (no row).
+func (q *Queries) ImportRuntime(ctx context.Context, arg ImportRuntimeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, importRuntime,
+		arg.Lang,
+		arg.Version,
+		arg.ArtifactRef,
+		arg.Sha256,
+		arg.EolDate,
+		arg.Notes,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const runtimes = `-- name: Runtimes :many
 SELECT r.lang, r.version, r.status, r.artifact_ref, r.sha256, r.signature_ok, r.eol_date, r.notes,
        r.published_at, r.published_by, r.blocked_at, r.created_at,

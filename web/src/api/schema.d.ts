@@ -2436,6 +2436,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/runtimes/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a runtime version into the runtime store.
+         * @description Needs `settings.manage` and a sign-in from the last few minutes.
+         *     Downloads the artifact over HTTPS from a host in
+         *     `runtimes.download_hosts` (redirects included, at most five), checks
+         *     it against upstream's published SHA-256 and keeps it in the runtime
+         *     store (`runtimes.store_dir`) under that checksum (spec §12.22). The
+         *     version joins the catalogue unpublished; importing again replaces the
+         *     artifact of a version not yet published, and a published version is
+         *     refused. Audited as `runtime.import`, with a failed checksum audited
+         *     as a failure. The download runs inside the request, for up to 30
+         *     minutes and 2 GB.
+         */
+        post: operations["importRuntime"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/runtimes/{lang}/{version}/status": {
         parameters: {
             query?: never;
@@ -7577,6 +7606,46 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    importRuntime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description A language or tool, such as python or ruff. */
+                    lang: string;
+                    version: string;
+                    /** @description The artifact's HTTPS address. */
+                    url: string;
+                    /** @description Upstream's published SHA-256 of the artifact. */
+                    sha256: string;
+                    /** Format: date */
+                    eol_date?: string;
+                    notes?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The version as imported. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeVersion"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     setRuntimeStatus: {

@@ -4210,6 +4210,64 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/admin/runtimes/import:
+    post:
+      operationId: importRuntime
+      summary: Import a runtime version into the runtime store.
+      description: |
+        Needs `settings.manage` and a sign-in from the last few minutes.
+        Downloads the artifact over HTTPS from a host in
+        `runtimes.download_hosts` (redirects included, at most five), checks
+        it against upstream's published SHA-256 and keeps it in the runtime
+        store (`runtimes.store_dir`) under that checksum (spec §12.22). The
+        version joins the catalogue unpublished; importing again replaces the
+        artifact of a version not yet published, and a published version is
+        refused. Audited as `runtime.import`, with a failed checksum audited
+        as a failure. The download runs inside the request, for up to 30
+        minutes and 2 GB.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [lang, version, url, sha256]
+              properties:
+                lang:
+                  type: string
+                  description: A language or tool, such as python or ruff.
+                version:
+                  type: string
+                url:
+                  type: string
+                  description: The artifact's HTTPS address.
+                sha256:
+                  type: string
+                  description: Upstream's published SHA-256 of the artifact.
+                eol_date:
+                  type: string
+                  format: date
+                notes:
+                  type: string
+      responses:
+        "200":
+          description: The version as imported.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuntimeVersion"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /api/admin/runtimes/{lang}/{version}/status:
     put:
       operationId: setRuntimeStatus

@@ -104,6 +104,7 @@ var adminOperations = map[string]roles.Permission{
 	// Policy editors choose runtime versions; a row holds checksums, not artifacts.
 	"ListRuntimes":     "policies.read",
 	"SetRuntimeStatus": "settings.manage",
+	"ImportRuntime":    "settings.manage",
 
 	// Registries hold addresses and Key Vault secret names, never secrets.
 	"ListPackageRegistries":  "policies.read",

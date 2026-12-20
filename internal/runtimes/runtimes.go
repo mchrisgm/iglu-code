@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,7 +42,11 @@ type Refusal struct{ Code, Message string }
 func (r *Refusal) Error() string { return r.Message }
 
 // Service reads and changes the catalogue.
-type Service struct{ pool *pgxpool.Pool }
+type Service struct {
+	pool *pgxpool.Pool
+	// Client downloads imports; nil means http.DefaultClient's settings.
+	Client *http.Client
+}
 
 // New returns a Service on pool.
 func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }

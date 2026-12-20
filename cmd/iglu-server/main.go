@@ -684,8 +684,12 @@ func run(ctx context.Context) error {
 		}
 		return string(held["hosting.enabled"].Value) == "true"
 	}
+	catalogue := runtimes.New(pool)
 	if cfg.mock {
 		workspaces.Upstream = workspace.Mock
+		if err := mockRuntimeImports(ctx, config, catalogue); err != nil {
+			return err
+		}
 	}
 	app := api.New(api.Config{
 		Checks:         checks,
@@ -704,7 +708,7 @@ func run(ctx context.Context) error {
 		Registries:     packages.NewRegistries(pool),
 		CABundles:      packages.NewCABundles(pool),
 		Profiles:       packages.NewProfiles(pool),
-		Runtimes:       runtimes.New(pool),
+		Runtimes:       catalogue,
 		Overrides:      overrides.New(pool),
 		AccessRequests: requests,
 		Audit:          auditLog,

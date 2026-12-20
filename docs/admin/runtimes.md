@@ -6,9 +6,10 @@ side, and switch between them with mise (spec §12.22). Which versions exist is 
 Runtimes; which ones a person's igloos may use is the policy field `runtimes.allowed`,
 with `runtimes.defaults` picked first and `runtimes.auto_patch` for patch releases.
 
-This page grows as the feature does. Today the catalogue, its API and the statuses
-below are there; importing artifacts into the store, checking upstream for new
-versions, the admin page and installing in igloos follow (STATUS row 20).
+This page grows as the feature does. Today the catalogue, its API, the statuses below
+and importing with a checksum check are there; the signature check and scan at
+import, checking upstream for new versions, the admin page and installing in igloos
+follow (STATUS row 20).
 
 ## The catalogue
 
@@ -39,8 +40,44 @@ else as `runtime.status`.
 Publishing and blocking will need a second approver once change approval (spec §13.1)
 is in place; until then they apply at once.
 
+## Importing a version
+
+An import brings one artifact into the runtime store. Admins with `settings.manage`
+send `POST /api/admin/runtimes/import` with the language or tool, the version, the
+artifact's HTTPS address and upstream's published SHA-256 (and, if known, the
+end-of-life date and notes), with a recent sign-in. Iglu then:
+
+1. refuses an address that is not HTTPS on port 443, carries a user name or password,
+   or names a host outside `runtimes.download_hosts`. Each redirect is checked the same
+   way, and there may be at most five;
+2. downloads the artifact, up to 2 GB and 30 minutes, into a temporary file in the
+   store folder, hashing it as it arrives;
+3. throws the file away if its SHA-256 is not the published one (audited as a failed
+   `runtime.import`), and otherwise names it by its checksum in the store folder,
+   readable by Iglu only;
+4. adds the version to the catalogue **unpublished**, audited as `runtime.import`.
+
+Importing a version again replaces its artifact while it is unpublished. A published
+version keeps the artifact it was published with: import a new version instead.
+
+The download runs inside the request, so a reverse proxy in front of Iglu needs a
+timeout long enough for large artifacts.
+
+### Settings
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `runtimes.store_dir` (`RUNTIME_STORE_DIR`) | empty | The folder that holds the runtime store. Put it on encrypted storage. Nothing can be imported while it is empty. |
+| `runtimes.download_hosts` | the upstream hosts of the seven languages and the tools | The only hosts imports download from, redirects included. Add the firm's Artifactory to import through it. Changing the list is a four-eyes change. |
+
 ## Mock mode
 
 `make demo` fills the catalogue with Python 3.13.1, 3.12.8 (current), 3.12.7
 (blocked), 3.11.11 (deprecated), Node 22.12.0 and 20.18.1, ruff 0.8.4, and an
 unpublished Python 3.14.0. The checksums are made up.
+
+Imports work with nothing external: every download answers with the text
+`iglu mock runtime <the address>`, so the checksum to give is that text's SHA-256
+(`printf 'iglu mock runtime %s' "$URL" | sha256sum`). The store is
+`iglu-mock-runtimes` in the system's temporary folder unless `runtimes.store_dir`
+names another.

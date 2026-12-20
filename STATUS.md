@@ -440,7 +440,10 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 19 | Pre-provisioning users by email, first-day tutorial paths | §4.2 | |
 | 20 | Languages and runtimes managed from the dashboard | §12.22 | in progress (D-412) |
 | 20a | Runtime catalogue: table, list and publish/block API, mock catalogue | §12.22 | in review |
-| 20b | Runtime store and import (checksum, signature, scan) | §12.22 | |
+| 20b | Runtime store and import (D-413) | §12.22 | in progress |
+| 20b1 | Import: allowed hosts, checksum check, content-addressed store, mock upstream | §12.22 | in review |
+| 20b2 | Signature check where upstream signs | §12.22 | |
+| 20b3 | Trivy scan at import; publishing needs a clean scan | §12.22 | |
 | 20c | Check for updates from upstream release indexes | §12.22 | |
 | 20d | Admin Runtimes page and report | §12.22 | |
 | 20e | Install in igloos (`POST /runtimes/apply`, mise), Languages picker, Jupyter kernels | §12.22 | |
