@@ -184,6 +184,10 @@ type config struct {
 	// auditRetention purges audit events older than its days into archive
 	// files in its folder (spec §21); with no folder nothing is purged.
 	auditRetention audit.Retention
+	// egressMaxConns and egressBytesPerSecond limit each igloo through the
+	// egress proxy (spec §7.5).
+	egressMaxConns       int
+	egressBytesPerSecond float64
 }
 
 // loadConfig reads the bootstrap configuration and returns every problem with
@@ -271,6 +275,21 @@ func loadConfig(getenv func(string) string) (config, []string) {
 			problems = append(problems, "AUDIT_ARCHIVE_DIR must be the absolute path of a folder that exists, such as /var/lib/iglu/audit-archive")
 		}
 		cfg.auditRetention.Dir = dir
+	}
+	cfg.egressMaxConns, cfg.egressBytesPerSecond = 200, 50e6/8
+	if raw := getenv("EGRESS_MBPS_PER_IGLOO"); raw != "" {
+		if mbps, err := strconv.Atoi(raw); err != nil || mbps < 1 {
+			problems = append(problems, "EGRESS_MBPS_PER_IGLOO must be a whole number of megabits per second, at least 1 (the default is 50)")
+		} else {
+			cfg.egressBytesPerSecond = float64(mbps) * 1e6 / 8
+		}
+	}
+	if raw := getenv("EGRESS_MAX_CONNECTIONS_PER_IGLOO"); raw != "" {
+		if n, err := strconv.Atoi(raw); err != nil || n < 1 {
+			problems = append(problems, "EGRESS_MAX_CONNECTIONS_PER_IGLOO must be a whole number, at least 1 (the default is 200)")
+		} else {
+			cfg.egressMaxConns = n
+		}
 	}
 	return cfg, problems
 }
@@ -441,7 +460,8 @@ func run(ctx context.Context) error {
 			return err
 		}
 		usage := &egress.Usage{}
-		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents), Denied: egress.AuditDenied(auditLog), Usage: usage}
+		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents), Denied: egress.AuditDenied(auditLog), Usage: usage,
+			MaxConns: cfg.egressMaxConns, BytesPerSecond: cfg.egressBytesPerSecond}
 		flushUsage := usage.Flush(egress.WriteUsage(store.New(pool)))
 		go func() {
 			monitor.Every(ctx, "egress-usage", time.Minute, nil, flushUsage)

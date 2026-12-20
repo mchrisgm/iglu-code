@@ -3965,3 +3965,17 @@ with §18 (P2), which is what it serves.
   so the history outlives a deleted igloo or account. It is kept 395 days (a year of
   metering and a month to compare it with) and purged on each flush.
 - **A flush that fails loses that minute** rather than risking double counting.
+
+## D-160: egress connection and bandwidth limits (§7.5)
+
+- **Row 2c gains 2c3:** ending open tunnels when the igloo's settings, entitlements or
+  state stop allowing them is its own slice; 2c2 is the two limits.
+- **Both limits are per igloo and per Iglu instance**, held in memory: the proxy runs
+  on the igloo-facing address of one instance, so there is nothing to share.
+- **`EGRESS_MAX_CONNECTIONS_PER_IGLOO` (default 200)** names the spec's unnamed
+  connection limit. A request past it is refused like any other, as
+  `too_many_connections`, and audited.
+- **`EGRESS_MBPS_PER_IGLOO` (default 50) is shared by the igloo's connections, both
+  directions together**, with a token bucket (`golang.org/x/time/rate`, the Go
+  team's) of one second's worth, at least 64 KiB so a copy buffer always fits.
+  Both values must be whole numbers of at least 1; there is no "unlimited".

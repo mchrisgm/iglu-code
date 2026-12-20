@@ -11,6 +11,8 @@ import (
 	"net/netip"
 	"strconv"
 	"time"
+
+	"golang.org/x/time/rate"
 )
 
 // Deny reasons the proxy adds to the rules' own.
@@ -42,6 +44,12 @@ type Proxy struct {
 	Denied func(ctx context.Context, ig Igloo, host string, port int, reason string)
 	// Usage, if set, counts every allowed connection (§7.5).
 	Usage *Usage
+	// MaxConns caps each igloo's open connections, and BytesPerSecond the
+	// bandwidth they share, both ways together (§7.5). 0 means no limit.
+	MaxConns       int
+	BytesPerSecond float64
+
+	limits limits
 }
 
 const dialTimeout = 10 * time.Second
@@ -95,11 +103,18 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if r.Method == http.MethodConnect {
-		p.tunnel(w, r, ig, host, addrs, port)
+	bandwidth, release, ok := p.limits.take(ig.ID, p.MaxConns, p.BytesPerSecond)
+	if !ok {
+		p.refuse(ctx, w, ig, host, port, DenyTooManyConnections)
 		return
 	}
-	p.forward(w, r, ig, host, addrs, port)
+	defer release() // tunnel and forward return once the connection is over
+	to := upstream{ig: ig, host: host, addrs: addrs, port: port, bandwidth: bandwidth}
+	if r.Method == http.MethodConnect {
+		p.tunnel(w, r, to)
+		return
+	}
+	p.forward(w, r, to)
 }
 
 // publicAddrs resolves host and refuses it when any answer is not a public
@@ -124,20 +139,32 @@ func (p *Proxy) publicAddrs(ctx context.Context, host string) ([]netip.Addr, str
 	return addrs, ""
 }
 
+// upstream is where an allowed request goes, and what it is counted against.
+type upstream struct {
+	ig        Igloo
+	host      string
+	addrs     []netip.Addr
+	port      int
+	bandwidth *rate.Limiter // nil: no limit
+}
+
 // dial connects to the first address that answers. Only checked addresses
 // are dialled, never the name, so a second DNS answer cannot differ.
-func (p *Proxy) dial(ctx context.Context, ig Igloo, host string, addrs []netip.Addr, port int) (net.Conn, error) {
+func (p *Proxy) dial(ctx context.Context, to upstream) (net.Conn, error) {
 	dial := p.Dial
 	if dial == nil {
 		d := &net.Dialer{Timeout: dialTimeout}
 		dial = d.DialContext
 	}
 	var errs []error
-	for _, a := range addrs {
-		c, err := dial(ctx, "tcp", netip.AddrPortFrom(a.Unmap(), uint16(port)).String()) //nolint:gosec // port checked to be 1-65535
+	for _, a := range to.addrs {
+		c, err := dial(ctx, "tcp", netip.AddrPortFrom(a.Unmap(), uint16(to.port)).String()) //nolint:gosec // port checked to be 1-65535
 		if err == nil {
+			if to.bandwidth != nil {
+				c = &throttled{Conn: c, limit: to.bandwidth}
+			}
 			if p.Usage != nil {
-				c = &counted{Conn: c, f: p.Usage.open(ig, host)}
+				c = &counted{Conn: c, f: p.Usage.open(to.ig, to.host)}
 			}
 			return c, nil
 		}
@@ -146,8 +173,8 @@ func (p *Proxy) dial(ctx context.Context, ig Igloo, host string, addrs []netip.A
 	return nil, errors.Join(errs...)
 }
 
-func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, ig Igloo, host string, addrs []netip.Addr, port int) {
-	up, err := p.dial(r.Context(), ig, host, addrs, port)
+func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, to upstream) {
+	up, err := p.dial(r.Context(), to)
 	if err != nil {
 		http.Error(w, "The destination did not answer.", http.StatusBadGateway)
 		return
@@ -184,7 +211,7 @@ func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, ig Igloo, host st
 	_ = down.Close()
 }
 
-func (p *Proxy) forward(w http.ResponseWriter, r *http.Request, ig Igloo, host string, addrs []netip.Addr, port int) {
+func (p *Proxy) forward(w http.ResponseWriter, r *http.Request, to upstream) {
 	rp := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) { pr.Out.URL = pr.In.URL; pr.Out.Host = pr.In.Host },
 		Transport: &http.Transport{
@@ -192,7 +219,7 @@ func (p *Proxy) forward(w http.ResponseWriter, r *http.Request, ig Igloo, host s
 			DisableKeepAlives:   true,
 			TLSHandshakeTimeout: dialTimeout,
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-				return p.dial(ctx, ig, host, addrs, port)
+				return p.dial(ctx, to)
 			},
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
