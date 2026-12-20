@@ -330,6 +330,15 @@ type PackageRegistry struct {
 	CaBundleName     pgtype.Text
 }
 
+type PlatformLog struct {
+	ID    int64
+	Ts    pgtype.Timestamptz
+	Level string
+	Event string
+	Msg   string
+	Line  []byte
+}
+
 type Policy struct {
 	ID          pgtype.UUID
 	Name        string
