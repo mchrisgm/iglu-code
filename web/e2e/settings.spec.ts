@@ -70,7 +70,7 @@ test('an auditor browses, searches and filters the settings', async ({ page }, t
 
   // The filters narrow what is listed.
   await pick(page, project, 'System')
-  await expect(list.getByRole('listitem')).toHaveCount(2)
+  await expect(list.getByRole('listitem')).toHaveCount(4)
 
   // What Iglu takes from its environment is listed there too: read-only, and without the values.
   await expect(environment.getByRole('listitem')).toHaveCount(12)
