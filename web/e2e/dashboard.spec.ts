@@ -113,3 +113,27 @@ test('an igloo shows as a card that can be stopped, started and deleted', async 
   await expect(dialog).toBeHidden()
   await expect(page.getByText('No igloos yet')).toBeVisible({ timeout: 20_000 })
 })
+
+test('an igloo on an old template version shows the update and the blocked warning', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const igloo = (name: string, extra: object) => ({
+    id: name === 'pricing' ? '00000000-0000-4000-8000-000000000001' : '00000000-0000-4000-8000-000000000002', owner_id: '00000000-0000-4000-8000-000000000003',
+    name, description: '', status: 'stopped', status_detail: '', error: '', template_id: 'base', template_version: '2026.11.1',
+    created_at: new Date().toISOString(), status_at: new Date().toISOString(), repos: [], settings: {}, ...extra,
+  })
+  // Made-up igloos: the mock builds new ones from the current version only.
+  await page.route('**/api/igloos', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ json: { igloos: [igloo('pricing', { template_update: '2026.12.1' }), igloo('old-model', { template_blocked_until: '2099-01-05T00:00:00Z' })] } })
+      : route.continue(),
+  )
+  await signInAs(page, 'Microsoft', 'Erin Evans')
+  const card = (name: string) => page.getByRole('listitem').filter({ has: page.getByRole('heading', { name }) })
+  await expect(card('pricing')).toContainText('Update available: 2026.12.1')
+  await expect(card('pricing')).not.toContainText('blocked')
+  await expect(card('old-model')).toContainText(/Its template version is blocked\. It will be saved and stopped on .*2099/)
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  await shot(page, 'dashboard-template-notes', project)
+})
