@@ -73,6 +73,10 @@
   --color-neutral-subtle: var(--slate-100);
   --color-neutral-subtle-text: var(--slate-800);
 
+  /* Chart series, in this order (checked for colour-blind separation). */
+  --color-chart-1: var(--ice-500);
+  --color-chart-2: var(--ember-500);
+
   --color-danger-solid: var(--red-600);
   --color-danger-solid-hover: var(--red-700);
   --color-danger-text: var(--red-700);

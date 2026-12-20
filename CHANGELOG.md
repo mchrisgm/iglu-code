@@ -377,7 +377,32 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - `GET /metrics` publishes Prometheus metrics (igloos by status and template, agent
   versions, the provisioning queue, background workers) to callers holding
   `METRICS_TOKEN` or inside `METRICS_ALLOW_CIDRS`. See `docs/admin/metrics.md`.
-
+- `/metrics` also counts provisioning steps and queue waits, egress decisions and
+  bytes, reconcile corrections, sign-ins, and requests to Microsoft, GitHub, Azure
+  DevOps and Proxmox with their failures.
+- `GET /api/igloos/{id}/graphs?timeframe=hour|day|week` gives an igloo's CPU, memory,
+  disk and network from Proxmox, reused for a minute. Saved igloos show storage only.
+- `GET /api/igloos/{id}/timeline` lists what happened to an igloo, newest first: actions
+  and who asked, how they ended, settings edits, changes the reconcile loop applied,
+  clones and failures.
+- `GET /api/igloos/{id}/disk-usage` says how much of a running igloo's disk its work
+  folder's ten largest folders take, measured by the agent at most every ten minutes.
+- Each igloo has its own page (`/igloos/{id}`, opened from the name on its dashboard
+  card) showing CPU, memory, disk and network for the last hour, day or week, the work
+  folder's largest folders with a clean-up hint, and the igloo's events. Each chart
+  shows the sample under the pointer or arrow keys and lists its numbers as a table.
+- A Grafana dashboard (`deploy/grafana/iglu-dashboard.json`) and Prometheus alert rules
+  (`deploy/prometheus/alerts.yml`: Iglu down, a readiness check failing, the queue stuck
+  for 15 minutes, Proxmox errors, a stale worker, cluster storage nearly full).
+  `/metrics` now includes `iglu_ready{check}`, the outcome of each readiness check.
+- Every server log line is JSON with `ts`, `level`, `msg` and a stable `event` name, plus
+  `request_id`, `user_id` and `igloo_id` when it belongs to a request, a person or an
+  igloo ([Logs](docs/admin/logs.md)).
+- `GET /api/admin/live/snapshot` (`ops.live.view`): every igloo with live CPU, memory,
+  network and disk, ten-minute history, and a header of nodes, queue, workers, egress
+  denies a minute and sign-ins in the last hour. One Proxmox call serves every console,
+  and nothing is sampled while no console asks
+  ([Live console](docs/admin/live-console.md)).
 - Admins can list every template version with the igloos on it and mark a version
   current, deprecated or blocked (`/api/admin/templates`). See
   [Template versions](docs/admin/templates.md).
