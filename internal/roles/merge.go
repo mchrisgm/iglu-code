@@ -62,6 +62,8 @@ var mergedColumns = map[string]string{
 	"access_review_campaigns.created_by": "kept",
 	"config_exports.created_by":          "kept: who made a bundle stays in the record",
 	"config_imports.created_by":          "kept: who uploaded a bundle stays in the record",
+	"igloo_definitions.owner_id":         "moved, except names the user kept already has",
+	"igloo_definitions.created_by":       "kept",
 }
 
 // mergeMoves runs in order with $1 the merged-away user and $2 the one kept.
@@ -73,6 +75,8 @@ var mergeMoves = []string{
 	"UPDATE igloos SET owner_id = $2 WHERE owner_id = $1",
 	"DELETE FROM igloo_presets p WHERE p.user_id = $1 AND EXISTS (SELECT 1 FROM igloo_presets k WHERE k.user_id = $2 AND k.name = p.name)",
 	"UPDATE igloo_presets SET user_id = $2 WHERE user_id = $1",
+	"DELETE FROM igloo_definitions d WHERE d.owner_id = $1 AND EXISTS (SELECT 1 FROM igloo_definitions k WHERE k.owner_id = $2 AND k.name = d.name)",
+	"UPDATE igloo_definitions SET owner_id = $2 WHERE owner_id = $1",
 	"UPDATE role_assignments SET principal_id = $2::text WHERE principal_type = 'user' AND principal_id = $1::text",
 	"UPDATE role_activations SET user_id = $2 WHERE user_id = $1",
 	"UPDATE change_requests SET author_id = $2 WHERE author_id = $1",

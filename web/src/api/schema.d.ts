@@ -553,6 +553,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/import-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save an igloo settings file as a saved definition.
+         * @description Takes a file from `GET /api/igloos/{id}/export-settings` (YAML, or
+         *     JSON, which YAML reads too) and keeps it as one of the signed-in
+         *     person's saved definitions (spec §13.4), whoever the file names as
+         *     owner. A definition of the same name is replaced. Nothing is built:
+         *     the person provisions it later, when it is checked against their
+         *     entitlements. Redacted values are left out. 400 `invalid_file` when
+         *     the file cannot be read or has fields Iglu does not know.
+         */
+        post: operations["importIglooSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/export-settings": {
         parameters: {
             query?: never;
@@ -1728,7 +1754,7 @@ export interface paths {
          *     action against Iglu's configuration now: `create`, `update`,
          *     `unchanged`, or `delete` for objects the bundle lacks, which only
          *     mirror mode applies (never for a scoped or personal bundle, settings,
-         *     templates or igloos). `problems` stop the import. A bundle that can be
+         *     templates, access reviews, igloos or presets). `problems` stop the import. A bundle that can be
          *     read is kept in `config_imports`; `id` names it for the import. The
          *     validation is audited.
          */
@@ -3132,6 +3158,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/igloo-definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in person's saved igloo definitions, by name.
+         * @description Igloo configurations imported from a bundle or a settings file (spec
+         *     §13.4). None is built until its owner provisions it.
+         */
+        get: operations["listIglooDefinitions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/igloo-definitions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete one of the signed-in person's saved definitions.
+         * @description 404 `not_found` when the person has no definition with that id.
+         */
+        delete: operations["deleteIglooDefinition"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/igloo-definitions/{id}/provision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make an igloo from a saved definition.
+         * @description Sends the definition through `POST /api/igloos` as the signed-in
+         *     person, so it is checked against their entitlements now and answered
+         *     as that route answers (422 `settings_not_allowed`, 409 `name_taken`,
+         *     `igloo_limit`, `template_blocked` …). Once the igloo is queued the
+         *     definition is deleted. 404 `not_found` when the person has no
+         *     definition with that id.
+         */
+        post: operations["provisionIglooDefinition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/access-requests": {
         parameters: {
             query?: never;
@@ -4194,6 +4286,21 @@ export interface components {
             counts: components["schemas"]["SeverityCounts"];
             fixable: components["schemas"]["SeverityCounts"];
             top: components["schemas"]["TemplateCVE"][];
+        };
+        /** @description An igloo configuration in the "saved definition" state (spec §13.4). */
+        IglooDefinition: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            /** @description Empty when the definition names no template. */
+            template_id: string;
+            /** @description Igloo setting key → value, as imported. */
+            settings: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created_at: string;
         };
         IglooPreset: {
             /** Format: uuid */
@@ -6479,6 +6586,32 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    importIglooSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/yaml": string;
+            };
+        };
+        responses: {
+            /** @description The saved definition. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooDefinition"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
         };
     };
     exportIglooSettings: {
@@ -10786,6 +10919,79 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listIglooDefinitions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The definitions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        definitions: components["schemas"]["IglooDefinition"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    deleteIglooDefinition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    provisionIglooDefinition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo, queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listAccessRequestsToDecide: {

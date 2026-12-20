@@ -2,13 +2,16 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/configio"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 )
 
 // catalogueRoutes are where each catalogue kind is created and changed, and
@@ -228,6 +231,84 @@ func (im *importer) accessReviews(objects []configio.Object) error {
 			draft.ReviewerIds = uuidsOf(reviewers)
 		}
 		if _, err := im.call(o.Path, "CreateAccessReview", http.MethodPost, "/api/admin/access-reviews", draft); err != nil {
+			return err
+		}
+		im.note(o.Path, action)
+	}
+	return nil
+}
+
+// trimmed is s cut to n runes.
+func trimmed(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}
+
+// igloos keeps each igloo configuration as a saved definition for its
+// owner (spec §13.4): an import builds nothing and never touches an igloo,
+// so an igloo Iglu already has is left as it is. Overwrite replaces a saved
+// definition of the same name; keep both saves "<name>-imported".
+func (im *importer) igloos(objects []configio.Object) error {
+	for _, o := range objects {
+		action := im.decide(o.Path)
+		if action == "" {
+			continue
+		}
+		f := o.Value.(*configio.IglooFile)
+		owner, ok := im.person(f.Owner)
+		if !ok || im.s.igloos == nil {
+			im.note(o.Path, ImportResultAppliedActionSkip) // its owner was left out
+			continue
+		}
+		settings, err := f.SavedSettings()
+		if err != nil {
+			return err
+		}
+		d := igloos.Definition{Owner: owner, Name: f.Name, Description: f.Description, Template: f.Template, Settings: settings}
+		if action == ImportResultAppliedActionKeepBoth {
+			d.Name = strings.TrimRight(trimmed(f.Name, 64-len("-imported")), "-") + "-imported"
+		}
+		if _, err := im.s.igloos.SaveDefinition(im.ctx, im.rp.session.UserID, d); err != nil {
+			var no *igloos.Refusal
+			if errors.As(err, &no) {
+				return &stepRefused{o.Path, no.Message}
+			}
+			return err
+		}
+		im.note(o.Path, action)
+	}
+	return nil
+}
+
+// presets saves each preset for its owner, replacing one of the same name;
+// keep both saves "<name> (imported)". Presets are checked again when used.
+func (im *importer) presets(objects []configio.Object) error {
+	for _, o := range objects {
+		action := im.decide(o.Path)
+		if action == "" {
+			continue
+		}
+		f := o.Value.(*configio.PresetFile)
+		owner, ok := im.person(f.Owner)
+		if !ok || im.s.igloos == nil {
+			im.note(o.Path, ImportResultAppliedActionSkip)
+			continue
+		}
+		settings, err := f.SavedSettings()
+		if err != nil {
+			return err
+		}
+		p := igloos.Preset{Name: f.Name, Template: f.Template, Settings: settings}
+		if action == ImportResultAppliedActionKeepBoth {
+			p.Name = trimmed(f.Name, 60-len(" (imported)")) + " (imported)"
+		}
+		if _, err := im.s.igloos.SavePreset(im.ctx, owner, p); err != nil {
+			var no *igloos.Refusal
+			if errors.As(err, &no) {
+				return &stepRefused{o.Path, no.Message}
+			}
 			return err
 		}
 		im.note(o.Path, action)

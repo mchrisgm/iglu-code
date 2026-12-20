@@ -64,3 +64,19 @@ WHERE id = @id AND status <> 'applied';
 -- name: ApplyConfigImport :exec
 UPDATE config_imports SET status = 'applied', change_request_id = @change_request_id, mapping_json = @mapping_json
 WHERE id = @id;
+
+-- name: SaveIglooDefinition :one
+INSERT INTO igloo_definitions (owner_id, name, description, template_id, settings_json, created_by)
+VALUES (@owner_id, @name, @description, @template_id, @settings_json, sqlc.narg(created_by))
+ON CONFLICT (owner_id, name) DO UPDATE SET description = excluded.description, template_id = excluded.template_id,
+    settings_json = excluded.settings_json, created_by = excluded.created_by, created_at = now()
+RETURNING *;
+
+-- name: IglooDefinitionsOf :many
+SELECT * FROM igloo_definitions WHERE owner_id = @owner_id ORDER BY name;
+
+-- name: IglooDefinition :one
+SELECT * FROM igloo_definitions WHERE id = @id AND owner_id = @owner_id;
+
+-- name: DeleteIglooDefinition :execrows
+DELETE FROM igloo_definitions WHERE id = @id AND owner_id = @owner_id;

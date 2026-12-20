@@ -308,6 +308,17 @@ type Igloo struct {
 	PolicyVersionsJson   []byte
 }
 
+type IglooDefinition struct {
+	ID           pgtype.UUID
+	OwnerID      pgtype.UUID
+	Name         string
+	Description  string
+	TemplateID   string
+	SettingsJson []byte
+	CreatedBy    pgtype.UUID
+	CreatedAt    pgtype.Timestamptz
+}
+
 type IglooEvent struct {
 	ID       int64
 	IglooID  pgtype.UUID

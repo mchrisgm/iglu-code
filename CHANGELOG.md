@@ -62,7 +62,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
   lacks, and a replacement for each person or group that could not be found. It
   applies settings, policies, roles, groups, role assignments, the catalogues
   (egress sets, package registries and profiles, CA bundles, the secrets
-  catalogue), template version statuses and access review definitions so far.
+  catalogue), template version statuses and access review definitions, and keeps
+  igloo configurations as saved definitions and presets for their owners: an import
+  never builds or touches an igloo.
+- Saved igloo definitions (§13.4): an igloo file someone exported can come back
+  as a saved definition (`POST /api/igloos/import-settings`), which its owner
+  provisions later through the ordinary new-igloo checks, or deletes.
 - Access reviews (§13.3): admins and policy admins schedule one-off or recurring
   reviews of group members, overrides, temporary grants and role assignments.
   Reviewers keep, remove or delegate each item; removals take effect at the close,

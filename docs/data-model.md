@@ -741,6 +741,23 @@ Configuration bundles uploaded for import (migration `00107`, spec §13.4, D-221
 | `created_by` | `uuid` | yes | Who uploaded it; null once the person is deleted. |
 | `created_at` | `timestamptz` | no | |
 
+### `igloo_definitions`
+
+Igloo configurations in the "saved definition" state (migration `00108`,
+spec §13.4, D-224): imported from a bundle or a settings file, never built
+until their owner provisions them.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key. |
+| `owner_id` | `uuid` | no | Whose it is; unique with `name`. |
+| `name` | `text` | no | An igloo name; provisioning uses it. |
+| `description` | `text` | no | Up to 500 characters. |
+| `template_id` | `text` | no | Empty when it names none. |
+| `settings_json` | `jsonb` | no | Igloo settings as imported, redacted values left out; checked when provisioned. |
+| `created_by` | `uuid` | yes | Who saved or imported it; null once the person is deleted. |
+| `created_at` | `timestamptz` | no | |
+
 ### `access_review_campaigns`
 
 An access review (migration `00104`, spec §13.3, D-211). A recurring review

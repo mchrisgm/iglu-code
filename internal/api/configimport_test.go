@@ -386,3 +386,48 @@ func TestAnImportPutsBackCataloguesTemplatesAndReviews(t *testing.T) {
 		t.Fatalf("Iglu's own set = %+v", set)
 	}
 }
+
+func TestAnImportSavesIglooDefinitionsAndPresets(t *testing.T) {
+	s, pool := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol") // the only approver: bootstrap mode applies at once
+	dave := signIn(t, s, "microsoft", "dave")
+	ctx := t.Context()
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	daveID := userID(t, pool, "Dave Diaz")
+	if _, err := pool.Exec(ctx, `INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{`INSERT INTO igloos (owner_id, name, template_id, settings_json) VALUES ($1, 'daves-lab', 'base', '{"igloos.cores": 2}')`,
+		`INSERT INTO igloo_presets (user_id, name, template_id, settings) VALUES ($1, 'Small', 'base', '{"igloos.cores": 1}')`} {
+		if _, err := pool.Exec(ctx, q, daveID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bundle := send(s, http.MethodPost, "/api/admin/export", `{"kinds":["igloos"]}`, carol).Body.Bytes()
+	if _, err := pool.Exec(ctx, `DELETE FROM igloo_presets; DELETE FROM igloos`); err != nil {
+		t.Fatal(err)
+	}
+	v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	got := map[string]ImportValidationObjectsAction{}
+	for _, o := range v.Objects {
+		got[o.Path] = o.Action
+	}
+	if got["igloos/dave-firm-example/daves-lab"] != "create" || got["presets/dave-firm-example/small"] != "create" {
+		t.Fatalf("diff = %v", got)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"skip"}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	var igloosNow int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM igloos`).Scan(&igloosNow); err != nil || igloosNow != 0 {
+		t.Fatalf("an import built %d igloos (%v)", igloosNow, err)
+	}
+	list := decode[ListIglooDefinitions200JSONResponse](t, call(s, http.MethodGet, "/api/me/igloo-definitions", dave))
+	if len(list.Definitions) != 1 || list.Definitions[0].Name != "daves-lab" || list.Definitions[0].Settings["igloos.cores"] != float64(2) {
+		t.Fatalf("Dave's definitions = %+v", list)
+	}
+	presets := decode[ListIglooPresets200JSONResponse](t, call(s, http.MethodGet, "/api/me/igloo-presets", dave))
+	if len(presets.Presets) != 1 || presets.Presets[0].Name != "Small" {
+		t.Fatalf("Dave's presets = %+v", presets)
+	}
+}

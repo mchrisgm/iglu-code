@@ -50,10 +50,6 @@ type stepRefused struct{ path, message string }
 
 func (e *stepRefused) Error() string { return e.path + ": " + e.message }
 
-// importable are the kinds an import applies so far.
-var importable = []string{"settings", "policies", "groups", "roles", "role_assignments", "egress_sets", "package_registries",
-	"package_profiles", "ca_bundles", "secrets", "templates", "access_reviews"}
-
 func (im *importer) note(path string, action ImportResultAppliedAction) {
 	im.applied = append(im.applied, ImportStep{Action: action, Path: path})
 }
@@ -148,9 +144,6 @@ func (im *importer) link(provider, ref string) (string, bool) {
 func (im *importer) run(objects []configio.Object) error {
 	byKind := map[string][]configio.Object{}
 	for _, o := range objects {
-		if !slices.Contains(importable, o.Kind) && im.decide(o.Path) != "" {
-			return &stepRefused{o.Path, "This Iglu cannot import " + strings.ReplaceAll(o.Kind, "_", " ") + " yet."}
-		}
 		byKind[o.Kind] = append(byKind[o.Kind], o)
 	}
 	// In this order, so that what an object names exists before it.
@@ -160,7 +153,7 @@ func (im *importer) run(objects []configio.Object) error {
 	}{{"ca_bundles", im.catalogues("ca_bundles")}, {"package_registries", im.catalogues("package_registries")},
 		{"package_profiles", im.catalogues("package_profiles")}, {"egress_sets", im.catalogues("egress_sets")}, {"secrets", im.catalogues("secrets")},
 		{"settings", im.settings}, {"policies", im.policies}, {"roles", im.roles}, {"groups", im.groups}, {"role_assignments", im.assignments},
-		{"templates", im.templates}, {"access_reviews", im.accessReviews}} {
+		{"templates", im.templates}, {"access_reviews", im.accessReviews}, {"igloos", im.igloos}, {"presets", im.presets}} {
 		if err := step.apply(byKind[step.kind]); err != nil {
 			return err
 		}

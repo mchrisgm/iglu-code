@@ -61,6 +61,23 @@ func (q *Queries) CurrentSigningKey(ctx context.Context) (ConfigSigningKey, erro
 	return i, err
 }
 
+const deleteIglooDefinition = `-- name: DeleteIglooDefinition :execrows
+DELETE FROM igloo_definitions WHERE id = $1 AND owner_id = $2
+`
+
+type DeleteIglooDefinitionParams struct {
+	ID      pgtype.UUID
+	OwnerID pgtype.UUID
+}
+
+func (q *Queries) DeleteIglooDefinition(ctx context.Context, arg DeleteIglooDefinitionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteIglooDefinition, arg.ID, arg.OwnerID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const iglooConfigurations = `-- name: IglooConfigurations :many
 SELECT id, owner_id, name, description, workspace_kind, template_id, settings_json FROM igloos
 WHERE $1::uuid IS NULL OR owner_id = $1
@@ -96,6 +113,64 @@ func (q *Queries) IglooConfigurations(ctx context.Context, ownerID pgtype.UUID) 
 			&i.WorkspaceKind,
 			&i.TemplateID,
 			&i.SettingsJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const iglooDefinition = `-- name: IglooDefinition :one
+SELECT id, owner_id, name, description, template_id, settings_json, created_by, created_at FROM igloo_definitions WHERE id = $1 AND owner_id = $2
+`
+
+type IglooDefinitionParams struct {
+	ID      pgtype.UUID
+	OwnerID pgtype.UUID
+}
+
+func (q *Queries) IglooDefinition(ctx context.Context, arg IglooDefinitionParams) (IglooDefinition, error) {
+	row := q.db.QueryRow(ctx, iglooDefinition, arg.ID, arg.OwnerID)
+	var i IglooDefinition
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Name,
+		&i.Description,
+		&i.TemplateID,
+		&i.SettingsJson,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const iglooDefinitionsOf = `-- name: IglooDefinitionsOf :many
+SELECT id, owner_id, name, description, template_id, settings_json, created_by, created_at FROM igloo_definitions WHERE owner_id = $1 ORDER BY name
+`
+
+func (q *Queries) IglooDefinitionsOf(ctx context.Context, ownerID pgtype.UUID) ([]IglooDefinition, error) {
+	rows, err := q.db.Query(ctx, iglooDefinitionsOf, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IglooDefinition
+	for rows.Next() {
+		var i IglooDefinition
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.Name,
+			&i.Description,
+			&i.TemplateID,
+			&i.SettingsJson,
+			&i.CreatedBy,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -266,6 +341,46 @@ type ProposeConfigImportParams struct {
 func (q *Queries) ProposeConfigImport(ctx context.Context, arg ProposeConfigImportParams) error {
 	_, err := q.db.Exec(ctx, proposeConfigImport, arg.ChangeRequestID, arg.MappingJson, arg.ID)
 	return err
+}
+
+const saveIglooDefinition = `-- name: SaveIglooDefinition :one
+INSERT INTO igloo_definitions (owner_id, name, description, template_id, settings_json, created_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (owner_id, name) DO UPDATE SET description = excluded.description, template_id = excluded.template_id,
+    settings_json = excluded.settings_json, created_by = excluded.created_by, created_at = now()
+RETURNING id, owner_id, name, description, template_id, settings_json, created_by, created_at
+`
+
+type SaveIglooDefinitionParams struct {
+	OwnerID      pgtype.UUID
+	Name         string
+	Description  string
+	TemplateID   string
+	SettingsJson []byte
+	CreatedBy    pgtype.UUID
+}
+
+func (q *Queries) SaveIglooDefinition(ctx context.Context, arg SaveIglooDefinitionParams) (IglooDefinition, error) {
+	row := q.db.QueryRow(ctx, saveIglooDefinition,
+		arg.OwnerID,
+		arg.Name,
+		arg.Description,
+		arg.TemplateID,
+		arg.SettingsJson,
+		arg.CreatedBy,
+	)
+	var i IglooDefinition
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Name,
+		&i.Description,
+		&i.TemplateID,
+		&i.SettingsJson,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const signingKeyKnown = `-- name: SigningKeyKnown :one

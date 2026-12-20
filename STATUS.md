@@ -443,7 +443,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 8f | Import as one change request, applied in one transaction; conflict strategies, mirror mode | §13.4 | in progress (D-222) |
 | 8f1 | `POST /api/admin/import`: one change request (always four-eyes), applied through the admin routes in one transaction; skip, overwrite, keep both; mirror mode; mappings; settings, policies, roles, groups, role assignments (D-222) | §13.4 | in progress (row-8 branch) |
 | 8f2 | Import of the catalogues, template version statuses and access review definitions; CA bundles and template statuses join the request's transaction (D-223) | §13.4 | in progress (row-8 branch) |
-| 8f3 | Igloo configurations and presets as saved definitions; `POST /api/igloos/import-settings` | §13.4 | |
+| 8f3 | Igloo configurations and presets as saved definitions; `POST /api/igloos/import-settings`; provision or delete a definition (D-224) | §13.4 | in progress (row-8 branch) |
 | 8g | Admin → Settings → Configuration export & import page | §13.4 | |
 | 8h | Nightly signed backup bundle to `configio.backup_path` | §13.4 | |
 | 9 | Information barriers | §5.9 | |

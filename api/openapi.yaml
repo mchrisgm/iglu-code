@@ -778,6 +778,37 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/igloos/import-settings:
+    post:
+      operationId: importIglooSettings
+      summary: Save an igloo settings file as a saved definition.
+      description: |
+        Takes a file from `GET /api/igloos/{id}/export-settings` (YAML, or
+        JSON, which YAML reads too) and keeps it as one of the signed-in
+        person's saved definitions (spec §13.4), whoever the file names as
+        owner. A definition of the same name is replaced. Nothing is built:
+        the person provisions it later, when it is checked against their
+        entitlements. Redacted values are left out. 400 `invalid_file` when
+        the file cannot be read or has fields Iglu does not know.
+      tags: [igloos]
+      requestBody:
+        required: true
+        content:
+          application/yaml:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: The saved definition.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooDefinition"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/export-settings:
     get:
       operationId: exportIglooSettings
@@ -2718,7 +2749,7 @@ paths:
         action against Iglu's configuration now: `create`, `update`,
         `unchanged`, or `delete` for objects the bundle lacks, which only
         mirror mode applies (never for a scoped or personal bundle, settings,
-        templates or igloos). `problems` stop the import. A bundle that can be
+        templates, access reviews, igloos or presets). `problems` stop the import. A bundle that can be
         read is kept in `config_imports`; `id` names it for the import. The
         validation is audited.
       tags: [admin]
@@ -5394,6 +5425,87 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/me/igloo-definitions:
+    get:
+      operationId: listIglooDefinitions
+      summary: The signed-in person's saved igloo definitions, by name.
+      description: |
+        Igloo configurations imported from a bundle or a settings file (spec
+        §13.4). None is built until its owner provisions it.
+      tags: [me]
+      responses:
+        "200":
+          description: The definitions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [definitions]
+                properties:
+                  definitions:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IglooDefinition"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/me/igloo-definitions/{id}:
+    delete:
+      operationId: deleteIglooDefinition
+      summary: Delete one of the signed-in person's saved definitions.
+      description: 404 `not_found` when the person has no definition with that id.
+      tags: [me]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/me/igloo-definitions/{id}/provision:
+    post:
+      operationId: provisionIglooDefinition
+      summary: Make an igloo from a saved definition.
+      description: |
+        Sends the definition through `POST /api/igloos` as the signed-in
+        person, so it is checked against their entitlements now and answered
+        as that route answers (422 `settings_not_allowed`, 409 `name_taken`,
+        `igloo_limit`, `template_blocked` …). Once the igloo is queued the
+        definition is deleted. 404 `not_found` when the person has no
+        definition with that id.
+      tags: [me]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "202":
+          description: The igloo, queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/access-requests:
     get:
       operationId: listAccessRequestsToDecide
@@ -7255,6 +7367,28 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TemplateCVE"
+    IglooDefinition:
+      type: object
+      description: An igloo configuration in the "saved definition" state (spec §13.4).
+      required: [id, name, description, template_id, settings, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        template_id:
+          type: string
+          description: Empty when the definition names no template.
+        settings:
+          type: object
+          description: Igloo setting key → value, as imported.
+          additionalProperties: true
+        created_at:
+          type: string
+          format: date-time
     IglooPreset:
       type: object
       required: [id, name, template_id, settings, updated_at]

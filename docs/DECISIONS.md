@@ -4931,6 +4931,37 @@ access reviews (which name groups). Mirror deletes run the other way round.
   rolled-back import would have kept them. Both now use the request's
   transaction (D-201), with a test that a proposed bundle is not stored.
 
+## D-224: Saved igloo definitions (§13.4)
+
+Slice 8f3. "Importing an igloo configuration creates it only in the saved
+definition state, and the user or admin then provisions it."
+
+- **A table of its own, not an igloo status.** `igloo_definitions` (migration
+  00108) holds the owner, name, description, template and settings. A new
+  igloo status would have put never-built rows in front of every query the
+  reconcile loop, the counts, capacity and the console run; a definition
+  has no VM, address or agent, so it lives apart and no existing path can
+  mistake it for an igloo.
+- **Provisioning is the ordinary create.** `POST /api/me/igloo-definitions/{id}/provision`
+  replays the definition through `POST /api/igloos` as its owner, so
+  entitlements, allowed templates, limits and naming are checked at that
+  moment, as when it was saved they may differ; its answer is passed on.
+  The definition is deleted once the igloo is queued. An admin provisions
+  for someone by asking them to: Iglu has no route to make an igloo in
+  another person's name, and this slice adds none (#275).
+- **Kept as imported, checked when used**, like presets (§6): an import
+  stores definitions and presets without checking them against the owner's
+  entitlements, since those can change before use. Redacted values are
+  left out; a file's `.iglu.yml` keys win over its settings block, as
+  someone may have edited them.
+- **Owner by mapping.** An import saves each definition and preset for its
+  owner's mapped UPN; one left out is passed over. `keep_both` saves
+  "<name>-imported" (definitions) or "<name> (imported)" (presets).
+  `POST /api/igloos/import-settings` always saves for the caller.
+- **In the transaction.** Saving presets used its own pool transaction, so
+  an import's presets would have survived a rolled-back proposal; it now
+  takes the request's transaction (a savepoint inside it).
+
 ## D-301: counters and histograms (§19.2)
 
 - **Counted where it happens, in process-wide collectors** (`internal/metrics/events.go`).

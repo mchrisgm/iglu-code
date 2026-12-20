@@ -197,6 +197,27 @@ an import creates the definitions Iglu lacks and passes over those it has.
 Mirror mode never deletes settings, templates, access reviews, igloos or
 presets.
 
-So far an import applies everything but igloo configurations and presets; a
-bundle that would apply those is refused until they are added.
+An igloo configuration is never built by an import, and an igloo Iglu has
+is never touched. Each one becomes a **saved definition** for its owner (one
+whose owner the mapping left out is passed over); `keep_both` saves it as
+"<name>-imported". Presets are saved for their owners, replacing one of the
+same name (`keep_both`: "<name> (imported)"); an owner's limit of five still
+holds.
+
+## Saved definitions
+
+A saved definition is an igloo that has not been built. Its owner sees it
+in `GET /api/me/igloo-definitions` and either provisions it
+(`POST /api/me/igloo-definitions/{id}/provision`) or deletes it. Provisioning
+sends it through the ordinary new-igloo route as its owner, so it is checked
+against their entitlements, templates and limits at that moment, and
+answered as that route answers; the definition goes once the igloo is
+queued. A definition named like one of the owner's igloos cannot be
+provisioned until that igloo is renamed or deleted.
+
+Anyone can turn an exported igloo file into a saved definition of their own
+with `POST /api/igloos/import-settings` (the YAML or JSON file as the body,
+`Content-Type: application/yaml`), whoever the file names as owner.
+Redacted values are left out, and a file with fields Iglu does not know is
+refused.
 

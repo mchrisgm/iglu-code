@@ -233,6 +233,12 @@ type TemplateFile = templateFile
 // AccessReviewFile is a bundle's accessReviewFile.
 type AccessReviewFile = accessReviewFile
 
+// IglooFile is a bundle's or settings file's iglooFile.
+type IglooFile = iglooFile
+
+// PresetFile is a bundle's presetFile.
+type PresetFile = presetFile
+
 // IDs are the ids of the objects a bundle names by slug, by kind and slug
 // (policies, groups, roles), and people's ids by UPN in lower case.
 func (e *Exporter) IDs(ctx context.Context) (map[string]map[string]string, error) {
