@@ -4116,6 +4116,16 @@ with §18 (P2), which is what it serves.
   they are not, as the API requires.
 - **Badges** say what changes an igloo's reach: Disabled, Public upstream and Trusted
   host (the last with the alert icon, because it turns off certificate checks).
+- **3d2, the profile editor**: one region per package manager, with its registries in
+  order (Move up, Remove, and a list to add from) and its options shown only once it has
+  a registry, as the API requires. Only enabled registries of that package manager are
+  offered.
+- **Options are edited as text** and converted by type on save: yes/no options are a
+  three-way list (Tool default, Yes, No), lists are one value per line, maps are
+  `name=value` lines. A value the page cannot read is sent as typed, so the server's
+  refusal names it; the page keeps no second copy of the rules.
+- **The file preview shows the saved profile**, not the draft, because it is the
+  server's rendering (D-165). It reloads after each save.
 
 ## D-200: Migrations may land out of number order (§15.4, §27)
 
@@ -4134,6 +4144,72 @@ from 00300. Decision ids follow the same split (D-200 to D-299 here).
   a migration must not depend on one from another range that merged after it was
   written; within a range the numbers still give the order. Expand/contract (§15.4)
   already keeps migrations additive, which is what makes any order safe.
+
+## D-300: metrics endpoint and how row 25 is sliced (§19.2–19.4)
+
+- **Row 25 in five slices**: 25a `/metrics`, its protection and the gauges read from
+  what Iglu already stores; 25b the counters and histograms of features that exist
+  (provisioning, egress, reconcile, sign-ins, external systems); 25c the per-igloo
+  graph data (Proxmox `rrddata`, disk usage, events); 25d the igloo page's charts;
+  25e the Grafana dashboard, the alert rules and the log fields.
+- **A metric arrives with its feature.** §19.2 lists metrics for features later in
+  the P1 order (credentials, jobs, downloads, sites, backups, GPUs, search). Each of
+  those rows adds its own; `docs/admin/metrics.md` lists only what is published.
+- **`METRICS_TOKEN` or `METRICS_ALLOW_CIDRS`: either admits.** The spec says "or". A
+  caller in an allowed range needs no token; a caller with the token may come from
+  anywhere. With neither set the route answers 404, so a fresh install publishes
+  nothing. A refused caller gets 401 with a `Bearer` challenge.
+- **The token is at least 32 characters**, checked at startup, and compared in
+  constant time over SHA-256 digests. The spec gives no minimum.
+- **The caller's address is the one the rest of Iglu uses** (`system.trusted_proxy_cidrs`
+  decides whether `X-Forwarded-For` counts), so a forged header opens nothing.
+- **Mock mode allows loopback** when neither variable is set, so `make demo` shows the
+  metrics with no setup (§30).
+- **Gauges are read from the database at each scrape** (three grouped counts), not kept
+  in memory, so they are right after a restart and with a second instance. A failed
+  read fails the scrape: zeros would read as "no igloos".
+- **`iglu_igloos` always carries every status**, at 0 when empty, so graphs have no gaps.
+  `iglu_queue_length` is the count of `queued` igloos.
+- **`iglu_worker_last_run_timestamp` is the last pass without error** (§19.1's "last
+  successful run"), 0 if never.
+- **The Go runtime and process collectors are included.** They cost nothing and are what
+  an operator looks at first when the server misbehaves.
+- **`/metrics` is in `api/openapi.yaml`** as `text/plain`, like `/healthz`, so the route
+  check covers it. The handler writes through `promhttp`, which sets the exact
+  Prometheus content type and compresses.
+
+## D-201: Change approval runs a change inside one transaction (§13.1)
+
+Row 7 is built in the slices 7a to 7g that STATUS.md lists. This is the choice under
+all of them.
+
+The spec wants saving to create a change request "instead of applying", with a diff
+and an impact analysis, and approval to "apply the change atomically". Iglu already
+has some forty admin operations in scope, each with its own validation and refusals.
+
+- **A change request keeps the request itself and runs it twice through the same
+  code.** When it is proposed, the operation runs inside a database transaction that
+  is rolled back: the author gets every refusal they would have got before, and the
+  state before and after gives the diff. When it is approved, the operation runs
+  again inside a transaction that also marks the request applied, so both happen or
+  neither does. No operation needs a second "validate only" or "apply" path that
+  could drift from the first.
+- **The transaction travels in the context** (`store.WithTx`). Services keep a
+  `store.DB` in place of the pool: outside such a context it is the pool, inside it
+  every query goes to that transaction and a service's own `Begin` becomes a
+  savepoint. Constructors still take the pool, so nothing else changes. Converted
+  here: settings, roles, policies, groups, overrides, egress sets, package registries
+  and profiles, notifications and the audit log.
+- **State outside the database waits for the commit.** `settings.Apply` leaves the
+  values in memory alone under a caller's transaction; the caller runs `Load` after
+  committing. Postgres holds `NOTIFY` until commit by itself, so listeners (the
+  entitlements cache, reconcile) hear nothing of a rolled-back trial.
+- **The audit log uses the same handle**, so an approved change and its audit events
+  commit together (the gap issue #113 describes stays for changes made directly).
+- **Rejected: a `Propose` and an `Apply` function per kind of object.** About twenty
+  kinds today and as many again by the end of P1, each needing both kept in step with
+  the direct path. **Rejected: validating only at approval.** The author would learn
+  of a mistake from the approver, days later.
 
 ## D-400: template versions, slices and the status API (§12.7)
 
