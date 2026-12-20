@@ -8,8 +8,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 ## Open pull requests
 
-- Row 3b2: profile names in the dialog, profile hosts in the egress allowlist (§9.2, §9.4).
-- Row 3c1: the files profiles write, rendered on the server, and their preview (§9.3), stacked on 3b2.
+- Row 3c1: the files profiles write, rendered on the server, and their preview (§9.3).
 
 ## Merged pull requests
 
@@ -170,6 +169,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#172](https://github.com/mchrisgm/iglu-code/pull/172) Proxy variables in igloos, the gateway config, network limits and `scripts/verify-network.sh` (§7.2, §7.5, §7.7).
 - [#173](https://github.com/mchrisgm/iglu-code/pull/173) The package registry catalogue and its admin API (§9.1).
 - [#174](https://github.com/mchrisgm/iglu-code/pull/174) Registry profiles, their typed options and their admin API (§9.2).
+- [#175](https://github.com/mchrisgm/iglu-code/pull/175) Profile names in the new-igloo dialog, profile hosts in the egress allowlist (§9.2, §9.4).
 
 ## P0 order of work
 
@@ -379,9 +379,9 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 2d | The agent's proxy variables, README limits, host nftables and gateway config, `scripts/verify-network.sh` (D-162) | §7.2, §7.5, §7.7 | done (#172) |
 | 3 | Package registries and mirrors through the proxy | §9 | in progress (D-163) |
 | 3a | The registry catalogue and its admin API | §9.1 | done (#173) |
-| 3b | Registry profiles, the policy and dialog choice, profile hosts in the egress allowlist (D-164) | §9.2, §9.4 | in progress |
+| 3b | Registry profiles, the policy and dialog choice, profile hosts in the egress allowlist (D-164) | §9.2, §9.4 | done (#174, #175) |
 | 3b1 | The profile catalogue, its options and its admin API | §9.2 | done (#174) |
-| 3b2 | Profile names in the new-igloo dialog, profile hosts in the egress allowlist | §9.2, §9.4 | in review |
+| 3b2 | Profile names in the new-igloo dialog, profile hosts in the egress allowlist | §9.2, §9.4 | done (#175) |
 | 3c | The agent writes each package manager's files, credentials on tmpfs once Key Vault lands (row 4) (D-165) | §9.3 | in progress |
 | 3c1 | The files rendered on the server, and their admin preview | §9.2, §9.3 | in review |
 | 3c2 | The agent writes and removes the files, kept current at reconcile | §9.3 | |
