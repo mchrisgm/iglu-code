@@ -128,4 +128,15 @@ func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
 			t.Errorf("%s = %d %s, want %d", c.body, rec.Code, rec.Body, c.want)
 		}
 	}
+	// A newer current base: the igloo on version 1 is told of it; once version 1
+	// is blocked, it is told when it will be stopped (spec §12.7).
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO templates (id, version, name, flavour, status, vmid, built_at) VALUES ('base', '3', 'Base', 'base', 'current', 9004, now() + interval '2 days');
+		UPDATE templates SET status = 'blocked', blocked_at = now() WHERE id = 'base' AND version = '1'`); err != nil {
+		t.Fatal(err)
+	}
+	list := decode[ListIgloos200JSONResponse](t, send(s, http.MethodGet, "/api/igloos", "", dave))
+	if len(list.Igloos) != 1 || list.Igloos[0].TemplateUpdate == nil || *list.Igloos[0].TemplateUpdate != "3" || list.Igloos[0].TemplateBlockedUntil == nil {
+		t.Errorf("igloos = %+v, want update 3 and a stop time", list.Igloos)
+	}
 }

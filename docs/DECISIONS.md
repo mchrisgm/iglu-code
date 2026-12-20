@@ -4903,3 +4903,20 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   `igloos.allowed_templates` already decides who may use a template; reading it would
   add a second, conflicting gate.
 
+## D-406: "Update available" and the blocked warning (§12.7)
+
+- **"Newer" means built later, and only current versions count.** A deprecated
+  version built after the igloo's is not offered as an update. The badge names the
+  newest current version.
+- **Computed on read.** `GET /api/igloos` and `GET /api/igloos/{id}` read the
+  template table once per request (it holds a few dozen rows) and add
+  `template_update` and `template_blocked_until`; nothing is stored on the igloo, so a
+  status change shows at once.
+- **The warning sits on the card, not across the page.** Each blocked igloo gets its
+  own warning with its own stop date, which a page banner would blur when several
+  igloos are on different versions. Until "Move to new template" (13g) lands, it tells
+  the owner to make a new igloo from a newer template.
+- **Notifications.** The blocked-template notice (§22) already exists
+  (`igloo.template_blocked`, from the reconcile loop). The "update available" notice is
+  slice 13e3: owners are told when a newer version becomes current.
+

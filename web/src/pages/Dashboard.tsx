@@ -5,7 +5,7 @@ import type { components } from '../api/schema'
 import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { NewIgloo } from './NewIgloo'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
-import { actions, busy, lifetimeText, repoText, sizeText, startLabel, statusLabel, statusTone, type Igloo } from './iglooView'
+import { actions, blockedText, busy, lifetimeText, repoText, sizeText, startLabel, statusLabel, statusTone, type Igloo } from './iglooView'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
@@ -135,8 +135,9 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
       {igloo.description && <p className="igloo__description">{igloo.description}</p>}
       <dl className="igloo__facts">
         <dt>Template</dt>
-        <dd>
+        <dd className="igloo__template">
           {igloo.template_id} {igloo.template_version}
+          {igloo.template_update && <StatusBadge tone="info">{`Update available: ${igloo.template_update}`}</StatusBadge>}
         </dd>
         <dt>Repositories</dt>
         <dd>{repoText(igloo.repos)}</dd>
@@ -149,6 +150,11 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
         <dt>Lifetime</dt>
         <dd title={`Made ${when(new Date(igloo.created_at))}`}>{lifetimeText(igloo.created_at, igloo.settings, new Date())}</dd>
       </dl>
+      {igloo.template_blocked_until && (
+        <p className="notice notice--error" data-tour="igloo-template-blocked">
+          {blockedText(igloo.template_blocked_until, new Date())}
+        </p>
+      )}
       {(igloo.status_detail || igloo.error) && (
         <p className={igloo.error ? 'notice notice--error' : 'igloo__detail'}>{igloo.error || `${igloo.status_detail}…`}</p>
       )}
