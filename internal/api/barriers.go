@@ -4,11 +4,17 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
+	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 )
 
 // ListBarriers lists the information barriers (spec §5.9).
@@ -46,6 +52,9 @@ func (s *Server) CreateBarrier(ctx context.Context, request CreateBarrierRequest
 		return nil, err
 	}
 	s.record(ctx, barrierEvent("barrier.create", b))
+	if err := s.reportBoth(ctx, b); err != nil {
+		return nil, err
+	}
 	return CreateBarrier201JSONResponse(barrierRow(b)), nil
 }
 
@@ -62,7 +71,59 @@ func (s *Server) ChangeBarrier(ctx context.Context, request ChangeBarrierRequest
 		return nil, err
 	}
 	s.record(ctx, barrierEvent("barrier.change", b))
+	if err := s.reportBoth(ctx, b); err != nil {
+		return nil, err
+	}
 	return ChangeBarrier200JSONResponse(barrierRow(b)), nil
+}
+
+// GetBarrierMembers lists who is on each side of a barrier.
+func (s *Server) GetBarrierMembers(ctx context.Context, request GetBarrierMembersRequestObject) (GetBarrierMembersResponseObject, error) {
+	b, err := s.barriers.Get(ctx, request.Id.String())
+	if r, ok := barrierRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	m, err := s.barriers.MembersOf(ctx, b)
+	if err != nil {
+		return nil, err
+	}
+	people := func(in []groups.Ref) []NamedRef {
+		out := make([]NamedRef, len(in))
+		for i, r := range in {
+			out[i] = NamedRef{Id: mustUUID(r.ID), Name: r.Name}
+		}
+		return out
+	}
+	return GetBarrierMembers200JSONResponse{SideA: people(m.SideA), SideB: people(m.SideB), Both: people(m.Both)}, nil
+}
+
+// ListBarrierEvents lists the attempts barriers stopped in the last 30 days.
+func (s *Server) ListBarrierEvents(ctx context.Context, request ListBarrierEventsRequestObject) (ListBarrierEventsResponseObject, error) {
+	barrier := ""
+	if request.Params.Barrier != nil {
+		barrier = request.Params.Barrier.String()
+	}
+	all, err := s.barriers.Events(ctx, barrier, time.Now().AddDate(0, 0, -30))
+	if err != nil {
+		return nil, err
+	}
+	// A person or barrier deleted since keeps its name in the row but no id.
+	ref := func(id, name string) NamedRef {
+		r := NamedRef{Name: name}
+		if id != "" {
+			r.Id = mustUUID(id)
+		}
+		return r
+	}
+	out := make([]BarrierEvent, len(all))
+	for i, e := range all {
+		out[i] = BarrierEvent{Id: e.ID, Barrier: ref(e.BarrierID, e.Barrier), Actor: ref(e.Actor, e.ActorName),
+			Other: ref(e.Other, e.OtherName), Purpose: BarrierEventPurpose(e.Purpose), At: e.At}
+	}
+	return ListBarrierEvents200JSONResponse{Events: out}, nil
 }
 
 func barrierDraft(in BarrierDraft) barriers.Draft {
@@ -128,6 +189,35 @@ func barrierRefusal(err error) (refused, bool) {
 	return r, true
 }
 
-func (r refused) VisitGetBarrierResponse(w http.ResponseWriter) error    { return r.write(w) }
-func (r refused) VisitCreateBarrierResponse(w http.ResponseWriter) error { return r.write(w) }
-func (r refused) VisitChangeBarrierResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitGetBarrierResponse(w http.ResponseWriter) error        { return r.write(w) }
+func (r refused) VisitCreateBarrierResponse(w http.ResponseWriter) error     { return r.write(w) }
+func (r refused) VisitChangeBarrierResponse(w http.ResponseWriter) error     { return r.write(w) }
+func (r refused) VisitGetBarrierMembersResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// reportBoth tells compliance and the barrier's owner who is on both sides
+// of a barrier now in force (spec §5.9: existing objects that cross it).
+// Such people are across from everyone on either side until their groups
+// change.
+func (s *Server) reportBoth(ctx context.Context, b barriers.Barrier) error {
+	if !b.Enabled {
+		return nil
+	}
+	m, err := s.barriers.MembersOf(ctx, b)
+	if err != nil || len(m.Both) == 0 {
+		return err
+	}
+	people, names := make([]string, len(m.Both)), make([]string, len(m.Both))
+	for i, r := range m.Both {
+		people[i], names[i] = r.ID, r.Name
+	}
+	s.record(ctx, audit.Event{Action: "barrier.report", TargetType: "barrier", TargetID: b.ID, Outcome: audit.Success,
+		Details: map[string]any{"both_sides": people}})
+	to := s.holders(ctx, "barriers.manage", "")
+	if b.Owner != "" && !slices.Contains(to, b.Owner) {
+		to = append(to, b.Owner)
+	}
+	s.tell(ctx, to, notify.Notice{Kind: notify.BarrierReport, Severity: "warning", Link: "/admin/barriers",
+		Title: plural(len(people), "1 person is", strconv.Itoa(len(people))+" people are") + " on both sides of " + b.Name,
+		Body:  strings.Join(names, ", ") + ". They can share with neither side until their groups change."})
+	return nil
+}

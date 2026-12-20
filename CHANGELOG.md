@@ -16,7 +16,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
   Admins across a barrier cannot open each other's igloos or find each other, and
   access requests are never routed across one. Adding someone to both sides is refused
   unless compliance overrides it with a reason. People can ask for a time-boxed wall
-  crossing, which compliance approves; the register downloads as CSV.
+  crossing, which compliance approves; the register downloads as CSV. Stopped
+  attempts are listed for 30 days, a fourth in a day alerts compliance, and people
+  on both sides of a barrier coming into force are reported.
 
 - Status page (§19.6): `/status` and `/status.json` show whether each part of Iglu is
   working, worked out from the readiness checks, background workers, error rates and

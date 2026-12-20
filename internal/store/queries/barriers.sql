@@ -92,3 +92,19 @@ WHERE id = @id AND status = 'pending';
 -- Ends a crossing waiting or in force.
 UPDATE barrier_crossings SET status = 'revoked', decision_note = @note, expires_at = least(coalesce(expires_at, now()), now())
 WHERE id = @id AND (status = 'pending' OR (status = 'approved' AND expires_at > now()));
+
+-- name: BarrierEvents :many
+-- Stopped attempts since a time, newest first.
+SELECT e.id, e.barrier_id, coalesce(b.name, '')::text AS barrier_name, e.actor_id, coalesce(a.display_name, '')::text AS actor_name,
+    e.other_id, coalesce(o.display_name, '')::text AS other_name, e.purpose, e.created_at
+FROM barrier_events e
+LEFT JOIN barriers b ON b.id = e.barrier_id
+LEFT JOIN users a ON a.id = e.actor_id
+LEFT JOIN users o ON o.id = e.other_id
+WHERE e.created_at >= @since AND (sqlc.narg(barrier)::uuid IS NULL OR e.barrier_id = sqlc.narg(barrier)::uuid)
+ORDER BY e.created_at DESC, e.id DESC
+LIMIT 500;
+
+-- name: CountBarrierEventsBy :one
+-- How many attempts of one person barriers stopped since a time.
+SELECT count(*) FROM barrier_events WHERE actor_id = @actor_id AND created_at >= @since;

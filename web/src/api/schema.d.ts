@@ -2811,6 +2811,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/barrier-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Attempts information barriers stopped.
+         * @description Needs `barriers.manage` (spec §5.9). The attempts of the last 30 days
+         *     that a barrier stopped, newest first, at most 500; with `barrier`,
+         *     only that barrier's.
+         */
+        get: operations["listBarrierEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/barriers": {
         parameters: {
             query?: never;
@@ -2864,6 +2886,28 @@ export interface paths {
          *     for create.
          */
         patch: operations["changeBarrier"];
+        trace?: never;
+    };
+    "/api/admin/barriers/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who is on each side of a barrier.
+         * @description Needs `barriers.manage` (spec §5.9). The people in each side's groups,
+         *     the groups below them and their links, and those on both sides, who
+         *     can share with neither side until their groups change.
+         */
+        get: operations["getBarrierMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/admin/egress-sets": {
@@ -6224,6 +6268,18 @@ export interface components {
         PackageEcosystem: "pip" | "npm" | "apt" | "conda" | "maven" | "gradle" | "nuget" | "go" | "cargo" | "cran" | "openvsx";
         /** @enum {string} */
         PackageRegistryAuth: "none" | "basic" | "bearer" | "netrc";
+        /** @description An attempt an information barrier stopped (spec §5.9). */
+        BarrierEvent: {
+            /** Format: int64 */
+            id: number;
+            barrier: components["schemas"]["NamedRef"];
+            actor: components["schemas"]["NamedRef"];
+            other: components["schemas"]["NamedRef"];
+            /** @enum {string} */
+            purpose: "inspect" | "approve" | "find" | "membership";
+            /** Format: date-time */
+            at: string;
+        };
         /** @description A time-boxed crossing of an information barrier between two people (spec §5.9). */
         BarrierCrossing: {
             /** Format: uuid */
@@ -10958,6 +11014,32 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    listBarrierEvents: {
+        parameters: {
+            query?: {
+                barrier?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The attempts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        events: components["schemas"]["BarrierEvent"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
     listBarriers: {
         parameters: {
             query?: never;
@@ -11101,6 +11183,35 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getBarrierMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people by side. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        side_a: components["schemas"]["NamedRef"][];
+                        side_b: components["schemas"]["NamedRef"][];
+                        both: components["schemas"]["NamedRef"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listEgressSets: {

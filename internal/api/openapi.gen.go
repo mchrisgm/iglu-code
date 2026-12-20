@@ -405,6 +405,30 @@ func (e BarrierDraftMode) Valid() bool {
 	}
 }
 
+// Defines values for BarrierEventPurpose.
+const (
+	BarrierEventPurposeApprove    BarrierEventPurpose = "approve"
+	BarrierEventPurposeFind       BarrierEventPurpose = "find"
+	BarrierEventPurposeInspect    BarrierEventPurpose = "inspect"
+	BarrierEventPurposeMembership BarrierEventPurpose = "membership"
+)
+
+// Valid indicates whether the value is a known member of the BarrierEventPurpose enum.
+func (e BarrierEventPurpose) Valid() bool {
+	switch e {
+	case BarrierEventPurposeApprove:
+		return true
+	case BarrierEventPurposeFind:
+		return true
+	case BarrierEventPurposeInspect:
+		return true
+	case BarrierEventPurposeMembership:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ChangeRequestMode.
 const (
 	ChangeRequestModeBootstrap ChangeRequestMode = "bootstrap"
@@ -1565,19 +1589,19 @@ func (e ExportAuditEventsParamsOutcome) Valid() bool {
 
 // Defines values for DecideBarrierCrossingParamsDecision.
 const (
-	Approve DecideBarrierCrossingParamsDecision = "approve"
-	Reject  DecideBarrierCrossingParamsDecision = "reject"
-	Revoke  DecideBarrierCrossingParamsDecision = "revoke"
+	DecideBarrierCrossingParamsDecisionApprove DecideBarrierCrossingParamsDecision = "approve"
+	DecideBarrierCrossingParamsDecisionReject  DecideBarrierCrossingParamsDecision = "reject"
+	DecideBarrierCrossingParamsDecisionRevoke  DecideBarrierCrossingParamsDecision = "revoke"
 )
 
 // Valid indicates whether the value is a known member of the DecideBarrierCrossingParamsDecision enum.
 func (e DecideBarrierCrossingParamsDecision) Valid() bool {
 	switch e {
-	case Approve:
+	case DecideBarrierCrossingParamsDecisionApprove:
 		return true
-	case Reject:
+	case DecideBarrierCrossingParamsDecisionReject:
 		return true
-	case Revoke:
+	case DecideBarrierCrossingParamsDecisionRevoke:
 		return true
 	default:
 		return false
@@ -2542,6 +2566,24 @@ type BarrierDraft struct {
 
 // BarrierDraftMode defines model for BarrierDraft.Mode.
 type BarrierDraftMode string
+
+// BarrierEvent An attempt an information barrier stopped (spec §5.9).
+type BarrierEvent struct {
+	// Actor A group or a person, by id and name.
+	Actor NamedRef  `json:"actor"`
+	At    time.Time `json:"at"`
+
+	// Barrier A group or a person, by id and name.
+	Barrier NamedRef `json:"barrier"`
+	Id      int64    `json:"id"`
+
+	// Other A group or a person, by id and name.
+	Other   NamedRef            `json:"other"`
+	Purpose BarrierEventPurpose `json:"purpose"`
+}
+
+// BarrierEventPurpose defines model for BarrierEvent.Purpose.
+type BarrierEventPurpose string
 
 // BreakGlassSignIn defines model for BreakGlassSignIn.
 type BreakGlassSignIn struct {
@@ -4827,6 +4869,11 @@ type DecideBarrierCrossingJSONBody struct {
 // DecideBarrierCrossingParamsDecision defines parameters for DecideBarrierCrossing.
 type DecideBarrierCrossingParamsDecision string
 
+// ListBarrierEventsParams defines parameters for ListBarrierEvents.
+type ListBarrierEventsParams struct {
+	Barrier *openapi_types.UUID `form:"barrier,omitempty" json:"barrier,omitempty"`
+}
+
 // CreateBarrierParams defines parameters for CreateBarrier.
 type CreateBarrierParams struct {
 	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
@@ -6579,6 +6626,9 @@ type ServerInterface interface {
 	// DecideBarrierCrossing Approve, reject or revoke a crossing.
 	// (POST /api/admin/barrier-crossings/{id}/{decision})
 	DecideBarrierCrossing(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, decision DecideBarrierCrossingParamsDecision)
+	// ListBarrierEvents Attempts information barriers stopped.
+	// (GET /api/admin/barrier-events)
+	ListBarrierEvents(w http.ResponseWriter, r *http.Request, params ListBarrierEventsParams)
 	// ListBarriers List information barriers.
 	// (GET /api/admin/barriers)
 	ListBarriers(w http.ResponseWriter, r *http.Request)
@@ -6591,6 +6641,9 @@ type ServerInterface interface {
 	// ChangeBarrier Change an information barrier.
 	// (PATCH /api/admin/barriers/{id})
 	ChangeBarrier(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params ChangeBarrierParams)
+	// GetBarrierMembers Who is on each side of a barrier.
+	// (GET /api/admin/barriers/{id}/members)
+	GetBarrierMembers(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// ListCABundles List CA bundles.
 	// (GET /api/admin/ca-bundles)
 	ListCABundles(w http.ResponseWriter, r *http.Request)
@@ -7809,6 +7862,39 @@ func (siw *ServerInterfaceWrapper) DecideBarrierCrossing(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// ListBarrierEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListBarrierEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBarrierEventsParams
+
+	// ------------- Optional query parameter "barrier" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "barrier", r.URL.Query(), &params.Barrier, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "barrier"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "barrier", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBarrierEvents(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListBarriers operation middleware
 func (siw *ServerInterfaceWrapper) ListBarriers(w http.ResponseWriter, r *http.Request) {
 
@@ -7969,6 +8055,32 @@ func (siw *ServerInterfaceWrapper) ChangeBarrier(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeBarrier(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBarrierMembers operation middleware
+func (siw *ServerInterfaceWrapper) GetBarrierMembers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBarrierMembers(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15234,10 +15346,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/barrier-crossings", wrapper.CreateBarrierCrossing)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barrier-crossings/export", wrapper.ExportBarrierCrossings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/barrier-crossings/{id}/{decision}", wrapper.DecideBarrierCrossing)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barrier-events", wrapper.ListBarrierEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barriers", wrapper.ListBarriers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/barriers", wrapper.CreateBarrier)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barriers/{id}", wrapper.GetBarrier)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/barriers/{id}", wrapper.ChangeBarrier)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barriers/{id}/members", wrapper.GetBarrierMembers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/egress-sets", wrapper.ListEgressSets)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/egress-sets", wrapper.CreateEgressSet)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/egress-sets/{set}", wrapper.DeleteEgressSet)
@@ -16504,6 +16618,58 @@ func (response DecideBarrierCrossing422JSONResponse) VisitDecideBarrierCrossingR
 	return err
 }
 
+type ListBarrierEventsRequestObject struct {
+	Params ListBarrierEventsParams
+}
+
+type ListBarrierEventsResponseObject interface {
+	VisitListBarrierEventsResponse(w http.ResponseWriter) error
+}
+
+type ListBarrierEvents200JSONResponse struct {
+	Events []BarrierEvent `json:"events"`
+}
+
+func (response ListBarrierEvents200JSONResponse) VisitListBarrierEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBarrierEvents401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListBarrierEvents401JSONResponse) VisitListBarrierEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBarrierEvents403JSONResponse Error
+
+func (response ListBarrierEvents403JSONResponse) VisitListBarrierEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListBarriersRequestObject struct {
 }
 
@@ -16816,6 +16982,74 @@ func (response ChangeBarrier422JSONResponse) VisitChangeBarrierResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBarrierMembersRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type GetBarrierMembersResponseObject interface {
+	VisitGetBarrierMembersResponse(w http.ResponseWriter) error
+}
+
+type GetBarrierMembers200JSONResponse struct {
+	Both  []NamedRef `json:"both"`
+	SideA []NamedRef `json:"side_a"`
+	SideB []NamedRef `json:"side_b"`
+}
+
+func (response GetBarrierMembers200JSONResponse) VisitGetBarrierMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBarrierMembers401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetBarrierMembers401JSONResponse) VisitGetBarrierMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBarrierMembers403JSONResponse Error
+
+func (response GetBarrierMembers403JSONResponse) VisitGetBarrierMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBarrierMembers404JSONResponse Error
+
+func (response GetBarrierMembers404JSONResponse) VisitGetBarrierMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -31265,6 +31499,9 @@ type StrictServerInterface interface {
 	// DecideBarrierCrossing Approve, reject or revoke a crossing.
 	// (POST /api/admin/barrier-crossings/{id}/{decision})
 	DecideBarrierCrossing(ctx context.Context, request DecideBarrierCrossingRequestObject) (DecideBarrierCrossingResponseObject, error)
+	// ListBarrierEvents Attempts information barriers stopped.
+	// (GET /api/admin/barrier-events)
+	ListBarrierEvents(ctx context.Context, request ListBarrierEventsRequestObject) (ListBarrierEventsResponseObject, error)
 	// ListBarriers List information barriers.
 	// (GET /api/admin/barriers)
 	ListBarriers(ctx context.Context, request ListBarriersRequestObject) (ListBarriersResponseObject, error)
@@ -31277,6 +31514,9 @@ type StrictServerInterface interface {
 	// ChangeBarrier Change an information barrier.
 	// (PATCH /api/admin/barriers/{id})
 	ChangeBarrier(ctx context.Context, request ChangeBarrierRequestObject) (ChangeBarrierResponseObject, error)
+	// GetBarrierMembers Who is on each side of a barrier.
+	// (GET /api/admin/barriers/{id}/members)
+	GetBarrierMembers(ctx context.Context, request GetBarrierMembersRequestObject) (GetBarrierMembersResponseObject, error)
 	// ListCABundles List CA bundles.
 	// (GET /api/admin/ca-bundles)
 	ListCABundles(ctx context.Context, request ListCABundlesRequestObject) (ListCABundlesResponseObject, error)
@@ -32340,6 +32580,32 @@ func (sh *strictHandler) DecideBarrierCrossing(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// ListBarrierEvents operation middleware
+func (sh *strictHandler) ListBarrierEvents(w http.ResponseWriter, r *http.Request, params ListBarrierEventsParams) {
+	var request ListBarrierEventsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListBarrierEvents(ctx, request.(ListBarrierEventsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBarrierEvents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBarrierEventsResponseObject); ok {
+		if err := validResponse.VisitListBarrierEventsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListBarriers operation middleware
 func (sh *strictHandler) ListBarriers(w http.ResponseWriter, r *http.Request) {
 	var request ListBarriersRequestObject
@@ -32450,6 +32716,32 @@ func (sh *strictHandler) ChangeBarrier(w http.ResponseWriter, r *http.Request, i
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangeBarrierResponseObject); ok {
 		if err := validResponse.VisitChangeBarrierResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBarrierMembers operation middleware
+func (sh *strictHandler) GetBarrierMembers(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request GetBarrierMembersRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetBarrierMembers(ctx, request.(GetBarrierMembersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBarrierMembers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBarrierMembersResponseObject); ok {
+		if err := validResponse.VisitGetBarrierMembersResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

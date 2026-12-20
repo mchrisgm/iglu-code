@@ -237,3 +237,56 @@ func TestAWallCrossingIsAskedForApprovedAndEnds(t *testing.T) {
 		t.Errorf("audit = %q, %v", actions, err)
 	}
 }
+
+func TestBarrierStopsAreListedAlertedAndBothSidesReported(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	erin := signIn(t, s, "microsoft", "erin")
+	quinn := signIn(t, s, "microsoft", "quinn")
+	signIn(t, s, "microsoft", "pete")
+	signIn(t, s, "microsoft", "kim")
+	research, trading := twoGroups(t, pool)
+	erinID, peteID, kimID, quinnID := userID(t, pool, "Erin Evans"), userID(t, pool, "Pete Park"), userID(t, pool, "Kim Khan"), userID(t, pool, "Quinn Quist")
+	if _, err := pool.Exec(ctx, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2), ($3, $4), ($1, $5), ($3, $5)`, research, erinID, trading, peteID, kimID); err != nil {
+		t.Fatal(err)
+	}
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	var igloo string
+	if err := pool.QueryRow(ctx, `INSERT INTO igloos (owner_id, name, status) VALUES ($1, 'desk', 'saved') RETURNING id::text`, peteID).Scan(&igloo); err != nil {
+		t.Fatal(err)
+	}
+	notices := func(kind string) (n int) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE kind = $1 AND user_id = $2`, kind, quinnID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	// Kim is in both groups when the barrier comes into force: compliance hears of it.
+	b := decode[Barrier](t, send(s, http.MethodPost, "/api/admin/barriers", `{"name":"Research and Trading","mode":"crossing_required","owner":"`+quinnID+
+		`","enabled":true,"side_a":["`+research+`"],"side_b":["`+trading+`"]}`, quinn))
+	if n := notices("barrier.report"); n != 1 {
+		t.Errorf("both-sides reports = %d, want 1", n)
+	}
+	m := decode[GetBarrierMembers200JSONResponse](t, call(s, http.MethodGet, "/api/admin/barriers/"+b.Id.String()+"/members", quinn))
+	if len(m.Both) != 1 || m.Both[0].Name != "Kim Khan" || len(m.SideA) != 2 || len(m.SideB) != 2 {
+		t.Errorf("members = %+v", m)
+	}
+	if rec := call(s, http.MethodGet, "/api/admin/barriers/"+b.Id.String()+"/members", erin); rec.Code != http.StatusForbidden {
+		t.Errorf("an auditor reads the members: %d", rec.Code)
+	}
+
+	// Three stopped attempts in a day are quiet; the fourth alerts compliance.
+	for i := 1; i <= 4; i++ {
+		call(s, http.MethodGet, "/api/igloos/"+igloo, erin)
+		if want := map[bool]int{true: 1, false: 0}[i == 4]; notices("alert.barrier_attempts") != want {
+			t.Errorf("after %d attempts: alerts = %d, want %d", i, notices("alert.barrier_attempts"), want)
+		}
+	}
+	events := decode[ListBarrierEvents200JSONResponse](t, call(s, http.MethodGet, "/api/admin/barrier-events?barrier="+b.Id.String(), quinn)).Events
+	if len(events) != 4 || events[0].Actor.Name != "Erin Evans" || events[0].Other.Name != "Pete Park" || events[0].Purpose != BarrierEventPurposeInspect ||
+		events[0].Barrier.Name != b.Name {
+		t.Errorf("events = %+v", events)
+	}
+}

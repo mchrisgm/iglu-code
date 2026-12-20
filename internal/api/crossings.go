@@ -101,8 +101,8 @@ func (s *Server) DecideBarrierCrossing(ctx context.Context, request DecideBarrie
 	var c barriers.Crossing
 	var err error
 	switch request.Decision {
-	case Approve, Reject:
-		c, err = s.barriers.Decide(ctx, request.Id.String(), session.UserID, request.Decision == Approve, note)
+	case DecideBarrierCrossingParamsDecisionApprove, DecideBarrierCrossingParamsDecisionReject:
+		c, err = s.barriers.Decide(ctx, request.Id.String(), session.UserID, request.Decision == DecideBarrierCrossingParamsDecisionApprove, note)
 	default:
 		c, err = s.barriers.Revoke(ctx, request.Id.String(), note)
 	}
@@ -115,7 +115,7 @@ func (s *Server) DecideBarrierCrossing(ctx context.Context, request DecideBarrie
 	s.record(ctx, crossingEvent("barrier.crossing_"+string(request.Decision), c))
 	n := notify.Notice{Kind: notify.CrossingDecided, Link: "/profile", Title: "Your crossing of " + c.Barrier + " was " + crossingWords[request.Decision],
 		Body: "With " + c.CounterpartName + "."}
-	if request.Decision != Approve {
+	if request.Decision != DecideBarrierCrossingParamsDecisionApprove {
 		n.Severity = "warning"
 	}
 	if note != "" {
@@ -125,7 +125,7 @@ func (s *Server) DecideBarrierCrossing(ctx context.Context, request DecideBarrie
 	return DecideBarrierCrossing200JSONResponse(crossingRow(c)), nil
 }
 
-var crossingWords = map[DecideBarrierCrossingParamsDecision]string{Approve: "approved", Reject: "rejected", Revoke: "revoked"}
+var crossingWords = map[DecideBarrierCrossingParamsDecision]string{DecideBarrierCrossingParamsDecisionApprove: "approved", DecideBarrierCrossingParamsDecisionReject: "rejected", DecideBarrierCrossingParamsDecisionRevoke: "revoked"}
 
 // ExportBarrierCrossings downloads the register as CSV.
 func (s *Server) ExportBarrierCrossings(ctx context.Context, _ ExportBarrierCrossingsRequestObject) (ExportBarrierCrossingsResponseObject, error) {

@@ -39,6 +39,18 @@ Iglu checks a barrier wherever one person reaches another or their igloo:
 
 People with `barriers.exempt`, such as the compliance team, are never stopped.
 
+## Watching a barrier
+
+- `GET /api/admin/barrier-events` lists the attempts barriers stopped in the last 30
+  days, newest first, and `?barrier=<id>` narrows it to one barrier.
+- When someone is stopped more than three times in a day, everyone with
+  `barriers.manage` gets an `alert.barrier_attempts` notice.
+- `GET /api/admin/barriers/{id}/members` lists who is on each side and who is on
+  both. When a barrier is created, changed or switched on while people are on both
+  sides, compliance and the barrier's owner get a `barrier.report` notice naming
+  them, and `barrier.report` is audited. Those people can share with neither side
+  until their groups change.
+
 ## Wall crossings
 
 In a crossing-required barrier, two people on opposite sides can work together

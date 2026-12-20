@@ -6165,3 +6165,25 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   another version of that language changes.
 - `ImportRuntime` and `CheckRuntimeUpdates` stay outside it: an import adds an
   unpublished version that no igloo can install, and a check changes nothing.
+
+## D-231: barrier anomalies and reconcile report (§5.9)
+
+Slice 9e.
+
+- **The anomaly rule is §17's "more than 3 blocked a day"**: the fourth attempt
+  by the same person in 24 hours (rolling, counted in `barrier_events`) sends one
+  `alert.barrier_attempts` warning to `barriers.manage` holders other than that
+  person. Later attempts that day do not alert again, so a loop cannot flood
+  compliance.
+- **Reconcile means people on both sides.** Objects shared across a barrier (shares,
+  sites, projects) do not exist yet; when they land they use the same check
+  (D-228). Today the existing objects that can break a new barrier are group
+  memberships, so creating or changing an enabled barrier lists who is on both
+  sides, audits `barrier.report` and tells compliance and the owner. Nothing is
+  removed: membership comes from the directory or group owners, and taking someone
+  out of a group is their call.
+- **Routes.** `GET /api/admin/barrier-events` (last 30 days, at most 500, optional
+  `barrier`) and `GET /api/admin/barriers/{id}/members`, both `barriers.manage`.
+  A deleted person or barrier keeps its name in the list with a nil id.
+- Group changes after a barrier exists are refused at the join (D-229); nesting
+  and link changes that create overlap show up in the members list.

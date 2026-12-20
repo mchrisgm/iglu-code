@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -109,15 +112,24 @@ func (s *Service) between(ctx context.Context, actor, other string, crossings bo
 
 // Stopped records an attempt a barrier stopped, for the barriers page and
 // the anomaly rule.
-func (s *Service) Stopped(ctx context.Context, stop *Stop, actor, other, purpose string) error {
+//
+// It returns how many attempts of actor were stopped in the last day,
+// this one included, for the anomaly rule.
+func (s *Service) Stopped(ctx context.Context, stop *Stop, actor, other, purpose string) (int, error) {
 	var b, a, o pgtype.UUID
 	_ = b.Scan(stop.BarrierID)
 	_ = a.Scan(actor) // an unparsable id is stored as null
 	_ = o.Scan(other)
-	if err := store.New(s.pool).InsertBarrierEvent(ctx, store.InsertBarrierEventParams{BarrierID: b, ActorID: a, OtherID: o, Purpose: purpose}); err != nil {
-		return fmt.Errorf("barriers: record stop: %w", err)
+	q := store.New(s.pool)
+	if err := q.InsertBarrierEvent(ctx, store.InsertBarrierEventParams{BarrierID: b, ActorID: a, OtherID: o, Purpose: purpose}); err != nil {
+		return 0, fmt.Errorf("barriers: record stop: %w", err)
 	}
-	return nil
+	n, err := q.CountBarrierEventsBy(ctx, store.CountBarrierEventsByParams{ActorID: a,
+		Since: pgtype.Timestamptz{Time: time.Now().Add(-24 * time.Hour), Valid: true}})
+	if err != nil {
+		return 0, fmt.Errorf("barriers: count stops: %w", err)
+	}
+	return int(n), nil
 }
 
 // Conflict is a person whom joining groups would put on both sides of a
@@ -164,5 +176,90 @@ func (s *Service) Conflicts(ctx context.Context, group string, users []string) (
 			}
 		}
 	}
+	return out, nil
+}
+
+// AlertAfter is how many stopped attempts by one person in a day alert
+// compliance (spec §17: more than 3).
+const AlertAfter = 3
+
+// Event is an attempt a barrier stopped.
+type Event struct {
+	ID                 int64
+	BarrierID, Barrier string
+	Actor, ActorName   string
+	Other, OtherName   string
+	Purpose            string
+	At                 time.Time
+}
+
+// Events lists the attempts stopped since since, newest first, of one
+// barrier or, with barrier empty, of all.
+func (s *Service) Events(ctx context.Context, barrier string, since time.Time) ([]Event, error) {
+	arg := store.BarrierEventsParams{Since: pgtype.Timestamptz{Time: since, Valid: true}}
+	if barrier != "" && arg.Barrier.Scan(barrier) != nil {
+		return []Event{}, nil
+	}
+	rows, err := store.New(s.pool).BarrierEvents(ctx, arg)
+	if err != nil {
+		return nil, fmt.Errorf("barriers: events: %w", err)
+	}
+	out := make([]Event, len(rows))
+	for i, r := range rows {
+		out[i] = Event{ID: r.ID, Barrier: r.BarrierName, ActorName: r.ActorName, OtherName: r.OtherName, Purpose: r.Purpose, At: r.CreatedAt.Time}
+		if r.BarrierID.Valid {
+			out[i].BarrierID = r.BarrierID.String()
+		}
+		if r.ActorID.Valid {
+			out[i].Actor = r.ActorID.String()
+		}
+		if r.OtherID.Valid {
+			out[i].Other = r.OtherID.String()
+		}
+	}
+	return out, nil
+}
+
+// Members are the people on each side of a barrier, and those on both.
+type Members struct{ SideA, SideB, Both []groups.Ref }
+
+// MembersOf lists who is on each side of b, by name: members of its groups,
+// of the groups below them and through their links.
+func (s *Service) MembersOf(ctx context.Context, b Barrier) (Members, error) {
+	side := func(refs []Ref) (map[string]groups.Ref, error) {
+		out := map[string]groups.Ref{}
+		for _, g := range refs {
+			members, err := s.groups.Members(ctx, g.ID)
+			if err != nil {
+				return nil, err
+			}
+			for _, m := range members {
+				out[m.User.ID] = m.User
+			}
+		}
+		return out, nil
+	}
+	a, err := side(b.SideA)
+	if err != nil {
+		return Members{}, err
+	}
+	bb, err := side(b.SideB)
+	if err != nil {
+		return Members{}, err
+	}
+	out := Members{SideA: []groups.Ref{}, SideB: []groups.Ref{}, Both: []groups.Ref{}}
+	for id, r := range a {
+		if _, ok := bb[id]; ok {
+			out.Both = append(out.Both, r)
+		}
+		out.SideA = append(out.SideA, r)
+	}
+	for _, r := range bb {
+		out.SideB = append(out.SideB, r)
+	}
+	byName := func(x, y groups.Ref) int { return strings.Compare(x.Name, y.Name) }
+	slices.SortFunc(out.SideA, byName)
+	slices.SortFunc(out.SideB, byName)
+	slices.SortFunc(out.Both, byName)
 	return out, nil
 }

@@ -4760,6 +4760,39 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/barrier-events:
+    get:
+      operationId: listBarrierEvents
+      summary: Attempts information barriers stopped.
+      description: |
+        Needs `barriers.manage` (spec §5.9). The attempts of the last 30 days
+        that a barrier stopped, newest first, at most 500; with `barrier`,
+        only that barrier's.
+      tags: [admin]
+      parameters:
+        - name: barrier
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The attempts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events]
+                properties:
+                  events:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BarrierEvent"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/admin/barriers:
     get:
       operationId: listBarriers
@@ -4895,6 +4928,49 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/barriers/{id}/members:
+    get:
+      operationId: getBarrierMembers
+      summary: Who is on each side of a barrier.
+      description: |
+        Needs `barriers.manage` (spec §5.9). The people in each side's groups,
+        the groups below them and their links, and those on both sides, who
+        can share with neither side until their groups change.
+      tags: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The people by side.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [side_a, side_b, both]
+                properties:
+                  side_a:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NamedRef"
+                  side_b:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NamedRef"
+                  both:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NamedRef"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/admin/egress-sets:
     get:
@@ -10663,6 +10739,26 @@ components:
     PackageRegistryAuth:
       type: string
       enum: [none, basic, bearer, netrc]
+    BarrierEvent:
+      type: object
+      description: An attempt an information barrier stopped (spec §5.9).
+      required: [id, barrier, actor, other, purpose, at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        barrier:
+          $ref: "#/components/schemas/NamedRef"
+        actor:
+          $ref: "#/components/schemas/NamedRef"
+        other:
+          $ref: "#/components/schemas/NamedRef"
+        purpose:
+          type: string
+          enum: [inspect, approve, find, membership]
+        at:
+          type: string
+          format: date-time
     BarrierCrossing:
       type: object
       description: A time-boxed crossing of an information barrier between two people (spec §5.9).

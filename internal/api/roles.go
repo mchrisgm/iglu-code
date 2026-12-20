@@ -147,6 +147,8 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"CreateBarrierCrossing":  "barriers.manage",
 	"ListBarriers":           "barriers.manage",
 	"GetBarrier":             "barriers.manage",
+	"GetBarrierMembers":      "barriers.manage",
+	"ListBarrierEvents":      "barriers.manage",
 	"CreateBarrier":          "barriers.manage",
 	"ChangeBarrier":          "barriers.manage",
 	"ListEgressSets":         "policies.read",

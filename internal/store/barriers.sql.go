@@ -150,6 +150,66 @@ func (q *Queries) BarrierCrossings(ctx context.Context, arg BarrierCrossingsPara
 	return items, nil
 }
 
+const barrierEvents = `-- name: BarrierEvents :many
+SELECT e.id, e.barrier_id, coalesce(b.name, '')::text AS barrier_name, e.actor_id, coalesce(a.display_name, '')::text AS actor_name,
+    e.other_id, coalesce(o.display_name, '')::text AS other_name, e.purpose, e.created_at
+FROM barrier_events e
+LEFT JOIN barriers b ON b.id = e.barrier_id
+LEFT JOIN users a ON a.id = e.actor_id
+LEFT JOIN users o ON o.id = e.other_id
+WHERE e.created_at >= $1 AND ($2::uuid IS NULL OR e.barrier_id = $2::uuid)
+ORDER BY e.created_at DESC, e.id DESC
+LIMIT 500
+`
+
+type BarrierEventsParams struct {
+	Since   pgtype.Timestamptz
+	Barrier pgtype.UUID
+}
+
+type BarrierEventsRow struct {
+	ID          int64
+	BarrierID   pgtype.UUID
+	BarrierName string
+	ActorID     pgtype.UUID
+	ActorName   string
+	OtherID     pgtype.UUID
+	OtherName   string
+	Purpose     string
+	CreatedAt   pgtype.Timestamptz
+}
+
+// Stopped attempts since a time, newest first.
+func (q *Queries) BarrierEvents(ctx context.Context, arg BarrierEventsParams) ([]BarrierEventsRow, error) {
+	rows, err := q.db.Query(ctx, barrierEvents, arg.Since, arg.Barrier)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BarrierEventsRow
+	for rows.Next() {
+		var i BarrierEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BarrierID,
+			&i.BarrierName,
+			&i.ActorID,
+			&i.ActorName,
+			&i.OtherID,
+			&i.OtherName,
+			&i.Purpose,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const barrierSides = `-- name: BarrierSides :many
 SELECT s.barrier_id, s.side, s.group_id, g.name AS group_name
 FROM barrier_sides s JOIN groups g ON g.id = s.group_id
@@ -236,6 +296,23 @@ func (q *Queries) Barriers(ctx context.Context) ([]BarriersRow, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const countBarrierEventsBy = `-- name: CountBarrierEventsBy :one
+SELECT count(*) FROM barrier_events WHERE actor_id = $1 AND created_at >= $2
+`
+
+type CountBarrierEventsByParams struct {
+	ActorID pgtype.UUID
+	Since   pgtype.Timestamptz
+}
+
+// How many attempts of one person barriers stopped since a time.
+func (q *Queries) CountBarrierEventsBy(ctx context.Context, arg CountBarrierEventsByParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countBarrierEventsBy, arg.ActorID, arg.Since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const decideBarrierCrossing = `-- name: DecideBarrierCrossing :execrows
