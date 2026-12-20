@@ -2440,6 +2440,8 @@ export interface components {
             };
         };
         IglooChoices: {
+            /** @description The registry profiles the person may give an igloo, by name (spec §9.2). */
+            package_profiles: components["schemas"]["PackageProfileChoice"][];
             /** @description The egress sets the person may give an igloo, by name (spec §7.6). */
             egress_sets: components["schemas"]["EgressSetChoice"][];
             categories: components["schemas"]["SettingCategory"][];
@@ -2455,6 +2457,11 @@ export interface components {
             };
         };
         EgressSetChoice: {
+            id: string;
+            name: string;
+            description: string;
+        };
+        PackageProfileChoice: {
             id: string;
             name: string;
             description: string;

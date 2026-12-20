@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -43,7 +45,7 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements) func(ctx conte
 		if err := json.Unmarshal(row.SettingsJson, &stored); err != nil {
 			return Igloo{}, fmt.Errorf("egress: settings of %s: %w", ig.ID, err)
 		}
-		var sets []string
+		var sets, profiles []string
 		fields, err := ents.For(ctx, ig.Owner)
 		if err != nil {
 			return Igloo{}, err
@@ -55,6 +57,7 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements) func(ctx conte
 			{stored["network.network_mode"], &ig.Rules.Mode},
 			{stored["network.extra_domains"], &ig.Rules.Domains},
 			{stored["network.egress_sets"], &sets},
+			{stored["packages.package_profiles"], &profiles},
 			{fields["packages.allow_public_registries"].Value, &ig.Rules.PublicRegistries},
 		} {
 			if len(f.raw) > 0 {
@@ -70,6 +73,18 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements) func(ctx conte
 			}
 			ig.Rules.Domains = append(ig.Rules.Domains, domains...)
 		}
+		if len(profiles) > 0 {
+			// §9.4: a profile's registries are reached in every mode.
+			addresses, err := q.ProfileAddresses(ctx, profiles)
+			if err != nil {
+				return Igloo{}, fmt.Errorf("egress: profiles of %s: %w", ig.ID, err)
+			}
+			for _, a := range addresses {
+				if e := entryOf(a); e != "" {
+					ig.Rules.Always = append(ig.Rules.Always, e)
+				}
+			}
+		}
 		if err := global.Decode("network.egress_blocklist", &ig.Rules.Blocklist); err != nil {
 			return Igloo{}, err
 		}
@@ -78,6 +93,23 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements) func(ctx conte
 		}
 		return ig, nil
 	}
+}
+
+// entryOf turns an address into an allowlist entry: its host, with the port
+// when that is not 443. Plain http without a port means 80.
+func entryOf(address string) string {
+	u, err := url.Parse(address)
+	if err != nil || u.Hostname() == "" {
+		return ""
+	}
+	host, port := strings.ToLower(u.Hostname()), u.Port()
+	if port == "" && u.Scheme == "http" {
+		port = "80"
+	}
+	if port == "" || port == "443" {
+		return host
+	}
+	return host + ":" + port
 }
 
 // AuditDenied logs a refusal and records it as an egress.deny audit event.

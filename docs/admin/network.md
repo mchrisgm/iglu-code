@@ -126,6 +126,9 @@ What an igloo may reach depends on its **Network access** setting:
 | `allowlist` | Source control, `login.microsoftonline.com`, the Debian security mirror, the igloo's egress sets and its extra domains |
 | `open` | Anything on ports 443 and 80 |
 
+In every mode, the hosts of the registries in the igloo's registry profiles are
+allowed (see [Package registries](packages.md#what-igloos-may-reach)).
+
 In every mode:
 
 - Domains in **Egress blocklist** (`network.egress_blocklist`) are refused first, on

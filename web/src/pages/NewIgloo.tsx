@@ -147,7 +147,14 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
   const formId = useId()
   const entValues = useMemo(() => Object.fromEntries([...ents].map(([k, e]) => [k, e.value])), [ents])
   const drawn = useMemo(() => sections(choices.categories, choices.fields, entValues), [choices, entValues])
-  const setNames: Named = useMemo(() => new Map(choices.egress_sets.map((s) => [s.id, s])), [choices])
+  // Fields whose values are catalogue ids, shown by name and description.
+  const namedBy: Record<string, Named> = useMemo(
+    () => ({
+      'network.egress_sets': new Map(choices.egress_sets.map((s) => [s.id, s])),
+      'packages.package_profiles': new Map(choices.package_profiles.map((p) => [p.id, p])),
+    }),
+    [choices],
+  )
   const keys = useMemo(() => drawn.flatMap((s) => s.groups.flatMap((g) => g.fields.map((f) => f.def.key))), [drawn])
   const usable = choices.templates.filter((t) => t.allowed && t.status !== 'blocked')
 
@@ -348,7 +355,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
                     value={settings[f.def.key]}
                     violation={violationOf(f.def.key)}
                     requestable={requestable.fields.some((d) => d.key === f.def.key)}
-                    named={f.def.key === 'network.egress_sets' ? setNames : undefined}
+                    named={namedBy[f.def.key]}
                     onAsk={() => setAsking(f.def)}
                     onChange={(v) => changed(setSettings)({ ...settings, [f.def.key]: v })}
                   />

@@ -220,6 +220,38 @@ func (q *Queries) PackageRegistry(ctx context.Context, id string) (PackageRegist
 	return i, err
 }
 
+const profileAddresses = `-- name: ProfileAddresses :many
+SELECT r.url::text AS address FROM package_registries r
+WHERE r.enabled AND EXISTS (SELECT 1 FROM package_profiles p WHERE p.id = ANY($1::text[]) AND (
+    EXISTS (SELECT 1 FROM jsonb_each(p.entries_json) e WHERE e.value @> to_jsonb(r.id))
+    OR EXISTS (SELECT 1 FROM jsonb_each_text(coalesce(p.extra_config_json->'npm'->'scopes', '{}')) sc WHERE sc.value = r.id)))
+UNION
+SELECT c.value::text FROM package_profiles p, jsonb_each_text(coalesce(p.extra_config_json->'conda'->'custom_channels', '{}')) c
+WHERE p.id = ANY($1::text[])
+`
+
+// The addresses igloos using the named profiles reach (§9.4): enabled
+// registries used as entries or npm scopes, and conda's custom channels.
+func (q *Queries) ProfileAddresses(ctx context.Context, ids []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, profileAddresses, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var address string
+		if err := rows.Scan(&address); err != nil {
+			return nil, err
+		}
+		items = append(items, address)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updatePackageProfile = `-- name: UpdatePackageProfile :one
 UPDATE package_profiles SET name = $1, description = $2, entries_json = $3,
     extra_config_json = $4, version = version + 1, updated_at = now()

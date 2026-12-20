@@ -47,3 +47,14 @@ RETURNING id;
 DELETE FROM package_profiles p WHERE p.id = @id
   AND NOT EXISTS (SELECT 1 FROM policies po WHERE po.fields->'packages.package_profiles' @> to_jsonb(p.id))
   AND NOT EXISTS (SELECT 1 FROM igloos i WHERE i.settings_json->'packages.package_profiles' @> to_jsonb(p.id));
+
+-- name: ProfileAddresses :many
+-- The addresses igloos using the named profiles reach (§9.4): enabled
+-- registries used as entries or npm scopes, and conda's custom channels.
+SELECT r.url::text AS address FROM package_registries r
+WHERE r.enabled AND EXISTS (SELECT 1 FROM package_profiles p WHERE p.id = ANY(@ids::text[]) AND (
+    EXISTS (SELECT 1 FROM jsonb_each(p.entries_json) e WHERE e.value @> to_jsonb(r.id))
+    OR EXISTS (SELECT 1 FROM jsonb_each_text(coalesce(p.extra_config_json->'npm'->'scopes', '{}')) sc WHERE sc.value = r.id)))
+UNION
+SELECT c.value::text FROM package_profiles p, jsonb_each_text(coalesce(p.extra_config_json->'conda'->'custom_channels', '{}')) c
+WHERE p.id = ANY(@ids::text[]);

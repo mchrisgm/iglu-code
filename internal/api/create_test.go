@@ -2,6 +2,7 @@ package api
 
 import (
 	"github.com/mchrisgm/iglu-code/internal/egress"
+	"github.com/mchrisgm/iglu-code/internal/packages"
 	"net/http"
 	"strings"
 	"testing"
@@ -32,6 +33,20 @@ func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// No profile yet: an empty list, never null, so the dialog can map it.
+	s.profiles = packages.NewProfiles(pool)
+	if rec := send(s, http.MethodGet, "/api/igloos/choices", "", dave); !strings.Contains(rec.Body.String(), `"package_profiles":[]`) {
+		t.Fatalf("no profiles = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO package_registries (id, name, ecosystem, url) VALUES ('nexus-pypi', 'Nexus PyPI', 'pip', 'https://nexus.firm.example/simple/');
+		INSERT INTO package_profiles (id, name, description, entries_json) VALUES
+			('ds', 'Data science', 'Python through Nexus', '{"pip": ["nexus-pypi"]}'), ('web', 'Web', '', '{"pip": ["nexus-pypi"]}');
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Pkg', 'grant', '{"packages.package_profiles": ["ds", "gone"]}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`); err != nil {
+		t.Fatal(err)
+	}
+
 	rec := send(s, http.MethodGet, "/api/igloos/choices", "", dave)
 	choices := decode[IglooChoices](t, rec)
 	if rec.Code != http.StatusOK || choices.Counts.MaxIgloos != 2 || choices.Counts.MaxRunning != 1 || choices.Counts.Igloos != 0 || len(choices.Templates) != 3 {
@@ -47,6 +62,9 @@ func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
 	// Only the sets the person is entitled to, by name; an id naming no set is left out.
 	if len(choices.EgressSets) != 1 || choices.EgressSets[0] != (EgressSetChoice{Id: "python-docs", Name: "Python docs", Description: "Manuals"}) {
 		t.Errorf("egress sets = %+v, want python-docs only", choices.EgressSets)
+	}
+	if len(choices.PackageProfiles) != 1 || choices.PackageProfiles[0] != (PackageProfileChoice{Id: "ds", Name: "Data science", Description: "Python through Nexus"}) {
+		t.Errorf("package profiles = %+v, want ds only", choices.PackageProfiles)
 	}
 	for _, f := range choices.Fields {
 		if f.Key == "igloos.max_igloos" {

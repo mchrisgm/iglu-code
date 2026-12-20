@@ -1396,8 +1396,11 @@ type IglooChoices struct {
 	EgressSets []EgressSetChoice `json:"egress_sets"`
 
 	// Fields The igloo settings, in registry order.
-	Fields    []SettingDefinition `json:"fields"`
-	Templates []TemplateChoice    `json:"templates"`
+	Fields []SettingDefinition `json:"fields"`
+
+	// PackageProfiles The registry profiles the person may give an igloo, by name (spec §9.2).
+	PackageProfiles []PackageProfileChoice `json:"package_profiles"`
+	Templates       []TemplateChoice       `json:"templates"`
 }
 
 // IglooOrphan defines model for IglooOrphan.
@@ -1580,6 +1583,13 @@ type PackageProfile struct {
 	Options   PackageProfileOptions `json:"options"`
 	UpdatedAt time.Time             `json:"updated_at"`
 	Version   int                   `json:"version"`
+}
+
+// PackageProfileChoice defines model for PackageProfileChoice.
+type PackageProfileChoice struct {
+	Description string `json:"description"`
+	Id          string `json:"id"`
+	Name        string `json:"name"`
 }
 
 // PackageProfileDraft defines model for PackageProfileDraft.

@@ -4296,8 +4296,13 @@ components:
           additionalProperties: true
     IglooChoices:
       type: object
-      required: [categories, fields, templates, egress_sets, counts]
+      required: [categories, fields, templates, egress_sets, package_profiles, counts]
       properties:
+        package_profiles:
+          type: array
+          description: The registry profiles the person may give an igloo, by name (spec §9.2).
+          items:
+            $ref: "#/components/schemas/PackageProfileChoice"
         egress_sets:
           type: array
           description: The egress sets the person may give an igloo, by name (spec §7.6).
@@ -4330,6 +4335,16 @@ components:
             max_running:
               type: integer
     EgressSetChoice:
+      type: object
+      required: [id, name, description]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+    PackageProfileChoice:
       type: object
       required: [id, name, description]
       properties:

@@ -79,17 +79,26 @@ test('an auditor reads egress sets but cannot change them', async ({ page }) => 
   await expect(page.getByRole('link', { name: 'New egress set' })).toHaveCount(0)
 })
 
-test('the new-igloo dialog names the egress sets a person may choose', async ({ page }) => {
+test('the new-igloo dialog names the egress sets and registry profiles a person may choose', async ({ page }) => {
   await signInAs(page, 'Microsoft', 'Dave Diaz')
   // Nobody in the demo data is given a set, so the person's entitlement and choices gain one here.
   await page.route('/api/entitlements', async (route) => {
     const body = (await (await route.fetch()).json()) as { fields: { key: string; value: unknown }[] }
-    for (const f of body.fields) if (f.key === 'network.egress_sets') f.value = ['python-docs', 'no-such-set']
+    for (const f of body.fields) {
+      if (f.key === 'network.egress_sets') f.value = ['python-docs', 'no-such-set']
+      if (f.key === 'packages.package_profiles') f.value = ['data-science']
+    }
     await route.fulfill({ json: body })
   })
   await page.route('/api/igloos/choices', async (route) => {
     const body = (await (await route.fetch()).json()) as Record<string, unknown>
-    await route.fulfill({ json: { ...body, egress_sets: [{ id: 'python-docs', name: 'Python docs', description: 'Manuals for the Python team' }] } })
+    await route.fulfill({
+      json: {
+        ...body,
+        egress_sets: [{ id: 'python-docs', name: 'Python docs', description: 'Manuals for the Python team' }],
+        package_profiles: [{ id: 'data-science', name: 'Data science', description: 'Python and R through Nexus' }],
+      },
+    })
   })
   await page.getByRole('button', { name: 'New igloo' }).click()
   const sets = page.getByRole('dialog', { name: 'New igloo' }).getByRole('group', { name: 'Egress sets' })
@@ -97,4 +106,7 @@ test('the new-igloo dialog names the egress sets a person may choose', async ({ 
   await expect(sets).toContainText('Manuals for the Python team')
   // An id that names no set is shown as it is.
   await expect(sets.getByRole('checkbox', { name: 'no-such-set' })).toBeVisible()
+  const profiles = page.getByRole('dialog', { name: 'New igloo' }).getByRole('group', { name: 'Package profiles' })
+  await expect(profiles.getByRole('checkbox', { name: 'Data science' })).toBeVisible()
+  await expect(profiles).toContainText('Python and R through Nexus')
 })

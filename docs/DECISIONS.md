@@ -4057,3 +4057,8 @@ with §18 (P2), which is what it serves.
   than as a free-text option.
 - **Text is one line** (no control characters, up to 500), because it is written
   into configuration files.
+- **3b2: profile hosts are allowed in every mode**, as §7.5 lists them for `none`
+  too, and after the blocklist and the public registry block, so `is_public_upstream`
+  registries stay behind `allow_public_registries`. Only enabled registries count.
+  The entry keeps the address's port (http without one means 80). The dialog shows
+  profiles by name, like egress sets.
