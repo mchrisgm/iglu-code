@@ -5914,3 +5914,28 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   where to ask, once per repository per shell. No extra state file: the override
   already says what was replaced. Other shells source the file without effect.
 - **The Iglu extension's warning** waits for the extension (row 22).
+
+## D-430: R and .NET repository pins (§12.22)
+
+- **Wrappers, not mise.** mise 2026.12 has no R and cannot link .NET (D-421), so the
+  agent writes `R`, `Rscript` and `dotnet` wrappers in `/opt/iglu/runtimes/.wrappers`,
+  first on PATH. Each looks up `/etc/iglu/pins/<repository>/<lang>` for the repository
+  the current folder is in (under `/home/dev/work`) and runs that version's program,
+  else the default (or the newest installed when the policy names none). `dotnet` gets
+  `DOTNET_ROOT` set to the version's folder.
+- **Selections, not overrides.** Iglu sends `selected` (folder, language, version, and
+  the pin it replaces for a fallback) with the install; the agent replaces that
+  folder's selections. Nothing is written in the repository, and mise is never given a
+  tool it does not know (a `.mise.local.toml` naming `r` would break mise there).
+- **.NET side by side in one root** (Microsoft: "Different versions of .NET can be
+  extracted to the same folder", learn.microsoft.com/dotnet/core/install/linux-scripted-manual)
+  was the alternative; it would make `global.json` choose natively but the default
+  then needs a `global.json` in the person's home, and removing a blocked version
+  means picking its files out of a shared folder. Per-version folders keep removal
+  and defaults as for every other language; an allowed pin resolves to the exact SDK.
+  A fallback works only within the repository's `rollForward`; otherwise `dotnet`
+  refuses after Iglu's warning.
+- **The warning** for R and .NET comes from the wrapper, on every run, since there is
+  no `.mise.local.toml` for the terminal hook to read.
+- Not verified against a real R or .NET build in this container; the wrappers were
+  tested with stand-in programs, as the kernels were (D-423).

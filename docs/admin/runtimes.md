@@ -217,7 +217,7 @@ versions it pins in its top folder:
 or `.node-version`, go.mod's `toolchain` line and `global.json`. mise's own files win
 over the others, as in mise. Links are never followed.
 
-For Python, Node.js, Java, Go and Rust, Iglu resolves each pin against the igloo's
+For Python, Node.js, Java, Go and Rust (and R and .NET, below), Iglu resolves each pin against the igloo's
 `runtimes.allowed` and the catalogue:
 
 - **Allowed**: the newest matching version is installed beside the others (source
@@ -235,7 +235,17 @@ For Python, Node.js, Java, Go and Rust, Iglu resolves each pin against the igloo
   the `.mise.local.toml` Iglu wrote).
 - **No version of the language allowed**: nothing is installed; the notice says so.
 
-R, .NET and tool pins are read but not yet honoured (STATUS 20f2). The Iglu extension
+**R and .NET** pins are honoured too, though mise cannot switch them: the pin is resolved
+the same way, and the agent records the version for the repository in
+`/etc/iglu/pins/<repository>/<lang>`. Its wrappers for `R`, `Rscript` and `dotnet`
+(`/opt/iglu/runtimes/.wrappers`, first on PATH) run that version whenever the current
+folder is inside the repository, and the default elsewhere; a fallback prints the
+warning each time. A .NET fallback only works within what the repository's
+`global.json` `rollForward` accepts; otherwise `dotnet` refuses with its own message
+after Iglu's warning. Tool pins are read but not honoured: tool versions are the
+policy's.
+
+The Iglu extension
 shows the warning once it exists (STATUS row 22). An override Iglu wrote stays after the
 pinned version becomes allowed, until the person deletes `.mise.local.toml`.
 

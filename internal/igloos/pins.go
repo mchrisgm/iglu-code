@@ -2,6 +2,8 @@ package igloos
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -17,10 +19,14 @@ import (
 )
 
 // pinnable are the languages whose repository pins Iglu honours: those mise
-// switches between per folder (D-421).
-// shortcut: R, .NET (global.json) and the tools are read but not honoured;
-// .NET needs its SDKs in one root to choose by global.json. Honour them with 20g.
-var pinnable = []string{"python", "node", "java", "go", "rust"}
+// switches between per folder (D-421), and R and .NET, which the agent's
+// own wrappers switch (wrappedPins, D-430). Tool pins are read but not
+// honoured: the firm's tool versions are the policy's.
+var pinnable = []string{"python", "node", "java", "go", "rust", "r", "dotnet"}
+
+// wrappedPins are the pinnable languages mise cannot switch: the agent's
+// wrappers run the version selected for the folder.
+var wrappedPins = []string{"r", "dotnet"}
 
 // honourPins installs the versions a freshly cloned repository in dir pins
 // (spec §12.22). A pin the igloo's runtimes.allowed matches is installed;
@@ -84,7 +90,14 @@ func (s *Service) honourPins(ctx context.Context, id, owner pgtype.UUID, agent A
 			told = append(told, fmt.Sprintf("%s %s is pinned, and no version of it is allowed.", lang, pin))
 			continue
 		}
-		if got.Fallback {
+		if slices.Contains(wrappedPins, lang) {
+			sel := agentapi.Override{Dir: dir, Lang: lang, Version: got.Version}
+			if got.Fallback {
+				sel.Pinned = pin
+				told = append(told, fmt.Sprintf("%s %s is pinned but not allowed; %s is used instead.", lang, pin, got.Version))
+			}
+			req.Selected = append(req.Selected, sel)
+		} else if got.Fallback {
 			req.Overrides = append(req.Overrides, agentapi.Override{Dir: dir, Lang: lang, Version: got.Version, Pinned: pin})
 			told = append(told, fmt.Sprintf("%s %s is pinned but not allowed; %s is used instead.", lang, pin, got.Version))
 		}
@@ -95,7 +108,9 @@ func (s *Service) honourPins(ctx context.Context, id, owner pgtype.UUID, agent A
 			have[lang+"@"+got.Version] = true
 		}
 	}
-	if len(added) > 0 || len(req.Overrides) > 0 {
+	// shortcut: an R or .NET pin taken out of a repository keeps its selection
+	// until the repository pins again; nothing is sent when nothing is pinned.
+	if len(added) > 0 || len(req.Overrides) > 0 || len(req.Selected) > 0 {
 		if _, err := agent.ApplyRuntimes(ctx, req); err != nil {
 			return fmt.Errorf("the repository's language versions could not be installed: %w", err)
 		}
@@ -112,7 +127,8 @@ func (s *Service) honourPins(ctx context.Context, id, owner pgtype.UUID, agent A
 	// The terminal says it too (the agent's profile); the Iglu extension (§12.20, row 22) will.
 	sent := true
 	if s.Notices != nil {
-		sent, err = s.Notices.SendOnce(ctx, "igloo:"+id.String()+"/pins:"+dir+":"+strings.Join(told, " "), []string{owner.String()}, notify.Notice{
+		said := sha256.Sum256([]byte(strings.Join(told, " ")))
+		sent, err = s.Notices.SendOnce(ctx, "igloo:"+id.String()+"/pins:"+dir+":"+hex.EncodeToString(said[:8]), []string{owner.String()}, notify.Notice{
 			Kind: notify.IglooRuntimeFallback, Severity: "warning", Link: "/?igloo=" + id.String(),
 			Title: dir + " pins a language version that is not allowed",
 			Body:  strings.Join(told, " ") + " To ask for it, request access to Language versions in the igloo's Edit settings.",

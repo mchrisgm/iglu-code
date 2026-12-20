@@ -489,7 +489,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 20e4 | Jupyter kernels for each Python and R version (D-423) | §12.22 | in review (#271) |
 | 20f | Repo pins | §12.22 | in progress (D-424) |
 | 20f1 | Pins read at clone; allowed ones installed, others fall back to the nearest allowed with a notice | §12.22 | in review (#271) |
-| 20f2 | The fallback warning in the terminal and the Iglu extension; R and .NET pins | §12.20, §12.22 | in progress on the row branch: pins re-read at each start and the terminal warning built (D-429); the extension's warning comes with row 22 |
+| 20f2 | The fallback warning in the terminal and the Iglu extension; R and .NET pins | §12.20, §12.22 | built on the row branch (D-429, D-430); the Iglu extension's warning comes with row 22 |
 | 20g | Upgrades: staged patch rollout, opt-in minor upgrades, blocked grace | §12.22 | in progress (D-425) |
 | 20g1 | Blocked-version grace period: owner notices, switch at the next start after a save point. Gap: the mock seeds no igloo inside the grace period (§30) | §12.22 | in review (#271) |
 | 20g2 | Opt-in minor upgrade on the igloo's Settings, with the dirty-work check and a snapshot (D-427) | §12.22 | built on the row branch |

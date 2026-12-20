@@ -168,4 +168,6 @@ func (f Fake) ApplyRuntimes(_ context.Context, req RuntimesRequest) (RuntimesApp
 }
 
 // Pins reports no repository pins.
-func (Fake) Pins(context.Context) (Pins, error) { return Pins{Repos: map[string]map[string]string{}}, nil }
+func (Fake) Pins(context.Context) (Pins, error) {
+	return Pins{Repos: map[string]map[string]string{}}, nil
+}

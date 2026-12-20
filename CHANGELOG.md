@@ -11,6 +11,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- R and .NET versions pinned by a repository are used inside that repository.
 - Repository pins are read again at each start, and a terminal opened in a repository
   that pins a version policy does not allow says which allowed version is used.
 - Newly published language patches roll out on their own to igloos with automatic
