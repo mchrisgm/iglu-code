@@ -26,7 +26,7 @@ export const authTypes: { id: PackageRegistryAuth; label: string }[] = [
 export type RegistryDraft = Omit<PackageRegistry, 'host' | 'version' | 'updated_at'>
 
 export function draftOf(r: PackageRegistry | undefined): RegistryDraft {
-  if (!r) return { id: '', name: '', ecosystem: 'pip', url: '', auth: 'none', secret_name: '', trusted_host: false, public_upstream: false, notes: '', enabled: true }
+  if (!r) return { id: '', name: '', ecosystem: 'pip', url: '', auth: 'none', secret_name: '', ca_bundle: '', trusted_host: false, public_upstream: false, notes: '', enabled: true }
   const { host: _host, version: _version, updated_at: _updated, ...draft } = r
   return draft
 }
@@ -44,7 +44,7 @@ const flag = (v: unknown): v is boolean => typeof v === 'boolean'
 export function keptRegistry(kept: unknown): RegistryDraft | undefined {
   if (typeof kept !== 'object' || kept === null) return undefined
   const d = kept as Record<string, unknown>
-  if (![d.id, d.name, d.url, d.secret_name, d.notes].every(text) || ![d.trusted_host, d.public_upstream, d.enabled].every(flag)) return undefined
+  if (![d.id, d.name, d.url, d.secret_name, d.ca_bundle, d.notes].every(text) || ![d.trusted_host, d.public_upstream, d.enabled].every(flag)) return undefined
   if (!ecosystems.some((e) => e.id === d.ecosystem) || !authTypes.some((a) => a.id === d.auth)) return undefined
   return d as RegistryDraft
 }
