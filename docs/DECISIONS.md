@@ -4195,13 +4195,32 @@ with §18 (P2), which is what it serves.
   keyrings). Every key came from an admin, and this needs no mapping of keys to
   registries when profiles merge. The agent removes an `iglu-*.asc` that was not sent
   and leaves other packages' keys alone; nothing restarts, apt reads keys when it runs.
+- **3e6, locked settings**: the agent writes the user-level files (list in
+  `docs/admin/packages.md`) root-owned with a one-line comment, or a bare root element
+  where the format is XML, and Go's env file empty since it has no comments. It sets
+  `FS_IMMUTABLE_FL` by ioctl on the open file where the container allows it, and
+  carries on without it where not.
+- **Through `os.Root` on the home folder**, so a link the person plants (`~/.pip` to
+  `/etc`) never leads the root-run agent out of their home. A folder it makes is owned
+  like the home folder, so `~/.config` stays theirs.
+- **The person's own file is set aside**, not deleted, on the first lock, and put back
+  on unlock; files changed later are drift and are replaced without being kept.
+- **Drift reaches Iglu through `GET /status`**: the agent rechecks every five minutes
+  and keeps the paths it fixed; the reconcile pass of a locked igloo asks for them and
+  audits them as `igloo.reconcile` (`what: package_config`). Taking them clears them,
+  so drift found as an audit write fails is lost until it recurs (a `shortcut:` note).
+- **The lock and `packages.allow_public_registries` are read from the owner's
+  entitlements**, not the igloo's settings: neither has the igloo scope, so the
+  settings never held them. This also fixes 3c2, where Debian's apt sources were never
+  turned off for that reason.
 
 ## D-168: Key Vault secrets and personal secrets (§12.10)
 
 - **Row 4 splits in six**: 4a the secrets catalogue and its admin API; 4b the Key Vault
-  client and a fake vault for mock mode; 4c delivery to igloos (the dialog's choice,
-  `POST /apply-secrets`, the tmpfs file, refresh and the reconcile loop); 4d personal
-  secrets; 4e registry credentials on tmpfs; 4f the catalogue pages.
+  client, a fake vault for mock mode, and delivery at first configure and every start
+  (`POST /apply-secrets`, the tmpfs file, the fetch audit); 4c the dialog's choice,
+  Refresh secrets and the reconcile loop removing what is no longer allowed; 4d
+  personal secrets; 4e registry credentials on tmpfs; 4f the catalogue pages.
 - **The catalogue keeps names, never values.** `secrets_catalog` has the columns §12.10
   lists plus `version` and timestamps. The API has no field for a value and the audit
   record holds the name, vault name and variable only.
@@ -4224,6 +4243,31 @@ with §18 (P2), which is what it serves.
   work (D-201 on); these operations join its list of governed operations when both are
   on main.
 - **A merged user's ownership moves** to the user kept, like egress sets.
+- **Patterns match the catalogue id**, with Go's `path.Match` globs (`market-*`). The
+  id is a fixed slug; names have spaces and case and can be renamed, which would
+  silently change what a policy grants.
+- **4b, the vault**: Azure's own Go SDK (`azsecrets` 1.5.1, `azidentity` 1.15.0, read
+  from their docs and source). `GetSecret` with an empty version reads the current
+  one; a 404 means the vault has no such secret. The identity is the standard Azure
+  variables: a client secret or certificate through `EnvironmentCredential`, otherwise
+  `ManagedIdentityCredential` (user-assigned when `AZURE_CLIENT_ID` is set). Not
+  `DefaultAzureCredential`, which would also try developer sign-ins such as the Azure
+  CLI and could borrow a person's access on a misconfigured server. Without
+  `AZURE_KEYVAULT_URL` Iglu starts, and any secret an igloo asks for fails its fetch.
+- **4b, which secrets go**: catalogue entries matched both by the igloo's
+  `secrets.secret_names` and by the owner's entitlement, read at delivery, so a choice
+  left after the entitlement went gets nothing.
+- **4b, a missing secret does not stop the igloo**: it is audited as a failed
+  `secret.fetch` and left out, and the others are delivered.
+- **4b, the file is shell, and nothing restarts**: `/run/iglu/secrets.env` holds
+  `export NAME='value'` lines (single quotes, `'` written as `'\''`), sourced by
+  `/etc/profile.d/iglu-secrets.sh` and `/etc/bash.bashrc` in the template. It is not
+  an `EnvironmentFile=` of code-server, because restarting code-server for a rotated
+  secret would end open terminals; new terminals read the file instead. The agent
+  refuses to write the file unless its folder is tmpfs (`statfs`), and writes it
+  `O_EXCL` as `dev`'s, mode 600, then renames it into place.
+- **4b, "wiped from memory"**: Go strings cannot be overwritten. Values live only in
+  the delivery call and nothing keeps a reference after it; marked as a `shortcut:`.
 
 ## D-200: Migrations may land out of number order (§15.4, §27)
 
@@ -4690,6 +4734,23 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **Not yet in the image**: mise runtimes (row 20), the editor integrations (row 22),
   code-quality hooks (row 23), the credential helper (row 5) and the `iglu-data` helpers
   (row 6). Each row adds its part to `provision.sh`.
+
+## D-404: the admin Templates page (§12.7)
+
+- **One page, no detail page.** Each template is a section with its versions as rows,
+  newest first, so an admin compares versions side by side. The worst findings sit in
+  a disclosure on the row.
+- **Status changes ask first.** Each change opens a dialog saying what happens to new
+  and existing igloos, and how many igloos use the version. Block is the danger button.
+- **Readers see everything but the buttons.** The page needs `policies.read`, like the
+  list API; the buttons need `catalog.templates.manage`.
+- **No SBOM download on the page.** The spec does not ask for one there; the SBOM stays
+  in the database for the configuration export (row 8).
+- **Mock mode seeds a second version.** Base 2026.11.1, built a month earlier, is
+  deprecated with two fixable criticals, and both versions carry made-up scans, so the
+  page and its browser test show a real history. `UpsertTemplate` gained an optional
+  `built_at` for it. Only the desktop browser test changes the old version's status, so
+  the two viewport runs never race.
 
 
 
