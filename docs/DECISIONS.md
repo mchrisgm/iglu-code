@@ -4164,6 +4164,14 @@ with §18 (P2), which is what it serves.
   `packages.env`, only when a bundle is written. apt, Go, .NET and R read the store
   already; Java needs `ca-certificates-java` in the template.
 - **apply-config takes up to 4 MB** (was 64 KB), since one bundle may be 64 KB.
+- **3e3, the pages** follow the registries pages: a list, one bundle read-only until
+  Edit, the same save bar, step-up and delete dialog. The PEM is a monospace text area;
+  the server's refusal shows beside it. Each certificate shows its subject, issuer
+  ("itself" when self-signed), end date and fingerprint, with **Expired**, **Expires
+  soon** (30 days, a choice of ours) and **Not a CA** badges, because the server
+  accepts those (above). The registry form offers the bundles in a list with "None".
+- **The browser test's certificate is a committed `.crt` fixture**, self-signed with a
+  key that was thrown away; `.pem` stays ignored so no key is committed by mistake.
 
 ## D-200: Migrations may land out of number order (§15.4, §27)
 

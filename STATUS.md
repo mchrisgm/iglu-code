@@ -4,12 +4,13 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 3e3, the CA bundles pages (§9.1).
+**Next task:** P1 row 3e4, test connection (§9.1).
 
 ## Open pull requests
 
 - Row 3e1: the CA bundle catalogue and a registry's bundle (§9.1).
 - Row 3e2: CA bundles installed in igloos (§9.1, §9.3).
+- Row 3e3: the CA bundles pages (§9.1).
 
 ## Merged pull requests
 
@@ -395,7 +396,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 3d2 | The registry profiles pages, with the file preview | §9.2 | done (#183) |
 | 3e1 | The CA bundle catalogue and a registry's bundle | §9.1 | in review |
 | 3e2 | CA bundles installed in igloos, and each tool pointed at them | §9.1, §9.3 | in review |
-| 3e3 | The CA bundles pages, and the bundle on a registry's page | §9.1 | |
+| 3e3 | The CA bundles pages, and the bundle on a registry's page | §9.1 | in review |
 | 3e4 | Test connection | §9.1 | |
 | 3e5 | The apt signing key | §9.2, §9.3 | |
 | 3e6 | Locked settings: user-level overrides and their drift check | §9.3 | |
