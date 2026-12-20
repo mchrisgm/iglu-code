@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -11,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
@@ -46,9 +48,45 @@ func registerMockTemplate(ctx context.Context, pool *pgxpool.Pool) error {
 	}); err != nil {
 		return err
 	}
-	return q.SetTemplateEnrolKey(ctx, store.SetTemplateEnrolKeyParams{
+	if err := q.SetTemplateEnrolKey(ctx, store.SetTemplateEnrolKeyParams{
 		ID: "base", Version: "2026.12.1", BuildID: mockBuildID, EnrolKeyHash: agentapi.Hash(mockEnrolKey),
-	})
+	}); err != nil {
+		return err
+	}
+	// Last month's build, deprecated by its scan, so the Templates page
+	// shows a version history and findings (spec §12.7).
+	if err := q.UpsertTemplate(ctx, store.UpsertTemplateParams{
+		ID: "base", Version: "2026.11.1", Name: "Base", Description: "Debian with code-server and the Iglu agent.",
+		Flavour: "base", Status: "deprecated", Vmid: mockTemplate - 1,
+		BuiltAt: pgtype.Timestamptz{Time: time.Now().AddDate(0, -1, 0), Valid: true},
+	}); err != nil {
+		return err
+	}
+	for version, sum := range mockScans {
+		raw, err := json.Marshal(sum)
+		if err != nil {
+			return err
+		}
+		if _, err := q.StoreTemplateScan(ctx, store.StoreTemplateScanParams{ID: "base", Version: version, Summary: raw}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// mockScans are made-up vulnerability summaries of the mock templates.
+var mockScans = map[string]igloos.ScanSummary{
+	"2026.12.1": {Scanner: "trivy", Counts: map[string]int{"high": 1, "medium": 3, "low": 12}, Fixable: map[string]int{"medium": 1, "low": 2},
+		Top: []igloos.CVE{
+			{ID: "CVE-2026-41001", Package: "libexample1", Installed: "1.2.3-1", Severity: "high"},
+			{ID: "CVE-2026-41002", Package: "libsample2", Installed: "0.9.1-4", Fixed: "0.9.1-5", Severity: "medium"},
+		}},
+	"2026.11.1": {Scanner: "trivy", Counts: map[string]int{"critical": 2, "high": 5, "medium": 9, "low": 20}, Fixable: map[string]int{"critical": 2, "high": 3, "medium": 4},
+		Top: []igloos.CVE{
+			{ID: "CVE-2026-40001", Package: "libssl-mock", Installed: "3.0.11-1", Fixed: "3.0.15-1", Severity: "critical"},
+			{ID: "CVE-2026-40002", Package: "zlib-mock", Installed: "1.2.13-1", Fixed: "1.2.13-2", Severity: "critical"},
+			{ID: "CVE-2026-40003", Package: "libexample1", Installed: "1.2.2-1", Fixed: "1.2.3-1", Severity: "high"},
+		}},
 }
 
 // mockDial reaches the mock agent, whatever the igloo. Every mock igloo
