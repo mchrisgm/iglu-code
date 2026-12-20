@@ -376,3 +376,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   (`deploy/prometheus/alerts.yml`: Iglu down, a readiness check failing, the queue stuck
   for 15 minutes, Proxmox errors, a stale worker, cluster storage nearly full).
   `/metrics` now includes `iglu_ready{check}`, the outcome of each readiness check.
+- Admins can list every template version with the igloos on it and mark a version
+  current, deprecated or blocked (`/api/admin/templates`). See
+  [Template versions](docs/admin/templates.md).
