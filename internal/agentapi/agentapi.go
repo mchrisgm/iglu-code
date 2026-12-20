@@ -5,6 +5,7 @@
 package agentapi
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -17,6 +18,7 @@ import (
 	"io"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -309,3 +311,72 @@ func (c *Client) call(ctx context.Context, hc *http.Client, method, path string,
 	}
 	return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out)
 }
+
+// LogUnit is a unit whose journal GET /logs/stream reads (spec §19.5): the
+// agent, code-server, the static server, managed site processes and jobs.
+var LogUnit = regexp.MustCompile(`^(iglu-agent|code-server|iglu-static|iglu-site-[a-z0-9][a-z0-9-]{0,62}|iglu-job-[a-z0-9][a-z0-9-]{0,62})$`)
+
+// LogBacklog is how many recent lines GET /logs/stream sends when no since
+// is given.
+const LogBacklog = 200
+
+// LogLine is one line of GET /logs/stream, sent as JSON lines. Secret values
+// the agent injected and common token patterns are masked before it leaves
+// the igloo.
+type LogLine struct {
+	TS    time.Time `json:"ts"`
+	Level string    `json:"level"` // DEBUG, INFO, WARN or ERROR
+	Unit  string    `json:"unit"`
+	Msg   string    `json:"msg"`
+}
+
+// LogStream implements GET /logs/stream?unit=&since=&follow=1, calling fn for
+// each line until the stream ends, ctx ends or fn fails. A zero since means
+// the last LogBacklog lines.
+func (c *Client) LogStream(ctx context.Context, unit string, since time.Time, follow bool, fn func(LogLine) error) error {
+	q := url.Values{"unit": {unit}}
+	if !since.IsZero() {
+		q.Set("since", since.UTC().Format(time.RFC3339))
+	}
+	if follow {
+		q.Set("follow", "1")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/logs/stream?"+q.Encode(), nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.control)
+	req.Header.Set(TimeHeader, strconv.FormatInt(c.Now().Unix(), 10))
+	stream := *c.hc
+	stream.Timeout = 0 // a followed stream lasts as long as ctx
+	resp, err := stream.Do(req)
+	if err != nil {
+		return fmt.Errorf("the agent cannot be reached: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 == 4 && resp.StatusCode != http.StatusUnauthorized {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return &Refused{Status: resp.StatusCode, Message: strings.TrimSpace(string(msg))}
+	}
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("the agent answered %s to GET /logs/stream", resp.Status)
+	}
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 0, 64<<10), MaxLogLine*2)
+	for sc.Scan() {
+		var l LogLine
+		if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
+			return fmt.Errorf("the agent sent a log line that is not JSON: %w", err)
+		}
+		if err := fn(l); err != nil {
+			return err
+		}
+	}
+	if ctx.Err() != nil {
+		return nil
+	}
+	return sc.Err()
+}
+
+// MaxLogLine is the longest message GET /logs/stream sends; longer ones are cut.
+const MaxLogLine = 16 << 10

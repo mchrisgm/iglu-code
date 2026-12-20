@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -119,7 +121,7 @@ func TestConsoleFilterAndTopics(t *testing.T) {
 	if got, err := ParseTopics([]string{"igloos", "igloos", "events"}); err != nil || len(got) != 2 {
 		t.Errorf("ParseTopics = %v %v", got, err)
 	}
-	for _, bad := range []string{"logs:platform", "alerts", ""} {
+	for _, bad := range []string{"logs:data", "alerts", ""} {
 		if _, err := ParseTopics([]string{bad}); err == nil {
 			t.Errorf("topic %q accepted", bad)
 		}
@@ -148,5 +150,36 @@ func TestSeatsCapConsoles(t *testing.T) {
 	}
 	if _, err := s.Take("c"); !errors.Is(err, ErrTooMany) {
 		t.Fatal("a seat was freed twice")
+	}
+}
+
+func TestConsoleTailsLogsFromWhereTheyWereSubscribed(t *testing.T) {
+	ring := platformlog.New(1000)
+	_, _ = ring.Write([]byte(`{"level":"INFO","msg":"before"}` + "\n"))
+	rec := &recorder{got: make(chan sent, 100)}
+	control := make(chan Control)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c := Console{Sampler: NewSampler((&fakeSources{now: time.Unix(1000, 0)}).sources()), Send: rec.send, Every: 5 * time.Millisecond,
+		Topics: []string{"logs:platform", "logs:audit"},
+		Reach:  func(context.Context) (Reach, error) { return Reach{Everywhere: true}, nil },
+		Logs: func(context.Context) (map[string]LogSource, error) {
+			return map[string]LogSource{"logs:platform": platformlog.Source{Ring: ring}}, nil
+		}}
+	go func() { _ = c.Run(ctx, control) }()
+
+	// The audit source is not the viewer's: refused once, by name.
+	if e := rec.wait(t, "error").data.(map[string]string); e["topic"] != "logs:audit" || e["error"] != "forbidden" {
+		t.Fatalf("error = %v", e)
+	}
+	time.Sleep(20 * time.Millisecond) // the tail starts after the first tick
+	var burst []byte
+	for i := range MaxLogLines + 5 {
+		burst = fmt.Appendf(burst, `{"level":"INFO","msg":"line %d"}`+"\n", i)
+	}
+	_, _ = ring.Write(burst) // in one write, so one tick sees them all
+	b := rec.wait(t, "log").data.(LogBatch)
+	if b.Topic != "logs:platform" || len(b.Lines) != MaxLogLines || b.Skipped != 5 || b.Lines[0].Msg != "line 5" {
+		t.Fatalf("batch: %s, %d lines from %q, skipped %d", b.Topic, len(b.Lines), b.Lines[0].Msg, b.Skipped)
 	}
 }
