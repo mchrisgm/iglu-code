@@ -144,7 +144,7 @@ func (x auditExport) VisitExportAuditEventsResponse(w http.ResponseWriter) error
 	}
 	if err != nil {
 		// The status is sent; a cut-short file is all that can be done.
-		slog.ErrorContext(x.ctx, "audit export stopped", "error", err.Error())
+		slog.ErrorContext(x.ctx, "audit export stopped", "event", "audit.export_stopped", "error", err.Error())
 	}
 	return nil
 }

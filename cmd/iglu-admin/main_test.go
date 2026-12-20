@@ -12,6 +12,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
 )
@@ -194,5 +195,128 @@ func TestInternalCAPrintsOneStableCertificate(t *testing.T) {
 	}
 	if _, after, _ := admin(map[string]string{"IGLU_DATABASE_URL": url, "IGLU_ENC_KEYS": newKey}, "internal-ca"); after != first {
 		t.Error("after rotation the CA cannot be read with the new key alone")
+	}
+}
+
+func TestTemplateImportScanStoresTheSummaryDeprecatesAndAlertsAdmins(t *testing.T) {
+	ctx := context.Background()
+	url := databaseWithToken(t)
+	pool, err := store.Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if err := roles.Sync(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO templates (id, version, name, flavour, vmid) VALUES ('base', '2026.12.1', 'Base', 'base', 9000);
+		INSERT INTO role_assignments (role_id, principal_type, principal_id) SELECT r.id, 'user', u.id::text FROM roles r, users u WHERE r.name = 'admin'`); err != nil {
+		t.Fatal(err)
+	}
+	report := `{"SchemaVersion": 2, "Results": [{"Target": "debian", "Vulnerabilities": [
+		{"VulnerabilityID": "CVE-2024-0001", "PkgName": "openssl", "InstalledVersion": "3.0.11-1", "FixedVersion": "3.0.15-1", "Severity": "CRITICAL"},
+		{"VulnerabilityID": "CVE-2024-0003", "PkgName": "curl", "InstalledVersion": "7.88.1", "Severity": "HIGH"}]}]}`
+	env := map[string]string{"IGLU_DATABASE_URL": url, "IGLU_ENC_KEYS": oldKey, "stdin": report}
+
+	code, out, errs := admin(env, "template", "import-scan", "--id", "base", "--version", "2026.12.1")
+	if code != 0 || !strings.Contains(out, "1 critical, 1 high") || !strings.Contains(out, "now deprecated") {
+		t.Fatalf("code %d\n%s\n%s", code, out, errs)
+	}
+	var status, audited, notice string
+	if err := pool.QueryRow(ctx, `SELECT (SELECT status FROM templates WHERE id = 'base'),
+		(SELECT details_json::text FROM audit_events WHERE action = 'template.scan'),
+		(SELECT title FROM notifications WHERE kind = 'alert.template_vulnerable')`).Scan(&status, &audited, &notice); err != nil {
+		t.Fatal(err)
+	}
+	if status != "deprecated" || !strings.Contains(audited, `"deprecated": true`) || !strings.Contains(notice, "base 2026.12.1") {
+		t.Errorf("status %q, audit %s, notice %q", status, audited, notice)
+	}
+
+	// A rescan stores the newer summary and alerts nobody again.
+	if code, out, _ := admin(env, "template", "import-scan", "--id", "base", "--version", "2026.12.1"); code != 0 || strings.Contains(out, "now deprecated") {
+		t.Errorf("rescan: %d %s", code, out)
+	}
+	var notices int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE kind = 'alert.template_vulnerable'`).Scan(&notices); err != nil || notices != 1 {
+		t.Errorf("%d notices, %v", notices, err)
+	}
+
+	for what, args := range map[string][]string{
+		"no version":        {"template", "import-scan", "--id", "base"},
+		"a missing version": {"template", "import-scan", "--id", "base", "--version", "1"},
+	} {
+		if code, _, _ := admin(env, args...); code == 0 {
+			t.Errorf("%s was accepted", what)
+		}
+	}
+	env["stdin"] = `{"spdxVersion": "SPDX-2.3"}`
+	if code, _, errs := admin(env, "template", "import-scan", "--id", "base", "--version", "2026.12.1"); code != 1 || !strings.Contains(errs, "Grype") {
+		t.Errorf("another scanner's report gave %d %s", code, errs)
+	}
+}
+
+func TestTemplateRegisterImportsTheManifestAndSBOM(t *testing.T) {
+	ctx := context.Background()
+	url := databaseWithToken(t)
+	dir := t.TempDir()
+	manifest := filepath.Join(dir, "manifest.json")
+	sbom := filepath.Join(dir, "sbom.cdx.json")
+	if err := os.WriteFile(manifest, []byte(`{"code-server": "4.96.4", "agent": "1.2.0", "dpkg": [{"name": "git", "version": "1:2.39.5-0+deb12u1", "arch": "amd64"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(sbom, []byte(`{"bomFormat": "CycloneDX", "specVersion": "1.6", "components": [{"type": "library", "name": "syft-found"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	key := strings.Repeat("k", 40) + "\n"
+	register := func(version string, extra ...string) (int, string) {
+		args := append([]string{"template", "register", "--id", "base", "--version", version, "--vmid", "9000", "--build-id", "b" + version, "--name", "Base"}, extra...)
+		code, _, errs := admin(map[string]string{"IGLU_DATABASE_URL": url, "stdin": key}, args...)
+		return code, errs
+	}
+	if code, errs := register("1", "--manifest", manifest, "--sbom", sbom); code != 0 {
+		t.Fatalf("with an SBOM: %d %s", code, errs)
+	}
+	if code, errs := register("2", "--manifest", manifest); code != 0 {
+		t.Fatalf("without an SBOM: %d %s", code, errs)
+	}
+	pool, err := store.Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	rows, err := pool.Query(ctx, `SELECT version, agent_version, package_manifest_json->>'code-server', sbom_ref, sbom_json->>'bomFormat', sbom_json->'components'->0->>'name'
+		FROM templates ORDER BY version`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for rows.Next() {
+		var version, agent, codeServer, ref, format, first string
+		if err := rows.Scan(&version, &agent, &codeServer, &ref, &format, &first); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(ref, "sha256:") || len(ref) != 71 {
+			t.Errorf("version %s: sbom_ref %q", version, ref)
+		}
+		got = append(got, strings.Join([]string{version, agent, codeServer, format, first}, " "))
+	}
+	if strings.Join(got, "|") != "1 1.2.0 4.96.4 CycloneDX syft-found|2 1.2.0 4.96.4 CycloneDX git" {
+		t.Errorf("stored %q", got)
+	}
+
+	bad := filepath.Join(dir, "spdx.json")
+	if err := os.WriteFile(bad, []byte(`{"spdxVersion": "SPDX-2.3"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for what, extra := range map[string][]string{
+		"an SPDX SBOM":          {"--manifest", manifest, "--sbom", bad},
+		"an SBOM, no manifest":  {"--sbom", sbom},
+		"a manifest that isn't": {"--manifest", bad},
+		"a missing file":        {"--manifest", filepath.Join(dir, "none.json")},
+	} {
+		if code, _ := register("3", extra...); code == 0 {
+			t.Errorf("%s was accepted", what)
+		}
 	}
 }

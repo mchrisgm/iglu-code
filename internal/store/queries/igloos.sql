@@ -47,11 +47,13 @@ RETURNING id;
 -- name: ClaimQueuedIgloo :one
 -- Takes the igloo that has waited longest off the provision queue. SKIP
 -- LOCKED lets every Iglu instance take a different one.
-UPDATE igloos SET status = 'creating', status_detail = '', error = '', status_at = now()
-WHERE id = (
-    SELECT id FROM igloos WHERE status = 'queued' ORDER BY created_at, id
+-- waited_seconds is how long it was queued, for /metrics (spec §19.2).
+WITH next AS (
+    SELECT id, status_at FROM igloos WHERE status = 'queued' ORDER BY created_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-RETURNING id;
+UPDATE igloos i SET status = 'creating', status_detail = '', error = '', status_at = now()
+FROM next WHERE i.id = next.id
+RETURNING i.id, extract(epoch FROM now() - next.status_at)::float8 AS waited_seconds;
 
 -- name: ProvisionPlan :one
 -- What provisioning needs to know about one igloo and its template.
@@ -134,8 +136,10 @@ WHERE i.status = 'starting' AND i.agent_token_hash IS NULL AND i.ip IS NOT NULL 
 
 -- name: RegisterTemplate :exec
 -- Registers a built template version with its enrolment key (spec §12.7).
-INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version)
-VALUES (@id, @version, @name, @description, @flavour, @vmid, @build_id, @enrol_key_hash, @agent_version);
+INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version,
+    package_manifest_json, sbom_ref, sbom_json)
+VALUES (@id, @version, @name, @description, @flavour, @vmid, @build_id, @enrol_key_hash, @agent_version,
+    @package_manifest_json, @sbom_ref, @sbom_json);
 
 -- name: SetTemplateEnrolKey :exec
 -- Gives the mock template a build id and enrolment key (spec §30).
@@ -271,10 +275,22 @@ SELECT status, count(*)::int AS igloos FROM igloos GROUP BY status;
 SELECT template_id, template_version, count(*)::int AS igloos FROM igloos
 WHERE template_id <> '' GROUP BY template_id, template_version;
 
+-- name: IglooTimeline :many
+-- An igloo's events of the given kinds, newest first, before the event id
+-- @before (0 for the newest), with the display name of whoever caused each
+-- (spec §19.3).
+SELECT e.id, e.ts, e.kind, e.data_json, coalesce(u.display_name, '')::text AS by_name
+FROM igloo_events e
+LEFT JOIN users u ON u.id::text = e.data_json->>'by'
+WHERE e.igloo_id = @igloo_id AND e.kind = ANY(@kinds::text[]) AND (@before::bigint = 0 OR e.id < @before::bigint)
+ORDER BY e.id DESC
+LIMIT @lim;
+
 -- name: TemplateVersions :many
 -- Every template version, newest build first within a template, with the
 -- igloos built from it (spec §12.7).
 SELECT t.id, t.version, t.name, t.description, t.flavour, t.status, t.vmid, t.built_at, t.agent_version, t.blocked_at,
+       t.scanned_at, t.vuln_summary_json,
        (SELECT count(*) FROM igloos i WHERE i.template_id = t.id AND i.template_version = t.version) AS igloos
 FROM templates t ORDER BY t.id, t.built_at DESC, t.version DESC;
 
@@ -282,6 +298,15 @@ FROM templates t ORDER BY t.id, t.built_at DESC, t.version DESC;
 -- The grace period of a blocked version counts from when it was first blocked.
 UPDATE templates t SET status = @status,
     blocked_at = CASE WHEN @status = 'blocked' THEN coalesce(t.blocked_at, now()) END
+FROM (SELECT status FROM templates WHERE id = @id AND version = @version FOR UPDATE) was
+WHERE t.id = @id AND t.version = @version
+RETURNING was.status AS was;
+
+-- name: StoreTemplateScan :one
+-- Keeps a version's newest vulnerability summary; a current version is
+-- deprecated when the caller found it over the threshold (spec §12.7).
+UPDATE templates t SET vuln_summary_json = @summary, scanned_at = now(),
+    status = CASE WHEN @deprecate::boolean AND t.status = 'current' THEN 'deprecated' ELSE t.status END
 FROM (SELECT status FROM templates WHERE id = @id AND version = @version FOR UPDATE) was
 WHERE t.id = @id AND t.version = @version
 RETURNING was.status AS was;

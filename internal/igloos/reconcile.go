@@ -15,6 +15,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/registry"
@@ -74,6 +75,7 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock($1)", reconcileKey).Scan(&mine); err != nil || !mine {
 			return err
 		}
+		defer func(start time.Time) { metrics.ReconcileDuration.Observe(time.Since(start).Seconds()) }(time.Now())
 		r.deleteLongSuspended(ctx)
 		targets, err := store.New(r.svc.pool).ReconcileTargets(ctx)
 		if err != nil {
@@ -85,7 +87,7 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 			wg.Go(func() {
 				for t := range work {
 					if err := r.one(ctx, t); err != nil {
-						slog.Error("an igloo could not be reconciled", "igloo", t.ID.String(), "error", err.Error())
+						slog.Error("an igloo could not be reconciled", "event", "reconcile.failed", "igloo_id", t.ID.String(), "error", err.Error())
 					}
 				}
 			})
@@ -106,12 +108,12 @@ func (r *Reconciler) deleteLongSuspended(ctx context.Context) {
 	before := r.svc.Now().AddDate(0, 0, -r.svc.days("identity.suspended_delete_days"))
 	ids, err := store.New(r.svc.pool).IgloosOfLongSuspended(ctx, pgtype.Timestamptz{Time: before, Valid: true})
 	if err != nil {
-		slog.Error("igloos of suspended people could not be listed", "error", err.Error())
+		slog.Error("igloos of suspended people could not be listed", "event", "reconcile.suspended_list_failed", "error", err.Error())
 		return
 	}
 	for _, id := range ids {
 		if _, err := r.svc.Delete(ctx, id.String(), audit.Event{Details: map[string]any{"reason": "the owner has been suspended too long"}}); err != nil {
-			slog.Error("a suspended person's igloo could not be deleted", "igloo", id.String(), "error", err.Error())
+			slog.Error("a suspended person's igloo could not be deleted", "event", "reconcile.suspended_delete_failed", "igloo_id", id.String(), "error", err.Error())
 		}
 	}
 }
@@ -387,6 +389,7 @@ func (r *Reconciler) packageDrift(ctx context.Context, t store.ReconcileTargetsR
 
 // fixed records one correction as an igloo event and in the audit log.
 func (r *Reconciler) fixed(ctx context.Context, t store.ReconcileTargetsRow, what string, changes map[string]any) error {
+	metrics.ReconcileCorrections.WithLabelValues(what).Inc()
 	data, err := json.Marshal(map[string]any{"what": what, "changes": changes})
 	if err != nil {
 		return err

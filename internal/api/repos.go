@@ -56,7 +56,7 @@ func (s *Server) ListRepoBranches(ctx context.Context, request ListRepoBranchesR
 	case errors.Is(err, source.ErrNoRepo):
 		return noRepo, nil
 	case err != nil:
-		slog.WarnContext(ctx, "the branches could not be listed", "provider", request.Params.Provider, "error", err.Error())
+		slog.WarnContext(ctx, "the branches could not be listed", "event", "source.branches_failed", "provider", request.Params.Provider, "error", err.Error())
 		return ListRepoBranches502JSONResponse{Error: "provider_unavailable", Message: "The branches could not be listed just now. Try again in a minute."}, nil
 	}
 	return ListRepoBranches200JSONResponse{Branches: branches}, nil

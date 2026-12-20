@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useOutletContext } from 'react-router'
+import { Link, useOutletContext } from 'react-router'
 import { ApiError, deleteJSON, getJSON, postJSON, sendJSON, type Me } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
@@ -131,7 +131,11 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
   return (
     <Card
       className="igloo"
-      title={igloo.name}
+      title={
+        <Link to={`/igloos/${igloo.id}`} data-tour="igloo-details">
+          {igloo.name}
+        </Link>
+      }
       aside={<StatusBadge tone={statusTone(igloo.status)}>{statusLabel(igloo.status)}</StatusBadge>}
       data-tour="igloo-card"
     >
