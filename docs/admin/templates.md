@@ -49,6 +49,13 @@ the `iglu-data` helpers. Each arrives with its feature.
 
 ## Seeing the versions
 
+**Admin → Templates** shows each template with its versions, newest first: the status,
+when it was built, its container, the agent inside it, how many igloos use it, and the
+newest scan's findings by severity (critical and high in red), with the worst ones
+behind **Worst findings**. People with `catalog.templates.manage` also get **Make
+current**, **Deprecate** and **Block** on each version; each asks for confirmation and
+says what happens to new and existing igloos.
+
 `GET /api/admin/templates` lists every version of every template, newest build first,
 with its status, its container on Proxmox, when it was built, the agent inside it and
 how many igloos were built from it. It needs `policies.read`, because policy editors
