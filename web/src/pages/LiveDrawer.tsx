@@ -1,0 +1,145 @@
+import { useRef, useState } from 'react'
+import { Link } from 'react-router'
+import { ApiError, sendJSON } from '../api/client'
+import { Button, Dialog, StatusBadge, TextField } from '../components'
+import { Disk, Events, Usage } from './IglooPage'
+import { statusTone, type IglooStatus } from './iglooView'
+import { kindText, liveStatus, primaryGroup, type LiveIgloo } from './liveView'
+import { StepUp } from './StepUp'
+import './igloo-page.css'
+
+type Action = 'start' | 'stop' | 'finish' | 'message'
+
+const confirmText: Record<Exclude<Action, 'message'>, { label: string; text: (ig: LiveIgloo) => string; verb: string }> = {
+  start: { label: 'Start', verb: 'Starting', text: (ig) => `${ig.name} starts with the size its settings ask for. ${ig.owner} can open it as soon as it is running.` },
+  stop: { label: 'Stop', verb: 'Stopping', text: (ig) => `Running programs in ${ig.name} stop. Its disk is kept, so ${ig.owner}’s files are safe, and they can start it again.` },
+  finish: {
+    label: 'Save and stop',
+    verb: 'Saving',
+    text: (ig) => `${ig.name} is saved as a save point and stops, so it holds no processors or memory. Work not pushed to a repository is kept in the save point. ${ig.owner} resumes it with Start.`,
+  },
+}
+
+/** One igloo in the live console: its facts, row actions, charts, disk and events (spec §19.5). */
+export function LiveDrawer({ igloo: ig, onClose }: { igloo: LiveIgloo; onClose: () => void }) {
+  const [doing, setDoing] = useState<Action>()
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<string>()
+  const [failed, setFailed] = useState<string>()
+  const [askSignIn, setAskSignIn] = useState(false)
+  const [text, setText] = useState('')
+  // One key per action: a retry after a dropped answer is not a second request.
+  const key = useRef(crypto.randomUUID())
+  const running = ig.status === 'running'
+  const startable = ig.status === 'stopped' || ig.status === 'saved'
+
+  const fail = (fallback: string) => (error: unknown) => {
+    setBusy(false)
+    key.current = crypto.randomUUID()
+    const { code, detail } = error instanceof ApiError ? error : new ApiError(0)
+    if (code === 'step_up_required') setAskSignIn(true)
+    else setFailed(detail || fallback)
+  }
+  const act = (what: Exclude<Action, 'message'>) => {
+    setBusy(true)
+    setFailed(undefined)
+    // An admin cannot push someone else's work, so saving keeps it rather than refusing.
+    const body = what === 'finish' ? { save_anyway: true } : undefined
+    sendJSON('POST', `/api/igloos/${ig.id}/${what}`, body, { 'Idempotency-Key': key.current }).then(() => {
+      setBusy(false)
+      setDoing(undefined)
+      key.current = crypto.randomUUID()
+      setNotice(`${confirmText[what].verb} ${ig.name}. The table shows when it has finished.`)
+    }, fail(`Unable to ${confirmText[what].label.toLowerCase()} ${ig.name}. Check your connection and try again.`))
+  }
+  const message = () => {
+    setBusy(true)
+    setFailed(undefined)
+    sendJSON<{ delivered: boolean }>('POST', `/api/admin/igloos/${ig.id}/message`, { text: text.trim() }).then((r) => {
+      setBusy(false)
+      setDoing(undefined)
+      setText('')
+      setNotice(r.delivered ? `${ig.owner} has your message.` : `Not delivered: ${ig.owner} has muted messages from administrators, or cannot sign in.`)
+    }, fail('Unable to send the message. Check your connection and try again.'))
+  }
+
+  if (askSignIn) return <StepUp open onClose={() => setAskSignIn(false)} />
+  return (
+    <Dialog open onClose={onClose} title={ig.name} size="large">
+      <div className="live-drawer" data-tour="live-drawer">
+        <p className="live-drawer__facts">
+          <StatusBadge tone={statusTone(ig.status as IglooStatus) ?? 'neutral'}>{liveStatus(ig.status)}</StatusBadge>
+          <span>
+            {[`${ig.owner}${primaryGroup(ig) ? ` (${primaryGroup(ig)})` : ''}`, kindText(ig.kind), ig.template && `${ig.template} ${ig.version}`, ig.node && `${ig.node}${ig.ip ? ` ${ig.ip}` : ''}`]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+          <Link to={`/igloos/${ig.id}`}>Open the igloo’s page</Link>
+        </p>
+        <div className="page__actions" role="group" aria-label="Actions" data-tour="live-actions">
+          {startable && <Button onClick={() => setDoing('start')}>Start</Button>}
+          {running && <Button onClick={() => setDoing('finish')}>Save and stop</Button>}
+          {running && <Button onClick={() => setDoing('stop')}>Stop</Button>}
+          <Button onClick={() => setDoing('message')}>Message the owner</Button>
+        </div>
+        {notice && (
+          <p className="notice" role="status">
+            {notice}
+          </p>
+        )}
+        {doing && doing !== 'message' && (
+          <section className="live-drawer__confirm" aria-labelledby="live-confirm">
+            <h3 id="live-confirm">
+              {confirmText[doing].label} {ig.name}?
+            </h3>
+            <p>{confirmText[doing].text(ig)} This is recorded in the audit log.</p>
+            <div className="page__actions">
+              <Button onClick={() => setDoing(undefined)}>Cancel</Button>
+              <Button variant="primary" loading={busy} onClick={() => act(doing)}>
+                {confirmText[doing].label}
+              </Button>
+            </div>
+          </section>
+        )}
+        {doing === 'message' && (
+          <form
+            className="live-drawer__confirm"
+            aria-labelledby="live-message"
+            onSubmit={(e) => {
+              e.preventDefault()
+              message()
+            }}
+          >
+            <h3 id="live-message">Message {ig.owner}</h3>
+            <TextField
+              label="Message"
+              help={`${ig.owner} sees it in their notifications with your name, linked to ${ig.name}. Up to 1,000 characters.`}
+              value={text}
+              maxLength={1000}
+              onChange={(e) => setText(e.target.value)}
+              autoComplete="off"
+            />
+            <div className="page__actions">
+              <Button type="button" onClick={() => setDoing(undefined)}>
+                Cancel
+              </Button>
+              <Button variant="primary" type="submit" loading={busy} disabled={!text.trim()}>
+                Send
+              </Button>
+            </div>
+          </form>
+        )}
+        {failed && (
+          <p className="notice notice--error" role="alert">
+            {failed}
+          </p>
+        )}
+        <Usage id={ig.id} />
+        <div className="igloo-page__columns">
+          <Disk id={ig.id} running={running} />
+          <Events id={ig.id} />
+        </div>
+      </div>
+    </Dialog>
+  )
+}
