@@ -11,6 +11,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Change approval (§13.1): changes to policies, roles, role assignments, group
+  parents and links, overrides, settings marked for it and the catalogues now wait
+  as change requests until another approver approves them, with a reason, and
+  expire after `admins.change_request_expiry_days`. `REQUIRE_FOUR_EYES=false` turns
+  this off; until two people can approve, Iglu is in bootstrap mode and changes
+  apply at once. The screens for it follow.
 - Licence, contribution guide, security policy and code of conduct.
 - The server connects to Postgres (`IGLU_DATABASE_URL`) and applies its schema
   migrations on startup. Set `system.auto_migrate` to `false` to apply them yourself.
@@ -397,6 +403,16 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - The live console's **Details** panel: an igloo's charts, disk usage and events, with
   start, stop, save and stop, and a message to its owner
   (`POST /api/admin/igloos/{id}/message`, audited as `igloo.message`).
+- The live console follows Iglu's own log and the audit log (`logs:platform`,
+  `logs:audit`), and older lines are paged from `/api/admin/logs/platform` (kept 7 days
+  in `platform_logs`) and `/api/admin/logs/audit`.
+- The live console's **Logs** section: combine sources, follow or pause, filter by
+  level, search with highlighting, jump to a time, wrap lines, and copy or download the
+  lines shown (with `audit.export`).
+- The live console also follows the egress proxy's decisions and each igloo's
+  provisioning steps (`logs:egress`, `logs:provisioning`, `/api/admin/logs/egress`).
+- The igloo agent streams allowlisted units' logs (`GET /logs/stream`), masking the
+  secrets it injected and common token patterns before they leave the igloo.
 - Admins can list every template version with the igloos on it and mark a version
   current, deprecated or blocked (`/api/admin/templates`). See
   [Template versions](docs/admin/templates.md).
