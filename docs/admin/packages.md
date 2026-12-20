@@ -30,7 +30,8 @@ A registry that a profile uses, as an entry or an npm scope, cannot be deleted.
 ## CA bundles
 
 A CA bundle holds the certificates of the firm's private CAs, so igloos can trust an
-internal registry. Manage bundles with `/api/admin/ca-bundles`, with the same
+internal registry. Manage bundles in **Admin → CA bundles**, or with
+`/api/admin/ca-bundles`, with the same
 permissions as registries; changes are audited as `ca_bundle.create`, `.change` or
 `.delete`, with the certificates' SHA-256 fingerprints.
 
@@ -43,9 +44,12 @@ permissions as registries; changes are audited as `ca_bundle.create`, `.change` 
 
 The answer lists each certificate's subject, issuer, dates, fingerprint and whether it
 says it is a CA. Iglu accepts an expired certificate, and one that is not a CA, so
-check those. A bundle a registry points at cannot be deleted.
+check those: the pages mark them **Expired**, **Expires soon** (within 30 days) and
+**Not a CA**. A registry's page has a **CA bundle** choice. A bundle a registry
+points at cannot be deleted.
 
-Igloos do not install bundles yet; that is the next step of this work.
+An igloo trusts the bundles of the enabled registries its profiles use: see
+[the files a profile writes](#the-files-a-profile-writes).
 
 ## Registry profiles
 
@@ -98,10 +102,20 @@ profile order and an option from the first profile that sets it.
 | cargo | `/etc/cargo/config.toml` | crates.io replaced by the primary as a sparse index |
 | cran | `/usr/lib/R/etc/Rprofile.site` | `repos`, the primary as `CRAN` |
 | openvsx | `/etc/iglu/packages.env` | `EXTENSIONS_GALLERY` for code-server |
+| CA bundles | `/usr/local/share/ca-certificates/iglu/<bundle>-<n>.crt` | one certificate per file, for each bundle a used registry points at |
 
 `/etc/iglu/packages.env` also holds `NPM_CONFIG_GLOBALCONFIG` and Go's variables,
 for code-server's terminals and login shells. Maven, Gradle and cargo use only the
 primary registry. Credentials are never in these files: they come with Key Vault.
+
+When any bundle is written, the agent runs `update-ca-certificates --fresh`, which adds
+the certificates to the system trust store, and `packages.env` points the tools that
+keep their own list at that store, `/etc/ssl/certs/ca-certificates.crt`:
+`SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `PIP_CERT`, `CURL_CA_BUNDLE`,
+`NODE_EXTRA_CA_CERTS` and `CARGO_HTTP_CAINFO`. apt, Go, .NET and R use the store
+directly, and Java (Maven, Gradle) through `ca-certificates-java`. The certificate
+files carry no header, because some readers take only certificates. The agent owns
+`/usr/local/share/ca-certificates/iglu/`: anything there it was not sent is removed.
 
 The agent writes these files when the igloo is first configured. A change to a
 profile or a registry reaches running igloos at the next reconcile pass, without a

@@ -172,7 +172,9 @@ profile asks for any more. Their variables (`NPM_CONFIG_GLOBALCONFIG`, Go's,
 they change. So the template also needs:
 
 - `EnvironmentFile=-/etc/iglu/packages.env` in `code-server.service`;
-- `/etc/profile.d/iglu-packages.sh` with `set -a; [ -r /etc/iglu/packages.env ] && . /etc/iglu/packages.env; set +a`.
+- `/etc/profile.d/iglu-packages.sh` with `set -a; [ -r /etc/iglu/packages.env ] && . /etc/iglu/packages.env; set +a`;
+- `ca-certificates`, and `ca-certificates-java` where Java is installed, because the
+  agent installs registries' CA bundles with `update-ca-certificates --fresh`.
 
 When public registries are blocked and a profile gives apt a registry, the agent moves
 Debian's own `/etc/apt/sources.list` and `/etc/apt/sources.list.d/debian.sources` to

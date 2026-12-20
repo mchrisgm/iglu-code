@@ -114,8 +114,12 @@ func (s *Server) GetPackageProfileFiles(ctx context.Context, request GetPackageP
 	if err != nil {
 		return nil, err
 	}
+	bundles, err := s.caBundles.List(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := GetPackageProfileFiles200JSONResponse{Files: []PackageFile{}}
-	for _, f := range packages.Generate([]packages.Profile{p}, regs) {
+	for _, f := range packages.Generate([]packages.Profile{p}, regs, bundles) {
 		out.Files = append(out.Files, PackageFile{Path: f.Path, Content: f.Content})
 	}
 	return out, nil
