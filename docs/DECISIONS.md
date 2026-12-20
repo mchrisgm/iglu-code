@@ -4343,6 +4343,22 @@ with §18 (P2), which is what it serves.
   secret. The admin preview renders the credential files through the same code with
   `********` for every secret (basic `npm` lines show `_auth=********`, not the
   base64 of the mask) and adds a comment for a registry that would get nothing.
+- **4e3 splits in two**: 4e3a Gradle and cargo, whose tools can read a credential
+  file named in their system config, so the secret stays on tmpfs with no new
+  variable; 4e3b Maven, NuGet and apt, which each need a way to point at a file
+  outside their usual places (Maven's `MAVEN_ARGS` exists only from 3.9).
+- **4e3a**: the Gradle init script reads `/run/iglu/creds/gradle`, a properties file,
+  at each build and sets `credentials { username; password }` on the mirror
+  (checked: Gradle's declaring-repositories guide); only `basic` works, since a Maven
+  repository takes no bearer token there. Properties are ISO-8859-1, so the values
+  escape backslashes and anything past ASCII. cargo: a registry with credentials is
+  written as `[registries.iglu]` (only named registries take
+  `credential-provider`, and `replace-with` may name one; checked: cargo's config
+  and source-replacement pages) with `cargo:token-from-stdout cat
+  /run/iglu/creds/cargo`; the file is the bare Authorization value with no header,
+  since cargo would send a header line as the token. The registry must declare
+  `auth-required: true` for cargo to send it on downloads (checked: cargo's registry
+  index page).
 
 ## D-200: Migrations may land out of number order (§15.4, §27)
 

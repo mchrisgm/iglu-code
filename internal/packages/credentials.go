@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
@@ -53,11 +54,23 @@ func (p plan) npmNeeds() []Registry {
 
 // CredentialNeeds are the registries the profiles use whose credentials
 // reach an igloo, so the caller knows which Key Vault secrets to read.
-// shortcut: maven, gradle, nuget, cargo and apt credentials are not written
-// yet (STATUS row 4e3); those registries work only without auth.
+// shortcut: maven, nuget and apt credentials are not written yet (STATUS
+// row 4e3b); those registries work only without auth.
 func CredentialNeeds(profiles []Profile, registries []Registry) []Registry {
 	p := newPlan(profiles, registries)
-	return append(p.netrcNeeds(), p.npmNeeds()...)
+	return append(append(p.netrcNeeds(), p.npmNeeds()...), p.primaryNeeds("gradle", "cargo")...)
+}
+
+// primaryNeeds are the primary registries with credentials of package
+// managers that use only their primary (gradle, cargo).
+func (p plan) primaryNeeds(ecos ...string) []Registry {
+	var out []Registry
+	for _, eco := range ecos {
+		if rs := p.entries[eco]; len(rs) > 0 && rs[0].Auth != "none" && rs[0].Auth != "" {
+			out = append(out, rs[0])
+		}
+	}
+	return out
 }
 
 // Credentials renders the credential files (spec §9.3) from each needed
@@ -96,7 +109,77 @@ func Credentials(profiles []Profile, registries []Registry, values map[string]st
 		}
 		out = append(out, agentapi.Cred{Name: "npmrc", Content: b.String()})
 	}
+	for _, r := range p.primaryNeeds("gradle", "cargo") {
+		var content string
+		var err error
+		if r.Ecosystem == "gradle" {
+			content, err = gradleProps(r, values)
+			content = head + content
+		} else {
+			content, err = cargoToken(r, values)
+		}
+		if err != nil {
+			problems[r.ID] = err
+		}
+		out = append(out, agentapi.Cred{Name: r.Ecosystem, Content: content})
+	}
 	return out, problems
+}
+
+// gradleProps is a Java properties file with the user and password, read
+// by the init script; Gradle's Maven repositories take no token.
+func gradleProps(r Registry, values map[string]string) (string, error) {
+	v, ok := values[r.ID]
+	if !ok {
+		return "", errNoValue
+	}
+	if r.Auth != "basic" {
+		return "", errors.New("gradle takes a basic secret, user:password")
+	}
+	user, pass, err := userPass(v)
+	if err != nil {
+		return "", err
+	}
+	return "username=" + propEscape(user) + "\npassword=" + propEscape(pass) + "\n", nil
+}
+
+// propEscape escapes a properties value: backslashes, and anything beyond
+// ASCII, since Properties.load reads ISO-8859-1.
+func propEscape(s string) string {
+	var b strings.Builder
+	for _, u := range utf16.Encode([]rune(s)) {
+		switch {
+		case u == '\\':
+			b.WriteString(`\\`)
+		case u > 0x7e:
+			fmt.Fprintf(&b, `\u%04x`, u)
+		default:
+			b.WriteRune(rune(u))
+		}
+	}
+	return b.String()
+}
+
+// cargoToken is what cargo sends as the Authorization header: a bearer
+// token as it is, a basic secret as Basic and its base64.
+func cargoToken(r Registry, values map[string]string) (string, error) {
+	v, ok := values[r.ID]
+	if !ok {
+		return "", errNoValue
+	}
+	switch r.Auth {
+	case "bearer":
+		if strings.ContainsFunc(v, func(c rune) bool { return c <= ' ' || c == 0x7f }) {
+			return "", errors.New("the secret must be one line without spaces")
+		}
+		return v, nil
+	case "basic":
+		if _, _, err := userPass(v); err != nil {
+			return "", err
+		}
+		return "Basic " + base64.StdEncoding.EncodeToString([]byte(v)), nil
+	}
+	return "", errors.New("cargo takes a basic or bearer secret, not netrc")
 }
 
 var errNoValue = errors.New("its secret was not read")
