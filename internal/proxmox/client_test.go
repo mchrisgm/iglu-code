@@ -322,3 +322,22 @@ func TestRRDDataKeepsGapsAsNil(t *testing.T) {
 		t.Errorf("the sample came back as %+v", p)
 	}
 }
+
+// The usage fields of /cluster/resources (pve-manager PVE/API2/Cluster.pm).
+func TestResourcesCarryUsage(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"data":[{"id":"lxc/20001","type":"lxc","node":"pve1","vmid":20001,"status":"running",`+
+			`"cpu":0.0423,"maxcpu":2,"mem":536870912,"maxmem":4294967296,"disk":1073741824,"maxdisk":21474836480,`+
+			`"netin":1500,"netout":900,"diskread":4096,"diskwrite":8192,"uptime":3600}]}`)
+	})
+	got, err := c.Resources(context.Background(), "vm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Resource{ID: "lxc/20001", Type: "lxc", Node: "pve1", VMID: 20001, Status: "running",
+		CPU: 0.0423, MaxCPU: 2, Mem: 536870912, MaxMem: 4294967296, Disk: 1073741824, MaxDisk: 21474836480,
+		NetIn: 1500, NetOut: 900, DiskRead: 4096, DiskWrite: 8192, Uptime: 3600}
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("resources = %+v", got)
+	}
+}

@@ -139,6 +139,22 @@ type Resource struct {
 	// Storage and PluginType describe a storage: its id and its kind.
 	Storage    string `json:"storage,omitempty"`
 	PluginType string `json:"plugintype,omitempty"`
+	// The usage of a node or guest. CPU is the share of MaxCPU in use; Disk
+	// and MaxDisk are a guest's root disk (a storage's own size for a
+	// storage). NetIn, NetOut, DiskRead and DiskWrite count bytes since the
+	// guest started, so a rate needs two samples. Verified against
+	// pve-manager PVE/API2/Cluster.pm, the resources method's returns.
+	CPU       float64 `json:"cpu,omitempty"`
+	MaxCPU    float64 `json:"maxcpu,omitempty"`
+	Mem       int64   `json:"mem,omitempty"`
+	MaxMem    int64   `json:"maxmem,omitempty"`
+	Disk      int64   `json:"disk,omitempty"`
+	MaxDisk   int64   `json:"maxdisk,omitempty"`
+	NetIn     int64   `json:"netin,omitempty"`
+	NetOut    int64   `json:"netout,omitempty"`
+	DiskRead  int64   `json:"diskread,omitempty"`
+	DiskWrite int64   `json:"diskwrite,omitempty"`
+	Uptime    int64   `json:"uptime,omitempty"`
 }
 
 // CloneRequest is a full clone of a template into a pool.

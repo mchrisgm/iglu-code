@@ -37,6 +37,41 @@ scrape_configs:
 
 Each address is limited to 300 requests a minute, like any other client.
 
+## Dashboard and alerts
+
+For what the server writes to its log, see [Logs](logs.md).
+
+
+Iglu ships both, ready to load:
+
+- `deploy/grafana/iglu-dashboard.json`: a Grafana dashboard with capacity,
+  provisioning and the queue, egress, errors from external systems, sign-ins and the
+  background workers. Import it (Dashboards, New, Import) and pick your Prometheus
+  data source; the Instance list chooses one Iglu server or all of them.
+- `deploy/prometheus/alerts.yml`: alert rules, added to Prometheus with
+  `rule_files: [/etc/prometheus/iglu-alerts.yml]`. They assume the scrape job is named
+  `iglu`, as above.
+
+| Alert | Fires when |
+|---|---|
+| `IgluDown` | Prometheus cannot scrape Iglu for 2 minutes. |
+| `IgluNotReady` | A readiness check has failed for 5 minutes. The alert names the check. |
+| `IgluQueueStuck` | Igloos are queued and none has left the queue in 15 minutes. |
+| `IgluProxmoxErrors` | More than 5% of requests to Proxmox fail for 10 minutes. |
+| `IgluWorkerStale` | A background worker has not finished a pass in over an hour. |
+| `IgluDiskCeiling` | Cluster storage for igloos is over 85% full for 15 minutes. |
+
+The capacity panels and `IgluDiskCeiling` read `iglu_capacity_committed_ratio` and
+`iglu_host_usage_ratio`, which Iglu publishes once capacity and admission control is
+installed; until then they show no data and the alert stays quiet.
+
+To check the rules after changing them:
+
+```sh
+promtool check rules deploy/prometheus/alerts.yml
+promtool test rules deploy/prometheus/alerts_test.yml
+```
+
 ## What is published
 
 No metric names a person or an igloo, so the number of series stays small. Reports
@@ -49,6 +84,7 @@ per person are in Iglu itself.
 | `iglu_agent_versions{version}` | gauge | Igloos running each agent version. |
 | `iglu_queue_length` | gauge | Igloos waiting to be provisioned. |
 | `iglu_worker_last_run_timestamp{worker}` | gauge | When each background worker last finished a pass without error, in Unix seconds; 0 if it never has. `time() - iglu_worker_last_run_timestamp` is how stale it is. |
+| `iglu_ready{check}` | gauge | Each check of `/readyz` (`database`, `migrations`, `proxmox`, `entra`, `workers`, as configured): 1 passing, 0 failing. The cause is in the server log. |
 | `iglu_queue_wait_seconds` | histogram | How long igloos waited in the provisioning queue before a worker took them. |
 | `iglu_provision_duration_seconds{step}` | histogram | How long each provisioning step took: `address`, `clone`, `configure`, `resize`, `firewall`, `start`, then `agent`, `settings` and `snapshot` once the igloo has checked in. |
 | `iglu_egress_requests_total{decision,reason}` | counter | Requests the egress proxy allowed (`decision="allow"`, no reason) and denied (`decision="deny"`, with the reason code that [Igloo network](network.md) lists). |

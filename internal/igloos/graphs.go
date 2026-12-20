@@ -35,7 +35,7 @@ func (s *Service) Graphs(ctx context.Context, ig Igloo, timeframe string) (Graph
 	if !ig.Vmid.Valid || ig.Node == "" || !slices.Contains(withContainer, ig.Status) {
 		return Graphs{Points: []proxmox.RRDPoint{}}, nil
 	}
-	points, err := s.graphs.get(graphKey{ig.Node, int(ig.Vmid.Int32), timeframe}, s.Now(), func() ([]proxmox.RRDPoint, error) {
+	points, _, err := s.graphs.get(graphKey{ig.Node, int(ig.Vmid.Int32), timeframe}, s.Now(), graphTTL, func() ([]proxmox.RRDPoint, error) {
 		return s.pve.RRDData(ctx, ig.Node, int(ig.Vmid.Int32), timeframe)
 	})
 	if err != nil {
@@ -57,42 +57,43 @@ type graphKey struct {
 	timeframe string
 }
 
-type graphEntry struct {
-	at     time.Time
-	points []proxmox.RRDPoint
-}
-
-// graphCache keeps each container's last read for graphTTL. Readers share
-// the slices, so nobody may change one.
-type graphCache struct {
+// expiring keeps each key's last read for ttl. Readers share the values, so
+// nobody may change one.
+type expiring[K comparable, V any] struct {
 	mu      sync.Mutex
-	entries map[graphKey]graphEntry
+	entries map[K]expiringEntry[V]
 }
 
-func (c *graphCache) get(k graphKey, now time.Time, read func() ([]proxmox.RRDPoint, error)) ([]proxmox.RRDPoint, error) {
+type expiringEntry[V any] struct {
+	at    time.Time
+	value V
+}
+
+func (c *expiring[K, V]) get(k K, now time.Time, ttl time.Duration, read func() (V, error)) (V, time.Time, error) {
 	c.mu.Lock()
 	e, ok := c.entries[k]
 	c.mu.Unlock()
-	if ok && now.Sub(e.at) < graphTTL {
-		return e.points, nil
+	if ok && now.Sub(e.at) < ttl {
+		return e.value, e.at, nil
 	}
-	// shortcut: two readers that miss at once both ask Proxmox; add singleflight if pages ever open in bursts.
-	points, err := read()
+	// shortcut: two readers that miss at once both read; add singleflight if pages ever open in bursts.
+	v, err := read()
 	if err != nil {
-		return nil, err
+		var zero V
+		return zero, time.Time{}, err
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.entries == nil {
-		c.entries = map[graphKey]graphEntry{}
+		c.entries = map[K]expiringEntry[V]{}
 	}
-	// Drop what has gone stale, so containers nobody looks at any more do
-	// not stay in memory.
+	// Drop what has gone stale, so what nobody looks at any more does not
+	// stay in memory.
 	for key, old := range c.entries {
-		if now.Sub(old.at) >= graphTTL {
+		if now.Sub(old.at) >= ttl {
 			delete(c.entries, key)
 		}
 	}
-	c.entries[k] = graphEntry{at: now, points: points}
-	return points, nil
+	c.entries[k] = expiringEntry[V]{at: now, value: v}
+	return v, now, nil
 }

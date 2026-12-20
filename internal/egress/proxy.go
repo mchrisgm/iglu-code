@@ -87,7 +87,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ig, err := p.Igloo(ctx, src.Addr().Unmap())
 	if err != nil {
 		if !errors.Is(err, ErrUnknownIgloo) {
-			slog.Error("egress: igloo lookup", "from", src.Addr(), "err", err)
+			slog.Error("egress: igloo lookup", "event", "egress.lookup_failed", "from", src.Addr(), "err", err)
 		}
 		p.refuse(ctx, w, Igloo{}, host, port, DenyUnknownIgloo)
 		return

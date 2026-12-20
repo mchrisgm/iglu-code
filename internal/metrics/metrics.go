@@ -36,6 +36,8 @@ type State struct {
 	// Workers is when each background worker last finished a pass without
 	// error; the zero time if never.
 	Workers map[string]time.Time
+	// Ready is the outcome of each readiness check of /readyz (spec §19.1).
+	Ready map[string]bool
 }
 
 // Metrics is Iglu's metric registry.
@@ -64,6 +66,7 @@ var (
 	queueDesc     = prometheus.NewDesc("iglu_queue_length", "Igloos waiting to be provisioned.", nil, nil)
 	workersDesc   = prometheus.NewDesc("iglu_worker_last_run_timestamp",
 		"When each background worker last finished a pass without error, in Unix seconds; 0 if never.", []string{"worker"}, nil)
+	readyDesc = prometheus.NewDesc("iglu_ready", "Each readiness check of /readyz: 1 passing, 0 failing.", []string{"check"}, nil)
 )
 
 type stateCollector struct {
@@ -71,7 +74,7 @@ type stateCollector struct {
 }
 
 func (stateCollector) Describe(ch chan<- *prometheus.Desc) {
-	for _, d := range []*prometheus.Desc{igloosDesc, templatesDesc, agentsDesc, queueDesc, workersDesc} {
+	for _, d := range []*prometheus.Desc{igloosDesc, templatesDesc, agentsDesc, queueDesc, workersDesc, readyDesc} {
 		ch <- d
 	}
 }
@@ -104,5 +107,12 @@ func (c stateCollector) Collect(ch chan<- prometheus.Metric) {
 			v = float64(at.Unix())
 		}
 		gauge(workersDesc, v, worker)
+	}
+	for check, ok := range s.Ready {
+		v := 0.0
+		if ok {
+			v = 1
+		}
+		gauge(readyDesc, v, check)
 	}
 }

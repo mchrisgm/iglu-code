@@ -68,7 +68,7 @@ func (p *Provisioner) Run(ctx context.Context) {
 			for ctx.Err() == nil {
 				took, err := p.Next(ctx)
 				if err != nil {
-					slog.Error("the provision queue cannot be read", "error", err.Error())
+					slog.Error("the provision queue cannot be read", "event", "provision.queue_failed", "error", err.Error())
 				}
 				if p.Beat != nil {
 					p.Beat(err)
@@ -176,7 +176,7 @@ func (b *build) fail(ctx context.Context, err error) {
 		return
 	}
 	reason := err.Error()
-	slog.Error("an igloo could not be built", "igloo", b.id.String(), "step", b.step, "error", reason)
+	slog.Error("an igloo could not be built", "event", "provision.failed", "igloo_id", b.id.String(), "step", b.step, "error", reason)
 	q := store.New(b.p.svc.pool)
 	n, dbErr := q.MarkIglooError(ctx, store.MarkIglooErrorParams{ID: b.id, Error: reason, ExpectedStatus: b.status})
 	if dbErr == nil && n > 0 {
@@ -184,7 +184,7 @@ func (b *build) fail(ctx context.Context, err error) {
 		b.p.svc.broke(ctx, b.id, reason)
 	}
 	if dbErr != nil {
-		slog.Error("the igloo's failure was not recorded; recovery will catch it", "igloo", b.id.String(), "error", dbErr.Error())
+		slog.Error("the igloo's failure was not recorded; recovery will catch it", "event", "provision.record_failed", "igloo_id", b.id.String(), "error", dbErr.Error())
 	}
 }
 
