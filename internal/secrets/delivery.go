@@ -51,15 +51,20 @@ func (d *Delivery) Fetch(ctx context.Context, chosen, entitled []string) ([]Fetc
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Fetched, 0, len(allowed))
-	for _, s := range allowed {
+	return d.Read(ctx, allowed), nil
+}
+
+// Read reads each secret's value from the vault.
+func (d *Delivery) Read(ctx context.Context, list []Secret) []Fetched {
+	out := make([]Fetched, 0, len(list))
+	for _, s := range list {
 		f := Fetched{Secret: s, Err: ErrNoVault}
 		if d.Vault != nil {
 			f.Value, f.Err = d.Vault.Secret(ctx, s.VaultName)
 		}
 		out = append(out, f)
 	}
-	return out, nil
+	return out
 }
 
 // Matches reports whether id matches one of patterns. A malformed pattern

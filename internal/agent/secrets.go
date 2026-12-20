@@ -58,14 +58,33 @@ func checkSecrets(list []agentapi.Secret) error {
 	return nil
 }
 
-// secrets writes the secrets file for the dev user, or removes it when
-// there are none. The file is shell: /etc/profile.d/iglu-secrets.sh sources
-// it for new shells, so nothing restarts and open sessions keep running.
+// secrets writes the variables to the secrets file for the dev user and
+// the file secrets under PersonalDir, removing what is no longer sent. The
+// secrets file is shell: /etc/profile.d/iglu-secrets.sh sources it for new
+// shells, so nothing restarts and open sessions keep running.
 func (f Files) secrets(list []agentapi.Secret) error {
 	path := filepath.Join(f.Root, agentapi.SecretsFile)
+	personal := filepath.Join(f.Root, agentapi.PersonalDir)
+	var vars, files []agentapi.Secret
+	for _, sec := range list {
+		if sec.File {
+			files = append(files, sec)
+		} else {
+			vars = append(vars, sec)
+		}
+	}
+	if len(vars) == 0 {
+		if _, err := remove(path); err != nil {
+			return err
+		}
+	}
+	if len(files) == 0 {
+		if err := os.RemoveAll(personal); err != nil {
+			return err
+		}
+	}
 	if len(list) == 0 {
-		_, err := remove(path)
-		return err
+		return nil
 	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // /run/iglu holds only files with their own modes
@@ -85,20 +104,59 @@ func (f Files) secrets(list []agentapi.Secret) error {
 	if !ok {
 		return errors.New("the dev user's home folder has no owner")
 	}
-	var b strings.Builder
-	b.WriteString("# Written by iglu-agent: the igloo's secrets (spec §12.10). Changes here are replaced.\n")
-	for _, sec := range list {
-		fmt.Fprintf(&b, "export %s='%s'\n", sec.Name, strings.ReplaceAll(sec.Value, "'", `'\''`))
+	uid, gid := int(st.Uid), int(st.Gid)
+	if len(vars) > 0 {
+		var b strings.Builder
+		b.WriteString("# Written by iglu-agent: the igloo's secrets (spec §12.10). Changes here are replaced.\n")
+		for _, sec := range vars {
+			fmt.Fprintf(&b, "export %s='%s'\n", sec.Name, strings.ReplaceAll(sec.Value, "'", `'\''`))
+		}
+		if err := writeOwned(path, b.String(), uid, gid); err != nil {
+			return err
+		}
 	}
+	if len(files) == 0 {
+		return nil
+	}
+	if err := os.MkdirAll(personal, 0o700); err != nil {
+		return err
+	}
+	if err := errors.Join(os.Chmod(personal, 0o700), os.Chown(personal, uid, gid), f.Tmpfs(personal)); err != nil { //nolint:gosec // G302: a folder needs x for its owner; only dev can open it
+		return err
+	}
+	keep := map[string]bool{}
+	for _, sec := range files {
+		keep[sec.Name] = true
+		if err := writeOwned(filepath.Join(personal, sec.Name), sec.Value, uid, gid); err != nil {
+			return err
+		}
+	}
+	entries, err := os.ReadDir(personal)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !keep[e.Name()] {
+			if err := os.RemoveAll(filepath.Join(personal, e.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// writeOwned writes content to path as uid's, mode 0600, through a new
+// temporary file renamed into place.
+func writeOwned(path, content string, uid, gid int) error {
 	tmp := path + ".tmp"
 	_ = os.Remove(tmp)
 	file, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // a fixed path under Files.Root
 	if err != nil {
 		return err
 	}
-	_, werr := file.WriteString(b.String())
+	_, werr := file.WriteString(content)
 	cerr := file.Close()
-	if err := errors.Join(werr, cerr, os.Chown(tmp, int(st.Uid), int(st.Gid))); err != nil {
+	if err := errors.Join(werr, cerr, os.Chown(tmp, uid, gid)); err != nil {
 		_ = os.Remove(tmp)
 		return err
 	}

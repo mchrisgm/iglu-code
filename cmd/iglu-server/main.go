@@ -569,6 +569,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			}
 		}
 		iglooRecords.Secrets = delivery
+		iglooRecords.Personal = secrets.NewPersonal(pool, cfg.keys)
 		var pvePool, storage string
 		if err := errors.Join(config.Decode("cluster.pve_pool", &pvePool), config.Decode("cluster.pve_storage", &storage)); err != nil {
 			return err
@@ -778,35 +779,36 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		workspaces.Upstream = workspace.Mock
 	}
 	app := api.New(api.Config{
-		Checks:         checks,
-		Workers:        monitor,
-		Metrics:        metrics.New(metricsState(iglooRecords, monitor, checks)).Handler(),
-		MetricsAccess:  cfg.metrics,
-		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
-		UI:             webui.Files(),
-		Identity:       sessions,
-		Roles:          access,
-		Settings:       config,
-		Environment:    api.Environment(os.Getenv),
-		Groups:         groups.New(pool),
-		Policies:       policies.New(pool),
-		EgressSets:     egress.NewSets(pool),
-		Registries:     packages.NewRegistries(pool),
-		CABundles:      packages.NewCABundles(pool),
-		SecretsCatalog: secrets.NewCatalog(pool),
-		Profiles:       packages.NewProfiles(pool),
-		Overrides:      overrides.New(pool),
-		Changes:        changeRequests,
-		AccessRequests: requests,
-		Audit:          auditLog,
-		Igloos:         iglooRecords,
-		Source:         repos,
-		Notify:         notices,
-		PlatformLogs:   platformLogs,
-		EgressLogs:     egressLogs,
-		Entitlements:   ents,
-		StepUpWindow:   func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
-		Providers:      providers,
+		Checks:          checks,
+		Workers:         monitor,
+		Metrics:         metrics.New(metricsState(iglooRecords, monitor, checks)).Handler(),
+		MetricsAccess:   cfg.metrics,
+		TrustedProxies:  func() []netip.Prefix { return trustedProxies(config) },
+		UI:              webui.Files(),
+		Identity:        sessions,
+		Roles:           access,
+		Settings:        config,
+		Environment:     api.Environment(os.Getenv),
+		Groups:          groups.New(pool),
+		Policies:        policies.New(pool),
+		EgressSets:      egress.NewSets(pool),
+		Registries:      packages.NewRegistries(pool),
+		CABundles:       packages.NewCABundles(pool),
+		SecretsCatalog:  secrets.NewCatalog(pool),
+		PersonalSecrets: secrets.NewPersonal(pool, cfg.keys),
+		Profiles:        packages.NewProfiles(pool),
+		Overrides:       overrides.New(pool),
+		Changes:         changeRequests,
+		AccessRequests:  requests,
+		Audit:           auditLog,
+		Igloos:          iglooRecords,
+		Source:          repos,
+		Notify:          notices,
+		PlatformLogs:    platformLogs,
+		EgressLogs:      egressLogs,
+		Entitlements:    ents,
+		StepUpWindow:    func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
+		Providers:       providers,
 		AllowedProviders: func() []identity.Provider {
 			var allowed []identity.Provider
 			if err := config.Decode("identity.login_providers", &allowed); err != nil {

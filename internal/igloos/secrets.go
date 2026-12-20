@@ -10,71 +10,118 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
-// applySecrets fetches the catalogue secrets the igloo's settings choose and
-// its owner is entitled to, and hands them to the agent (spec §12.10). Every
-// fetch is audited by name. A secret the vault cannot give is left out and
-// the others still go, so one missing secret does not stop an igloo. Values
-// live only in this call: nothing keeps them after the agent has them.
+// wanted is what an igloo should hold now: the catalogue secrets its
+// settings choose and its owner is entitled to, the owner's personal secrets
+// in scope, and ids naming them all, kept as delivered_secrets so the
+// reconcile loop sees a change (a personal id carries its delivery and when
+// it was last rotated, so a rotation is a change too).
+type wanted struct {
+	catalog  []secrets.Secret
+	personal []secrets.PersonalSecret
+	ids      []string
+}
+
+func (s *Service) wantedSecrets(ctx context.Context, id, owner pgtype.UUID, settings []byte) (wanted, error) {
+	w := wanted{ids: []string{}}
+	var v struct {
+		Chosen []string `json:"secrets.secret_names"`
+	}
+	if err := json.Unmarshal(settings, &v); err != nil {
+		return w, fmt.Errorf("the igloo's settings cannot be read: %w", err)
+	}
+	var entitled []string
+	var personal bool
+	if s.Entitlements != nil {
+		ents, err := s.Entitlements.For(ctx, owner.String())
+		if err != nil {
+			return w, err
+		}
+		if f, ok := ents["secrets.secret_names"]; ok {
+			if err := json.Unmarshal(f.Value, &entitled); err != nil {
+				return w, fmt.Errorf("secrets.secret_names: %w", err)
+			}
+		}
+		if f, ok := ents["secrets.personal"]; ok {
+			_ = json.Unmarshal(f.Value, &personal) // anything but true grants nothing
+		}
+	}
+	var err error
+	if w.catalog, err = s.Secrets.Allowed(ctx, v.Chosen, entitled); err != nil {
+		return w, err
+	}
+	for _, c := range w.catalog {
+		w.ids = append(w.ids, c.ID)
+	}
+	if personal && s.Personal != nil {
+		if w.personal, err = s.Personal.For(ctx, owner, id); err != nil {
+			return w, err
+		}
+		for _, p := range w.personal {
+			w.ids = append(w.ids, fmt.Sprintf("personal:%s:%s:%d", p.Name, p.Delivery, p.Rotated.UnixMicro()))
+		}
+	}
+	return w, nil
+}
+
+// applySecrets fetches what the igloo should hold and hands it to the
+// agent (spec §12.10). Every fetch is audited by name. A secret that cannot
+// be read is left out and the others still go, so one missing secret does
+// not stop an igloo. Values live only in this call: nothing keeps them after
+// the agent has them.
 // shortcut: Go strings cannot be wiped, so a value stays in freed memory
 // until the collector reuses it; nothing references it after this call.
 func (s *Service) applySecrets(ctx context.Context, id, owner pgtype.UUID, agent Agent, settings []byte) error {
 	if s.Secrets == nil {
 		return nil
 	}
-	chosen, entitled, err := s.secretChoice(ctx, owner, settings)
-	if err != nil {
-		return err
-	}
-	fetched, err := s.Secrets.Fetch(ctx, chosen, entitled)
+	w, err := s.wantedSecrets(ctx, id, owner, settings)
 	if err != nil {
 		return err
 	}
 	out := agentapi.Secrets{Secrets: []agentapi.Secret{}}
-	ids := []string{}
-	for _, f := range fetched {
-		ids = append(ids, f.Secret.ID)
+	taken := map[string]bool{}
+	note := func(e audit.Event, failed error) error {
+		if failed != nil {
+			e.Outcome, e.Details["reason"] = audit.Failure, failed.Error()
+			slog.WarnContext(ctx, "a secret was not fetched", "event", "igloo.secret_fetch_failed", "igloo_id", id.String(), "secret", e.Details["secret"], "error", failed.Error())
+		}
+		return s.audit.Write(ctx, e)
+	}
+	for _, f := range s.Secrets.Read(ctx, w.catalog) {
 		e := audit.Event{Action: "secret.fetch", TargetType: "igloo", TargetID: id.String(), Outcome: audit.Success,
 			Details: map[string]any{"owner": owner.String(), "secret": f.Secret.ID, "keyvault_secret_name": f.Secret.VaultName, "env_var": f.Secret.EnvVar}}
-		if f.Err != nil {
-			e.Outcome, e.Details["reason"] = audit.Failure, f.Err.Error()
-			slog.WarnContext(ctx, "a secret was not fetched", "event", "igloo.secret_fetch_failed", "igloo_id", id.String(), "secret", f.Secret.ID, "error", f.Err.Error())
-		} else {
+		if f.Err == nil {
 			out.Secrets = append(out.Secrets, agentapi.Secret{Name: f.Secret.EnvVar, Value: f.Value})
+			taken[f.Secret.EnvVar] = true
 		}
-		if err := s.audit.Write(ctx, e); err != nil {
+		if err := note(e, f.Err); err != nil {
+			return err
+		}
+	}
+	for _, p := range w.personal {
+		e := audit.Event{Action: "personal_secret.inject", TargetType: "igloo", TargetID: id.String(), Outcome: audit.Success,
+			Details: map[string]any{"owner": owner.String(), "secret": p.Name, "delivery": p.Delivery}}
+		var failed error
+		if taken[p.Name] {
+			failed = fmt.Errorf("a catalogue secret is delivered as %s", p.Name)
+		} else if value, err := s.Personal.Value(ctx, owner, p.ID); err != nil {
+			failed = err
+		} else {
+			out.Secrets = append(out.Secrets, agentapi.Secret{Name: p.Name, Value: value, File: p.Delivery == "file"})
+			taken[p.Name] = true
+		}
+		if err := note(e, failed); err != nil {
 			return err
 		}
 	}
 	if err := agent.ApplySecrets(ctx, out); err != nil {
 		return fmt.Errorf("agent: %w", err)
 	}
-	return store.New(s.pool).SetDeliveredSecrets(ctx, store.SetDeliveredSecretsParams{ID: id, Ids: ids})
-}
-
-// secretChoice reads what the igloo's settings choose and what its owner is
-// entitled to, both as secrets.secret_names.
-func (s *Service) secretChoice(ctx context.Context, owner pgtype.UUID, settings []byte) (chosen, entitled []string, err error) {
-	var v struct {
-		Chosen []string `json:"secrets.secret_names"`
-	}
-	if err := json.Unmarshal(settings, &v); err != nil {
-		return nil, nil, fmt.Errorf("the igloo's settings cannot be read: %w", err)
-	}
-	if s.Entitlements != nil {
-		ents, err := s.Entitlements.For(ctx, owner.String())
-		if err != nil {
-			return nil, nil, err
-		}
-		if f, ok := ents["secrets.secret_names"]; ok {
-			if err := json.Unmarshal(f.Value, &entitled); err != nil {
-				return nil, nil, fmt.Errorf("secrets.secret_names: %w", err)
-			}
-		}
-	}
-	return v.Chosen, entitled, nil
+	return store.New(s.pool).SetDeliveredSecrets(ctx, store.SetDeliveredSecretsParams{ID: id, Ids: w.ids})
 }
 
 // RefreshSecrets fetches a running igloo's secrets again and hands them to

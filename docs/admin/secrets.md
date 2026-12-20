@@ -80,3 +80,34 @@ in no snapshot, backup, duplicate or export; the agent refuses to write it anywh
 that is not tmpfs. With no secrets the file is removed. Nothing restarts: new shells
 read the file, so open terminals keep running and pick the values up in the next
 terminal opened.
+
+## Personal secrets
+
+People keep their own secrets, such as a personal API key, under Profile → My secrets
+(`/api/me/secrets`). Policy decides who may: `secrets.personal` turns it on and
+`secrets.max_personal` (default 10) caps how many each person keeps.
+
+Each has a name (`MY_API_KEY` style), a value that is never shown again, a
+description, a delivery and a scope:
+
+- **Delivery** `env` adds it to the same `/run/iglu/secrets.env` as catalogue secrets;
+  `file` writes it to `/run/iglu/personal/<name>`, mode 600, in a folder only `dev`
+  can open. Both are tmpfs, so neither is in a snapshot, backup, duplicate, export or
+  team template.
+- **Scope** is all the person's igloos, or the ones they choose.
+- **Expiry** is optional: an expired secret is no longer delivered.
+
+Iglu seals each value with its keyring (`IGLU_ENC_KEYS`); it never appears in an API
+answer, a log or the audit. Create, change, rotate, delete and every injection are
+audited by name (`personal_secret.*`).
+
+Igloos get them at first configure, every start and Refresh secrets. The reconcile
+loop also delivers when one is added, rotated, deleted or rescoped, when it expires,
+or when the owner loses `secrets.personal`. A personal secret whose name is a
+catalogue secret's variable is left out (audited as a failed injection): the
+catalogue's wins.
+
+They cannot be shared or handed to someone else. When a person's igloos are deleted
+after a long suspension, their personal secrets are deleted too, unless an igloo of
+theirs is on legal hold. Merging two accounts moves them, except names the kept
+account already has.

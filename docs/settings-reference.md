@@ -2197,7 +2197,7 @@ Personal secrets per person. How many personal secrets a person may keep.
 | | |
 |---|---|
 | Type | int, min 0 |
-| Default | `0` |
+| Default | `10` |
 | Subcategory | Secrets |
 | Scopes | global, policy, user_override |
 | Policy merge | max |
