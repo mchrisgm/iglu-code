@@ -233,7 +233,7 @@ var policyFields = []Definition{
 	policy(Definition{Key: "secrets.personal", Label: "Personal secrets", Help: "Whether a person may keep secrets of their own for their igloos.",
 		Type: TypeBool, Default: false, Category: "security_monitoring", Subcategory: "Secrets", Merge: MergeOr, Control: ControlHard}),
 	policy(Definition{Key: "secrets.max_personal", Label: "Personal secrets per person", Help: "How many personal secrets a person may keep.",
-		Type: TypeInt, Default: 0, Min: zero, Category: "security_monitoring", Subcategory: "Secrets", Merge: MergeMax, Control: ControlHard}),
+		Type: TypeInt, Default: 10, Min: zero, Category: "security_monitoring", Subcategory: "Secrets", Merge: MergeMax, Control: ControlHard}),
 	// Objects and preferences (spec §5.2). Object parts merge by their own
 	// rules (§5.3); preferences suggest rather than grant (D-086).
 	policy(Definition{Key: "workspace.default_app", Label: "Default app", Help: "The app an igloo opens first, when it is one of the allowed apps. A suggestion: the person's own choice wins.",

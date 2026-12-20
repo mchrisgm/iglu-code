@@ -4289,6 +4289,19 @@ with §18 (P2), which is what it serves.
   Analyst-Notebook policy grants `market-*`, so analysts see two of the three seed
   entries. The card shows Refresh secrets only on a running igloo whose settings
   choose at least one secret.
+- **4d, personal secrets**: `personal_secrets` (migration 00045) with the columns
+  §12.10 lists. The value is sealed with the keyring, bound to the row's id, and
+  capped at 32 KB of text. `igloo_ids` NULL means all the person's igloos; a chosen
+  igloo must be one of theirs. `secrets.max_personal` now defaults to 10 as §12.10
+  says (it was 0). The delivered-set id of a personal secret carries its delivery and
+  rotation time, so the reconcile loop delivers a rotation, a rescope or an expiry on
+  its own. A file-delivered secret is `/run/iglu/personal/<name>` (folder 0700,
+  file 0600, `dev`'s); a name clashing with a catalogue variable is left out, since
+  the agent refuses a name sent twice. Merging accounts moves them (the same person),
+  which is not the sharing or transfer §12.10 forbids. Deletion follows the igloos
+  after a long suspension and, like them, waits while an igloo is on legal hold.
+  Expiry reminders (7 days and 1 day), the My secrets page and the secret-scanning
+  rule (§12.12, its own row) come later.
 
 ## D-200: Migrations may land out of number order (§15.4, §27)
 

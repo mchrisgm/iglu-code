@@ -122,6 +122,10 @@ var CAPath = regexp.MustCompile(`^/usr/local/share/ca-certificates/iglu/[a-z0-9]
 // agent refuses to write it anywhere else.
 const SecretsFile = "/run/iglu/secrets.env" //nolint:gosec // G101: a path, not a credential
 
+// PersonalDir holds the personal secrets delivered as files, one per
+// secret named after it, on the same tmpfs as SecretsFile (spec §12.10).
+const PersonalDir = "/run/iglu/personal"
+
 // SecretName is what a secret's variable may be called (spec §12.10).
 var SecretName = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
 
@@ -135,6 +139,8 @@ type Secrets struct {
 type Secret struct {
 	Name  string `json:"name"`
 	Value string `json:"value"`
+	// File delivers it as PersonalDir/<name> instead of a variable.
+	File bool `json:"file,omitempty"`
 }
 
 // Applied is the answer to POST /apply-config: the services the agent

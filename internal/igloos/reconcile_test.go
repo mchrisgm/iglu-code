@@ -221,3 +221,75 @@ func TestReconcileDeliversSecretsAgainWhenWhatIsAllowedChanges(t *testing.T) {
 		t.Errorf("refreshing a stopped igloo: %v", err)
 	}
 }
+
+func TestPersonalSecretsReachTheirIgloosAndFollowChanges(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	catalog := secrets.NewCatalog(f.pool)
+	if _, err := catalog.Create(ctx, "market-data", secrets.Draft{Name: "Market data", VaultName: "md", EnvVar: "MARKET_DATA_KEY"}); err != nil {
+		t.Fatal(err)
+	}
+	f.Secrets = &secrets.Delivery{Catalog: catalog, Vault: secrets.Fake{"md": "md"}}
+	f.Personal = secrets.NewPersonal(f.pool, f.keys)
+	e := ents{"secrets.secret_names": `["market-data"]`, "secrets.personal": "true"} //nolint:gosec // G101: secret names, no values
+	maps.Copy(e, generous)
+	f.Entitlements = e
+	id, d, r := f.running(t, e)
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"secrets.secret_names": ["market-data"]}' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	other := "0b6d1c2e-3f4a-4b5c-8d9e-0f1a2b3c4d5e"
+	for _, p := range []secrets.PersonalDraft{
+		{Name: "MY_TOKEN", Value: "mine", Delivery: "env"},
+		{Name: "MY_PEM", Value: "pem", Delivery: "file"},
+		{Name: "ELSEWHERE", Value: "no", Delivery: "env", Igloos: []string{other}},
+		{Name: "MARKET_DATA_KEY", Value: "clash", Delivery: "env"}, // the catalogue's variable wins
+	} {
+		if _, err := f.Personal.Create(ctx, f.owner, 10, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.secrets = nil
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	want := []agentapi.Secret{{Name: "MARKET_DATA_KEY", Value: "md"}, {Name: "MY_PEM", Value: "pem", File: true}, {Name: "MY_TOKEN", Value: "mine"}}
+	if len(d.secrets) != 1 || !slices.Equal(d.secrets[0].Secrets, want) {
+		t.Fatalf("delivered %+v", d.secrets)
+	}
+	if f.audits(t, "personal_secret.inject", "success") != 2 || f.audits(t, "personal_secret.inject", "failure") != 1 {
+		t.Errorf("inject audits wrong")
+	}
+
+	// A rotation reaches the igloo at the next pass, by itself.
+	list, _ := f.Personal.List(ctx, f.owner)
+	tokenID := list[slices.IndexFunc(list, func(p secrets.PersonalSecret) bool { return p.Name == "MY_TOKEN" })].ID
+	if _, rotated, err := f.Personal.Change(ctx, f.owner, tokenID, secrets.PersonalDraft{Value: "mine-2", Delivery: "env"}); err != nil || !rotated {
+		t.Fatal(err)
+	}
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.secrets) != 2 || !slices.Contains(d.secrets[1].Secrets, agentapi.Secret{Name: "MY_TOKEN", Value: "mine-2"}) {
+		t.Fatalf("after the rotation %+v", d.secrets)
+	}
+
+	// Without secrets.personal, they are taken away.
+	e["secrets.personal"] = "false"
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.secrets) != 3 || !slices.Equal(d.secrets[2].Secrets, []agentapi.Secret{{Name: "MARKET_DATA_KEY", Value: "md"}}) {
+		t.Fatalf("after the entitlement went %+v", d.secrets)
+	}
+
+	// Suspended long enough, the person's personal secrets go with their igloos.
+	if _, err := f.pool.Exec(ctx, `UPDATE users SET status = 'suspended', suspended_reason = 'manual', suspended_at = now() - interval '400 days' WHERE id = $1`, f.owner); err != nil {
+		t.Fatal(err)
+	}
+	r.deleteLongSuspended(ctx)
+	f.actions.Wait()
+	if left, _ := f.Personal.List(ctx, f.owner); len(left) != 0 || f.audits(t, "personal_secret.delete", "success") != 4 {
+		t.Errorf("left %+v", left)
+	}
+}

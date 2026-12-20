@@ -114,6 +114,18 @@ func (r *Reconciler) deleteLongSuspended(ctx context.Context) {
 			slog.Error("a suspended person's igloo could not be deleted", "igloo", id.String(), "error", err.Error())
 		}
 	}
+	// Their personal secrets go with their igloos (spec §12.10).
+	gone, err := store.New(r.svc.pool).DeletePersonalSecretsOfLongSuspended(ctx, pgtype.Timestamptz{Time: before, Valid: true})
+	if err != nil {
+		slog.Error("personal secrets of suspended people could not be deleted", "event", "igloo.personal_secrets_delete_failed", "error", err.Error())
+		return
+	}
+	for _, g := range gone {
+		if err := r.svc.audit.Write(ctx, audit.Event{Action: "personal_secret.delete", TargetType: "user", TargetID: g.UserID.String(), Outcome: audit.Success,
+			Details: map[string]any{"secret": g.Name, "reason": "the owner has been suspended too long"}}); err != nil {
+			slog.Error("a personal secret's deletion was not audited", "event", "igloo.personal_secret_audit_failed", "user_id", g.UserID.String(), "error", err.Error())
+		}
+	}
 }
 
 // one brings one igloo back in line: settings within the owner's current
@@ -335,24 +347,18 @@ func (r *Reconciler) agentConfig(ctx context.Context, t store.ReconcileTargetsRo
 
 // secrets delivers the igloo's secrets again when what it may have is no
 // longer what it was given: a policy or catalogue change took one away or
-// let one in (spec §12.10). Values are not compared, so a rotation waits for
-// the next start or Refresh secrets.
+// let one in, or a personal secret was added, rotated or deleted (spec
+// §12.10). Vault values are not compared, so a rotation in Key Vault waits
+// for the next start or Refresh secrets.
 func (r *Reconciler) secrets(ctx context.Context, t store.ReconcileTargetsRow, settings []byte) error {
 	if r.svc.Secrets == nil {
 		return nil
 	}
-	chosen, entitled, err := r.svc.secretChoice(ctx, t.OwnerID, settings)
+	w, err := r.svc.wantedSecrets(ctx, t.ID, t.OwnerID, settings)
 	if err != nil {
 		return err
 	}
-	allowed, err := r.svc.Secrets.Allowed(ctx, chosen, entitled)
-	if err != nil {
-		return err
-	}
-	ids := []string{}
-	for _, s := range allowed {
-		ids = append(ids, s.ID)
-	}
+	ids := w.ids
 	had, err := store.New(r.svc.pool).DeliveredSecrets(ctx, t.ID)
 	if err != nil || slices.Equal(ids, had) {
 		return err

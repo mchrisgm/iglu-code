@@ -27,6 +27,7 @@ var mergedColumns = map[string]string{
 	"idempotency_keys.user_id":      "deleted: they only replay that user's own requests",
 	"igloos.owner_id":               "moved, renamed on a clash",
 	"igloo_presets.user_id":         "moved, except names the user kept already has",
+	"personal_secrets.user_id":      "moved, except names the user kept already has",
 	"role_activations.user_id":      "moved",
 	"group_members.user_id":         "moved; a group both are in keeps the later end",
 	"group_owners.user_id":          "moved",
@@ -59,6 +60,8 @@ var mergeMoves = []string{
 	"UPDATE igloos SET owner_id = $2 WHERE owner_id = $1",
 	"DELETE FROM igloo_presets p WHERE p.user_id = $1 AND EXISTS (SELECT 1 FROM igloo_presets k WHERE k.user_id = $2 AND k.name = p.name)",
 	"UPDATE igloo_presets SET user_id = $2 WHERE user_id = $1",
+	"DELETE FROM personal_secrets p WHERE p.user_id = $1 AND EXISTS (SELECT 1 FROM personal_secrets k WHERE k.user_id = $2 AND k.name = p.name)",
+	"UPDATE personal_secrets SET user_id = $2 WHERE user_id = $1",
 	"UPDATE role_assignments SET principal_id = $2::text WHERE principal_type = 'user' AND principal_id = $1::text",
 	"UPDATE role_activations SET user_id = $2 WHERE user_id = $1",
 	`INSERT INTO group_members (group_id, user_id, expires_at, added_by, added_at)

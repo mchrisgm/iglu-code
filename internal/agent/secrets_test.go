@@ -48,6 +48,41 @@ func TestSecretsAreWrittenForTheDevUserAndReadBackByTheShell(t *testing.T) {
 	}
 }
 
+func TestFileSecretsAreWrittenOneEachAndRemovedWhenNotSent(t *testing.T) {
+	f, path := secretFiles(t)
+	dir := filepath.Join(f.Root, agentapi.PersonalDir)
+	if err := f.secrets([]agentapi.Secret{{Name: "PEM_KEY", Value: "-----BEGIN-----\nx\n", File: true}, {Name: "OLD", Value: "o", File: true}, {Name: "TOKEN", Value: "t"}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "PEM_KEY")) //nolint:gosec // the test's own file
+	info, _ := os.Stat(filepath.Join(dir, "PEM_KEY"))
+	if err != nil || string(got) != "-----BEGIN-----\nx\n" || info.Mode().Perm() != 0o600 {
+		t.Fatalf("file %q %v %v", got, info.Mode(), err)
+	}
+	if d, _ := os.Stat(dir); d.Mode().Perm() != 0o700 {
+		t.Errorf("folder mode %v", d.Mode())
+	}
+	if env, _ := os.ReadFile(path); strings.Contains(string(env), "PEM_KEY") || !strings.Contains(string(env), "TOKEN") { //nolint:gosec // the test's own file
+		t.Errorf("secrets file %q", env)
+	}
+	// OLD and the variable are no longer sent: both go.
+	if err := f.secrets([]agentapi.Secret{{Name: "PEM_KEY", Value: "new", File: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "OLD")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("OLD stayed: %v", err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the secrets file stayed: %v", err)
+	}
+	if err := f.secrets(nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the personal folder stayed: %v", err)
+	}
+}
+
 func TestSecretsNeverReachADisk(t *testing.T) {
 	f, path := secretFiles(t)
 	f.Tmpfs = func(dir string) error { return errors.New(dir + " is not on tmpfs") }

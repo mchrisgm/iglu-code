@@ -301,6 +301,19 @@ type PackageRegistry struct {
 	CaBundleName     pgtype.Text
 }
 
+type PersonalSecret struct {
+	ID          pgtype.UUID
+	UserID      pgtype.UUID
+	Name        string
+	ValueEnc    []byte
+	Description string
+	Delivery    string
+	IglooIds    []pgtype.UUID
+	ExpiresAt   pgtype.Timestamptz
+	CreatedAt   pgtype.Timestamptz
+	RotatedAt   pgtype.Timestamptz
+}
+
 type Policy struct {
 	ID          pgtype.UUID
 	Name        string
