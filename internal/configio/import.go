@@ -28,9 +28,10 @@ var folders = map[string]string{"settings": "settings", "policies": "policies", 
 	"access-reviews": "access_reviews", "igloos": "igloos", "presets": "presets"}
 
 // kept are the kinds mirror mode never deletes: settings always have a
-// value, templates are built images, and igloos carry disks (spec §13.4:
-// imports never touch igloo disks).
-var kept = []string{"settings", "templates", "igloos", "presets"}
+// value, templates are built images, access reviews are records once
+// created, and igloos carry disks (spec §13.4: imports never touch igloo
+// disks).
+var kept = []string{"settings", "templates", "access_reviews", "igloos", "presets"}
 
 // Signature says whether a bundle can be trusted: "trusted" is signed by one
 // of Iglu's own keys, "foreign" by a key Iglu does not hold, and "unsigned"
@@ -378,6 +379,10 @@ func references(o object) []reference {
 		add("user", f.Owner)
 	case *registryFile:
 		add("ca_bundles", f.CABundle)
+	case *profileFile:
+		for _, eco := range slices.Sorted(maps.Keys(f.Entries)) {
+			add("package_registries", f.Entries[eco]...)
+		}
 	case *secretFile:
 		add("user", f.Owner)
 	case *accessReviewFile:
@@ -434,6 +439,7 @@ func (e *Exporter) check(ctx context.Context, v *Validation, objects []object) e
 	}
 	mappings := map[reference]*Mapping{}
 	var order []reference
+	var built map[string]bool // template + "\x00" + version Iglu has built
 	for _, o := range objects {
 		for _, ref := range references(o) {
 			switch ref.kind {
@@ -474,6 +480,22 @@ func (e *Exporter) check(ctx context.Context, v *Validation, objects []object) e
 					if def.Sensitive {
 						v.Redacted = append(v.Redacted, key)
 					}
+				}
+			}
+		case *templateFile:
+			if built == nil {
+				rows, err := store.New(e.Pool).TemplateMetadata(ctx)
+				if err != nil {
+					return fmt.Errorf("configio: templates: %w", err)
+				}
+				built = map[string]bool{}
+				for _, t := range rows {
+					built[t.ID+"\x00"+t.Version] = true
+				}
+			}
+			for _, tv := range f.Versions {
+				if !built[f.ID+"\x00"+tv.Version] {
+					v.Warnings = append(v.Warnings, fmt.Sprintf("%s: version %s is not built in this Iglu, so an import leaves its status alone.", o.path, tv.Version))
 				}
 			}
 		case *roleFile:

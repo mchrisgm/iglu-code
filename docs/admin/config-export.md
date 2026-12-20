@@ -184,6 +184,19 @@ made by hand. Built-in policies and roles are passed over; a built-in group
 only takes its policies. Each import is audited as `config.import`, with the
 summary of what it did and the mapping choices.
 
-So far an import applies settings, policies, roles, groups and role
-assignments; a bundle with other kinds is refused until they are added.
+Catalogue entries (egress sets, package registries and profiles, CA bundles
+and the secrets catalogue) keep their ids; a copy kept beside Iglu's gets
+`-imported` on its id and " (imported)" on its name, and a registry or
+profile in the same bundle points at the copy. An egress set whose owner is
+left out is owned by the person importing.
+
+Templates are built images, so an import only sets the status of each
+version this Iglu has built; a version built only elsewhere is passed over,
+and the dry run warns about it. An access review is a record once created:
+an import creates the definitions Iglu lacks and passes over those it has.
+Mirror mode never deletes settings, templates, access reviews, igloos or
+presets.
+
+So far an import applies everything but igloo configurations and presets; a
+bundle that would apply those is refused until they are added.
 

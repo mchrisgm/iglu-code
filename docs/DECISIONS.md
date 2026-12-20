@@ -4900,6 +4900,37 @@ them is refused, naming the file.
   change request) or `applied`; a rejected or withdrawn import reads its
   request's status, so the two cannot disagree.
 
+## D-223: Importing catalogues, templates and access reviews (§13.4)
+
+Slice 8f2. The same importer (D-222) sends each object through the admin
+routes, in this order: CA bundles, package registries, package profiles,
+egress sets, the secrets catalogue, then settings, policies, roles, groups
+and assignments (policies name the catalogues), then template statuses and
+access reviews (which name groups). Mirror deletes run the other way round.
+
+- **Catalogue ids are the bundle's.** Entries already have slug ids, so an
+  import creates them under the same id; `keep_both` uses `<id>-imported`
+  and "<name> (imported)", and a registry's CA bundle or a profile's
+  registries in the same bundle follow the copy. An npm scope option that
+  names a registry still names the original (a `shortcut:` comment in the
+  importer): the copy is for side-by-side review, and the admin edits it.
+- **Templates are only statuses.** A template is a built image, not
+  configuration, so an import sets `current`, `deprecated` or `blocked` on
+  the versions Iglu has built and never creates or copies a template; the
+  dry run warns about versions built only elsewhere.
+- **Access reviews are created, never changed.** Iglu has no route to
+  change or delete a campaign (it is the record of a review), so an import
+  creates the definitions Iglu lacks, passes over those it has, and mirror
+  mode leaves them (`access_reviews` joins the kinds it never deletes).
+- **Owners.** An egress set needs an owner: one the mapping left out
+  becomes the person importing, as with groups. A secret's owner is
+  optional and is simply left out.
+- **Two writes escaped the change request's transaction.** The CA bundle
+  catalogue and template statuses wrote through the pool, not
+  `store.Route`, so proposing a CA bundle stored it before approval and a
+  rolled-back import would have kept them. Both now use the request's
+  transaction (D-201), with a test that a proposed bundle is not stored.
+
 ## D-301: counters and histograms (§19.2)
 
 - **Counted where it happens, in process-wide collectors** (`internal/metrics/events.go`).

@@ -60,7 +60,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
   request for a second person, with a conflict strategy (skip, overwrite, or keep
   both under a new name), an optional mirror mode that deletes what the bundle
   lacks, and a replacement for each person or group that could not be found. It
-  applies settings, policies, roles, groups and role assignments so far.
+  applies settings, policies, roles, groups, role assignments, the catalogues
+  (egress sets, package registries and profiles, CA bundles, the secrets
+  catalogue), template version statuses and access review definitions so far.
 - Access reviews (§13.3): admins and policy admins schedule one-off or recurring
   reviews of group members, overrides, temporary grants and role assignments.
   Reviewers keep, remove or delegate each item; removals take effect at the close,

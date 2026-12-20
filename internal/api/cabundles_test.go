@@ -93,3 +93,19 @@ func TestCABundlesAreManagedByCatalogueAdmins(t *testing.T) {
 		t.Errorf("audited %q", actions)
 	}
 }
+
+// A proposed bundle is tried in a transaction that is rolled back, so it is
+// stored only once a second admin approves it.
+func TestAProposedCABundleWaitsForApproval(t *testing.T) {
+	s, _ := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	signIn(t, s, "microsoft", "lucy") // a second approver: four-eyes
+	pemText, _ := json.Marshal(testCAPEM(t))
+	rec := propose(s, http.MethodPost, "/api/admin/ca-bundles", `{"id":"firm-root","name":"Firm root","pem":`+string(pemText)+`}`, "New root", carol)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("propose = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := s.caBundles.Get(t.Context(), "firm-root"); err == nil {
+		t.Fatal("the proposal stored the bundle before approval")
+	}
+}

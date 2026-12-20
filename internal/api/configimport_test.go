@@ -6,11 +6,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
@@ -264,5 +267,122 @@ func TestAnImportMapsPeopleAndMirrorsTheBundle(t *testing.T) {
 	}
 	if !names["Ops"] || names["Stray"] {
 		t.Fatalf("groups = %v", names)
+	}
+}
+
+func TestAnImportPutsBackCataloguesTemplatesAndReviews(t *testing.T) {
+	s, pool := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol") // the only approver: bootstrap mode applies at once
+	ctx := t.Context()
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	if _, err := pool.Exec(ctx, `INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES
+		('base', '1', 'Base', 'base', 'deprecated', 9000), ('base', '2', 'Base', 'base', 'current', 9001)`); err != nil {
+		t.Fatal(err)
+	}
+	carolID := userID(t, pool, "Carol Clark")
+	pemText, _ := json.Marshal(testCAPEM(t))
+	for _, c := range []struct{ path, body string }{
+		{"/api/admin/ca-bundles", `{"id":"firm-root","name":"Firm root","pem":` + string(pemText) + `}`},
+		{"/api/admin/package-registries", `{"id":"nexus-pypi","name":"Nexus PyPI","ecosystem":"pip","url":"https://nexus.firm.example/simple/","ca_bundle":"firm-root"}`},
+		{"/api/admin/package-profiles", `{"id":"data-science","name":"Data science","entries":{"pip":["nexus-pypi"]}}`},
+		{"/api/admin/egress-sets", `{"id":"github","name":"GitHub","domains":["github.com"],"owner":"` + carolID + `","review_due":"2027-06-01"}`},
+		{"/api/admin/secrets", `{"id":"db-pass","name":"Database password","keyvault_secret_name":"db-pass","env_var":"DB_PASS"}`},
+		{"/api/admin/access-reviews", `{"name":"Desk Q1","reviewer_rule":"named_users","reviewer_ids":["` + carolID + `"],"cadence":"one_off",
+			"start_at":"2027-01-01T00:00:00Z","due_at":"2027-01-15T00:00:00Z","auto_action_on_no_response":"keep"}`},
+	} {
+		if rec := send(s, http.MethodPost, c.path, c.body, carol); rec.Code/100 != 2 {
+			t.Fatalf("%s = %d %s", c.path, rec.Code, rec.Body)
+		}
+	}
+	bundle := send(s, http.MethodPost, "/api/admin/export",
+		`{"kinds":["ca_bundles","package_registries","package_profiles","egress_sets","secrets","templates","access_reviews"]}`, carol).Body.Bytes()
+
+	// Since the export: the profile, registry and bundle went, the egress set
+	// changed and another came, version 2 was blocked and the review dropped.
+	if err := s.profiles.Delete(ctx, "data-science"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.registries.Delete(ctx, "nexus-pypi"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.caBundles.Delete(ctx, "firm-root"); err != nil {
+		t.Fatal(err)
+	}
+	changeGitHub := func(domain string) {
+		t.Helper()
+		set, err := s.egressSets.Get(ctx, "github")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rec := send(s, http.MethodPut, "/api/admin/egress-sets/github", `{"name":"GitHub","domains":["`+domain+`"],"owner":"`+carolID+`","review_due":"2027-06-01","version":`+strconv.Itoa(set.Version)+`}`, carol); rec.Code != http.StatusOK {
+			t.Fatalf("change the set = %d %s", rec.Code, rec.Body)
+		}
+	}
+	changeGitHub("gitlab.com")
+	if rec := send(s, http.MethodPost, "/api/admin/egress-sets", `{"id":"stray","name":"Stray","domains":["stray.example"],"owner":"`+carolID+`","review_due":"2027-06-01"}`, carol); rec.Code != http.StatusCreated {
+		t.Fatalf("stray = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE templates SET status = 'blocked' WHERE version = '2'; DELETE FROM access_review_items; DELETE FROM access_review_campaigns`); err != nil {
+		t.Fatal(err)
+	}
+
+	v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	got := map[string]ImportValidationObjectsAction{}
+	for _, o := range v.Objects {
+		got[o.Path] = o.Action
+	}
+	want := map[string]ImportValidationObjectsAction{"ca-bundles/firm-root": "create", "package-registries/nexus-pypi": "create",
+		"package-profiles/data-science": "create", "egress-sets/github": "update", "egress-sets/stray": "delete", "secrets/db-pass": "unchanged",
+		"templates/base": "update", "access-reviews/desk-q1": "create"}
+	for path, action := range want {
+		if got[path] != action {
+			t.Fatalf("diff = %v, want %v", got, want)
+		}
+	}
+	if len(v.Problems) != 0 {
+		t.Fatalf("problems = %v", v.Problems)
+	}
+	rec := send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"overwrite","mirror":true}`, carol)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	if r, err := s.registries.Get(ctx, "nexus-pypi"); err != nil || r.CABundle != "firm-root" {
+		t.Fatalf("the registry = %+v %v", r, err)
+	}
+	if p, err := s.profiles.Get(ctx, "data-science"); err != nil || p.Entries["pip"][0] != "nexus-pypi" {
+		t.Fatalf("the profile = %+v %v", p, err)
+	}
+	if set, err := s.egressSets.Get(ctx, "github"); err != nil || !slices.Equal(set.Domains, []string{"github.com"}) {
+		t.Fatalf("the set = %+v %v", set, err)
+	}
+	if _, err := s.egressSets.Get(ctx, "stray"); err == nil {
+		t.Fatal("mirror mode keeps a set the bundle lacks")
+	}
+	var status string
+	var reviews int
+	if err := pool.QueryRow(ctx, `SELECT (SELECT status FROM templates WHERE version = '2'), (SELECT count(*) FROM access_review_campaigns WHERE name = 'Desk Q1')`).Scan(&status, &reviews); err != nil {
+		t.Fatal(err)
+	}
+	if status != "current" || reviews != 1 {
+		t.Fatalf("template status %s, reviews %d", status, reviews)
+	}
+	var kept int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM object_versions WHERE object_type IN ('ca_bundle', 'package_registry', 'package_profile', 'egress_set', 'template_version')
+		AND change_request_id IS NOT NULL`).Scan(&kept); err != nil || kept < 5 {
+		t.Fatalf("versions kept by the import = %d %v", kept, err)
+	}
+
+	// Keep both: the bundle's set comes in beside the one Iglu has now.
+	changeGitHub("gitlab.com")
+	v = decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	if rec := send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"keep_both","objects":["egress-sets/github"]}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("keep both = %d %s", rec.Code, rec.Body)
+	}
+	copied, err := s.egressSets.Get(ctx, "github-imported")
+	if err != nil || copied.Name != "GitHub (imported)" || !slices.Equal(copied.Domains, []string{"github.com"}) {
+		t.Fatalf("the copy = %+v %v", copied, err)
+	}
+	if set, _ := s.egressSets.Get(ctx, "github"); !slices.Equal(set.Domains, []string{"gitlab.com"}) {
+		t.Fatalf("Iglu's own set = %+v", set)
 	}
 }

@@ -1,0 +1,236 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"time"
+
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
+	"github.com/mchrisgm/iglu-code/internal/configio"
+)
+
+// catalogueRoutes are where each catalogue kind is created and changed, and
+// how to read an entry's version, which a change must name.
+type catalogueRoute struct {
+	folder, create, change string
+	version                func(im *importer, id string) (int, error)
+}
+
+var catalogueRoutes = map[string]catalogueRoute{
+	"ca_bundles": {"ca-bundles", "CreateCABundle", "ChangeCABundle", func(im *importer, id string) (int, error) {
+		b, err := im.s.caBundles.Get(im.ctx, id)
+		return b.Version, err
+	}},
+	"package_registries": {"package-registries", "CreatePackageRegistry", "ChangePackageRegistry", func(im *importer, id string) (int, error) {
+		r, err := im.s.registries.Get(im.ctx, id)
+		return r.Version, err
+	}},
+	"package_profiles": {"package-profiles", "CreatePackageProfile", "ChangePackageProfile", func(im *importer, id string) (int, error) {
+		p, err := im.s.profiles.Get(im.ctx, id)
+		return p.Version, err
+	}},
+	"egress_sets": {"egress-sets", "CreateEgressSet", "ChangeEgressSet", func(im *importer, id string) (int, error) {
+		e, err := im.s.egressSets.Get(im.ctx, id)
+		return e.Version, err
+	}},
+	"secrets": {"secrets", "CreateCatalogSecret", "ChangeCatalogSecret", func(im *importer, id string) (int, error) {
+		c, err := im.s.secretsCatalog.Get(im.ctx, id)
+		return c.Version, err
+	}},
+}
+
+// catalogueID follows an entry kept beside Iglu's under a new id.
+func (im *importer) catalogueID(kind, id string) string {
+	if to, ok := im.renamed[kind][id]; ok {
+		return to
+	}
+	return id
+}
+
+// catalogueBody is a create request for one catalogue file, in Iglu's terms.
+func (im *importer) catalogueBody(o configio.Object) any {
+	switch f := o.Value.(type) {
+	case *configio.CABundleFile:
+		return CreateCABundleJSONRequestBody{Id: f.ID, Name: f.Name, Notes: &f.Notes, Pem: f.PEM}
+	case *configio.RegistryFile:
+		auth := PackageRegistryAuth(f.Auth)
+		b := CreatePackageRegistryJSONRequestBody{Id: f.ID, Name: f.Name, Ecosystem: PackageEcosystem(f.Ecosystem), Url: f.URL, Auth: &auth,
+			SecretName: &f.SecretName, TrustedHost: &f.TrustedHost, PublicUpstream: &f.Public, Enabled: &f.Enabled, Notes: &f.Notes}
+		if f.CABundle != "" {
+			bundle := im.catalogueID("ca_bundles", f.CABundle)
+			b.CaBundle = &bundle
+		}
+		return b
+	case *configio.ProfileFile:
+		// shortcut: npm scope options still name the original registries, not a
+		// kept copy; remap them if keep-both copies must work unedited.
+		entries := PackageProfileEntries{}
+		for eco, ids := range f.Entries {
+			for _, id := range ids {
+				entries[eco] = append(entries[eco], im.catalogueID("package_registries", id))
+			}
+		}
+		b := CreatePackageProfileJSONRequestBody{Id: f.ID, Name: f.Name, Description: &f.Description, Entries: entries}
+		if len(f.Options) > 0 {
+			options := PackageProfileOptions(f.Options)
+			b.Options = &options
+		}
+		return b
+	case *configio.EgressSetFile:
+		b := CreateEgressSetJSONRequestBody{Id: f.ID, Name: f.Name, Description: &f.Description, Domains: f.Domains,
+			Owner: mustUUID(im.owners([]string{f.Owner})[0])}
+		if due, err := time.Parse(time.DateOnly, f.ReviewDue); err == nil {
+			b.ReviewDue = openapi_types.Date{Time: due}
+		}
+		return b
+	case *configio.SecretFile:
+		classification := SecretClassification(f.Classification)
+		b := CreateCatalogSecretJSONRequestBody{Id: f.ID, Name: f.Name, Description: &f.Description, KeyvaultSecretName: f.VaultName,
+			EnvVar: f.EnvVar, Classification: &classification}
+		if id, ok := im.person(f.Owner); ok {
+			b.Owner = &id
+		}
+		return b
+	}
+	return nil
+}
+
+// catalogues applies one catalogue kind's files. Entries are named by id,
+// so a copy kept beside Iglu's gets "-imported" on its id and
+// " (imported)" on its name.
+func (im *importer) catalogues(kind string) func([]configio.Object) error {
+	route := catalogueRoutes[kind]
+	return func(objects []configio.Object) error {
+		for _, o := range objects {
+			action := im.decide(o.Path)
+			if action == "" {
+				continue
+			}
+			raw, err := json.Marshal(im.catalogueBody(o))
+			if err != nil {
+				return err
+			}
+			var body map[string]any
+			if err := json.Unmarshal(raw, &body); err != nil {
+				return err
+			}
+			id, _ := body["id"].(string)
+			switch action {
+			case ImportResultAppliedActionUpdate:
+				v, err := route.version(im, id)
+				if err != nil {
+					return err
+				}
+				delete(body, "id")
+				body["version"] = v
+				if _, err := im.call(o.Path, route.change, http.MethodPut, "/api/admin/"+route.folder+"/"+id, body); err != nil {
+					return err
+				}
+			default:
+				if action == ImportResultAppliedActionKeepBoth {
+					if im.renamed[kind] == nil {
+						im.renamed[kind] = map[string]string{}
+					}
+					im.renamed[kind][id] = id + "-imported"
+					body["id"], body["name"] = id+"-imported", body["name"].(string)+" (imported)"
+				}
+				if _, err := im.call(o.Path, route.create, http.MethodPost, "/api/admin/"+route.folder, body); err != nil {
+					return err
+				}
+			}
+			im.note(o.Path, action)
+		}
+		return nil
+	}
+}
+
+// templates sets the status of each template version this Iglu has built;
+// a template is a built image, so an import neither creates nor copies one,
+// and a version built only elsewhere is passed over (validation warns).
+func (im *importer) templates(objects []configio.Object) error {
+	var have map[string]string // template + "\x00" + version → status
+	for _, o := range objects {
+		action := im.decide(o.Path)
+		if action == "" {
+			continue
+		}
+		if im.s.igloos == nil {
+			im.note(o.Path, ImportResultAppliedActionSkip)
+			continue
+		}
+		if have == nil {
+			all, err := im.s.igloos.TemplateVersions(im.ctx)
+			if err != nil {
+				return err
+			}
+			have = map[string]string{}
+			for _, t := range all {
+				have[t.ID+"\x00"+t.Version] = t.Status
+			}
+		}
+		f := o.Value.(*configio.TemplateFile)
+		changed := false
+		for _, v := range f.Versions {
+			status, ok := have[f.ID+"\x00"+v.Version]
+			if !ok || status == v.Status {
+				continue
+			}
+			target := "/api/admin/templates/" + url.PathEscape(f.ID) + "/versions/" + url.PathEscape(v.Version) + "/status"
+			if _, err := im.call(o.Path, "SetTemplateStatus", http.MethodPut, target, SetTemplateStatusJSONRequestBody{Status: TemplateStatus(v.Status)}); err != nil {
+				return err
+			}
+			changed = true
+		}
+		if !changed {
+			im.note(o.Path, ImportResultAppliedActionSkip)
+			continue
+		}
+		im.note(o.Path, ImportResultAppliedActionUpdate)
+	}
+	return nil
+}
+
+// accessReviews creates the review definitions Iglu lacks. A review is a
+// record once created: Iglu has no route to change or delete one, so an
+// import passes over a review it already holds.
+func (im *importer) accessReviews(objects []configio.Object) error {
+	for _, o := range objects {
+		action := im.decide(o.Path)
+		if action == "" {
+			continue
+		}
+		if action == ImportResultAppliedActionUpdate {
+			im.note(o.Path, ImportResultAppliedActionSkip)
+			continue
+		}
+		f := o.Value.(*configio.AccessReviewFile)
+		draft := AccessReviewDraft{Name: f.Name, ReviewerRule: AccessReviewDraftReviewerRule(f.ReviewerRule), Cadence: AccessReviewDraftCadence(f.Cadence),
+			StartAt: f.StartAt, DueAt: f.DueAt, AutoActionOnNoResponse: AccessReviewDraftAutoActionOnNoResponse(f.AutoAction)}
+		if action == ImportResultAppliedActionKeepBoth {
+			draft.Name += " (imported)"
+		}
+		if len(f.Groups) > 0 {
+			var groups []string
+			for _, g := range f.Groups {
+				groups = append(groups, im.id("groups", g))
+			}
+			draft.GroupIds = uuidsOf(groups)
+		}
+		var reviewers []string
+		for _, upn := range f.Reviewers {
+			if id, ok := im.person(upn); ok {
+				reviewers = append(reviewers, id)
+			}
+		}
+		if len(reviewers) > 0 {
+			draft.ReviewerIds = uuidsOf(reviewers)
+		}
+		if _, err := im.call(o.Path, "CreateAccessReview", http.MethodPost, "/api/admin/access-reviews", draft); err != nil {
+			return err
+		}
+		im.note(o.Path, action)
+	}
+	return nil
+}

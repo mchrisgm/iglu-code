@@ -51,7 +51,8 @@ type stepRefused struct{ path, message string }
 func (e *stepRefused) Error() string { return e.path + ": " + e.message }
 
 // importable are the kinds an import applies so far.
-var importable = []string{"settings", "policies", "groups", "roles", "role_assignments"}
+var importable = []string{"settings", "policies", "groups", "roles", "role_assignments", "egress_sets", "package_registries",
+	"package_profiles", "ca_bundles", "secrets", "templates", "access_reviews"}
 
 func (im *importer) note(path string, action ImportResultAppliedAction) {
 	im.applied = append(im.applied, ImportStep{Action: action, Path: path})
@@ -156,7 +157,10 @@ func (im *importer) run(objects []configio.Object) error {
 	for _, step := range []struct {
 		kind  string
 		apply func([]configio.Object) error
-	}{{"settings", im.settings}, {"policies", im.policies}, {"roles", im.roles}, {"groups", im.groups}, {"role_assignments", im.assignments}} {
+	}{{"ca_bundles", im.catalogues("ca_bundles")}, {"package_registries", im.catalogues("package_registries")},
+		{"package_profiles", im.catalogues("package_profiles")}, {"egress_sets", im.catalogues("egress_sets")}, {"secrets", im.catalogues("secrets")},
+		{"settings", im.settings}, {"policies", im.policies}, {"roles", im.roles}, {"groups", im.groups}, {"role_assignments", im.assignments},
+		{"templates", im.templates}, {"access_reviews", im.accessReviews}} {
 		if err := step.apply(byKind[step.kind]); err != nil {
 			return err
 		}
@@ -644,7 +648,8 @@ func (im *importer) assignments(objects []configio.Object) error {
 }
 
 // deletes removes, in mirror mode, the chosen objects the bundle lacks:
-// assignments first, then what they name.
+// assignments first, then what they name, then the catalogues policies
+// and registries name.
 func (im *importer) deletes() error {
 	var paths []string
 	for path, a := range im.actions {
@@ -652,7 +657,8 @@ func (im *importer) deletes() error {
 			paths = append(paths, path)
 		}
 	}
-	order := map[string]int{"role-assignments": 0, "groups": 1, "roles": 2, "policies": 3}
+	order := map[string]int{"role-assignments": 0, "groups": 1, "roles": 2, "policies": 3, "package-profiles": 4,
+		"package-registries": 5, "ca-bundles": 6, "egress-sets": 7, "secrets": 8}
 	slices.SortFunc(paths, func(a, b string) int {
 		fa, fb := strings.SplitN(a, "/", 2)[0], strings.SplitN(b, "/", 2)[0]
 		if order[fa] != order[fb] {
@@ -684,8 +690,14 @@ func (im *importer) deletes() error {
 			if _, err := im.call(path, op, http.MethodDelete, "/api/admin/"+folder+"/"+im.ids[folder][slug], nil); err != nil {
 				return err
 			}
+		case "package-profiles", "package-registries", "ca-bundles", "egress-sets", "secrets":
+			op := map[string]string{"package-profiles": "DeletePackageProfile", "package-registries": "DeletePackageRegistry",
+				"ca-bundles": "DeleteCABundle", "egress-sets": "DeleteEgressSet", "secrets": "DeleteCatalogSecret"}[folder]
+			if _, err := im.call(path, op, http.MethodDelete, "/api/admin/"+folder+"/"+slug, nil); err != nil {
+				return err
+			}
 		default:
-			return &stepRefused{path, "This Iglu cannot delete " + folder + " in an import yet."}
+			return &stepRefused{path, "This Iglu cannot delete " + folder + " in an import."}
 		}
 		im.note(path, ImportResultAppliedActionDelete)
 	}
