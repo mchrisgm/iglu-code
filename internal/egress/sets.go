@@ -49,10 +49,10 @@ var (
 )
 
 // Sets reads and changes egress sets.
-type Sets struct{ pool *pgxpool.Pool }
+type Sets struct{ pool *store.DB }
 
 // NewSets returns Sets on pool.
-func NewSets(pool *pgxpool.Pool) *Sets { return &Sets{pool: pool} }
+func NewSets(pool *pgxpool.Pool) *Sets { return &Sets{pool: store.Route(pool)} }
 
 // List returns every set by name.
 func (s *Sets) List(ctx context.Context) ([]Set, error) {

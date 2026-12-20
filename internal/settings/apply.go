@@ -94,6 +94,11 @@ func (s *Service) Apply(ctx context.Context, actorID string, changes []Change) e
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("settings: apply: %w", err)
 	}
+	if store.InTx(ctx) {
+		// The caller's transaction is still open and may roll back; the
+		// caller runs Load once it has committed.
+		return nil
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.values == nil {

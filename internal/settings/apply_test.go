@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/mchrisgm/iglu-code/internal/store"
 	"testing"
 )
 
@@ -135,5 +136,54 @@ func TestApplyStoresNothingWhenTheDatabaseRefusesOneChange(t *testing.T) {
 	}
 	if err := s.Decode("admins.min_admins", &admins); err != nil || admins != 2 {
 		t.Errorf("admins.min_admins in force = %d (%v), want the default 2", admins, err)
+	}
+}
+
+// Under a caller's transaction (store.WithTx) Apply writes to it and leaves
+// the values in memory alone: the caller may still roll back (spec §13.1).
+func TestApplyInACallersTransactionWaitsForItsCommit(t *testing.T) {
+	pool := newPool(t)
+	ctx := context.Background()
+	s := loaded(t, pool)
+	change := []Change{{Key: "admins.min_admins", Value: json.RawMessage(`3`)}}
+	minAdmins := func(service *Service) (n int) {
+		t.Helper()
+		if err := service.Decode("admins.min_admins", &n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Apply(store.WithTx(ctx, tx), "", change); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if got := minAdmins(s); got != 2 {
+		t.Errorf("in force before the commit: %d", got)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := minAdmins(loaded(t, pool)); got != 2 {
+		t.Errorf("stored although rolled back: %d", got)
+	}
+
+	if tx, err = pool.Begin(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Apply(store.WithTx(ctx, tx), "", change); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := minAdmins(s); got != 3 {
+		t.Errorf("after commit and Load: %d, want 3", got)
 	}
 }
