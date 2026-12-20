@@ -851,6 +851,53 @@ func (q *Queries) IgloosWithContainers(ctx context.Context) ([]IgloosWithContain
 	return items, nil
 }
 
+const igloosWithUpdate = `-- name: IgloosWithUpdate :many
+SELECT i.id, i.owner_id, i.name, n.version AS update_version
+FROM igloos i
+JOIN templates mine ON mine.id = i.template_id AND mine.version = i.template_version
+JOIN LATERAL (
+    SELECT version FROM templates n
+    WHERE n.id = i.template_id AND n.status = 'current' AND n.built_at > mine.built_at
+    ORDER BY n.built_at DESC, n.version DESC LIMIT 1
+) n ON true
+WHERE i.status NOT IN ('deleting', 'archived')
+ORDER BY i.id
+`
+
+type IgloosWithUpdateRow struct {
+	ID            pgtype.UUID
+	OwnerID       pgtype.UUID
+	Name          string
+	UpdateVersion string
+}
+
+// Igloos whose template has a current version built after theirs, with the
+// newest such version (spec §12.7, §22).
+func (q *Queries) IgloosWithUpdate(ctx context.Context) ([]IgloosWithUpdateRow, error) {
+	rows, err := q.db.Query(ctx, igloosWithUpdate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IgloosWithUpdateRow
+	for rows.Next() {
+		var i IgloosWithUpdateRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.Name,
+			&i.UpdateVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertIgloo = `-- name: InsertIgloo :one
 INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json)
 VALUES ($1, $2, $3, $4, $5, $6, coalesce($7::jsonb, '[]'))
@@ -899,21 +946,24 @@ func (q *Queries) InsertIglooEvent(ctx context.Context, arg InsertIglooEventPara
 }
 
 const latestTemplates = `-- name: LatestTemplates :many
-SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at
-FROM templates ORDER BY id, built_at DESC, version DESC
+SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json
+FROM templates ORDER BY id, status = 'blocked', built_at DESC, version DESC
 `
 
 type LatestTemplatesRow struct {
-	ID          string
-	Version     string
-	Name        string
-	Description string
-	Flavour     string
-	Status      string
-	BuiltAt     pgtype.Timestamptz
+	ID              string
+	Version         string
+	Name            string
+	Description     string
+	Flavour         string
+	Status          string
+	BuiltAt         pgtype.Timestamptz
+	ScannedAt       pgtype.Timestamptz
+	VulnSummaryJson []byte
 }
 
-// The newest version of each template (spec §12.7), for the new-igloo dialog.
+// The version new igloos get of each template (spec §12.7): the newest one
+// that is not blocked, or the newest when every version is blocked.
 func (q *Queries) LatestTemplates(ctx context.Context) ([]LatestTemplatesRow, error) {
 	rows, err := q.db.Query(ctx, latestTemplates)
 	if err != nil {
@@ -931,6 +981,8 @@ func (q *Queries) LatestTemplates(ctx context.Context) ([]LatestTemplatesRow, er
 			&i.Flavour,
 			&i.Status,
 			&i.BuiltAt,
+			&i.ScannedAt,
+			&i.VulnSummaryJson,
 		); err != nil {
 			return nil, err
 		}

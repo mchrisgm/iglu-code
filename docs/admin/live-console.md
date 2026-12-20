@@ -127,8 +127,40 @@ lines, then follows new ones.
 The viewer keeps the newest 2,000 lines. When the page has fallen back to polling, it
 reads the newest lines every 5 seconds instead of following them.
 
-Data and Edge logs come with data sources and hosted sites, and workspace logs with
-their own slice.
+Data and Edge logs come with data sources and hosted sites.
+
+### Logs inside an igloo
+
+The drawer of a running igloo has **Logs inside the igloo** for people whose role gives
+`ops.logs.read_workspace` for the whole organisation (the server checks the igloo's own
+scope again). Choose the service: the Iglu agent, the code editor, the static site
+server, or a site or job by its unit (`iglu-site-NAME`, `iglu-job-NAME`). Type a reason
+(10 to 500 characters) and, if you like, a time to read from; without one the session
+starts with the last 200 lines. The igloo's agent then follows the service's journal,
+with the igloo's secret values, tokens and passwords masked.
+
+Each **Read logs** is one session of up to an hour:
+
+- it is recorded as `workspace_logs.open` with its reason before any line is read;
+- the owner gets a notice naming you, the service and your reason, which they cannot
+  mute;
+- with `forensics.export` you can tick **Security investigation**: the owner is not told,
+  and the audit event says it was an investigation.
+
+While reading you can pause and follow, filter by level, search, and wrap lines; **Copy**
+and **Download** need `audit.export`, as on the console. A dropped connection ends the
+session rather than reopening it, so each session has exactly one reason and one record.
+
+## Owners' live view
+
+An igloo's own page shows its owner the same live figures, from `/api/live`: a **Now**
+row with processor, memory, network, disk and time running, refreshed every 2 seconds,
+and a status that changes as it happens (the events list reads itself again when it
+does). The server sends only the person's own igloos, with no host figures, node names
+or addresses, and only the `igloos` and `events` topics; site status and job logs come
+with hosted sites and jobs. It counts against the same limit of 10 open views per person.
+Watching one's own igloos is not audited. When the WebSocket cannot open, the page says
+so and keeps its charts, which refresh every minute.
 
 ## Audit
 

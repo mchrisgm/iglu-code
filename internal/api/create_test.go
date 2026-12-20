@@ -18,7 +18,10 @@ func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
 	s.igloos.Repos = oneRepo{}
 	if _, err := pool.Exec(t.Context(), `
 		INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES
-			('base', '1', 'Base', 'base', 'current', 9000), ('gpu', '1', 'GPU', 'base', 'current', 9001), ('old', '1', 'Old', 'base', 'blocked', 9002);
+			('base', '1', 'Base', 'base', 'current', 9000), ('gpu', '1', 'GPU', 'python-data', 'current', 9001), ('old', '1', 'Old', 'base', 'blocked', 9002);
+		-- A newer base that is blocked: new igloos still get version 1.
+		INSERT INTO templates (id, version, name, flavour, status, vmid, built_at) VALUES ('base', '2', 'Base', 'base', 'blocked', 9003, now() + interval '1 day');
+		UPDATE templates SET scanned_at = now(), vuln_summary_json = '{"scanner":"trivy","counts":{"high":2,"low":5},"fixable":{},"top":[]}' WHERE id = 'base' AND version = '1';
 		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Developers', 'grant',
 			'{"igloos.max_igloos": 2, "igloos.max_running_igloos": 1, "igloos.cores": 4, "igloos.allowed_templates": ["base", "old"]}') RETURNING id)
 		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`); err != nil {
@@ -58,6 +61,18 @@ func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
 	}
 	if !allowed["base"] || allowed["gpu"] || allowed["old"] {
 		t.Errorf("allowed templates = %v, want base only (old is blocked)", allowed)
+	}
+	for _, c := range choices.Templates {
+		switch c.Id {
+		case "base":
+			if c.Version != "1" || c.Status != "current" || c.ForAnalysts || c.Vulnerabilities == nil || c.Vulnerabilities.High != 2 || c.Vulnerabilities.Low != 5 {
+				t.Errorf("base = %+v, want version 1 (2 is blocked) with its scan", c)
+			}
+		case "gpu":
+			if !c.ForAnalysts || c.Vulnerabilities != nil {
+				t.Errorf("gpu = %+v, want for analysts (python-data) and no scan", c)
+			}
+		}
 	}
 	// Only the sets the person is entitled to, by name; an id naming no set is left out.
 	if len(choices.EgressSets) != 1 || choices.EgressSets[0] != (EgressSetChoice{Id: "python-docs", Name: "Python docs", Description: "Manuals"}) {
@@ -112,5 +127,16 @@ func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
 		if rec := sendJSONKeyed(s, "/api/igloos", "", c.body, dave); rec.Code != c.want {
 			t.Errorf("%s = %d %s, want %d", c.body, rec.Code, rec.Body, c.want)
 		}
+	}
+	// A newer current base: the igloo on version 1 is told of it; once version 1
+	// is blocked, it is told when it will be stopped (spec §12.7).
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO templates (id, version, name, flavour, status, vmid, built_at) VALUES ('base', '3', 'Base', 'base', 'current', 9004, now() + interval '2 days');
+		UPDATE templates SET status = 'blocked', blocked_at = now() WHERE id = 'base' AND version = '1'`); err != nil {
+		t.Fatal(err)
+	}
+	list := decode[ListIgloos200JSONResponse](t, send(s, http.MethodGet, "/api/igloos", "", dave))
+	if len(list.Igloos) != 1 || list.Igloos[0].TemplateUpdate == nil || *list.Igloos[0].TemplateUpdate != "3" || list.Igloos[0].TemplateBlockedUntil == nil {
+		t.Errorf("igloos = %+v, want update 3 and a stop time", list.Igloos)
 	}
 }

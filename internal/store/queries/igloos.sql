@@ -156,6 +156,20 @@ LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE i.status = 'running' AND i.vmid IS NOT NULL AND i.ip IS NOT NULL AND i.node <> ''
 ORDER BY i.id;
 
+-- name: IgloosWithUpdate :many
+-- Igloos whose template has a current version built after theirs, with the
+-- newest such version (spec §12.7, §22).
+SELECT i.id, i.owner_id, i.name, n.version AS update_version
+FROM igloos i
+JOIN templates mine ON mine.id = i.template_id AND mine.version = i.template_version
+JOIN LATERAL (
+    SELECT version FROM templates n
+    WHERE n.id = i.template_id AND n.status = 'current' AND n.built_at > mine.built_at
+    ORDER BY n.built_at DESC, n.version DESC LIMIT 1
+) n ON true
+WHERE i.status NOT IN ('deleting', 'archived')
+ORDER BY i.id;
+
 -- name: UserStatus :one
 SELECT status FROM users WHERE id = $1;
 
@@ -227,9 +241,10 @@ SELECT count(*) FILTER (WHERE kind = 'normal') AS total,
 FROM igloos WHERE owner_id = @owner_id;
 
 -- name: LatestTemplates :many
--- The newest version of each template (spec §12.7), for the new-igloo dialog.
-SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at
-FROM templates ORDER BY id, built_at DESC, version DESC;
+-- The version new igloos get of each template (spec §12.7): the newest one
+-- that is not blocked, or the newest when every version is blocked.
+SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json
+FROM templates ORDER BY id, status = 'blocked', built_at DESC, version DESC;
 
 -- name: PresetsOf :many
 -- A person's new-igloo presets, by name (spec §6).
