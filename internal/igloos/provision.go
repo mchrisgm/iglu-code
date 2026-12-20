@@ -141,12 +141,15 @@ func (b *build) do(ctx context.Context, step, detail string, f func() error) err
 	if err := q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: b.id, Status: b.status, Detail: detail}); err != nil {
 		return err
 	}
+	// The step logs are the live console's Provisioning source (spec §19.5).
+	slog.Info(detail, "event", "provision.step_started", "igloo_id", b.id.String(), "status", b.status, "step", step)
 	start := time.Now()
 	if err := f(); err != nil {
 		return err
 	}
 	took := time.Since(start)
 	metrics.ProvisionDuration.WithLabelValues(step).Observe(took.Seconds())
+	slog.Info("step "+step+" done", "event", "provision.step_done", "igloo_id", b.id.String(), "status", b.status, "step", step, "ms", took.Milliseconds())
 	return b.event(ctx, "provision.step", map[string]any{"step": step, "ms": took.Milliseconds()})
 }
 
