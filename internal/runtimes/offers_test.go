@@ -3,6 +3,7 @@ package runtimes
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -101,5 +102,21 @@ func TestResolvePinTakesTheNewestMatchOrTheNearest(t *testing.T) {
 	}
 	if got := ResolvePin("3.12", nil); got != (Pinned{}) {
 		t.Errorf("nothing offered = %+v", got)
+	}
+}
+
+func TestUpgradesAreTheNewestOfEachNewerLine(t *testing.T) {
+	offered := installable("python", "3.14.0", "python", "3.13.1", "python", "3.13.2", "python", "3.12.10", "python", "3.12.8", "python", "3.11.11")
+	for current, want := range map[string][]string{
+		"3.12.8": {"3.14.0", "3.13.2"}, // 3.12.10 is a patch
+		"3.14.0": nil,
+		"3.11":   {"3.14.0", "3.13.2", "3.12.10"},
+	} {
+		if got := Upgrades(current, offered); !slices.Equal(got, want) {
+			t.Errorf("Upgrades(%s) = %v, want %v", current, got, want)
+		}
+	}
+	if Line("22.12.0") != "22.12" || Line("1.27.5") != "1.27" || Line("22") != "22" {
+		t.Error("Line")
 	}
 }

@@ -102,6 +102,47 @@ func (q *Queries) IglooRuntimeArtifacts(ctx context.Context, iglooID pgtype.UUID
 	return items, nil
 }
 
+const iglooRuntimeVersions = `-- name: IglooRuntimeVersions :many
+SELECT ir.lang, ir.version, ir.source, r.status, r.eol_date FROM igloo_runtimes ir
+JOIN runtimes r ON r.lang = ir.lang AND r.version = ir.version
+WHERE ir.igloo_id = $1 ORDER BY ir.lang, ir.version
+`
+
+type IglooRuntimeVersionsRow struct {
+	Lang    string
+	Version string
+	Source  string
+	Status  string
+	EolDate pgtype.Date
+}
+
+// The versions installed in an igloo, with their catalogue status.
+func (q *Queries) IglooRuntimeVersions(ctx context.Context, iglooID pgtype.UUID) ([]IglooRuntimeVersionsRow, error) {
+	rows, err := q.db.Query(ctx, iglooRuntimeVersions, iglooID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IglooRuntimeVersionsRow
+	for rows.Next() {
+		var i IglooRuntimeVersionsRow
+		if err := rows.Scan(
+			&i.Lang,
+			&i.Version,
+			&i.Source,
+			&i.Status,
+			&i.EolDate,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const igloosOnBlockedRuntimes = `-- name: IgloosOnBlockedRuntimes :many
 SELECT i.id, i.owner_id, i.name, ir.lang, ir.version, r.blocked_at::timestamptz AS blocked_at FROM igloo_runtimes ir
 JOIN runtimes r ON r.lang = ir.lang AND r.version = ir.version

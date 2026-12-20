@@ -1071,6 +1071,99 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/languages:
+    get:
+      operationId: getIglooLanguages
+      summary: The languages an igloo uses by default, and the upgrades it may take.
+      description: |
+        For the igloo's Edit settings (spec §12.22): each language's default
+        version with its catalogue status and end of life (a deprecated one
+        shows a warning), how the igloo got it (`policy`, `repo` or `user`),
+        and the minor and major upgrades its `runtimes.allowed` offers: the
+        newest published version of each newer release line, newest first.
+        Patches are not listed; they roll out on their own. Who may, as for
+        unsaved work.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The igloo's languages.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [languages]
+                properties:
+                  languages:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IglooLanguage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/languages/{lang}/upgrade:
+    post:
+      operationId: upgradeIglooLanguage
+      summary: Upgrade a running igloo's default version of a language.
+      description: |
+        "Upgrade Python 3.12 → 3.13" (spec §12.22). `version` must be one of
+        the language's `upgrades`, else 409 `not_offered`; a language the
+        igloo does not use is 409 `no_language`. Refused with 409
+        `unsaved_work`, `details.repos` listing them, while repositories
+        hold work on no remote, unless `upgrade_anyway`. Otherwise 202 with
+        the igloo in `saving`: Iglu takes an autosave of the live disk to go
+        back to, the agent installs the version beside the old one (which
+        stays installed) and makes it the default for new shells and
+        kernels, and the igloo is `running` again. Audited as
+        `igloo.runtime.upgrade` with the versions and the save point. Who
+        may, and `Idempotency-Key`, as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - name: lang
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[a-z][a-z0-9-]{0,31}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              properties:
+                version:
+                  type: string
+                  pattern: "^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$"
+                upgrade_anyway:
+                  type: boolean
+                  description: Upgrade although repositories hold unpushed work.
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/move:
     post:
       operationId: moveIgloo
@@ -5921,7 +6014,7 @@ components:
           enum: [created, action.start, action.stop, action.restart, action.finish, action.park, action.autosave,
             action.snapshot, action.save_point.delete, action.restore, action.reset, action.clone, action.delete,
             action.done, action.failed, provision.failed, agent.enrolled, settings.edited, reconcile.fixed,
-            clone.done, clone.failed, recovery.error]
+            clone.done, clone.failed, recovery.error, action.runtime.upgrade]
         by:
           type: string
           description: Who asked, for an action or a settings edit.
@@ -6338,6 +6431,27 @@ components:
         eol_date:
           type: string
           format: date
+    IglooLanguage:
+      type: object
+      additionalProperties: false
+      required: [lang, version, source, status, upgrades]
+      properties:
+        lang:
+          type: string
+        version:
+          type: string
+        source:
+          type: string
+          enum: [policy, repo, user]
+        status:
+          $ref: "#/components/schemas/RuntimeStatus"
+        eol_date:
+          type: string
+          format: date
+        upgrades:
+          type: array
+          items:
+            type: string
     RuntimeStatus:
       type: string
       enum: [current, supported, deprecated, blocked]

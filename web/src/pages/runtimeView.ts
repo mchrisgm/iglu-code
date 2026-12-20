@@ -98,3 +98,16 @@ export function pickerLabel(v: { version: string; status: RuntimeStatus; eol_dat
 
 /** The versions to send with Create: languages set to None are left out. */
 export const chosenRuntimes = (picked: Record<string, string>) => Object.fromEntries(Object.entries(picked).filter(([, v]) => v))
+
+/** A version's release line, its first two parts: 3.12 for 3.12.8 (as the server's runtimes.Line). */
+export const lineOf = (version: string) => version.split(/[.+_-]/).slice(0, 2).join('.')
+
+/** The button for a minor or major upgrade (spec §12.22): "Upgrade Python 3.12 → 3.13". */
+export const upgradeLabel = (lang: string, from: string, to: string) => `Upgrade ${langName(lang)} ${lineOf(from)} → ${lineOf(to)}`
+
+/** The warning a deprecated or blocked version carries, with its end of life when known. */
+export function versionWarning(status: RuntimeStatus, eol: string | undefined, format: (d: Date) => string): string | undefined {
+  if (status === 'blocked') return 'Blocked: it is switched to an allowed version at a start after the grace period'
+  if (status !== 'deprecated') return undefined
+  return eol ? `Deprecated, end of life ${format(new Date(`${eol}T00:00:00`))}` : 'Deprecated'
+}

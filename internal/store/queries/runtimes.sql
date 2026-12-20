@@ -108,3 +108,9 @@ ORDER BY i.id, ir.lang, ir.version;
 -- name: ForgetIglooRuntime :exec
 -- A version taken out of an igloo.
 DELETE FROM igloo_runtimes WHERE igloo_id = @igloo_id AND lang = @lang AND version = @version;
+
+-- name: IglooRuntimeVersions :many
+-- The versions installed in an igloo, with their catalogue status.
+SELECT ir.lang, ir.version, ir.source, r.status, r.eol_date FROM igloo_runtimes ir
+JOIN runtimes r ON r.lang = ir.lang AND r.version = ir.version
+WHERE ir.igloo_id = @igloo_id ORDER BY ir.lang, ir.version;

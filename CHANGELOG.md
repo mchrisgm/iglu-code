@@ -470,4 +470,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   allowed version and the owner gets a notice. A blocked version gets a grace period
   (`runtimes.block_grace_days`, default 14) with a notice to each owner; afterwards
   the igloo's next start takes a save point, then switches to the nearest allowed
-  version and removes the blocked one.
+  version and removes the blocked one. Edit settings lists an igloo's languages and offers
+  "Upgrade Python 3.12 → 3.13" for each newer allowed release line, after the
+  unpushed-work check and a save point.

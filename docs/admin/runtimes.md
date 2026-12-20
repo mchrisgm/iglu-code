@@ -232,6 +232,29 @@ For Python, Node.js, Java, Go and Rust, Iglu resolves each pin against the igloo
 R, .NET and tool pins are read but not yet honoured (STATUS 20f2), nor is the warning
 shown in the terminal or the Iglu extension.
 
+### Upgrading a language in an igloo
+
+Minor and major upgrades (3.12 to 3.13) are opt-in per igloo. **Edit settings** lists
+the languages the igloo uses by default (`GET /api/igloos/{id}/languages`), with a
+warning on a deprecated version naming its end of life, and one **Upgrade Python 3.12 →
+3.13** button per newer release line its `runtimes.allowed` offers (the newest published
+version of each line). Patches on the same line are not offered here; they roll out on
+their own.
+
+Upgrading (`POST /api/igloos/{id}/languages/{lang}/upgrade`) works on a running igloo:
+
+1. The dirty-work check (spec §12.8): repositories holding work on no remote are listed
+   and the person upgrades anyway or pushes first (409 `unsaved_work` without
+   `upgrade_anyway`).
+2. An autosave of the live disk (`auto-<time>`, "Saved by Iglu before upgrading python
+   3.12.8 to 3.13.1"), kept with the other autosaves, to restore if the upgrade breaks
+   something.
+3. The agent installs the new version beside the old one, which stays installed, and
+   makes it the default for new shells and kernels. The igloo records it with source
+   `user`.
+
+It is audited as `igloo.runtime.upgrade` and shows on the igloo's timeline.
+
 ### Blocked versions
 
 Blocking a version stops new installs at once. Igloos that already have it keep it for

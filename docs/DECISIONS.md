@@ -5409,3 +5409,23 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   another version of that language changes.
 - `ImportRuntime` and `CheckRuntimeUpdates` stay outside it: an import adds an
   unpublished version that no igloo can install, and a check changes nothing.
+
+## D-427: Opt-in minor and major upgrades per igloo (§12.22)
+
+- **Where**: the spec puts the button on "the igloo's Settings", which is the Edit
+  settings dialog; it gains a Languages part listing the default version of each
+  language with its status, and an upgrade button per offer. The upgrade is its own
+  action, not part of saving the settings.
+- **What is offered**: a release line is a version's first two parts. Offers are the
+  newest published, unblocked version of each line newer than the current one that the
+  igloo's `runtimes.allowed` matches, newest first. The same line's patches are left to
+  the patch rollout (20g3).
+- **Running igloos only**: installing needs the agent. The snapshot is an autosave of
+  the live disk (crash-consistent, after the agent flushes), like the forced switch's
+  (D-425), so it does not use one of the owner's named save points and is pruned with
+  the other autosaves.
+- **The old version stays installed**, so a project pinned to it keeps working and
+  going back needs no restore; only the default moves. The upgrade is recorded with
+  source `user`.
+- **Dirty-work check** reuses Finish's (`unsaved_work` with the repositories, and
+  `upgrade_anyway` to go ahead).

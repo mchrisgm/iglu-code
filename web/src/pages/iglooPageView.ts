@@ -56,6 +56,7 @@ const actions: Record<string, string> = {
   reset: 'Reset',
   clone: 'Clone',
   delete: 'Delete',
+  'runtime.upgrade': 'Language upgrade',
 }
 const actionText = (name = '') => actions[name] ?? name
 

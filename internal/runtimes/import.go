@@ -34,6 +34,7 @@ const ScanTimeout = 15 * time.Minute
 
 var (
 	versionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$`)
+	langPattern    = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 	sumPattern     = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	sum512Pattern  = regexp.MustCompile(`^[0-9a-f]{128}$`)
 )
@@ -295,4 +296,9 @@ func (s *Service) download(ctx context.Context, link *url.URL, src Source, want2
 		return "", fmt.Errorf("runtimes: store: %w", err)
 	}
 	return got, nil
+}
+
+// ValidName says whether lang and version are in the form the catalogue keeps.
+func ValidName(lang, version string) bool {
+	return langPattern.MatchString(lang) && versionPattern.MatchString(version)
 }

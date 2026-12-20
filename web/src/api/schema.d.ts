@@ -744,6 +744,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/languages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The languages an igloo uses by default, and the upgrades it may take.
+         * @description For the igloo's Edit settings (spec §12.22): each language's default
+         *     version with its catalogue status and end of life (a deprecated one
+         *     shows a warning), how the igloo got it (`policy`, `repo` or `user`),
+         *     and the minor and major upgrades its `runtimes.allowed` offers: the
+         *     newest published version of each newer release line, newest first.
+         *     Patches are not listed; they roll out on their own. Who may, as for
+         *     unsaved work.
+         */
+        get: operations["getIglooLanguages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/languages/{lang}/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upgrade a running igloo's default version of a language.
+         * @description "Upgrade Python 3.12 → 3.13" (spec §12.22). `version` must be one of
+         *     the language's `upgrades`, else 409 `not_offered`; a language the
+         *     igloo does not use is 409 `no_language`. Refused with 409
+         *     `unsaved_work`, `details.repos` listing them, while repositories
+         *     hold work on no remote, unless `upgrade_anyway`. Otherwise 202 with
+         *     the igloo in `saving`: Iglu takes an autosave of the live disk to go
+         *     back to, the agent installs the version beside the old one (which
+         *     stays installed) and makes it the default for new shells and
+         *     kernels, and the igloo is `running` again. Audited as
+         *     `igloo.runtime.upgrade` with the versions and the save point. Who
+         *     may, and `Idempotency-Key`, as for start.
+         */
+        post: operations["upgradeIglooLanguage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/move": {
         parameters: {
             query?: never;
@@ -3302,7 +3358,7 @@ export interface components {
             /** Format: date-time */
             at: string;
             /** @enum {string} */
-            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error";
+            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade";
             /** @description Who asked, for an action or a settings edit. */
             by?: string;
             /** @description The action that a done or failed event ends. */
@@ -3567,6 +3623,16 @@ export interface components {
             status: components["schemas"]["RuntimeStatus"];
             /** Format: date */
             eol_date?: string;
+        };
+        IglooLanguage: {
+            lang: string;
+            version: string;
+            /** @enum {string} */
+            source: "policy" | "repo" | "user";
+            status: components["schemas"]["RuntimeStatus"];
+            /** Format: date */
+            eol_date?: string;
+            upgrades: string[];
         };
         /** @enum {string} */
         RuntimeStatus: "current" | "supported" | "deprecated" | "blocked";
@@ -6027,6 +6093,76 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getIglooLanguages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo's languages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        languages: components["schemas"]["IglooLanguage"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    upgradeIglooLanguage: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+                lang: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: string;
+                    /** @description Upgrade although repositories hold unpushed work. */
+                    upgrade_anyway?: boolean;
+                };
+            };
+        };
         responses: {
             /** @description The igloo as it is now. */
             202: {
