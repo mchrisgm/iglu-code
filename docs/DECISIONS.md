@@ -4309,6 +4309,68 @@ has some forty admin operations in scope, each with its own validation and refus
   the direct path. **Rejected: validating only at approval.** The author would learn
   of a mistake from the approver, days later.
 
+## D-301: counters and histograms (§19.2)
+
+- **Counted where it happens, in process-wide collectors** (`internal/metrics/events.go`).
+  The packages that do the work call them directly; no metrics object is threaded
+  through every service. Tests compare before and after, since the test binary shares
+  them.
+- **`op` on external requests is the HTTP method**, lower case. Paths hold node names,
+  ids, repository names and tenant ids, so they cannot be labels. One `http.RoundTripper`
+  (`metrics.Transport`) times every client, so a new client cannot forget to. Marked as
+  a shortcut in the code: name operations when a dashboard needs them apart.
+- **An external error is no answer or a 5xx.** A 4xx is the other system answering
+  (a 404 for a repository, a 401 for an expired token) and says nothing of its health.
+- **Entra and Graph share a client**; the request's host decides which one is counted.
+  Key Vault joins with row 4.
+- **`iglu_logins_total` takes its provider from a fixed list** (`microsoft`, `github`,
+  `breakglass`), anything else is `unknown`: a refused attempt's provider comes from
+  the address, and must not let a stranger add series. Outcomes are the audit log's.
+- **`iglu_egress_requests_total`**: `decision` is `allow` or `deny`; `reason` is the
+  proxy's own refusal code, empty for an allow. Counted on the request, before any
+  byte moves. Direction of `iglu_egress_bytes_total` is `out` (igloo to destination) and
+  `in`.
+- **`iglu_queue_wait_seconds`** is measured in the database when a worker claims the
+  igloo (`now() - status_at`), so it is right across instances and restarts.
+- **`iglu_reconcile_duration_seconds`** is observed only by the instance that ran the
+  pass, not by those that skipped it.
+- **Not in this slice**, because their features come later in the P1 order: capacity and
+  host usage (row 11), credentials and secrets (rows 4, 5), jobs, downloads (row 15),
+  alerts, change requests (row 7), data and drive mounts (row 6), sites and tunnels
+  (row 24), live consoles (row 26), node state and backups (row 12), GPUs, search
+  (row 29) and tickets. Each row adds its metrics and its line in `docs/admin/metrics.md`.
+
+## D-302: per-igloo graph data (§19.3)
+
+- **25c splits in three**: 25c1 the statistics from Proxmox (`rrddata`); 25c2 the
+  event timeline; 25c3 disk usage per path from the agent. "Preview" and "Host…" on
+  listening ports come with hosting (row 24), which owns them (§24.5).
+- **Checked against Proxmox's API schema** (`apidoc.js`) and `PVE/RRD.pm`:
+  `GET /nodes/{node}/lxc/{vmid}/rrddata` takes `timeframe` (hour, day, week, month,
+  year) and `cf` (AVERAGE or MAX), needs `VM.Audit`, and returns objects with `time`
+  and the fields `cpu`, `maxcpu`, `mem`, `maxmem`, `disk`, `maxdisk`, `netin`,
+  `netout`, `diskread`, `diskwrite`. A value Proxmox did not record is left out, so
+  every field is a pointer and the API sends `null`: a gap, not a zero. Iglu asks for
+  AVERAGE.
+- **One route, `GET /api/igloos/{id}/graphs?timeframe=`**, default hour, open to whoever
+  may see the igloo (owner, or an admin with `igloos.read_all` or `igloos.control`
+  in scope); 404 otherwise, like the igloo itself. A timeframe other than hour, day or
+  week is a 400.
+- **The cache is per container and timeframe, for 60 s**, in the server process, shared
+  by everyone who looks. Stale entries are dropped on each write, so it holds only what
+  was read in the last minute. Two readers missing at once both ask Proxmox (marked as
+  a shortcut).
+- **Saved igloos show storage only** (§19.3): the disk values, nothing else, and
+  `storageOnly` says so. An igloo with no container (queued, being created, archived)
+  answers an empty list, not an error.
+- **Proxmox unreachable is a 503 `statistics_unavailable`** with fixed words; Proxmox's
+  own message goes to the log only.
+- **Mock series** (§30): smooth waves that depend only on the container and the time,
+  sized from its `cores`, `memory` and `rootfs`, at the sample periods Proxmox used
+  before version 9 (60 points for an hour, 70 for a day or week). A stopped container
+  uses no CPU, memory or network.
+- **Numbers are `double`** in the API, so byte counts keep their precision.
+
 ## D-400: template versions, slices and the status API (§12.7)
 
 Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1

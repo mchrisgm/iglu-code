@@ -49,10 +49,21 @@ per person are in Iglu itself.
 | `iglu_agent_versions{version}` | gauge | Igloos running each agent version. |
 | `iglu_queue_length` | gauge | Igloos waiting to be provisioned. |
 | `iglu_worker_last_run_timestamp{worker}` | gauge | When each background worker last finished a pass without error, in Unix seconds; 0 if it never has. `time() - iglu_worker_last_run_timestamp` is how stale it is. |
+| `iglu_queue_wait_seconds` | histogram | How long igloos waited in the provisioning queue before a worker took them. |
+| `iglu_provision_duration_seconds{step}` | histogram | How long each provisioning step took: `address`, `clone`, `configure`, `resize`, `firewall`, `start`, then `agent`, `settings` and `snapshot` once the igloo has checked in. |
+| `iglu_egress_requests_total{decision,reason}` | counter | Requests the egress proxy allowed (`decision="allow"`, no reason) and denied (`decision="deny"`, with the reason code that [Igloo network](network.md) lists). |
+| `iglu_egress_bytes_total{direction}` | counter | Bytes through the egress proxy: `out` from igloos to destinations, `in` back from them. |
+| `iglu_reconcile_corrections_total{kind}` | counter | What the reconcile loop put right: `firewall`, `settings`, `agent_config`, `restart_needed`. |
+| `iglu_reconcile_duration_seconds` | histogram | How long each reconcile pass over the running igloos took. |
+| `iglu_external_request_duration_seconds{system,op}` | histogram | How long requests to `entra`, `graph`, `github`, `ado` and `proxmox` took. `op` is the HTTP method in lower case. |
+| `iglu_external_errors_total{system}` | counter | Requests to those systems that got no answer or a 5xx answer. A 4xx is an answer and is not counted. |
+| `iglu_logins_total{provider,outcome}` | counter | Sign-in attempts. `provider` is `microsoft`, `github`, `breakglass` or `unknown`; `outcome` is `success`, `denied` or `failure`. |
 | `go_*`, `process_*` | | The Go runtime and the server process: memory, goroutines, CPU, open files. |
 
 The gauges are read from the database when Prometheus asks. If the database cannot
-be read, the scrape fails rather than report zeros.
+be read, the scrape fails rather than report zeros. Counters and histograms count
+from when this Iglu process started, as Prometheus expects; with more than one Iglu
+instance, scrape each and sum them.
 
 More metrics arrive with the features they measure; this table lists what the
 running version publishes.

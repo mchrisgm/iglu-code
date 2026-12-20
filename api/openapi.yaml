@@ -679,6 +679,41 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/graphs:
+    get:
+      operationId: getIglooGraphs
+      summary: An igloo's CPU, memory, disk and network over the last hour, day or week.
+      description: |
+        Read from Proxmox and reused for a minute (spec §19.3). A saved igloo
+        shows storage only (`storageOnly`); an igloo with no container (queued,
+        being created, archived) has no points. A value is null where Proxmox
+        recorded nothing. Open to whoever may see the igloo.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - name: timeframe
+          in: query
+          required: false
+          description: How far back to look. The default is the last hour.
+          schema:
+            type: string
+            enum: [hour, day, week]
+            default: hour
+      responses:
+        "200":
+          description: The samples, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooGraphs"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/finish:
     post:
       operationId: finishIgloo
@@ -4678,6 +4713,80 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
   schemas:
+    IglooGraphs:
+      type: object
+      additionalProperties: false
+      required: [timeframe, storageOnly, points]
+      properties:
+        timeframe:
+          type: string
+          enum: [hour, day, week]
+        storageOnly:
+          type: boolean
+          description: Set for a saved igloo, whose container is stopped. Only the disk values are given.
+        points:
+          type: array
+          items:
+            $ref: "#/components/schemas/GraphPoint"
+    GraphPoint:
+      type: object
+      additionalProperties: false
+      description: One sample, averaged over its period. Null where nothing was recorded.
+      required: [time, cpu, cores, memory, memoryMax, disk, diskMax, netIn, netOut, diskRead, diskWrite]
+      properties:
+        time:
+          type: string
+          format: date-time
+          description: The start of the sample's period.
+        cpu:
+          type: number
+          format: double
+          nullable: true
+          description: Share of the igloo's cores in use, 0 to 1.
+        cores:
+          type: number
+          format: double
+          nullable: true
+        memory:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes in use.
+        memoryMax:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes the igloo may use.
+        disk:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes used on the igloo's disk.
+        diskMax:
+          type: number
+          format: double
+          nullable: true
+          description: The disk's size in bytes.
+        netIn:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes per second received.
+        netOut:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes per second sent.
+        diskRead:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes per second read from disk.
+        diskWrite:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes per second written to disk.
     CloneRequest:
       type: object
       additionalProperties: false

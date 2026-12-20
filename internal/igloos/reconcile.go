@@ -13,6 +13,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/registry"
@@ -72,6 +73,7 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock($1)", reconcileKey).Scan(&mine); err != nil || !mine {
 			return err
 		}
+		defer func(start time.Time) { metrics.ReconcileDuration.Observe(time.Since(start).Seconds()) }(time.Now())
 		r.deleteLongSuspended(ctx)
 		targets, err := store.New(r.svc.pool).ReconcileTargets(ctx)
 		if err != nil {
@@ -324,6 +326,7 @@ func (r *Reconciler) agentConfig(ctx context.Context, t store.ReconcileTargetsRo
 
 // fixed records one correction as an igloo event and in the audit log.
 func (r *Reconciler) fixed(ctx context.Context, t store.ReconcileTargetsRow, what string, changes map[string]any) error {
+	metrics.ReconcileCorrections.WithLabelValues(what).Inc()
 	data, err := json.Marshal(map[string]any{"what": what, "changes": changes})
 	if err != nil {
 		return err

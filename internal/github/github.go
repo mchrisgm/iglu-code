@@ -18,6 +18,7 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 )
 
 const (
@@ -74,7 +75,7 @@ func New(cfg Config) *Provider {
 				AuthStyle: oauth2.AuthStyleInParams,
 			},
 		},
-		client: &http.Client{Timeout: 10 * time.Second},
+		client: &http.Client{Timeout: 10 * time.Second, Transport: metrics.Transport{System: metrics.To(metrics.GitHub)}},
 	}
 }
 
