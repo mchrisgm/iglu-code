@@ -6,6 +6,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 )
 
 // UsageRow is what one igloo's allowed connections to one host carried in a
@@ -108,12 +110,14 @@ type counted struct {
 func (c *counted) Read(b []byte) (int, error) {
 	n, err := c.Conn.Read(b)
 	c.f.down.Add(int64(n))
+	metrics.EgressBytesIn.Add(float64(n))
 	return n, err
 }
 
 func (c *counted) Write(b []byte) (int, error) {
 	n, err := c.Conn.Write(b)
 	c.f.up.Add(int64(n))
+	metrics.EgressBytesOut.Add(float64(n))
 	return n, err
 }
 

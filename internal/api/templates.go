@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -63,7 +64,21 @@ func templateRow(t igloos.TemplateVersion) TemplateVersion {
 	if t.BlockedAt.Valid {
 		row.BlockedAt = &t.BlockedAt.Time
 	}
+	var scan igloos.ScanSummary
+	// A summary that cannot be read is shown as no scan; the import wrote it.
+	if t.ScannedAt.Valid && json.Unmarshal(t.VulnSummaryJson, &scan) == nil {
+		row.ScannedAt = &t.ScannedAt.Time
+		v := TemplateVulnerabilities{Scanner: scan.Scanner, Counts: severityCounts(scan.Counts), Fixable: severityCounts(scan.Fixable), Top: make([]TemplateCVE, len(scan.Top))}
+		for i, c := range scan.Top {
+			v.Top[i] = TemplateCVE{Id: c.ID, Package: c.Package, Installed: c.Installed, Fixed: c.Fixed, Severity: c.Severity}
+		}
+		row.Vulnerabilities = &v
+	}
 	return row
+}
+
+func severityCounts(n map[string]int) SeverityCounts {
+	return SeverityCounts{Critical: n["critical"], High: n["high"], Medium: n["medium"], Low: n["low"], Unknown: n["unknown"]}
 }
 
 func (r refused) VisitSetTemplateStatusResponse(w http.ResponseWriter) error { return r.write(w) }

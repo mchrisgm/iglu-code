@@ -143,7 +143,7 @@ func (s *Service) days(key string) int {
 		if err := s.Settings.Decode(key, &n); err == nil {
 			return n
 		} else {
-			slog.Error("a setting could not be read; using its default", "key", key, "error", err.Error())
+			slog.Error("a setting could not be read; using its default", "event", "settings.read_failed", "key", key, "error", err.Error())
 		}
 	}
 	def, _ := registry.Lookup(key)

@@ -206,20 +206,27 @@ func (q *Queries) ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyK
 }
 
 const claimQueuedIgloo = `-- name: ClaimQueuedIgloo :one
-UPDATE igloos SET status = 'creating', status_detail = '', error = '', status_at = now()
-WHERE id = (
-    SELECT id FROM igloos WHERE status = 'queued' ORDER BY created_at, id
+WITH next AS (
+    SELECT id, status_at FROM igloos WHERE status = 'queued' ORDER BY created_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-RETURNING id
+UPDATE igloos i SET status = 'creating', status_detail = '', error = '', status_at = now()
+FROM next WHERE i.id = next.id
+RETURNING i.id, extract(epoch FROM now() - next.status_at)::float8 AS waited_seconds
 `
+
+type ClaimQueuedIglooRow struct {
+	ID            pgtype.UUID
+	WaitedSeconds float64
+}
 
 // Takes the igloo that has waited longest off the provision queue. SKIP
 // LOCKED lets every Iglu instance take a different one.
-func (q *Queries) ClaimQueuedIgloo(ctx context.Context) (pgtype.UUID, error) {
+// waited_seconds is how long it was queued, for /metrics (spec §19.2).
+func (q *Queries) ClaimQueuedIgloo(ctx context.Context) (ClaimQueuedIglooRow, error) {
 	row := q.db.QueryRow(ctx, claimQueuedIgloo)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
+	var i ClaimQueuedIglooRow
+	err := row.Scan(&i.ID, &i.WaitedSeconds)
+	return i, err
 }
 
 const countIgloosOf = `-- name: CountIgloosOf :one
@@ -614,6 +621,64 @@ func (q *Queries) IglooTemplateCounts(ctx context.Context) ([]IglooTemplateCount
 	for rows.Next() {
 		var i IglooTemplateCountsRow
 		if err := rows.Scan(&i.TemplateID, &i.TemplateVersion, &i.Igloos); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const iglooTimeline = `-- name: IglooTimeline :many
+SELECT e.id, e.ts, e.kind, e.data_json, coalesce(u.display_name, '')::text AS by_name
+FROM igloo_events e
+LEFT JOIN users u ON u.id::text = e.data_json->>'by'
+WHERE e.igloo_id = $1 AND e.kind = ANY($2::text[]) AND ($3::bigint = 0 OR e.id < $3::bigint)
+ORDER BY e.id DESC
+LIMIT $4
+`
+
+type IglooTimelineParams struct {
+	IglooID pgtype.UUID
+	Kinds   []string
+	Before  int64
+	Lim     int32
+}
+
+type IglooTimelineRow struct {
+	ID       int64
+	Ts       pgtype.Timestamptz
+	Kind     string
+	DataJson []byte
+	ByName   string
+}
+
+// An igloo's events of the given kinds, newest first, before the event id
+// @before (0 for the newest), with the display name of whoever caused each
+// (spec §19.3).
+func (q *Queries) IglooTimeline(ctx context.Context, arg IglooTimelineParams) ([]IglooTimelineRow, error) {
+	rows, err := q.db.Query(ctx, iglooTimeline,
+		arg.IglooID,
+		arg.Kinds,
+		arg.Before,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IglooTimelineRow
+	for rows.Next() {
+		var i IglooTimelineRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Ts,
+			&i.Kind,
+			&i.DataJson,
+			&i.ByName,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1090,20 +1155,25 @@ func (q *Queries) ReconcileTargets(ctx context.Context) ([]ReconcileTargetsRow, 
 }
 
 const registerTemplate = `-- name: RegisterTemplate :exec
-INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version,
+    package_manifest_json, sbom_ref, sbom_json)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+    $10, $11, $12)
 `
 
 type RegisterTemplateParams struct {
-	ID           string
-	Version      string
-	Name         string
-	Description  string
-	Flavour      string
-	Vmid         int32
-	BuildID      string
-	EnrolKeyHash []byte
-	AgentVersion string
+	ID                  string
+	Version             string
+	Name                string
+	Description         string
+	Flavour             string
+	Vmid                int32
+	BuildID             string
+	EnrolKeyHash        []byte
+	AgentVersion        string
+	PackageManifestJson []byte
+	SbomRef             string
+	SbomJson            []byte
 }
 
 // Registers a built template version with its enrolment key (spec §12.7).
@@ -1118,6 +1188,9 @@ func (q *Queries) RegisterTemplate(ctx context.Context, arg RegisterTemplatePara
 		arg.BuildID,
 		arg.EnrolKeyHash,
 		arg.AgentVersion,
+		arg.PackageManifestJson,
+		arg.SbomRef,
+		arg.SbomJson,
 	)
 	return err
 }
@@ -1264,6 +1337,35 @@ func (q *Queries) SetTemplateStatus(ctx context.Context, arg SetTemplateStatusPa
 	return was, err
 }
 
+const storeTemplateScan = `-- name: StoreTemplateScan :one
+UPDATE templates t SET vuln_summary_json = $1, scanned_at = now(),
+    status = CASE WHEN $2::boolean AND t.status = 'current' THEN 'deprecated' ELSE t.status END
+FROM (SELECT status FROM templates WHERE id = $3 AND version = $4 FOR UPDATE) was
+WHERE t.id = $3 AND t.version = $4
+RETURNING was.status AS was
+`
+
+type StoreTemplateScanParams struct {
+	Summary   []byte
+	Deprecate bool
+	ID        string
+	Version   string
+}
+
+// Keeps a version's newest vulnerability summary; a current version is
+// deprecated when the caller found it over the threshold (spec §12.7).
+func (q *Queries) StoreTemplateScan(ctx context.Context, arg StoreTemplateScanParams) (string, error) {
+	row := q.db.QueryRow(ctx, storeTemplateScan,
+		arg.Summary,
+		arg.Deprecate,
+		arg.ID,
+		arg.Version,
+	)
+	var was string
+	err := row.Scan(&was)
+	return was, err
+}
+
 const stuckIgloos = `-- name: StuckIgloos :many
 SELECT id, status, owner_id FROM igloos
 WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'stopping', 'saving', 'restoring', 'deleting')
@@ -1347,22 +1449,25 @@ func (q *Queries) TemplateCodeServers(ctx context.Context) ([]TemplateCodeServer
 
 const templateVersions = `-- name: TemplateVersions :many
 SELECT t.id, t.version, t.name, t.description, t.flavour, t.status, t.vmid, t.built_at, t.agent_version, t.blocked_at,
+       t.scanned_at, t.vuln_summary_json,
        (SELECT count(*) FROM igloos i WHERE i.template_id = t.id AND i.template_version = t.version) AS igloos
 FROM templates t ORDER BY t.id, t.built_at DESC, t.version DESC
 `
 
 type TemplateVersionsRow struct {
-	ID           string
-	Version      string
-	Name         string
-	Description  string
-	Flavour      string
-	Status       string
-	Vmid         int32
-	BuiltAt      pgtype.Timestamptz
-	AgentVersion string
-	BlockedAt    pgtype.Timestamptz
-	Igloos       int64
+	ID              string
+	Version         string
+	Name            string
+	Description     string
+	Flavour         string
+	Status          string
+	Vmid            int32
+	BuiltAt         pgtype.Timestamptz
+	AgentVersion    string
+	BlockedAt       pgtype.Timestamptz
+	ScannedAt       pgtype.Timestamptz
+	VulnSummaryJson []byte
+	Igloos          int64
 }
 
 // Every template version, newest build first within a template, with the
@@ -1387,6 +1492,8 @@ func (q *Queries) TemplateVersions(ctx context.Context) ([]TemplateVersionsRow, 
 			&i.BuiltAt,
 			&i.AgentVersion,
 			&i.BlockedAt,
+			&i.ScannedAt,
+			&i.VulnSummaryJson,
 			&i.Igloos,
 		); err != nil {
 			return nil, err

@@ -20,7 +20,7 @@ func captureLogs(t *testing.T) func() []map[string]any {
 	t.Helper()
 	var buf bytes.Buffer
 	prev := slog.Default()
-	slog.SetDefault(slog.New(NewLogHandler(slog.NewJSONHandler(&buf, nil))))
+	slog.SetDefault(NewLogger(&buf))
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	return func() []map[string]any {
 		var lines []map[string]any
