@@ -394,6 +394,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
   on its own ([Live console](docs/admin/live-console.md)).
 - The live console shows each owner's primary group, filters by group, and has saved
   views, a column chooser and CSV export of the current view.
+- The live console's **Details** panel: an igloo's charts, disk usage and events, with
+  start, stop, save and stop, and a message to its owner
+  (`POST /api/admin/igloos/{id}/message`, audited as `igloo.message`).
 - Admins can list every template version with the igloos on it and mark a version
   current, deprecated or blocked (`/api/admin/templates`). See
   [Template versions](docs/admin/templates.md).
