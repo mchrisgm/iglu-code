@@ -4496,6 +4496,90 @@ has some forty admin operations in scope, each with its own validation and refus
   the generated `LiveSnapshot` type with unknown fields refused, so the schema and the
   code cannot drift apart.
 
+## D-309: the live console's transports (§19.5)
+
+- **WebSocket library: `github.com/coder/websocket` v1.8.17**, already in the module
+  graph; it reaches the hijacker through the middleware's `Unwrap`. Its own origin check
+  lets a request with no `Origin` through, so Iglu checks first with the same rule as
+  every state-changing request: `Origin` must name this server, and a missing one is
+  refused. WebSockets are outside CORS, so this check is what keeps other sites out.
+- **The Server-Sent Events fallback has no origin check**: EventSource sends no `Origin`
+  to its own server, a page elsewhere cannot read the stream (CORS), and the session
+  cookie is `SameSite=Lax`, so it is not sent on another site's subresource request.
+- **Every minute a console reads its session again and recomputes its reach**: signing
+  out, suspension, an expired session or a lost role closes a WebSocket with 1008 and
+  ends a stream. `live.open` is still audited once per session.
+- **Deltas are checked every 2 seconds (15 while hidden) but the sampler refreshes at
+  most every 5**, so a tick with nothing new sends nothing; a heartbeat follows 30 quiet
+  seconds so proxies keep the connection.
+- **Topics now are `igloos`, `host` and `events`** (status changes found between
+  samples). `alerts` and `logs:<source>` are refused by name until their features exist,
+  rather than accepted and left silent.
+- **Consoles close when the server stops** (the server's context is passed in), so a
+  graceful shutdown is not held up by open streams.
+- **Limits** (10 per person, 100 in all) count WebSockets and streams together and answer
+  429 `too_many_consoles`.
+
+## D-310: the Live page (§19.5, §29)
+
+- **Virtualisation is hand-rolled** (`windowed()` in `liveView.ts`): fixed 44 px rows,
+  only the visible rows plus 8 either side are drawn. A library would add a dependency for
+  twenty lines.
+- **The table is a `div` grid with ARIA table roles**, not a `<table>`, because
+  virtualised rows need absolute positions; headers are buttons carrying `aria-sort`.
+- **Connection chain**: the page reads the snapshot over HTTP first (so a refusal shows
+  its reason), then opens the WebSocket; if that never opens it tries Server-Sent Events,
+  and if no event arrives it polls the snapshot every 5 seconds. A socket closed with
+  1008 means the session or permission went and shows the access error, not a retry.
+- **History for the sparklines is kept in the browser** from deltas (120 points, as the
+  server keeps), so a delta does not resend ten minutes of numbers.
+- **"Hot" is CPU over 80% and "idle" is no use for 2 hours**, matching the dashboard's
+  idle wording; both are filters, not settings, until someone asks to tune them.
+- **The e2e test plays back a fixed snapshot for sorting and filters**: every mock person
+  allowed to make igloos is already used by another e2e file (one running igloo per
+  person), and a fixed snapshot makes the screenshot stable. A second test uses the real
+  WebSocket against the mock server.
+- **The owner's primary group and the group filter wait for 26b2**: the snapshot has no
+  group per owner yet, and "primary" needs a rule when a person is in several groups.
+
+## D-311: live console views and groups (§19.5)
+
+- **An owner's primary group** is the group they joined directly first (`added_at`);
+  someone whose groups all come through Entra or GitHub has the first of those by name.
+  The spec names a primary group without a rule; the oldest direct membership is the one
+  an admin chose for the person, and it does not change when a team is added. Built-in
+  groups (Everyone) are left out because they say nothing.
+- **The group filter matches any of the owner's groups**, not only the primary one, so
+  "Quants" finds every quant's igloo.
+- **Saved views live in the browser** (`localStorage`, 20 at most), and are read back
+  through a parser that drops anything malformed. shortcut: views do not follow an admin
+  to another browser; move them to a per-user table if admins ask for that.
+- **CSV export is built in the browser** from the rows and columns on screen, so it is
+  exactly the current view and needs no endpoint. Numbers are in plain units; cells that
+  start with `= + - @`, a tab or a return get a leading `'` (CSV injection).
+- **Columns and filters that depend on other rows wait for them** (26g in STATUS.md):
+  workspace apps, GPU, sessions, jobs, data sources, hosted sites, alerts and template
+  flags have no data in the snapshot yet.
+
+## D-312: the live console's drawer and row actions (§19.5)
+
+- **Row actions live in the drawer**: each row has one **Details** button, and the
+  drawer holds the actions with an inline confirmation. A menu per row would need a new
+  component and a second way to reach the same actions.
+- **Start, stop and save and stop reuse the igloo endpoints** (`igloos.control`, a fresh
+  sign-in, `Idempotency-Key`, audited as before), so an admin action is the same request
+  an owner makes. Save and stop sends `save_anyway`: an admin cannot push someone else's
+  work, and a save point keeps it rather than refusing.
+- **Messaging the owner** is `POST /api/admin/igloos/{id}/message` (`igloos.control` for
+  the owner, no fresh sign-in, as it changes nothing of theirs). It is a notice of the new
+  kind `igloo.admin_message` with the sender's name; owners may mute it, and the sender
+  is told when it was not delivered. The text is kept in the audit event.
+- **The drawer's charts are Proxmox's** (the igloo page's, once a minute) until the
+  agent's `/stats/stream` lands (26c2); processes, ports, sessions, data, sites and logs
+  come with 26c2 and 26d. Quarantine, legal hold, support access and site or tunnel
+  actions come with rows 14, P2 §12.14 and 24.
+- **The drawer's e2e test plays back its data**, for the reason in D-310.
+
 ## D-400: template versions, slices and the status API (§12.7)
 
 Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1
@@ -4544,6 +4628,68 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   audit-chain alerts: the version stays usable and the Templates page shows it.
 - **`import-scan` needs `IGLU_ENC_KEYS`** because it writes an audit event
   (`template.scan`), like the break-glass commands.
+
+## D-402: manifest, SBOM and Grype import (§12.7)
+
+- **13c is split**: 13c1 is the import side in Go (this entry); 13c2 is
+  `scripts/build-template.sh`, `scripts/scan-template.sh` and the nightly rescan on the
+  host.
+- **The manifest is JSON** `{"code-server", "agent", "dpkg": [{name, version, arch}],
+  "pip": [{name, version}]}`, the shape `build-template.sh` will write from
+  `dpkg-query` and `pip list --format=json`. `code-server` is the key System status
+  already reads. Every package needs a name and a version; 16 MiB at most.
+- **The SBOM is stored in the database** (`templates.sbom_json`, migration 00300) and
+  `sbom_ref` is its `sha256:`. A ref to a file on the host would be lost when Iglu
+  moves; a template's SBOM is a few megabytes at most. Only CycloneDX JSON is
+  accepted (`bomFormat`, `specVersion`, `components`), as syft writes with
+  `-o cyclonedx-json`.
+- **The derived SBOM** is CycloneDX 1.5 with one component per package: Debian
+  packages as `pkg:deb/debian/NAME@VERSION?arch=ARCH`, Python packages as
+  `pkg:pypi/NAME@VERSION` (name lower-cased, `_` as `-`, as the purl spec says), and
+  code-server as `pkg:generic/code-server@VERSION`. Versions are percent-encoded.
+- **An SBOM needs the manifest of the same build**, so an SBOM cannot be attached to a
+  version whose packages Iglu does not know. A version registered without either keeps
+  `{}` and no SBOM, as before.
+- **Grype's report** was checked by running grype 0.124.0 (`grype dir:DIR -o json`):
+  `matches[]` with `vulnerability.{id, severity, fix.{versions, state}}` and
+  `artifact.{name, version}`; severities are title case (`High`). A match counts as
+  fixable only with `fix.state` `fixed` and a version. Grype's `Negligible` counts as
+  `low`. A report is Grype's when it has `matches` and no `SchemaVersion`.
+
+## D-403: the template build and scan scripts (§12.7)
+
+- **Two scripts.** `scripts/build-template.sh` runs on the node and drives `pct`;
+  `deploy/template/provision.sh` runs inside the container and installs everything. The
+  inside half can be tested in a plain Debian 12 container, and was, for all three
+  flavours.
+- **Pinned and hashed.** code-server, gitleaks, mise, uv and the Oracle Instant Client
+  are downloaded at a pinned version and refused unless their SHA-256 matches. For
+  gitleaks, mise, uv and SQL*Plus the hash was checked against the publisher's own
+  checksums; code-server and the Instant Client Basic zip publish none for these files,
+  so their hashes are the ones the build was tested with. Debian and Microsoft packages
+  rely on apt's signature checks; Microsoft's repository package is fetched over HTTPS
+  as Microsoft's instructions do.
+- **Python 3.12 comes from uv** (`uv python install`), because Debian 12 ships 3.11;
+  it lives in `/opt/iglu/python` with one virtual environment in `/opt/iglu/venv` for
+  the notebook tools, registered as the system-wide Jupyter kernel `python3`. Python
+  packages are not pinned; the manifest records what was installed.
+- **The build has the internet** through `BRIDGE` with DHCP. Igloos made from the
+  template do not: their traffic goes through the egress proxy.
+- **The machine ID is emptied** before `pct template`, so each clone gets its own.
+- **The node keeps a list** (`/etc/iglu/templates.list`: vmid, id, version) for the
+  nightly rescan, instead of relying on container tags, whose format the Proxmox docs
+  do not pin down.
+- **Nightly rescans reach Iglu over SSH with a forced command**
+  (`scripts/import-scan-ssh.sh`) that accepts only `--id ID --version VERSION`, checked
+  against the id and version rules, with globbing off. The node gets no other access to
+  the Iglu host. Scanning through `iglu-hostd` (as §12.22 suggests for runtimes) can
+  replace this when that call exists.
+- **`pct mount` prints where it mounted the disk**; the scripts read that path and fall
+  back to `/var/lib/lxc/VMID/rootfs`. The Proxmox manual does not name the path.
+- **`iglu-agent -version`** prints the agent's version, so the manifest records it.
+- **Not yet in the image**: mise runtimes (row 20), the editor integrations (row 22),
+  code-quality hooks (row 23), the credential helper (row 5) and the `iglu-data` helpers
+  (row 6). Each row adds its part to `provision.sh`.
 
 
 

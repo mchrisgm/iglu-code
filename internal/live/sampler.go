@@ -114,7 +114,10 @@ func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
 		ig := Igloo{
 			ID: r.ID.String(), Name: r.Name, Status: r.Status, Kind: r.WorkspaceKind, Owner: r.OwnerName, OwnerID: r.OwnerID.String(),
 			Template: r.TemplateID, Version: r.TemplateVersion, Node: r.Node, IP: r.Ip,
-			Quarantined: r.Quarantined, LegalHold: r.LegalHold,
+			Quarantined: r.Quarantined, LegalHold: r.LegalHold, Groups: make([]Group, len(r.GroupIds)),
+		}
+		for i, id := range r.GroupIds {
+			ig.Groups[i] = Group{ID: id.String(), Name: r.GroupNames[i]}
 		}
 		if r.LastActiveAt.Valid {
 			ig.Idle = max(0, int64(now.Sub(r.LastActiveAt.Time).Seconds()))

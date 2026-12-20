@@ -117,3 +117,36 @@ func TestImportScanStoresTheSummaryAndDeprecatesAVersionWithAFixableFindingAtThe
 		t.Errorf("a missing version: %v", err)
 	}
 }
+
+// grypeReport is `grype dir:ROOTFS -o json` (grype 0.124) cut down to what Iglu reads.
+const grypeReport = `{"matches": [
+  {"vulnerability": {"id": "GHSA-462w-v97r-4m45", "severity": "High", "fix": {"versions": ["2.10.1"], "state": "fixed"}},
+   "artifact": {"name": "jinja2", "version": "2.10", "type": "python"}},
+  {"vulnerability": {"id": "GHSA-462w-v97r-4m45", "severity": "High", "fix": {"versions": ["2.10.1"], "state": "fixed"}},
+   "artifact": {"name": "jinja2", "version": "2.10", "type": "python"}},
+  {"vulnerability": {"id": "CVE-2024-0002", "severity": "Critical", "fix": {"versions": [], "state": "not-fixed"}},
+   "artifact": {"name": "zlib1g", "version": "1.2.13", "type": "deb"}},
+  {"vulnerability": {"id": "CVE-2024-0006", "severity": "Negligible", "fix": {"versions": [], "state": "wont-fix"}},
+   "artifact": {"name": "tar", "version": "1.34", "type": "deb"}}
+], "source": {"type": "directory"}, "descriptor": {"name": "grype", "version": "0.124.0"}}`
+
+func TestSummariseScanReadsGrypeToo(t *testing.T) {
+	sum, err := SummariseScan(strings.NewReader(grypeReport))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(sum.Scanner, " ", sum.Counts, " ", sum.Fixable); got != "grype map[critical:1 high:1 low:1] map[high:1]" {
+		t.Errorf("summary = %s", got)
+	}
+	if c := sum.Top[1]; c.ID != "GHSA-462w-v97r-4m45" || c.Package != "jinja2" || c.Installed != "2.10" || c.Fixed != "2.10.1" || c.Severity != "high" {
+		t.Errorf("top[1] = %+v", c)
+	}
+	if sum, err := SummariseScan(strings.NewReader(trivyReport)); err != nil || sum.Scanner != "trivy" {
+		t.Errorf("trivy through SummariseScan: %+v %v", sum, err)
+	}
+	for _, bad := range []string{`{}`, `{"matches": "x"}`, `[]`} {
+		if _, err := SummariseScan(strings.NewReader(bad)); err == nil {
+			t.Errorf("%q was read as a scan", bad)
+		}
+	}
+}

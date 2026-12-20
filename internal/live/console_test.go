@@ -1,0 +1,152 @@
+package live
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+type sent struct {
+	kind string
+	data any
+}
+
+type recorder struct{ got chan sent }
+
+func (r *recorder) send(_ context.Context, kind string, data any) error {
+	r.got <- sent{kind, data}
+	return nil
+}
+
+func (r *recorder) wait(t *testing.T, kind string) sent {
+	t.Helper()
+	timeout := time.After(2 * time.Second)
+	for {
+		select {
+		case m := <-r.got:
+			if m.kind == kind {
+				return m
+			}
+		case <-timeout:
+			t.Fatalf("no %s message", kind)
+		}
+	}
+}
+
+func TestConsoleSendsSnapshotDeltasAndEvents(t *testing.T) {
+	id := uuid.New()
+	var mu sync.Mutex
+	f := &fakeSources{now: time.Unix(1000, 0), rows: []store.LiveIgloosRow{row(id, 7, "running")},
+		guests: []proxmox.Resource{{VMID: 7, Status: "running", CPU: 0.1}}}
+	src := f.sources()
+	src.Now = func() time.Time { mu.Lock(); defer mu.Unlock(); return f.now }
+	src.Igloos = func(context.Context) ([]store.LiveIgloosRow, error) { mu.Lock(); defer mu.Unlock(); return f.rows, nil }
+	src.Resources = func(_ context.Context, kind string) ([]proxmox.Resource, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if kind == "node" {
+			return nil, nil
+		}
+		return f.guests, nil
+	}
+	rec := &recorder{got: make(chan sent, 100)}
+	done := make(chan struct{})
+	control := make(chan Control)
+	c := Console{Sampler: NewSampler(src), Send: rec.send, Every: 5 * time.Millisecond, Done: done,
+		Reach: func(context.Context) (Reach, error) { return Reach{Everywhere: true}, nil }}
+	result := make(chan error, 1)
+	go func() { result <- c.Run(context.Background(), control) }()
+
+	if snap := rec.wait(t, "snapshot").data.(Snapshot); len(snap.Igloos) != 1 {
+		t.Fatalf("snapshot = %+v", snap)
+	}
+	mu.Lock()
+	f.now = f.now.Add(Every)
+	f.guests[0].CPU = 0.5
+	f.rows[0].Status = "stopping"
+	mu.Unlock()
+	d := rec.wait(t, "delta").data.(Delta)
+	if len(d.Igloos[id.String()]) == 0 {
+		t.Fatalf("delta = %+v", d)
+	}
+	if e := rec.wait(t, "event").data.(Event); e.From != "running" || e.To != "stopping" {
+		t.Fatalf("event = %+v", e)
+	}
+
+	// Without the host topic, a header change is not sent.
+	control <- Control{Topics: []string{"igloos"}}
+	mu.Lock()
+	f.now = f.now.Add(Every)
+	f.denies = 0
+	mu.Unlock()
+	close(done)
+	if err := <-result; err != nil {
+		t.Fatalf("Run = %v", err)
+	}
+}
+
+func TestConsoleEndsWhenTheViewerIsLost(t *testing.T) {
+	f := &fakeSources{now: time.Unix(1000, 0)}
+	rec := &recorder{got: make(chan sent, 10)}
+	asked := 0
+	c := Console{Sampler: NewSampler(f.sources()), Send: rec.send, Recheck: time.Millisecond, Every: time.Hour,
+		Reach: func(context.Context) (Reach, error) {
+			if asked++; asked > 2 {
+				return Reach{}, ErrLost // signed out after the second check
+			}
+			return Reach{Everywhere: true}, nil
+		}}
+	if err := c.Run(context.Background(), nil); !errors.Is(err, ErrLost) || asked != 3 {
+		t.Fatalf("Run = %v after %d checks, want ErrLost after 3", err, asked)
+	}
+}
+
+func TestConsoleFilterAndTopics(t *testing.T) {
+	d := Delta{Igloos: map[string]map[string]any{"1": {"cpu": 1}}, Removed: []string{"2"}, Header: map[string]json.RawMessage{"queue": json.RawMessage("1")}}
+	if got := (Console{Topics: []string{"host"}}).filter(d); got.Igloos != nil || got.Removed != nil || got.Header == nil {
+		t.Errorf("host only = %+v", got)
+	}
+	if got := (Console{Topics: []string{"igloos"}}).filter(d); got.Header != nil || got.Igloos == nil {
+		t.Errorf("igloos only = %+v", got)
+	}
+	if got, err := ParseTopics([]string{"igloos", "igloos", "events"}); err != nil || len(got) != 2 {
+		t.Errorf("ParseTopics = %v %v", got, err)
+	}
+	for _, bad := range []string{"logs:platform", "alerts", ""} {
+		if _, err := ParseTopics([]string{bad}); err == nil {
+			t.Errorf("topic %q accepted", bad)
+		}
+	}
+}
+
+func TestSeatsCapConsoles(t *testing.T) {
+	s := Seats{PerUser: 2, Total: 3}
+	a1, _ := s.Take("a")
+	if _, err := s.Take("a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Take("a"); !errors.Is(err, ErrTooMany) {
+		t.Fatalf("third for a = %v", err)
+	}
+	if _, err := s.Take("b"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Take("c"); !errors.Is(err, ErrTooMany) {
+		t.Fatalf("fourth in all = %v", err)
+	}
+	a1()
+	a1() // leaving twice frees one seat
+	if _, err := s.Take("c"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Take("c"); !errors.Is(err, ErrTooMany) {
+		t.Fatal("a seat was freed twice")
+	}
+}
