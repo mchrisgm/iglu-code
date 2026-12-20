@@ -581,6 +581,7 @@ version. Key `(lang, version)`.
 | `change_request_id` | `uuid` | yes | The change request that published or blocked it, once change approval exists (§13.1). |
 | `blocked_at` | `timestamptz` | yes | When it was first blocked; the grace period counts from here. |
 | `created_at` | `timestamptz` | no | |
+| `scan_json`, `scanned_at` | `jsonb`, `timestamptz` | yes | The vulnerability scan taken at import (migration `00303`): the same summary as a template's `vuln_summary_json`. Publishing needs one. |
 
 ### `igloo_runtimes`
 

@@ -2,12 +2,14 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
 )
 
@@ -34,6 +36,12 @@ func (s *Server) SetRuntimeStatus(ctx context.Context, request SetRuntimeStatusR
 	}
 	session, _ := currentSession(ctx)
 	status := string(request.Body.Status)
+	if no, err := s.publishable(ctx, request.Lang, request.Version, status); err != nil || no != nil {
+		if no != nil {
+			return refused{status: http.StatusConflict, body: Error{Error: no.Code, Message: no.Message}}, nil
+		}
+		return nil, err
+	}
 	change, err := s.runtimes.SetStatus(ctx, request.Lang, request.Version, status, session.UserID)
 	var no *runtimes.Refusal
 	if errors.As(err, &no) {
@@ -96,9 +104,9 @@ func (s *Server) ImportRuntime(ctx context.Context, request ImportRuntimeRequest
 		}
 		code := http.StatusUnprocessableEntity
 		switch no.Code {
-		case "no_store", "published":
+		case "no_store", "published", "no_scanner":
 			code = http.StatusConflict
-		case "download_failed":
+		case "download_failed", "scan_failed":
 			code = http.StatusBadGateway
 		}
 		return refused{status: code, body: Error{Error: no.Code, Message: no.Message}}, nil
@@ -113,6 +121,36 @@ func (s *Server) ImportRuntime(ctx context.Context, request ImportRuntimeRequest
 	s.record(ctx, audit.Event{Action: "runtime.import", TargetType: "runtime", TargetID: target, Outcome: audit.Success,
 		Details: map[string]any{"url": b.Url, "sha256": row.Sha256, "signature_ok": row.SignatureOk}})
 	return ImportRuntime200JSONResponse(row), nil
+}
+
+// publishable refuses to publish a version (move an unpublished one to
+// current or supported) without a clean import scan: none, or one with a
+// fixable finding at templates.vuln_block_severity or worse.
+func (s *Server) publishable(ctx context.Context, lang, version, status string) (*runtimes.Refusal, error) {
+	if status != "current" && status != "supported" {
+		return nil, nil
+	}
+	all, err := s.runtimes.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range all {
+		if r.Lang != lang || r.Version != version || r.PublishedAt.Valid {
+			continue
+		}
+		var scan igloos.ScanSummary
+		if !r.ScannedAt.Valid || json.Unmarshal(r.ScanJson, &scan) != nil {
+			return &runtimes.Refusal{Code: "not_scanned", Message: lang + " " + version + " has no vulnerability scan; import it again to scan it."}, nil
+		}
+		threshold := "critical"
+		if err := s.settings.Decode("templates.vuln_block_severity", &threshold); err != nil {
+			return nil, err
+		}
+		if scan.OverThreshold(threshold) {
+			return &runtimes.Refusal{Code: "vulnerable", Message: lang + " " + version + "'s scan has fixable findings at " + threshold + " severity or worse, so it is not published."}, nil
+		}
+	}
+	return nil, nil
 }
 
 func (s *Server) runtimeVersion(ctx context.Context, lang, version string) (RuntimeVersion, error) {
@@ -143,6 +181,12 @@ func runtimeRow(r runtimes.Runtime) RuntimeVersion {
 	}
 	if r.BlockedAt.Valid {
 		row.BlockedAt = &r.BlockedAt.Time
+	}
+	var scan igloos.ScanSummary
+	// A summary that cannot be read is shown as no scan; the import wrote it.
+	if r.ScannedAt.Valid && json.Unmarshal(r.ScanJson, &scan) == nil {
+		row.ScannedAt = &r.ScannedAt.Time
+		row.Vulnerabilities = vulnerabilities(scan)
 	}
 	return row
 }

@@ -4603,3 +4603,30 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **Mock.** A key made at start signs any `.asc`/`.sig` address and stands in for
   every upstream's keys, so signed imports work in mock mode.
 
+## D-415: Scanning runtimes at import, and publishing on a clean scan (§12.22)
+
+- **The host scanner.** Iglu runs the Iglu host's `trivy rootfs --format json
+  --scanners vuln` on the artifact unpacked into a scratch folder beside it in the
+  store (`.scan-*`, removed afterwards). `iglu-hostd` runs on the Proxmox nodes for
+  drive mounts and never sees the store, so "the host scanner" is the one used. Trivy
+  cannot look inside a tarball, so it has to be unpacked; GNU `tar` with
+  `--no-same-owner --no-same-permissions` does it, as it refuses absolute and `..`
+  names and defers links that point out of the folder, and the artifact has already
+  passed its checksum (and signature, where upstream signs). Verified by hand against
+  Temurin 21.0.13.1 with Trivy 0.77.
+- **The same summary as templates** (`igloos.SummariseTrivy`): counts, fixable counts
+  and the worst twenty, kept in `runtimes.scan_json` with `scanned_at` (migration
+  00303), shown on the API row as `vulnerabilities`.
+- **No scan, no catalogue row.** A failed scan (Trivy missing, an archive that will not
+  unpack, a timeout of 15 minutes) refuses the import; the verified artifact stays in
+  the store, so importing again only scans.
+- **Publishing needs a clean scan.** Moving an unpublished version to current or
+  supported is refused without a scan (`not_scanned`) or with a fixable finding at or
+  above `templates.vuln_block_severity` (`vulnerable`). The spec names one threshold,
+  `VULN_BLOCK_SEVERITY`, so runtimes use it rather than a second setting. Versions
+  already published are not re-checked here; rescans and blocking belong with the
+  upgrade work (20g).
+- **The check sits in the API**, which already knows both the catalogue and the scan
+  summary type, so `internal/runtimes` does not import `internal/igloos` (which will
+  import it for installs, 20e).
+

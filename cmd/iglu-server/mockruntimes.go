@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -47,7 +48,7 @@ func seedMockRuntimes(ctx context.Context, pool *pgxpool.Pool) error {
 		sum := sha256.Sum256([]byte(r.lang + r.version))
 		if err := q.UpsertRuntime(ctx, store.UpsertRuntimeParams{
 			Lang: r.lang, Version: r.version, ArtifactRef: hex.EncodeToString(sum[:]), Sha256: hex.EncodeToString(sum[:]),
-			SignatureOk: r.lang == "python" || r.lang == "node", EolDate: pgtype.Date{Time: r.eol, Valid: !r.eol.IsZero()}, Notes: r.notes,
+			SignatureOk: r.lang == "node", EolDate: pgtype.Date{Time: r.eol, Valid: !r.eol.IsZero()}, Notes: r.notes, ScanJson: mockRuntimeScan(r.lang, r.version),
 		}); err != nil {
 			return err
 		}
@@ -67,11 +68,28 @@ func seedMockRuntimes(ctx context.Context, pool *pgxpool.Pool) error {
 	return nil
 }
 
+// mockRuntimeScan is a made-up import scan: the blocked Python has the
+// critical its notes name, the others a few low findings or none.
+func mockRuntimeScan(lang, version string) json.RawMessage {
+	sum := igloos.ScanSummary{Scanner: "trivy", Counts: map[string]int{}, Fixable: map[string]int{}, Top: []igloos.CVE{}}
+	switch {
+	case lang == "python" && version == "3.12.7":
+		sum.Counts["critical"], sum.Fixable["critical"] = 1, 1
+		sum.Top = append(sum.Top, igloos.CVE{ID: "CVE-2026-49001", Package: "openssl", Installed: "3.0.15", Fixed: "3.0.16", Severity: "critical"})
+	case lang == "python" || lang == "node":
+		sum.Counts["low"] = 2
+		sum.Top = append(sum.Top, igloos.CVE{ID: "CVE-2025-31115", Package: "xz-utils", Installed: "5.4.1", Severity: "low"},
+			igloos.CVE{ID: "CVE-2024-56433", Package: "shadow", Installed: "4.13", Severity: "low"})
+	}
+	raw, _ := json.Marshal(sum)
+	return raw
+}
+
 // mockRuntimeImports lets the mock import runtimes with nothing external
 // (spec §30): every download answers "iglu mock runtime <its URL>", so the
 // checksum to give is that text's SHA-256; an address ending .asc or .sig
 // answers a signature of the address without it, by a key made at start
-// that stands in for every upstream that signs. The store is a folder under
+// that stands in for every upstream that signs. Scans find nothing. The store is a folder under
 // the system's temporary folder unless runtimes.store_dir names one.
 func mockRuntimeImports(ctx context.Context, config *settings.Service, svc *runtimes.Service) error {
 	key, err := openpgp.NewEntity("Iglu mock upstream", "", "", &packet.Config{Algorithm: packet.PubKeyAlgoEdDSA})
@@ -79,6 +97,7 @@ func mockRuntimeImports(ctx context.Context, config *settings.Service, svc *runt
 		return err
 	}
 	svc.Client = &http.Client{Transport: mockUpstream{key}}
+	svc.Scanner = func(context.Context, string) (json.RawMessage, error) { return mockRuntimeScan("", ""), nil }
 	for lang := range svc.Signers {
 		svc.Signers[lang] = runtimes.Signer{Keys: openpgp.EntityList{key}}
 	}

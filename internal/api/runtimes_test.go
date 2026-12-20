@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -15,8 +17,10 @@ func TestTheRuntimeCatalogueIsListedAndPublishedByCatalogueAdmins(t *testing.T) 
 	erin := signIn(t, s, "microsoft", "erin")   // auditor: reads, changes none
 	dave := signIn(t, s, "microsoft", "dave")   // no role
 	if _, err := pool.Exec(t.Context(), `
-		INSERT INTO runtimes (lang, version, sha256, eol_date) VALUES
-			('python', '3.12.8', repeat('a', 64), '2028-10-31'), ('python', '3.13.1', '', NULL), ('ruff', '0.8.4', '', NULL)`); err != nil {
+		INSERT INTO runtimes (lang, version, sha256, eol_date, scan_json, scanned_at) VALUES
+			('python', '3.12.8', repeat('a', 64), '2028-10-31', '{"scanner":"trivy","counts":{"low":1},"fixable":{},"top":[]}', now()),
+			('python', '3.13.1', '', NULL, NULL, NULL),
+			('ruff', '0.8.4', '', NULL, '{"scanner":"trivy","counts":{"high":1},"fixable":{"high":1},"top":[{"id":"CVE-1","package":"x","installed":"1","fixed":"2","severity":"high"}]}', now())`); err != nil {
 		t.Fatal(err)
 	}
 	const path = "/api/admin/runtimes"
@@ -42,6 +46,17 @@ func TestTheRuntimeCatalogueIsListedAndPublishedByCatalogueAdmins(t *testing.T) 
 		t.Fatalf("an auditor lists %+v", list)
 	}
 
+	expect("publish without a scan", http.MethodPut, path+"/python/3.13.1/status", `{"status":"supported"}`, carol, http.StatusConflict, "not_scanned")
+	expect("publish under the threshold", http.MethodPut, path+"/ruff/0.8.4/status", `{"status":"supported"}`, carol, http.StatusOK, "")
+	if rec := send(s, http.MethodPatch, "/api/admin/settings", `{"changes":[{"key":"templates.vuln_block_severity","value":"high"}]}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("threshold = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO runtimes (lang, version, scan_json, scanned_at) SELECT 'ruff', '0.9.0', scan_json, now() FROM runtimes WHERE version = '0.8.4'`); err != nil {
+		t.Fatal(err)
+	}
+	expect("publish over the threshold", http.MethodPut, path+"/ruff/0.9.0/status", `{"status":"current"}`, carol, http.StatusConflict, "vulnerable")
+	expect("deprecating needs no scan", http.MethodPut, path+"/python/3.13.1/status", `{"status":"deprecated"}`, carol, http.StatusOK, "")
+	expect("a published version is not refused again", http.MethodPut, path+"/ruff/0.8.4/status", `{"status":"current"}`, carol, http.StatusOK, "")
 	rec := send(s, http.MethodPut, py, `{"status":"current"}`, carol)
 	got := decode[RuntimeVersion](t, rec)
 	if rec.Code != http.StatusOK || got.Status != RuntimeStatusCurrent || !got.Published || got.PublishedAt == nil || got.PublishedBy == nil {
@@ -56,7 +71,7 @@ func TestTheRuntimeCatalogueIsListedAndPublishedByCatalogueAdmins(t *testing.T) 
 	if err := pool.QueryRow(t.Context(), `SELECT string_agg(action, ',' ORDER BY id) FROM audit_events WHERE target_type = 'runtime'`).Scan(&actions); err != nil {
 		t.Fatal(err)
 	}
-	if actions != "runtime.publish,runtime.block,runtime.status" {
+	if actions != "runtime.publish,runtime.status,runtime.status,runtime.publish,runtime.block,runtime.status" {
 		t.Errorf("audit %s", actions)
 	}
 }
@@ -64,6 +79,7 @@ func TestTheRuntimeCatalogueIsListedAndPublishedByCatalogueAdmins(t *testing.T) 
 func TestARuntimeImportNeedsTheStoreAndAnAllowedHost(t *testing.T) {
 	s, pool := authServer(t)
 	s.runtimes = runtimes.New(pool)
+	s.runtimes.Scanner = func(context.Context, string) (json.RawMessage, error) { return json.RawMessage(`{}`), nil }
 	carol := signIn(t, s, "microsoft", "carol") // admin: settings.manage
 	frank := signIn(t, s, "microsoft", "frank") // policy admin
 	const path = "/api/admin/runtimes/import"

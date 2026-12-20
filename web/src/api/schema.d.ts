@@ -2451,13 +2451,14 @@ export interface paths {
          *     Downloads the artifact over HTTPS from a host in
          *     `runtimes.download_hosts` (redirects included, at most five), checks
          *     it against upstream's published SHA-256 and, where upstream signs
-         *     its releases, against upstream's signature, and keeps it in the runtime
-         *     store (`runtimes.store_dir`) under that checksum (spec §12.22). The
-         *     version joins the catalogue unpublished; importing again replaces the
-         *     artifact of a version not yet published, and a published version is
-         *     refused. Audited as `runtime.import`, with a failed checksum or
-         *     signature audited as a failure. The download runs inside the request, for up to 30
-         *     minutes and 2 GB.
+         *     its releases, against upstream's signature, keeps it in the runtime
+         *     store (`runtimes.store_dir`) under that checksum and scans it with the
+         *     Iglu host's Trivy (spec §12.22). The version joins the catalogue
+         *     unpublished, with the scan; importing again replaces the artifact of
+         *     a version not yet published, and a published version is refused.
+         *     Audited as `runtime.import`, with a failed checksum or signature
+         *     audited as a failure. The download and scan run inside the request,
+         *     for up to 30 minutes and 2 GB, and 15 minutes.
          */
         post: operations["importRuntime"];
         delete?: never;
@@ -2480,7 +2481,9 @@ export interface paths {
          *     Languages, tools & code quality) and a sign-in from the last few minutes. Marking a version that is not yet published `current` or
          *     `supported` publishes it (audited as `runtime.publish`); `blocked`
          *     is audited as `runtime.block` and starts its grace period, counted
-         *     from the first time it was blocked (spec §12.22). Until change
+         *     from the first time it was blocked (spec §12.22). Publishing needs
+         *     the import's vulnerability scan, with no fixable finding at or above
+         *     `templates.vuln_block_severity` (409 `not_scanned` or `vulnerable`). Until change
          *     approval (spec §13.1) exists the change applies at once.
          */
         put: operations["setRuntimeStatus"];
@@ -2749,6 +2752,12 @@ export interface components {
             blocked_at?: string;
             /** @description How many igloos have it installed. */
             igloos: number;
+            /**
+             * Format: date-time
+             * @description When the artifact was scanned at import; absent for a version that never was.
+             */
+            scanned_at?: string;
+            vulnerabilities?: components["schemas"]["TemplateVulnerabilities"];
         };
         /** @enum {string} */
         TemplateStatus: "current" | "deprecated" | "blocked";
@@ -7688,6 +7697,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };
     };

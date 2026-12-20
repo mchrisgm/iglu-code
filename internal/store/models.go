@@ -373,6 +373,8 @@ type Runtime struct {
 	ChangeRequestID pgtype.UUID
 	BlockedAt       pgtype.Timestamptz
 	CreatedAt       pgtype.Timestamptz
+	ScanJson        []byte
+	ScannedAt       pgtype.Timestamptz
 }
 
 type ServerKey struct {

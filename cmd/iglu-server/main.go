@@ -685,6 +685,7 @@ func run(ctx context.Context) error {
 		return string(held["hosting.enabled"].Value) == "true"
 	}
 	catalogue := runtimes.New(pool)
+	catalogue.Scanner = scanRuntime
 	if cfg.mock {
 		workspaces.Upstream = workspace.Mock
 		if err := mockRuntimeImports(ctx, config, catalogue); err != nil {

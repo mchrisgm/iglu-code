@@ -68,13 +68,17 @@ func templateRow(t igloos.TemplateVersion) TemplateVersion {
 	// A summary that cannot be read is shown as no scan; the import wrote it.
 	if t.ScannedAt.Valid && json.Unmarshal(t.VulnSummaryJson, &scan) == nil {
 		row.ScannedAt = &t.ScannedAt.Time
-		v := TemplateVulnerabilities{Scanner: scan.Scanner, Counts: severityCounts(scan.Counts), Fixable: severityCounts(scan.Fixable), Top: make([]TemplateCVE, len(scan.Top))}
-		for i, c := range scan.Top {
-			v.Top[i] = TemplateCVE{Id: c.ID, Package: c.Package, Installed: c.Installed, Fixed: c.Fixed, Severity: c.Severity}
-		}
-		row.Vulnerabilities = &v
+		row.Vulnerabilities = vulnerabilities(scan)
 	}
 	return row
+}
+
+func vulnerabilities(scan igloos.ScanSummary) *TemplateVulnerabilities {
+	v := TemplateVulnerabilities{Scanner: scan.Scanner, Counts: severityCounts(scan.Counts), Fixable: severityCounts(scan.Fixable), Top: make([]TemplateCVE, len(scan.Top))}
+	for i, c := range scan.Top {
+		v.Top[i] = TemplateCVE{Id: c.ID, Package: c.Package, Installed: c.Installed, Fixed: c.Fixed, Severity: c.Severity}
+	}
+	return &v
 }
 
 func severityCounts(n map[string]int) SeverityCounts {

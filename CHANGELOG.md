@@ -391,4 +391,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   (`runtimes.store_dir`) from an allowed host (`runtimes.download_hosts`), kept only
   when its SHA-256 matches upstream's published checksum and, for Node.js, Java and
   Rust, upstream's OpenPGP signature checks out against the release keys shipped with
-  Iglu.
+  Iglu. Imports are scanned with the host's Trivy, and a version is published only
+  with a scan that has no fixable finding at `templates.vuln_block_severity`.

@@ -12,10 +12,11 @@ import (
 )
 
 const importRuntime = `-- name: ImportRuntime :execrows
-INSERT INTO runtimes (lang, version, artifact_ref, sha256, signature_ok, eol_date, notes)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO runtimes (lang, version, artifact_ref, sha256, signature_ok, eol_date, notes, scan_json, scanned_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
 ON CONFLICT (lang, version) DO UPDATE SET artifact_ref = EXCLUDED.artifact_ref, sha256 = EXCLUDED.sha256,
-    signature_ok = EXCLUDED.signature_ok, eol_date = EXCLUDED.eol_date, notes = EXCLUDED.notes
+    signature_ok = EXCLUDED.signature_ok, eol_date = EXCLUDED.eol_date, notes = EXCLUDED.notes,
+    scan_json = EXCLUDED.scan_json, scanned_at = EXCLUDED.scanned_at
 WHERE runtimes.published_at IS NULL
 `
 
@@ -27,6 +28,7 @@ type ImportRuntimeParams struct {
 	SignatureOk bool
 	EolDate     pgtype.Date
 	Notes       string
+	ScanJson    []byte
 }
 
 // Adds an imported version, unpublished, or replaces the artifact of one
@@ -40,6 +42,7 @@ func (q *Queries) ImportRuntime(ctx context.Context, arg ImportRuntimeParams) (i
 		arg.SignatureOk,
 		arg.EolDate,
 		arg.Notes,
+		arg.ScanJson,
 	)
 	if err != nil {
 		return 0, err
@@ -49,7 +52,7 @@ func (q *Queries) ImportRuntime(ctx context.Context, arg ImportRuntimeParams) (i
 
 const runtimes = `-- name: Runtimes :many
 SELECT r.lang, r.version, r.status, r.artifact_ref, r.sha256, r.signature_ok, r.eol_date, r.notes,
-       r.published_at, r.published_by, r.blocked_at, r.created_at,
+       r.published_at, r.published_by, r.blocked_at, r.created_at, r.scan_json, r.scanned_at,
        (SELECT count(*) FROM igloo_runtimes ir WHERE ir.lang = r.lang AND ir.version = r.version) AS igloos
 FROM runtimes r ORDER BY r.lang, r.created_at, r.version
 `
@@ -67,6 +70,8 @@ type RuntimesRow struct {
 	PublishedBy pgtype.UUID
 	BlockedAt   pgtype.Timestamptz
 	CreatedAt   pgtype.Timestamptz
+	ScanJson    []byte
+	ScannedAt   pgtype.Timestamptz
 	Igloos      int64
 }
 
@@ -93,6 +98,8 @@ func (q *Queries) Runtimes(ctx context.Context) ([]RuntimesRow, error) {
 			&i.PublishedBy,
 			&i.BlockedAt,
 			&i.CreatedAt,
+			&i.ScanJson,
+			&i.ScannedAt,
 			&i.Igloos,
 		); err != nil {
 			return nil, err
@@ -142,10 +149,12 @@ func (q *Queries) SetRuntimeStatus(ctx context.Context, arg SetRuntimeStatusPara
 }
 
 const upsertRuntime = `-- name: UpsertRuntime :exec
-INSERT INTO runtimes (lang, version, artifact_ref, sha256, signature_ok, eol_date, notes)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO runtimes (lang, version, artifact_ref, sha256, signature_ok, eol_date, notes, scan_json, scanned_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+    CASE WHEN $8::jsonb IS NULL THEN NULL ELSE now() END)
 ON CONFLICT (lang, version) DO UPDATE SET artifact_ref = EXCLUDED.artifact_ref, sha256 = EXCLUDED.sha256,
-    signature_ok = EXCLUDED.signature_ok, eol_date = EXCLUDED.eol_date, notes = EXCLUDED.notes
+    signature_ok = EXCLUDED.signature_ok, eol_date = EXCLUDED.eol_date, notes = EXCLUDED.notes,
+    scan_json = EXCLUDED.scan_json, scanned_at = EXCLUDED.scanned_at
 `
 
 type UpsertRuntimeParams struct {
@@ -156,6 +165,7 @@ type UpsertRuntimeParams struct {
 	SignatureOk bool
 	EolDate     pgtype.Date
 	Notes       string
+	ScanJson    []byte
 }
 
 // Adds a version to the catalogue, unpublished, or refreshes its artifact.
@@ -168,6 +178,7 @@ func (q *Queries) UpsertRuntime(ctx context.Context, arg UpsertRuntimeParams) er
 		arg.SignatureOk,
 		arg.EolDate,
 		arg.Notes,
+		arg.ScanJson,
 	)
 	return err
 }

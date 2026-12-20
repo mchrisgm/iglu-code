@@ -5,6 +5,7 @@ package runtimes
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -49,6 +50,9 @@ type Service struct {
 	// Signers are the upstreams whose signature an import must check, by
 	// language; New sets UpstreamSigners.
 	Signers map[string]Signer
+	// Scanner scans an imported artifact in the store for vulnerabilities
+	// and returns the summary to keep (spec §12.22); nil refuses imports.
+	Scanner func(ctx context.Context, artifact string) (json.RawMessage, error)
 }
 
 // New returns a Service on pool.

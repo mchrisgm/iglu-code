@@ -2037,6 +2037,9 @@ type RuntimeVersion struct {
 	PublishedAt *time.Time          `json:"published_at,omitempty"`
 	PublishedBy *openapi_types.UUID `json:"published_by,omitempty"`
 
+	// ScannedAt When the artifact was scanned at import; absent for a version that never was.
+	ScannedAt *time.Time `json:"scanned_at,omitempty"`
+
 	// Sha256 The artifact's SHA-256, checked against upstream's published checksum at import.
 	Sha256 string `json:"sha256"`
 
@@ -2044,6 +2047,11 @@ type RuntimeVersion struct {
 	SignatureOk bool          `json:"signature_ok"`
 	Status      RuntimeStatus `json:"status"`
 	Version     string        `json:"version"`
+
+	// Vulnerabilities The newest vulnerability scan of a template version (spec §12.7):
+	// findings by severity, how many of those have a fix available, and the
+	// worst twenty. Absent until a scan is imported.
+	Vulnerabilities *TemplateVulnerabilities `json:"vulnerabilities,omitempty"`
 }
 
 // RuntimeVersionKind defines model for RuntimeVersion.Kind.
@@ -12512,6 +12520,20 @@ func (response SetRuntimeStatus404JSONResponse) VisitSetRuntimeStatusResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRuntimeStatus409JSONResponse Error
+
+func (response SetRuntimeStatus409JSONResponse) VisitSetRuntimeStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }

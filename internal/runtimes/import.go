@@ -28,6 +28,9 @@ const MaxArtifact = 2 << 30
 // ImportTimeout bounds one download.
 const ImportTimeout = 30 * time.Minute
 
+// ScanTimeout bounds one vulnerability scan.
+const ScanTimeout = 15 * time.Minute
+
 var (
 	versionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$`)
 	sumPattern     = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -68,6 +71,8 @@ func (s *Service) Import(ctx context.Context, in Import, src Source) (string, er
 		return "", &Refusal{"invalid", "The checksum is a SHA-256: 64 hexadecimal characters."}
 	case src.Dir == "":
 		return "", &Refusal{"no_store", "Set the runtime store folder (runtimes.store_dir) before importing."}
+	case s.Scanner == nil:
+		return "", &Refusal{"no_scanner", "Iglu has no vulnerability scanner for imports."}
 	}
 	link, err := url.Parse(in.URL)
 	if err != nil {
@@ -127,12 +132,19 @@ func (s *Service) Import(ctx context.Context, in Import, src Source) (string, er
 	// shortcut: a replaced unpublished artifact stays in the store; a sweep
 	// of unreferenced files would free the space.
 
+	ctx, cancel := context.WithTimeout(ctx, ScanTimeout)
+	defer cancel()
+	scan, err := s.Scanner(ctx, path)
+	if err != nil {
+		return "", &Refusal{"scan_failed", "The vulnerability scan failed, so the version was not added: " + err.Error() + ". The artifact stays in the store; importing again scans it again."}
+	}
+
 	var eol pgtype.Date
 	if in.EOL != nil {
 		eol = pgtype.Date{Time: *in.EOL, Valid: true}
 	}
 	n, err := store.New(s.pool).ImportRuntime(ctx, store.ImportRuntimeParams{Lang: in.Lang, Version: in.Version,
-		ArtifactRef: in.SHA256, Sha256: in.SHA256, SignatureOk: signs, EolDate: eol, Notes: in.Notes})
+		ArtifactRef: in.SHA256, Sha256: in.SHA256, SignatureOk: signs, EolDate: eol, Notes: in.Notes, ScanJson: scan})
 	if err != nil {
 		return "", fmt.Errorf("runtimes: import: %w", err)
 	}

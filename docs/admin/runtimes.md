@@ -7,8 +7,8 @@ Runtimes; which ones a person's igloos may use is the policy field `runtimes.all
 with `runtimes.defaults` picked first and `runtimes.auto_patch` for patch releases.
 
 This page grows as the feature does. Today the catalogue, its API, the statuses below
-and importing with checksum and signature checks are there; the scan at import,
-checking upstream for new versions, the admin page and installing in igloos
+and importing with checksum and signature checks and a scan are there; checking
+upstream for new versions, the admin page and installing in igloos
 follow (STATUS row 20).
 
 ## The catalogue
@@ -32,7 +32,10 @@ can see what `runtimes.allowed` chooses from.
 | `blocked` | Not offered; igloos that have it get `runtimes.block_grace_days` (default 14), counted from when it was first blocked, before they switch to the nearest allowed version. |
 
 A version arrives in the catalogue unpublished and is offered to no igloo. Marking it
-`current` or `supported` **publishes** it. Admins with `settings.manage` change a
+`current` or `supported` **publishes** it. Publishing needs the import's scan, with no
+fixable finding at or above `templates.vuln_block_severity` (`VULN_BLOCK_SEVERITY`,
+default critical), the threshold that also deprecates template versions; otherwise
+the change is refused with `not_scanned` or `vulnerable`. Admins with `settings.manage` change a
 status with `PUT /api/admin/runtimes/{lang}/{version}/status`, with a recent sign-in;
 publishing is audited as `runtime.publish`, blocking as `runtime.block` and anything
 else as `runtime.status`.
@@ -56,7 +59,17 @@ end-of-life date and notes), with a recent sign-in. Iglu then:
    its releases and the signature does not check out (both audited as a failed
    `runtime.import`), and otherwise names it by its checksum in the store folder,
    readable by Iglu only;
-4. adds the version to the catalogue **unpublished**, audited as `runtime.import`.
+4. unpacks it into a scratch folder beside it in the store and scans it with the Iglu
+   host's Trivy (`trivy rootfs --format json --scanners vuln`), keeping the same
+   summary a template scan keeps: findings by severity, how many have a fix, and the
+   worst twenty. A failed scan adds nothing; the artifact stays in the store, so
+   importing again only scans it again;
+5. adds the version to the catalogue **unpublished**, with its scan, audited as
+   `runtime.import`.
+
+Trivy must be installed on the Iglu host and on `PATH`, with its vulnerability
+database reachable (or mirrored with Trivy's own `--db-repository` settings). The scan
+has 15 minutes.
 
 ### Signatures
 
@@ -101,6 +114,8 @@ Imports work with nothing external: every download answers with the text
 `iglu mock runtime <the address>`, so the checksum to give is that text's SHA-256
 (`printf 'iglu mock runtime %s' "$URL" | sha256sum`). For Node.js, Java and Rust give
 the address with `.asc` added as `signature_url`: the mock signs it with a key it makes
-at start, which stands in for every upstream's keys. The store is
+at start, which stands in for every upstream's keys. Mock scans find nothing; the
+seeded versions carry made-up scans, with the blocked Python 3.12.7's critical
+OpenSSL finding. The store is
 `iglu-mock-runtimes` in the system's temporary folder unless `runtimes.store_dir`
 names another.
