@@ -429,10 +429,10 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 13 | Template versioning, patching and vulnerability scanning | §12.7 | in progress (D-400) |
 | 13a | Every version listed with its igloos; marking a version current, deprecated or blocked | §12.7 | done (#181) |
 | 13b | Vulnerability scan import (Trivy), `VULN_BLOCK_SEVERITY` deprecating a version, the admin alert (D-401) | §12.7 | done (#184) |
-| 13c | `scripts/build-template.sh` and `scripts/scan-template.sh`, manifest and SBOM import, Grype reports | §12.7 | in progress (D-402) |
+| 13c | `scripts/build-template.sh` and `scripts/scan-template.sh`, manifest and SBOM import, Grype reports | §12.7 | done (D-402) |
 | 13c1 | `template register --manifest --sbom` (derived SBOM without syft), Grype reports in `import-scan` | §12.7 | done (#188) |
-| 13c2 | `scripts/build-template.sh`, `scripts/scan-template.sh`, the nightly rescan on the host (D-403) | §12.7 | in review (#196) |
-| 13d | The admin Templates page | §12.7 | |
+| 13c2 | `scripts/build-template.sh`, `scripts/scan-template.sh`, the nightly rescan on the host (D-403) | §12.7 | done (#196) |
+| 13d | The admin Templates page (D-404) | §12.7 | in review (#200) |
 | 13e | Version badges, vulnerability counts and version choice in the dialog; "Update available" and the blocked banner | §12.7 | |
 | 13f | "Patch now" | §12.7 | |
 | 13g | "Move to new template" | §12.7 | |
