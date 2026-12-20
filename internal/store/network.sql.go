@@ -42,7 +42,7 @@ func (q *Queries) BusyIPs(ctx context.Context, coolDownSeconds float64) ([]netip
 const egressIgloo = `-- name: EgressIgloo :one
 SELECT i.id, i.owner_id, i.settings_json
 FROM ip_allocations a JOIN igloos i ON i.id = a.igloo_id
-WHERE a.ip = $1 AND a.released_at IS NULL AND i.status IN ('configuring', 'cloning', 'running')
+WHERE a.ip = $1 AND a.released_at IS NULL AND i.status IN ('configuring', 'cloning', 'running') AND i.network_cut_at IS NULL
 `
 
 type EgressIglooRow struct {
@@ -52,7 +52,7 @@ type EgressIglooRow struct {
 }
 
 // The igloo an egress request comes from, by its active address. A
-// quarantined or stopped igloo is not found, so it reaches nothing.
+// quarantined, cut off or stopped igloo is not found, so it reaches nothing.
 func (q *Queries) EgressIgloo(ctx context.Context, ip netip.Addr) (EgressIglooRow, error) {
 	row := q.db.QueryRow(ctx, egressIgloo, ip)
 	var i EgressIglooRow

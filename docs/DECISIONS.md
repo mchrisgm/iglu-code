@@ -5709,3 +5709,34 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **Once per igloo and version** (`SendOnce` key `igloo:ID/update:VERSION`): a second
   newer version sends a second notice; nothing repeats.
 - **Info, and mutable.** It asks nothing urgent of the owner, unlike the blocked notice.
+
+## D-326: quarantine, release, destroy and legal hold (§15.2)
+
+- **Who may quarantine.** §15.2 names security, helpdesk or admin; the role table gives
+  `igloos.quarantine` to security and admin only. Both hold: quarantining one igloo, or
+  all of a person's, and reading the list also accept `igloos.control` (helpdesk).
+  Release, destroy and the quota exclusion stay `igloos.quarantine`, as §15.2 says
+  ("security or admin"). The `{igloo}` path value scopes the check like `{user}`.
+- **Order of effects, and what is not built yet.** The network cut (the emergency stop's
+  `network.Cut`: one rule in, from Iglu to the agent port) and the egress refusal
+  (`EgressIgloo` skips cut igloos) come first, then the secrets are emptied on tmpfs,
+  the `forensic-<ts>` save point is taken live and, when asked, a second one after a
+  stop. Legal hold and status `quarantined` are set together in one CAS. The credential
+  broker, sites, tunnels, SSH, shares, data credentials and jobs do not exist yet: their
+  rows will check the igloo's status when they land (each owner row's follow-up). A step
+  that fails is kept in `problems` and the quarantine holds anyway: stopping half way
+  would leave the igloo open.
+- **Release** restores to saved, never running: a running igloo is stopped first. It
+  re-issues the agent token through the `Rotate` hook (14e) and keeps the forensic save
+  points (legal hold stays until removed).
+- **Removing a legal hold always waits for a second admin.** The governed operation has
+  `always`: it is four-eyes even where change approval is off or in bootstrap, and it can
+  never be an emergency change (403), so destroy can't skip the second person.
+- **Quota.** A quarantined igloo counts toward its owner's `max_igloos` unless security
+  excludes it (`quarantine_json.quota_excluded`); it never counts as running.
+- **Owner view.** The card and the igloo page show "This igloo is under review by IT";
+  open, start, edit, save points and delete are hidden, and the server refuses them
+  because no action runs from `quarantined` except destroy.
+- **Where admins act.** Quarantine one igloo from its row in the live console's drawer;
+  the Operations page lists the quarantined igloos with release, hold, quota and destroy
+  controls, and quarantines all of one person's igloos.

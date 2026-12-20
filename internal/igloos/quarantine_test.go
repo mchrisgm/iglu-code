@@ -1,0 +1,82 @@
+package igloos
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
+)
+
+func TestQuarantineCutsClearsSnapshotsHoldsAndReleasesToSaved(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Internal = testNetwork.Internal
+	d := &dialled{}
+	id := f.built(t, d)
+	d.secrets = nil
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+
+	ig, err := f.Quarantine(ctx, id.String(), "Beaconing to a known C2 host", true, by)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := QuarantineOf(ig)
+	if ig.Status != "quarantined" || !ig.LegalHold || q == nil || q.Was != "running" || !q.SecretsCleared || len(q.Problems) != 0 {
+		t.Fatalf("after quarantine: %s hold %v %+v", ig.Status, ig.LegalHold, q)
+	}
+	if len(d.secrets) != 1 || len(d.secrets[0].Secrets) != 0 {
+		t.Errorf("the agent was not told to drop its secrets: %+v", d.secrets)
+	}
+	if len(q.Snapshots) != 2 || !strings.HasPrefix(q.Snapshots[0], "forensic-") || !strings.HasSuffix(q.Snapshots[1], "-stopped") {
+		t.Errorf("snapshots %v", q.Snapshots)
+	}
+	vmid := f.vmidOf(t, id)
+	rules, _ := f.fake.FirewallRules(ctx, proxmox.FakeNode, vmid)
+	if len(rules) != 1 || rules[0].Dport != "8081" {
+		t.Errorf("firewall %+v", rules)
+	}
+	if c, _ := f.fake.Container(vmid); c.Status != "stopped" {
+		t.Errorf("container %s after quarantine with a stop", c.Status)
+	}
+	if again, err := f.Quarantine(ctx, id.String(), "again", false, by); err != nil || again.Status != "quarantined" {
+		t.Errorf("quarantine twice = %s %v", again.Status, err)
+	}
+
+	// The owner can neither start nor delete it, and destroy waits for the hold.
+	var busy *Busy
+	if _, err := f.Start(ctx, id.String(), by); !errors.As(err, &busy) {
+		t.Errorf("start while quarantined = %v", err)
+	}
+	if _, err := f.Delete(ctx, id.String(), by); !errors.As(err, &busy) {
+		t.Errorf("delete while quarantined = %v", err)
+	}
+	var refusal *Refusal
+	if _, err := f.Destroy(ctx, id.String(), by); !errors.As(err, &refusal) || refusal.Code != "kept" {
+		t.Errorf("destroy on legal hold = %v", err)
+	}
+	if err := f.ExcludeFromQuota(ctx, id.String(), true, by); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := f.Count(ctx, f.owner); n.Total != 0 {
+		t.Errorf("an excluded igloo still counts: %+v", n)
+	}
+
+	rotated := 0
+	f.Rotate = func(context.Context, Igloo) error { rotated++; return nil }
+	ig, err = f.Release(ctx, id.String(), "False positive", by)
+	if err != nil || ig.Status != "saved" || !ig.LegalHold || QuarantineOf(ig) != nil || ig.NetworkCutAt.Valid || rotated != 1 {
+		t.Fatalf("release = %s hold %v cut %v rotated %d, %v", ig.Status, ig.LegalHold, ig.NetworkCutAt.Valid, rotated, err)
+	}
+	if points := f.points(t, id.String()); !strings.Contains(strings.Join(points, " "), "forensic-") {
+		t.Errorf("the forensic snapshots went: %v", points)
+	}
+	if n := f.audits(t, "igloo.quarantine", audit.Success) + f.audits(t, "igloo.release", audit.Success); n != 2 {
+		t.Errorf("%d quarantine and release records", n)
+	}
+	if changed, err := f.SetLegalHold(ctx, id.String(), false, "case closed", by); err != nil || !changed {
+		t.Errorf("remove hold = %v %v", changed, err)
+	}
+}

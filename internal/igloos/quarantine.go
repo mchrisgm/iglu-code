@@ -1,0 +1,261 @@
+package igloos
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// quarantinable are the statuses an igloo can be quarantined from: any that
+// is not moving and not gone.
+var quarantinable = []string{"running", "stopped", "saved", "error"}
+
+// Quarantine is what a quarantined igloo's record keeps (igloos.quarantine_json).
+type Quarantine struct {
+	Reason string    `json:"reason"`
+	By     string    `json:"by,omitempty"`
+	At     time.Time `json:"at"`
+	// Was is the status before, Snapshots the forensic save points taken.
+	Was       string   `json:"was"`
+	Snapshots []string `json:"snapshots"`
+	// SecretsCleared is false when the agent could not be asked to delete
+	// them; tmpfs empties at the next stop.
+	SecretsCleared bool `json:"secrets_cleared"`
+	// Problems are the steps that did not work; the quarantine holds anyway.
+	Problems []string `json:"problems,omitempty"`
+	// QuotaExcluded is set when an admin stops it counting toward the
+	// owner's igloo limit.
+	QuotaExcluded bool `json:"quota_excluded,omitempty"`
+}
+
+// QuarantineOf reads an igloo's quarantine record, or nil when it has none.
+func QuarantineOf(ig Igloo) *Quarantine {
+	var q Quarantine
+	if json.Unmarshal(ig.QuarantineJson, &q) != nil || q.At.IsZero() {
+		return nil
+	}
+	return &q
+}
+
+// Quarantine takes an igloo out of its owner's hands for investigation
+// (spec §15.2), in the spec's order: the firewall cut but for Iglu's agent
+// access (the egress proxy and anything checking the cut deny it from then
+// on), its secrets deleted from tmpfs, a live forensic-<time> snapshot, and,
+// when stop is set, a graceful stop and a second snapshot of the still disk;
+// then legal hold and the status quarantined. A step that fails is recorded
+// and the rest go on: an igloo under review must not stay open because one
+// step failed. An igloo already quarantined is returned as it is.
+func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, by audit.Event) (Igloo, error) {
+	ig, err := s.Get(ctx, id)
+	if err != nil || ig.Status == "quarantined" {
+		return ig, err
+	}
+	if !slices.Contains(quarantinable, ig.Status) {
+		return Igloo{}, &Busy{Status: ig.Status}
+	}
+	q := Quarantine{Reason: reason, By: by.Actor.UserID, At: s.Now().UTC(), Was: ig.Status, Snapshots: []string{}}
+	problem := func(step string, err error) { q.Problems = append(q.Problems, step+": "+err.Error()) }
+	cut := by
+	cut.Details = map[string]any{"reason": reason, "quarantine": true}
+	if err := s.cutNetwork(ctx, id, cut); err != nil {
+		problem("firewall", err)
+	}
+	running := ig.Status == "running"
+	if running {
+		if agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed); err != nil {
+			problem("secrets", err)
+		} else if err := agent.ApplySecrets(ctx, agentapi.Secrets{Secrets: []agentapi.Secret{}}); err != nil {
+			problem("secrets", err)
+		} else {
+			q.SecretsCleared = true
+			if err := store.New(s.pool).SetDeliveredSecrets(ctx, store.SetDeliveredSecretsParams{ID: ig.ID, Ids: []string{}}); err != nil {
+				problem("secrets", err)
+			}
+		}
+	} else {
+		q.SecretsCleared = true // tmpfs is empty while the container is stopped
+	}
+	if ig.Vmid.Valid && ig.Node != "" {
+		snap := func(suffix, what string) {
+			name := forensicPrefix + s.Now().UTC().Format("20060102-150405") + suffix
+			if err := s.task(ctx, func() (string, error) {
+				return s.pve.Snapshot(ctx, ig.Node, int(ig.Vmid.Int32), name, "Forensic snapshot by Iglu ("+what+"): "+reason)
+			}); err != nil {
+				problem("snapshot", err)
+				return
+			}
+			q.Snapshots = append(q.Snapshots, name)
+		}
+		snap("", "live")
+		if stop && running {
+			if err := s.stopWork(ctx, ig); err != nil {
+				problem("stop", err)
+			} else {
+				snap("-stopped", "stopped")
+			}
+		}
+	}
+	raw, err := json.Marshal(q)
+	if err != nil {
+		return Igloo{}, err
+	}
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		qs := store.New(tx)
+		done, err := qs.QuarantineIgloo(ctx, store.QuarantineIglooParams{ID: ig.ID, QuarantineJson: raw, ExpectedStatus: ig.Status})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return &Busy{Status: "changed while it was being quarantined"}
+		}
+		if err != nil {
+			return err
+		}
+		ig = done
+		if err := event(ctx, qs, ig.ID, "action.quarantine", map[string]any{"by": by.Actor.UserID}); err != nil {
+			return err
+		}
+		given := by.Details
+		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.quarantine", "igloo", ig.ID.String(), audit.Success
+		by.Details = map[string]any{"owner": ig.OwnerID.String(), "from": q.Was, "reason": reason, "snapshots": q.Snapshots, "secrets_cleared": q.SecretsCleared, "problems": q.Problems}
+		maps.Copy(by.Details, given)
+		return s.audit.Record(ctx, tx, by)
+	})
+	if err != nil {
+		return Igloo{}, err
+	}
+	return ig, nil
+}
+
+// Release ends a quarantine (spec §15.2): the igloo stops if it still runs
+// and becomes saved, never running, with its network cut lifted for its next
+// start. Its forensic snapshots and its legal hold stay. Rotate, if set, gives
+// the agent a new control token first, so whoever held the old one is shut out.
+func (s *Service) Release(ctx context.Context, id, reason string, by audit.Event) (Igloo, error) {
+	ig, err := s.Get(ctx, id)
+	if err != nil {
+		return ig, err
+	}
+	if ig.Status != "quarantined" {
+		return Igloo{}, &Refusal{"not_quarantined", "This igloo is not quarantined."}
+	}
+	if ig.Vmid.Valid && ig.Node != "" {
+		if s.Rotate != nil {
+			if err := s.Rotate(ctx, ig); err != nil {
+				return Igloo{}, fmt.Errorf("the agent token was not re-issued: %w", err)
+			}
+		}
+		if err := s.stopIfRunning(ctx, ig); err != nil {
+			return Igloo{}, err
+		}
+	}
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		qs := store.New(tx)
+		n, err := qs.ReleaseIgloo(ctx, ig.ID)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return &Refusal{"not_quarantined", "This igloo is not quarantined."}
+		}
+		if err := event(ctx, qs, ig.ID, "action.release", map[string]any{"by": by.Actor.UserID}); err != nil {
+			return err
+		}
+		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.release", "igloo", ig.ID.String(), audit.Success
+		by.Details = map[string]any{"owner": ig.OwnerID.String(), "reason": reason, "token_rotated": s.Rotate != nil}
+		return s.audit.Record(ctx, tx, by)
+	})
+	if err != nil {
+		return Igloo{}, err
+	}
+	return s.Get(ctx, id)
+}
+
+// stopIfRunning shuts the container down when Proxmox says it runs.
+func (s *Service) stopIfRunning(ctx context.Context, ig Igloo) error {
+	guests, err := s.pve.Resources(ctx, "vm")
+	if err != nil {
+		return err
+	}
+	for _, g := range guests {
+		if g.VMID == int(ig.Vmid.Int32) && g.Status == "running" {
+			return s.stopWork(ctx, ig)
+		}
+	}
+	return nil
+}
+
+// Destroy deletes a quarantined igloo once its legal hold is removed (spec
+// §15.2). It is Delete from quarantined.
+func (s *Service) Destroy(ctx context.Context, id string, by audit.Event) (Igloo, error) {
+	return s.act(ctx, id, by, &action{
+		name: "destroy", from: []string{"quarantined"}, to: "deleting", detail: "Destroying",
+		check: func(_ context.Context, ig Igloo) error {
+			if ig.LegalHold {
+				return &Refusal{"kept", "Remove the legal hold first. That needs a second admin's approval."}
+			}
+			return nil
+		},
+		work: s.deleteWork,
+	})
+}
+
+// SetLegalHold sets or removes an igloo's legal hold (spec §12.8), which
+// keeps it and its save points from deletion and pruning. It reports
+// whether anything changed.
+func (s *Service) SetLegalHold(ctx context.Context, id string, on bool, reason string, by audit.Event) (bool, error) {
+	ig, err := s.Get(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	changed := false
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		n, err := store.New(tx).SetLegalHold(ctx, store.SetLegalHoldParams{ID: ig.ID, LegalHold: on})
+		if err != nil || n == 0 {
+			return err
+		}
+		changed = true
+		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.legal_hold", "igloo", ig.ID.String(), audit.Success
+		by.Details = map[string]any{"owner": ig.OwnerID.String(), "on": on, "reason": reason}
+		return s.audit.Record(ctx, tx, by)
+	})
+	return changed, err
+}
+
+// ExcludeFromQuota stops a quarantined igloo counting toward its owner's
+// igloo limit, or makes it count again (spec §15.2).
+func (s *Service) ExcludeFromQuota(ctx context.Context, id string, excluded bool, by audit.Event) error {
+	ig, err := s.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	q := QuarantineOf(ig)
+	if ig.Status != "quarantined" || q == nil {
+		return &Refusal{"not_quarantined", "This igloo is not quarantined."}
+	}
+	q.QuotaExcluded = excluded
+	raw, err := json.Marshal(q)
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := store.New(tx).SetQuarantineJSON(ctx, store.SetQuarantineJSONParams{ID: ig.ID, QuarantineJson: raw}); err != nil {
+			return err
+		}
+		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.quota_exclusion", "igloo", ig.ID.String(), audit.Success
+		by.Details = map[string]any{"owner": ig.OwnerID.String(), "excluded": excluded}
+		return s.audit.Record(ctx, tx, by)
+	})
+}
+
+// QuarantinedIgloos lists the quarantined igloos, newest first.
+func (s *Service) QuarantinedIgloos(ctx context.Context) ([]store.QuarantinedRow, error) {
+	return store.New(s.pool).Quarantined(ctx)
+}

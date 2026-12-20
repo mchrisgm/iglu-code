@@ -817,6 +817,11 @@ is `done`, `failed` (with `error`) or `skipped`.
 `igloos.network_cut_at` (same migration) is set while an igloo's network is cut; the
 reconciler then keeps the cut firewall in place of the baseline.
 
+`igloos.quarantine_json` holds a quarantine (spec §15.2): `reason`, `by`, `at`, `was`
+(the status before), `snapshots` (the forensic save points), `secrets_cleared`,
+`problems` and `quota_excluded`. Release clears it with `network_cut_at`; the
+`legal_hold` column stays until a second admin approves its removal.
+
 ## Internal
 
 ### `first_start_imports`

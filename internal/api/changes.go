@@ -38,6 +38,9 @@ type governedOp struct {
 	pick func(view []byte, path string) json.RawMessage
 	// when, if set, says whether this request is one that needs approval.
 	when func(ctx context.Context, s *Server, path string, body []byte) (bool, error)
+	// always waits for a second approver even where change approval is off
+	// or in bootstrap mode.
+	always bool
 }
 
 func own(path string) string { return path }
@@ -77,6 +80,8 @@ var governedOperations = map[string]governedOp{
 		return strings.TrimSuffix(path, "/group-values") + "/usage"
 	}},
 	"ChangeSettings": {kind: "settings", when: settingsNeedApproval, view: own},
+	// Removing a legal hold always needs a second admin (spec §15.2).
+	"RemoveLegalHold": {kind: "legal_hold", target: 4, always: true},
 
 	"CreateRole":           {kind: "role"},
 	"ChangeRole":           {kind: "role", target: 4, view: own},
@@ -168,6 +173,12 @@ var ungoverned = map[string]string{
 	"PreviewEmergencyStop":        "a read that changes nothing",
 	"CreateEmergencyStop":         "an urgent operational control (§15.1); it changes no setting or access",
 	"RestoreEmergencyStopNetwork": "the undo of a network cut",
+	"QuarantineIgloo":             "an urgent security control (§15.2); it grants nothing",
+	"QuarantineUserIgloos":        "an urgent security control (§15.2); it grants nothing",
+	"ReleaseIgloo":                "the end of a quarantine, which only ever leaves the igloo saved",
+	"DestroyIgloo":                "allowed only once the legal hold, whose removal is approved, is gone",
+	"SetQuotaExclusion":           "a count toward a quota for an igloo its owner cannot use",
+	"SetLegalHold":                "it only keeps an igloo from deletion",
 	"ChangeStatusIncident":        "a post on the status page; it changes no setting or access",
 	"StreamWorkspaceLogs":         "reads an igloo's logs; each session is audited with its reason and changes nothing",
 	"ExportConfig":                "reads the configuration into a bundle with POST; it changes nothing",
@@ -378,8 +389,15 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	if direct {
 		mode = changes.Off
 	}
+	if g.always && (mode == changes.Off || mode == changes.Bootstrap) {
+		mode = changes.FourEyes
+	}
 	session, _ := currentSession(ctx) // admitted, so there is one
 	emergency := !direct && strings.EqualFold(r.Header.Get("Iglu-Change-Emergency"), "true")
+	if emergency && g.always {
+		WriteError(w, http.StatusForbidden, "forbidden", "Denied: this change always waits for a second approver, so it cannot be an emergency change.", nil)
+		return true
+	}
 	if emergency {
 		ok, err := s.isAdmin(ctx, session)
 		if err != nil {
@@ -526,7 +544,7 @@ var kindNames = map[string]string{ //nolint:gosec // G101: names of kinds of obj
 	"policy": "a policy", "group_policies": "a group's policies", "override": "a person's override",
 	"group_value": "a setting's value for a group", "settings": "settings", "role": "a role",
 	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members",
-	"egress_set": "an egress set", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "secret": "a secrets catalogue entry", "template_version": "a template version",
+	"egress_set": "an egress set", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "secret": "a secrets catalogue entry", "template_version": "a template version", "legal_hold": "an igloo's legal hold",
 }
 
 // changeSummary says what a request changes in words: "A change to a policy."

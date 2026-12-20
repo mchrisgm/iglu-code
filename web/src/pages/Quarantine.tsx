@@ -1,0 +1,191 @@
+import { useState, type FormEvent } from 'react'
+import { ApiError, sendJSON } from '../api/client'
+import type { components } from '../api/schema'
+import { Button, Checkbox, StatusBadge, TextField } from '../components'
+import { PersonPicker } from './PersonPicker'
+
+export type Quarantined = components['schemas']['QuarantinedIgloo']
+
+const shortTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const failure = (e: unknown) => (e instanceof ApiError && e.detail) || 'That did not work. Check your connection and try again.'
+
+/** Admin → Operations: quarantined igloos and their release, hold, quota and destroy controls (spec §15.2). */
+export function QuarantineSection({ igloos, permissions, reload }: { igloos: Quarantined[]; permissions: string[]; reload: () => void }) {
+  const security = permissions.includes('igloos.quarantine')
+  return (
+    <>
+      <section aria-labelledby="ops-quarantine">
+        <h2 id="ops-quarantine">Quarantine</h2>
+        <p className="page__hint">A quarantined igloo has no network but Iglu’s agent, no secrets and a legal hold. Its owner can’t open, start, delete or share it.</p>
+        {igloos.length === 0 ? (
+          <p className="notice">No igloo is quarantined. Quarantine one from its row in the live console, or all of a person’s below.</p>
+        ) : (
+          <ul className="rows" aria-label="Quarantined igloos" data-tour="ops-quarantined">
+            {igloos.map((q) => (
+              <QuarantinedRow key={q.igloo_id} q={q} security={security} legal={permissions.includes('igloos.legal_hold')} reload={reload} />
+            ))}
+          </ul>
+        )}
+      </section>
+      <section aria-labelledby="ops-quarantine-person">
+        <h2 id="ops-quarantine-person">Quarantine a person’s igloos</h2>
+        <QuarantinePerson done={reload} />
+      </section>
+    </>
+  )
+}
+
+type Doing = 'release' | 'destroy' | 'hold' | undefined
+
+const doingText = { release: 'Release', destroy: 'Destroy', hold: 'Put on legal hold' }
+
+function QuarantinedRow({ q, security, legal, reload }: { q: Quarantined; security: boolean; legal: boolean; reload: () => void }) {
+  const [doing, setDoing] = useState<Doing>()
+  const [reason, setReason] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const open = (d: Doing) => {
+    setDoing(d)
+    setReason('')
+    setConfirm('')
+    setError('')
+  }
+  const send = (method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) =>
+    sendJSON(method, `/api/admin/igloos/${q.igloo_id}/${path}`, body).then(reload, (e) => {
+      // A hold removal goes to a second admin; the client has already opened its request.
+      if (e instanceof ApiError && e.code === 'change_proposed') setNotice('Sent for approval. The hold comes off when a second admin approves it.')
+      else setError(failure(e))
+    })
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (doing === 'release') send('POST', 'release', { reason: reason.trim() })
+    if (doing === 'destroy') send('POST', 'destroy', { reason: reason.trim(), confirm: confirm.trim() })
+    if (doing === 'hold') send('PUT', 'legal-hold', { reason: reason.trim() })
+  }
+  return (
+    <li className="rows__split" data-tour="ops-quarantined-row">
+      <div className="rows__grow">
+        <div className="rows__title">
+          <span>
+            {q.name} · {q.owner_name}
+          </span>
+          {q.legal_hold && <StatusBadge tone="danger">Legal hold</StatusBadge>}
+          {q.quota_excluded && <StatusBadge tone="neutral">Not counted toward quota</StatusBadge>}
+        </div>
+        <div className="rows__meta">
+          <span>
+            Since <time dateTime={q.at}>{shortTime(new Date(q.at))}</time>
+          </span>
+          <span>Reason: {q.reason}</span>
+          <span>{q.snapshots.length ? `Forensic save points: ${q.snapshots.join(', ')}` : 'No forensic save point'}</span>
+          <span>{q.secrets_cleared ? 'Secrets removed' : 'Secrets not removed'}</span>
+        </div>
+        {(q.problems ?? []).length > 0 && <p className="notice notice--error">Steps that need a look: {q.problems?.join('; ')}</p>}
+        {notice && (
+          <p className="notice" role="status">
+            {notice}
+          </p>
+        )}
+        {doing && (
+          <form className="page__form" onSubmit={submit} aria-label={`${doingText[doing]} ${q.name}`}>
+            <p>
+              {
+                {
+                  release: `${q.name} becomes saved, never running, and gets a new agent token. Its forensic save points are kept.`,
+                  destroy: `${q.name} and its disk are deleted for good. Type its name to confirm.`,
+                  hold: `${q.name} can’t be deleted, and its save points are kept, until a second admin approves removing the hold.`,
+                }[doing]
+              }
+            </p>
+            <TextField label="Reason" required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+            {doing === 'destroy' && <TextField label={`Type ${q.name}`} required value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />}
+            {error && (
+              <p className="notice notice--error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="page__actions">
+              <Button type="button" onClick={() => open(undefined)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant={doing === 'destroy' ? 'danger' : 'primary'} disabled={!reason.trim() || (doing === 'destroy' && confirm.trim() !== q.name)}>
+                {doingText[doing]}
+              </Button>
+            </div>
+          </form>
+        )}
+        {!doing && error && (
+          <p className="notice notice--error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      {security && !doing && (
+        <div className="page__actions" role="group" aria-label={`Actions for ${q.name}`}>
+          <Button onClick={() => open('release')} data-tour="ops-release">
+            Release
+          </Button>
+          <Button variant="ghost" onClick={() => send('PUT', 'quota-exclusion', { excluded: !q.quota_excluded })}>
+            {q.quota_excluded ? 'Count toward quota' : 'Exclude from quota'}
+          </Button>
+          {legal && q.legal_hold && (
+            <Button variant="ghost" onClick={() => send('DELETE', 'legal-hold')} data-tour="ops-remove-hold">
+              Remove legal hold
+            </Button>
+          )}
+          {legal && !q.legal_hold && (
+            <Button variant="ghost" onClick={() => open('hold')}>
+              Put on legal hold
+            </Button>
+          )}
+          {!q.legal_hold && (
+            <Button variant="danger" onClick={() => open('destroy')}>
+              Destroy
+            </Button>
+          )}
+        </div>
+      )}
+    </li>
+  )
+}
+
+function QuarantinePerson({ done }: { done: () => void }) {
+  const [person, setPerson] = useState({ id: '', name: '' })
+  const [reason, setReason] = useState('')
+  const [stop, setStop] = useState(false)
+  const [error, setError] = useState('')
+  const [result, setResult] = useState('')
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
+    sendJSON<{ quarantined: Quarantined[]; failed: { name: string; error: string }[] }>('POST', `/api/admin/users/${person.id}/quarantine`, { reason: reason.trim(), stop }).then((r) => {
+      const failed = r.failed.map((f) => `${f.name}: ${f.error}`).join('; ')
+      setResult(`${r.quarantined.length} of ${person.name}’s igloos quarantined.${failed ? ` Not quarantined: ${failed}.` : ''}`)
+      setReason('')
+      done()
+    }, (e) => setError(failure(e)))
+  }
+  return (
+    <form className="page__form" onSubmit={submit} aria-label="Quarantine a person’s igloos" data-tour="ops-quarantine-person">
+      <PersonPicker value={person.id} currentName={person.name} onChange={(id, name) => setPerson({ id, name })} />
+      <TextField label="Reason" required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+      <Checkbox label="Also stop each one and take a second save point once it has stopped" checked={stop} onChange={(e) => setStop(e.target.checked)} />
+      {error && (
+        <p className="notice notice--error" role="alert">
+          {error}
+        </p>
+      )}
+      {result && (
+        <p className="notice" role="status">
+          {result}
+        </p>
+      )}
+      <div className="page__actions">
+        <Button type="submit" variant="danger" disabled={!person.id || !reason.trim()}>
+          Quarantine every igloo
+        </Button>
+      </div>
+    </form>
+  )
+}

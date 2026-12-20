@@ -3998,6 +3998,169 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/quarantine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The quarantined igloos, newest first.
+         * @description Needs `igloos.quarantine` or `igloos.control`.
+         */
+        get: operations["listQuarantined"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/igloos/{igloo}/quarantine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take an igloo out of its owner's hands for investigation.
+         * @description Needs `igloos.quarantine` or `igloos.control` (security, helpdesk or
+         *     admin, spec §15.2) for the owner's part of the organisation, and a
+         *     recent sign-in. Cuts the firewall but for Iglu's agent access, deletes
+         *     the igloo's secrets, takes a live `forensic-<time>` snapshot (and,
+         *     with `stop`, stops it and takes a second), sets legal hold and the
+         *     status `quarantined`. A step that fails is listed in `problems` and
+         *     the rest still apply. 409 `busy` while another action runs. Audited as
+         *     `igloo.quarantine`.
+         */
+        post: operations["quarantineIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user}/quarantine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quarantine every igloo a person has.
+         * @description As quarantining one igloo, for each of the person's igloos with a
+         *     container that is not moving. Igloos busy with another action are
+         *     listed in `failed` to try again.
+         */
+        post: operations["quarantineUserIgloos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/igloos/{igloo}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End a quarantine; the igloo becomes saved, never running.
+         * @description Needs `igloos.quarantine` (security or admin) and a recent sign-in.
+         *     Gives the agent a new control token, stops the container if it runs
+         *     and keeps the forensic snapshots and the legal hold. 409
+         *     `not_quarantined`. Audited as `igloo.release`.
+         */
+        post: operations["releaseIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/igloos/{igloo}/destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete a quarantined igloo whose legal hold was removed.
+         * @description Needs `igloos.quarantine` and a recent sign-in. 409 `kept` while it is
+         *     on legal hold, `busy` when it is not quarantined. `confirm` is the
+         *     igloo's name. Audited as `igloo.destroy`.
+         */
+        post: operations["destroyIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/igloos/{igloo}/quota-exclusion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Stop a quarantined igloo counting toward its owner's limit, or count it again.
+         * @description Needs `igloos.quarantine` and a recent sign-in. Audited as `igloo.quota_exclusion`.
+         */
+        put: operations["setQuotaExclusion"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/igloos/{igloo}/legal-hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put an igloo on legal hold.
+         * @description Needs `igloos.legal_hold` and a recent sign-in. It cannot be deleted,
+         *     and its save points are not pruned, until the hold is removed.
+         *     Audited as `igloo.legal_hold`.
+         */
+        put: operations["setLegalHold"];
+        post?: never;
+        /**
+         * Remove an igloo's legal hold, once a second admin approves.
+         * @description Needs `igloos.legal_hold` and a recent sign-in. Always waits for a
+         *     second approver (spec §15.2), even where change approval is off:
+         *     the answer is 202 with the change request, and the hold goes when it
+         *     is approved. Audited as `igloo.legal_hold`.
+         */
+        delete: operations["removeLegalHold"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/status/incidents": {
         parameters: {
             query?: never;
@@ -6097,6 +6260,36 @@ export interface components {
             error?: string;
             /** Format: date-time */
             finished_at?: string;
+        };
+        ReasonBody: {
+            reason: string;
+        };
+        QuarantineRequest: {
+            reason: string;
+            /** @description After the live snapshot, stop the igloo and take a second one of the still disk. */
+            stop?: boolean;
+        };
+        QuarantinedIgloo: {
+            /** Format: uuid */
+            igloo_id: string;
+            name: string;
+            /** Format: uuid */
+            owner_id: string;
+            owner_name: string;
+            legal_hold: boolean;
+            reason: string;
+            /** Format: uuid */
+            by?: string;
+            /** Format: date-time */
+            at: string;
+            /** @description The status before. */
+            was: string;
+            /** @description The forensic save points taken. */
+            snapshots: string[];
+            secrets_cleared: boolean;
+            /** @description Steps that did not work; the quarantine holds anyway. */
+            problems?: string[];
+            quota_excluded: boolean;
         };
         StatusIncident: {
             /** Format: uuid */
@@ -12598,6 +12791,257 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listQuarantined: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The quarantined igloos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        igloos: components["schemas"]["QuarantinedIgloo"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    quarantineIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuarantineRequest"];
+            };
+        };
+        responses: {
+            /** @description The igloo, quarantined. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuarantinedIgloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    quarantineUserIgloos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuarantineRequest"];
+            };
+        };
+        responses: {
+            /** @description What was quarantined. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        quarantined: components["schemas"]["QuarantinedIgloo"][];
+                        failed: {
+                            /** Format: uuid */
+                            igloo_id: string;
+                            name: string;
+                            error: string;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    releaseIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonBody"];
+            };
+        };
+        responses: {
+            /** @description Released. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    destroyIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                    confirm: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Being destroyed. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    setQuotaExclusion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    excluded: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    setLegalHold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonBody"];
+            };
+        };
+        responses: {
+            /** @description On hold. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    removeLegalHold: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listStatusIncidents: {

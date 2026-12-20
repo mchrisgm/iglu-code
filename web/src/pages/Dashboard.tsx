@@ -5,7 +5,7 @@ import type { components } from '../api/schema'
 import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { NewIgloo } from './NewIgloo'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
-import { actions, blockedText, busy, lifetimeText, policyText, repoText, sizeText, startLabel, statusLabel, statusTone, type Igloo } from './iglooView'
+import { actions, blockedText, busy, lifetimeText, policyText, repoText, sizeText, startLabel, statusLabel, statusTone, underReview, type Igloo } from './iglooView'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
@@ -168,7 +168,11 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
           {blockedText(igloo.template_blocked_until, new Date())}
         </p>
       )}
-      {(igloo.status_detail || igloo.error) && (
+      {igloo.status === 'quarantined' ? (
+        <p className="notice notice--error" data-tour="igloo-under-review">
+          {underReview}
+        </p>
+      ) : (igloo.status_detail || igloo.error) && (
         <p className={igloo.error ? 'notice notice--error' : 'igloo__detail'}>{igloo.error || `${igloo.status_detail}…`}</p>
       )}
       {problem && (

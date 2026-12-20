@@ -241,7 +241,8 @@ SELECT pg_advisory_xact_lock(hashtextextended('igloos.create:' || @owner_id::tex
 -- name: CountIgloosOf :one
 -- How many igloos a person has (pull request igloos count separately), and
 -- how many of them are running or on their way to running.
-SELECT count(*) FILTER (WHERE kind = 'normal') AS total,
+-- A quarantined igloo still counts, unless an admin excluded it (§15.2).
+SELECT count(*) FILTER (WHERE kind = 'normal' AND NOT COALESCE((quarantine_json->>'quota_excluded')::boolean, false)) AS total,
        count(*) FILTER (WHERE status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')) AS running
 FROM igloos WHERE owner_id = @owner_id;
 
@@ -340,3 +341,28 @@ RETURNING (network_cut_at < now())::boolean AS was_cut;
 -- name: RestoreIglooNetwork :execrows
 -- Ends a network cut; the reconciler puts the baseline back.
 UPDATE igloos SET network_cut_at = NULL WHERE id = @id AND network_cut_at IS NOT NULL;
+
+-- name: QuarantineIgloo :one
+-- Ends a quarantine's steps (spec §15.2): legal hold on, the record of what
+-- was done, and the status last. Only from a status that is not moving.
+UPDATE igloos SET status = 'quarantined', status_at = now(), status_detail = 'Under review by IT', legal_hold = true, quarantine_json = @quarantine_json
+WHERE id = @id AND status = @expected_status
+RETURNING *;
+
+-- name: ReleaseIgloo :execrows
+-- Releases a quarantined igloo to saved (spec §15.2: never straight back to
+-- running). Its legal hold stays until it is removed.
+UPDATE igloos SET status = 'saved', status_at = now(), status_detail = '', quarantine_json = '{}', network_cut_at = NULL
+WHERE id = @id AND status = 'quarantined';
+
+-- name: SetQuarantineJSON :execrows
+UPDATE igloos SET quarantine_json = @quarantine_json WHERE id = @id AND status = 'quarantined';
+
+-- name: SetLegalHold :execrows
+UPDATE igloos SET legal_hold = @legal_hold WHERE id = @id AND legal_hold <> @legal_hold;
+
+-- name: Quarantined :many
+-- Quarantined igloos, newest first, for the admin list.
+SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.legal_hold, i.quarantine_json, i.status_at
+FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.status = 'quarantined' ORDER BY i.status_at DESC;

@@ -69,3 +69,32 @@ the host name, and no actor) are the same as from the page.
 
 The API is `POST /api/admin/emergency-stop/preview`, `POST /api/admin/emergency-stop`,
 `GET /api/admin/emergency-stop/{id}` and `POST /api/admin/emergency-stop/{id}/restore-network`.
+
+## Quarantine
+
+Quarantine takes an igloo out of use while security looks at it. Security, helpdesk
+(`igloos.control`) or an admin quarantines one igloo from its row in the live console
+(**Quarantine** in the drawer), or every igloo of one person from **Operations →
+Quarantine a person's igloos**. A reason is required. In order, Iglu:
+
+1. cuts its network to everything but Iglu's agent, and refuses its egress;
+2. empties its secrets from tmpfs;
+3. takes a `forensic-<time>` save point while it runs, and, if you ticked the box,
+   stops it and takes a second one;
+4. puts it on legal hold and marks it **Quarantined**.
+
+A step that fails is listed on the igloo's row and in the audit event; the quarantine
+holds anyway. The owner sees "This igloo is under review by IT" and can't open, start,
+delete or share it. It still counts toward their igloo limit unless you choose
+**Exclude from quota**.
+
+**Release** (security or admin, with a reason) makes the igloo saved, never running,
+issues it a new agent token and keeps the forensic save points. **Destroy** deletes it,
+and appears only once the legal hold is gone: **Remove legal hold** always waits for a
+second admin's approval, even when change approval is off, and can't be an emergency
+change.
+
+The API is `GET /api/admin/quarantine`, `POST /api/admin/igloos/{id}/quarantine`,
+`POST /api/admin/users/{id}/quarantine`, `POST /api/admin/igloos/{id}/release`,
+`POST /api/admin/igloos/{id}/destroy`, `PUT /api/admin/igloos/{id}/quota-exclusion` and
+`PUT`/`DELETE /api/admin/igloos/{id}/legal-hold`.

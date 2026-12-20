@@ -233,7 +233,7 @@ func (q *Queries) ClaimQueuedIgloo(ctx context.Context) (ClaimQueuedIglooRow, er
 }
 
 const countIgloosOf = `-- name: CountIgloosOf :one
-SELECT count(*) FILTER (WHERE kind = 'normal') AS total,
+SELECT count(*) FILTER (WHERE kind = 'normal' AND NOT COALESCE((quarantine_json->>'quota_excluded')::boolean, false)) AS total,
        count(*) FILTER (WHERE status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')) AS running
 FROM igloos WHERE owner_id = $1
 `
@@ -245,6 +245,7 @@ type CountIgloosOfRow struct {
 
 // How many igloos a person has (pull request igloos count separately), and
 // how many of them are running or on their way to running.
+// A quarantined igloo still counts, unless an admin excluded it (§15.2).
 func (q *Queries) CountIgloosOf(ctx context.Context, ownerID pgtype.UUID) (CountIgloosOfRow, error) {
 	row := q.db.QueryRow(ctx, countIgloosOf, ownerID)
 	var i CountIgloosOfRow
@@ -1149,6 +1150,111 @@ func (q *Queries) PurgeIdempotencyKeys(ctx context.Context, userID pgtype.UUID) 
 	return err
 }
 
+const quarantineIgloo = `-- name: QuarantineIgloo :one
+UPDATE igloos SET status = 'quarantined', status_at = now(), status_detail = 'Under review by IT', legal_hold = true, quarantine_json = $1
+WHERE id = $2 AND status = $3
+RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, network_cut_at
+`
+
+type QuarantineIglooParams struct {
+	QuarantineJson []byte
+	ID             pgtype.UUID
+	ExpectedStatus string
+}
+
+// Ends a quarantine's steps (spec §15.2): legal hold on, the record of what
+// was done, and the status last. Only from a status that is not moving.
+func (q *Queries) QuarantineIgloo(ctx context.Context, arg QuarantineIglooParams) (Igloo, error) {
+	row := q.db.QueryRow(ctx, quarantineIgloo, arg.QuarantineJson, arg.ID, arg.ExpectedStatus)
+	var i Igloo
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Name,
+		&i.Description,
+		&i.Kind,
+		&i.WorkspaceKind,
+		&i.Node,
+		&i.AppsJson,
+		&i.GpuJson,
+		&i.PrRefJson,
+		&i.TemplateID,
+		&i.TemplateVersion,
+		&i.Vmid,
+		&i.Ip,
+		&i.Mac,
+		&i.Status,
+		&i.StatusAt,
+		&i.StatusDetail,
+		&i.Error,
+		&i.SettingsJson,
+		&i.SettingsHash,
+		&i.BillingGroupID,
+		&i.AgentTokenHash,
+		&i.AgentCertFingerprint,
+		&i.AgentVersion,
+		&i.RepoRefsJson,
+		&i.LegalHold,
+		&i.QuarantineJson,
+		&i.SavedAt,
+		&i.ArchiveRef,
+		&i.CreatedAt,
+		&i.LastActiveAt,
+		&i.ExpiresAt,
+		&i.AgentControlSealed,
+		&i.ShortID,
+		&i.DeliveredSecrets,
+		&i.PolicyVersionsJson,
+		&i.NetworkCutAt,
+	)
+	return i, err
+}
+
+const quarantined = `-- name: Quarantined :many
+SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.legal_hold, i.quarantine_json, i.status_at
+FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.status = 'quarantined' ORDER BY i.status_at DESC
+`
+
+type QuarantinedRow struct {
+	ID             pgtype.UUID
+	Name           string
+	OwnerID        pgtype.UUID
+	OwnerName      string
+	LegalHold      bool
+	QuarantineJson []byte
+	StatusAt       pgtype.Timestamptz
+}
+
+// Quarantined igloos, newest first, for the admin list.
+func (q *Queries) Quarantined(ctx context.Context) ([]QuarantinedRow, error) {
+	rows, err := q.db.Query(ctx, quarantined)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []QuarantinedRow
+	for rows.Next() {
+		var i QuarantinedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.OwnerID,
+			&i.OwnerName,
+			&i.LegalHold,
+			&i.QuarantineJson,
+			&i.StatusAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reclampIglooSettings = `-- name: ReclampIglooSettings :execrows
 UPDATE igloos SET settings_json = $1 WHERE id = $2 AND settings_json = $3
 `
@@ -1278,6 +1384,21 @@ func (q *Queries) RegisterTemplate(ctx context.Context, arg RegisterTemplatePara
 	return err
 }
 
+const releaseIgloo = `-- name: ReleaseIgloo :execrows
+UPDATE igloos SET status = 'saved', status_at = now(), status_detail = '', quarantine_json = '{}', network_cut_at = NULL
+WHERE id = $1 AND status = 'quarantined'
+`
+
+// Releases a quarantined igloo to saved (spec §15.2: never straight back to
+// running). Its legal hold stays until it is removed.
+func (q *Queries) ReleaseIgloo(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, releaseIgloo, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const resealAgentControl = `-- name: ResealAgentControl :execrows
 UPDATE igloos SET agent_control_sealed = $1
 WHERE id = $2 AND agent_control_sealed = $3
@@ -1397,6 +1518,40 @@ type SetIglooVMIDParams struct {
 // Gives an igloo its container id, once.
 func (q *Queries) SetIglooVMID(ctx context.Context, arg SetIglooVMIDParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setIglooVMID, arg.Vmid, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setLegalHold = `-- name: SetLegalHold :execrows
+UPDATE igloos SET legal_hold = $1 WHERE id = $2 AND legal_hold <> $1
+`
+
+type SetLegalHoldParams struct {
+	LegalHold bool
+	ID        pgtype.UUID
+}
+
+func (q *Queries) SetLegalHold(ctx context.Context, arg SetLegalHoldParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setLegalHold, arg.LegalHold, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setQuarantineJSON = `-- name: SetQuarantineJSON :execrows
+UPDATE igloos SET quarantine_json = $1 WHERE id = $2 AND status = 'quarantined'
+`
+
+type SetQuarantineJSONParams struct {
+	QuarantineJson []byte
+	ID             pgtype.UUID
+}
+
+func (q *Queries) SetQuarantineJSON(ctx context.Context, arg SetQuarantineJSONParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setQuarantineJSON, arg.QuarantineJson, arg.ID)
 	if err != nil {
 		return 0, err
 	}

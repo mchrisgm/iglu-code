@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { ApiError, getJSON, sendJSON, type AdminUser, type Group, type TemplateVersion } from '../api/client'
 import { Button, Checkbox, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { emptyFreeze, emptyStop, freezeRequest, stopModes, stopProgress, stopRequest, type EmergencyStop, type Freeze, type FreezeForm, type StopForm } from './operationsView'
+import { QuarantineSection, type Quarantined } from './Quarantine'
 import './shell.css'
 import { useLoad } from './useLoad'
 
@@ -27,23 +28,25 @@ const choices = (): Promise<Choices> =>
 /** A list this admin may not read is null, so its section is left out. */
 const unlessDenied = <T,>(p: Promise<T>): Promise<T | null> => p.catch((e) => (e instanceof ApiError && e.status === 403 ? null : Promise.reject(e)))
 
-/** Admin → Operations: freezes and the emergency stop (spec §15.1), each shown to those with its permission. */
+/** Admin → Operations: freezes, the emergency stop and quarantine (spec §15.1–15.2), each shown to those with its permission. */
 export function Operations() {
   const loaded = useLoad(() =>
     Promise.all([
       unlessDenied(getJSON<{ freezes: Freeze[] }>('/api/admin/freeze')),
       unlessDenied(getJSON<{ stops: EmergencyStop[] }>('/api/admin/emergency-stop')),
       choices(),
+      unlessDenied(getJSON<{ igloos: Quarantined[] }>('/api/admin/quarantine')),
+      getJSON<{ permissions: string[] }>('/api/me'),
     ]),
   )
-  const denied = loaded.status === 'ready' && !loaded.data[0] && !loaded.data[1]
+  const denied = loaded.status === 'ready' && !loaded.data[0] && !loaded.data[1] && !loaded.data[3]
   return (
     <main className="page">
       <h1>Operations</h1>
       <p className="page__hint">Controls for maintenance and emergencies. Everything here is audited.</p>
       {loaded.status === 'loading' && <Skeleton label="Loading operations" lines={6} />}
       {(denied || (loaded.status === 'error' && loaded.error.status === 403)) && (
-        <ErrorState title="You don’t have access to operations">Freezing needs the ops.freeze permission, and the emergency stop ops.emergency_stop.</ErrorState>
+        <ErrorState title="You don’t have access to operations">Freezing needs the ops.freeze permission, the emergency stop ops.emergency_stop, and quarantine igloos.quarantine or igloos.control.</ErrorState>
       )}
       {loaded.status === 'error' && loaded.error.status !== 403 && (
         <ErrorState title="Unable to load operations" onRetry={loaded.retry}>
@@ -52,6 +55,7 @@ export function Operations() {
       )}
       {loaded.status === 'ready' && loaded.data[0] && <Freezes freezes={loaded.data[0].freezes} choices={loaded.data[2]} reload={loaded.retry} />}
       {loaded.status === 'ready' && loaded.data[1] && <EmergencyStops stops={loaded.data[1].stops} choices={loaded.data[2]} reload={loaded.retry} />}
+      {loaded.status === 'ready' && loaded.data[3] && <QuarantineSection igloos={loaded.data[3].igloos} permissions={loaded.data[4].permissions} reload={loaded.retry} />}
     </main>
   )
 }

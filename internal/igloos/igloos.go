@@ -77,6 +77,9 @@ type Service struct {
 	Notices interface {
 		Send(ctx context.Context, users []string, n notify.Notice) (int, error)
 	}
+	// Rotate, if set, gives an igloo's agent a new control token; Release
+	// calls it (spec §15.2).
+	Rotate func(ctx context.Context, ig Igloo) error
 	// Frozen, if set, returns the message of a freeze in force that covers an
 	// owner's igloo made from a template, or "" (spec §15.1).
 	Frozen func(ctx context.Context, owner pgtype.UUID, template string) (string, error)

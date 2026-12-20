@@ -3915,6 +3915,37 @@ type PolicyVersionRef struct {
 // ProviderID defines model for ProviderID.
 type ProviderID string
 
+// QuarantineRequest defines model for QuarantineRequest.
+type QuarantineRequest struct {
+	Reason string `json:"reason"`
+
+	// Stop After the live snapshot, stop the igloo and take a second one of the still disk.
+	Stop *bool `json:"stop,omitempty"`
+}
+
+// QuarantinedIgloo defines model for QuarantinedIgloo.
+type QuarantinedIgloo struct {
+	At        time.Time           `json:"at"`
+	By        *openapi_types.UUID `json:"by,omitempty"`
+	IglooId   openapi_types.UUID  `json:"igloo_id"`
+	LegalHold bool                `json:"legal_hold"`
+	Name      string              `json:"name"`
+	OwnerId   openapi_types.UUID  `json:"owner_id"`
+	OwnerName string              `json:"owner_name"`
+
+	// Problems Steps that did not work; the quarantine holds anyway.
+	Problems       *[]string `json:"problems,omitempty"`
+	QuotaExcluded  bool      `json:"quota_excluded"`
+	Reason         string    `json:"reason"`
+	SecretsCleared bool      `json:"secrets_cleared"`
+
+	// Snapshots The forensic save points taken.
+	Snapshots []string `json:"snapshots"`
+
+	// Was The status before.
+	Was string `json:"was"`
+}
+
 // Readiness defines model for Readiness.
 type Readiness struct {
 	// Checks Each check by name, `ok` or `failing`. Causes are logged, not returned.
@@ -3927,6 +3958,11 @@ type ReadinessChecks string
 
 // ReadinessStatus defines model for Readiness.Status.
 type ReadinessStatus string
+
+// ReasonBody defines model for ReasonBody.
+type ReasonBody struct {
+	Reason string `json:"reason"`
+}
 
 // RegistryTLS The registry's certificate, absent over plain http.
 type RegistryTLS struct {
@@ -5198,6 +5234,33 @@ type StreamWorkspaceLogsJSONBody struct {
 	Unit string `json:"unit"`
 }
 
+// DestroyIglooJSONBody defines body for DestroyIgloo for application/json ContentType.
+type DestroyIglooJSONBody struct {
+	Confirm string `json:"confirm"`
+	Reason  string `json:"reason"`
+}
+
+// RemoveLegalHoldParams defines parameters for RemoveLegalHold.
+type RemoveLegalHoldParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// SetQuotaExclusionJSONBody defines body for SetQuotaExclusion for application/json ContentType.
+type SetQuotaExclusionJSONBody struct {
+	Excluded bool `json:"excluded"`
+}
+
 // GetLiveStreamParams defines parameters for GetLiveStream.
 type GetLiveStreamParams struct {
 	// Topics Comma-separated topics; igloos, host and events when left out.
@@ -6211,6 +6274,21 @@ type SendIglooMessageJSONRequestBody SendIglooMessageJSONBody
 // StreamWorkspaceLogsJSONRequestBody defines body for StreamWorkspaceLogs for application/json ContentType.
 type StreamWorkspaceLogsJSONRequestBody StreamWorkspaceLogsJSONBody
 
+// DestroyIglooJSONRequestBody defines body for DestroyIgloo for application/json ContentType.
+type DestroyIglooJSONRequestBody DestroyIglooJSONBody
+
+// SetLegalHoldJSONRequestBody defines body for SetLegalHold for application/json ContentType.
+type SetLegalHoldJSONRequestBody = ReasonBody
+
+// QuarantineIglooJSONRequestBody defines body for QuarantineIgloo for application/json ContentType.
+type QuarantineIglooJSONRequestBody = QuarantineRequest
+
+// SetQuotaExclusionJSONRequestBody defines body for SetQuotaExclusion for application/json ContentType.
+type SetQuotaExclusionJSONRequestBody SetQuotaExclusionJSONBody
+
+// ReleaseIglooJSONRequestBody defines body for ReleaseIgloo for application/json ContentType.
+type ReleaseIglooJSONRequestBody = ReasonBody
+
 // PutOverrideJSONRequestBody defines body for PutOverride for application/json ContentType.
 type PutOverrideJSONRequestBody PutOverrideJSONBody
 
@@ -6267,6 +6345,9 @@ type SetTemplateStatusJSONRequestBody SetTemplateStatusJSONBody
 
 // MergeUserJSONRequestBody defines body for MergeUser for application/json ContentType.
 type MergeUserJSONRequestBody = MergeUser
+
+// QuarantineUserIgloosJSONRequestBody defines body for QuarantineUserIgloos for application/json ContentType.
+type QuarantineUserIgloosJSONRequestBody = QuarantineRequest
 
 // CreateIglooJSONRequestBody defines body for CreateIgloo for application/json ContentType.
 type CreateIglooJSONRequestBody = NewIgloo
@@ -6516,6 +6597,24 @@ type ServerInterface interface {
 	// StreamWorkspaceLogs Read a running igloo's own logs, as a session with a reason.
 	// (POST /api/admin/igloos/{id}/workspace-logs)
 	StreamWorkspaceLogs(w http.ResponseWriter, r *http.Request, id IglooId)
+	// DestroyIgloo Delete a quarantined igloo whose legal hold was removed.
+	// (POST /api/admin/igloos/{igloo}/destroy)
+	DestroyIgloo(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID)
+	// RemoveLegalHold Remove an igloo's legal hold, once a second admin approves.
+	// (DELETE /api/admin/igloos/{igloo}/legal-hold)
+	RemoveLegalHold(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID, params RemoveLegalHoldParams)
+	// SetLegalHold Put an igloo on legal hold.
+	// (PUT /api/admin/igloos/{igloo}/legal-hold)
+	SetLegalHold(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID)
+	// QuarantineIgloo Take an igloo out of its owner's hands for investigation.
+	// (POST /api/admin/igloos/{igloo}/quarantine)
+	QuarantineIgloo(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID)
+	// SetQuotaExclusion Stop a quarantined igloo counting toward its owner's limit, or count it again.
+	// (PUT /api/admin/igloos/{igloo}/quota-exclusion)
+	SetQuotaExclusion(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID)
+	// ReleaseIgloo End a quarantine; the igloo becomes saved, never running.
+	// (POST /api/admin/igloos/{igloo}/release)
+	ReleaseIgloo(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID)
 	// GetLiveSocket The live operations console's WebSocket.
 	// (GET /api/admin/live)
 	GetLiveSocket(w http.ResponseWriter, r *http.Request)
@@ -6612,6 +6711,9 @@ type ServerInterface interface {
 	// ExportPolicy Export a policy as YAML.
 	// (GET /api/admin/policies/{slug}/export)
 	ExportPolicy(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportPolicyParams)
+	// ListQuarantined The quarantined igloos, newest first.
+	// (GET /api/admin/quarantine)
+	ListQuarantined(w http.ResponseWriter, r *http.Request)
 	// ListRoleAssignments Every role assignment, oldest first.
 	// (GET /api/admin/role-assignments)
 	ListRoleAssignments(w http.ResponseWriter, r *http.Request)
@@ -6726,6 +6828,9 @@ type ServerInterface interface {
 	// MergeUser Merge a person into someone else.
 	// (POST /api/admin/users/{user}/merge)
 	MergeUser(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
+	// QuarantineUserIgloos Quarantine every igloo a person has.
+	// (POST /api/admin/users/{user}/quarantine)
+	QuarantineUserIgloos(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
 	// ReinstateUser Reinstate a person suspended by hand.
 	// (POST /api/admin/users/{user}/reinstate)
 	ReinstateUser(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
@@ -9623,6 +9728,205 @@ func (siw *ServerInterfaceWrapper) StreamWorkspaceLogs(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// DestroyIgloo operation middleware
+func (siw *ServerInterfaceWrapper) DestroyIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "igloo" -------------
+	var igloo openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "igloo", r.PathValue("igloo"), &igloo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DestroyIgloo(w, r, igloo)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveLegalHold operation middleware
+func (siw *ServerInterfaceWrapper) RemoveLegalHold(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "igloo" -------------
+	var igloo openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "igloo", r.PathValue("igloo"), &igloo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RemoveLegalHoldParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveLegalHold(w, r, igloo, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetLegalHold operation middleware
+func (siw *ServerInterfaceWrapper) SetLegalHold(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "igloo" -------------
+	var igloo openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "igloo", r.PathValue("igloo"), &igloo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetLegalHold(w, r, igloo)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// QuarantineIgloo operation middleware
+func (siw *ServerInterfaceWrapper) QuarantineIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "igloo" -------------
+	var igloo openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "igloo", r.PathValue("igloo"), &igloo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.QuarantineIgloo(w, r, igloo)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetQuotaExclusion operation middleware
+func (siw *ServerInterfaceWrapper) SetQuotaExclusion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "igloo" -------------
+	var igloo openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "igloo", r.PathValue("igloo"), &igloo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetQuotaExclusion(w, r, igloo)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReleaseIgloo operation middleware
+func (siw *ServerInterfaceWrapper) ReleaseIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "igloo" -------------
+	var igloo openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "igloo", r.PathValue("igloo"), &igloo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReleaseIgloo(w, r, igloo)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetLiveSocket operation middleware
 func (siw *ServerInterfaceWrapper) GetLiveSocket(w http.ResponseWriter, r *http.Request) {
 
@@ -11041,6 +11345,20 @@ func (siw *ServerInterfaceWrapper) ExportPolicy(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExportPolicy(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListQuarantined operation middleware
+func (siw *ServerInterfaceWrapper) ListQuarantined(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListQuarantined(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12486,6 +12804,32 @@ func (siw *ServerInterfaceWrapper) MergeUser(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.MergeUser(w, r, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// QuarantineUserIgloos operation middleware
+func (siw *ServerInterfaceWrapper) QuarantineUserIgloos(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user" -------------
+	var user openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.QuarantineUserIgloos(w, r, user)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14763,6 +15107,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/emergency-stop/preview", wrapper.PreviewEmergencyStop)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/emergency-stop/{stop}", wrapper.GetEmergencyStop)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/emergency-stop/{stop}/restore-network", wrapper.RestoreEmergencyStopNetwork)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/quarantine", wrapper.ListQuarantined)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{igloo}/quarantine", wrapper.QuarantineIgloo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/quarantine", wrapper.QuarantineUserIgloos)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{igloo}/release", wrapper.ReleaseIgloo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{igloo}/destroy", wrapper.DestroyIgloo)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/igloos/{igloo}/quota-exclusion", wrapper.SetQuotaExclusion)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/igloos/{igloo}/legal-hold", wrapper.RemoveLegalHold)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/igloos/{igloo}/legal-hold", wrapper.SetLegalHold)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/status/incidents", wrapper.ListStatusIncidents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/status/incidents", wrapper.CreateStatusIncident)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/status/incidents/{incident}", wrapper.ChangeStatusIncident)
@@ -19996,6 +20348,492 @@ func (response StreamWorkspaceLogs409JSONResponse) VisitStreamWorkspaceLogsRespo
 	return err
 }
 
+type DestroyIglooRequestObject struct {
+	Igloo openapi_types.UUID `json:"igloo"`
+	Body  *DestroyIglooJSONRequestBody
+}
+
+type DestroyIglooResponseObject interface {
+	VisitDestroyIglooResponse(w http.ResponseWriter) error
+}
+
+type DestroyIgloo202Response struct {
+}
+
+func (response DestroyIgloo202Response) VisitDestroyIglooResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type DestroyIgloo400JSONResponse struct{ ErrorJSONResponse }
+
+func (response DestroyIgloo400JSONResponse) VisitDestroyIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DestroyIgloo401JSONResponse Error
+
+func (response DestroyIgloo401JSONResponse) VisitDestroyIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DestroyIgloo403JSONResponse Error
+
+func (response DestroyIgloo403JSONResponse) VisitDestroyIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DestroyIgloo404JSONResponse Error
+
+func (response DestroyIgloo404JSONResponse) VisitDestroyIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DestroyIgloo409JSONResponse Error
+
+func (response DestroyIgloo409JSONResponse) VisitDestroyIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveLegalHoldRequestObject struct {
+	Igloo  openapi_types.UUID `json:"igloo"`
+	Params RemoveLegalHoldParams
+}
+
+type RemoveLegalHoldResponseObject interface {
+	VisitRemoveLegalHoldResponse(w http.ResponseWriter) error
+}
+
+type RemoveLegalHold202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response RemoveLegalHold202JSONResponse) VisitRemoveLegalHoldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveLegalHold204Response struct {
+}
+
+func (response RemoveLegalHold204Response) VisitRemoveLegalHoldResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveLegalHold401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RemoveLegalHold401JSONResponse) VisitRemoveLegalHoldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveLegalHold403JSONResponse Error
+
+func (response RemoveLegalHold403JSONResponse) VisitRemoveLegalHoldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveLegalHold404JSONResponse Error
+
+func (response RemoveLegalHold404JSONResponse) VisitRemoveLegalHoldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetLegalHoldRequestObject struct {
+	Igloo openapi_types.UUID `json:"igloo"`
+	Body  *SetLegalHoldJSONRequestBody
+}
+
+type SetLegalHoldResponseObject interface {
+	VisitSetLegalHoldResponse(w http.ResponseWriter) error
+}
+
+type SetLegalHold204Response struct {
+}
+
+func (response SetLegalHold204Response) VisitSetLegalHoldResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetLegalHold400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetLegalHold400JSONResponse) VisitSetLegalHoldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetLegalHold401JSONResponse Error
+
+func (response SetLegalHold401JSONResponse) VisitSetLegalHoldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetLegalHold403JSONResponse Error
+
+func (response SetLegalHold403JSONResponse) VisitSetLegalHoldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetLegalHold404JSONResponse Error
+
+func (response SetLegalHold404JSONResponse) VisitSetLegalHoldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QuarantineIglooRequestObject struct {
+	Igloo openapi_types.UUID `json:"igloo"`
+	Body  *QuarantineIglooJSONRequestBody
+}
+
+type QuarantineIglooResponseObject interface {
+	VisitQuarantineIglooResponse(w http.ResponseWriter) error
+}
+
+type QuarantineIgloo200JSONResponse QuarantinedIgloo
+
+func (response QuarantineIgloo200JSONResponse) VisitQuarantineIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QuarantineIgloo400JSONResponse struct{ ErrorJSONResponse }
+
+func (response QuarantineIgloo400JSONResponse) VisitQuarantineIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QuarantineIgloo401JSONResponse Error
+
+func (response QuarantineIgloo401JSONResponse) VisitQuarantineIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QuarantineIgloo403JSONResponse Error
+
+func (response QuarantineIgloo403JSONResponse) VisitQuarantineIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QuarantineIgloo404JSONResponse Error
+
+func (response QuarantineIgloo404JSONResponse) VisitQuarantineIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QuarantineIgloo409JSONResponse Error
+
+func (response QuarantineIgloo409JSONResponse) VisitQuarantineIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetQuotaExclusionRequestObject struct {
+	Igloo openapi_types.UUID `json:"igloo"`
+	Body  *SetQuotaExclusionJSONRequestBody
+}
+
+type SetQuotaExclusionResponseObject interface {
+	VisitSetQuotaExclusionResponse(w http.ResponseWriter) error
+}
+
+type SetQuotaExclusion204Response struct {
+}
+
+func (response SetQuotaExclusion204Response) VisitSetQuotaExclusionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetQuotaExclusion401JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetQuotaExclusion401JSONResponse) VisitSetQuotaExclusionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetQuotaExclusion403JSONResponse Error
+
+func (response SetQuotaExclusion403JSONResponse) VisitSetQuotaExclusionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetQuotaExclusion404JSONResponse Error
+
+func (response SetQuotaExclusion404JSONResponse) VisitSetQuotaExclusionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetQuotaExclusion409JSONResponse Error
+
+func (response SetQuotaExclusion409JSONResponse) VisitSetQuotaExclusionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReleaseIglooRequestObject struct {
+	Igloo openapi_types.UUID `json:"igloo"`
+	Body  *ReleaseIglooJSONRequestBody
+}
+
+type ReleaseIglooResponseObject interface {
+	VisitReleaseIglooResponse(w http.ResponseWriter) error
+}
+
+type ReleaseIgloo204Response struct {
+}
+
+func (response ReleaseIgloo204Response) VisitReleaseIglooResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ReleaseIgloo400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ReleaseIgloo400JSONResponse) VisitReleaseIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReleaseIgloo401JSONResponse Error
+
+func (response ReleaseIgloo401JSONResponse) VisitReleaseIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReleaseIgloo403JSONResponse Error
+
+func (response ReleaseIgloo403JSONResponse) VisitReleaseIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReleaseIgloo404JSONResponse Error
+
+func (response ReleaseIgloo404JSONResponse) VisitReleaseIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReleaseIgloo409JSONResponse Error
+
+func (response ReleaseIgloo409JSONResponse) VisitReleaseIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetLiveSocketRequestObject struct {
 }
 
@@ -22529,6 +23367,57 @@ func (response ExportPolicy422JSONResponse) VisitExportPolicyResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListQuarantinedRequestObject struct {
+}
+
+type ListQuarantinedResponseObject interface {
+	VisitListQuarantinedResponse(w http.ResponseWriter) error
+}
+
+type ListQuarantined200JSONResponse struct {
+	Igloos []QuarantinedIgloo `json:"igloos"`
+}
+
+func (response ListQuarantined200JSONResponse) VisitListQuarantinedResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListQuarantined401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListQuarantined401JSONResponse) VisitListQuarantinedResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListQuarantined403JSONResponse Error
+
+func (response ListQuarantined403JSONResponse) VisitListQuarantinedResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -25499,6 +26388,78 @@ func (response MergeUser422JSONResponse) VisitMergeUserResponse(w http.ResponseW
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QuarantineUserIgloosRequestObject struct {
+	User openapi_types.UUID `json:"user"`
+	Body *QuarantineUserIgloosJSONRequestBody
+}
+
+type QuarantineUserIgloosResponseObject interface {
+	VisitQuarantineUserIgloosResponse(w http.ResponseWriter) error
+}
+
+type QuarantineUserIgloos200JSONResponse struct {
+	Failed []struct {
+		Error   string             `json:"error"`
+		IglooId openapi_types.UUID `json:"igloo_id"`
+		Name    string             `json:"name"`
+	} `json:"failed"`
+	Quarantined []QuarantinedIgloo `json:"quarantined"`
+}
+
+func (response QuarantineUserIgloos200JSONResponse) VisitQuarantineUserIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QuarantineUserIgloos400JSONResponse struct{ ErrorJSONResponse }
+
+func (response QuarantineUserIgloos400JSONResponse) VisitQuarantineUserIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QuarantineUserIgloos401JSONResponse Error
+
+func (response QuarantineUserIgloos401JSONResponse) VisitQuarantineUserIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QuarantineUserIgloos403JSONResponse Error
+
+func (response QuarantineUserIgloos403JSONResponse) VisitQuarantineUserIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -30140,6 +31101,24 @@ type StrictServerInterface interface {
 	// StreamWorkspaceLogs Read a running igloo's own logs, as a session with a reason.
 	// (POST /api/admin/igloos/{id}/workspace-logs)
 	StreamWorkspaceLogs(ctx context.Context, request StreamWorkspaceLogsRequestObject) (StreamWorkspaceLogsResponseObject, error)
+	// DestroyIgloo Delete a quarantined igloo whose legal hold was removed.
+	// (POST /api/admin/igloos/{igloo}/destroy)
+	DestroyIgloo(ctx context.Context, request DestroyIglooRequestObject) (DestroyIglooResponseObject, error)
+	// RemoveLegalHold Remove an igloo's legal hold, once a second admin approves.
+	// (DELETE /api/admin/igloos/{igloo}/legal-hold)
+	RemoveLegalHold(ctx context.Context, request RemoveLegalHoldRequestObject) (RemoveLegalHoldResponseObject, error)
+	// SetLegalHold Put an igloo on legal hold.
+	// (PUT /api/admin/igloos/{igloo}/legal-hold)
+	SetLegalHold(ctx context.Context, request SetLegalHoldRequestObject) (SetLegalHoldResponseObject, error)
+	// QuarantineIgloo Take an igloo out of its owner's hands for investigation.
+	// (POST /api/admin/igloos/{igloo}/quarantine)
+	QuarantineIgloo(ctx context.Context, request QuarantineIglooRequestObject) (QuarantineIglooResponseObject, error)
+	// SetQuotaExclusion Stop a quarantined igloo counting toward its owner's limit, or count it again.
+	// (PUT /api/admin/igloos/{igloo}/quota-exclusion)
+	SetQuotaExclusion(ctx context.Context, request SetQuotaExclusionRequestObject) (SetQuotaExclusionResponseObject, error)
+	// ReleaseIgloo End a quarantine; the igloo becomes saved, never running.
+	// (POST /api/admin/igloos/{igloo}/release)
+	ReleaseIgloo(ctx context.Context, request ReleaseIglooRequestObject) (ReleaseIglooResponseObject, error)
 	// GetLiveSocket The live operations console's WebSocket.
 	// (GET /api/admin/live)
 	GetLiveSocket(ctx context.Context, request GetLiveSocketRequestObject) (GetLiveSocketResponseObject, error)
@@ -30236,6 +31215,9 @@ type StrictServerInterface interface {
 	// ExportPolicy Export a policy as YAML.
 	// (GET /api/admin/policies/{slug}/export)
 	ExportPolicy(ctx context.Context, request ExportPolicyRequestObject) (ExportPolicyResponseObject, error)
+	// ListQuarantined The quarantined igloos, newest first.
+	// (GET /api/admin/quarantine)
+	ListQuarantined(ctx context.Context, request ListQuarantinedRequestObject) (ListQuarantinedResponseObject, error)
 	// ListRoleAssignments Every role assignment, oldest first.
 	// (GET /api/admin/role-assignments)
 	ListRoleAssignments(ctx context.Context, request ListRoleAssignmentsRequestObject) (ListRoleAssignmentsResponseObject, error)
@@ -30350,6 +31332,9 @@ type StrictServerInterface interface {
 	// MergeUser Merge a person into someone else.
 	// (POST /api/admin/users/{user}/merge)
 	MergeUser(ctx context.Context, request MergeUserRequestObject) (MergeUserResponseObject, error)
+	// QuarantineUserIgloos Quarantine every igloo a person has.
+	// (POST /api/admin/users/{user}/quarantine)
+	QuarantineUserIgloos(ctx context.Context, request QuarantineUserIgloosRequestObject) (QuarantineUserIgloosResponseObject, error)
 	// ReinstateUser Reinstate a person suspended by hand.
 	// (POST /api/admin/users/{user}/reinstate)
 	ReinstateUser(ctx context.Context, request ReinstateUserRequestObject) (ReinstateUserResponseObject, error)
@@ -32470,6 +33455,198 @@ func (sh *strictHandler) StreamWorkspaceLogs(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// DestroyIgloo operation middleware
+func (sh *strictHandler) DestroyIgloo(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID) {
+	var request DestroyIglooRequestObject
+
+	request.Igloo = igloo
+
+	var body DestroyIglooJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DestroyIgloo(ctx, request.(DestroyIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DestroyIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DestroyIglooResponseObject); ok {
+		if err := validResponse.VisitDestroyIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveLegalHold operation middleware
+func (sh *strictHandler) RemoveLegalHold(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID, params RemoveLegalHoldParams) {
+	var request RemoveLegalHoldRequestObject
+
+	request.Igloo = igloo
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveLegalHold(ctx, request.(RemoveLegalHoldRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveLegalHold")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveLegalHoldResponseObject); ok {
+		if err := validResponse.VisitRemoveLegalHoldResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetLegalHold operation middleware
+func (sh *strictHandler) SetLegalHold(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID) {
+	var request SetLegalHoldRequestObject
+
+	request.Igloo = igloo
+
+	var body SetLegalHoldJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetLegalHold(ctx, request.(SetLegalHoldRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetLegalHold")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetLegalHoldResponseObject); ok {
+		if err := validResponse.VisitSetLegalHoldResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// QuarantineIgloo operation middleware
+func (sh *strictHandler) QuarantineIgloo(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID) {
+	var request QuarantineIglooRequestObject
+
+	request.Igloo = igloo
+
+	var body QuarantineIglooJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.QuarantineIgloo(ctx, request.(QuarantineIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "QuarantineIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(QuarantineIglooResponseObject); ok {
+		if err := validResponse.VisitQuarantineIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetQuotaExclusion operation middleware
+func (sh *strictHandler) SetQuotaExclusion(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID) {
+	var request SetQuotaExclusionRequestObject
+
+	request.Igloo = igloo
+
+	var body SetQuotaExclusionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetQuotaExclusion(ctx, request.(SetQuotaExclusionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetQuotaExclusion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetQuotaExclusionResponseObject); ok {
+		if err := validResponse.VisitSetQuotaExclusionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReleaseIgloo operation middleware
+func (sh *strictHandler) ReleaseIgloo(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID) {
+	var request ReleaseIglooRequestObject
+
+	request.Igloo = igloo
+
+	var body ReleaseIglooJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReleaseIgloo(ctx, request.(ReleaseIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReleaseIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReleaseIglooResponseObject); ok {
+		if err := validResponse.VisitReleaseIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetLiveSocket operation middleware
 func (sh *strictHandler) GetLiveSocket(w http.ResponseWriter, r *http.Request) {
 	var request GetLiveSocketRequestObject
@@ -33339,6 +34516,30 @@ func (sh *strictHandler) ExportPolicy(w http.ResponseWriter, r *http.Request, sl
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportPolicyResponseObject); ok {
 		if err := validResponse.VisitExportPolicyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListQuarantined operation middleware
+func (sh *strictHandler) ListQuarantined(w http.ResponseWriter, r *http.Request) {
+	var request ListQuarantinedRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListQuarantined(ctx, request.(ListQuarantinedRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListQuarantined")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListQuarantinedResponseObject); ok {
+		if err := validResponse.VisitListQuarantinedResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -34403,6 +35604,39 @@ func (sh *strictHandler) MergeUser(w http.ResponseWriter, r *http.Request, user 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(MergeUserResponseObject); ok {
 		if err := validResponse.VisitMergeUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// QuarantineUserIgloos operation middleware
+func (sh *strictHandler) QuarantineUserIgloos(w http.ResponseWriter, r *http.Request, user openapi_types.UUID) {
+	var request QuarantineUserIgloosRequestObject
+
+	request.User = user
+
+	var body QuarantineUserIgloosJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.QuarantineUserIgloos(ctx, request.(QuarantineUserIgloosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "QuarantineUserIgloos")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(QuarantineUserIgloosResponseObject); ok {
+		if err := validResponse.VisitQuarantineUserIgloosResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
