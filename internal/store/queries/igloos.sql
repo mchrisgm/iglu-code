@@ -40,9 +40,9 @@ SELECT vmid, node, name, tags, first_seen, last_seen FROM igloo_orphans ORDER BY
 
 -- name: InsertIgloo :one
 -- A new igloo waits in the provision queue.
-INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from)
+INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json)
 VALUES (@owner_id, @name, @description, @template_id, @template_version, @settings_json, coalesce(sqlc.narg(repo_refs_json)::jsonb, '[]'),
-        sqlc.narg(moved_from))
+        sqlc.narg(moved_from), coalesce(sqlc.narg(runtimes_json)::jsonb, '{}'))
 RETURNING id;
 
 -- name: ClearIglooMovedFrom :exec
@@ -112,7 +112,7 @@ WHERE id = (
     WHERE status = 'configuring' AND status_detail = 'Waiting for the agent'
     ORDER BY status_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-RETURNING id, owner_id, name, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, repo_refs_json, moved_from;
+RETURNING id, owner_id, name, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, repo_refs_json, moved_from, runtimes_json;
 
 -- name: SetIglooSettingsHash :exec
 -- Records the hash of the configuration the agent last applied, which the

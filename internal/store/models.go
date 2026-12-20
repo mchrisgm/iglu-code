@@ -208,6 +208,7 @@ type Igloo struct {
 	AgentControlSealed   []byte
 	ShortID              pgtype.Text
 	MovedFrom            pgtype.UUID
+	RuntimesJson         []byte
 }
 
 type IglooEvent struct {

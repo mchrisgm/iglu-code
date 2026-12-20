@@ -70,3 +70,14 @@ ORDER BY r.status = 'blocked' DESC, ir.lang, ir.version, u.display_name, i.name;
 SELECT artifact_ref FROM runtimes
 WHERE sha256 = @sha256 AND published_at IS NOT NULL AND status <> 'blocked'
 LIMIT 1;
+
+-- name: InstallableRuntimes :many
+-- The versions igloos may be given: published and not blocked (spec §12.22).
+SELECT lang, version, status, sha256, eol_date FROM runtimes
+WHERE published_at IS NOT NULL AND status <> 'blocked'
+ORDER BY lang, version;
+
+-- name: RecordIglooRuntime :exec
+-- Records a version installed in an igloo, and why it has it.
+INSERT INTO igloo_runtimes (igloo_id, lang, version, source) VALUES (@igloo_id, @lang, @version, @source)
+ON CONFLICT (igloo_id, lang, version) DO UPDATE SET source = EXCLUDED.source, installed_at = now();

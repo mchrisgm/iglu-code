@@ -18,6 +18,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/runtimes"
 )
 
 // ListIglooOrphans lists containers tagged iglu that no igloo owns (spec §12.1).
@@ -167,7 +168,15 @@ func (s *Server) moveIgloo(ctx context.Context, session identity.Session, id, na
 	_ = json.Unmarshal(old.RepoRefsJson, &n.Repos)
 	settings := map[string]any{}
 	_ = json.Unmarshal(old.SettingsJson, &settings)
-	return s.createIgloo(ctx, n, settings)
+	// The new igloo keeps the old one's language versions, checked again.
+	// shortcut: one no longer allowed refuses the move; fall back to the nearest allowed version with the blocked-version switch (STATUS 20g).
+	var chosen map[string]runtimes.Choice
+	_ = json.Unmarshal(old.RuntimesJson, &chosen)
+	versions := map[string]string{}
+	for lang, c := range chosen {
+		versions[lang] = c.Version
+	}
+	return s.createIgloo(ctx, n, settings, versions)
 }
 
 func (a answer) VisitMoveIglooResponse(w http.ResponseWriter) error { return a.write(w) }

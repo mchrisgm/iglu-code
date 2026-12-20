@@ -84,3 +84,17 @@ export function usageByGroup(rows: RuntimeGroupUse[]): { id: string; name: strin
   }
   return [...groups.values()]
 }
+
+/**
+ * A version as the new-igloo dialog's Languages picker offers it (spec
+ * §12.22): deprecated ones say so with their end-of-life date.
+ */
+export function pickerLabel(v: { version: string; status: RuntimeStatus; eol_date?: string }, day: (d: Date) => string): string {
+  if (v.status !== 'deprecated') return v.version
+  if (!v.eol_date) return `${v.version} (deprecated)`
+  const [y, m, d] = v.eol_date.split('-').map(Number)
+  return `${v.version} (deprecated, support ends ${day(new Date(y, m - 1, d))})`
+}
+
+/** The versions to send with Create: languages set to None are left out. */
+export const chosenRuntimes = (picked: Record<string, string>) => Object.fromEntries(Object.entries(picked).filter(([, v]) => v))

@@ -4749,3 +4749,26 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **Idempotent**: a `.iglu-sha256` marker in each version folder; an apply skips
   versions already unpacked from the same artifact.
 
+## D-422: The Languages picker and installing at first configure (§12.22)
+
+- **The choice is its own field, not `runtimes.allowed`.** `runtimes.allowed` is an
+  igloo setting meaning what the igloo *may* use (repo pins rely on it, 20f); the
+  picker's choice is a concrete version per language, sent as `runtimes` on Create and
+  kept in `igloos.runtimes_json` (migration 00304) until the first configure records
+  it in `igloo_runtimes`. This matches `.iglu.yml`'s `runtimes: {python: "3.12"}`.
+- **Pattern rule**: a pattern matches the version, a glob, or whole leading parts
+  (`3.12` matches 3.12.8 but `3.1` does not). The same rule reads `runtimes.defaults`;
+  the newest matching offered version is the default.
+- **Offered**: published, not blocked, allowed. Deprecated versions are offered with
+  a warning (the spec warns rather than hides them). Tools appear too, as they share
+  the catalogue.
+- **Leaving `runtimes` out installs every default**, so API callers get the policy's
+  versions; `{}` installs none. A version not offered is a 422 violation on field
+  `runtimes`, recorded with the other violations as `settings.tamper`.
+- **Installed before the base snapshot**, so Reset keeps the languages. A version
+  blocked after Create is skipped and logged rather than failing the build; the
+  blocked-version switch (20g) handles igloos that already have one.
+- **Move to new template keeps the old igloo's versions**, checked again; if one is
+  no longer allowed the move is refused with the violation. shortcut: no fallback to
+  the nearest allowed version yet; that arrives with 20g's nearest-version logic.
+

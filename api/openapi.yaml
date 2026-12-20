@@ -345,7 +345,9 @@ paths:
         queued at once and answered with 202; provisioning, enrolment and the
         first clones follow in the background. 409 `name_taken` when the
         person already has an igloo of that name, `igloo_limit` or
-        `running_limit` at their count limits, `template_blocked`.
+        `running_limit` at their count limits, `template_blocked`. The
+        chosen `runtimes` must be among the choices' `languages`; the first
+        configure installs them.
         Repeating a request with the same `Idempotency-Key` returns the
         first answer; the same key with another body is refused.
       tags: [igloos]
@@ -4900,6 +4902,43 @@ components:
           description: Igloo setting key → chosen value, as for validate-settings.
           maxProperties: 200
           additionalProperties: true
+        runtimes:
+          type: object
+          description: |
+            Language → version, from the choices' `languages` (spec §12.22).
+            Leave out for every language's default; an empty object installs
+            none. A version not offered is a violation (422).
+          maxProperties: 20
+          additionalProperties:
+            type: string
+            maxLength: 40
+    LanguageChoice:
+      type: object
+      description: A language in the dialog's Languages picker (spec §12.22).
+      required: [lang, versions]
+      properties:
+        lang:
+          type: string
+          description: The language or tool, such as python or ruff.
+        default:
+          type: string
+          description: The version picked first, from runtimes.defaults; absent for none.
+        versions:
+          type: array
+          description: The versions the person may choose, newest first.
+          items:
+            $ref: "#/components/schemas/LanguageVersion"
+    LanguageVersion:
+      type: object
+      required: [version, status]
+      properties:
+        version:
+          type: string
+        status:
+          $ref: "#/components/schemas/RuntimeStatus"
+        eol_date:
+          type: string
+          format: date
     RuntimeStatus:
       type: string
       enum: [current, supported, deprecated, blocked]
@@ -5156,8 +5195,13 @@ components:
           additionalProperties: true
     IglooChoices:
       type: object
-      required: [categories, fields, templates, egress_sets, package_profiles, counts]
+      required: [categories, fields, templates, egress_sets, package_profiles, languages, counts]
       properties:
+        languages:
+          type: array
+          description: The languages and versions the person may give an igloo (spec §12.22), in catalogue order.
+          items:
+            $ref: "#/components/schemas/LanguageChoice"
         package_profiles:
           type: array
           description: The registry profiles the person may give an igloo, by name (spec §9.2).

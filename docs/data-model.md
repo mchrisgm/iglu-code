@@ -488,6 +488,7 @@ those whose feature is not built yet keep an empty default.
 | `apps_json`, `gpu_json`, `pr_ref_json`, `repo_refs_json`, `quarantine_json`, `settings_json` | `jsonb` | no | Filled by their features. |
 | `template_id`, `template_version` | `text` | no | The template it was cloned from. |
 | `moved_from` | `uuid` | yes | "Move to new template" (migration `00301`, §12.7): the igloo whose work folder this one copies at its first configure. References `igloos`, set null when that igloo is deleted; cleared if the copy fails. |
+| `runtimes_json` | `jsonb` | no | The language versions chosen in the dialog (migration `00304`, §12.22): `{lang: {"version", "source": "policy"\|"user"}}`. The first configure installs them and records each in `igloo_runtimes`. Default `{}`. |
 | `vmid` | `integer` | yes | The Proxmox container id, unique, given from `cluster.pve_vmid_range` under an advisory lock. |
 | `ip`, `mac` | `inet`, `macaddr` | yes | Its static address (§7). |
 | `status` | `text` | no | `queued`, `creating`, `starting`, `configuring`, `cloning`, `running`, `stopping`, `stopped`, `saving`, `saved`, `restoring`, `archived`, `quarantined`, `error` or `deleting`. |

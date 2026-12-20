@@ -273,7 +273,9 @@ export interface paths {
          *     queued at once and answered with 202; provisioning, enrolment and the
          *     first clones follow in the background. 409 `name_taken` when the
          *     person already has an igloo of that name, `igloo_limit` or
-         *     `running_limit` at their count limits, `template_blocked`.
+         *     `running_limit` at their count limits, `template_blocked`. The
+         *     chosen `runtimes` must be among the choices' `languages`; the first
+         *     configure installs them.
          *     Repeating a request with the same `Idempotency-Key` returns the
          *     first answer; the same key with another body is refused.
          */
@@ -2794,6 +2796,29 @@ export interface components {
             settings: {
                 [key: string]: unknown;
             };
+            /**
+             * @description Language → version, from the choices' `languages` (spec §12.22).
+             *     Leave out for every language's default; an empty object installs
+             *     none. A version not offered is a violation (422).
+             */
+            runtimes?: {
+                [key: string]: string;
+            };
+        };
+        /** @description A language in the dialog's Languages picker (spec §12.22). */
+        LanguageChoice: {
+            /** @description The language or tool, such as python or ruff. */
+            lang: string;
+            /** @description The version picked first, from runtimes.defaults; absent for none. */
+            default?: string;
+            /** @description The versions the person may choose, newest first. */
+            versions: components["schemas"]["LanguageVersion"][];
+        };
+        LanguageVersion: {
+            version: string;
+            status: components["schemas"]["RuntimeStatus"];
+            /** Format: date */
+            eol_date?: string;
         };
         /** @enum {string} */
         RuntimeStatus: "current" | "supported" | "deprecated" | "blocked";
@@ -2966,6 +2991,8 @@ export interface components {
             };
         };
         IglooChoices: {
+            /** @description The languages and versions the person may give an igloo (spec §12.22), in catalogue order. */
+            languages: components["schemas"]["LanguageChoice"][];
             /** @description The registry profiles the person may give an igloo, by name (spec §9.2). */
             package_profiles: components["schemas"]["PackageProfileChoice"][];
             /** @description The egress sets the person may give an igloo, by name (spec §7.6). */

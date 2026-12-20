@@ -179,6 +179,22 @@ Switching is mise's job, with mise's own download turned off (`MISE_AUTO_INSTALL
 `/etc/profile.d/iglu-runtimes.sh` sets mise's environment and puts the shims and those
 defaults on `PATH` for every login shell.
 
+### Choosing versions in the new-igloo dialog
+
+The dialog's **Languages** section offers, for each language and tool, the published
+versions that are not blocked and that the person's `runtimes.allowed` matches. A
+pattern matches the version itself, a glob (`3.12.*`) or whole leading parts (`3.12`
+matches 3.12.8, `22` matches 22.12.0). The newest version that `runtimes.defaults`
+matches is picked first; a language with no default starts at **None**. Deprecated
+versions say so with their end-of-life date.
+
+Create checks the choice again: a version the person may not have answers 422 with a
+`runtimes` violation. The igloo's first configure installs the chosen versions, each
+the default of its language, before the base snapshot (so **Reset** keeps them), and
+records them in `igloo_runtimes` with source `policy` (the default) or `user`. A version
+blocked between Create and configure is left out and logged (`runtime.skipped`).
+**Move to new template** keeps the old igloo's versions, checked again.
+
 ## Checking for updates
 
 `POST /api/admin/runtimes/updates` (`settings.manage`) reads the upstream release

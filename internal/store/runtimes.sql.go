@@ -50,6 +50,70 @@ func (q *Queries) ImportRuntime(ctx context.Context, arg ImportRuntimeParams) (i
 	return result.RowsAffected(), nil
 }
 
+const installableRuntimes = `-- name: InstallableRuntimes :many
+SELECT lang, version, status, sha256, eol_date FROM runtimes
+WHERE published_at IS NOT NULL AND status <> 'blocked'
+ORDER BY lang, version
+`
+
+type InstallableRuntimesRow struct {
+	Lang    string
+	Version string
+	Status  string
+	Sha256  string
+	EolDate pgtype.Date
+}
+
+// The versions igloos may be given: published and not blocked (spec §12.22).
+func (q *Queries) InstallableRuntimes(ctx context.Context) ([]InstallableRuntimesRow, error) {
+	rows, err := q.db.Query(ctx, installableRuntimes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InstallableRuntimesRow
+	for rows.Next() {
+		var i InstallableRuntimesRow
+		if err := rows.Scan(
+			&i.Lang,
+			&i.Version,
+			&i.Status,
+			&i.Sha256,
+			&i.EolDate,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recordIglooRuntime = `-- name: RecordIglooRuntime :exec
+INSERT INTO igloo_runtimes (igloo_id, lang, version, source) VALUES ($1, $2, $3, $4)
+ON CONFLICT (igloo_id, lang, version) DO UPDATE SET source = EXCLUDED.source, installed_at = now()
+`
+
+type RecordIglooRuntimeParams struct {
+	IglooID pgtype.UUID
+	Lang    string
+	Version string
+	Source  string
+}
+
+// Records a version installed in an igloo, and why it has it.
+func (q *Queries) RecordIglooRuntime(ctx context.Context, arg RecordIglooRuntimeParams) error {
+	_, err := q.db.Exec(ctx, recordIglooRuntime,
+		arg.IglooID,
+		arg.Lang,
+		arg.Version,
+		arg.Source,
+	)
+	return err
+}
+
 const runtimeIgloosAtRisk = `-- name: RuntimeIgloosAtRisk :many
 SELECT i.id AS igloo_id, i.name AS igloo_name, u.id AS owner_id, u.display_name AS owner_name,
        ir.lang, ir.version, r.status, r.eol_date, r.blocked_at

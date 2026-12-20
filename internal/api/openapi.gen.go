@@ -1529,6 +1529,9 @@ type IglooChoices struct {
 	// Fields The igloo settings, in registry order.
 	Fields []SettingDefinition `json:"fields"`
 
+	// Languages The languages and versions the person may give an igloo (spec §12.22), in catalogue order.
+	Languages []LanguageChoice `json:"languages"`
+
 	// PackageProfiles The registry profiles the person may give an igloo, by name (spec §9.2).
 	PackageProfiles []PackageProfileChoice `json:"package_profiles"`
 	Templates       []TemplateChoice       `json:"templates"`
@@ -1559,6 +1562,25 @@ type IglooPreset struct {
 	// TemplateId Empty when the preset names no template.
 	TemplateId string    `json:"template_id"`
 	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+// LanguageChoice A language in the dialog's Languages picker (spec §12.22).
+type LanguageChoice struct {
+	// Default The version picked first, from runtimes.defaults; absent for none.
+	Default *string `json:"default,omitempty"`
+
+	// Lang The language or tool, such as python or ruff.
+	Lang string `json:"lang"`
+
+	// Versions The versions the person may choose, newest first.
+	Versions []LanguageVersion `json:"versions"`
+}
+
+// LanguageVersion defines model for LanguageVersion.
+type LanguageVersion struct {
+	EolDate *openapi_types.Date `json:"eol_date,omitempty"`
+	Status  RuntimeStatus       `json:"status"`
+	Version string              `json:"version"`
 }
 
 // Me defines model for Me.
@@ -1633,6 +1655,11 @@ type NewIgloo struct {
 
 	// Repos Cloned when the igloo first starts. Leave out for a blank workspace.
 	Repos *[]CloneRequest `json:"repos,omitempty"`
+
+	// Runtimes Language → version, from the choices' `languages` (spec §12.22).
+	// Leave out for every language's default; an empty object installs
+	// none. A version not offered is a violation (422).
+	Runtimes *map[string]string `json:"runtimes,omitempty"`
 
 	// Settings Igloo setting key → chosen value, as for validate-settings.
 	Settings   map[string]any `json:"settings"`

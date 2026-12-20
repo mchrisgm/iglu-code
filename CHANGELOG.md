@@ -401,4 +401,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   versions, versions ending within 90 days and versions in use by group. Enrolled
   igloos download published runtimes from the store on the internal listener, and
   the agent installs them side by side under `/opt/iglu/runtimes` with mise as the
-  version switcher.
+  version switcher. The new-igloo dialog's **Languages** picker offers the versions a
+  person's policies allow (`runtimes.allowed`), with `runtimes.defaults` picked first,
+  and the igloo's first configure installs them before its base snapshot.

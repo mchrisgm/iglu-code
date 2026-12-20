@@ -60,7 +60,7 @@ func (q *Queries) DeleteExpiredWorkspaceTickets(ctx context.Context, now pgtype.
 }
 
 const iglooByShortID = `-- name: IglooByShortID :one
-SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, moved_from FROM igloos WHERE short_id = $1
+SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, moved_from, runtimes_json FROM igloos WHERE short_id = $1
 `
 
 func (q *Queries) IglooByShortID(ctx context.Context, shortID pgtype.Text) (Igloo, error) {
@@ -103,6 +103,7 @@ func (q *Queries) IglooByShortID(ctx context.Context, shortID pgtype.Text) (Iglo
 		&i.AgentControlSealed,
 		&i.ShortID,
 		&i.MovedFrom,
+		&i.RuntimesJson,
 	)
 	return i, err
 }

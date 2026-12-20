@@ -10,7 +10,7 @@ import (
 
 // Fake is the mock agent (spec §30): it answers as an enrolled agent in a
 // healthy igloo would.
-// shortcut: status, sync, apply-config, clone, patch and the work archive only; it clones nothing, and
+// shortcut: status, sync, apply-config, clone, patch, runtimes and the work archive only; it clones nothing, and
 // reports the repositories it is given. Jobs, the file tree and staged downloads join it with the features that call them (§23, §16, row 15).
 type Fake struct {
 	Version string
@@ -76,4 +76,14 @@ func (f Fake) RestoreWork(_ context.Context, r io.Reader) (Restored, error) {
 			got.Bytes += hdr.Size
 		}
 	}
+}
+
+// ApplyRuntimes implements the agent's POST /runtimes/apply: it installs
+// nothing and reports every version installed.
+func (f Fake) ApplyRuntimes(_ context.Context, req RuntimesRequest) (RuntimesApplied, error) {
+	out := RuntimesApplied{Installed: []string{}, Present: []string{}}
+	for _, r := range req.Runtimes {
+		out.Installed = append(out.Installed, r.Lang+"@"+r.Version)
+	}
+	return out, nil
 }

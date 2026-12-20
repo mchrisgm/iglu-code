@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeVersion } from '../api/client'
-import { byLang, changesFrom, daysToEOL, endingSoon, eolSoon, langName, offeredChecksum, readChecksum, usageByGroup } from './runtimeView'
+import { byLang, changesFrom, chosenRuntimes, daysToEOL, endingSoon, eolSoon, langName, offeredChecksum, pickerLabel, readChecksum, usageByGroup } from './runtimeView'
 
 const v = (lang: string, version: string, extra: Partial<RuntimeVersion> = {}): RuntimeVersion => ({
   lang,
@@ -68,5 +68,16 @@ describe('runtime view', () => {
       { group_id: 'g2', group_name: 'Data', lang: 'python', version: '3.12.8', igloos: 4 },
     ]
     expect(usageByGroup(rows).map((g) => `${g.name} ${g.rows.length}`)).toEqual(['Quant 2', 'Data 1'])
+  })
+
+  it('labels picker versions, warning of deprecated ones', () => {
+    const day = (d: Date) => d.toISOString().slice(0, 10)
+    expect(pickerLabel({ version: '3.12.8', status: 'current' }, day)).toBe('3.12.8')
+    expect(pickerLabel({ version: '3.11.11', status: 'deprecated', eol_date: '2027-10-31' }, day)).toMatch(/^3\.11\.11 \(deprecated, support ends 2027-10-(30|31)\)$/)
+    expect(pickerLabel({ version: '3.11.11', status: 'deprecated' }, day)).toBe('3.11.11 (deprecated)')
+  })
+
+  it('sends only the languages with a version', () => {
+    expect(chosenRuntimes({ python: '3.12.8', node: '' })).toEqual({ python: '3.12.8' })
   })
 })
