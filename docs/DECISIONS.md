@@ -4844,8 +4844,9 @@ Slice 8e.
   current or retired; any other valid signature is `foreign`. The import's
   extra confirmation for both untrusted kinds comes with 8f.
 - **What counts as found.** People by UPN as export writes them. An Entra
-  group or GitHub team is found once Iglu has seen it, in `external_groups`
-  or an existing link, since Iglu cannot list a tenant's groups. Key Vault
+  group or GitHub team is found once Iglu has seen it, in `external_groups`,
+  an existing link or an existing role assignment, since Iglu cannot list a
+  tenant's groups. Key Vault
   names are kept as they are, and checked when they are used.
 - **Deletes.** Mirror mode never deletes settings (they always have a
   value), templates (built images), igloo configurations or presets (they
@@ -4855,6 +4856,49 @@ Slice 8e.
   the upload and changes no configuration.
 - A bundle that cannot be read, or has another schema version, is not kept:
   it cannot be imported.
+
+## D-222: Applying an import (§13.4)
+
+Slice 8f1: settings, policies, roles, groups and role assignments. The
+catalogues, templates and access reviews follow in 8f2, igloo
+configurations and presets in 8f3; until then an import that would apply
+them is refused, naming the file.
+
+- **Through Iglu's own routes.** `POST /api/admin/import` is a governed
+  operation (kind `config_import`). Its handler sends each object's
+  requests through the same routes an admin uses (`s.run`), as the person
+  importing, inside the change request's transaction. Every step is
+  validated, permission-checked and audited as if made by hand, and keeps
+  its version (§13.2); nothing in the import path duplicates the services'
+  rules. The versions it keeps name who imported, not the change request:
+  inner steps run before the request exists. `config_imports` links the
+  import to its request.
+- **It runs twice.** Proposing tries it in a transaction that is rolled
+  back, so a refusal comes back at once, naming the file; approving runs it
+  again against Iglu as it is then, with a fresh dry run, so the diff
+  cannot be stale.
+- **Always four-eyes** (§13.4): with `REQUIRE_FOUR_EYES=false` an import
+  still waits for a second person. Bootstrap mode (fewer than two
+  approvers) still applies it at once, as the first-run wizard's "Import a
+  configuration bundle" needs, and puts it in the review queue (D-203).
+- **Strategies.** `skip` leaves objects Iglu has alone. `overwrite`
+  replaces them, including their links, policies, members and assignments.
+  `keep_both` creates the bundle's object beside Iglu's, named
+  "<name> (imported)" (roles "<name>_imported"), and the bundle's own
+  references to it follow the copy; for a role's assignments it adds the
+  missing ones and removes none; a settings category has one value, so it
+  overwrites.
+- **Built-in objects** are the same in every Iglu: built-in policies and
+  roles are passed over, and a built-in group only gets its policies.
+  Mirror mode never deletes them.
+- **Owners left out.** A group whose every owner the mapping leaves out is
+  owned by the person importing, since a group needs an owner.
+- **Untrusted bundles** need `accept_untrusted`; every mapping the dry run
+  listed needs a choice (a person's UPN who has signed in, a group id, or
+  empty to leave the reference out).
+- **Status.** `config_imports.status` is `validated`, `proposed` (with the
+  change request) or `applied`; a rejected or withdrawn import reads its
+  request's status, so the two cannot disagree.
 
 ## D-301: counters and histograms (§19.2)
 

@@ -636,6 +636,75 @@ func (e IglooGraphsTimeframe) Valid() bool {
 	}
 }
 
+// Defines values for ImportRequestMappingsType.
+const (
+	ImportRequestMappingsTypeGithub    ImportRequestMappingsType = "github"
+	ImportRequestMappingsTypeMicrosoft ImportRequestMappingsType = "microsoft"
+	ImportRequestMappingsTypeUser      ImportRequestMappingsType = "user"
+)
+
+// Valid indicates whether the value is a known member of the ImportRequestMappingsType enum.
+func (e ImportRequestMappingsType) Valid() bool {
+	switch e {
+	case ImportRequestMappingsTypeGithub:
+		return true
+	case ImportRequestMappingsTypeMicrosoft:
+		return true
+	case ImportRequestMappingsTypeUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImportRequestStrategy.
+const (
+	ImportRequestStrategyKeepBoth  ImportRequestStrategy = "keep_both"
+	ImportRequestStrategyOverwrite ImportRequestStrategy = "overwrite"
+	ImportRequestStrategySkip      ImportRequestStrategy = "skip"
+)
+
+// Valid indicates whether the value is a known member of the ImportRequestStrategy enum.
+func (e ImportRequestStrategy) Valid() bool {
+	switch e {
+	case ImportRequestStrategyKeepBoth:
+		return true
+	case ImportRequestStrategyOverwrite:
+		return true
+	case ImportRequestStrategySkip:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImportResultAppliedAction.
+const (
+	ImportResultAppliedActionCreate   ImportResultAppliedAction = "create"
+	ImportResultAppliedActionDelete   ImportResultAppliedAction = "delete"
+	ImportResultAppliedActionKeepBoth ImportResultAppliedAction = "keep_both"
+	ImportResultAppliedActionSkip     ImportResultAppliedAction = "skip"
+	ImportResultAppliedActionUpdate   ImportResultAppliedAction = "update"
+)
+
+// Valid indicates whether the value is a known member of the ImportResultAppliedAction enum.
+func (e ImportResultAppliedAction) Valid() bool {
+	switch e {
+	case ImportResultAppliedActionCreate:
+		return true
+	case ImportResultAppliedActionDelete:
+		return true
+	case ImportResultAppliedActionKeepBoth:
+		return true
+	case ImportResultAppliedActionSkip:
+		return true
+	case ImportResultAppliedActionUpdate:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ImportValidationMappingsType.
 const (
 	ImportValidationMappingsTypeGithub    ImportValidationMappingsType = "github"
@@ -659,22 +728,22 @@ func (e ImportValidationMappingsType) Valid() bool {
 
 // Defines values for ImportValidationObjectsAction.
 const (
-	Create    ImportValidationObjectsAction = "create"
-	Delete    ImportValidationObjectsAction = "delete"
-	Unchanged ImportValidationObjectsAction = "unchanged"
-	Update    ImportValidationObjectsAction = "update"
+	ImportValidationObjectsActionCreate    ImportValidationObjectsAction = "create"
+	ImportValidationObjectsActionDelete    ImportValidationObjectsAction = "delete"
+	ImportValidationObjectsActionUnchanged ImportValidationObjectsAction = "unchanged"
+	ImportValidationObjectsActionUpdate    ImportValidationObjectsAction = "update"
 )
 
 // Valid indicates whether the value is a known member of the ImportValidationObjectsAction enum.
 func (e ImportValidationObjectsAction) Valid() bool {
 	switch e {
-	case Create:
+	case ImportValidationObjectsActionCreate:
 		return true
-	case Delete:
+	case ImportValidationObjectsActionDelete:
 		return true
-	case Unchanged:
+	case ImportValidationObjectsActionUnchanged:
 		return true
-	case Update:
+	case ImportValidationObjectsActionUpdate:
 		return true
 	default:
 		return false
@@ -3037,6 +3106,50 @@ type ImpactNames struct {
 	Count int      `json:"count"`
 	Names []string `json:"names"`
 }
+
+// ImportRequest What to apply of a validated bundle (spec §13.4).
+type ImportRequest struct {
+	// AcceptUntrusted The extra confirmation a foreign-signed or unsigned bundle needs.
+	AcceptUntrusted *bool              `json:"accept_untrusted,omitempty"`
+	ImportId        openapi_types.UUID `json:"import_id"`
+	Mappings        *[]struct {
+		Ref string `json:"ref"`
+
+		// Replacement A person's UPN or a group's id to use instead; empty leaves the reference out.
+		Replacement string                    `json:"replacement"`
+		Type        ImportRequestMappingsType `json:"type"`
+	} `json:"mappings,omitempty"`
+
+	// Mirror Delete the objects the bundle lacks. Off unless asked for.
+	Mirror *bool `json:"mirror,omitempty"`
+
+	// Objects The files to apply, by path without extension. Left out, every object to create or update, and with mirror mode every one to delete.
+	Objects *[]string `json:"objects,omitempty"`
+
+	// Strategy For objects Iglu has already.
+	Strategy ImportRequestStrategy `json:"strategy"`
+
+	// Values Values for redacted settings, by key. A redacted setting left out keeps its value here.
+	Values *map[string]any `json:"values,omitempty"`
+}
+
+// ImportRequestMappingsType defines model for ImportRequest.Mappings.Type.
+type ImportRequestMappingsType string
+
+// ImportRequestStrategy For objects Iglu has already.
+type ImportRequestStrategy string
+
+// ImportResult defines model for ImportResult.
+type ImportResult struct {
+	Applied []struct {
+		Action ImportResultAppliedAction `json:"action"`
+		Path   string                    `json:"path"`
+	} `json:"applied"`
+	Id openapi_types.UUID `json:"id"`
+}
+
+// ImportResultAppliedAction defines model for ImportResult.Applied.Action.
+type ImportResultAppliedAction string
 
 // ImportValidation What a dry run of a configuration import found (spec §13.4).
 type ImportValidation struct {
@@ -5729,6 +5842,9 @@ type SendIglooMessageJSONRequestBody SendIglooMessageJSONBody
 // StreamWorkspaceLogsJSONRequestBody defines body for StreamWorkspaceLogs for application/json ContentType.
 type StreamWorkspaceLogsJSONRequestBody StreamWorkspaceLogsJSONBody
 
+// ImportConfigJSONRequestBody defines body for ImportConfig for application/json ContentType.
+type ImportConfigJSONRequestBody = ImportRequest
+
 // PutOverrideJSONRequestBody defines body for PutOverride for application/json ContentType.
 type PutOverrideJSONRequestBody PutOverrideJSONBody
 
@@ -5989,6 +6105,9 @@ type ServerInterface interface {
 	// StreamWorkspaceLogs Read a running igloo's own logs, as a session with a reason.
 	// (POST /api/admin/igloos/{id}/workspace-logs)
 	StreamWorkspaceLogs(w http.ResponseWriter, r *http.Request, id IglooId)
+	// ImportConfig Import a validated configuration bundle.
+	// (POST /api/admin/import)
+	ImportConfig(w http.ResponseWriter, r *http.Request)
 	// ValidateConfigImport Check a configuration bundle before importing it.
 	// (POST /api/admin/import/validate)
 	ValidateConfigImport(w http.ResponseWriter, r *http.Request)
@@ -8845,6 +8964,20 @@ func (siw *ServerInterfaceWrapper) StreamWorkspaceLogs(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StreamWorkspaceLogs(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ImportConfig operation middleware
+func (siw *ServerInterfaceWrapper) ImportConfig(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportConfig(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13572,6 +13705,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit", wrapper.ListAuditEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit/export", wrapper.ExportAuditEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/export", wrapper.ExportConfig)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/import", wrapper.ImportConfig)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/import/validate", wrapper.ValidateConfigImport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/{slug}/export", wrapper.ExportSettingsCategory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies/{slug}/export", wrapper.ExportPolicy)
@@ -18190,6 +18324,112 @@ func (response StreamWorkspaceLogs409JSONResponse) VisitStreamWorkspaceLogsRespo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportConfigRequestObject struct {
+	Body *ImportConfigJSONRequestBody
+}
+
+type ImportConfigResponseObject interface {
+	VisitImportConfigResponse(w http.ResponseWriter) error
+}
+
+type ImportConfig200JSONResponse ImportResult
+
+func (response ImportConfig200JSONResponse) VisitImportConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportConfig202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ImportConfig202JSONResponse) VisitImportConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportConfig401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ImportConfig401JSONResponse) VisitImportConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportConfig403JSONResponse Error
+
+func (response ImportConfig403JSONResponse) VisitImportConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportConfig404JSONResponse Error
+
+func (response ImportConfig404JSONResponse) VisitImportConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportConfig409JSONResponse Error
+
+func (response ImportConfig409JSONResponse) VisitImportConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportConfig422JSONResponse Error
+
+func (response ImportConfig422JSONResponse) VisitImportConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -27453,6 +27693,9 @@ type StrictServerInterface interface {
 	// StreamWorkspaceLogs Read a running igloo's own logs, as a session with a reason.
 	// (POST /api/admin/igloos/{id}/workspace-logs)
 	StreamWorkspaceLogs(ctx context.Context, request StreamWorkspaceLogsRequestObject) (StreamWorkspaceLogsResponseObject, error)
+	// ImportConfig Import a validated configuration bundle.
+	// (POST /api/admin/import)
+	ImportConfig(ctx context.Context, request ImportConfigRequestObject) (ImportConfigResponseObject, error)
 	// ValidateConfigImport Check a configuration bundle before importing it.
 	// (POST /api/admin/import/validate)
 	ValidateConfigImport(ctx context.Context, request ValidateConfigImportRequestObject) (ValidateConfigImportResponseObject, error)
@@ -29456,6 +29699,37 @@ func (sh *strictHandler) StreamWorkspaceLogs(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StreamWorkspaceLogsResponseObject); ok {
 		if err := validResponse.VisitStreamWorkspaceLogsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ImportConfig operation middleware
+func (sh *strictHandler) ImportConfig(w http.ResponseWriter, r *http.Request) {
+	var request ImportConfigRequestObject
+
+	var body ImportConfigJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ImportConfig(ctx, request.(ImportConfigRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportConfig")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportConfigResponseObject); ok {
+		if err := validResponse.VisitImportConfigResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -77,6 +77,7 @@ var governedOperations = map[string]governedOp{
 		return strings.TrimSuffix(path, "/group-values") + "/usage"
 	}},
 	"ChangeSettings": {kind: "settings", when: settingsNeedApproval, view: own},
+	"ImportConfig":   {kind: "config_import"},
 
 	"CreateRole":           {kind: "role"},
 	"ChangeRole":           {kind: "role", target: 4, view: own},
@@ -364,6 +365,9 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		}
 	}
 	mode, err := s.changes.Mode(ctx)
+	if err == nil && mode == changes.Off && g.kind == "config_import" {
+		mode, err = s.changes.FourEyesMode(ctx) // config.import is always four-eyes (spec §13.4)
+	}
 	if err != nil {
 		return fail("reading the mode", err)
 	}
@@ -464,6 +468,9 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	}
 	d.TargetID = segment(path, g.target) // a new object's id from the trial names nothing
 	cr, err := s.changes.Create(ctx, d)
+	if err == nil {
+		err = s.changes.StampProposed(ctx, cr)
+	}
 	if err != nil {
 		return fail("storing the request", err)
 	}
@@ -519,6 +526,7 @@ var kindNames = map[string]string{ //nolint:gosec // G101: names of kinds of obj
 	"group_value": "a setting's value for a group", "settings": "settings", "role": "a role",
 	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members",
 	"egress_set": "an egress set", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "secret": "a secrets catalogue entry", "template_version": "a template version",
+	"config_import": "a configuration import",
 }
 
 // changeSummary says what a request changes in words: "A change to a policy."

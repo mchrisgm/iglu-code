@@ -155,3 +155,35 @@ A bundle that can be read is kept in `config_imports` with these findings;
 its `id` names it for the import. Each dry run is audited as
 `config.import_validate`.
 
+## Import
+
+`POST /api/admin/import` names the kept bundle and says:
+
+- **Which objects** to apply (`objects`, by path without extension); left
+  out, every object to create or update.
+- **The conflict strategy** for objects Iglu has already: `skip` leaves them,
+  `overwrite` replaces them (with their links, policies, members and role
+  assignments), and `keep_both` imports the bundle's object beside Iglu's as
+  "<name> (imported)", with the bundle's references to it following the copy.
+- **Mirror mode** (`mirror`, off unless asked for) also deletes the objects
+  the dry run listed as `delete`.
+- **A replacement for every mapping**: a person who has signed in, by UPN; a
+  group's id; or empty to leave the reference out. A group left with no
+  owner is owned by the person importing.
+- **Values for redacted settings**; one left out keeps its value here.
+- **`accept_untrusted`**, the extra confirmation a `foreign` or `unsigned`
+  bundle needs.
+
+The import is always one change request for a second person, even with
+`REQUIRE_FOUR_EYES=false`; only bootstrap mode applies it at once. Proposing
+tries it and undoes it, so a refusal comes back straight away and names the
+file. On approval Iglu checks the bundle again against its configuration as
+it is then and applies every object in one transaction, through the same
+routes an admin uses, so each step is checked, audited and versioned as if
+made by hand. Built-in policies and roles are passed over; a built-in group
+only takes its policies. Each import is audited as `config.import`, with the
+summary of what it did and the mapping choices.
+
+So far an import applies settings, policies, roles, groups and role
+assignments; a bundle with other kinds is refused until they are added.
+

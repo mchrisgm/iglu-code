@@ -11,6 +11,39 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const applyConfigImport = `-- name: ApplyConfigImport :exec
+UPDATE config_imports SET status = 'applied', change_request_id = $1, mapping_json = $2
+WHERE id = $3
+`
+
+type ApplyConfigImportParams struct {
+	ChangeRequestID pgtype.UUID
+	MappingJson     []byte
+	ID              pgtype.UUID
+}
+
+func (q *Queries) ApplyConfigImport(ctx context.Context, arg ApplyConfigImportParams) error {
+	_, err := q.db.Exec(ctx, applyConfigImport, arg.ChangeRequestID, arg.MappingJson, arg.ID)
+	return err
+}
+
+const configImport = `-- name: ConfigImport :one
+SELECT id, bundle, status FROM config_imports WHERE id = $1
+`
+
+type ConfigImportRow struct {
+	ID     pgtype.UUID
+	Bundle []byte
+	Status string
+}
+
+func (q *Queries) ConfigImport(ctx context.Context, id pgtype.UUID) (ConfigImportRow, error) {
+	row := q.db.QueryRow(ctx, configImport, id)
+	var i ConfigImportRow
+	err := row.Scan(&i.ID, &i.Bundle, &i.Status)
+	return i, err
+}
+
 const currentSigningKey = `-- name: CurrentSigningKey :one
 SELECT id, public_key, private_key_sealed, created_at, retired_at FROM config_signing_keys WHERE retired_at IS NULL
 `
@@ -145,6 +178,8 @@ const knownExternalGroups = `-- name: KnownExternalGroups :many
 SELECT provider, group_id AS ref FROM external_groups
 UNION
 SELECT provider, group_ref FROM group_external_links
+UNION
+SELECT 'microsoft', principal_id FROM role_assignments WHERE principal_type = 'entra_group'
 `
 
 type KnownExternalGroupsRow struct {
@@ -153,7 +188,7 @@ type KnownExternalGroupsRow struct {
 }
 
 // Entra groups and GitHub teams Iglu has seen: held by someone who signed
-// in, or already linked to a group.
+// in, already linked to a group, or already given a role.
 func (q *Queries) KnownExternalGroups(ctx context.Context) ([]KnownExternalGroupsRow, error) {
 	rows, err := q.db.Query(ctx, knownExternalGroups)
 	if err != nil {
@@ -213,6 +248,24 @@ func (q *Queries) PresetConfigurations(ctx context.Context, ownerID pgtype.UUID)
 		return nil, err
 	}
 	return items, nil
+}
+
+const proposeConfigImport = `-- name: ProposeConfigImport :exec
+UPDATE config_imports SET status = 'proposed', change_request_id = $1, mapping_json = $2
+WHERE id = $3 AND status <> 'applied'
+`
+
+type ProposeConfigImportParams struct {
+	ChangeRequestID pgtype.UUID
+	MappingJson     []byte
+	ID              pgtype.UUID
+}
+
+// The import waits as a change request; a rejected or withdrawn one reads
+// its request's status.
+func (q *Queries) ProposeConfigImport(ctx context.Context, arg ProposeConfigImportParams) error {
+	_, err := q.db.Exec(ctx, proposeConfigImport, arg.ChangeRequestID, arg.MappingJson, arg.ID)
+	return err
 }
 
 const signingKeyKnown = `-- name: SigningKeyKnown :one

@@ -2596,6 +2596,51 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/import:
+    post:
+      operationId: importConfig
+      summary: Import a validated configuration bundle.
+      description: |
+        Needs `config.import` (spec §13.4). Names a bundle kept by
+        `validateConfigImport` and says which objects to apply, the conflict
+        strategy for objects that exist (`skip`, `overwrite`, or `keep_both`,
+        which imports the bundle's object beside Iglu's under a new name, and
+        the bundle's references to it with it), whether mirror mode deletes
+        what the bundle lacks, a replacement for every mapping the dry run
+        listed, and values for redacted settings. A bundle that is not
+        `trusted` needs `accept_untrusted`. The import is always one change
+        request for a second person, also with `REQUIRE_FOUR_EYES=false`;
+        only bootstrap mode and emergency changes apply it at once. On
+        approval it runs again against Iglu as it is then, through the same
+        routes an admin would use, in one transaction. 409 `applied` for a
+        bundle already imported; 422 `invalid` for problems, a missing
+        mapping or confirmation, or a step Iglu refuses, naming the file.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportRequest"
+      responses:
+        "200":
+          description: What was applied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportResult"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/import/validate:
     post:
       operationId: validateConfigImport
@@ -7374,6 +7419,72 @@ components:
         mock:
           type: boolean
           description: True when every external system is simulated (spec §30).
+    ImportRequest:
+      type: object
+      additionalProperties: false
+      required: [import_id, strategy]
+      description: What to apply of a validated bundle (spec §13.4).
+      properties:
+        import_id:
+          type: string
+          format: uuid
+        objects:
+          type: array
+          maxItems: 20000
+          description: The files to apply, by path without extension. Left out, every object to create or update, and with mirror mode every one to delete.
+          items:
+            type: string
+            maxLength: 300
+        strategy:
+          type: string
+          enum: [skip, overwrite, keep_both]
+          description: For objects Iglu has already.
+        mirror:
+          type: boolean
+          description: Delete the objects the bundle lacks. Off unless asked for.
+        mappings:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            additionalProperties: false
+            required: [type, ref, replacement]
+            properties:
+              type:
+                type: string
+                enum: [user, microsoft, github]
+              ref:
+                type: string
+                maxLength: 300
+              replacement:
+                type: string
+                maxLength: 300
+                description: A person's UPN or a group's id to use instead; empty leaves the reference out.
+        values:
+          type: object
+          description: Values for redacted settings, by key. A redacted setting left out keeps its value here.
+          additionalProperties: true
+        accept_untrusted:
+          type: boolean
+          description: The extra confirmation a foreign-signed or unsigned bundle needs.
+    ImportResult:
+      type: object
+      required: [id, applied]
+      properties:
+        id:
+          type: string
+          format: uuid
+        applied:
+          type: array
+          items:
+            type: object
+            required: [path, action]
+            properties:
+              path:
+                type: string
+              action:
+                type: string
+                enum: [create, update, delete, keep_both, skip]
     ImportValidation:
       type: object
       required: [signature, manifest, problems, warnings, objects, mappings, redacted]

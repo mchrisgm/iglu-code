@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"path"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"go.yaml.in/yaml/v3"
 
@@ -84,46 +86,11 @@ type object struct {
 // It keeps the bundle and its findings in config_imports, so the import that
 // follows names them by ID.
 func (e *Exporter) Validate(ctx context.Context, bundle []byte, by string) (Validation, error) {
-	v := Validation{Problems: []string{}, Warnings: []string{}, Objects: []ObjectDiff{}, Mappings: []Mapping{}, Redacted: []string{}}
-	m, files, signed, err := Read(bundle)
-	if err != nil {
-		v.Problems = append(v.Problems, strings.TrimPrefix(err.Error(), "configio: "))
-		return v, nil // nothing to keep: an unreadable bundle cannot be imported
+	v, _, err := e.Inspect(ctx, bundle)
+	if err != nil || v.Manifest.SchemaVersion != SchemaVersion {
+		return v, err // nothing to keep: such a bundle cannot be imported
 	}
-	v.Manifest = m
-	q := store.New(e.Pool)
-	v.Signature = Signature{Status: "unsigned"}
-	if signed {
-		v.Signature = Signature{Status: "foreign", KeyID: m.Signature.KeyID}
-		known, err := q.SigningKeyKnown(ctx, m.Signature.KeyID)
-		if err != nil {
-			return v, fmt.Errorf("configio: signing key: %w", err)
-		}
-		if known {
-			v.Signature.Status = "trusted"
-		}
-	}
-	switch v.Signature.Status {
-	case "foreign":
-		v.Warnings = append(v.Warnings, "This bundle is signed by a key this Iglu does not hold. Import it only if you know where it came from.")
-	case "unsigned":
-		v.Warnings = append(v.Warnings, "This bundle is not signed, or its signature does not match. Import it only if you know where it came from.")
-	}
-	if m.SchemaVersion != SchemaVersion {
-		v.Problems = append(v.Problems, fmt.Sprintf("The bundle uses schema version %d; this Iglu reads version %d.", m.SchemaVersion, SchemaVersion))
-		return v, nil
-	}
-	objects, problems := decode(m, files)
-	v.Problems = append(v.Problems, problems...)
-	if len(problems) == 0 {
-		if err := e.check(ctx, &v, objects); err != nil {
-			return v, err
-		}
-		if err := e.diff(ctx, &v, m, objects); err != nil {
-			return v, err
-		}
-	}
-	manifest, err := json.Marshal(m)
+	manifest, err := json.Marshal(v.Manifest)
 	if err != nil {
 		return v, err
 	}
@@ -137,12 +104,125 @@ func (e *Exporter) Validate(ctx context.Context, bundle []byte, by string) (Vali
 			return v, fmt.Errorf("configio: validate: %w", err)
 		}
 	}
-	id, err := q.InsertConfigImport(ctx, store.InsertConfigImportParams{Bundle: bundle, ManifestJson: manifest, DiffJson: found, CreatedBy: who})
+	id, err := store.New(e.Pool).InsertConfigImport(ctx, store.InsertConfigImportParams{Bundle: bundle, ManifestJson: manifest, DiffJson: found, CreatedBy: who})
 	if err != nil {
 		return v, fmt.Errorf("configio: validate: %w", err)
 	}
 	v.ID = id.String()
 	return v, nil
+}
+
+// Inspect is Validate without keeping anything: the findings, and the
+// bundle's objects read into their types when it has no problems.
+func (e *Exporter) Inspect(ctx context.Context, bundle []byte) (Validation, []Object, error) {
+	v := Validation{Problems: []string{}, Warnings: []string{}, Objects: []ObjectDiff{}, Mappings: []Mapping{}, Redacted: []string{}}
+	m, files, signed, err := Read(bundle)
+	if err != nil {
+		v.Problems = append(v.Problems, strings.TrimPrefix(err.Error(), "configio: "))
+		return v, nil, nil
+	}
+	v.Manifest = m
+	v.Signature = Signature{Status: "unsigned"}
+	if signed {
+		v.Signature = Signature{Status: "foreign", KeyID: m.Signature.KeyID}
+		known, err := store.New(e.Pool).SigningKeyKnown(ctx, m.Signature.KeyID)
+		if err != nil {
+			return v, nil, fmt.Errorf("configio: signing key: %w", err)
+		}
+		if known {
+			v.Signature.Status = "trusted"
+		}
+	}
+	switch v.Signature.Status {
+	case "foreign":
+		v.Warnings = append(v.Warnings, "This bundle is signed by a key this Iglu does not hold. Import it only if you know where it came from.")
+	case "unsigned":
+		v.Warnings = append(v.Warnings, "This bundle is not signed, or its signature does not match. Import it only if you know where it came from.")
+	}
+	if m.SchemaVersion != SchemaVersion {
+		v.Problems = append(v.Problems, fmt.Sprintf("The bundle uses schema version %d; this Iglu reads version %d.", m.SchemaVersion, SchemaVersion))
+		return v, nil, nil
+	}
+	objects, problems := decode(m, files)
+	v.Problems = append(v.Problems, problems...)
+	if len(problems) > 0 {
+		return v, nil, nil
+	}
+	if err := e.check(ctx, &v, objects); err != nil {
+		return v, nil, err
+	}
+	if err := e.diff(ctx, &v, m, objects); err != nil {
+		return v, nil, err
+	}
+	if len(v.Problems) > 0 {
+		return v, nil, nil
+	}
+	out := make([]Object, len(objects))
+	for i, o := range objects {
+		out[i] = Object{Kind: o.kind, Path: o.path, Value: o.value}
+	}
+	return v, out, nil
+}
+
+// Bundle is a kept import's bundle and its status: validated, proposed or
+// applied. ErrNoObject when there is none.
+func (e *Exporter) Bundle(ctx context.Context, id string) ([]byte, string, error) {
+	var key pgtype.UUID
+	if err := key.Scan(id); err != nil {
+		return nil, "", ErrNoObject
+	}
+	row, err := store.New(e.Pool).ConfigImport(ctx, key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, "", ErrNoObject
+	}
+	if err != nil {
+		return nil, "", fmt.Errorf("configio: import: %w", err)
+	}
+	return row.Bundle, row.Status, nil
+}
+
+// Object is one object of a bundle, read into its type: *SettingsFile,
+// *PolicyFile, *GroupFile, *RoleFile, *AssignmentsFile and so on.
+type Object struct {
+	Kind, Path string
+	Value      any
+}
+
+// The types of a bundle's files, for the import that applies them.
+type (
+	SettingsFile     = settingsFile
+	PolicyFile       = policyFile
+	GroupFile        = groupFile
+	GroupLink        = groupLink
+	RoleFile         = roleFile
+	AssignmentsFile  = assignmentsFile
+	AssignmentEntry  = assignment
+	EgressSetFile    = egressSetFile
+	RegistryFile     = registryFile
+	ProfileFile      = profileFile
+	CABundleFile     = caBundleFile
+	SecretFile       = secretFile
+	TemplateFile     = templateFile
+	AccessReviewFile = accessReviewFile
+)
+
+// IDs are the ids of the objects a bundle names by slug, by kind and slug
+// (policies, groups, roles), and people's ids by UPN in lower case.
+func (e *Exporter) IDs(ctx context.Context) (map[string]map[string]string, error) {
+	r, err := e.refs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]map[string]string{"policies": {}, "groups": {}, "roles": {}, "user": {}}
+	for kind, m := range map[string]map[string]string{"policies": r.policies, "groups": r.groups, "roles": r.roles} {
+		for id, slug := range m {
+			out[kind][slug] = id
+		}
+	}
+	for id, upn := range r.people {
+		out["user"][strings.ToLower(upn)] = id
+	}
+	return out, nil
 }
 
 // newObject gives a fresh value of the type a kind's files hold.
@@ -446,7 +526,7 @@ func (e *Exporter) diff(ctx context.Context, v *Validation, m Manifest, objects 
 		return nil
 	}
 	for _, f := range now {
-		if !inBundle[f.path] && !slices.Contains(kept, f.kind) {
+		if builtin, _ := here[f.path].generic.(map[string]any)["builtin"].(bool); !inBundle[f.path] && !slices.Contains(kept, f.kind) && !builtin {
 			v.Objects = append(v.Objects, ObjectDiff{Path: f.path, Kind: f.kind, Name: nameOf(here[f.path]), Action: "delete"})
 		}
 	}

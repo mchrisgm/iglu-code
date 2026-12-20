@@ -11,7 +11,7 @@ CREATE TABLE config_imports (
     mapping_json      jsonb       NOT NULL DEFAULT '{}',
     change_request_id uuid        REFERENCES change_requests (id) ON DELETE SET NULL,
     status            text        NOT NULL DEFAULT 'validated'
-                      CHECK (status IN ('validated', 'proposed', 'applied', 'rejected', 'failed')),
+                      CHECK (status IN ('validated', 'proposed', 'applied')),
     created_by        uuid        REFERENCES users (id) ON DELETE SET NULL,
     created_at        timestamptz NOT NULL DEFAULT now()
 );

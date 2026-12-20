@@ -737,7 +737,7 @@ Configuration bundles uploaded for import (migration `00107`, spec §13.4, D-221
 | `diff_json` | `jsonb` | no | The dry run's findings: signature, problems, warnings, objects with their actions, mappings, redacted settings. |
 | `mapping_json` | `jsonb` | no | The admin's choices on import; `{}` until then. |
 | `change_request_id` | `uuid` | yes | The change request that applies it. |
-| `status` | `text` | no | `validated`, `proposed`, `applied`, `rejected` or `failed`. |
+| `status` | `text` | no | `validated`, `proposed` or `applied`; a rejected or withdrawn import reads its change request's status (D-222). |
 | `created_by` | `uuid` | yes | Who uploaded it; null once the person is deleted. |
 | `created_at` | `timestamptz` | no | |
 

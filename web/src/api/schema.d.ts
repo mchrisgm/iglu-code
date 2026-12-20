@@ -1622,6 +1622,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a validated configuration bundle.
+         * @description Needs `config.import` (spec §13.4). Names a bundle kept by
+         *     `validateConfigImport` and says which objects to apply, the conflict
+         *     strategy for objects that exist (`skip`, `overwrite`, or `keep_both`,
+         *     which imports the bundle's object beside Iglu's under a new name, and
+         *     the bundle's references to it with it), whether mirror mode deletes
+         *     what the bundle lacks, a replacement for every mapping the dry run
+         *     listed, and values for redacted settings. A bundle that is not
+         *     `trusted` needs `accept_untrusted`. The import is always one change
+         *     request for a second person, also with `REQUIRE_FOUR_EYES=false`;
+         *     only bootstrap mode and emergency changes apply it at once. On
+         *     approval it runs again against Iglu as it is then, through the same
+         *     routes an admin would use, in one transaction. 409 `applied` for a
+         *     bundle already imported; 422 `invalid` for problems, a missing
+         *     mapping or confirmation, or a step Iglu refuses, naming the file.
+         */
+        post: operations["importConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/import/validate": {
         parameters: {
             query?: never;
@@ -4244,6 +4277,42 @@ export interface components {
             }[];
             /** @description True when every external system is simulated (spec §30). */
             mock: boolean;
+        };
+        /** @description What to apply of a validated bundle (spec §13.4). */
+        ImportRequest: {
+            /** Format: uuid */
+            import_id: string;
+            /** @description The files to apply, by path without extension. Left out, every object to create or update, and with mirror mode every one to delete. */
+            objects?: string[];
+            /**
+             * @description For objects Iglu has already.
+             * @enum {string}
+             */
+            strategy: "skip" | "overwrite" | "keep_both";
+            /** @description Delete the objects the bundle lacks. Off unless asked for. */
+            mirror?: boolean;
+            mappings?: {
+                /** @enum {string} */
+                type: "user" | "microsoft" | "github";
+                ref: string;
+                /** @description A person's UPN or a group's id to use instead; empty leaves the reference out. */
+                replacement: string;
+            }[];
+            /** @description Values for redacted settings, by key. A redacted setting left out keeps its value here. */
+            values?: {
+                [key: string]: unknown;
+            };
+            /** @description The extra confirmation a foreign-signed or unsigned bundle needs. */
+            accept_untrusted?: boolean;
+        };
+        ImportResult: {
+            /** Format: uuid */
+            id: string;
+            applied: {
+                path: string;
+                /** @enum {string} */
+                action: "create" | "update" | "delete" | "keep_both" | "skip";
+            }[];
         };
         /** @description What a dry run of a configuration import found (spec §13.4). */
         ImportValidation: {
@@ -7792,6 +7861,36 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    importConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            /** @description What was applied. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };
     };
