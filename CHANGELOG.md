@@ -392,6 +392,11 @@ Iglu has no release yet. Progress towards the first one is tracked in
   searchable table of every igloo with live CPU, memory, network and disk, and status
   changes as they happen. It falls back from WebSocket to Server-Sent Events to polling
   on its own ([Live console](docs/admin/live-console.md)).
+- The live console shows each owner's primary group, filters by group, and has saved
+  views, a column chooser and CSV export of the current view.
+- The live console's **Details** panel: an igloo's charts, disk usage and events, with
+  start, stop, save and stop, and a message to its owner
+  (`POST /api/admin/igloos/{id}/message`, audited as `igloo.message`).
 - Admins can list every template version with the igloos on it and mark a version
   current, deprecated or blocked (`/api/admin/templates`). See
   [Template versions](docs/admin/templates.md).
@@ -405,3 +410,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   templates with pinned, hash-checked downloads and writes their manifest and SBOM;
   `scripts/scan-template.sh` scans them with Trivy or Grype, and `--all` with
   `scripts/import-scan-ssh.sh` gives a nightly rescan into Iglu.
+- **Admin → Templates** lists template versions with their status and scan findings, and
+  lets catalogue admins make a version current, deprecate it or block it.
