@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entitlement, SettingDefinition } from '../api/client'
-import { changedSettings, chipFor, control, progress, sections, suggestName, summary } from './newIglooView'
+import { changedSettings, chipFor, control, progress, sections, suggestName, summary, withShippedApps } from './newIglooView'
 
 const def = (over: Partial<SettingDefinition>): SettingDefinition => ({
   key: 'x.y',
@@ -190,5 +190,19 @@ describe('changedSettings', () => {
   })
   it('sees nothing when lists hold the same items', () => {
     expect(changedSettings([def({ key: 'x', label: 'X', restart: 'igloo' })], { x: ['a', 'b'] }, { x: ['a', 'b'] })).toEqual({ changed: [], restart: [] })
+  })
+})
+
+describe('withShippedApps', () => {
+  it('keeps only the apps the template ships, in their order', () => {
+    expect(withShippedApps({ 'workspace.apps': ['rstudio', 'vscode', 'jupyterlab'], x: 1 }, ['vscode', 'jupyterlab'])).toEqual({
+      'workspace.apps': ['vscode', 'jupyterlab'],
+      x: 1,
+    })
+  })
+  it('leaves settings alone without a template or an app list', () => {
+    const s = { 'workspace.apps': ['rstudio'] }
+    expect(withShippedApps(s, undefined)).toBe(s)
+    expect(withShippedApps({ x: 1 }, ['vscode'])).toEqual({ x: 1 })
   })
 })

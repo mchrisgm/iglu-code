@@ -1224,6 +1224,33 @@ func (e StatusState) Valid() bool {
 	}
 }
 
+// Defines values for TemplateChoiceApps.
+const (
+	Desktop    TemplateChoiceApps = "desktop"
+	Jupyterlab TemplateChoiceApps = "jupyterlab"
+	Rstudio    TemplateChoiceApps = "rstudio"
+	Terminal   TemplateChoiceApps = "terminal"
+	Vscode     TemplateChoiceApps = "vscode"
+)
+
+// Valid indicates whether the value is a known member of the TemplateChoiceApps enum.
+func (e TemplateChoiceApps) Valid() bool {
+	switch e {
+	case Desktop:
+		return true
+	case Jupyterlab:
+		return true
+	case Rstudio:
+		return true
+	case Terminal:
+		return true
+	case Vscode:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TemplateChoiceStatus.
 const (
 	TemplateChoiceStatusBlocked    TemplateChoiceStatus = "blocked"
@@ -4360,9 +4387,12 @@ type TemplateCVE struct {
 // blocked, or the newest when every version is (spec §12.7).
 type TemplateChoice struct {
 	// Allowed In the person's `igloos.allowed_templates`; a blocked template is never offered.
-	Allowed     bool   `json:"allowed"`
-	Description string `json:"description"`
-	Flavour     string `json:"flavour"`
+	Allowed bool `json:"allowed"`
+
+	// Apps The workspace apps the version ships (spec §12.15); an igloo made from it may run only these.
+	Apps        []TemplateChoiceApps `json:"apps"`
+	Description string               `json:"description"`
+	Flavour     string               `json:"flavour"`
 
 	// ForAnalysts The flavour is meant for analysts (python-data and data-plus), so the dialog tags it "Recommended for analysts" (spec §6).
 	ForAnalysts     bool                 `json:"for_analysts"`
@@ -4372,6 +4402,9 @@ type TemplateChoice struct {
 	Version         string               `json:"version"`
 	Vulnerabilities *SeverityCounts      `json:"vulnerabilities,omitempty"`
 }
+
+// TemplateChoiceApps defines model for TemplateChoice.Apps.
+type TemplateChoiceApps string
 
 // TemplateChoiceStatus defines model for TemplateChoice.Status.
 type TemplateChoiceStatus string

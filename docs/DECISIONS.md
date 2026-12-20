@@ -6063,3 +6063,21 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   another version of that language changes.
 - `ImportRuntime` and `CheckRuntimeUpdates` stay outside it: an import adds an
   unpublished version that no igloo can install, and a check changes nothing.
+
+## D-432: Which workspace apps an igloo runs (§12.15)
+
+- **Templates record their apps** in `templates.apps`, taken from the build manifest's
+  `apps` list. Versions registered before that, and manifests without the list, get
+  `{vscode}`, because code-server is the only app every template has shipped so far.
+- **The igloo's apps** are its `workspace.apps` setting, already limited to the policy by
+  the usual entitlement check. They are then cut to what the template ships and, with
+  `features.terminal` off, the terminal is dropped. `workspace.default_app` is moved to
+  the front when it is one of them. The spec says "the first is the default", and a
+  checkbox list has no order, so the existing Default app setting supplies it.
+- **No app chosen means code-server.** `workspace.apps` defaults to an empty list, and
+  every igloo made before this change runs code-server. Running nothing would leave those
+  igloos unreachable. An admin who wants no code-server allows other apps and people pick
+  those.
+- **Creating an igloo with an app the template lacks is refused** (`app_not_shipped`),
+  not silently trimmed, so the person learns why. The dialog only offers shipped apps.
+

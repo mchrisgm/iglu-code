@@ -969,7 +969,7 @@ func (q *Queries) InsertIglooEvent(ctx context.Context, arg InsertIglooEventPara
 }
 
 const latestTemplates = `-- name: LatestTemplates :many
-SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json
+SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json, apps
 FROM templates ORDER BY id, status = 'blocked', built_at DESC, version DESC
 `
 
@@ -983,6 +983,7 @@ type LatestTemplatesRow struct {
 	BuiltAt         pgtype.Timestamptz
 	ScannedAt       pgtype.Timestamptz
 	VulnSummaryJson []byte
+	Apps            []string
 }
 
 // The version new igloos get of each template (spec §12.7): the newest one
@@ -1006,6 +1007,7 @@ func (q *Queries) LatestTemplates(ctx context.Context) ([]LatestTemplatesRow, er
 			&i.BuiltAt,
 			&i.ScannedAt,
 			&i.VulnSummaryJson,
+			&i.Apps,
 		); err != nil {
 			return nil, err
 		}
@@ -1201,7 +1203,8 @@ func (q *Queries) ReclampIglooSettings(ctx context.Context, arg ReclampIglooSett
 const reconcileTargets = `-- name: ReconcileTargets :many
 SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent_control_sealed, i.settings_json, i.settings_hash,
        i.created_at, i.status_at, i.last_active_at, u.status AS owner_status, i.policy_versions_json,
-       (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at
+       (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at,
+       coalesce(t.apps, '{vscode}')::text[] AS template_apps, i.apps_json
 FROM igloos i JOIN users u ON u.id = i.owner_id
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE i.status = 'running' AND i.vmid IS NOT NULL AND i.ip IS NOT NULL AND i.node <> ''
@@ -1224,6 +1227,8 @@ type ReconcileTargetsRow struct {
 	OwnerStatus          string
 	PolicyVersionsJson   []byte
 	TemplateBlockedAt    pgtype.Timestamptz
+	TemplateApps         []string
+	AppsJson             []byte
 }
 
 // Running igloos, for the reconcile loop (spec §12.5).
@@ -1252,6 +1257,8 @@ func (q *Queries) ReconcileTargets(ctx context.Context) ([]ReconcileTargetsRow, 
 			&i.OwnerStatus,
 			&i.PolicyVersionsJson,
 			&i.TemplateBlockedAt,
+			&i.TemplateApps,
+			&i.AppsJson,
 		); err != nil {
 			return nil, err
 		}
@@ -1265,9 +1272,9 @@ func (q *Queries) ReconcileTargets(ctx context.Context) ([]ReconcileTargetsRow, 
 
 const registerTemplate = `-- name: RegisterTemplate :exec
 INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version,
-    package_manifest_json, sbom_ref, sbom_json)
+    package_manifest_json, sbom_ref, sbom_json, apps)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
-    $10, $11, $12)
+    $10, $11, $12, $13::text[])
 `
 
 type RegisterTemplateParams struct {
@@ -1283,6 +1290,7 @@ type RegisterTemplateParams struct {
 	PackageManifestJson []byte
 	SbomRef             string
 	SbomJson            []byte
+	Apps                []string
 }
 
 // Registers a built template version with its enrolment key (spec §12.7).
@@ -1300,6 +1308,7 @@ func (q *Queries) RegisterTemplate(ctx context.Context, arg RegisterTemplatePara
 		arg.PackageManifestJson,
 		arg.SbomRef,
 		arg.SbomJson,
+		arg.Apps,
 	)
 	return err
 }
@@ -1741,8 +1750,9 @@ func (q *Queries) UpsertPreset(ctx context.Context, arg UpsertPresetParams) (Igl
 }
 
 const upsertTemplate = `-- name: UpsertTemplate :exec
-INSERT INTO templates (id, version, name, description, flavour, status, vmid, built_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, coalesce($8::timestamptz, now()))
+INSERT INTO templates (id, version, name, description, flavour, status, vmid, built_at, apps)
+VALUES ($1, $2, $3, $4, $5, $6, $7, coalesce($8::timestamptz, now()),
+    coalesce($9::text[], '{vscode}'))
 ON CONFLICT (id, version) DO NOTHING
 `
 
@@ -1755,6 +1765,7 @@ type UpsertTemplateParams struct {
 	Status      string
 	Vmid        int32
 	BuiltAt     pgtype.Timestamptz
+	Apps        []string
 }
 
 func (q *Queries) UpsertTemplate(ctx context.Context, arg UpsertTemplateParams) error {
@@ -1767,6 +1778,7 @@ func (q *Queries) UpsertTemplate(ctx context.Context, arg UpsertTemplateParams) 
 		arg.Status,
 		arg.Vmid,
 		arg.BuiltAt,
+		arg.Apps,
 	)
 	return err
 }

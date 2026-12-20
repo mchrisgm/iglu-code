@@ -85,8 +85,9 @@ UPDATE igloos SET status = @status, status_detail = @detail, status_at = now()
 WHERE id = @id AND status = @expected_status;
 
 -- name: UpsertTemplate :exec
-INSERT INTO templates (id, version, name, description, flavour, status, vmid, built_at)
-VALUES (@id, @version, @name, @description, @flavour, @status, @vmid, coalesce(sqlc.narg(built_at)::timestamptz, now()))
+INSERT INTO templates (id, version, name, description, flavour, status, vmid, built_at, apps)
+VALUES (@id, @version, @name, @description, @flavour, @status, @vmid, coalesce(sqlc.narg(built_at)::timestamptz, now()),
+    coalesce(sqlc.narg(apps)::text[], '{vscode}'))
 ON CONFLICT (id, version) DO NOTHING;
 
 -- name: EnrolCandidate :one
@@ -142,9 +143,9 @@ WHERE i.status = 'starting' AND i.agent_token_hash IS NULL AND i.ip IS NOT NULL 
 -- name: RegisterTemplate :exec
 -- Registers a built template version with its enrolment key (spec §12.7).
 INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version,
-    package_manifest_json, sbom_ref, sbom_json)
+    package_manifest_json, sbom_ref, sbom_json, apps)
 VALUES (@id, @version, @name, @description, @flavour, @vmid, @build_id, @enrol_key_hash, @agent_version,
-    @package_manifest_json, @sbom_ref, @sbom_json);
+    @package_manifest_json, @sbom_ref, @sbom_json, @apps::text[]);
 
 -- name: SetTemplateEnrolKey :exec
 -- Gives the mock template a build id and enrolment key (spec §30).
@@ -155,7 +156,8 @@ WHERE id = @id AND version = @version;
 -- Running igloos, for the reconcile loop (spec §12.5).
 SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent_control_sealed, i.settings_json, i.settings_hash,
        i.created_at, i.status_at, i.last_active_at, u.status AS owner_status, i.policy_versions_json,
-       (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at
+       (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at,
+       coalesce(t.apps, '{vscode}')::text[] AS template_apps, i.apps_json
 FROM igloos i JOIN users u ON u.id = i.owner_id
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE i.status = 'running' AND i.vmid IS NOT NULL AND i.ip IS NOT NULL AND i.node <> ''
@@ -252,7 +254,7 @@ FROM igloos WHERE owner_id = @owner_id;
 -- name: LatestTemplates :many
 -- The version new igloos get of each template (spec §12.7): the newest one
 -- that is not blocked, or the newest when every version is blocked.
-SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json
+SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json, apps
 FROM templates ORDER BY id, status = 'blocked', built_at DESC, version DESC;
 
 -- name: PresetsOf :many

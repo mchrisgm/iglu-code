@@ -4,7 +4,7 @@ import type { components } from '../api/schema'
 import { Button, Checkbox, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { RequestAccess } from './Access'
 import { busy, statusLabel, type Igloo } from './iglooView'
-import { changedSettings, choiceWord, progress, sections, suggestName, summary, type Drawn } from './newIglooView'
+import { changedSettings, choiceWord, progress, sections, suggestName, summary, withShippedApps, type Drawn } from './newIglooView'
 import './new-igloo.css'
 import { chosenRuntimes, langName, pickerLabel } from './runtimeView'
 import { severityText } from './templateView'
@@ -149,8 +149,15 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
   const { choices, ents, defaults, requestable } = loaded
   const formId = useId()
   const entValues = useMemo(() => Object.fromEntries([...ents].map(([k, e]) => [k, e.value])), [ents])
+  const usable = choices.templates.filter((t) => t.allowed && t.status !== 'blocked')
+  const [template, setTemplate] = useState(usable[0]?.id ?? '')
+  const shipped = choices.templates.find((t) => t.id === (editing?.template_id ?? template))?.apps
   // The policy grants secret patterns; the dialog offers the catalogue entries they match (spec §12.10).
-  const pickable = useMemo(() => ({ ...entValues, 'secrets.secret_names': choices.secrets.map((s) => s.id) }), [choices, entValues])
+  // Apps are those the policy allows that the template ships (spec §12.15).
+  const pickable = useMemo(
+    () => ({ ...withShippedApps(entValues, shipped), 'secrets.secret_names': choices.secrets.map((s) => s.id) }),
+    [choices, entValues, shipped],
+  )
   const drawn = useMemo(() => sections(choices.categories, choices.fields, pickable), [choices, pickable])
   // Fields whose values are catalogue ids, shown by name and description.
   const namedBy: Record<string, Named> = useMemo(
@@ -162,13 +169,11 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
     [choices],
   )
   const keys = useMemo(() => drawn.flatMap((s) => s.groups.flatMap((g) => g.fields.map((f) => f.def.key))), [drawn])
-  const usable = choices.templates.filter((t) => t.allowed && t.status !== 'blocked')
 
   const [from, setFrom] = useState<'clone' | 'blank'>('clone')
   const [name, setName] = useState(() => suggestName('', taken))
   const [named, setNamed] = useState(false) // the person typed a name: stop suggesting one
   const [description, setDescription] = useState('')
-  const [template, setTemplate] = useState(usable[0]?.id ?? '')
   const [rows, setRows] = useState<Row[]>([{ id: 0, provider: 'github', repo: '' }])
   const [settings, setSettings] = useState<Settings>(defaults)
   // The Languages picker (spec §12.22): each language's default picked first.
@@ -189,7 +194,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
       onDirty()
       set(v)
     }
-  const chosen = () => Object.fromEntries(keys.map((k) => [k, settings[k]]))
+  const chosen = () => withShippedApps(Object.fromEntries(keys.map((k) => [k, settings[k]])), shipped)
 
   // Check the settings a moment after the last change (spec §6: debounced, 300 ms).
   useEffect(() => {

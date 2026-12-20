@@ -401,7 +401,9 @@ paths:
         queued at once and answered with 202; provisioning, enrolment and the
         first clones follow in the background. 409 `name_taken` when the
         person already has an igloo of that name, `igloo_limit` or
-        `running_limit` at their count limits, `template_blocked`. The
+        `running_limit` at their count limits, `template_blocked`, and
+        `app_not_shipped` when `workspace.apps` names an app the template
+        does not ship (spec §12.15). The
         chosen `runtimes` must be among the choices' `languages`; the first
         configure installs them.
         Repeating a request with the same `Idempotency-Key` returns the
@@ -8277,7 +8279,7 @@ components:
       description: |
         The version of a template new igloos get: the newest that is not
         blocked, or the newest when every version is (spec §12.7).
-      required: [id, version, name, description, flavour, status, allowed, for_analysts]
+      required: [id, version, name, description, flavour, status, allowed, for_analysts, apps]
       properties:
         id:
           type: string
@@ -8290,6 +8292,12 @@ components:
         status:
           type: string
           enum: [current, deprecated, blocked]
+        apps:
+          type: array
+          description: The workspace apps the version ships (spec §12.15); an igloo made from it may run only these.
+          items:
+            type: string
+            enum: [vscode, jupyterlab, rstudio, terminal, desktop]
         allowed:
           type: boolean
           description: In the person's `igloos.allowed_templates`; a blocked template is never offered.

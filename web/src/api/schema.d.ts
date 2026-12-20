@@ -336,7 +336,9 @@ export interface paths {
          *     queued at once and answered with 202; provisioning, enrolment and the
          *     first clones follow in the background. 409 `name_taken` when the
          *     person already has an igloo of that name, `igloo_limit` or
-         *     `running_limit` at their count limits, `template_blocked`. The
+         *     `running_limit` at their count limits, `template_blocked`, and
+         *     `app_not_shipped` when `workspace.apps` names an app the template
+         *     does not ship (spec §12.15). The
          *     chosen `runtimes` must be among the choices' `languages`; the first
          *     configure installs them.
          *     Repeating a request with the same `Idempotency-Key` returns the
@@ -4822,6 +4824,8 @@ export interface components {
             description: string;
             /** @enum {string} */
             status: "current" | "deprecated" | "blocked";
+            /** @description The workspace apps the version ships (spec §12.15); an igloo made from it may run only these. */
+            apps: ("vscode" | "jupyterlab" | "rstudio" | "terminal" | "desktop")[];
             /** @description In the person's `igloos.allowed_templates`; a blocked template is never offered. */
             allowed: boolean;
             flavour: string;

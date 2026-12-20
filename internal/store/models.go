@@ -607,6 +607,7 @@ type Template struct {
 	EnrolKeyHash        []byte
 	BlockedAt           pgtype.Timestamptz
 	SbomJson            []byte
+	Apps                []string
 }
 
 type User struct {
