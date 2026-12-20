@@ -379,3 +379,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Admins can list every template version with the igloos on it and mark a version
   current, deprecated or blocked (`/api/admin/templates`). See
   [Template versions](docs/admin/templates.md).
+- `iglu-admin template import-scan` stores the summary of a Trivy scan of a template
+  version. A fixable finding at `templates.vuln_block_severity` (default critical) or
+  worse marks the version deprecated and tells the template admins.
