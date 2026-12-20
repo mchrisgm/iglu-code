@@ -415,8 +415,8 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 5 | The credential broker | §10 | |
 | 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) | §8 | |
 | 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | in progress (D-201) |
-| 7a | A change can run inside a caller's transaction, so it can be tried and rolled back, and applied in one piece | §13.1 | in review |
-| 7b | Change requests: saving proposes, another person approves or rejects, the author withdraws; expiry after 7 days; conflicting requests go stale | §13.1 | |
+| 7a | A change can run inside a caller's transaction, so it can be tried and rolled back, and applied in one piece | §13.1 | merged (#180) |
+| 7b | Change requests: saving proposes, another person approves or rejects, the author withdraws; expiry after 7 days; conflicting requests go stale (D-202) | §13.1 | in review |
 | 7c | Emergency changes with retrospective approval, bootstrap mode and its review queue, `REQUIRE_FOUR_EYES=false` | §13.1 | |
 | 7d | Impact analysis: people, groups and igloos affected, features gained and lost | §13.1 | |
 | 7e | The change requests screen with its diff, the reason prompt, banners, the four-eyes warning (D-147) | §13.1, §28 | |
@@ -433,8 +433,10 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 13c | `scripts/build-template.sh` and `scripts/scan-template.sh`, manifest and SBOM import, Grype reports | §12.7 | done (D-402) |
 | 13c1 | `template register --manifest --sbom` (derived SBOM without syft), Grype reports in `import-scan` | §12.7 | done (#188) |
 | 13c2 | `scripts/build-template.sh`, `scripts/scan-template.sh`, the nightly rescan on the host (D-403) | §12.7 | done (#196) |
-| 13d | The admin Templates page (D-404) | §12.7 | in review (#200) |
-| 13e | Version badges, vulnerability counts and version choice in the dialog; "Update available" and the blocked banner | §12.7 | |
+| 13d | The admin Templates page (D-404) | §12.7 | done (#200) |
+| 13e | Version badges, vulnerability counts and version choice in the dialog; "Update available" and the blocked banner | §12.7 | in progress (D-405) |
+| 13e1 | Dialog template cards with vulnerability counts and the analyst tag; newest unblocked version | §6, §12.7 | in review (#203) |
+| 13e2 | "Update available" and the blocked banner on the Dashboard | §12.7 | |
 | 13f | "Patch now" | §12.7 | |
 | 13g | "Move to new template" | §12.7 | |
 | 13h | Packer VM templates and `iglu-admin template build` | §12.7 | |

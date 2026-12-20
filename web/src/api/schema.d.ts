@@ -2727,6 +2727,122 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/change-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Change requests, newest first (spec §13.1).
+         * @description Needs `policies.read`. `awaiting` lists the pending requests of other
+         *     people, which the caller can decide if they hold `changes.approve`;
+         *     `mine` the caller's own, whatever their status; `all` every request.
+         *     Someone whose role covers only part of the organisation sees their
+         *     own requests in every queue.
+         */
+        get: operations["listChangeRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/change-requests/{change}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One change request, with the object before and after.
+         * @description Needs `policies.read`, as the list does.
+         */
+        get: operations["getChangeRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/change-requests/{change}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a pending change, which applies it.
+         * @description Needs `changes.approve` and a sign-in from the last few minutes. The
+         *     change runs in its author's name, in the transaction that marks the
+         *     request applied, so both happen or neither does.
+         *
+         *     403 `own_change`: never the author, and never the person a role
+         *     assignment is for. 409 `decided`: it is no longer pending, or its
+         *     seven days have passed. 409 `stale`: what it changes has changed
+         *     since, or Iglu now refuses the change; `details.refusal` holds that
+         *     answer. The author withdraws a stale request and proposes again.
+         */
+        post: operations["approveChangeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/change-requests/{change}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a pending change, with a comment for its author.
+         * @description Needs `changes.approve` and a sign-in from the last few minutes.
+         *     Nothing is applied. 403 `own_change`, 409 `decided` as for approving;
+         *     a stale request can be rejected. 422 `reason_required` without a
+         *     comment.
+         */
+        post: operations["rejectChangeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/change-requests/{change}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take back one's own pending change.
+         * @description Only the author. 403 `forbidden` for anyone else, 409 `decided` when
+         *     it is no longer pending.
+         */
+        post: operations["withdrawChangeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/overrides/{user}": {
         parameters: {
             query?: never;
@@ -3248,6 +3364,10 @@ export interface components {
             name: string;
             description: string;
         };
+        /**
+         * @description The version of a template new igloos get: the newest that is not
+         *     blocked, or the newest when every version is (spec §12.7).
+         */
         TemplateChoice: {
             id: string;
             version: string;
@@ -3257,6 +3377,11 @@ export interface components {
             status: "current" | "deprecated" | "blocked";
             /** @description In the person's `igloos.allowed_templates`; a blocked template is never offered. */
             allowed: boolean;
+            flavour: string;
+            /** @description The flavour is meant for analysts (python-data and data-plus), so the dialog tags it "Recommended for analysts" (spec §6). */
+            for_analysts: boolean;
+            /** @description Findings by severity in the version's newest scan; absent until one is imported. */
+            vulnerabilities?: components["schemas"]["SeverityCounts"];
         };
         /** @enum {string} */
         SourceProvider: "github" | "azure_devops";
@@ -4029,6 +4154,61 @@ export interface components {
             /** @description The names of the roles that hold the permission as their own: this role, or roles it inherits from. */
             from: string[];
         };
+        /** @enum {string} */
+        ChangeRequestStatus: "pending" | "approved" | "rejected" | "applied" | "expired" | "withdrawn";
+        /**
+         * @description A change to the control plane that waits for a second person, or that
+         *     applied and is kept for the record (spec §13.1).
+         */
+        ChangeRequest: {
+            /** Format: uuid */
+            id: string;
+            /** @description Who proposed it. Missing once their account is gone. */
+            author?: components["schemas"]["NamedRef"];
+            /** @description The kind of object it changes, such as `policy`. */
+            kind: string;
+            /** @description Which object. Empty for one that does not exist until the request applies. */
+            target_id: string;
+            /** @description The API operation it runs, such as `changePolicy`. */
+            operation: string;
+            method: string;
+            path: string;
+            /** @description The JSON body of the request it runs. */
+            body?: unknown;
+            /** @description The object before the change, as the API shows it. Missing for a new object. */
+            before?: unknown;
+            /** @description The object with the change. Missing when the change deletes it. */
+            after?: unknown;
+            reason: string;
+            status: components["schemas"]["ChangeRequestStatus"];
+            /**
+             * @description How it came to apply: `four_eyes` through a second person; at once
+             *     because approval was `off`, in `bootstrap` mode, or as an
+             *     `emergency`.
+             * @enum {string}
+             */
+            mode: "four_eyes" | "off" | "bootstrap" | "emergency";
+            /** @description True when it can no longer apply as written and has to be proposed again. */
+            stale: boolean;
+            stale_reason: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description A pending request expires then, undecided.
+             */
+            expires_at: string;
+            decided_by?: components["schemas"]["NamedRef"];
+            /** Format: date-time */
+            decided_at?: string;
+            decision_comment: string;
+            /** Format: date-time */
+            applied_at?: string;
+            /** @description Whether the caller can approve or reject it now. */
+            can_decide: boolean;
+            /** @description Whether the caller can withdraw it now. */
+            can_withdraw: boolean;
+        };
         /** @description A group or a person, by id and name. */
         NamedRef: {
             /** Format: uuid */
@@ -4432,8 +4612,35 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /**
+         * @description The change needs a second person (spec §13.1), so nothing was applied:
+         *     it waits as a change request for someone with `changes.approve`. Sent
+         *     by every operation that documents this answer, while four-eyes
+         *     approval is on and bootstrap mode is over. The request was checked as
+         *     if it were applied, so a change Iglu would refuse is refused now, with
+         *     the operation's usual answer.
+         */
+        ChangeProposed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    change_request: components["schemas"]["ChangeRequest"];
+                };
+            };
+        };
     };
     parameters: {
+        /**
+         * @description Why the change is made, shown to whoever approves it (spec §13.1).
+         *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+         *     when the change will wait for approval: without it the answer is 422
+         *     `reason_required` and nothing is stored. Kept with the record of a
+         *     change that applies at once.
+         */
+        ChangeReason: string;
+        ChangeRequestId: string;
         IglooId: string;
         SavePointName: string;
         /**
@@ -5686,7 +5893,16 @@ export interface operations {
     createRole: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -5705,6 +5921,7 @@ export interface operations {
                     "application/json": components["schemas"]["Role"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
@@ -5739,7 +5956,16 @@ export interface operations {
     deleteRole: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 id: string;
             };
@@ -5747,6 +5973,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            202: components["responses"]["ChangeProposed"];
             /** @description The role is gone. */
             204: {
                 headers: {
@@ -5763,7 +5990,16 @@ export interface operations {
     changeRole: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 id: string;
             };
@@ -5784,6 +6020,7 @@ export interface operations {
                     "application/json": components["schemas"]["Role"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
@@ -5848,7 +6085,16 @@ export interface operations {
     createRoleAssignment: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -5867,6 +6113,7 @@ export interface operations {
                     "application/json": components["schemas"]["RoleAssignment"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             422: components["responses"]["Error"];
@@ -5925,7 +6172,16 @@ export interface operations {
     deleteRoleAssignment: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 id: string;
             };
@@ -5933,6 +6189,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            202: components["responses"]["ChangeProposed"];
             /** @description The assignment is gone. */
             204: {
                 headers: {
@@ -6484,7 +6741,16 @@ export interface operations {
     createGroup: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -6503,6 +6769,7 @@ export interface operations {
                     "application/json": components["schemas"]["Group"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
@@ -6537,7 +6804,16 @@ export interface operations {
     deleteGroup: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 group: string;
             };
@@ -6545,6 +6821,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            202: components["responses"]["ChangeProposed"];
             /** @description Deleted. */
             204: {
                 headers: {
@@ -6561,7 +6838,16 @@ export interface operations {
     changeGroup: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 group: string;
             };
@@ -6582,6 +6868,7 @@ export interface operations {
                     "application/json": components["schemas"]["Group"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
@@ -6627,7 +6914,16 @@ export interface operations {
     addGroupLink: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 group: string;
             };
@@ -6639,6 +6935,7 @@ export interface operations {
             };
         };
         responses: {
+            202: components["responses"]["ChangeProposed"];
             /** @description Linked. */
             204: {
                 headers: {
@@ -6656,7 +6953,16 @@ export interface operations {
     removeGroupLink: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 group: string;
                 provider: components["schemas"]["ProviderID"];
@@ -6666,6 +6972,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            202: components["responses"]["ChangeProposed"];
             /** @description Removed. */
             204: {
                 headers: {
@@ -6709,7 +7016,16 @@ export interface operations {
     addGroupMembers: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 group: string;
             };
@@ -6728,6 +7044,7 @@ export interface operations {
             };
         };
         responses: {
+            202: components["responses"]["ChangeProposed"];
             /** @description Added. */
             204: {
                 headers: {
@@ -6745,7 +7062,16 @@ export interface operations {
     importGroupMembers: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 group: string;
             };
@@ -6777,6 +7103,7 @@ export interface operations {
                     "application/json": components["schemas"]["GroupImport"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
@@ -6787,7 +7114,16 @@ export interface operations {
     removeGroupMember: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 group: string;
                 user: string;
@@ -6796,6 +7132,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            202: components["responses"]["ChangeProposed"];
             /** @description Removed. */
             204: {
                 headers: {
@@ -6864,7 +7201,16 @@ export interface operations {
     attachGroupPolicy: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 group: string;
             };
@@ -6879,6 +7225,7 @@ export interface operations {
             };
         };
         responses: {
+            202: components["responses"]["ChangeProposed"];
             /** @description Attached. */
             204: {
                 headers: {
@@ -6894,7 +7241,16 @@ export interface operations {
     detachGroupPolicy: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 group: string;
                 policy: string;
@@ -6903,6 +7259,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            202: components["responses"]["ChangeProposed"];
             /** @description Taken off. */
             204: {
                 headers: {
@@ -6942,7 +7299,16 @@ export interface operations {
     createPackageProfile: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -6964,6 +7330,7 @@ export interface operations {
                     "application/json": components["schemas"]["PackageProfile"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
@@ -6998,7 +7365,16 @@ export interface operations {
     changePackageProfile: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 profile: string;
             };
@@ -7022,6 +7398,7 @@ export interface operations {
                     "application/json": components["schemas"]["PackageProfile"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
@@ -7032,7 +7409,16 @@ export interface operations {
     deletePackageProfile: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 profile: string;
             };
@@ -7040,6 +7426,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            202: components["responses"]["ChangeProposed"];
             /** @description Deleted. */
             204: {
                 headers: {
@@ -7105,7 +7492,16 @@ export interface operations {
     createCABundle: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -7127,6 +7523,7 @@ export interface operations {
                     "application/json": components["schemas"]["CABundle"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
@@ -7161,7 +7558,16 @@ export interface operations {
     changeCABundle: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 bundle: string;
             };
@@ -7185,6 +7591,7 @@ export interface operations {
                     "application/json": components["schemas"]["CABundle"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
@@ -7195,7 +7602,16 @@ export interface operations {
     deleteCABundle: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 bundle: string;
             };
@@ -7203,6 +7619,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            202: components["responses"]["ChangeProposed"];
             /** @description Deleted. */
             204: {
                 headers: {
@@ -7243,7 +7660,16 @@ export interface operations {
     createCatalogSecret: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -7265,6 +7691,7 @@ export interface operations {
                     "application/json": components["schemas"]["CatalogSecret"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
@@ -7299,7 +7726,16 @@ export interface operations {
     changeCatalogSecret: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 secret: string;
             };
@@ -7323,6 +7759,7 @@ export interface operations {
                     "application/json": components["schemas"]["CatalogSecret"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
@@ -7333,7 +7770,16 @@ export interface operations {
     deleteCatalogSecret: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 secret: string;
             };
@@ -7341,6 +7787,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            202: components["responses"]["ChangeProposed"];
             /** @description Deleted. */
             204: {
                 headers: {
@@ -7351,6 +7798,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listPackageRegistries: {
@@ -7380,7 +7828,16 @@ export interface operations {
     createPackageRegistry: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -7402,6 +7859,7 @@ export interface operations {
                     "application/json": components["schemas"]["PackageRegistry"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
@@ -7461,7 +7919,16 @@ export interface operations {
     changePackageRegistry: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 registry: string;
             };
@@ -7485,6 +7952,7 @@ export interface operations {
                     "application/json": components["schemas"]["PackageRegistry"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
@@ -7495,7 +7963,16 @@ export interface operations {
     deletePackageRegistry: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 registry: string;
             };
@@ -7503,6 +7980,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            202: components["responses"]["ChangeProposed"];
             /** @description Deleted. */
             204: {
                 headers: {
@@ -7543,7 +8021,16 @@ export interface operations {
     createEgressSet: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -7565,6 +8052,7 @@ export interface operations {
                     "application/json": components["schemas"]["EgressSet"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
@@ -7599,7 +8087,16 @@ export interface operations {
     changeEgressSet: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 set: string;
             };
@@ -7623,6 +8120,7 @@ export interface operations {
                     "application/json": components["schemas"]["EgressSet"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
@@ -7633,7 +8131,16 @@ export interface operations {
     deleteEgressSet: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 set: string;
             };
@@ -7641,6 +8148,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            202: components["responses"]["ChangeProposed"];
             /** @description Deleted. */
             204: {
                 headers: {
@@ -7681,7 +8189,16 @@ export interface operations {
     createPolicy: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -7700,6 +8217,7 @@ export interface operations {
                     "application/json": components["schemas"]["Policy"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
@@ -7756,7 +8274,16 @@ export interface operations {
     changePolicy: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 policy: string;
             };
@@ -7780,6 +8307,7 @@ export interface operations {
                     "application/json": components["schemas"]["Policy"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
@@ -7790,7 +8318,16 @@ export interface operations {
     deletePolicy: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 policy: string;
             };
@@ -7798,6 +8335,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            202: components["responses"]["ChangeProposed"];
             /** @description Deleted. */
             204: {
                 headers: {
@@ -7996,7 +8534,16 @@ export interface operations {
     changeSettings: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -8019,6 +8566,7 @@ export interface operations {
                     };
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             422: components["responses"]["Error"];
@@ -8395,7 +8943,16 @@ export interface operations {
     setTemplateStatus: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 template: string;
                 version: string;
@@ -8419,6 +8976,7 @@ export interface operations {
                     "application/json": components["schemas"]["TemplateVersion"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
@@ -8449,6 +9007,151 @@ export interface operations {
             403: components["responses"]["Error"];
         };
     };
+    listChangeRequests: {
+        parameters: {
+            query?: {
+                queue?: "awaiting" | "mine" | "all";
+                /** @description Only requests with this status. `awaiting` is always pending. */
+                status?: components["schemas"]["ChangeRequestStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 200 requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        change_requests: components["schemas"]["ChangeRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getChangeRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change: components["parameters"]["ChangeRequestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    approveChangeRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change: components["parameters"]["ChangeRequestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    comment?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The request, applied. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    rejectChangeRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change: components["parameters"]["ChangeRequestId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    comment: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The request, rejected. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    withdrawChangeRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change: components["parameters"]["ChangeRequestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request, withdrawn. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
     getOverride: {
         parameters: {
             query?: never;
@@ -8477,7 +9180,16 @@ export interface operations {
     putOverride: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 user: string;
             };
@@ -8507,6 +9219,7 @@ export interface operations {
                     "application/json": components["schemas"]["UserOverride"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
@@ -8517,7 +9230,16 @@ export interface operations {
     deleteOverride: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 user: string;
             };
@@ -8525,6 +9247,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            202: components["responses"]["ChangeProposed"];
             /** @description Removed. */
             204: {
                 headers: {
@@ -8568,7 +9291,16 @@ export interface operations {
     setGroupValue: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+            };
             path: {
                 /** @description A registry key, such as `igloos.max_running_igloos`. */
                 key: components["parameters"]["SettingKey"];
@@ -8602,6 +9334,7 @@ export interface operations {
                     "application/json": components["schemas"]["Policy"];
                 };
             };
+            202: components["responses"]["ChangeProposed"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];

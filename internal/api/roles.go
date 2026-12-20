@@ -97,6 +97,15 @@ var adminOperations = map[string]roles.Permission{
 	"DeleteOverride":            "policies.propose",
 	"SetGroupValue":             "policies.propose",
 
+	// Whoever reads policies reads the changes proposed to them; everyone
+	// else with an admin screen sees and withdraws their own. Approving is
+	// for the whole organisation only.
+	"ListChangeRequests":    "policies.read",
+	"GetChangeRequest":      "policies.read",
+	"WithdrawChangeRequest": "policies.read",
+	"ApproveChangeRequest":  "changes.approve",
+	"RejectChangeRequest":   "changes.approve",
+
 	// Policy editors choose egress sets, which hold only domain names.
 	"ListEgressSets":  "policies.read",
 	"GetEgressSet":    "policies.read",
@@ -144,6 +153,7 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListCatalogSecrets": true, "GetCatalogSecret": true,
 	"ListTemplates":       true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
+	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true}
 
 // ownerOperations are what owning a group opens without any role (spec

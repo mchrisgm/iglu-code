@@ -4361,6 +4361,55 @@ has some forty admin operations in scope, each with its own validation and refus
   the direct path. **Rejected: validating only at approval.** The author would learn
   of a mistake from the approver, days later.
 
+## D-202: Change requests (§13.1)
+
+Slice 7b, on top of D-201.
+
+- **Saving answers 202 with the change request** (`components/responses/ChangeProposed`)
+  on every governed operation, while four-eyes approval is on and bootstrap mode is
+  over. Clients that already handle 2xx keep working; the screens learn to show it
+  in 7e. The request is tried first in a transaction that is rolled back, so a change
+  Iglu would refuse gets the operation's usual refusal and stores nothing.
+- **The reason travels in a header, `Iglu-Change-Reason`** (percent-encoded), so no
+  request body changes shape. It is needed when the change will wait; a change that
+  applies at once keeps it if given.
+- **The governed list is a table in `internal/api/changes.go`**, with every other admin
+  operation that changes something named, with its reason, in a second table. A test
+  fails when an operation is in neither. Settings changes wait only when one of their
+  settings is four-eyes or they change a ceiling, and then wait whole (D-067).
+  Creating a group waits only when it names parents; changing one only when its
+  parents change. Members wait only with `admins.membership_changes_need_approval`.
+- **Approval runs the stored request in its author's name**, not the approver's:
+  the author's permissions decided what they could propose, and the change records
+  them as its maker (`created_by`, audit actor). Their eligible roles count as
+  activated for it (`roles.AsActivated`), because approval may take longer than an
+  activation lasts. The approver's own check is `changes.approve` for the whole
+  organisation.
+- **Stale requests.** Applying a change marks the other open requests with the same
+  kind and target stale. At approval Iglu also compares the object now with the
+  request's "before": if a part the request changes no longer has its before value,
+  the request is stale. So is one Iglu now refuses (the refusal is in
+  `details.refusal`) and one whose author is no longer active. A stale request can be
+  rejected or withdrawn, not approved.
+- **Never the author, never the beneficiary.** The author cannot approve or reject;
+  nobody approves a role assignment naming themselves (§4.1).
+- **Bootstrap mode** counts the people who can approve now (`roles.Holders`, so an
+  eligible approver counts while activated). It ends for good, recorded in
+  `change_approval_state`, the first time two can. Changes in bootstrap mode, or with
+  `admins.require_four_eyes` off, apply at once and are stored as applied requests
+  with that mode, which 7c's retrospective review reads.
+- **New settings** in Admins & roles (so four-eyes themselves): `admins.require_four_eyes`
+  (seed `REQUIRE_FOUR_EYES`, default true; read failing closed),
+  `admins.change_request_expiry_days` (7) and
+  `admins.membership_changes_need_approval` (false).
+- **Expiry** is a 15-minute worker that marks pending requests past their time expired
+  and tells their authors. Deciding one also checks the time.
+- **Who sees requests:** `policies.read` everywhere shows every request; anyone else
+  with an admin screen sees their own. Withdrawing is the author's.
+- **Account merge** moves a merged person's requests to the account kept.
+- **Browser tests start the server with `REQUIRE_FOUR_EYES=false`** until the screens
+  arrive (7e), since they exercise direct editing.
+
 ## D-301: counters and histograms (§19.2)
 
 - **Counted where it happens, in process-wide collectors** (`internal/metrics/events.go`).
@@ -4840,4 +4889,25 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   page and its browser test show a real history. `UpsertTemplate` gained an optional
   `built_at` for it. Only the desktop browser test changes the old version's status, so
   the two viewport runs never race.
+
+## D-405: the version new igloos get, and the dialog's template cards (§6, §12.7)
+
+- **Row 13e is split.** 13e1 the dialog (this); 13e2 "Update available" and the
+  blocked banner on the Dashboard.
+- **The newest version that is not blocked.** Before, the dialog and create took the
+  newest version whatever its status, so blocking a bad new build closed the template
+  even with a good older one. Now a blocked version is skipped; a template is closed
+  only when all its versions are blocked. A deprecated version is still used, as the
+  spec allows new igloos from it.
+- **No version picker.** The spec asks for version badges, not a choice of version;
+  people get one version per template, the one above. D-400's "version choice" means
+  this rule.
+- **Counts, not fixable counts, in the dialog.** People choosing a template need a
+  sense of risk, not patch detail; the admin page has the rest.
+- **"Recommended for analysts" is the flavour.** The spec names the tag but no rule;
+  `python-data` and `data-plus` are the flavours §12.7 builds for non-developers, so
+  their templates carry it. A setting can replace this if admins need other tags.
+- **`min_role` stays unread.** The spec gives it no behaviour, and
+  `igloos.allowed_templates` already decides who may use a template; reading it would
+  add a second, conflicting gate.
 

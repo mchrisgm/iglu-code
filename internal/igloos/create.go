@@ -31,10 +31,11 @@ type NewIgloo struct {
 	MaxIgloos, MaxRunning int
 }
 
-// LatestTemplate is the newest version of a template.
+// LatestTemplate is the version of a template that new igloos get.
 type LatestTemplate = store.LatestTemplatesRow
 
-// Templates lists the newest version of every template.
+// Templates lists the version of every template that new igloos get:
+// the newest that is not blocked (spec §12.7).
 func (s *Service) Templates(ctx context.Context) ([]LatestTemplate, error) {
 	return store.New(s.pool).LatestTemplates(ctx)
 }

@@ -647,6 +647,40 @@ The one break-glass account (migration `00036`, spec §4). At most one row; see
 | `enabled_until` | `timestamptz` | yes | The end of the window; null when off. |
 | `last_step` | `bigint` | no | The last TOTP time step used, so no code works twice. |
 
+### `change_requests`
+
+Changes to the control plane that wait for a second person, or that applied at
+once and are kept for the record (migration `00100`, spec §13.1). See
+[Change approval](admin/change-approval.md).
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key. |
+| `author_id` | `uuid` | yes | Who proposed it. References `users`, set to null if the user is deleted; moved by an account merge. |
+| `author_provider` | `text` | no | The provider of the session it was proposed in; roles count only in some. |
+| `kind` | `text` | no | The kind of object it changes, such as `policy`. |
+| `target_id` | `text` | no | Which object; empty for a new one until it applies. |
+| `operation`, `method`, `path`, `body` | `text`, `text`, `text`, `jsonb` | body only | The API request it runs, as its author sent it (D-202). |
+| `before_json`, `after_json` | `jsonb` | yes | The object before and with the change, as the API shows it. |
+| `reason` | `text` | no | The author's reason, at most 1000 characters. |
+| `impact_json` | `jsonb` | yes | The impact analysis (slice 7d). |
+| `status` | `text` | no | `pending`, `approved`, `rejected`, `applied`, `expired` or `withdrawn`. |
+| `mode` | `text` | no | `four_eyes`, or how it applied at once: `off`, `bootstrap` or `emergency`. |
+| `stale_reason` | `text` | no | Not empty once it can no longer apply as written. |
+| `created_at`, `expires_at` | `timestamptz` | no | A pending request expires at `expires_at`. |
+| `decided_by`, `decided_at`, `decision_comment` | `uuid`, `timestamptz`, `text` | first two | Who approved or rejected it, when and why. |
+| `applied_at` | `timestamptz` | yes | When it applied. |
+
+### `change_approval_state`
+
+One row once bootstrap mode has ended, which it does for good (migration `00100`,
+spec §13.1).
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `one` | `boolean` | no | Primary key, always `true`. |
+| `bootstrap_ended_at` | `timestamptz` | no | When a second person could first approve. |
+
 ## Internal
 
 ### `first_start_imports`
