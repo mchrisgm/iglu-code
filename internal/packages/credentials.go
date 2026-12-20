@@ -162,3 +162,37 @@ func npmAuth(r Registry, values map[string]string) (string, error) {
 	}
 	return "", errors.New("npm takes a basic or bearer secret, not netrc")
 }
+
+// Mask stands in for a secret in the admin preview.
+const Mask = "********"
+
+// MaskedCredentials renders the credential files as Credentials would, with
+// every secret masked, so an admin can check them without reading a
+// vault (spec §9.3). A registry that would get nothing says why in a
+// comment.
+func MaskedCredentials(profiles []Profile, registries []Registry) []agentapi.Cred {
+	needs := CredentialNeeds(profiles, registries)
+	values := map[string]string{}
+	for _, r := range needs {
+		switch r.Auth {
+		case "netrc":
+			values[r.ID] = "# " + r.ID + ": the netrc lines from its secret " + r.SecretName
+		case "basic":
+			values[r.ID] = Mask + ":" + Mask
+		default:
+			values[r.ID] = Mask
+		}
+	}
+	creds, problems := Credentials(profiles, registries, values)
+	encoded := base64.StdEncoding.EncodeToString([]byte(Mask + ":" + Mask))
+	for i := range creds {
+		c := &creds[i]
+		c.Content = strings.ReplaceAll(c.Content, encoded, Mask)
+		for _, r := range needs {
+			if err := problems[r.ID]; err != nil && (c.Name == "npmrc") == (r.Ecosystem == "npm") {
+				c.Content += "# " + r.ID + ": " + err.Error() + "\n"
+			}
+		}
+	}
+	return creds
+}

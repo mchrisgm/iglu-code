@@ -143,6 +143,61 @@ test('a profile gives apt a signing key, and only a public key', async ({ page }
   await reset(page, id, regs, [])
 })
 
+test('the files preview shows registry credentials with their secrets masked', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const name = `Private PyPI ${project}`
+  const id = `private-pypi-${project}`
+  const regs = [{ id: `prof-priv-${project}`, name: `Private index ${project}`, ecosystem: 'pip', url: 'https://nexus.firm.example/simple/', auth: 'basic', secret_name: 'nexus-pypi-cred' }]
+  await signInAs(page, 'Microsoft', 'Frank Foster')
+  await page.getByRole('link', { name: 'Admin', exact: true }).click()
+  await reset(page, id, regs, regs)
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Registry profiles' }).click()
+  await page.getByRole('link', { name: 'New profile' }).click()
+  await page.getByRole('textbox', { name: 'Name' }).fill(name)
+  await page.getByRole('region', { name: /^pip/ }).getByRole('combobox', { name: /^Registry for pip/ }).selectOption({ label: regs[0].name })
+  await page.getByRole('button', { name: 'Create profile' }).click()
+
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+  const files = page.getByRole('region', { name: 'Files this profile writes' })
+  await expect(files.getByLabel('Content of /etc/iglu/packages.env')).toContainText("NETRC='/run/iglu/creds/netrc'")
+  await expect(files.getByLabel('Content of /run/iglu/creds/netrc')).toContainText('machine nexus.firm.example login ******** password ********')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  await shot(page, 'package-profile-credentials', project)
+  await reset(page, id, regs, [])
+})
+
+test('the new-igloo dialog shows a profile locked while it needs a secret the person may not use', async ({ page }, testInfo) => {
+  await signInAs(page, 'Microsoft', 'Dave Diaz')
+  await page.route('/api/entitlements', async (route) => {
+    const body = (await (await route.fetch()).json()) as { fields: { key: string; value: unknown }[] }
+    for (const f of body.fields) if (f.key === 'packages.package_profiles') f.value = ['data-science', 'trades']
+    await route.fulfill({ json: body })
+  })
+  await page.route('/api/igloos/choices', async (route) => {
+    const body = (await (await route.fetch()).json()) as Record<string, unknown>
+    await route.fulfill({
+      json: {
+        ...body,
+        package_profiles: [
+          { id: 'data-science', name: 'Data science', description: 'Python and R through Nexus' },
+          { id: 'trades', name: 'Trades', description: 'The trading desk npm registry', unavailable: 'Needs credentials for Trades npm, which you may not use.' },
+        ],
+      },
+    })
+  })
+  await page.getByRole('button', { name: 'New igloo' }).click()
+  const profiles = page.getByRole('dialog', { name: 'New igloo' }).getByRole('group', { name: 'Package profiles' })
+  await expect(profiles.getByRole('checkbox', { name: 'Data science' })).toBeEnabled()
+  await expect(profiles.getByRole('checkbox', { name: 'Trades' })).toBeDisabled()
+  await expect(profiles).toContainText('Needs credentials for Trades npm, which you may not use.')
+  await profiles.scrollIntoViewIfNeeded()
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  await shot(page, 'new-igloo-locked-profile', testInfo.project.name)
+})
+
 test('an auditor reads registry profiles but cannot change them', async ({ page }) => {
   await signInAs(page, 'Microsoft', 'Erin Evans')
   await page.goto('/admin/package-profiles')

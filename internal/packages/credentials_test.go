@@ -112,3 +112,25 @@ func TestGeneratePointsTheToolsAtTheCredentialFilesOnlyWhenAuthIsUsed(t *testing
 		}
 	}
 }
+
+func TestMaskedCredentialsShowTheFilesWithoutAnySecret(t *testing.T) {
+	regs := []Registry{
+		authed(reg("pypi", "pip", "https://nexus.firm.example/simple/"), "basic", "nexus-pypi"),
+		authed(reg("goproxy", "go", "https://goproxy.firm.example/"), "netrc", "goproxy-netrc"),
+		authed(reg("conda", "conda", "https://conda.firm.example/main"), "bearer", "conda-token"),
+		authed(reg("npm", "npm", "https://nexus.firm.example/repository/npm"), "bearer", "nexus-npm"),
+		authed(reg("npm-firm", "npm", "https://npm.firm.example/"), "basic", "npm-firm"),
+	}
+	p := Profile{Name: "Data", Version: 2, Entries: map[string][]string{"pip": {"pypi"}, "go": {"goproxy"}, "conda": {"conda"}, "npm": {"npm", "npm-firm"}}}
+	got := credsByName(MaskedCredentials([]Profile{p}, regs))
+	header := "# Managed by Iglu, profile Data v2. Edits will be overwritten.\n"
+	if want := header + "machine nexus.firm.example login ******** password ********\n" +
+		"# goproxy: the netrc lines from its secret goproxy-netrc\n" +
+		"# conda: bearer gives no netrc entry; use basic or netrc for conda\n"; got["netrc"] != want {
+		t.Errorf("netrc =\n%s\nwant\n%s", got["netrc"], want)
+	}
+	if want := header + "//nexus.firm.example/repository/npm/:_authToken=********\n" +
+		"//npm.firm.example/:_auth=********\n"; got["npmrc"] != want {
+		t.Errorf("npmrc =\n%s\nwant\n%s", got["npmrc"], want)
+	}
+}

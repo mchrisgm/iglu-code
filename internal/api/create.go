@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
@@ -65,9 +66,17 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 			return nil, err
 		}
 		mine := entitled[[]string](ents, "packages.package_profiles")
+		locked, err := s.igloos.LockedProfiles(ctx, mine, entitled[[]string](ents, "secrets.secret_names"))
+		if err != nil {
+			return nil, err
+		}
 		for _, p := range profiles {
 			if slices.Contains(mine, p.ID) {
-				out.PackageProfiles = append(out.PackageProfiles, PackageProfileChoice{Id: p.ID, Name: p.Name, Description: p.Description})
+				c := PackageProfileChoice{Id: p.ID, Name: p.Name, Description: p.Description}
+				if names := locked[p.ID]; names != nil {
+					c.Unavailable = new(lockedReason(names))
+				}
+				out.PackageProfiles = append(out.PackageProfiles, c)
 			}
 		}
 	}
@@ -202,6 +211,21 @@ func (s *Server) checkSettings(ctx context.Context, owner string, ents map[strin
 		return nil, &answer{}, err
 	}
 	violations = append(violations, wrong...)
+	if s.igloos != nil && len(violations) == 0 {
+		// A profile is entitled but may still need a registry secret the
+		// owner may not use (spec §12.10); the dialog shows it locked.
+		var picked []string
+		_ = json.Unmarshal(normalised["packages.package_profiles"], &picked)
+		locked, err := s.igloos.LockedProfiles(ctx, picked, entitled[[]string](ents, "secrets.secret_names"))
+		if err != nil {
+			return nil, &answer{}, err
+		}
+		for _, id := range picked {
+			if names := locked[id]; names != nil {
+				violations = append(violations, entitlements.Violation{Field: "packages.package_profiles", Code: "not_entitled", Message: lockedReason(names)})
+			}
+		}
+	}
 	if len(violations) == 0 {
 		return normalised, nil, nil
 	}
@@ -215,6 +239,11 @@ func (s *Server) checkSettings(ctx context.Context, owner string, ents map[strin
 		body:    Error{Error: "settings_not_allowed", Message: "Some settings are beyond what you may choose."},
 		details: map[string]any{"violations": violationsOut(violations)}})
 	return nil, &a, err
+}
+
+// lockedReason says why a profile cannot be picked.
+func lockedReason(registries []string) string {
+	return "Needs credentials for " + strings.Join(registries, ", ") + ", which you may not use."
 }
 
 func violationsOut(vs []entitlements.Violation) []SettingViolation {

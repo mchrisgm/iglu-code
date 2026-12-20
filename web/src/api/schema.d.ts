@@ -3543,6 +3543,8 @@ export interface components {
             id: string;
             name: string;
             description: string;
+            /** @description Why the person cannot pick this profile now, such as a registry secret they may not use; absent when they can. */
+            unavailable?: string;
         };
         /**
          * @description The version of a template new igloos get: the newest that is not
@@ -4530,7 +4532,7 @@ export interface components {
             files: components["schemas"]["PackageFile"][];
         };
         PackageFile: {
-            /** @description Where the agent writes it, root-owned, mode 0644. */
+            /** @description Where the agent writes it. Package files are root-owned, mode 0644; credential files under /run/iglu/creds belong to the user, mode 0600, and the preview masks their secrets. */
             path: string;
             content: string;
         };

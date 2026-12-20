@@ -645,7 +645,7 @@ function Lines({ title, lines }: { title: string; lines: { key: string; text: st
 }
 
 /** What a pick option shows in place of its id, such as an egress set's name. */
-type Named = Map<string, { name: string; description: string }>
+type Named = Map<string, { name: string; description: string; unavailable?: string }>
 type FieldProps = { field: Drawn; value: unknown; violation?: Violation; requestable: boolean; named?: Named; onAsk: () => void; onChange: (v: unknown) => void }
 
 /** One setting, offering only what the person is entitled to, with Request access where it is locked (spec §6). */
@@ -754,15 +754,20 @@ function Field({ field: { def, control }, value, violation, requestable, named, 
         <fieldset className="new-igloo__field new-igloo__pick">
           <legend>{def.label}</legend>
           <p className="field__help">{control.locked ? `None available to you. ${lockNote}` : def.help}</p>
-          {control.options.map((o) => (
-            <Checkbox
-              key={o}
-              label={named?.get(o)?.name ?? o}
-              note={named?.get(o)?.description || undefined}
-              checked={list.includes(o)}
-              onChange={(e) => onChange(control.options.filter((x) => (x === o ? e.target.checked : list.includes(x))))}
-            />
-          ))}
+          {control.options.map((o) => {
+            const n = named?.get(o)
+            // Locked (a registry secret the person may not use): offered greyed with why, though one already picked can be cleared.
+            return (
+              <Checkbox
+                key={o}
+                label={n?.name ?? o}
+                note={n?.unavailable ?? (n?.description || undefined)}
+                checked={list.includes(o)}
+                disabled={!!n?.unavailable && !list.includes(o)}
+                onChange={(e) => onChange(control.options.filter((x) => (x === o ? e.target.checked : list.includes(x))))}
+              />
+            )
+          })}
           {ask}
           {error && <p className="notice notice--error">{error}</p>}
         </fieldset>
