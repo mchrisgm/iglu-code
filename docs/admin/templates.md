@@ -61,6 +61,14 @@ with its status, its container on Proxmox, when it was built, the agent inside i
 how many igloos were built from it. It needs `policies.read`, because policy editors
 choose templates in `igloos.allowed_templates`.
 
+## Which version new igloos get
+
+New igloos are made from the newest version of a template that is not blocked. Blocking
+the newest version sends new igloos back to the one before it; the template is closed
+only when every version is blocked. The new-igloo dialog shows that version, its
+status, the findings of its newest scan, and a "Recommended for analysts" tag on the
+`python-data` and `data-plus` flavours.
+
 ## Current, deprecated and blocked
 
 | Status | New igloos | Igloos already on it |

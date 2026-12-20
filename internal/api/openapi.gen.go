@@ -2221,15 +2221,21 @@ type TemplateCVE struct {
 	Severity string `json:"severity"`
 }
 
-// TemplateChoice defines model for TemplateChoice.
+// TemplateChoice The version of a template new igloos get: the newest that is not
+// blocked, or the newest when every version is (spec §12.7).
 type TemplateChoice struct {
 	// Allowed In the person's `igloos.allowed_templates`; a blocked template is never offered.
-	Allowed     bool                 `json:"allowed"`
-	Description string               `json:"description"`
-	Id          string               `json:"id"`
-	Name        string               `json:"name"`
-	Status      TemplateChoiceStatus `json:"status"`
-	Version     string               `json:"version"`
+	Allowed     bool   `json:"allowed"`
+	Description string `json:"description"`
+	Flavour     string `json:"flavour"`
+
+	// ForAnalysts The flavour is meant for analysts (python-data and data-plus), so the dialog tags it "Recommended for analysts" (spec §6).
+	ForAnalysts     bool                 `json:"for_analysts"`
+	Id              string               `json:"id"`
+	Name            string               `json:"name"`
+	Status          TemplateChoiceStatus `json:"status"`
+	Version         string               `json:"version"`
+	Vulnerabilities *SeverityCounts      `json:"vulnerabilities,omitempty"`
 }
 
 // TemplateChoiceStatus defines model for TemplateChoice.Status.
