@@ -504,6 +504,7 @@ those whose feature is not built yet keep an empty default.
 | `archive_ref` | `text` | no | Where its cold archive is. |
 | `created_at`, `last_active_at` | `timestamptz` | no | `last_active_at` is the last use of the workspace (requests other than health polls, WebSocket messages larger than a heartbeat), written at most once a minute per igloo; idle stop counts from the later of it and `status_at`. |
 | `expires_at` | `timestamptz` | yes | End of its lifetime. |
+| `policy_versions_json` | `jsonb` | no | The policies and versions that shaped the owner's entitlements at the last reconcile, `[{id, name, version}]` (migration `00103`, D-209). |
 
 ### `igloo_events`
 
@@ -704,6 +705,7 @@ once and are kept for the record (migration `00100`, spec §13.1). See
 | `created_at`, `expires_at` | `timestamptz` | no | A pending request expires at `expires_at`. |
 | `decided_by`, `decided_at`, `decision_comment` | `uuid`, `timestamptz`, `text` | first two | Who approved or rejected it, when and why. |
 | `applied_at` | `timestamptz` | yes | When it applied. |
+| `reviewed_by`, `reviewed_at`, `review_comment` | `uuid`, `timestamptz`, `text` | first two | The retrospective review of an emergency or bootstrap change (migration `00101`). |
 
 ### `change_approval_state`
 
@@ -714,6 +716,86 @@ spec §13.1).
 |---|---|---|---|
 | `one` | `boolean` | no | Primary key, always `true`. |
 | `bootstrap_ended_at` | `timestamptz` | no | When a second person could first approve. |
+
+### `object_versions`
+
+An immutable copy of a versioned object after each applied change (migration
+`00102`, spec §13.2, D-207). A trigger refuses every update and delete, except
+clearing `applied_by` when that user is deleted.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `object_type`, `object_id`, `version` | `text`, `text`, `integer` | no | Primary key. `version` is the object's own version number where it has one, otherwise the next. |
+| `json` | `jsonb` | yes | The object as its view showed it after the change; null for the version a delete made. |
+| `change_request_id` | `uuid` | yes | The change request that applied it; null for a change that needed none. References `change_requests`. |
+| `applied_by` | `uuid` | yes | Whose change it was. References `users`, set to null if the user is deleted. |
+| `applied_at` | `timestamptz` | no | When it applied. |
+
+### `config_signing_keys`
+
+Iglu's Ed25519 keys for signing configuration bundles (migration `00105`,
+spec §13.4, D-214). One key is in use at a time; retired keys stay so
+bundles they signed still verify.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `text` | no | Primary key: the first 16 hex digits of the public key's SHA-256. |
+| `public_key` | `bytea` | no | 32 bytes. |
+| `private_key_sealed` | `bytea` | no | The private key's seed, sealed with the server's keyring (`IGLU_ENC_KEYS`). |
+| `created_at` | `timestamptz` | no | |
+| `retired_at` | `timestamptz` | yes | Null for the key in use; a unique index allows one. |
+
+### `config_exports`
+
+Every configuration bundle made (migration `00106`, spec §13.4, D-220).
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key. |
+| `selection_json` | `jsonb` | no | The manifest's selection. |
+| `scope_json` | `jsonb` | no | `global`, `scoped` (with the cost centres and groups the exporter's `config.export` covers) or `personal` (with the owner). |
+| `sha256` | `text` | no | Of the bundle. |
+| `created_by` | `uuid` | yes | Who made it; null for a scheduled backup, or once the person is deleted. |
+| `created_at` | `timestamptz` | no | |
+| `path` | `text` | no | Where a scheduled backup wrote it; empty for a download. |
+
+### `access_review_campaigns`
+
+An access review (migration `00104`, spec §13.3, D-211). A recurring review
+schedules its next run, pointing back at it, when it starts.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key. |
+| `name` | `text` | no | 1 to 200 characters. |
+| `scope_group_ids` | `uuid[]` | yes | The groups whose direct members are reviewed; null reviews everything (memberships, overrides, temporary grants and role assignments). |
+| `reviewer_rule` | `text` | no | `group_owners`, `managers` or `named_users`. |
+| `reviewer_ids` | `uuid[]` | no | The reviewers of a `named_users` review. |
+| `cadence` | `text` | no | `one_off`, `quarterly`, `semiannual` or `annual`. |
+| `start_at`, `due_at` | `timestamptz` | no | `due_at` comes after `start_at`. |
+| `auto_action_on_no_response` | `text` | no | `keep` or `remove`: what happens to unanswered items at the close. |
+| `status` | `text` | no | `scheduled`, `open` or `closed`. |
+| `previous_id` | `uuid` | yes | The review this one repeats; unique. |
+| `created_by` | `uuid` | yes | References `users`. A removal nobody decided is made in this person's name. |
+| `created_at`, `started_at`, `closed_at` | `timestamptz` | | |
+
+### `access_review_items`
+
+One access to keep or remove, listed when its review starts.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key. |
+| `campaign_id` | `uuid` | no | References `access_review_campaigns`, deleted with it. |
+| `subject_type` | `text` | no | `membership`, `external_member` (for information: a linked group makes them a member), `override`, `grant` or `role_assignment`. |
+| `subject_id` | `text` | no | The group of a membership, the person of an override, the grant, or the role assignment. |
+| `group_id` | `uuid` | yes | The group it is listed under. |
+| `user_id` | `uuid` | yes | Whose access; null for a role given to a group. |
+| `reviewer_id` | `uuid` | yes | Who decides. Null leaves it to everyone holding `reviewer_pool` for the whole organisation. |
+| `reviewer_pool` | `text` | no | `access_requests.decide` (the helpdesk) or `roles.assign` (role assignments). |
+| `decision` | `text` | yes | `keep` or `remove`. A removal decided by a person has a reason. |
+| `reason`, `decided_by`, `decided_at` | | | `decided_by` is null for a decision the review's rule made. |
+| `applied_at`, `apply_error` | `timestamptz`, `text` | | When a removal took effect, or why it could not. |
 
 ## Internal
 

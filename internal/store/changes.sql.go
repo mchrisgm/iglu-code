@@ -43,10 +43,12 @@ func (q *Queries) ChangeAuthor(ctx context.Context, id pgtype.UUID) (ChangeAutho
 }
 
 const changeRequest = `-- name: ChangeRequest :one
-SELECT c.id, c.author_id, c.author_provider, c.kind, c.target_id, c.operation, c.method, c.path, c.body, c.before_json, c.after_json, c.reason, c.impact_json, c.status, c.mode, c.stale_reason, c.created_at, c.expires_at, c.decided_by, c.decided_at, c.decision_comment, c.applied_at, coalesce(a.display_name, '')::text AS author_name, coalesce(d.display_name, '')::text AS decider_name
+SELECT c.id, c.author_id, c.author_provider, c.kind, c.target_id, c.operation, c.method, c.path, c.body, c.before_json, c.after_json, c.reason, c.impact_json, c.status, c.mode, c.stale_reason, c.created_at, c.expires_at, c.decided_by, c.decided_at, c.decision_comment, c.applied_at, c.reviewed_by, c.reviewed_at, c.review_comment, coalesce(a.display_name, '')::text AS author_name, coalesce(d.display_name, '')::text AS decider_name,
+       coalesce(r.display_name, '')::text AS reviewer_name
 FROM change_requests c
 LEFT JOIN users a ON a.id = c.author_id
 LEFT JOIN users d ON d.id = c.decided_by
+LEFT JOIN users r ON r.id = c.reviewed_by
 WHERE c.id = $1
 `
 
@@ -54,6 +56,7 @@ type ChangeRequestRow struct {
 	ChangeRequest ChangeRequest
 	AuthorName    string
 	DeciderName   string
+	ReviewerName  string
 }
 
 func (q *Queries) ChangeRequest(ctx context.Context, id pgtype.UUID) (ChangeRequestRow, error) {
@@ -82,35 +85,47 @@ func (q *Queries) ChangeRequest(ctx context.Context, id pgtype.UUID) (ChangeRequ
 		&i.ChangeRequest.DecidedAt,
 		&i.ChangeRequest.DecisionComment,
 		&i.ChangeRequest.AppliedAt,
+		&i.ChangeRequest.ReviewedBy,
+		&i.ChangeRequest.ReviewedAt,
+		&i.ChangeRequest.ReviewComment,
 		&i.AuthorName,
 		&i.DeciderName,
+		&i.ReviewerName,
 	)
 	return i, err
 }
 
 const changeRequests = `-- name: ChangeRequests :many
-SELECT c.id, c.author_id, c.author_provider, c.kind, c.target_id, c.operation, c.method, c.path, c.body, c.before_json, c.after_json, c.reason, c.impact_json, c.status, c.mode, c.stale_reason, c.created_at, c.expires_at, c.decided_by, c.decided_at, c.decision_comment, c.applied_at, coalesce(a.display_name, '')::text AS author_name, coalesce(d.display_name, '')::text AS decider_name
+SELECT c.id, c.author_id, c.author_provider, c.kind, c.target_id, c.operation, c.method, c.path, c.body, c.before_json, c.after_json, c.reason, c.impact_json, c.status, c.mode, c.stale_reason, c.created_at, c.expires_at, c.decided_by, c.decided_at, c.decision_comment, c.applied_at, c.reviewed_by, c.reviewed_at, c.review_comment, coalesce(a.display_name, '')::text AS author_name, coalesce(d.display_name, '')::text AS decider_name,
+       coalesce(r.display_name, '')::text AS reviewer_name
 FROM change_requests c
 LEFT JOIN users a ON a.id = c.author_id
 LEFT JOIN users d ON d.id = c.decided_by
+LEFT JOIN users r ON r.id = c.reviewed_by
 WHERE ($1::uuid IS NULL OR c.author_id = $1::uuid)
   AND ($2::uuid IS NULL OR c.author_id IS DISTINCT FROM $2::uuid)
   AND ($3::text IS NULL OR c.status = $3::text)
+  -- Changes that applied without a second person and wait for one. Bootstrap
+  -- changes join the queue once bootstrap mode has ended.
+  AND (NOT $4::bool OR (c.status = 'applied' AND c.reviewed_at IS NULL AND
+       (c.mode = 'emergency' OR c.mode = 'bootstrap' AND EXISTS (SELECT 1 FROM change_approval_state))))
 ORDER BY c.created_at DESC, c.id
-LIMIT $4
+LIMIT $5
 `
 
 type ChangeRequestsParams struct {
-	Author    pgtype.UUID
-	NotAuthor pgtype.UUID
-	Status    pgtype.Text
-	PageSize  int32
+	Author      pgtype.UUID
+	NotAuthor   pgtype.UUID
+	Status      pgtype.Text
+	NeedsReview bool
+	PageSize    int32
 }
 
 type ChangeRequestsRow struct {
 	ChangeRequest ChangeRequest
 	AuthorName    string
 	DeciderName   string
+	ReviewerName  string
 }
 
 // Newest first. A pending request past its time shows as pending until the
@@ -120,6 +135,7 @@ func (q *Queries) ChangeRequests(ctx context.Context, arg ChangeRequestsParams) 
 		arg.Author,
 		arg.NotAuthor,
 		arg.Status,
+		arg.NeedsReview,
 		arg.PageSize,
 	)
 	if err != nil {
@@ -152,8 +168,12 @@ func (q *Queries) ChangeRequests(ctx context.Context, arg ChangeRequestsParams) 
 			&i.ChangeRequest.DecidedAt,
 			&i.ChangeRequest.DecisionComment,
 			&i.ChangeRequest.AppliedAt,
+			&i.ChangeRequest.ReviewedBy,
+			&i.ChangeRequest.ReviewedAt,
+			&i.ChangeRequest.ReviewComment,
 			&i.AuthorName,
 			&i.DeciderName,
+			&i.ReviewerName,
 		); err != nil {
 			return nil, err
 		}
@@ -239,12 +259,115 @@ func (q *Queries) ExpireChangeRequests(ctx context.Context, at pgtype.Timestampt
 	return items, nil
 }
 
+const impactGroups = `-- name: ImpactGroups :many
+SELECT id, name FROM groups ORDER BY name, id
+`
+
+type ImpactGroupsRow struct {
+	ID   pgtype.UUID
+	Name string
+}
+
+func (q *Queries) ImpactGroups(ctx context.Context) ([]ImpactGroupsRow, error) {
+	rows, err := q.db.Query(ctx, impactGroups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ImpactGroupsRow
+	for rows.Next() {
+		var i ImpactGroupsRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const impactIgloos = `-- name: ImpactIgloos :many
+SELECT i.id, i.name, i.owner_id, i.status, i.settings_json, u.display_name AS owner_name
+FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.status NOT IN ('archived', 'deleting')
+ORDER BY i.name, i.id
+`
+
+type ImpactIgloosRow struct {
+	ID           pgtype.UUID
+	Name         string
+	OwnerID      pgtype.UUID
+	Status       string
+	SettingsJson []byte
+	OwnerName    string
+}
+
+// Igloos that still hold settings, with their owners.
+func (q *Queries) ImpactIgloos(ctx context.Context) ([]ImpactIgloosRow, error) {
+	rows, err := q.db.Query(ctx, impactIgloos)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ImpactIgloosRow
+	for rows.Next() {
+		var i ImpactIgloosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.OwnerID,
+			&i.Status,
+			&i.SettingsJson,
+			&i.OwnerName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const impactPeople = `-- name: ImpactPeople :many
+SELECT id, display_name FROM users WHERE status = 'active' ORDER BY display_name, id
+`
+
+type ImpactPeopleRow struct {
+	ID          pgtype.UUID
+	DisplayName string
+}
+
+// Everyone a change could reach, for its impact analysis (spec §13.1).
+func (q *Queries) ImpactPeople(ctx context.Context) ([]ImpactPeopleRow, error) {
+	rows, err := q.db.Query(ctx, impactPeople)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ImpactPeopleRow
+	for rows.Next() {
+		var i ImpactPeopleRow
+		if err := rows.Scan(&i.ID, &i.DisplayName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertChangeRequest = `-- name: InsertChangeRequest :one
 INSERT INTO change_requests (author_id, author_provider, kind, target_id, operation, method, path, body,
-                             before_json, after_json, reason, status, mode, expires_at, applied_at)
+                             before_json, after_json, reason, impact_json, status, mode, expires_at, applied_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-        $9, $10, $11, $12, $13, $14,
-        CASE WHEN $12::text = 'applied' THEN now() END)
+        $9, $10, $11, $12, $13, $14, $15,
+        CASE WHEN $13::text = 'applied' THEN now() END)
 RETURNING id
 `
 
@@ -260,6 +383,7 @@ type InsertChangeRequestParams struct {
 	BeforeJson     []byte
 	AfterJson      []byte
 	Reason         string
+	ImpactJson     []byte
 	Status         string
 	Mode           string
 	ExpiresAt      pgtype.Timestamptz
@@ -278,6 +402,7 @@ func (q *Queries) InsertChangeRequest(ctx context.Context, arg InsertChangeReque
 		arg.BeforeJson,
 		arg.AfterJson,
 		arg.Reason,
+		arg.ImpactJson,
 		arg.Status,
 		arg.Mode,
 		arg.ExpiresAt,
@@ -287,8 +412,42 @@ func (q *Queries) InsertChangeRequest(ctx context.Context, arg InsertChangeReque
 	return id, err
 }
 
+const insertObjectVersion = `-- name: InsertObjectVersion :one
+INSERT INTO object_versions (object_type, object_id, version, json, change_request_id, applied_by)
+SELECT $1::text, $2::text,
+       GREATEST(CASE WHEN jsonb_typeof($3::jsonb -> 'version') = 'number'
+                     THEN ($3::jsonb ->> 'version')::numeric::integer ELSE 0 END,
+                coalesce(max(v.version), 0) + 1),
+       $3::jsonb, $4::uuid, $5::uuid
+FROM object_versions v WHERE v.object_type = $1::text AND v.object_id = $2::text
+RETURNING version
+`
+
+type InsertObjectVersionParams struct {
+	ObjectType      string
+	ObjectID        string
+	Json            []byte
+	ChangeRequestID pgtype.UUID
+	AppliedBy       pgtype.UUID
+}
+
+// Keeps a copy of an object after an applied change (spec §13.2). The number
+// is the object's own version when it carries one, else the next.
+func (q *Queries) InsertObjectVersion(ctx context.Context, arg InsertObjectVersionParams) (int32, error) {
+	row := q.db.QueryRow(ctx, insertObjectVersion,
+		arg.ObjectType,
+		arg.ObjectID,
+		arg.Json,
+		arg.ChangeRequestID,
+		arg.AppliedBy,
+	)
+	var version int32
+	err := row.Scan(&version)
+	return version, err
+}
+
 const lockChangeRequest = `-- name: LockChangeRequest :one
-SELECT id, author_id, author_provider, kind, target_id, operation, method, path, body, before_json, after_json, reason, impact_json, status, mode, stale_reason, created_at, expires_at, decided_by, decided_at, decision_comment, applied_at FROM change_requests WHERE id = $1 FOR UPDATE
+SELECT id, author_id, author_provider, kind, target_id, operation, method, path, body, before_json, after_json, reason, impact_json, status, mode, stale_reason, created_at, expires_at, decided_by, decided_at, decision_comment, applied_at, reviewed_by, reviewed_at, review_comment FROM change_requests WHERE id = $1 FOR UPDATE
 `
 
 // The row as it stands, held until the transaction ends, so two decisions
@@ -319,6 +478,9 @@ func (q *Queries) LockChangeRequest(ctx context.Context, id pgtype.UUID) (Change
 		&i.DecidedAt,
 		&i.DecisionComment,
 		&i.AppliedAt,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+		&i.ReviewComment,
 	)
 	return i, err
 }
@@ -361,6 +523,189 @@ func (q *Queries) MarkOtherChangeRequestsStale(ctx context.Context, arg MarkOthe
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const objectVersion = `-- name: ObjectVersion :one
+SELECT v.version, v.json, v.change_request_id, v.applied_at,
+       coalesce(u.display_name, '')::text AS applied_by_name
+FROM object_versions v LEFT JOIN users u ON u.id = v.applied_by
+WHERE v.object_type = $1 AND v.object_id = $2 AND v.version = $3
+`
+
+type ObjectVersionParams struct {
+	ObjectType string
+	ObjectID   string
+	Version    int32
+}
+
+type ObjectVersionRow struct {
+	Version         int32
+	Json            []byte
+	ChangeRequestID pgtype.UUID
+	AppliedAt       pgtype.Timestamptz
+	AppliedByName   string
+}
+
+func (q *Queries) ObjectVersion(ctx context.Context, arg ObjectVersionParams) (ObjectVersionRow, error) {
+	row := q.db.QueryRow(ctx, objectVersion, arg.ObjectType, arg.ObjectID, arg.Version)
+	var i ObjectVersionRow
+	err := row.Scan(
+		&i.Version,
+		&i.Json,
+		&i.ChangeRequestID,
+		&i.AppliedAt,
+		&i.AppliedByName,
+	)
+	return i, err
+}
+
+const objectVersions = `-- name: ObjectVersions :many
+SELECT v.version, (v.json IS NULL)::boolean AS deleted, v.change_request_id, v.applied_at,
+       coalesce(u.display_name, '')::text AS applied_by_name
+FROM object_versions v LEFT JOIN users u ON u.id = v.applied_by
+WHERE v.object_type = $1 AND v.object_id = $2
+ORDER BY v.version DESC
+`
+
+type ObjectVersionsParams struct {
+	ObjectType string
+	ObjectID   string
+}
+
+type ObjectVersionsRow struct {
+	Version         int32
+	Deleted         bool
+	ChangeRequestID pgtype.UUID
+	AppliedAt       pgtype.Timestamptz
+	AppliedByName   string
+}
+
+// An object's history, newest first, with who applied each version.
+func (q *Queries) ObjectVersions(ctx context.Context, arg ObjectVersionsParams) ([]ObjectVersionsRow, error) {
+	rows, err := q.db.Query(ctx, objectVersions, arg.ObjectType, arg.ObjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ObjectVersionsRow
+	for rows.Next() {
+		var i ObjectVersionsRow
+		if err := rows.Scan(
+			&i.Version,
+			&i.Deleted,
+			&i.ChangeRequestID,
+			&i.AppliedAt,
+			&i.AppliedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reviewChangeRequest = `-- name: ReviewChangeRequest :execrows
+UPDATE change_requests SET reviewed_by = $1, reviewed_at = now(), review_comment = $2
+WHERE id = $3 AND status = 'applied' AND mode IN ('emergency', 'bootstrap') AND reviewed_at IS NULL
+`
+
+type ReviewChangeRequestParams struct {
+	ReviewedBy    pgtype.UUID
+	ReviewComment string
+	ID            pgtype.UUID
+}
+
+func (q *Queries) ReviewChangeRequest(ctx context.Context, arg ReviewChangeRequestParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reviewChangeRequest, arg.ReviewedBy, arg.ReviewComment, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const stampCeilings = `-- name: StampCeilings :exec
+UPDATE setting_ceilings SET change_request_id = $1 WHERE key = ANY($2::text[])
+`
+
+type StampCeilingsParams struct {
+	ChangeRequestID pgtype.UUID
+	Keys            []string
+}
+
+func (q *Queries) StampCeilings(ctx context.Context, arg StampCeilingsParams) error {
+	_, err := q.db.Exec(ctx, stampCeilings, arg.ChangeRequestID, arg.Keys)
+	return err
+}
+
+const stampRoleAssignment = `-- name: StampRoleAssignment :exec
+UPDATE role_assignments SET change_request_id = $1 WHERE id::text = $2::text
+`
+
+type StampRoleAssignmentParams struct {
+	ChangeRequestID pgtype.UUID
+	ID              string
+}
+
+func (q *Queries) StampRoleAssignment(ctx context.Context, arg StampRoleAssignmentParams) error {
+	_, err := q.db.Exec(ctx, stampRoleAssignment, arg.ChangeRequestID, arg.ID)
+	return err
+}
+
+const stampSettings = `-- name: StampSettings :exec
+UPDATE settings SET change_request_id = $1 WHERE key = ANY($2::text[])
+`
+
+type StampSettingsParams struct {
+	ChangeRequestID pgtype.UUID
+	Keys            []string
+}
+
+// Names the change request that set these values (D-009).
+func (q *Queries) StampSettings(ctx context.Context, arg StampSettingsParams) error {
+	_, err := q.db.Exec(ctx, stampSettings, arg.ChangeRequestID, arg.Keys)
+	return err
+}
+
+const unreviewedEmergencies = `-- name: UnreviewedEmergencies :many
+SELECT id, author_id, kind, applied_at FROM change_requests
+WHERE status = 'applied' AND mode = 'emergency' AND reviewed_at IS NULL AND applied_at <= $1
+ORDER BY applied_at, id
+`
+
+type UnreviewedEmergenciesRow struct {
+	ID        pgtype.UUID
+	AuthorID  pgtype.UUID
+	Kind      string
+	AppliedAt pgtype.Timestamptz
+}
+
+// Emergency changes nobody reviewed within a day (§13.1: alert daily).
+func (q *Queries) UnreviewedEmergencies(ctx context.Context, before pgtype.Timestamptz) ([]UnreviewedEmergenciesRow, error) {
+	rows, err := q.db.Query(ctx, unreviewedEmergencies, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UnreviewedEmergenciesRow
+	for rows.Next() {
+		var i UnreviewedEmergenciesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AuthorID,
+			&i.Kind,
+			&i.AppliedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const withdrawChangeRequest = `-- name: WithdrawChangeRequest :execrows

@@ -99,3 +99,20 @@ export function cleanupHint(usage: DiskUsage): string {
   if (!top) return ''
   return `${top.name} is the largest folder, at ${bytesText(top.bytes)}. Delete what you no longer need there, or keep large data on a network drive, to free space.`
 }
+
+export type StatsSample = components['schemas']['IglooStatsSample']
+
+/** Samples the drawer keeps: 5 minutes at one every 5 seconds. */
+export const samplesKept = 60
+
+/** The drawer's 5-second charts (spec §19.5): CPU, memory, network and disk I/O. */
+export function liveCharts(samples: StatsSample[]): ChartData[] {
+  const of = (pick: (s: StatsSample) => number) => samples.map(pick)
+  const memoryMax = samples.at(-1)?.memory_max ?? 0
+  return [
+    { title: 'CPU', series: [{ name: 'In use', values: of((s) => s.cpu) }], max: 1, format: percentText },
+    { title: 'Memory', series: [{ name: 'In use', values: of((s) => s.memory) }], max: memoryMax, format: bytesText },
+    { title: 'Network', series: [{ name: 'In', values: of((s) => s.net_in) }, { name: 'Out', values: of((s) => s.net_out) }], max: 0, format: rateText },
+    { title: 'Disk I/O', series: [{ name: 'Read', values: of((s) => s.disk_read) }, { name: 'Write', values: of((s) => s.disk_write) }], max: 0, format: rateText },
+  ]
+}

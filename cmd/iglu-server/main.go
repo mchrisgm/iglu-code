@@ -27,9 +27,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
+	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/entra"
@@ -539,12 +541,50 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		holders, err := access.Holders(ctx, "changes.approve")
 		return len(holders), err
 	}
-	go monitor.Every(ctx, "change-expiry", 15*time.Minute, nil, expireChanges(changeRequests, notices))
+	// The impact analysis tries each change and compares (spec §13.1). Roles
+	// are counted as in a Microsoft session, the only kind in which they count.
+	changeRequests.Sources = changes.Sources{Entitlements: ents.For, Group: ents.ForGroup,
+		Permissions: func(ctx context.Context, user string) ([]string, error) {
+			held, err := access.Effective(ctx, user, true)
+			return held.Names(), err
+		}}
+	sweeper := changes.Sweeper{Changes: changeRequests, Notify: notices, Holders: func(ctx context.Context, p string) ([]string, error) {
+		return access.Holders(ctx, roles.Permission(p))
+	}}
+	go monitor.Every(ctx, "change-requests", 15*time.Minute, nil, sweeper.Once)
+	// Access reviews (spec §13.3): campaigns start, remind and close on time.
+	reviews := accessreviews.New(pool)
+	reviews.Audit = auditLog
+	reviews.Unassign = access.Unassign
+	reviews.RemoveNow = func(context.Context) bool {
+		on := false // unreadable: removals wait for the close, as by default
+		if err := config.Decode("admins.review_remove_immediately", &on); err != nil {
+			slog.Error("cannot read a setting; removals wait for the close", "event", "settings.read_failed", "key", "admins.review_remove_immediately", "error", err.Error())
+		}
+		return on
+	}
+	go monitor.Every(ctx, "access-reviews", 15*time.Minute, nil, accessreviews.Sweeper{Reviews: reviews, Notify: notices, Holders: func(ctx context.Context, p string) ([]string, error) {
+		return access.Holders(ctx, roles.Permission(p))
+	}}.Once)
 	var iglooRecords *igloos.Service
 	var liveConsole *live.Sampler
 	// startIgloos starts the igloo workers once the service is complete
 	// (its repository source is made below, with sign-in).
 	startIgloos := func() {}
+	// Key Vault (spec §12.10): igloos' secrets and the config-signing key.
+	var vault secrets.Vault
+	switch {
+	case cfg.mock:
+		vault = mockVault
+	case cfg.keyVaultURL != "":
+		cred, err := secrets.Credential(os.Getenv)
+		if err != nil {
+			return fmt.Errorf("the Key Vault identity: %w", err)
+		}
+		if vault, err = secrets.NewKeyVault(cfg.keyVaultURL, cred, nil); err != nil {
+			return err
+		}
+	}
 	if pve != nil {
 		var vmids string
 		if err := config.Decode("cluster.pve_vmid_range", &vmids); err != nil {
@@ -556,20 +596,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		liveConsole = liveSampler(pool, pve, monitor)
 		iglooRecords.Internal = iglooNet.Internal
 		iglooRecords.Entitlements = ents
-		delivery := &secrets.Delivery{Catalog: secrets.NewCatalog(pool)}
-		switch {
-		case cfg.mock:
-			delivery.Vault = mockVault
-		case cfg.keyVaultURL != "":
-			cred, err := secrets.Credential(os.Getenv)
-			if err != nil {
-				return fmt.Errorf("the Key Vault identity: %w", err)
-			}
-			if delivery.Vault, err = secrets.NewKeyVault(cfg.keyVaultURL, cred, nil); err != nil {
-				return err
-			}
-		}
-		iglooRecords.Secrets = delivery
+		iglooRecords.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: vault}
 		var pvePool, storage string
 		if err := errors.Join(config.Decode("cluster.pve_pool", &pvePool), config.Decode("cluster.pve_storage", &storage)); err != nil {
 			return err
@@ -816,15 +843,20 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Overrides:      overrides.New(pool),
 		Changes:        changeRequests,
 		AccessRequests: requests,
-		Audit:          auditLog,
-		Igloos:         iglooRecords,
-		Source:         repos,
-		Notify:         notices,
-		PlatformLogs:   platformLogs,
-		EgressLogs:     egressLogs,
-		Entitlements:   ents,
-		StepUpWindow:   func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
-		Providers:      providers,
+		AccessReviews:  reviews,
+		Export: &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
+			Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,
+			EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
+			CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), Reviews: reviews, Entitlements: ents},
+		Audit:        auditLog,
+		Igloos:       iglooRecords,
+		Source:       repos,
+		Notify:       notices,
+		PlatformLogs: platformLogs,
+		EgressLogs:   egressLogs,
+		Entitlements: ents,
+		StepUpWindow: func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
+		Providers:    providers,
 		AllowedProviders: func() []identity.Provider {
 			var allowed []identity.Provider
 			if err := config.Decode("identity.login_providers", &allowed); err != nil {
@@ -963,24 +995,17 @@ func serve(ctx context.Context, ln net.Listener, handler http.Handler) error {
 	return nil
 }
 
-// expireChanges marks the change requests nobody decided in time as expired
-// and tells their authors (spec §13.1).
-func expireChanges(c *changes.Service, notices *notify.Service) func(context.Context) error {
-	return func(ctx context.Context) error {
-		expired, err := c.Expire(ctx)
-		if err != nil {
-			return err
+// signingKeys signs configuration bundles with the Key Vault key that
+// `configio.signing_key_ref` names, or a key Iglu keeps itself.
+func signingKeys(pool *pgxpool.Pool, ring *keyring.Keyring, config *settings.Service, vault secrets.Vault) *configio.Keys {
+	keys := configio.NewKeys(pool, ring)
+	keys.Vault = vault
+	keys.Ref = func() string {
+		var ref string
+		if err := config.Decode("configio.signing_key_ref", &ref); err != nil {
+			slog.Error("cannot read a setting", "event", "settings.read_failed", "key", "configio.signing_key_ref", "error", err.Error())
 		}
-		for _, r := range expired {
-			if r.AuthorID == "" {
-				continue
-			}
-			if _, err := notices.Send(ctx, []string{r.AuthorID}, notify.Notice{Kind: notify.ChangeRequestDecided,
-				Title: "Your change request expired", Body: "Nobody approved it in time, so nothing was applied. Propose it again if it is still needed.",
-				Link: "/admin/changes", Severity: "warning"}); err != nil {
-				slog.ErrorContext(ctx, "notice not sent", "event", "changes.expiry_notice_failed", "kind", notify.ChangeRequestDecided, "error", err.Error())
-			}
-		}
-		return nil
+		return ref
 	}
+	return keys
 }

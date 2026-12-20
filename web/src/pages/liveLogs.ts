@@ -85,8 +85,8 @@ export function jumpTime(value: string): string | undefined {
 }
 
 /** Splits streamed JSON lines: the whole lines read so far, and the unfinished rest. */
-export function splitLines(text: string): [LogLine[], string] {
+export function splitLines<T = LogLine>(text: string): [T[], string] {
   const parts = text.split('\n')
   const rest = parts.pop() ?? ''
-  return [parts.filter((p) => p.trim() !== '').map((p) => JSON.parse(p) as LogLine), rest]
+  return [parts.filter((p) => p.trim() !== '').map((p) => JSON.parse(p) as T), rest]
 }

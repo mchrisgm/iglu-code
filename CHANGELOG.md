@@ -11,6 +11,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- The live console's igloo panel charts the igloo every 5 seconds from its agent, and
+  lists its busiest processes and listening ports for those who may read workspace logs.
+
 - An igloo's page shows its owner live figures (processor, memory, network, disk, time
   running) every 2 seconds, and its status as it changes.
 
@@ -22,7 +25,42 @@ Iglu has no release yet. Progress towards the first one is tracked in
   as change requests until another approver approves them, with a reason, and
   expire after `admins.change_request_expiry_days`. `REQUIRE_FOUR_EYES=false` turns
   this off; until two people can approve, Iglu is in bootstrap mode and changes
-  apply at once. The screens for it follow.
+  apply at once. An admin can apply an emergency change at once, for another
+  approver to review within a day; bootstrap changes join the same review queue, and
+  the admin pages warn while approval is off, in bootstrap mode or short of approvers.
+  Each request carries an impact analysis: the people, groups and igloos it reaches,
+  the entitlements and permissions it moves, and the running igloos it tightens now
+  or at their next restart. Admin → Change requests lists the queues and shows each
+  request's diff and impact, with approve, reject, review and withdraw. Every admin
+  page asks for the reason when a save needs approval, with "Emergency, apply now"
+  for admins.
+- Versioning (§13.2): every applied change to a policy, catalogue entry, role, group
+  or override keeps an immutable version. Each one's page has a History tab that
+  compares any two versions and rolls back to one through change approval. Each
+  igloo records the policy versions behind its owner's entitlements, shown on its card.
+  Each setting keeps its history too, with a History link and roll back.
+- Configuration export (§13.4): `POST /api/admin/export` downloads a signed
+  bundle, a zip of one YAML or JSON file per setting category and policy with a
+  manifest of checksums signed with Iglu's Ed25519 key. Sensitive values are
+  redacted. Groups (optionally with members), roles and role assignments export
+  too, people named by UPN, and so do egress sets, package registries and
+  profiles, CA bundles, the secrets catalogue (names only), template metadata
+  and access review definitions. **Export as YAML** on object pages, settings
+  categories, templates and access reviews downloads one object's file
+  (`GET /api/admin/{type}/{slug}/export`); a group
+  can include what its members are entitled to. An admin whose `config.export`
+  covers only some groups or cost centres exports only the groups, role
+  assignments and access reviews inside them. Igloo configurations and presets
+  export too: an igloo page's **Export settings** gives a file that also starts
+  an `.iglu.yml`, and Profile's **Export my configuration** a signed bundle of
+  your own.
+- Access reviews (§13.3): admins and policy admins schedule one-off or recurring
+  reviews of group members, overrides, temporary grants and role assignments.
+  Reviewers keep, remove or delegate each item; removals take effect at the close,
+  unanswered items follow the review's rule, and reminders go out before the due date.
+  Reviewers work through a Reviews page with filters and bulk actions; admins follow
+  each review's progress under Admin → Access reviews, with a report to download
+  as CSV or print; the close keeps the report's summary in the audit log.
 - Licence, contribution guide, security policy and code of conduct.
 - The server connects to Postgres (`IGLU_DATABASE_URL`) and applies its schema
   migrations on startup. Set `system.auto_migrate` to `false` to apply them yourself.

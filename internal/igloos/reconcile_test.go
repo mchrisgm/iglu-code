@@ -6,6 +6,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -133,6 +134,57 @@ func TestReconcileRestoresTheBaselineFirewall(t *testing.T) {
 	got := f.fixes(t, id)
 	if len(got) != 2 || got[1] != "firewall" {
 		t.Errorf("fixes %v", got)
+	}
+}
+
+// shaped is generous entitlements, with the policy version that granted the cores.
+type shaped struct{ version int }
+
+func (s *shaped) For(ctx context.Context, user string) (map[string]entitlements.Field, error) {
+	out, _ := generous.For(ctx, user)
+	f := out["igloos.cores"]
+	f.Steps = []entitlements.Step{{Layer: entitlements.LayerGrant, Policy: "Dev-Standard", PolicyID: "p1", Version: s.version, Changed: true}}
+	out["igloos.cores"] = f
+	return out, nil
+}
+
+func TestReconcileRecordsThePolicyVersionsBehindAnIgloo(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	e := &shaped{version: 7}
+	id, _, r := f.running(t, generous)
+	r.ents = e
+	recorded := func() string {
+		t.Helper()
+		var got string
+		if err := f.pool.QueryRow(ctx, `SELECT policy_versions_json::text FROM igloos WHERE id = $1`, id).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+
+	for range 2 {
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := recorded(); got != `[{"id": "p1", "name": "Dev-Standard", "version": 7}]` {
+		t.Errorf("recorded %s", got)
+	}
+	if n := len(f.events(t, id, "reconcile.policies")); n != 1 {
+		t.Errorf("%d events for one set of versions, want 1", n)
+	}
+
+	e.version = 8
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	events := f.events(t, id, "reconcile.policies")
+	if len(events) != 2 || !strings.Contains(recorded(), `"version": 8`) {
+		t.Fatalf("after the policy changed: %s, events %v", recorded(), events)
+	}
+	if before := events[1]["before"].([]any)[0].(map[string]any)["version"]; before != float64(7) {
+		t.Errorf("the event's before = %v, want version 7", before)
 	}
 }
 

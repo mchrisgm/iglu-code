@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useOutletContext } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Me, type TemplateStatus, type TemplateVersion } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
+import { ExportLinks } from './History'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { byTemplate, changesFrom, findings, serious, statusLabel, statusTone } from './templateView'
@@ -75,6 +76,7 @@ export function Templates() {
                 <span>Flavour {t.flavour}</span>
               </p>
               {t.description && <p className="settings__help">{t.description}</p>}
+              {me.permissions.includes('config.export') && <ExportLinks kind="templates" id={t.id} />}
               <ul className="rows" aria-label={`Versions of ${t.name}`} data-tour="templates-versions">
                 {t.versions.map((v) => (
                   <li key={v.version} className="templates__version">

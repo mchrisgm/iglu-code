@@ -50,13 +50,25 @@ changes nothing and records nothing, except a refused sign-in.
 | `change_request.propose` | change_request | A governed change waits for a second person (spec §13.1). The change itself is recorded under its own action when it applies. | `kind`, `target`, `operation`, `mode` |
 | `change_request.approve` | change_request | An approver approves it; it applies in the same transaction, recorded under its own action with its author as the actor. | `kind`, `target`, `operation`, `mode` |
 | `change_request.reject` | change_request | An approver rejects it. | `kind`, `target`, `operation`, `mode` |
+| `change_request.emergency` | change_request | An admin applies a change at once as an emergency, with a reason; the change itself is recorded under its own action. | `kind`, `target`, `operation`, `mode` |
+| `change_request.review` | change_request | A second person reviews an emergency change, or a bootstrap change once bootstrap mode is over. | `kind`, `target`, `operation`, `mode` |
 | `change_request.withdraw` | change_request | Its author takes it back. | `kind`, `target`, `operation`, `mode` |
+| `access_review.create` | access_review | Someone with `reviews.manage` schedules an access review (spec §13.3). | `group_ids` (absent: everything), `reviewer_rule`, `cadence`, `due_at` |
+| `access_review.start` | access_review | A review opens and lists its items; no actor. | |
+| `access_review.decide` | access_review_item | A reviewer keeps, removes or delegates one item. | `review_id`, `decision`, `subject_type`, `subject_id`, `user_id`, `delegated_to` |
+| `access_review.remove` | the item's `subject_type` | A removal takes effect, at the close or at once; `failure` when it could not (the item keeps why). The actor is the reviewer, or none for an unanswered item. | `item_id`, `campaign_id`, `user_id`, `group_id` |
+| `access_review.close` | access_review | A review closes on its due date; unanswered items follow its rule. No actor. Keeps the review's report summary. | `removals`, `auto_action`, `to_decide`, `answered`, `completion_percent`, `auto_decided`, `kept`, `removed`, `applied`, `failed`, `overdue_reviewers` (`id`, `name`, `items`) |
+| `access_review.report` | access_review | Someone with `reviews.manage` downloads a review's report. | `format` |
 | `access_request.create` | access_request | Someone asks for access. | `field`, `value`, `days`, `justification` |
 | `access_request.withdraw` | access_request | They withdraw it. | |
 | `access_request.decide` | access_request | An owner or helpdesk approves or denies it; an approval is the grant. | `status`, `field`, `value`, `days`, `note`, `grant_expires_at` |
 | `settings.change`, `settings.ceiling.change` | setting | An admin changes a setting's value or its ceiling. | `before`, `after` (`masked` for sensitive settings), `reset` |
 | `audit.checkpoint` | | Iglu archived and purged expired events (retention). Verification starts here. | `last_id`, `last_hash`, `count`, `archive`, `archive_sha256`, `signature` |
 | `audit.verify` | | The nightly check of the chain. `failure` means it found a break. | `checked`, or `broken_at` |
+| `config.export` | | Someone downloads a configuration bundle (spec §13.4). | `selection`, `format`, `counts`, `sha256` of the bundle, `key_id` that signed it |
+| `config.export_object` | | Someone downloads one object or settings category as YAML ("Export as YAML", spec §13.4). | `kind`, `id`, `format`, `group_members`, `entitlements` |
+| `config.export_personal` | | Someone downloads their own igloo configurations and presets (spec §13.4). | `format`, `counts`, `sha256` of the bundle, `key_id` that signed it |
+| `igloo.export_settings` | | Someone downloads an igloo's configuration (spec §13.4). | `igloo_id`, `format` |
 | `audit.export` | | Someone downloads the audit log. | `format` and the filters used (`actor_upn` only as `given`) |
 | `igloo.recover` | igloo | The startup recovery pass puts an igloo in error because its container is missing or it was stuck in a transitional state for over 15 minutes. No actor (Iglu itself). | `from`, `to` (`error`), `reason` (`container_missing` or `stuck`) |
 | `igloo.enrol` | igloo | An igloo's agent enrols (`success`) or its enrolment is refused (`denied`). The actor is the agent's address. | `source`, `build_id`, `reason` on a refusal |

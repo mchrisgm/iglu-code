@@ -8,6 +8,7 @@ import { stepUp } from './roleDraft'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { ObjectTabs } from './History'
 
 const manage = 'catalog.registries.manage'
 const ecosystemLabel = (id: string) => ecosystems.find((e) => e.id === id)?.label ?? id
@@ -254,6 +255,7 @@ function RegistryEditor({ registry, bundles, onSaved }: { registry?: PackageRegi
           </div>
         )}
       </div>
+      {registry && <ObjectTabs kind="package_registry" id={registry.id} current="details" />}
       {kept && <p className="notice" role="status">You’re signed in again. Your changes are back: check them and save.</p>}
       {draft ? (
         <div className="page__form" data-tour="registry-form">
