@@ -437,7 +437,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		if err := roles.GiveEligibleOnce(ctx, pool, "mock_on_call", "security", mock.OnCallGroup); err != nil {
 			return err
 		}
-		if err := seedMockOrganisation(ctx, pool); err != nil {
+		if err := seedMockOrganisation(ctx, pool, cfg.keys); err != nil {
 			return err
 		}
 	}

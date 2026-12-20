@@ -4301,8 +4301,16 @@ with §18 (P2), which is what it serves.
   the agent refuses a name sent twice. Merging accounts moves them (the same person),
   which is not the sharing or transfer §12.10 forbids. Deletion follows the igloos
   after a long suspension and, like them, waits while an igloo is on legal hold.
-  Expiry reminders (7 days and 1 day), the My secrets page and the secret-scanning
-  rule (§12.12, its own row) come later.
+  Expiry reminders (7 days and 1 day) and the secret-scanning rule (§12.12, its own
+  row) come later.
+- **4d2, the My secrets page**: a section of Profile, as §12.10 places it, not a page
+  of its own. One dialog adds and changes: the value field is a password field, empty
+  when changing (empty keeps the value, anything typed rotates it), and the name is
+  fixed once made. A lower-case name is sent in capitals. Expiry is picked as a day and
+  sent as the end of that day in the person's time zone, so a secret lasts through
+  the day it says. Without `secrets.personal` the section says so with a lock, and
+  secrets kept from before stay listed so the person can still delete them. Mock mode
+  grants `secrets.personal` in Dev-Standard and seeds alice's `OPENAI_API_KEY`.
 
 ## D-200: Migrations may land out of number order (§15.4, §27)
 
