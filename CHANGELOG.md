@@ -355,3 +355,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   §8.5 sets, under paths it works out itself.
 - `iglu-hostd` ends an igloo's established flows to a target (`conntrack_flush`), for
   when Iglu takes away the firewall rule that allowed them.
+- `GET /metrics` publishes Prometheus metrics (igloos by status and template, agent
+  versions, the provisioning queue, background workers) to callers holding
+  `METRICS_TOKEN` or inside `METRICS_ALLOW_CIDRS`. See `docs/admin/metrics.md`.
