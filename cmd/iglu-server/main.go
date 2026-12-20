@@ -784,6 +784,7 @@ func run(ctx context.Context) error {
 		},
 		Workspace: workspaces,
 		Live:      liveConsole,
+		Done:      ctx.Done(),
 		Mock:      cfg.mock,
 	})
 	// Workspace hosts never reach the API's routes, only the edge of its
