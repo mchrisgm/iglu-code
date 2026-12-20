@@ -81,7 +81,30 @@ Iglu has no release yet. Progress towards the first one is tracked in
   assignments and access reviews inside them. Igloo configurations and presets
   export too: an igloo page's **Export settings** gives a file that also starts
   an `.iglu.yml`, and Profile's **Export my configuration** a signed bundle of
-  your own.
+  your own. Importing starts with a dry run (`POST /api/admin/import/validate`):
+  it checks the signature, schema and references, lists people and provider
+  groups this Iglu cannot find, and shows each object as created, updated,
+  unchanged or deleted. The import itself (`POST /api/admin/import`) is one change
+  request for a second person, with a conflict strategy (skip, overwrite, or keep
+  both under a new name), an optional mirror mode that deletes what the bundle
+  lacks, and a replacement for each person or group that could not be found. It
+  applies settings, policies, roles, groups, role assignments, the catalogues
+  (egress sets, package registries and profiles, CA bundles, the secrets
+  catalogue), template version statuses and access review definitions, and keeps
+  igloo configurations as saved definitions and presets for their owners: an import
+  never builds or touches an igloo.
+- Admin → Settings → Configuration export & import: download a bundle of everything
+  or chosen types, or upload one to see its signature and what it would change, fill
+  in missing references and redacted settings, and propose the import.
+- Saved igloo definitions (§13.4): an igloo file someone exported can come back
+  as a saved definition (`POST /api/igloos/import-settings`), which its owner
+  provisions later through the ordinary new-igloo checks, or deletes. The Dashboard
+  lists them under the igloos; Profile has "Import an igloo file".
+- Nightly configuration backups (§13.4): with `configio.backup_path` set, Iglu writes
+  a signed bundle of all its configuration there once a day, readable by Iglu alone,
+  and deletes its own backups older than `configio.backup_retention_days` (90 by
+  default). The configuration page lists the last ones and whether each file is
+  still there.
 - Access reviews (§13.3): admins and policy admins schedule one-off or recurring
   reviews of group members, overrides, temporary grants and role assignments.
   Reviewers keep, remove or delegate each item; removals take effect at the close,

@@ -43,11 +43,12 @@ type CABundleDraft struct{ Name, PEM, Notes string }
 
 var errBundleNotFound = &Problem{Code: "not_found", Message: "There is no CA bundle with that id."}
 
-// CABundles reads and changes the CA bundle catalogue.
-type CABundles struct{ pool *pgxpool.Pool }
+// CABundles reads and changes the CA bundle catalogue, inside the
+// request's transaction when there is one (a change request's replay).
+type CABundles struct{ pool *store.DB }
 
 // NewCABundles returns CABundles on pool.
-func NewCABundles(pool *pgxpool.Pool) *CABundles { return &CABundles{pool: pool} }
+func NewCABundles(pool *pgxpool.Pool) *CABundles { return &CABundles{pool: store.Route(pool)} }
 
 // List returns every bundle by name.
 func (b *CABundles) List(ctx context.Context) ([]CABundle, error) {

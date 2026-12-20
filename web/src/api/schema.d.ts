@@ -626,6 +626,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/import-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save an igloo settings file as a saved definition.
+         * @description Takes a file from `GET /api/igloos/{id}/export-settings` (YAML, or
+         *     JSON, which YAML reads too) and keeps it as one of the signed-in
+         *     person's saved definitions (spec §13.4), whoever the file names as
+         *     owner. A definition of the same name is replaced. Nothing is built:
+         *     the person provisions it later, when it is checked against their
+         *     entitlements. Redacted values are left out. 400 `invalid_file` when
+         *     the file cannot be read or has fields Iglu does not know.
+         */
+        post: operations["importIglooSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/export-settings": {
         parameters: {
             query?: never;
@@ -1911,6 +1937,95 @@ export interface paths {
          *     kept in `config_exports` and audited.
          */
         post: operations["exportConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a validated configuration bundle.
+         * @description Needs `config.import` (spec §13.4). Names a bundle kept by
+         *     `validateConfigImport` and says which objects to apply, the conflict
+         *     strategy for objects that exist (`skip`, `overwrite`, or `keep_both`,
+         *     which imports the bundle's object beside Iglu's under a new name, and
+         *     the bundle's references to it with it), whether mirror mode deletes
+         *     what the bundle lacks, a replacement for every mapping the dry run
+         *     listed, and values for redacted settings. A bundle that is not
+         *     `trusted` needs `accept_untrusted`. The import is always one change
+         *     request for a second person, also with `REQUIRE_FOUR_EYES=false`;
+         *     only bootstrap mode and emergency changes apply it at once. On
+         *     approval it runs again against Iglu as it is then, through the same
+         *     routes an admin would use, in one transaction. 409 `applied` for a
+         *     bundle already imported; 422 `invalid` for problems, a missing
+         *     mapping or confirmation, or a step Iglu refuses, naming the file.
+         */
+        post: operations["importConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/config-backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The nightly configuration backups.
+         * @description Needs `config.export` (spec §13.4). Where the nightly signed bundle
+         *     goes (`configio.backup_path`, empty when there are none), how long
+         *     backups are kept, and the backups made, newest first, each saying
+         *     whether its file is still there.
+         */
+        get: operations["getConfigBackups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/import/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a configuration bundle before importing it.
+         * @description Needs `config.import`, which is global-only (spec §13.4). A dry run
+         *     that changes no configuration: it reads the uploaded bundle (a zip of
+         *     at most 64 MB), checks its signature (`trusted` for one of Iglu's own
+         *     keys, `foreign` for another, `unsigned` when there is none or it does
+         *     not match; the last two warn and need an extra confirmation to
+         *     import), its schema version, every file and the references between
+         *     objects. People, Entra groups and GitHub teams Iglu cannot find are
+         *     listed under `mappings`, for the admin to replace. Each object gets an
+         *     action against Iglu's configuration now: `create`, `update`,
+         *     `unchanged`, or `delete` for objects the bundle lacks, which only
+         *     mirror mode applies (never for a scoped or personal bundle, settings,
+         *     templates, access reviews, igloos or presets). `problems` stop the import. A bundle that can be
+         *     read is kept in `config_imports`; `id` names it for the import. The
+         *     validation is audited.
+         */
+        post: operations["validateConfigImport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3360,6 +3475,72 @@ export interface paths {
          * @description Igloos lose it at their next reconcile pass. 404 `not_found`.
          */
         delete: operations["deletePersonalSecret"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/igloo-definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in person's saved igloo definitions, by name.
+         * @description Igloo configurations imported from a bundle or a settings file (spec
+         *     §13.4). None is built until its owner provisions it.
+         */
+        get: operations["listIglooDefinitions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/igloo-definitions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete one of the signed-in person's saved definitions.
+         * @description 404 `not_found` when the person has no definition with that id.
+         */
+        delete: operations["deleteIglooDefinition"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/igloo-definitions/{id}/provision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make an igloo from a saved definition.
+         * @description Sends the definition through `POST /api/igloos` as the signed-in
+         *     person, so it is checked against their entitlements now and answered
+         *     as that route answers (422 `settings_not_allowed`, 409 `name_taken`,
+         *     `igloo_limit`, `template_blocked` …). Once the igloo is queued the
+         *     definition is deleted. 404 `not_found` when the person has no
+         *     definition with that id.
+         */
+        post: operations["provisionIglooDefinition"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4894,6 +5075,21 @@ export interface components {
             fixable: components["schemas"]["SeverityCounts"];
             top: components["schemas"]["TemplateCVE"][];
         };
+        /** @description An igloo configuration in the "saved definition" state (spec §13.4). */
+        IglooDefinition: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            /** @description Empty when the definition names no template. */
+            template_id: string;
+            /** @description Igloo setting key → value, as imported. */
+            settings: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created_at: string;
+        };
         IglooPreset: {
             /** Format: uuid */
             id: string;
@@ -5134,6 +5330,113 @@ export interface components {
             }[];
             /** @description True when every external system is simulated (spec §30). */
             mock: boolean;
+        };
+        ConfigBackups: {
+            /** @description Where nightly backups go; empty when there are none. */
+            path: string;
+            retention_days: number;
+            backups: {
+                /** Format: uuid */
+                id: string;
+                sha256: string;
+                path: string;
+                /** Format: date-time */
+                created_at: string;
+                /** @description Whether the file is still there. */
+                present: boolean;
+            }[];
+        };
+        /** @description What to apply of a validated bundle (spec §13.4). */
+        ImportRequest: {
+            /** Format: uuid */
+            import_id: string;
+            /** @description The files to apply, by path without extension. Left out, every object to create or update, and with mirror mode every one to delete. */
+            objects?: string[];
+            /**
+             * @description For objects Iglu has already.
+             * @enum {string}
+             */
+            strategy: "skip" | "overwrite" | "keep_both";
+            /** @description Delete the objects the bundle lacks. Off unless asked for. */
+            mirror?: boolean;
+            mappings?: {
+                /** @enum {string} */
+                type: "user" | "microsoft" | "github";
+                ref: string;
+                /** @description A person's UPN or a group's id to use instead; empty leaves the reference out. */
+                replacement: string;
+            }[];
+            /** @description Values for redacted settings, by key. A redacted setting left out keeps its value here. */
+            values?: {
+                [key: string]: unknown;
+            };
+            /** @description The extra confirmation a foreign-signed or unsigned bundle needs. */
+            accept_untrusted?: boolean;
+        };
+        ImportResult: {
+            /** Format: uuid */
+            id: string;
+            applied: {
+                path: string;
+                /** @enum {string} */
+                action: "create" | "update" | "delete" | "keep_both" | "skip";
+            }[];
+        };
+        /** @description What a dry run of a configuration import found (spec §13.4). */
+        ImportValidation: {
+            /**
+             * Format: uuid
+             * @description The kept bundle, for the import; absent when it could not be read.
+             */
+            id?: string;
+            signature: {
+                /** @enum {string} */
+                status: "trusted" | "foreign" | "unsigned";
+                key_id?: string;
+            };
+            manifest: components["schemas"]["BundleManifest"];
+            /** @description What stops the import. */
+            problems: string[];
+            warnings: string[];
+            objects: {
+                path: string;
+                kind: string;
+                name: string;
+                /** @enum {string} */
+                action: "create" | "update" | "unchanged" | "delete";
+            }[];
+            /** @description People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find. */
+            mappings: {
+                /** @enum {string} */
+                type: "user" | "microsoft" | "github";
+                ref: string;
+                used_by: string[];
+            }[];
+            /** @description Sensitive settings the bundle could not carry, to fill in on import. */
+            redacted: string[];
+        };
+        /** @description A bundle's manifest, as it was signed. */
+        BundleManifest: {
+            iglu_version?: string;
+            schema_version?: number;
+            /** Format: date-time */
+            exported_at?: string;
+            exporter?: {
+                name?: string;
+                upn?: string;
+            };
+            format?: string;
+            counts?: {
+                [key: string]: number;
+            };
+            selection?: {
+                settings?: string[];
+                kinds?: string[];
+                policy_versions?: string;
+                group_members?: boolean;
+                scoped?: boolean;
+                owner?: string;
+            };
         };
         /** @description What a configuration bundle holds (spec §13.4). */
         ExportSelection: {
@@ -7339,6 +7642,32 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    importIglooSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/yaml": string;
+            };
+        };
+        responses: {
+            /** @description The saved definition. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooDefinition"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+        };
+    };
     exportIglooSettings: {
         parameters: {
             query?: {
@@ -9070,6 +9399,85 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    importConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            /** @description What was applied. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getConfigBackups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The backups. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigBackups"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    validateConfigImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/zip": string;
+            };
+        };
+        responses: {
+            /** @description What the dry run found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportValidation"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            413: components["responses"]["Error"];
         };
     };
     exportSettingsCategory: {
@@ -11903,6 +12311,79 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listIglooDefinitions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The definitions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        definitions: components["schemas"]["IglooDefinition"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    deleteIglooDefinition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    provisionIglooDefinition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo, queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listAccessRequestsToDecide: {
