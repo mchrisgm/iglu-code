@@ -4985,3 +4985,397 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   why.
 - **Who may:** as for start and stop (the owner, or `igloos.control` with step-up).
 
+## D-409: Move to new template, the work folder archive (§12.7)
+
+- **Split in two.** 13g1 adds the agent's two routes that carry `/home/dev/work`; 13g2
+  adds the move itself (a new igloo with the same settings, the copy through Iglu
+  capped by `MIGRATE_MAX_GB`, progress, then the offer to delete the old igloo) and its
+  UI.
+- **A tar stream, agent to Iglu to agent.** The spec says "an Iglu-mediated tar
+  stream through both agents": the old agent writes the tar, Iglu copies it to the new
+  agent without storing it, so neither igloo reaches the other. Go's `archive/tar` is
+  the standard library; no `tar` binary runs.
+- **The size comes first.** The archive walks the folder once to total its file bytes
+  and sends that in `X-Iglu-Work-Bytes` before the tar, so Iglu can refuse a folder
+  over the cap before anything moves and show progress against a known total.
+- **Safe extraction.** Only folders, regular files and symbolic links are restored. A
+  name that is absolute, contains `..` or passes through a link or file is refused;
+  files are created with `O_EXCL`, so nothing already there (including a link planted
+  by an earlier entry) is written through or replaced. Owners in the tar are ignored:
+  every entry becomes `dev`'s, and only permission bits are kept (no set-uid).
+- **No deadline but the caller's.** A 20 GB folder takes as long as it takes, so the
+  client drops its usual request timeout for these two calls and the move bounds them
+  (`MoveTimeout`, D-410).
+
+## D-410: Move to new template, the move (§12.7)
+
+- **A new igloo through the create path.** `POST /api/igloos/{id}/move` takes only the
+  new name; the description, settings and repository list come from the old igloo,
+  and the request goes through the same checks as the new-igloo dialog (allowed
+  templates, settings against the owner's entitlements now, count limits). Settings
+  the owner may no longer have are refused (422) rather than silently lowered, as
+  for any create. The template is the old igloo's; its version is the one new
+  igloos get.
+- **Only from a running igloo, only by its owner.** The old agent sends the folder,
+  so it must be up; the new igloo is the owner's, so an admin's `igloos.control`
+  does not reach. A move is offered only when a newer current version exists.
+  Moving a stopped igloo (including one blocked past its grace period, which cannot
+  start) is row 13g3 (D-411).
+- **The cap is checked twice.** Before anything is made (the old agent's size
+  header, then the stream is closed) and again when the copy starts, since the
+  folder may have grown.
+- **The copy is the new igloo's first-configure step**, after the base snapshot,
+  in place of cloning: the repositories are in the work folder, so none is cloned
+  and the provider tokens are not needed. Progress is in `status_detail`, at most
+  every 2 seconds; the copy is bounded by `MoveTimeout` (2 hours).
+- **A failed copy does not fail the igloo.** As for a failed clone, the new igloo
+  is running and empty, the owner gets a warning notice and the old igloo is as it
+  was. `moved_from` is cleared then, so the Dashboard offers to delete the old igloo
+  only after a copy that worked.
+- **"Offer to delete the old one after the user confirms"**: the new card shows
+  "Your work was copied from X. Check it, then delete X." with the usual delete
+  dialog (the name typed). Iglu never deletes it on its own.
+- **The old igloo keeps running during the copy.** Freezing it would need a new
+  status; the dialog says changes made meanwhile may be left behind.
+- **Not carried yet:** data attachments, drives and secrets (spec: "re-attached, not
+  copied") do not exist yet; their features re-attach them when they arrive (§8.5,
+  §11).
+
+## D-411: Move to new template from a stopped igloo (§12.7)
+
+- **Iglu starts the old container for the copy only.** A blocked igloo past its grace
+  period "cannot start until it moves to a newer version", so the move cannot ask the
+  owner to start it. The copy step starts the container itself, bypassing the start
+  rules (suspended owner aside: a suspended owner cannot sign in to ask), reads the
+  work folder through the agent and shuts the container down again, whatever the
+  copy's outcome.
+- **The old igloo shows `starting` meanwhile** ("Starting to copy its work folder",
+  then "Sending its work folder"), then `stopping`, then the status it had. Being in a
+  transitional status keeps every other action off it, and a crash part way is found
+  by recovery as for any start. Its configuration is not re-applied and its egress
+  stays shut: only Iglu talks to it.
+- **The cap is checked at the copy** for a stopped igloo, since its agent is not up
+  when the move is asked for. One over the cap gives a new, empty igloo and a notice
+  saying why; the owner can delete it.
+- **Archived igloos do not move**: their container is gone. Restoring one first is
+  the way (§12.8).
+
+## D-412: Runtime catalogue, the slices and the first choices (§12.22)
+
+- **Slices.** 20a the catalogue (table, list and status API, mock catalogue); 20b the
+  runtime store and import (download, checksum and signature check, scan, encrypted
+  store served on the internal listener); 20c "Check for updates" from the upstream
+  release indexes, with a fake index in mock mode; 20d the admin Runtimes page and its
+  report; 20e the agent's `POST /runtimes/apply` with mise, the Languages picker and
+  Jupyter kernels; 20f repo pins; 20g upgrades (staged patch rollout, opt-in minor
+  upgrades, blocked grace and forced switch).
+- **`settings.manage` publishes and blocks.** The spec's permission list has no
+  runtime permission and places the catalogue in Admin → Settings → Languages, tools &
+  code quality, so the permission for that page applies. Listing needs `policies.read`,
+  as for templates, so policy editors see what `runtimes.allowed` chooses from.
+- **Unpublished is `published_at` null**, not a fifth status: the spec's statuses are
+  current, supported, deprecated and blocked, and "publishing a version (status
+  current or supported)" is the first move to one of those. An imported version
+  waits unpublished and is offered to no igloo.
+- **Languages and tools are fixed lists in code** (`runtimes.Languages`,
+  `runtimes.Tools`): the seven languages and the tools the spec names, with the
+  database CLIs as `psql`, `sqlcmd` and `mariadb` (the clients the templates install).
+- **Versions sort by their parts**, numbers as numbers (`3.12.10` after `3.12.8`).
+- **No change approval yet.** Publishing and blocking are in §13.1's scope; they apply
+  at once until row 7 lands, as template statuses do (D-400).
+
+## D-413: Runtime import, the store and its checks (§12.22)
+
+- **20b split.** 20b1 downloads with the checksum check into the store; 20b2 adds the
+  signature check where upstream signs; 20b3 adds the Trivy scan, and publishing then
+  needs a scan without blocking findings. Installing in igloos (20e) serves the store
+  on the internal listener.
+- **Content-addressed store.** An artifact is kept as `<runtimes.store_dir>/<sha256>`,
+  mode 0640, written to a temporary file in the same folder, synced and renamed, so a
+  half-written or unverified file never carries a checksum name. `artifact_ref` is
+  that name. "Encrypted Iglu storage" is the folder's storage, as for other on-disk
+  data: the setting's help says to put it on encrypted storage.
+- **The admin gives the published checksum.** Upstream checksum formats differ
+  (`SHASUMS256.txt`, `.sha256` files, JSON indexes); "Check for updates" (20c) will
+  read them and fill it in. A mismatch throws the file away and is audited as a failure.
+- **Allowed hosts, not open egress.** `runtimes.download_hosts` (four-eyes) lists the
+  only hosts an import may use, checked for the first address and every redirect (at
+  most five), HTTPS on 443 only, no credentials in the address. This is "the Iglu
+  host's own allowlisted egress" for imports; the firm's Artifactory joins the list to
+  be the source. The default lists the upstream hosts of the seven languages and tools.
+- **Caps.** 2 GB and 30 minutes a download; the largest upstream builds are a few
+  hundred MB. The download runs in the request; the admin page (20d) shows it.
+- **A published version's artifact never changes.** Re-importing replaces only an
+  unpublished one, guarded in the database so a publish in between wins.
+- **Mock upstream.** In mock mode every download answers `iglu mock runtime <URL>` and
+  the store defaults to a folder under the temporary folder, so imports work end to
+  end with nothing external.
+
+## D-414: Checking upstream signatures at import (§12.22)
+
+- **Who signs.** Checked against the projects' own docs and files: Node.js signs each
+  release's `SHASUMS256.txt` (clearsigned `SHASUMS256.txt.asc`) with its releasers'
+  keys; Adoptium signs each Temurin artifact (binary `.sig`, the API's
+  `signature_link`); Rust signs each artifact (armored `.asc`). Go, .NET, Posit R
+  builds and python-build-standalone publish checksums only; ruff and uv publish
+  GitHub artifact attestations (Sigstore), not OpenPGP signatures, and are not checked
+  here (STATUS follow-up). All three real formats were verified with the library
+  against downloaded releases (Node 16, 18, 20 and 22, Temurin 21.0.13.1, Rust 1.83.0).
+- **Keys ship with Iglu, pinned.** `internal/runtimes/keys/{node,java,rust}.asc`, from
+  Node's `nodejs/release-keys` `keys.list`, `static.rust-lang.org/rust-key.gpg.ascii`
+  and Adoptium's key (fingerprint as in Adoptium's and Rust's own scripts). A test pins
+  every fingerprint, so a changed key file fails CI. Keys are not an admin setting:
+  whoever could edit them could make any artifact "signed". Node's key that expired
+  in 2021 is not loaded by the library and verifies nothing current.
+- **Library.** `github.com/ProtonMail/go-crypto` (the maintained successor of the
+  deprecated `x/crypto/openpgp`), v1.5.2. Its defaults refuse expired keys and weak
+  hashes.
+- **Required where upstream signs.** An import of node, java or rust without
+  `signature_url` is refused; the signature address passes the same host checks as the
+  artifact. A bad signature throws the artifact away and is audited as a failure, as a
+  checksum mismatch is. `signature_ok` records that the check passed.
+- **Node's list is checked before the download** (it must list the artifact's file
+  name with the given checksum), so a mismatch costs no large download.
+- **Mock.** A key made at start signs any `.asc`/`.sig` address and stands in for
+  every upstream's keys, so signed imports work in mock mode.
+
+## D-415: Scanning runtimes at import, and publishing on a clean scan (§12.22)
+
+- **The host scanner.** Iglu runs the Iglu host's `trivy rootfs --format json
+  --scanners vuln` on the artifact unpacked into a scratch folder beside it in the
+  store (`.scan-*`, removed afterwards). `iglu-hostd` runs on the Proxmox nodes for
+  drive mounts and never sees the store, so "the host scanner" is the one used. Trivy
+  cannot look inside a tarball, so it has to be unpacked; GNU `tar` with
+  `--no-same-owner --no-same-permissions` does it, as it refuses absolute and `..`
+  names and defers links that point out of the folder, and the artifact has already
+  passed its checksum (and signature, where upstream signs). Verified by hand against
+  Temurin 21.0.13.1 with Trivy 0.77.
+- **The same summary as templates** (`igloos.SummariseTrivy`): counts, fixable counts
+  and the worst twenty, kept in `runtimes.scan_json` with `scanned_at` (migration
+  00303), shown on the API row as `vulnerabilities`.
+- **No scan, no catalogue row.** A failed scan (Trivy missing, an archive that will not
+  unpack, a timeout of 15 minutes) refuses the import; the verified artifact stays in
+  the store, so importing again only scans.
+- **Publishing needs a clean scan.** Moving an unpublished version to current or
+  supported is refused without a scan (`not_scanned`) or with a fixable finding at or
+  above `templates.vuln_block_severity` (`vulnerable`). The spec names one threshold,
+  `VULN_BLOCK_SEVERITY`, so runtimes use it rather than a second setting. Versions
+  already published are not re-checked here; rescans and blocking belong with the
+  upgrade work (20g).
+- **The check sits in the API**, which already knows both the catalogue and the scan
+  summary type, so `internal/runtimes` does not import `internal/igloos` (which will
+  import it for installs, 20e).
+
+## D-416: Checking for runtime updates (§12.22)
+
+- **Indexes, checked live (December 2026) before use**: python-build-standalone's
+  `latest-release.json` (the machine-readable file its docs point to, so no GitHub API
+  token is needed) with the release's `SHA256SUMS`; `peps.python.org/api/release-cycle.json`
+  for Python's support status and end of life; `nodejs.org/dist/index.json` with each
+  release's `SHASUMS256.txt` and `nodejs/Release`'s `schedule.json`; `go.dev/dl/?mode=json`;
+  Adoptium's `available_releases` and `assets/latest/{release}/hotspot`; Rust's
+  `channel-rust-stable.toml`, read line by line for `[pkg.rust] version` and the x86_64
+  Linux `xz_url`/`xz_hash` (no TOML library for three keys).
+- **What is offered**: the newest build of each supported line that the catalogue
+  lacks: Python minors in bugfix or security support, Node majors still in the
+  schedule (no pre-releases), every Temurin LTS plus the newest feature release, Go's
+  stable releases, Rust stable. x86_64 Linux only, which is what igloos run.
+- **Through the download hosts.** "The Iglu host's own allowlisted egress" is the same
+  four-eyes list as imports; `raw.githubusercontent.com` and `peps.python.org` join its
+  default. One upstream failing is a problem in the answer, not a failed call.
+- **Nothing is stored.** The answer is computed each time; the admin page (20d) imports
+  from it. No audit: nothing changes.
+- **Later (20c2)**: .NET publishes SHA-512 checksums only, so imports need a SHA-512
+  path; Posit's R builds need their checksum source verified; the firm's Artifactory as
+  the index source needs a mapping from upstream index addresses to its remote
+  repositories.
+- **Mock indexes** have the real shapes and offer one newer version per language, each
+  with the mock upstream's checksum, so check-then-import works end to end.
+
+## D-417: .NET and R in the update check (§12.22)
+
+- **.NET, checked live (December 2026)**: `builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json`
+  lists each channel's `support-phase`, `eol-date` and `releases.json`; the newest
+  release's `sdk.files` has the `linux-x64` `.tar.gz` with `hash`, a SHA-512 (128 hex
+  characters). Microsoft publishes no SHA-256, so imports take `sha512` instead of
+  `sha256` (exactly one of them), hash with both while downloading, and still name the
+  stored file by its SHA-256 so the store and `artifact_ref` stay one scheme. Channels
+  offered: active or maintenance, end of life still ahead; previews are not.
+- **R from Posit, checked live**: `cdn.posit.co/r/versions.json` lists releases;
+  Posit's portable build `manylinux_2_34/R-<v>-manylinux_2_34.tar.gz` runs on the
+  Debian 12 templates (its `debian-12` `.deb`s lag behind). Posit publishes **no
+  checksum or signature** (`.sha256`, `.sha512`, `.asc`, `.sig` all 403). The update
+  check still lists R, with no checksum, and the import keeps requiring one: the admin
+  brings it from a source the firm trusts (its Artifactory). Downloading and trusting
+  whatever arrives would drop the checksum control. Offered: the newest release of the
+  two newest minor versions.
+- **CRAN's own R source tarballs** were not chosen: they would have to be compiled
+  for every igloo, where the other languages install a prebuilt build.
+
+## D-418: The admin Runtimes page (§12.22)
+
+- **Where**: its own entry in the admin navigation, after Templates, at
+  `/admin/runtimes`. The spec names it both "Admin → Settings → Languages, tools & code
+  quality → Runtimes" and "Admin → Runtimes → Report"; the settings pages are generic
+  registry forms, and a catalogue with actions reads better as a page of its own, like
+  Templates. The store and download-host settings stay in that settings category.
+- **Who sees what**: the list needs `policies.read` (as the API); checking, importing
+  and status changes need `settings.manage`, so a policy editor or auditor sees no
+  buttons.
+- **Checksum field**: prefilled with upstream's checksum and editable, so an admin can
+  give one from the firm's Artifactory; the page sends `sha256` or `sha512` by length.
+- **End of life**: the 90-day warning is bold text with the days left, not a colour
+  alone. The report (versions by group, deprecated and blocked use) is 20d2.
+
+## D-419: The runtime report (§12.22)
+
+- **Permission**: `igloos.read_all`, not `policies.read`, because it names igloos and
+  their owners. It covers the owners that permission reaches (global, cost centres or
+  groups, the same filter as the users list), so a scoped helpdesk sees only its people.
+- **By group** uses `member_groups_of`: direct members and members through linked Entra
+  or GitHub groups, without walking up to parent groups. An igloo counts in each of its
+  owner's groups; owners in no group are not listed by group but still appear under
+  deprecated or blocked use.
+- **End of life** comes from the catalogue the page already reads: published, not
+  blocked, end of life 90 days away or less, including past dates. No extra query.
+- **Mock**: no igloo has runtimes installed until 20e, so the usage sections show their
+  empty states; a Go test covers the queries with installed runtimes.
+
+## D-420: Serving the runtime store to igloos (§12.22)
+
+- **Pull over the internal listener**, as the spec says: the agent fetches
+  `GET /internal/runtimes/{sha256}` rather than Iglu pushing the file to the agent.
+- **Who may download**: the agent's own token (the one enrolment returns for calls to
+  Iglu, kept only as `igloos.agent_token_hash`), from the address of the igloo that
+  holds it. This is the first agent-to-Iglu call after enrolment; the control token,
+  which Iglu presents to the agent, does not work here.
+- **What is served**: artifacts of published versions that are not blocked, looked up
+  by SHA-256, and only where the stored ref is itself a bare SHA-256, so no path from
+  the database is ever joined unchecked. Whether this igloo's policy allows the version
+  is decided by Iglu when it tells the agent what to install (20e3), not here: the
+  artifacts are not secret, and an agent that asks for another version gains nothing
+  it could not get from upstream.
+- **Logs, not audit**: each download is logged with `event=runtime.download` and the
+  igloo; the install itself is audited at apply time (spec: rollouts and per-igloo
+  upgrades are audited).
+
+## D-421: Installing runtimes in igloos with mise (§12.22)
+
+- **mise checked on the shipped version (2026.12.14)**, offline, as the spec asks:
+  `mise link --force <tool>@<version> <folder>` registers a local folder as an
+  installed version (a symlink under `MISE_DATA_DIR/installs`); `[tools]` in
+  `/etc/mise/config.toml` sets the system default; `mise reshim` writes the shims.
+  This works, with working shims, for python, node, java, go, rust, uv, ruff,
+  prettier and pre-commit.
+- **Where mise falls short**: `r` is not in mise's registry; a linked `dotnet` shows
+  as "missing" (its backend keeps one shared root); Quarto's aqua backend links but
+  makes no shims offline; `path:` versions make no shims. For these the agent puts the
+  default version on `PATH` itself (`DOTNET_ROOT` for .NET); repo pins for them are
+  20f's job. Recorded rather than forcing mise to download plugins.
+- **No downloads by mise**: `MISE_AUTO_INSTALL=0` and `MISE_OFFLINE=1` for the agent
+  and every shell, and `MISE_DATA_DIR=/opt/iglu/mise` so links and shims are shared by
+  all users.
+- **Unpacking**: GNU tar (Python, Node and Rust ship `.tar.xz` or `.tar.gz`; Go's
+  standard library has no xz) with `--no-same-owner`; GNU tar refuses members that
+  leave the folder, and a test proves it. A single top folder is the version (most
+  builds; Posit's R is `<version>/`, and its `bin/R` finds its home with `readlink`, so
+  it runs from anywhere); otherwise the whole archive is (.NET). Rust runs its own
+  `install.sh --prefix=<folder> --without=rust-docs,rust-docs-json-preview
+  --disable-ldconfig` (options read from the 1.92.0 installer).
+- **Idempotent**: a `.iglu-sha256` marker in each version folder; an apply skips
+  versions already unpacked from the same artifact.
+
+## D-422: The Languages picker and installing at first configure (§12.22)
+
+- **The choice is its own field, not `runtimes.allowed`.** `runtimes.allowed` is an
+  igloo setting meaning what the igloo *may* use (repo pins rely on it, 20f); the
+  picker's choice is a concrete version per language, sent as `runtimes` on Create and
+  kept in `igloos.runtimes_json` (migration 00304) until the first configure records
+  it in `igloo_runtimes`. This matches `.iglu.yml`'s `runtimes: {python: "3.12"}`.
+- **Pattern rule**: a pattern matches the version, a glob, or whole leading parts
+  (`3.12` matches 3.12.8 but `3.1` does not). The same rule reads `runtimes.defaults`;
+  the newest matching offered version is the default.
+- **Offered**: published, not blocked, allowed. Deprecated versions are offered with
+  a warning (the spec warns rather than hides them). Tools appear too, as they share
+  the catalogue.
+- **Leaving `runtimes` out installs every default**, so API callers get the policy's
+  versions; `{}` installs none. A version not offered is a 422 violation on field
+  `runtimes`, recorded with the other violations as `settings.tamper`.
+- **Installed before the base snapshot**, so Reset keeps the languages. A version
+  blocked after Create is skipped and logged rather than failing the build; the
+  blocked-version switch (20g) handles igloos that already have one.
+- **Move to new template keeps the old igloo's versions**, checked again; if one is
+  no longer allowed the move is refused with the violation. shortcut: no fallback to
+  the nearest allowed version yet; that arrives with 20g's nearest-version logic.
+
+## D-423: A Jupyter kernel for each Python and R version (§12.22)
+
+- **The kernel package comes from the firm's registries.** python-build-standalone and
+  Posit's R builds ship without `ipykernel` or `IRkernel`. The agent adds them with the
+  version's own pip (`python3 -m pip install ipykernel`) or R
+  (`install.packages("IRkernel", lib = .Library)`), using the package profiles' pip.conf
+  and Rprofile.site and the egress proxy's environment (`/etc/iglu/proxy.env`). Bundling
+  the packages into the store's artifacts would need Iglu to repackage upstream builds,
+  which breaks their published checksums.
+- **The kernel spec is written by the agent** (`kernel.json` under
+  `/usr/local/share/jupyter/kernels/<lang>-<version>`), not by `jupyter kernelspec`, so it
+  works whatever Jupyter the template carries. Python runs `-m ipykernel_launcher`, R runs
+  `IRkernel::main()` with `R_PROFILE` set.
+- **No kernel is not a failure**: the language works without one. The agent reports the
+  versions with none (`no_kernel`) and Iglu logs `runtime.no_kernel`.
+- **Checked**: unit tests with stand-in programs cover the commands, the proxy
+  environment and the kernel files. A real `pip install ipykernel` into a
+  python-build-standalone 3.12.8 build was not run from the build container (its
+  automation policy refused the package download), so the first real igloo is the
+  check of that step.
+
+## D-424: Honouring repository pins (§12.22)
+
+- **mise does the per-folder switching.** Checked on mise 2026.12.14 offline: its
+  idiomatic files (`.python-version`, `.nvmrc`, …) are off by default and are turned on
+  with `[settings] idiomatic_version_file_enable_tools` in the system config; it reads
+  go.mod's `toolchain` line itself; `.python-version` `3.12` resolves to an installed
+  3.12.8; `.mise.local.toml` wins over `.python-version`. A pinned version that is not
+  installed makes mise warn and fall back to the program on PATH, so Iglu installs the
+  resolved version.
+- **When**: pins are read by the agent right after a clone and sent back with the
+  clone's answer; Iglu resolves them and installs in the same action. "On demand" for a
+  pin changed later in the repository waits for a re-read (20f2).
+- **Fallback**: the nearest allowed version shares the most leading version parts with
+  the pin, newest on a tie. The override is a `.mise.local.toml` written by the agent as
+  the dev user (so a link in the repository reaches only their own files), excluded from
+  git in `.git/info/exclude`; a file of the person's own is never replaced.
+- **The warning** is an owner notice (`igloo.runtime_fallback`) linking to the igloo,
+  whose Edit settings offer Request access on Language versions. The terminal and
+  extension warnings wait for the extension (§12.20).
+- **Scope**: Python, Node.js, Java, Go and Rust, which mise switches per folder. R and
+  .NET (`global.json` needs SDKs in one root) are read and reported but not honoured yet.
+
+
+## D-425: The grace period of a blocked language version (§12.22)
+
+- **Clock**: `runtimes.block_grace_days` (default 14, global) counts from the version's
+  `blocked_at`, set the first time it is blocked and kept if it is blocked again.
+- **Warnings** come from the reconcile loop: one `igloo.runtime_blocked` notice per
+  igloo, version and block, sent once (`SendOnce`), naming the day the switch is due.
+  The spec asks for owners to be notified; a notice is the channel every other igloo
+  rule uses.
+- **The switch waits for a start.** The spec says "at their next start", so a running
+  igloo is never switched; it may run past the grace period. Before the container
+  starts, Iglu takes an autosave of the stopped disk (consistent, and pruned with the
+  other autosaves) as the spec's snapshot. If the save point fails, the start fails.
+- **Nearest allowed version** uses the pin rule of D-424: the version the igloo's
+  `runtimes.allowed` offers that shares the most leading parts with the blocked one,
+  newest on a tie (3.12.7 → 3.12.8 before 3.13.1). It becomes the default wherever the
+  blocked one was. A language with nothing allowed left loses the blocked version only.
+- **The blocked version is removed**, not just demoted, since a block is usually a
+  security issue: the agent's `POST /runtimes/apply` gained `remove`. Checked on mise
+  2026.12.14 offline: `mise uninstall <tool>@<version>` on a version made with
+  `mise link` removes the link and its aliases and leaves the linked folder, and exits 0
+  for a version not installed; the agent then deletes the folder and the kernel, and the
+  usual `mise reshim` drops the shims.
+- **Audit** `igloo.runtime.forced_switch` (the versions swapped), plus a second notice
+  saying what changed and that the save point is kept.
+- **Not yet**: the mock seeds no igloos at all, and a blocked version cannot be chosen,
+  so the mock has no "igloo inside its grace period" (§30) until mock igloos are seeded
+  (STATUS 20g1). Go tests cover the warning and the switch on the fake Proxmox.

@@ -194,6 +194,7 @@ const adminSections = [
   { name: 'Registry profiles', to: '/admin/package-profiles', needs: 'policies.read', under: '/admin/package-profiles' },
   { name: 'CA bundles', to: '/admin/ca-bundles', needs: 'policies.read', under: '/admin/ca-bundles' },
   { name: 'Templates', to: '/admin/templates', needs: 'policies.read', under: '/admin/templates' },
+  { name: 'Runtimes', to: '/admin/runtimes', needs: 'policies.read', under: '/admin/runtimes' },
   { name: 'Overrides', to: '/admin/overrides', needs: 'policies.read', under: '/admin/overrides' },
   { name: 'Settings', to: '/admin/settings', needs: 'system.read', under: '/admin/settings' },
   { name: 'Live', to: '/admin/live', needs: 'ops.live.view', under: '/admin/live' },

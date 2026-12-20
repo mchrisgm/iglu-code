@@ -48,6 +48,7 @@ var mergedColumns = map[string]string{
 	"group_members.added_by":        "kept",
 	"access_requests.decided_by":    "kept",
 	"grants.granted_by":             "kept",
+	"runtimes.published_by":         "kept",
 	// The same person's changes, so they stay theirs: approving one of them
 	// is still refused to the kept account.
 	"change_requests.author_id":  "moved",

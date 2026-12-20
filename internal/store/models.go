@@ -237,6 +237,8 @@ type Igloo struct {
 	ExpiresAt            pgtype.Timestamptz
 	AgentControlSealed   []byte
 	ShortID              pgtype.Text
+	MovedFrom            pgtype.UUID
+	RuntimesJson         []byte
 }
 
 type IglooEvent struct {
@@ -263,6 +265,14 @@ type IglooPreset struct {
 	TemplateID string
 	Settings   []byte
 	UpdatedAt  pgtype.Timestamptz
+}
+
+type IglooRuntime struct {
+	IglooID     pgtype.UUID
+	Lang        string
+	Version     string
+	Source      string
+	InstalledAt pgtype.Timestamptz
 }
 
 type InternalCa struct {
@@ -387,6 +397,24 @@ type RoleAssignment struct {
 type RoleParent struct {
 	RoleID       pgtype.UUID
 	ParentRoleID pgtype.UUID
+}
+
+type Runtime struct {
+	Lang            string
+	Version         string
+	Status          string
+	ArtifactRef     string
+	Sha256          string
+	SignatureOk     bool
+	EolDate         pgtype.Date
+	Notes           string
+	PublishedAt     pgtype.Timestamptz
+	PublishedBy     pgtype.UUID
+	ChangeRequestID pgtype.UUID
+	BlockedAt       pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	ScanJson        []byte
+	ScannedAt       pgtype.Timestamptz
 }
 
 type SecretsCatalog struct {

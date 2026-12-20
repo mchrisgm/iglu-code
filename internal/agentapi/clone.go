@@ -33,12 +33,19 @@ type CloneRequest struct {
 // Cloned is the answer to POST /clone.
 type Cloned struct {
 	Dir string `json:"dir"`
+	// Pins are the language versions the repository pins in its top
+	// folder (.mise.toml, .tool-versions, .python-version, .nvmrc, go.mod's
+	// toolchain, global.json), lang to version (spec §12.22).
+	Pins map[string]string `json:"pins,omitempty"`
 }
 
 var (
 	dirName    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$`)
 	branchName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._/-]{0,249}$`)
 )
+
+// ValidDir says whether dir is one plain folder name under the work folder.
+func ValidDir(dir string) bool { return dirName.MatchString(dir) && dir != "." && dir != ".." }
 
 // Check refuses a request the agent must not run: anything but a plain
 // https address, a folder that is not one plain name, a branch git could

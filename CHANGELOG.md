@@ -442,3 +442,32 @@ Iglu has no release yet. Progress towards the first one is tracked in
   version of their igloo's template exists.
 - **Patch now** on a running igloo installs its Debian security updates through the
   proxy or mirror and tells the owner which packages changed.
+- **Move to new version** makes a new igloo from the newer template version with the
+  same settings and copies the work folder into it (at most `igloos.migrate_max_gb`,
+  default 20 GB), then offers to delete the old igloo. Stopped igloos move too, even
+  one whose template version is blocked past its grace period.
+- The runtime catalogue: admins list language and tool versions and publish,
+  deprecate or block them, and import a version into the runtime store
+  (`runtimes.store_dir`) from an allowed host (`runtimes.download_hosts`), kept only
+  when its SHA-256 matches upstream's published checksum and, for Node.js, Java and
+  Rust, upstream's OpenPGP signature checks out against the release keys shipped with
+  Iglu. Imports are scanned with the host's Trivy, and a version is published only
+  with a scan that has no fixable finding at `templates.vuln_block_severity`.
+  **Check for updates** lists the newer Python, Node.js, Java, Go, R, .NET and Rust
+  builds upstream offers, ready to import (.NET with its SHA-512, which imports
+  accept; R without a checksum, since Posit publishes none). The **Admin → Runtimes**
+  page shows the catalogue with end-of-life warnings and scans, checks upstream,
+  imports and publishes; its **Report** lists igloos on deprecated or blocked
+  versions, versions ending within 90 days and versions in use by group. Enrolled
+  igloos download published runtimes from the store on the internal listener, and
+  the agent installs them side by side under `/opt/iglu/runtimes` with mise as the
+  version switcher. The new-igloo dialog's **Languages** picker offers the versions a
+  person's policies allow (`runtimes.allowed`), with `runtimes.defaults` picked first,
+  and the igloo's first configure installs them before its base snapshot. Each
+  installed Python and R version gets its own Jupyter kernel. A cloned repository's
+  pinned versions (`.mise.toml`, `.tool-versions`, `.python-version`, `.nvmrc`, go.mod's
+  toolchain) are installed when allowed; otherwise the repository uses the nearest
+  allowed version and the owner gets a notice. A blocked version gets a grace period
+  (`runtimes.block_grace_days`, default 14) with a notice to each owner; afterwards
+  the igloo's next start takes a save point, then switches to the nearest allowed
+  version and removes the blocked one.

@@ -22,6 +22,8 @@ import { Policies, PolicyPage } from './pages/Policies'
 import { EgressSetPage, EgressSets } from './pages/EgressSets'
 import { CABundlePage, CABundles } from './pages/CABundles'
 import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
+import { RuntimeReport } from './pages/RuntimeReport'
+import { Runtimes } from './pages/Runtimes'
 import { Templates } from './pages/Templates'
 import { PackageRegistries, PackageRegistryPage } from './pages/PackageRegistries'
 import { OverridePage, Overrides } from './pages/Overrides'
@@ -70,6 +72,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/package-profiles" element={<PackageProfiles />} />
           <Route path="admin/package-profiles/:id" element={<PackageProfilePage />} />
           <Route path="admin/templates" element={<Templates />} />
+          <Route path="admin/runtimes" element={<Runtimes />} />
+          <Route path="admin/runtimes/report" element={<RuntimeReport />} />
           <Route path="admin/overrides" element={<Overrides />} />
           <Route path="admin/overrides/:user" element={<OverridePage />} />
           <Route path="admin/audit" element={<Audit />} />

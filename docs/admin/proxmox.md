@@ -143,7 +143,8 @@ It then serves HTTPS on port 8081 and accepts a call only when it comes from
 `network.iglu_internal_ip`, carries Iglu's token and is stamped within 60 seconds of
 the igloo's clock. Iglu, for its part, trusts only the certificate the agent named at
 enrolment. Today the agent answers `GET /status`, `POST /heartbeat`, `POST /sync`,
-`POST /apply-config`, `POST /clone` and `POST /patch`; it never runs a command Iglu names. It logs to the journal.
+`POST /apply-config`, `POST /clone`, `POST /patch`, `GET /work-archive` and
+`POST /work-archive`; it never runs a command Iglu names. It logs to the journal.
 
 `POST /apply-config` writes code-server's configuration to
 `/etc/iglu/code-server.yaml`, so the template's `code-server.service` must run as `dev`
@@ -200,6 +201,14 @@ as root, which installs the updates from the security origins the template's
 `unattended-upgrades` is set up for, through the egress proxy or the firm's apt mirror
 (the files `apply-config` wrote). It compares `dpkg-query` before and after and answers
 with the packages that changed. It may take up to 10 minutes.
+
+`GET /work-archive` and `POST /work-archive` carry `/home/dev/work` from one igloo to
+another for "Move to new template" (spec §12.7). The first streams the folder as a tar
+of folders, files and symbolic links (sockets, pipes and devices stay behind, owners are
+dropped) and says in `X-Iglu-Work-Bytes` how many bytes of file content follow. The
+second unpacks such a tar into the work folder as `dev`'s files. It refuses a name that
+leaves the folder or passes through a symbolic link, anything that already exists, and
+every other entry type (hard links, devices), and keeps only permission bits.
 
 Every minute, and at once when groups, policies, overrides, grants or settings change,
 Iglu reconciles each running igloo, eight at a time and from one Iglu instance at a

@@ -9,6 +9,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/runtimes"
 )
 
 func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
@@ -50,8 +51,26 @@ func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	s.runtimes = runtimes.New(pool)
+	if _, err := pool.Exec(t.Context(), strings.ReplaceAll(`
+		INSERT INTO runtimes (lang, version, status, artifact_ref, sha256, signature_ok, published_at) VALUES
+			('python', '3.12.8', 'current', $1, $1, false, now()), ('python', '3.13.1', 'supported', $1, $1, false, now()),
+			('python', '3.11.11', 'deprecated', $1, $1, false, now()), ('python', '3.12.7', 'blocked', $1, $1, false, now()),
+			('node', '22.12.0', 'supported', $1, $1, false, NULL);
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Langs', 'grant',
+			'{"runtimes.allowed": {"python": ["3.12.*", "3.13"], "node": ["22"]}, "runtimes.defaults": {"python": "3.12"}}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`, "$1", "'"+strings.Repeat("b", 64)+"'")); err != nil {
+		t.Fatal(err)
+	}
+
 	rec := send(s, http.MethodGet, "/api/igloos/choices", "", dave)
 	choices := decode[IglooChoices](t, rec)
+	// Allowed, published and not blocked: 3.11 is not allowed, 3.12.7 is
+	// blocked and Node 22 unpublished.
+	if len(choices.Languages) != 1 || choices.Languages[0].Lang != "python" || choices.Languages[0].Default == nil || *choices.Languages[0].Default != "3.12.8" ||
+		len(choices.Languages[0].Versions) != 2 || choices.Languages[0].Versions[0].Version != "3.13.1" {
+		t.Errorf("languages = %+v", choices.Languages)
+	}
 	if rec.Code != http.StatusOK || choices.Counts.MaxIgloos != 2 || choices.Counts.MaxRunning != 1 || choices.Counts.Igloos != 0 || len(choices.Templates) != 3 {
 		t.Fatalf("choices = %d %+v", rec.Code, choices)
 	}
@@ -88,8 +107,9 @@ func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
 	}
 
 	// Beyond the entitlement: refused with each violation, and recorded.
-	rec = sendJSONKeyed(s, "/api/igloos", "", `{"name":"risk-model","template_id":"gpu","settings":{"igloos.cores":8}}`, dave)
-	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"field":"igloos.cores"`) || !strings.Contains(rec.Body.String(), `"field":"template_id"`) {
+	rec = sendJSONKeyed(s, "/api/igloos", "", `{"name":"risk-model","template_id":"gpu","settings":{"igloos.cores":8},"runtimes":{"python":"3.11.11"}}`, dave)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"field":"igloos.cores"`) || !strings.Contains(rec.Body.String(), `"field":"template_id"`) ||
+		!strings.Contains(rec.Body.String(), `"field":"runtimes"`) {
 		t.Fatalf("tampered = %d %s", rec.Code, rec.Body)
 	}
 	var tampered int
@@ -110,9 +130,10 @@ func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
 	if other := sendJSONKeyed(s, "/api/igloos", "new-1", strings.Replace(body, "risk-model", "other", 1), dave); other.Code != http.StatusUnprocessableEntity {
 		t.Errorf("same key, other body = %d %s", other.Code, other.Body)
 	}
-	var cores string
-	if err := pool.QueryRow(t.Context(), "SELECT settings_json->>'igloos.cores' FROM igloos WHERE name = 'risk-model'").Scan(&cores); err != nil || cores != "2" {
-		t.Fatalf("stored cores %q, %v", cores, err)
+	var cores, chosen string
+	if err := pool.QueryRow(t.Context(), "SELECT settings_json->>'igloos.cores', runtimes_json::text FROM igloos WHERE name = 'risk-model'").Scan(&cores, &chosen); err != nil ||
+		cores != "2" || chosen != `{"python": {"source": "policy", "version": "3.12.8"}}` {
+		t.Fatalf("stored cores %q, languages %s, %v", cores, chosen, err)
 	}
 
 	for _, c := range []struct {
@@ -123,6 +144,7 @@ func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
 		{`{"name":"Bad Name","template_id":"base","settings":{}}`, http.StatusBadRequest},
 		{`{"name":"third","template_id":"base","repos":[{"provider":"github","repo":"firm/secret"}],"settings":{}}`, http.StatusNotFound},
 		{`{"name":"third","template_id":"base","settings":[]}`, http.StatusBadRequest},
+		{`{"name":"third","template_id":"base","settings":{},"runtimes":{"node":"22.12.0"}}`, http.StatusUnprocessableEntity}, // unpublished
 	} {
 		if rec := sendJSONKeyed(s, "/api/igloos", "", c.body, dave); rec.Code != c.want {
 			t.Errorf("%s = %d %s, want %d", c.body, rec.Code, rec.Body, c.want)

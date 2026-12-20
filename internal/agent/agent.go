@@ -48,6 +48,10 @@ type Server struct {
 	Journal Journal
 	// Patch is how the security upgrade runs.
 	Patch Patcher
+	// Work is the folder "Move to new template" carries across.
+	Work Work
+	// Runtimes installs language versions from the runtime store.
+	Runtimes Runtimes
 
 	locks lockState
 }
@@ -68,6 +72,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /disk-usage", s.diskUsage)
 	mux.HandleFunc("GET /logs/stream", s.logStream)
 	mux.HandleFunc("POST /patch", s.patch)
+	mux.HandleFunc("POST /runtimes/apply", s.applyRuntimes)
+	mux.HandleFunc("GET /work-archive", s.archive)
+	mux.HandleFunc("POST /work-archive", s.restore)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if reason := agentapi.Authorize(r, s.Iglu, s.ControlHash, s.Now()); reason != "" {
 			slog.Warn("a call to the agent was refused", "from", r.RemoteAddr, "path", r.URL.Path, "reason", reason)

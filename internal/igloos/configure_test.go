@@ -12,12 +12,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
+	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 // dialled records how Iglu reached the agent.
@@ -36,6 +38,16 @@ type dialled struct {
 	patched       int
 	patch         agentapi.Patched
 	patchErr      error
+	workSize      int64
+	workErr       error
+	restored      []agentapi.Restored
+	runtimes      []agentapi.RuntimesRequest
+	pins          map[string]string
+}
+
+func (d *dialled) ApplyRuntimes(ctx context.Context, req agentapi.RuntimesRequest) (agentapi.RuntimesApplied, error) {
+	d.runtimes = append(d.runtimes, req)
+	return agentapi.Fake{}.ApplyRuntimes(ctx, req)
 }
 
 func (d *dialled) Sync(context.Context) error {
@@ -123,6 +135,53 @@ func TestAnEnrolledIglooIsConfiguredSnapshottedAndRunning(t *testing.T) {
 	}
 	if took, err := p.Next(ctx); err != nil || took {
 		t.Errorf("a running igloo was taken again: %v %v", took, err)
+	}
+}
+
+func TestTheChosenLanguagesAreInstalledBeforeTheBaseSnapshot(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	d := &dialled{}
+	id, _, p := f.enrolled(t, d)
+	sum := strings.Repeat("a", 64)
+	for _, r := range [][2]string{{"python", "3.12.8"}, {"node", "22.12.0"}} {
+		if err := store.New(f.pool).UpsertRuntime(ctx, store.UpsertRuntimeParams{Lang: r[0], Version: r[1], ArtifactRef: sum, Sha256: sum}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Python is published; Node was blocked after it was chosen.
+	if _, err := f.pool.Exec(ctx, `UPDATE runtimes SET published_at = now(), status = CASE lang WHEN 'node' THEN 'blocked' ELSE 'current' END`); err != nil {
+		t.Fatal(err)
+	}
+	chosen := `{"python":{"version":"3.12.8","source":"policy"},"node":{"version":"22.12.0","source":"user"}}`
+	if _, err := f.pool.Exec(ctx, "UPDATE igloos SET runtimes_json = $2 WHERE id = $1", id, chosen); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := p.Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if status, reason := f.statusOf(t, id); status != "running" {
+		t.Fatalf("status %s (%s)", status, reason)
+	}
+	want := agentapi.RuntimesRequest{Runtimes: []agentapi.Runtime{{Lang: "python", Version: "3.12.8", SHA256: sum}}, Defaults: map[string]string{"python": "3.12.8"}}
+	if len(d.runtimes) != 1 || !reflect.DeepEqual(d.runtimes[0], want) {
+		t.Errorf("the agent was asked for %+v", d.runtimes)
+	}
+	var recorded []string
+	rows, err := f.pool.Query(ctx, "SELECT lang || '@' || version || ' ' || source FROM igloo_runtimes WHERE igloo_id = $1", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recorded, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil || !slices.Equal(recorded, []string{"python@3.12.8 policy"}) {
+		t.Errorf("recorded %v, %v", recorded, err)
+	}
+	var steps []any
+	for _, e := range f.events(t, id, "provision.step") {
+		steps = append(steps, e["step"])
+	}
+	if !slices.Equal(steps[len(steps)-3:], []any{"settings", "runtimes", "snapshot"}) {
+		t.Errorf("steps %v", steps)
 	}
 }
 
