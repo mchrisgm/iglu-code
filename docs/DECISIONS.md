@@ -4279,3 +4279,28 @@ has some forty admin operations in scope, each with its own validation and refus
   kinds today and as many again by the end of P1, each needing both kept in step with
   the direct path. **Rejected: validating only at approval.** The author would learn
   of a mistake from the approver, days later.
+
+## D-400: template versions, slices and the status API (§12.7)
+
+Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1
+rows 13, 20 and 21 in parallel with the other P1 rows.
+
+- **Slices.** 13a the version list and status API; 13b vulnerability scan import,
+  `VULN_BLOCK_SEVERITY` and the admin alert; 13c `scripts/build-template.sh` and
+  `scripts/scan-template.sh` with manifest and SBOM import; 13d the admin Templates
+  page; 13e version badges, vulnerability counts and the version choice in the
+  dialog, "Update available" and the blocked banner on the Dashboard; 13f "Patch
+  now"; 13g "Move to new template"; 13h Packer VM templates and
+  `iglu-admin template build`.
+- **Reading needs `policies.read`**, like the other catalogues: a version's row holds
+  no key (only the key's hash is stored, and it is not returned), and policy editors
+  choose templates. Changing a status needs `catalog.templates.manage` and step-up.
+- **A status change applies at once.** §12.7 puts template changes under change
+  approval, which is row 7 (§13.1); when that lands the status change becomes a
+  change request, as settings do (D-067). It is audited as `template.status`.
+- **The grace period restarts on a second block.** `blocked_at` is kept while a
+  version stays blocked and cleared when it is not, so unblocking and blocking again
+  gives owners the full `igloos.blocked_template_grace_days` again.
+- **`min_role` is stored but not yet read.** The spec lists the column and says
+  nothing else about it; `igloos.allowed_templates` already decides who may use a
+  template. It gets its meaning with the dialog slice (13e).
