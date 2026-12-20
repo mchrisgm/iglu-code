@@ -206,20 +206,27 @@ func (q *Queries) ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyK
 }
 
 const claimQueuedIgloo = `-- name: ClaimQueuedIgloo :one
-UPDATE igloos SET status = 'creating', status_detail = '', error = '', status_at = now()
-WHERE id = (
-    SELECT id FROM igloos WHERE status = 'queued' ORDER BY created_at, id
+WITH next AS (
+    SELECT id, status_at FROM igloos WHERE status = 'queued' ORDER BY created_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-RETURNING id
+UPDATE igloos i SET status = 'creating', status_detail = '', error = '', status_at = now()
+FROM next WHERE i.id = next.id
+RETURNING i.id, extract(epoch FROM now() - next.status_at)::float8 AS waited_seconds
 `
+
+type ClaimQueuedIglooRow struct {
+	ID            pgtype.UUID
+	WaitedSeconds float64
+}
 
 // Takes the igloo that has waited longest off the provision queue. SKIP
 // LOCKED lets every Iglu instance take a different one.
-func (q *Queries) ClaimQueuedIgloo(ctx context.Context) (pgtype.UUID, error) {
+// waited_seconds is how long it was queued, for /metrics (spec §19.2).
+func (q *Queries) ClaimQueuedIgloo(ctx context.Context) (ClaimQueuedIglooRow, error) {
 	row := q.db.QueryRow(ctx, claimQueuedIgloo)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
+	var i ClaimQueuedIglooRow
+	err := row.Scan(&i.ID, &i.WaitedSeconds)
+	return i, err
 }
 
 const countIgloosOf = `-- name: CountIgloosOf :one

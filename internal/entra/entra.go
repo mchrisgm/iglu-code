@@ -22,6 +22,7 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 )
 
 // DefaultAuthority is Microsoft's public cloud sign-in host.
@@ -105,7 +106,12 @@ func New(cfg Config) *Provider {
 			// check the account later; User.Read is for the Graph profile.
 			Scopes: scopes,
 		},
-		client: &http.Client{Timeout: 10 * time.Second},
+		client: &http.Client{Timeout: 10 * time.Second, Transport: metrics.Transport{System: func(r *http.Request) string {
+			if strings.HasPrefix(graph, r.URL.Scheme+"://"+r.URL.Host) {
+				return metrics.Graph
+			}
+			return metrics.Entra
+		}}},
 	}
 }
 

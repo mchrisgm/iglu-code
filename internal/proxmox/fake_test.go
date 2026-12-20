@@ -107,3 +107,35 @@ func TestFakeRollsBackOnlyToTheMostRecentSnapshot(t *testing.T) {
 		t.Errorf("snapshots %+v, %v", got, err)
 	}
 }
+
+func TestFakeRRDDataIsSteadyAndQuietWhenStopped(t *testing.T) {
+	ctx := context.Background()
+	f := NewFake(9000)
+	upid, err := f.Clone(ctx, CloneRequest{Node: FakeNode, Template: 9000, NewID: 20001, Hostname: "iglu-x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Wait(ctx, upid); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Configure(ctx, FakeNode, 20001, url.Values{"cores": {"2"}, "memory": {"4096"}}); err != nil {
+		t.Fatal(err)
+	}
+	stopped, err := f.RRDData(ctx, FakeNode, 20001, "hour")
+	if err != nil || len(stopped) != 60 {
+		t.Fatalf("hour = %d points, %v", len(stopped), err)
+	}
+	last := stopped[len(stopped)-1]
+	if *last.CPU != 0 || *last.NetIn != 0 || *last.MaxMem != 4096<<20 || *last.MaxCPU != 2 {
+		t.Errorf("stopped sample %+v", last)
+	}
+	if stopped[1].Time-stopped[0].Time != 60 {
+		t.Errorf("hour samples are %d s apart", stopped[1].Time-stopped[0].Time)
+	}
+	if _, err := f.RRDData(ctx, FakeNode, 20001, "fortnight"); err == nil {
+		t.Error("an unknown timeframe was accepted")
+	}
+	if _, err := f.RRDData(ctx, FakeNode, 99999, "hour"); err == nil {
+		t.Error("a missing container answered")
+	}
+}

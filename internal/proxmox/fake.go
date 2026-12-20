@@ -3,6 +3,7 @@ package proxmox
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -420,6 +421,49 @@ func (f *Fake) DeleteFirewallRule(_ context.Context, node string, vmid int, pos 
 	}
 	c.Rules = append(c.Rules[:pos], c.Rules[pos+1:]...)
 	return nil
+}
+
+// fakeRRD is each timeframe's sample period and count, as Proxmox kept them
+// before version 9: small enough for a quick demo page.
+var fakeRRD = map[string][2]int64{"hour": {60, 60}, "day": {1800, 70}, "week": {10800, 70}}
+
+// RRDData implements API with smooth made-up series that depend only on the
+// container and the time, so two reads in a row agree (spec §30). A stopped
+// container uses no CPU, memory or network; its disk stays.
+func (f *Fake) RRDData(_ context.Context, node string, vmid int, timeframe string) ([]RRDPoint, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, err := f.container("GET rrddata", node, vmid)
+	if err != nil {
+		return nil, err
+	}
+	period, ok := fakeRRD[timeframe]
+	if !ok {
+		return nil, &Error{Kind: Invalid, Op: "GET rrddata", Fields: map[string]string{"timeframe": "value '" + timeframe + "' does not have a value in the enumeration 'hour, day, week, month, year'"}}
+	}
+	cores, _ := strconv.ParseFloat(c.Config.Get("cores"), 64)
+	memMiB, _ := strconv.ParseFloat(c.Config.Get("memory"), 64)
+	diskGiB, _ := strconv.ParseFloat(strings.TrimSuffix(c.Disks["rootfs"], "G"), 64)
+	maxMem, maxDisk := memMiB*(1<<20), diskGiB*(1<<30)
+	running := 0.0
+	if c.Status == "running" {
+		running = 1
+	}
+	step, count := period[0], period[1]
+	end := step * (time.Now().Unix() / step)
+	out := make([]RRDPoint, 0, count)
+	for t := end - step*(count-1); t <= end; t += step {
+		wave := func(every, phase float64) float64 { return (1 + math.Sin(float64(t)/every+float64(vmid)+phase)) / 2 }
+		v := func(x float64) *float64 { return &x }
+		out = append(out, RRDPoint{
+			Time: t, CPU: v(running * (0.05 + 0.4*wave(900, 0)*wave(5400, 1))), MaxCPU: v(cores),
+			Mem: v(running * maxMem * (0.3 + 0.3*wave(3600, 2))), MaxMem: v(maxMem),
+			Disk: v(maxDisk * (0.25 + 0.02*wave(86400, 3))), MaxDisk: v(maxDisk),
+			NetIn: v(running * 40e3 * wave(600, 4)), NetOut: v(running * 8e3 * wave(700, 5)),
+			DiskRead: v(running * 20e3 * wave(1200, 6)), DiskWrite: v(running * 60e3 * wave(800, 7)),
+		})
+	}
+	return out, nil
 }
 
 var _ API = (*Fake)(nil)

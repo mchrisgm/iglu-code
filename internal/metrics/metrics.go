@@ -48,6 +48,7 @@ type Metrics struct {
 func New(state func(context.Context) (State, error)) *Metrics {
 	reg := prometheus.NewRegistry()
 	reg.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}), stateCollector{state})
+	reg.MustRegister(events()...)
 	return &Metrics{Registry: reg}
 }
 

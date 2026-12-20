@@ -47,11 +47,13 @@ RETURNING id;
 -- name: ClaimQueuedIgloo :one
 -- Takes the igloo that has waited longest off the provision queue. SKIP
 -- LOCKED lets every Iglu instance take a different one.
-UPDATE igloos SET status = 'creating', status_detail = '', error = '', status_at = now()
-WHERE id = (
-    SELECT id FROM igloos WHERE status = 'queued' ORDER BY created_at, id
+-- waited_seconds is how long it was queued, for /metrics (spec §19.2).
+WITH next AS (
+    SELECT id, status_at FROM igloos WHERE status = 'queued' ORDER BY created_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-RETURNING id;
+UPDATE igloos i SET status = 'creating', status_detail = '', error = '', status_at = now()
+FROM next WHERE i.id = next.id
+RETURNING i.id, extract(epoch FROM now() - next.status_at)::float8 AS waited_seconds;
 
 -- name: ProvisionPlan :one
 -- What provisioning needs to know about one igloo and its template.

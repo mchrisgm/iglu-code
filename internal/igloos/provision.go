@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -92,10 +93,11 @@ func (p *Provisioner) Run(ctx context.Context) {
 // reason, not an error here.
 func (p *Provisioner) Next(ctx context.Context) (bool, error) {
 	q := store.New(p.svc.pool)
-	id, err := q.ClaimQueuedIgloo(ctx)
+	claimed, err := q.ClaimQueuedIgloo(ctx)
 	switch {
 	case err == nil:
-		b := &build{p: p, id: id, status: "creating", step: "plan"}
+		metrics.QueueWait.Observe(claimed.WaitedSeconds)
+		b := &build{p: p, id: claimed.ID, status: "creating", step: "plan"}
 		if err := b.run(ctx); err != nil {
 			b.fail(ctx, err)
 		}
@@ -143,7 +145,9 @@ func (b *build) do(ctx context.Context, step, detail string, f func() error) err
 	if err := f(); err != nil {
 		return err
 	}
-	return b.event(ctx, "provision.step", map[string]any{"step": step, "ms": time.Since(start).Milliseconds()})
+	took := time.Since(start)
+	metrics.ProvisionDuration.WithLabelValues(step).Observe(took.Seconds())
+	return b.event(ctx, "provision.step", map[string]any{"step": step, "ms": took.Milliseconds()})
 }
 
 func (b *build) event(ctx context.Context, kind string, data map[string]any) error {

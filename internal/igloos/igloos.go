@@ -70,6 +70,8 @@ type Service struct {
 	// agentWait is how long Iglu waits for an agent that has just started to
 	// answer, asking every retry.
 	agentWait, retry time.Duration
+	// graphs keeps containers' statistics for a minute (spec §19.3).
+	graphs graphCache
 	// actions counts igloo actions still working in the background.
 	actions sync.WaitGroup
 }
