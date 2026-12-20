@@ -24,6 +24,7 @@ type Agent interface {
 	// Sync flushes the igloo's disks, before a stop or a snapshot.
 	Sync(ctx context.Context) error
 	Clone(ctx context.Context, req agentapi.CloneRequest) (agentapi.Cloned, error)
+	ApplySecrets(ctx context.Context, s agentapi.Secrets) error
 	DiskUsage(ctx context.Context) (agentapi.DiskUsage, error)
 }
 
@@ -62,6 +63,12 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 
 	err = b.do(ctx, "settings", "Applying the igloo's settings", func() error {
 		return svc.applyConfig(ctx, row.ID, row.OwnerID, agent, row.SettingsJson)
+	})
+	if err != nil {
+		return err
+	}
+	err = b.do(ctx, "secrets", "Delivering secrets", func() error {
+		return svc.applySecrets(ctx, row.ID, row.OwnerID, agent, row.SettingsJson)
 	})
 	if err != nil {
 		return err

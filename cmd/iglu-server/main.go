@@ -196,6 +196,9 @@ type config struct {
 	egressBytesPerSecond float64
 	// metrics says who may read /metrics (spec §19.2).
 	metrics api.MetricsAccess
+	// keyVaultURL is the Key Vault Iglu reads secrets from (spec §12.10);
+	// empty when none is configured.
+	keyVaultURL string
 }
 
 // loadConfig reads the bootstrap configuration and returns every problem with
@@ -298,6 +301,13 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		} else {
 			cfg.egressMaxConns = n
 		}
+	}
+	if raw := getenv("AZURE_KEYVAULT_URL"); raw != "" {
+		u, err := secrets.VaultURL(raw)
+		if err != nil {
+			problems = append(problems, "AZURE_KEYVAULT_URL: "+err.Error())
+		}
+		cfg.keyVaultURL = u
 	}
 	cfg.metrics.Token = getenv("METRICS_TOKEN")
 	if t := cfg.metrics.Token; t != "" && len(t) < 32 {
@@ -505,6 +515,20 @@ func run(ctx context.Context) error {
 		liveConsole = liveSampler(pool, pve, monitor)
 		iglooRecords.Internal = iglooNet.Internal
 		iglooRecords.Entitlements = ents
+		delivery := &secrets.Delivery{Catalog: secrets.NewCatalog(pool)}
+		switch {
+		case cfg.mock:
+			delivery.Vault = mockVault
+		case cfg.keyVaultURL != "":
+			cred, err := secrets.Credential(os.Getenv)
+			if err != nil {
+				return fmt.Errorf("the Key Vault identity: %w", err)
+			}
+			if delivery.Vault, err = secrets.NewKeyVault(cfg.keyVaultURL, cred, nil); err != nil {
+				return err
+			}
+		}
+		iglooRecords.Secrets = delivery
 		var pvePool, storage string
 		if err := errors.Join(config.Decode("cluster.pve_pool", &pvePool), config.Decode("cluster.pve_storage", &storage)); err != nil {
 			return err

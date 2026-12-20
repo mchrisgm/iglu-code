@@ -59,6 +59,7 @@ func (s *Server) Handler() http.Handler {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /apply-config", s.applyConfig)
+	mux.HandleFunc("POST /apply-secrets", s.applySecrets)
 	mux.HandleFunc("POST /clone", s.clone)
 	mux.HandleFunc("GET /disk-usage", s.diskUsage)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
