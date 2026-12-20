@@ -44,6 +44,9 @@ type Proxy struct {
 	Dial    func(ctx context.Context, network, addr string) (net.Conn, error)
 	// Denied is told of every refusal, to log it (§7.5: user, igloo, host, port).
 	Denied func(ctx context.Context, ig Igloo, host string, port int, reason string)
+	// Decided, if set, is told of every decision: reason is empty when the
+	// connection is allowed (the live console's Egress source, §19.5).
+	Decided func(ig Igloo, host string, port int, reason string)
 	// Usage, if set, counts every allowed connection (§7.5).
 	Usage *Usage
 	// MaxConns caps each igloo's open connections, and BytesPerSecond the
@@ -113,6 +116,9 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release() // tunnel and forward return once the connection is over
 	metrics.EgressRequests.WithLabelValues("allow", "").Inc()
+	if p.Decided != nil {
+		p.Decided(ig, host, port, "")
+	}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	defer p.open.add(&open{src: src.Addr().Unmap(), ig: ig, host: host, port: port, stop: stop})()
@@ -245,6 +251,9 @@ func (p *Proxy) forward(w http.ResponseWriter, r *http.Request, to upstream) {
 
 func (p *Proxy) refuse(ctx context.Context, w http.ResponseWriter, ig Igloo, host string, port int, reason string) {
 	metrics.EgressRequests.WithLabelValues("deny", reason).Inc()
+	if p.Decided != nil {
+		p.Decided(ig, host, port, reason)
+	}
 	if p.Denied != nil {
 		p.Denied(ctx, ig, host, port, reason)
 	}

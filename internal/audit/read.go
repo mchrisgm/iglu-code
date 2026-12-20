@@ -67,6 +67,22 @@ func (l *Log) Find(ctx context.Context, f Filter, before int64, limit int) ([]En
 	return newOpener(l).entries(ctx, rows)
 }
 
+// After returns up to limit events after the event after, oldest first, for
+// the live console's Audit source (spec §19.5).
+func (l *Log) After(ctx context.Context, after int64, limit int) ([]Entry, error) {
+	p, err := l.params(ctx, Filter{})
+	if err != nil {
+		return nil, err
+	}
+	p.AfterID = pgtype.Int8{Int64: after, Valid: after > 0}
+	p.MaxRows = int32(min(limit, 1000)) // #nosec G115 -- capped just here
+	rows, err := store.New(l.pool).FindAuditEventsOldest(ctx, p)
+	if err != nil {
+		return nil, fmt.Errorf("audit: after: %w", err)
+	}
+	return newOpener(l).entries(ctx, rows)
+}
+
 // Each calls fn with every event matching f, oldest first, a page at a time.
 func (l *Log) Each(ctx context.Context, f Filter, fn func(Entry) error) error {
 	p, err := l.params(ctx, f)
