@@ -71,6 +71,10 @@ test('an igloo shows as a card that can be stopped, started and deleted', async 
   await expect
     .poll(async () => page.evaluate(async () => JSON.stringify(await (await fetch('/api/notifications')).json())), { timeout: 20_000 })
     .toContain('2 packages updated: libexample1 1.2.3-1')
+  // The notice comes just before the igloo leaves configuring; Finish waits for that.
+  await expect
+    .poll(async () => page.evaluate(async () => ((await (await fetch('/api/igloos')).json()) as { igloos: { name: string; status: string }[] }).igloos.find((i) => i.name === 'risk-model')?.status), { timeout: 20_000 })
+    .toBe('running')
 
   // Finish work warns about work on no remote (the mock agent always holds some), saves and stops.
   await card.getByRole('button', { name: 'Finish work' }).click()
@@ -89,8 +93,9 @@ test('an igloo shows as a card that can be stopped, started and deleted', async 
   await expect(card).toContainText('Running', { timeout: 20_000 })
 
   // Finish again, then resume from the first save point: the later one goes, after a confirmation naming it.
+  // Right after a resume the agent may not have answered the unsaved-work check yet; the first Finish covers the warning.
   await card.getByRole('button', { name: 'Finish work' }).click()
-  await finish.getByRole('button', { name: 'Save anyway' }).click()
+  await finish.getByRole('button', { name: /^(Save anyway|Finish work)$/ }).click()
   await expect(card).toContainText('Saved', { timeout: 20_000 })
   await card.getByRole('button', { name: 'Save points' }).click()
   const points = page.getByRole('dialog', { name: 'Save points of risk-model' })
