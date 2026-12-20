@@ -31,6 +31,23 @@ An igloo runs the apps that all of these allow:
 An igloo with no apps chosen runs code-server, as igloos did before apps could be chosen
 (D-432).
 
+## In the images
+
+`deploy/template/provision.sh` installs the apps and writes the ones it installed to the
+manifest's `apps`, which `iglu-admin template register` stores on the template:
+
+| Flavour | Apps |
+|---|---|
+| `base` | `vscode`, `terminal` |
+| `python-data` | `vscode`, `jupyterlab` (with `jupyter-collaboration`), `terminal` |
+| `data-plus` | `vscode`, `jupyterlab`, `rstudio`, `terminal` |
+
+ttyd is the release's static binary, pinned by SHA-256, because Debian 12 has no package.
+RStudio Server is Posit's Ubuntu 22.04 package, pinned by SHA-256. Its own root service is
+masked, since the agent runs `rserver` as `dev`, and it finds R through the runtime
+wrapper `/opt/iglu/runtimes/.wrappers/R` (`rsession-which-r`), so it uses the igloo's R
+version.
+
 ## Running them
 
 The igloo's agent runs each app as a systemd unit as `dev`, enabled so it starts at boot

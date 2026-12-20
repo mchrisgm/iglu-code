@@ -6254,3 +6254,20 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   server uses `AsyncFileContentsManager`, which runs them on every save.
 - Verified 2026-12-20 against jupyter_server and jupyterlab `main` sources. Not yet run
   in a real igloo.
+
+## D-436: Workspace apps in the template images (§12.15)
+
+- **What a template ships is what the build installed.** `provision.sh` writes `apps` to
+  the manifest from the programs present, so a flavour cannot claim an app it lacks.
+- **ttyd 1.7.7** is the release's static `ttyd.x86_64`, checked against the release's
+  `SHA256SUMS`, because Debian 12 has no package.
+- **RStudio Server 2026.12.0+298** is Posit's jammy (Ubuntu 22.04) amd64 package, which
+  Posit offers for Debian 12 too. The SHA-256 is from Posit's `downloads.json`. The
+  package's `rstudio-server.service` runs as root on port 8787, so it is masked. The
+  agent's unit runs `rserver` as `dev` (D-433).
+- **R for RStudio**: `rsession-which-r` (an rserver option in RStudio's
+  `ServerOptions.gen.hpp`) points at the runtime wrapper, so RStudio uses the igloo's R
+  version and repository pins (D-430). This is not yet tested with a real rsession.
+- **jupyter-collaboration** is installed next to JupyterLab for real-time collaboration
+  (§12.19). It enables `jupyter_server_ydoc` when installed, so the agent's config needs
+  nothing more.

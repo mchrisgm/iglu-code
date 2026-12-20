@@ -96,7 +96,9 @@ func appFiles(req agentapi.AppsRequest) []appFile {
 		{"jupyterlab", "etc/jupyter/labconfig/page_config.json", append(pageConfig, '\n')},
 		{"jupyterlab", "etc/systemd/system/iglu-jupyterlab.service", unit("JupyterLab for the dev user",
 			"/usr/local/bin/jupyter lab --config=/etc/iglu/jupyter/jupyter_server_config.json", "Environment=PYTHONPATH=/etc/iglu/jupyter")},
-		{"rstudio", "etc/rstudio/rserver.conf", []byte(fmt.Sprintf("# Written by iglu-agent (spec §12.15).\nwww-port=%d\nwww-address=0.0.0.0\nauth-none=1\nserver-user=dev\n", agentapi.AppPorts["rstudio"]))},
+		{"rstudio", "etc/rstudio/rserver.conf", []byte(fmt.Sprintf("# Written by iglu-agent (spec §12.15).\nwww-port=%d\nwww-address=0.0.0.0\nauth-none=1\nserver-user=dev\n"+
+			// shortcut: R through the runtime wrapper (D-430) is untested with rsession; check it on the first real data-plus build.
+			"rsession-which-r=/opt/iglu/runtimes/.wrappers/R\n", agentapi.AppPorts["rstudio"]))},
 		{"rstudio", "etc/rstudio/rsession.conf", []byte("# Written by iglu-agent (spec §12.15).\nallow-file-downloads=" + onOff[req.FileDownloads] +
 			"\nallow-file-uploads=" + onOff[req.FileUploads] + "\n")},
 		{"rstudio", "etc/systemd/system/iglu-rstudio.service", unit("RStudio Server for the dev user (single-user mode)",

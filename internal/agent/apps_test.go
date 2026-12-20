@@ -67,7 +67,7 @@ func TestAppsRunAsUnitsAndChangeLive(t *testing.T) {
 	for file, want := range map[string]string{
 		"etc/iglu/jupyter/jupyter_server_config.json": `"token": ""`,
 		"etc/systemd/system/iglu-jupyterlab.service":  "User=dev",
-		"etc/rstudio/rserver.conf":                    "www-port=8083\nwww-address=0.0.0.0\nauth-none=1\nserver-user=dev\n",
+		"etc/rstudio/rserver.conf":                    "www-port=8083\nwww-address=0.0.0.0\nauth-none=1\nserver-user=dev\nrsession-which-r=/opt/iglu/runtimes/.wrappers/R\n",
 		"etc/rstudio/rsession.conf":                   "allow-file-downloads=0\nallow-file-uploads=0\n",
 		"etc/systemd/system/iglu-terminal.service":    "ttyd --port 8084 --interface eth0 --writable bash -l",
 	} {

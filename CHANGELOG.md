@@ -11,6 +11,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Template images ship ttyd in every flavour, JupyterLab with real-time collaboration in
+  `python-data` and `data-plus`, and RStudio Server in `data-plus`.
 - JupyterLab follows the download and upload settings: downloads are refused at Iglu's
   proxy and in the igloo, and uploads are refused by a contents hook.
 - Each workspace app opens at its own address, from Open or the Other apps menu on the

@@ -39,7 +39,7 @@ enrolment key and the `iglu-admin template register` command to run on the Iglu 
 with the manifest folder. The key is printed once and not kept on the node.
 
 Downloads are pinned to a version and SHA-256 at the top of `provision.sh`: code-server,
-gitleaks, mise, uv and the Oracle Instant Client. Debian and Microsoft packages are
+gitleaks, mise, uv, ttyd, RStudio Server and the Oracle Instant Client. Debian and Microsoft packages are
 checked by apt against their repositories' signing keys. To move to a newer version,
 change the version and its hash together.
 
