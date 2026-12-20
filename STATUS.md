@@ -4,11 +4,10 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 3c2, the agent writes the package files (§9.3).
+**Next task:** P1 row 3d, admin pages for registries and profiles with the file preview (§9.1, §9.2).
 
 ## Open pull requests
 
-- Row 3c2: the agent writes the package files and keeps them current (§9.3).
 - Row 3d1: the package registries pages (§9.1).
 
 ## Merged pull requests
@@ -172,6 +171,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#174](https://github.com/mchrisgm/iglu-code/pull/174) Registry profiles, their typed options and their admin API (§9.2).
 - [#175](https://github.com/mchrisgm/iglu-code/pull/175) Profile names in the new-igloo dialog, profile hosts in the egress allowlist (§9.2, §9.4).
 - [#176](https://github.com/mchrisgm/iglu-code/pull/176) The files profiles write, rendered on the server, with an admin preview (§9.2, §9.3).
+- [#177](https://github.com/mchrisgm/iglu-code/pull/177) The agent writes the package files and keeps them current (§9.3).
 
 ## P0 order of work
 
@@ -384,9 +384,9 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 3b | Registry profiles, the policy and dialog choice, profile hosts in the egress allowlist (D-164) | §9.2, §9.4 | done (#174, #175) |
 | 3b1 | The profile catalogue, its options and its admin API | §9.2 | done (#174) |
 | 3b2 | Profile names in the new-igloo dialog, profile hosts in the egress allowlist | §9.2, §9.4 | done (#175) |
-| 3c | The agent writes each package manager's files, credentials on tmpfs once Key Vault lands (row 4) (D-165) | §9.3 | in progress |
+| 3c | The agent writes each package manager's files, credentials on tmpfs once Key Vault lands (row 4) (D-165) | §9.3 | done (#176, #177); credentials with row 4 |
 | 3c1 | The files rendered on the server, and their admin preview | §9.2, §9.3 | done (#176) |
-| 3c2 | The agent writes and removes the files, kept current at reconcile | §9.3 | in review |
+| 3c2 | The agent writes and removes the files, kept current at reconcile | §9.3 | done (#177) |
 | 3d | Admin pages for registries and profiles, with the file preview (D-166) | §9.1, §9.2 | in progress |
 | 3d1 | The package registries pages | §9.1 | in review |
 | 3d2 | The registry profiles pages, with the file preview | §9.2 | |

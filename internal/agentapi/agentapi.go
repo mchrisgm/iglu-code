@@ -76,6 +76,26 @@ type Config struct {
 	// NoProxy the hosts reached directly, comma-separated (spec §7.5).
 	Proxy   string `json:"proxy"`
 	NoProxy string `json:"no_proxy"`
+	// Packages are the package managers' files from the igloo's registry
+	// profiles (spec §9.3), each at one of PackagePaths; a path not sent
+	// is removed. AptDefaultsOff turns Debian's own apt sources off, when
+	// public registries are blocked and a profile gives apt a registry.
+	Packages       []PackageFile `json:"packages"`
+	AptDefaultsOff bool          `json:"apt_defaults_off"`
+}
+
+// PackageFile is one file the agent writes, root-owned, mode 0644.
+type PackageFile struct {
+	Path    string `json:"path"`
+	Content string `json:"content"`
+}
+
+// PackagePaths are the only paths a PackageFile may name (spec §9.3).
+var PackagePaths = []string{
+	"/etc/pip.conf", "/etc/uv/uv.toml", "/etc/npmrc", "/etc/apt/sources.list.d/iglu.sources",
+	"/etc/conda/.condarc", "/etc/maven/settings.xml", "/etc/gradle/init.d/iglu.gradle",
+	"/etc/nuget/NuGet.Config", "/etc/profile.d/iglu-go.sh", "/etc/cargo/config.toml",
+	"/usr/lib/R/etc/Rprofile.site", "/etc/iglu/packages.env",
 }
 
 // Applied is the answer to POST /apply-config: the services the agent

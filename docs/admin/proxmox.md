@@ -155,6 +155,19 @@ and restarts code-server when the variables change. So the template needs:
 - with Docker, the same `EnvironmentFile=` line in a drop-in for `docker.service`, so
   image pulls use the proxy.
 
+It writes the package managers' files from the igloo's registry profiles (see
+[Package registries](packages.md#the-files-a-profile-writes)) and removes those no
+profile asks for any more. Their variables (`NPM_CONFIG_GLOBALCONFIG`, Go's,
+`EXTENSIONS_GALLERY`) go into `/etc/iglu/packages.env`, and code-server restarts when
+they change. So the template also needs:
+
+- `EnvironmentFile=-/etc/iglu/packages.env` in `code-server.service`;
+- `/etc/profile.d/iglu-packages.sh` with `set -a; [ -r /etc/iglu/packages.env ] && . /etc/iglu/packages.env; set +a`.
+
+When public registries are blocked and a profile gives apt a registry, the agent moves
+Debian's own `/etc/apt/sources.list` and `/etc/apt/sources.list.d/debian.sources` to
+`/etc/iglu/apt-defaults-off/`, and moves them back when that no longer holds.
+
 `POST /clone` runs `git clone` as `dev` into `/home/dev/work/<repository name>`, so the
 template needs a `dev` user and git 2.31 or later (the token travels in git's
 `GIT_CONFIG_*` environment as an `Authorization` header for the repository's host

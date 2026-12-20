@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -102,7 +103,7 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 // applyConfig pushes the configuration the igloo's settings call for to its
 // agent and records its hash, which the reconcile loop compares.
 func (s *Service) applyConfig(ctx context.Context, id pgtype.UUID, agent Agent, settings []byte) error {
-	cfg, err := s.agentConfig(settings)
+	cfg, err := s.agentConfig(ctx, settings)
 	if err != nil {
 		return err
 	}
@@ -116,16 +117,28 @@ func (s *Service) applyConfig(ctx context.Context, id pgtype.UUID, agent Agent, 
 // Downloads stay off in code-server unless they are fully on: with approval
 // the only way out is Iglu's Downloads panel (§16). Every igloo goes out
 // through the egress proxy on Iglu's igloo-facing address (§7.5).
-func (s *Service) agentConfig(settings []byte) (agentapi.Config, error) {
+func (s *Service) agentConfig(ctx context.Context, settings []byte) (agentapi.Config, error) {
 	var v struct {
-		Download string `json:"features.file_download"`
-		Upload   string `json:"features.file_upload"`
-		Sudo     bool   `json:"features.sudo"`
+		Download string   `json:"features.file_download"`
+		Upload   string   `json:"features.file_upload"`
+		Sudo     bool     `json:"features.sudo"`
+		Profiles []string `json:"packages.package_profiles"`
+		Public   *bool    `json:"packages.allow_public_registries"`
 	}
 	if err := json.Unmarshal(settings, &v); err != nil {
 		return agentapi.Config{}, fmt.Errorf("the igloo's settings cannot be read: %w", err)
 	}
-	cfg := agentapi.Config{FileDownloads: v.Download == "on", FileUploads: v.Upload == "on", Sudo: v.Sudo}
+	cfg := agentapi.Config{FileDownloads: v.Download == "on", FileUploads: v.Upload == "on", Sudo: v.Sudo, Packages: []agentapi.PackageFile{}}
+	if len(v.Profiles) > 0 {
+		files, err := s.packageFiles(ctx, v.Profiles)
+		if err != nil {
+			return cfg, err
+		}
+		for _, f := range files {
+			cfg.Packages = append(cfg.Packages, agentapi.PackageFile{Path: f.Path, Content: f.Content})
+			cfg.AptDefaultsOff = cfg.AptDefaultsOff || (f.Path == "/etc/apt/sources.list.d/iglu.sources" && v.Public != nil && !*v.Public)
+		}
+	}
 	if s.Internal.IsValid() {
 		cfg.Proxy = "http://" + netip.AddrPortFrom(s.Internal, 3128).String()
 		// shortcut: only Iglu itself is reached directly; attached data sources (§8) join this list.
@@ -134,10 +147,34 @@ func (s *Service) agentConfig(settings []byte) (agentapi.Config, error) {
 	return cfg, nil
 }
 
+// packageFiles are the files the named profiles write (spec §9.3); a
+// profile that is gone adds none.
+// shortcut: read per igloo on each reconcile pass; cache the catalogue
+// once per pass if the number of igloos makes this show.
+func (s *Service) packageFiles(ctx context.Context, ids []string) ([]packages.File, error) {
+	var profiles []packages.Profile
+	for _, id := range ids {
+		p, err := packages.NewProfiles(s.pool).Get(ctx, id)
+		var problem *packages.Problem
+		if errors.As(err, &problem) && problem.Code == "not_found" {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		profiles = append(profiles, p)
+	}
+	regs, err := packages.NewRegistries(s.pool).List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return packages.Generate(profiles, regs), nil
+}
+
 // ConfigHash identifies an agent configuration, so drift shows as a
 // different hash.
 func ConfigHash(cfg agentapi.Config) string {
-	raw, _ := json.Marshal(cfg) // a struct of bools and strings always marshals
+	raw, _ := json.Marshal(cfg) // bools, strings and a list of them always marshal
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }

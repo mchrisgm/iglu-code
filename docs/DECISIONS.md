@@ -4094,6 +4094,17 @@ with §18 (P2), which is what it serves.
 - **Maven, Gradle and cargo use the primary registry only** (one mirror, one source
   replacement), marked as a shortcut in the code.
 - **Credential files wait for Key Vault** (row 4); the preview never holds one.
+- **3c2: the agent writes only the fixed paths** in `agentapi.PackagePaths`, refuses a
+  configuration naming any other before writing anything, and removes the listed
+  paths not sent, so a profile taken away leaves nothing behind. A test keeps the
+  generator's paths inside that list.
+- **The files travel in apply-config** with the rest of the agent's configuration, so
+  the reconcile loop's hash comparison pushes a changed profile or registry to running
+  igloos without a restart (§9.3). Every igloo's hash changes once with this field;
+  the agent rewrites nothing and restarts nothing for that.
+- **Debian's own apt sources are moved aside** to `/etc/iglu/apt-defaults-off/` (out of
+  apt's directories, so apt gives no notice about them) only when public registries
+  are blocked and a profile gives apt a registry, and moved back otherwise.
 
 ## D-166: admin pages for registries and profiles (§9.1, §9.2)
 

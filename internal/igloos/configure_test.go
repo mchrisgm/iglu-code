@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"net/netip"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -172,28 +173,65 @@ func TestRotateKeysSealsControlTokensAgain(t *testing.T) {
 }
 
 func TestAgentConfigFollowsTheIgloosSettings(t *testing.T) {
+	ctx := context.Background()
+	none := []agentapi.PackageFile{}
 	for _, tc := range []struct {
 		settings string
 		want     agentapi.Config
 	}{
-		{`{}`, agentapi.Config{}},
-		{`{"features.file_download":"approval","features.file_upload":"off","features.sudo":false}`, agentapi.Config{}},
-		{`{"features.file_download":"on","features.file_upload":"on","features.sudo":true}`, agentapi.Config{FileDownloads: true, FileUploads: true, Sudo: true}},
+		{`{}`, agentapi.Config{Packages: none}},
+		{`{"features.file_download":"approval","features.file_upload":"off","features.sudo":false}`, agentapi.Config{Packages: none}},
+		{`{"features.file_download":"on","features.file_upload":"on","features.sudo":true}`, agentapi.Config{FileDownloads: true, FileUploads: true, Sudo: true, Packages: none}},
 	} {
-		got, err := (&Service{}).agentConfig([]byte(tc.settings))
-		if err != nil || got != tc.want {
+		got, err := (&Service{}).agentConfig(ctx, []byte(tc.settings))
+		if err != nil || !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: %+v, %v", tc.settings, got, err)
 		}
 	}
-	if _, err := (&Service{}).agentConfig([]byte(`{"features.sudo":"yes"}`)); err == nil {
+	if _, err := (&Service{}).agentConfig(ctx, []byte(`{"features.sudo":"yes"}`)); err == nil {
 		t.Error("a malformed setting was accepted")
 	}
 	// With Iglu's igloo-facing address known, the igloo is pointed at its egress proxy.
-	got, err := (&Service{Internal: netip.MustParseAddr("10.77.0.2")}).agentConfig([]byte(`{}`))
+	got, err := (&Service{Internal: netip.MustParseAddr("10.77.0.2")}).agentConfig(ctx, []byte(`{}`))
 	if err != nil || got.Proxy != "http://10.77.0.2:3128" || got.NoProxy != "localhost,127.0.0.1,::1,10.77.0.2" {
 		t.Errorf("proxy config = %+v, %v", got, err)
 	}
 	if ConfigHash(agentapi.Config{}) == ConfigHash(agentapi.Config{Sudo: true}) {
 		t.Error("different configurations share a hash")
+	}
+}
+
+func TestAgentConfigCarriesTheProfilesFiles(t *testing.T) {
+	f := newFixture(t, 20000, 20099)
+	ctx := context.Background()
+	if _, err := f.pool.Exec(ctx, `
+		INSERT INTO package_registries (id, name, ecosystem, url) VALUES
+			('nexus-pypi', 'Nexus PyPI', 'pip', 'https://nexus.firm.example/simple/'), ('deb', 'Debian', 'apt', 'https://apt.firm.example/debian');
+		INSERT INTO package_profiles (id, name, entries_json) VALUES ('ds', 'Data science', '{"pip": ["nexus-pypi"], "apt": ["deb"]}')`); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := f.agentConfig(ctx, []byte(`{"packages.package_profiles": ["ds", "gone"], "packages.allow_public_registries": false}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	for _, p := range cfg.Packages {
+		paths = append(paths, p.Path)
+	}
+	if !slices.Equal(paths, []string{"/etc/pip.conf", "/etc/uv/uv.toml", "/etc/apt/sources.list.d/iglu.sources"}) || !cfg.AptDefaultsOff {
+		t.Errorf("packages = %v, apt defaults off %v", paths, cfg.AptDefaultsOff)
+	}
+	// Public registries allowed: Debian's own sources stay on.
+	cfg, err = f.agentConfig(ctx, []byte(`{"packages.package_profiles": ["ds"], "packages.allow_public_registries": true}`))
+	if err != nil || cfg.AptDefaultsOff || len(cfg.Packages) != 3 {
+		t.Errorf("with public registries: %+v, %v", cfg, err)
+	}
+	// A profile change is a new hash, so the reconcile loop pushes it.
+	before := ConfigHash(cfg)
+	if _, err := f.pool.Exec(ctx, `UPDATE package_profiles SET entries_json = '{"pip": ["nexus-pypi"]}', version = version + 1`); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err = f.agentConfig(ctx, []byte(`{"packages.package_profiles": ["ds"], "packages.allow_public_registries": true}`)); err != nil || ConfigHash(cfg) == before {
+		t.Errorf("a changed profile kept the hash: %v", err)
 	}
 }

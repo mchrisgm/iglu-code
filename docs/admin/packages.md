@@ -79,6 +79,14 @@ profile order and an option from the first profile that sets it.
 for code-server's terminals and login shells. Maven, Gradle and cargo use only the
 primary registry. Credentials are never in these files: they come with Key Vault.
 
+The agent writes these files when the igloo is first configured. A change to a
+profile or a registry reaches running igloos at the next reconcile pass, without a
+restart (code-server restarts only if `/etc/iglu/packages.env` changed). Files no
+profile asks for any more are removed. With public registries blocked
+(`packages.allow_public_registries` off) and an apt registry in a profile, Debian's
+own apt sources are turned off, so apt uses only the profile's registries. The agent
+writes nothing outside these paths.
+
 ## What igloos may reach
 
 People choose among the profiles their policies give them in the new-igloo dialog.
