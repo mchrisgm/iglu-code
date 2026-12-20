@@ -246,3 +246,59 @@ func TestApplyConfigInstallsCACertificatesAndRemovesTheRest(t *testing.T) {
 		t.Errorf("after removal ran %v", *ran)
 	}
 }
+
+func TestApplyConfigWritesAptKeysAndLeavesOtherKeys(t *testing.T) {
+	f, ran := testFiles(t)
+	at := func(p string) string { return filepath.Join(f.Root, p) }
+	key := agentapi.PackageFile{Path: agentapi.AptKeyDir + "iglu-firm.asc", Content: testAptKey}
+	if _, err := f.apply(agentapi.Config{}); err != nil { // code-server's first configuration
+		t.Fatal(err)
+	}
+	*ran = (*ran)[:0]
+	if err := os.MkdirAll(at(agentapi.AptKeyDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"docker.asc", "iglu-old.asc"} {
+		if err := os.WriteFile(at(agentapi.AptKeyDir+name), []byte(testAptKey), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.apply(agentapi.Config{Packages: []agentapi.PackageFile{key}}); err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := os.ReadFile(at(key.Path)); err != nil || string(raw) != key.Content {
+		t.Errorf("the key = %q, %v", raw, err)
+	}
+	if _, err := os.Stat(at(agentapi.AptKeyDir + "iglu-old.asc")); !os.IsNotExist(err) {
+		t.Errorf("a key no profile sends is still there: %v", err)
+	}
+	if _, err := os.Stat(at(agentapi.AptKeyDir + "docker.asc")); err != nil {
+		t.Errorf("a key that is not Iglu's was touched: %v", err)
+	}
+	if len(*ran) != 0 {
+		t.Errorf("apt reads keys when it runs, yet ran %v", *ran)
+	}
+
+	for what, p := range map[string]agentapi.PackageFile{
+		"a private key":  {Path: key.Path, Content: strings.ReplaceAll(testAptKey, "PUBLIC", "PRIVATE")},
+		"not a key":      {Path: key.Path, Content: "hello"},
+		"another name":   {Path: agentapi.AptKeyDir + "docker.asc", Content: testAptKey},
+		"a path outside": {Path: agentapi.AptKeyDir + "iglu-../evil.asc", Content: testAptKey},
+	} {
+		if _, err := f.apply(agentapi.Config{Packages: []agentapi.PackageFile{p}}); err == nil {
+			t.Errorf("%s was accepted", what)
+		}
+	}
+}
+
+// testAptKey is a throwaway ed25519 public key made with gpg for these tests.
+const testAptKey = `-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mDMEayfE0xYJKwYBBAHaRw8BAQdAFwgS7SySod6ppUk8UMOO2VNCDNyujO0ttMKG
+ZwNwQuq0G0Zpcm0gYXB0IDxhcHRAZmlybS5leGFtcGxlPoiTBBMWCgA7FiEEpmKo
+GH1PJgQfHX/dZl8uMpYgf/UFAmsnxNMCGwMFCwkIBwICIgIGFQoJCAsCBBYCAwEC
+HgcCF4AACgkQZl8uMpYgf/VqsQEAvmofmehvCrsa62RsapA8WD0+ebzbXrObtqGZ
+z7QwyMgBAP9bDCt2Y93U9Y8HP8w3gmHq63Rs+XeG7hKxSOzKQuYJ
+=qbvD
+-----END PGP PUBLIC KEY BLOCK-----
+`

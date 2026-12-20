@@ -109,6 +109,10 @@ func (f Files) apply(cfg agentapi.Config) (agentapi.Applied, error) {
 			if !onlyCertificates(p.Content) {
 				return applied, fmt.Errorf("%s is not a certificate", p.Path)
 			}
+		} else if agentapi.AptKeyPath.MatchString(p.Path) {
+			if !agentapi.AptKey(p.Content) {
+				return applied, fmt.Errorf("%s is not an apt signing key", p.Path)
+			}
 		} else if !slices.Contains(agentapi.PackagePaths, p.Path) {
 			return applied, fmt.Errorf("%q is not a package manager's file", p.Path)
 		}
@@ -171,6 +175,9 @@ func (f Files) packages(cfg agentapi.Config) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	if err := f.aptKeys(cfg); err != nil {
+		return false, err
+	}
 	envChanged = envChanged || caChanged
 	for _, path := range aptDefaults {
 		on, off := filepath.Join(f.Root, path), filepath.Join(f.Root, aptDefaultsOff, filepath.Base(path))
@@ -228,6 +235,31 @@ func (f Files) certificates(cfg agentapi.Config) (bool, error) {
 		}
 	}
 	return changed, nil
+}
+
+// aptKeys writes the apt signing keys sent and removes Iglu's other keys,
+// leaving keys that packages installed alone. apt reads them when it runs,
+// so nothing restarts.
+func (f Files) aptKeys(cfg agentapi.Config) error {
+	dir := filepath.Join(f.Root, agentapi.AptKeyDir)
+	sent := map[string]bool{}
+	for _, p := range cfg.Packages {
+		if agentapi.AptKeyPath.MatchString(p.Path) {
+			sent[filepath.Base(p.Path)] = true
+			if _, err := replace(filepath.Join(dir, filepath.Base(p.Path)), []byte(p.Content), 0o644); err != nil {
+				return err
+			}
+		}
+	}
+	there, err := filepath.Glob(filepath.Join(dir, "iglu-*.asc"))
+	for _, path := range there {
+		if !sent[filepath.Base(path)] {
+			if _, err := remove(path); err != nil {
+				return err
+			}
+		}
+	}
+	return err
 }
 
 // onlyCertificates says whether s is one or more PEM certificates and
