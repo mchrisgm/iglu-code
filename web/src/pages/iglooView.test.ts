@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actions, busy, deletable, lifetimeText, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText } from './iglooView'
+import { actions, blockedText, busy, deletable, lifetimeText, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText } from './iglooView'
 
 describe('status', () => {
   it('words every status and marks running warm, error red', () => {
@@ -82,5 +82,15 @@ describe('save points', () => {
 
   it('lets people delete only their saves and autosaves', () => {
     expect(['base', 'save', 'auto', 'forensic', 'other'].map((k) => deletable(k as 'base'))).toEqual([false, true, true, false, false])
+  })
+})
+
+describe('blockedText', () => {
+  const now = new Date('2026-12-20T12:00:00Z')
+  it('says when the igloo will be stopped', () => {
+    expect(blockedText('2027-01-03T00:00:00Z', now)).toMatch(/^Its template version is blocked\. It will be saved and stopped on .*2027.*\. Make a new igloo from a newer template before then\.$/)
+  })
+  it('says it stays stopped once the grace period is over', () => {
+    expect(blockedText('2026-12-19T00:00:00Z', now)).toBe('Its template version is blocked, so it stays stopped. Make a new igloo from a newer template.')
   })
 })
