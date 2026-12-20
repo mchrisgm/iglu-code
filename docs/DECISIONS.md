@@ -4144,3 +4144,36 @@ from 00300. Decision ids follow the same split (D-200 to D-299 here).
   a migration must not depend on one from another range that merged after it was
   written; within a range the numbers still give the order. Expand/contract (§15.4)
   already keeps migrations additive, which is what makes any order safe.
+
+## D-300: metrics endpoint and how row 25 is sliced (§19.2–19.4)
+
+- **Row 25 in five slices**: 25a `/metrics`, its protection and the gauges read from
+  what Iglu already stores; 25b the counters and histograms of features that exist
+  (provisioning, egress, reconcile, sign-ins, external systems); 25c the per-igloo
+  graph data (Proxmox `rrddata`, disk usage, events); 25d the igloo page's charts;
+  25e the Grafana dashboard, the alert rules and the log fields.
+- **A metric arrives with its feature.** §19.2 lists metrics for features later in
+  the P1 order (credentials, jobs, downloads, sites, backups, GPUs, search). Each of
+  those rows adds its own; `docs/admin/metrics.md` lists only what is published.
+- **`METRICS_TOKEN` or `METRICS_ALLOW_CIDRS`: either admits.** The spec says "or". A
+  caller in an allowed range needs no token; a caller with the token may come from
+  anywhere. With neither set the route answers 404, so a fresh install publishes
+  nothing. A refused caller gets 401 with a `Bearer` challenge.
+- **The token is at least 32 characters**, checked at startup, and compared in
+  constant time over SHA-256 digests. The spec gives no minimum.
+- **The caller's address is the one the rest of Iglu uses** (`system.trusted_proxy_cidrs`
+  decides whether `X-Forwarded-For` counts), so a forged header opens nothing.
+- **Mock mode allows loopback** when neither variable is set, so `make demo` shows the
+  metrics with no setup (§30).
+- **Gauges are read from the database at each scrape** (three grouped counts), not kept
+  in memory, so they are right after a restart and with a second instance. A failed
+  read fails the scrape: zeros would read as "no igloos".
+- **`iglu_igloos` always carries every status**, at 0 when empty, so graphs have no gaps.
+  `iglu_queue_length` is the count of `queued` igloos.
+- **`iglu_worker_last_run_timestamp` is the last pass without error** (§19.1's "last
+  successful run"), 0 if never.
+- **The Go runtime and process collectors are included.** They cost nothing and are what
+  an operator looks at first when the server misbehaves.
+- **`/metrics` is in `api/openapi.yaml`** as `text/plain`, like `/healthz`, so the route
+  check covers it. The handler writes through `promhttp`, which sets the exact
+  Prometheus content type and compresses.
