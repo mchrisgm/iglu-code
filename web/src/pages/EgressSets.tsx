@@ -211,7 +211,7 @@ function EgressSetEditor({ set, onSaved }: { set?: EgressSet; onSaved: () => voi
             </label>
             <textarea
               id={domainsId}
-              className="field__input field__input--area"
+              className="field__input field__input--area field__input--pem"
               rows={6}
               value={draft.domains}
               onChange={(e) => edit({ domains: e.target.value })}

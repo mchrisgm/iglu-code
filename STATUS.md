@@ -411,7 +411,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 4c | The dialog's choice, Refresh secrets, and the reconcile loop removing secrets | §12.10 | |
 | 4d | Personal secrets | §12.10 | |
 | 4e | Registry credentials on tmpfs | §9.1, §12.10 | |
-| 4f | The secrets catalogue pages | §12.10 | |
+| 4f | The secrets catalogue pages | §12.10 | in review |
 | 5 | The credential broker | §10 | |
 | 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) | §8 | |
 | 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | in progress (D-201) |

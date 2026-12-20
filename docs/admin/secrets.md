@@ -7,9 +7,9 @@ today it covers the catalogue and how secrets reach igloos.
 
 ## The catalogue
 
-The catalogue lists the vault secrets Iglu may hand out. Manage it with
-`/api/admin/secrets` and `catalog.secrets.manage`; anyone with `policies.read` can
-read it. Each change needs a recent sign-in and is audited as
+The catalogue lists the vault secrets Iglu may hand out. Manage it in **Admin →
+Secrets**, or with `/api/admin/secrets`, with `catalog.secrets.manage`; anyone with
+`policies.read` can read it. Each change needs a recent sign-in and is audited as
 `secret_catalog.create`, `.change` or `.delete`, with the names only.
 
 | Field | What it is |
@@ -26,6 +26,13 @@ The variable cannot be one the igloo sets itself: the shell's own (`HOME`, `PATH
 `USER`, `SHELL`, `LANG`, `TZ` and the like), the proxy and certificate variables
 (`HTTP_PROXY`, `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`...), the Go package variables
 (`GOPROXY`, `GOFLAGS`...), or any name starting `LD_`, `IGLU_`, `BASH_` or `XDG_`.
+
+The **Secrets** page lists each entry with its variable, classification and owner.
+**New secret** suggests the id and the variable from the name; change either before
+saving (the id is fixed after). The owner is picked from the people who have signed
+in. An entry's page shows names only, never a value, since Iglu has none to show.
+
+![The secrets catalogue](../screenshots/secrets-desktop.png)
 
 Who may receive a secret is policy: `secrets.secret_names` lists catalogue ids or
 patterns such as `market-*` (see [Policies](policies.md)). Deleting an entry leaves

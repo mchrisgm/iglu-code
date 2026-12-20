@@ -1,14 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
-import { ApiError, getJSON, sendJSON, type AdminUser, type Me, type SettingsRegistry, type UserOverride } from '../api/client'
-import { Button, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { ApiError, getJSON, sendJSON, type Me, type SettingsRegistry, type UserOverride } from '../api/client'
+import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
 import { FieldList } from './FieldList'
+import { PersonPicker } from './PersonPicker'
 import { dayOf, keptOverride, overrideBody, type OverrideDraft } from './overrideView'
 import { stepUp } from './roleDraft'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
-import { usersPath } from './userView'
 
 const inWords = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 const day = (iso: string) => inWords.format(new Date(iso))
@@ -254,43 +254,5 @@ function OverrideEditor({ registry, override, onSaved }: Loaded & { onSaved: () 
       )}
       <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
     </main>
-  )
-}
-
-/** Find the person an override is for, among the active people who have signed in. */
-function PersonPicker({ value, error, onChange }: { value: string; error?: string; onChange: (id: string) => void }) {
-  const [q, setQ] = useState('')
-  const [people, setPeople] = useState<AdminUser[]>([])
-  const [failed, setFailed] = useState(false)
-  // The list stays while the next one loads, so typing does not make it flicker.
-  useEffect(() => {
-    let current = true
-    const timer = setTimeout(() => {
-      getJSON<{ users: AdminUser[] }>(usersPath(q, 'active')).then(
-        ({ users }) => {
-          if (!current) return
-          setPeople(users)
-          setFailed(false)
-        },
-        () => current && setFailed(true),
-      )
-    }, 300)
-    return () => {
-      current = false
-      clearTimeout(timer)
-    }
-  }, [q])
-  return (
-    <>
-      <TextField label="Find a person" type="search" placeholder="Name or sign-in name" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" spellCheck={false} maxLength={100} />
-      <Select label="Person" value={value} onChange={(e) => onChange(e.target.value)} error={error} help={failed ? 'Unable to list people. Reading them needs the users.read permission.' : undefined}>
-        <option value="">{people.length === 0 ? 'Nobody matches' : 'Choose a person'}</option>
-        {people.map((u) => (
-          <option key={u.id} value={u.id}>
-            {u.name}
-          </option>
-        ))}
-      </Select>
-    </>
   )
 }

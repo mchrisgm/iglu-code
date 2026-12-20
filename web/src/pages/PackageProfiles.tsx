@@ -379,7 +379,7 @@ function Option({ def, value, onChange }: { def: OptionDef; value: string; onCha
         </label>
         <textarea
           id={areaId}
-          className={def.kind === 'key' ? 'field__input field__input--area field__input--pem' : 'field__input field__input--area'}
+          className="field__input field__input--area field__input--pem"
           rows={def.kind === 'key' ? 8 : 3}
           value={value}
           onChange={(e) => onChange(e.target.value)}
