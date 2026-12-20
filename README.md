@@ -59,7 +59,8 @@ In mock mode (`make demo`) both sign-in providers are simulated: open
 <http://localhost:8787/>, choose a provider, then pick one of the demo people.
 The first start seeds the demo organisation: All Staff, Technology, Developers
 (Alice, Kim), Research, Analysts (Bob, Kim, Maya, Sam), Trading (Pete) and
-Contractors (Hugo, through GitHub), with their policies. After that they are yours to
+Contractors (Hugo, through GitHub), with their policies, a secrets catalogue and
+Alice's own `OPENAI_API_KEY` under Profile → My secrets. After that they are yours to
 change.
 
 Every route is defined first in [api/openapi.yaml](api/openapi.yaml). After editing

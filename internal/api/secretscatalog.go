@@ -104,7 +104,9 @@ func catalogSecretRow(c secrets.Secret) CatalogSecret {
 var secretRefusals = map[string]int{"not_found": http.StatusNotFound, "invalid": http.StatusUnprocessableEntity,
 	"id_taken": http.StatusConflict, "name_taken": http.StatusConflict, "env_var_taken": http.StatusConflict, "conflict": http.StatusConflict}
 
-func secretRefusal(err error) (refused, bool) {
+func secretRefusal(err error) (refused, bool) { return secretRefusalIn(err, secretRefusals) }
+
+func secretRefusalIn(err error, statuses map[string]int) (refused, bool) {
 	var p *secrets.Problem
 	if !errors.As(err, &p) {
 		return refused{}, false
@@ -113,7 +115,7 @@ func secretRefusal(err error) (refused, bool) {
 	if code == "conflict" {
 		code = "stale"
 	}
-	r := refused{status: secretRefusals[p.Code], body: Error{Error: code, Message: p.Message}}
+	r := refused{status: statuses[p.Code], body: Error{Error: code, Message: p.Message}}
 	if p.Field != "" {
 		r.details = map[string]any{"field": p.Field}
 	}

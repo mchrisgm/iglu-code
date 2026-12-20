@@ -161,7 +161,7 @@ func check(d Draft) (store.InsertCatalogSecretParams, error) {
 		return p, invalid("keyvault_secret_name", "A Key Vault secret name is 1 to 127 letters, digits and dashes.")
 	case !agentapi.SecretName.MatchString(p.EnvVarName):
 		return p, invalid("env_var", "The variable is 2 to 64 capital letters, digits and underscores, starting with a letter, such as MARKET_DATA_KEY.")
-	case slices.Contains(reserved, p.EnvVarName) || slices.ContainsFunc(reservedPrefixes, func(pre string) bool { return strings.HasPrefix(p.EnvVarName, pre) }):
+	case reservedName(p.EnvVarName):
 		return p, invalid("env_var", fmt.Sprintf("%s is set by the igloo itself. Choose another name.", p.EnvVarName))
 	case !slices.Contains(Classifications, p.Classification):
 		return p, invalid("classification", "The classification is public, internal, confidential or restricted.")
@@ -172,6 +172,11 @@ func check(d Draft) (store.InsertCatalogSecretParams, error) {
 		}
 	}
 	return p, nil
+}
+
+// reservedName reports whether name is a variable the igloo sets itself.
+func reservedName(name string) bool {
+	return slices.Contains(reserved, name) || slices.ContainsFunc(reservedPrefixes, func(pre string) bool { return strings.HasPrefix(name, pre) })
 }
 
 func writeError(err error, id, name, env string) error {

@@ -65,7 +65,7 @@ func TestGenerateWritesEachPackageManagersFile(t *testing.T) {
 		"/etc/conda/.condarc": header + "channels:\n  - \"https://conda.firm.example/main\"\nchannel_alias: \"https://conda.firm.example\"\n" +
 			"custom_channels:\n  \"bio\": \"https://conda.firm.example/bio\"\n",
 		"/etc/profile.d/iglu-go.sh":    header + "export GOPROXY='https://goproxy.firm.example/'\nexport GOPRIVATE='dev.azure.com/firm/*'\n",
-		"/etc/cargo/config.toml":       header + "[source.crates-io]\nreplace-with = \"iglu\"\n\n[source.iglu]\nregistry = \"sparse+https://crates.firm.example/index/\"\n",
+		"/.cargo/config.toml":          header + "[source.crates-io]\nreplace-with = \"iglu\"\n\n[source.iglu]\nregistry = \"sparse+https://crates.firm.example/index/\"\n",
 		"/usr/lib/R/etc/Rprofile.site": header + "local(options(repos = c(CRAN = \"https://cran.firm.example/\")))\n",
 		"/etc/iglu/packages.env": header + "NPM_CONFIG_GLOBALCONFIG='/etc/npmrc'\nGOPROXY='https://goproxy.firm.example/'\nGOPRIVATE='dev.azure.com/firm/*'\n" +
 			"EXTENSIONS_GALLERY='{\"serviceUrl\":\"https://openvsx.firm.example/vscode/gallery\",\"itemUrl\":\"https://openvsx.firm.example/vscode/item\",\"latestUrlTemplate\":\"https://openvsx.firm.example/vscode/gallery/{publisher}/{name}/latest\"}'\n",
@@ -76,9 +76,9 @@ func TestGenerateWritesEachPackageManagersFile(t *testing.T) {
 		}
 	}
 	for path, has := range map[string][]string{
-		"/etc/maven/settings.xml":        {"<!-- Managed by Iglu", "<mirrorOf>*</mirrorOf>", "<url>https://nexus.firm.example/repository/maven/</url>"},
-		"/etc/gradle/init.d/iglu.gradle": {"// Managed by Iglu", "'https://nexus.firm.example/repository/gradle/'"},
-		"/etc/nuget/NuGet.Config":        {"<!-- Managed by Iglu", "<clear />", `<add key="nuget" value="https://nexus.firm.example/repository/nuget/index.json" />`},
+		"/etc/maven/settings.xml":            {"<!-- Managed by Iglu", "<mirrorOf>*</mirrorOf>", "<url>https://nexus.firm.example/repository/maven/</url>"},
+		agentapi.GradleInit:                  {"// Managed by Iglu", "'https://nexus.firm.example/repository/gradle/'"},
+		"/etc/opt/NuGet/Config/NuGet.Config": {"<!-- Managed by Iglu", "<clear />", `<add key="nuget" value="https://nexus.firm.example/repository/nuget/index.json" />`},
 	} {
 		for _, s := range has {
 			if !strings.Contains(files[path], s) {

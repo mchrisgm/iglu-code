@@ -134,3 +134,23 @@ func mustDecode(t *testing.T, raw json.RawMessage) any {
 	}
 	return v
 }
+
+func TestSecretsAreChosenByNameFromPatternsAndNoneByDefault(t *testing.T) {
+	secrets := registry.Definition{Key: "secrets.secret_names", Type: registry.TypeList, Elem: registry.TypeString, Default: []string{},
+		PickFromGlobs: true, Merge: registry.MergeUnion}
+	defs := inIgloo(secrets)
+	entitled := `{"secrets.secret_names": ["market-*", "trades-uat"]}`
+
+	got, violations := validate(t, defs, entitled, `{}`)
+	if len(violations) != 0 || string(got["secrets.secret_names"]) != `[]` {
+		t.Errorf("no choice: %s %v", got["secrets.secret_names"], violations)
+	}
+	got, violations = validate(t, defs, entitled, `{"secrets.secret_names": ["market-data", "trades-uat"]}`)
+	if len(violations) != 0 || string(got["secrets.secret_names"]) != `["market-data","trades-uat"]` {
+		t.Errorf("chosen within the patterns: %s %v", got["secrets.secret_names"], violations)
+	}
+	got, violations = validate(t, defs, entitled, `{"secrets.secret_names": ["market-data", "trades-prod", "market-*"]}`)
+	if v := violations["secrets.secret_names"]; v.Code != "not_entitled" || string(got["secrets.secret_names"]) != `["market-data","market-*"]` {
+		t.Errorf("beyond: %s %+v", got["secrets.secret_names"], v)
+	}
+}

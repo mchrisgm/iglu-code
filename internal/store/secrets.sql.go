@@ -114,6 +114,18 @@ func (q *Queries) DeleteCatalogSecret(ctx context.Context, id string) (int64, er
 	return result.RowsAffected(), nil
 }
 
+const deliveredSecrets = `-- name: DeliveredSecrets :one
+SELECT delivered_secrets FROM igloos WHERE id = $1
+`
+
+// The catalogue ids last handed to an igloo (spec §12.10).
+func (q *Queries) DeliveredSecrets(ctx context.Context, id pgtype.UUID) ([]string, error) {
+	row := q.db.QueryRow(ctx, deliveredSecrets, id)
+	var delivered_secrets []string
+	err := row.Scan(&delivered_secrets)
+	return delivered_secrets, err
+}
+
 const insertCatalogSecret = `-- name: InsertCatalogSecret :one
 INSERT INTO secrets_catalog (id, name, description, keyvault_secret_name, env_var_name, owner_user_id, classification)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -143,6 +155,20 @@ func (q *Queries) InsertCatalogSecret(ctx context.Context, arg InsertCatalogSecr
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const setDeliveredSecrets = `-- name: SetDeliveredSecrets :exec
+UPDATE igloos SET delivered_secrets = $1::text[] WHERE id = $2
+`
+
+type SetDeliveredSecretsParams struct {
+	Ids []string
+	ID  pgtype.UUID
+}
+
+func (q *Queries) SetDeliveredSecrets(ctx context.Context, arg SetDeliveredSecretsParams) error {
+	_, err := q.db.Exec(ctx, setDeliveredSecrets, arg.Ids, arg.ID)
+	return err
 }
 
 const updateCatalogSecret = `-- name: UpdateCatalogSecret :one

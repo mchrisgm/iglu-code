@@ -763,6 +763,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/refresh-secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch a running igloo's secrets again.
+         * @description The "Refresh secrets" of spec §12.10: reads the igloo's catalogue
+         *     secrets from Key Vault again and hands them to its agent, so a
+         *     rotated value takes effect without a restart. Each fetch is audited
+         *     by name. Answers 202 with the igloo once they are delivered. Only a
+         *     running igloo; any other status is 409. Who may, and
+         *     `Idempotency-Key`, as for start.
+         */
+        post: operations["refreshIglooSecrets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/clone": {
         parameters: {
             query?: never;
@@ -3149,6 +3174,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in person's own secrets, without their values.
+         * @description Spec §12.10, Profile → My secrets. `allowed` and `max` come from
+         *     the person's `secrets.personal` and `secrets.max_personal`.
+         */
+        get: operations["listPersonalSecrets"];
+        put?: never;
+        /**
+         * Keep a new personal secret.
+         * @description The value is sealed with Iglu's keyring and never shown again; it
+         *     reaches the person's igloos in scope at their next start, Refresh
+         *     secrets or reconcile pass. 403 `not_allowed` without
+         *     `secrets.personal`; 409 `too_many` at `secrets.max_personal`, or
+         *     `name_taken`; 422 `invalid` naming the field.
+         */
+        post: operations["createPersonalSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/secrets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change or rotate a personal secret.
+         * @description Sets the description, delivery, scope and expiry; the name stays.
+         *     A non-empty `value` rotates the secret. 404 `not_found`; 422
+         *     `invalid`.
+         */
+        put: operations["changePersonalSecret"];
+        post?: never;
+        /**
+         * Delete a personal secret.
+         * @description Igloos lose it at their next reconcile pass. 404 `not_found`.
+         */
+        delete: operations["deletePersonalSecret"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/access-requests": {
         parameters: {
             query?: never;
@@ -4233,6 +4313,11 @@ export interface components {
             };
         };
         IglooChoices: {
+            /**
+             * @description The catalogue secrets the person may give an igloo, by name: the
+             *     entries their `secrets.secret_names` patterns match (spec §12.10).
+             */
+            secrets: components["schemas"]["SecretChoice"][];
             /** @description The registry profiles the person may give an igloo, by name (spec §9.2). */
             package_profiles: components["schemas"]["PackageProfileChoice"][];
             /** @description The egress sets the person may give an igloo, by name (spec §7.6). */
@@ -4254,10 +4339,50 @@ export interface components {
             name: string;
             description: string;
         };
+        PersonalSecret: {
+            /** Format: uuid */
+            id: string;
+            /** @description The variable, or the file's name under /run/iglu/personal. */
+            name: string;
+            description: string;
+            delivery: components["schemas"]["PersonalSecretDelivery"];
+            /** @description The igloos that get it; null for all the person's igloos. */
+            igloo_ids: string[] | null;
+            /** Format: date-time */
+            expires_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            rotated_at: string;
+        };
+        /**
+         * @description An environment variable, or a file at /run/iglu/personal/<name>.
+         * @enum {string}
+         */
+        PersonalSecretDelivery: "env" | "file";
+        PersonalSecretDraft: {
+            /** @description Capital letters, digits and underscores, such as MY_API_KEY. Ignored when changing. */
+            name: string;
+            /** @description Write-only. Required to create; when changing, a value rotates the secret. */
+            value?: string;
+            description?: string;
+            delivery: components["schemas"]["PersonalSecretDelivery"];
+            /** @description Null or absent for all the person's igloos. */
+            igloo_ids?: string[] | null;
+            /** Format: date-time */
+            expires_at?: string | null;
+        };
+        SecretChoice: {
+            id: string;
+            name: string;
+            description: string;
+        };
         PackageProfileChoice: {
             id: string;
             name: string;
             description: string;
+            /** @description Why the person cannot pick this profile now, such as a registry secret they may not use; absent when they can. */
+            unavailable?: string;
         };
         /**
          * @description The version of a template new igloos get: the newest that is not
@@ -5356,7 +5481,7 @@ export interface components {
             files: components["schemas"]["PackageFile"][];
         };
         PackageFile: {
-            /** @description Where the agent writes it, root-owned, mode 0644. */
+            /** @description Where the agent writes it. Package files are root-owned, mode 0644; credential files under /run/iglu/creds belong to the user, mode 0600, and the preview masks their secrets. */
             path: string;
             content: string;
         };
@@ -6681,6 +6806,41 @@ export interface operations {
         };
     };
     restartIgloo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    refreshIglooSecrets: {
         parameters: {
             query?: never;
             header?: {
@@ -10780,6 +10940,114 @@ export interface operations {
         };
     };
     deleteIglooPreset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listPersonalSecrets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The secrets, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        secrets: components["schemas"]["PersonalSecret"][];
+                        /** @description Whether the person may keep personal secrets. */
+                        allowed: boolean;
+                        /** @description How many they may keep. */
+                        max: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    createPersonalSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalSecretDraft"];
+            };
+        };
+        responses: {
+            /** @description The secret, without its value. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalSecret"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    changePersonalSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalSecretDraft"];
+            };
+        };
+        responses: {
+            /** @description The secret, without its value. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalSecret"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deletePersonalSecret: {
         parameters: {
             query?: never;
             header?: never;
