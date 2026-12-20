@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
@@ -23,6 +24,10 @@ type Files struct {
 	CodeServerUnit string
 	// Sudoers is the dev user's sudoers drop-in, present only with sudo on.
 	Sudoers string
+	// ProxyEnv holds the proxy variables, for code-server's unit
+	// (EnvironmentFile) and login shells; AptProxy is apt's, which sudo's
+	// cleaned environment would otherwise lose.
+	ProxyEnv, AptProxy string
 	// Restart restarts a systemd unit.
 	Restart func(unit string) error
 }
@@ -32,6 +37,7 @@ func DefaultFiles(restart func(string) error) Files {
 	return Files{
 		CodeServerConfig: "/etc/iglu/code-server.yaml", CodeServerUnit: "code-server.service",
 		Sudoers: "/etc/sudoers.d/iglu-dev", Restart: restart,
+		ProxyEnv: "/etc/iglu/proxy.env", AptProxy: "/etc/apt/apt.conf.d/80iglu-proxy",
 	}
 }
 
@@ -78,11 +84,18 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 // changed (spec §12.4).
 func (f Files) apply(cfg agentapi.Config) (agentapi.Applied, error) {
 	applied := agentapi.Applied{Restarted: []string{}}
+	if !proxyURL.MatchString(cfg.Proxy) || !noProxyList.MatchString(cfg.NoProxy) {
+		return applied, errors.New("the proxy settings are not a plain http URL and host list")
+	}
 	changed, err := replace(f.CodeServerConfig, codeServerConfig(cfg), 0o644)
 	if err != nil {
 		return applied, err
 	}
-	if changed {
+	envChanged, err := f.proxy(cfg)
+	if err != nil {
+		return applied, err
+	}
+	if changed || envChanged {
 		if err := f.Restart(f.CodeServerUnit); err != nil {
 			return applied, fmt.Errorf("%s did not restart: %w", f.CodeServerUnit, err)
 		}
@@ -94,6 +107,50 @@ func (f Files) apply(cfg agentapi.Config) (agentapi.Applied, error) {
 		err = nil
 	}
 	return applied, err
+}
+
+// proxyURL and noProxyList keep the values to characters that cannot end a
+// line or a quoted string in the files they are written to.
+var (
+	proxyURL    = regexp.MustCompile(`^(http://[A-Za-z0-9.\[\]:-]+)?$`)
+	noProxyList = regexp.MustCompile(`^[A-Za-z0-9.\[\]:/*,-]*$`)
+)
+
+// proxy writes or, with no proxy, removes the proxy files, and reports
+// whether the environment file changed.
+func (f Files) proxy(cfg agentapi.Config) (bool, error) {
+	if cfg.Proxy == "" {
+		gone, err := remove(f.ProxyEnv)
+		if err != nil {
+			return false, err
+		}
+		_, err = remove(f.AptProxy)
+		return gone, err
+	}
+	var env strings.Builder
+	env.WriteString("# Written by iglu-agent: Iglu's egress proxy (spec §7.5). Changes here are replaced.\n")
+	for _, k := range []string{"http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY"} {
+		fmt.Fprintf(&env, "%s=%s\n", k, cfg.Proxy)
+	}
+	for _, k := range []string{"no_proxy", "NO_PROXY"} {
+		fmt.Fprintf(&env, "%s=%s\n", k, cfg.NoProxy)
+	}
+	changed, err := replace(f.ProxyEnv, []byte(env.String()), 0o644)
+	if err != nil {
+		return false, err
+	}
+	apt := fmt.Sprintf("// Written by iglu-agent: Iglu's egress proxy.\nAcquire::http::Proxy %q;\nAcquire::https::Proxy %q;\n", cfg.Proxy, cfg.Proxy)
+	_, err = replace(f.AptProxy, []byte(apt), 0o644)
+	return changed, err
+}
+
+// remove deletes name and reports whether it was there.
+func remove(name string) (bool, error) {
+	err := os.Remove(name)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // replace writes data to name unless it already holds exactly that, and

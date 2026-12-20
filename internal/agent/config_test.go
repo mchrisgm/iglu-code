@@ -17,7 +17,8 @@ func testFiles(t *testing.T) (Files, *[]string) {
 	var restarted []string
 	return Files{
 		CodeServerConfig: filepath.Join(dir, "etc/iglu/code-server.yaml"), CodeServerUnit: "code-server.service",
-		Sudoers: filepath.Join(dir, "sudoers.d/iglu-dev"),
+		Sudoers:  filepath.Join(dir, "sudoers.d/iglu-dev"),
+		ProxyEnv: filepath.Join(dir, "etc/iglu/proxy.env"), AptProxy: filepath.Join(dir, "apt.conf.d/80iglu-proxy"),
 		Restart: func(unit string) error { restarted = append(restarted, unit); return nil },
 	}, &restarted
 }
@@ -72,5 +73,38 @@ func TestApplyConfigOverTheWire(t *testing.T) {
 	got, err := c.ApplyConfig(context.Background(), agentapi.Config{Sudo: true})
 	if err != nil || len(got.Restarted) != 1 {
 		t.Errorf("%+v, %v", got, err)
+	}
+}
+
+func TestApplyConfigPointsTheIglooAtTheEgressProxy(t *testing.T) {
+	f, restarted := testFiles(t)
+	cfg := agentapi.Config{Proxy: "http://10.77.0.2:3128", NoProxy: "localhost,127.0.0.1,::1,10.77.0.2"}
+	if _, err := f.apply(cfg); err != nil {
+		t.Fatal(err)
+	}
+	env, _ := os.ReadFile(f.ProxyEnv)
+	for _, want := range []string{"http_proxy=http://10.77.0.2:3128\n", "HTTPS_PROXY=http://10.77.0.2:3128\n", "no_proxy=localhost,127.0.0.1,::1,10.77.0.2\n", "NO_PROXY=localhost,127.0.0.1,::1,10.77.0.2\n"} {
+		if !strings.Contains(string(env), want) {
+			t.Errorf("proxy.env lacks %q:\n%s", want, env)
+		}
+	}
+	apt, _ := os.ReadFile(f.AptProxy)
+	if !strings.Contains(string(apt), `Acquire::https::Proxy "http://10.77.0.2:3128";`) {
+		t.Errorf("apt proxy:\n%s", apt)
+	}
+	// code-server reads the variables at start, so a new proxy restarts it.
+	before := len(*restarted)
+	cfg.Proxy = "http://10.77.0.3:3128"
+	if got, _ := f.apply(cfg); !slices.Equal(got.Restarted, []string{"code-server.service"}) || len(*restarted) != before+1 {
+		t.Errorf("a changed proxy restarted %v", got.Restarted)
+	}
+}
+
+func TestApplyConfigRefusesAProxyThatWouldBreakTheFiles(t *testing.T) {
+	f, _ := testFiles(t)
+	for _, bad := range []agentapi.Config{{Proxy: "http://x\nLD_PRELOAD=/tmp/x"}, {Proxy: `http://x";`}, {Proxy: "http://x", NoProxy: "a b"}} {
+		if _, err := f.apply(bad); err == nil {
+			t.Errorf("%+v was written", bad)
+		}
 	}
 }

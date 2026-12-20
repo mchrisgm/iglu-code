@@ -102,7 +102,7 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 // applyConfig pushes the configuration the igloo's settings call for to its
 // agent and records its hash, which the reconcile loop compares.
 func (s *Service) applyConfig(ctx context.Context, id pgtype.UUID, agent Agent, settings []byte) error {
-	cfg, err := agentConfig(settings)
+	cfg, err := s.agentConfig(settings)
 	if err != nil {
 		return err
 	}
@@ -114,8 +114,9 @@ func (s *Service) applyConfig(ctx context.Context, id pgtype.UUID, agent Agent, 
 
 // agentConfig is what the igloo's settings ask of its agent (spec §12.4).
 // Downloads stay off in code-server unless they are fully on: with approval
-// the only way out is Iglu's Downloads panel (§16).
-func agentConfig(settings []byte) (agentapi.Config, error) {
+// the only way out is Iglu's Downloads panel (§16). Every igloo goes out
+// through the egress proxy on Iglu's igloo-facing address (§7.5).
+func (s *Service) agentConfig(settings []byte) (agentapi.Config, error) {
 	var v struct {
 		Download string `json:"features.file_download"`
 		Upload   string `json:"features.file_upload"`
@@ -124,13 +125,19 @@ func agentConfig(settings []byte) (agentapi.Config, error) {
 	if err := json.Unmarshal(settings, &v); err != nil {
 		return agentapi.Config{}, fmt.Errorf("the igloo's settings cannot be read: %w", err)
 	}
-	return agentapi.Config{FileDownloads: v.Download == "on", FileUploads: v.Upload == "on", Sudo: v.Sudo}, nil
+	cfg := agentapi.Config{FileDownloads: v.Download == "on", FileUploads: v.Upload == "on", Sudo: v.Sudo}
+	if s.Internal.IsValid() {
+		cfg.Proxy = "http://" + netip.AddrPortFrom(s.Internal, 3128).String()
+		// shortcut: only Iglu itself is reached directly; attached data sources (§8) join this list.
+		cfg.NoProxy = "localhost,127.0.0.1,::1," + s.Internal.String()
+	}
+	return cfg, nil
 }
 
 // ConfigHash identifies an agent configuration, so drift shows as a
 // different hash.
 func ConfigHash(cfg agentapi.Config) string {
-	raw, _ := json.Marshal(cfg) // a struct of bools always marshals
+	raw, _ := json.Marshal(cfg) // a struct of bools and strings always marshals
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
