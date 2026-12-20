@@ -4,11 +4,12 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 3d, admin pages for registries and profiles with the file preview (§9.1, §9.2).
+**Next task:** P1 row 3e, CA bundles, test connection, locked settings and their drift check (§9.1, §9.3).
 
 ## Open pull requests
 
 - Row 3d1: the package registries pages (§9.1).
+- Row 3d2: the registry profiles pages, with the file preview (§9.2).
 
 ## Merged pull requests
 
@@ -389,7 +390,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 3c2 | The agent writes and removes the files, kept current at reconcile | §9.3 | done (#177) |
 | 3d | Admin pages for registries and profiles, with the file preview (D-166) | §9.1, §9.2 | in progress |
 | 3d1 | The package registries pages | §9.1 | in review |
-| 3d2 | The registry profiles pages, with the file preview | §9.2 | |
+| 3d2 | The registry profiles pages, with the file preview | §9.2 | in review |
 | 3e | CA bundles, test connection, locked settings and their drift check | §9.1, §9.3 | |
 | 4 | Key Vault secrets and personal secrets | §12.10 | |
 | 5 | The credential broker | §10 | |
