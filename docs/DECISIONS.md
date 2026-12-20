@@ -4882,3 +4882,24 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   `built_at` for it. Only the desktop browser test changes the old version's status, so
   the two viewport runs never race.
 
+## D-405: the version new igloos get, and the dialog's template cards (§6, §12.7)
+
+- **Row 13e is split.** 13e1 the dialog (this); 13e2 "Update available" and the
+  blocked banner on the Dashboard.
+- **The newest version that is not blocked.** Before, the dialog and create took the
+  newest version whatever its status, so blocking a bad new build closed the template
+  even with a good older one. Now a blocked version is skipped; a template is closed
+  only when all its versions are blocked. A deprecated version is still used, as the
+  spec allows new igloos from it.
+- **No version picker.** The spec asks for version badges, not a choice of version;
+  people get one version per template, the one above. D-400's "version choice" means
+  this rule.
+- **Counts, not fixable counts, in the dialog.** People choosing a template need a
+  sense of risk, not patch detail; the admin page has the rest.
+- **"Recommended for analysts" is the flavour.** The spec names the tag but no rule;
+  `python-data` and `data-plus` are the flavours §12.7 builds for non-developers, so
+  their templates carry it. A setting can replace this if admins need other tags.
+- **`min_role` stays unread.** The spec gives it no behaviour, and
+  `igloos.allowed_templates` already decides who may use a template; reading it would
+  add a second, conflicting gate.
+

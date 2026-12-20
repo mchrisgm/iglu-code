@@ -3364,6 +3364,10 @@ export interface components {
             name: string;
             description: string;
         };
+        /**
+         * @description The version of a template new igloos get: the newest that is not
+         *     blocked, or the newest when every version is (spec §12.7).
+         */
         TemplateChoice: {
             id: string;
             version: string;
@@ -3373,6 +3377,11 @@ export interface components {
             status: "current" | "deprecated" | "blocked";
             /** @description In the person's `igloos.allowed_templates`; a blocked template is never offered. */
             allowed: boolean;
+            flavour: string;
+            /** @description The flavour is meant for analysts (python-data and data-plus), so the dialog tags it "Recommended for analysts" (spec §6). */
+            for_analysts: boolean;
+            /** @description Findings by severity in the version's newest scan; absent until one is imported. */
+            vulnerabilities?: components["schemas"]["SeverityCounts"];
         };
         /** @enum {string} */
         SourceProvider: "github" | "azure_devops";
