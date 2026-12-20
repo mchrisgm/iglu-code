@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -45,6 +46,7 @@ const (
 	kindScope // npm: {"@scope": registry id}
 	kindURLs  // conda: {"name": https address}
 	kindEnv   // text for an environment variable: no quotes or shell syntax
+	kindKey   // apt: an ASCII-armored OpenPGP public key
 )
 
 // options are the settings a profile may give each package manager, beyond
@@ -52,7 +54,7 @@ const (
 var options = map[string]map[string]kind{
 	"pip":    {"timeout": kindInt, "retries": kindInt, "require_hashes": kindBool, "no_binary": kindText, "only_binary": kindText},
 	"npm":    {"strict_ssl": kindBool, "always_auth": kindBool, "audit": kindBool, "fund": kindBool, "ignore_scripts": kindBool, "scopes": kindScope},
-	"apt":    {"suite": kindText, "components": kindText},
+	"apt":    {"suite": kindText, "components": kindText, "signing_key": kindKey},
 	"conda":  {"channel_alias": kindText, "default_channels": kindList, "custom_channels": kindURLs},
 	"maven":  {"mirror_of": kindText},
 	"gradle": {"mirror_of": kindText},
@@ -223,6 +225,9 @@ func fits(k kind, v any, ecosystemOf map[string]string) bool {
 	case kindEnv:
 		s, ok := v.(string)
 		return ok && envText.MatchString(s)
+	case kindKey:
+		s, ok := v.(string)
+		return ok && agentapi.AptKey(s)
 	case kindList:
 		l, ok := v.([]any)
 		for _, e := range l {
