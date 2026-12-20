@@ -48,15 +48,6 @@ func Edge(next http.Handler, perMinute int, trusted func() []netip.Prefix) http.
 	return withRequestID(s.withClientIP(withAccessLog(withRecovery(s.withRateLimit(next)))))
 }
 
-type requestIDKey struct{}
-
-// RequestID returns the ID of the request ctx belongs to, or "" outside a
-// request. Calls to agents pass it on, so one ID follows the work (spec §3).
-func RequestID(ctx context.Context) string {
-	id, _ := ctx.Value(requestIDKey{}).(string)
-	return id
-}
-
 // withRequestID gives every request a fresh random ID, in the context and in
 // the X-Request-ID response header. A client-supplied ID is never used: it
 // would let a caller write arbitrary text into every log line.
@@ -66,30 +57,8 @@ func withRequestID(next http.Handler) http.Handler {
 		_, _ = rand.Read(raw) // never fails (crypto/rand)
 		id := hex.EncodeToString(raw)
 		w.Header().Set("X-Request-ID", id)
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestIDKey{}, id)))
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), logKey{}, &logFields{requestID: id})))
 	})
-}
-
-// NewLogHandler wraps h so that every record logged with a request's context
-// carries its request_id (spec §3). Under a logger made with WithGroup the ID
-// nests in that group, as slog does with every per-record attribute.
-func NewLogHandler(h slog.Handler) slog.Handler { return logHandler{h} }
-
-type logHandler struct{ slog.Handler }
-
-func (h logHandler) Handle(ctx context.Context, rec slog.Record) error {
-	if id := RequestID(ctx); id != "" {
-		rec.AddAttrs(slog.String("request_id", id))
-	}
-	return h.Handler.Handle(ctx, rec)
-}
-
-func (h logHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return logHandler{h.Handler.WithAttrs(attrs)}
-}
-
-func (h logHandler) WithGroup(name string) slog.Handler {
-	return logHandler{h.Handler.WithGroup(name)}
 }
 
 // statusWriter remembers the status code for the access log.
@@ -126,7 +95,7 @@ func withAccessLog(next http.Handler) http.Handler {
 			if status == 0 {
 				status = http.StatusOK
 			}
-			slog.InfoContext(r.Context(), "request",
+			slog.InfoContext(r.Context(), "request", "event", "http.request",
 				"method", r.Method,
 				"path", r.URL.Path,
 				"status", status,
@@ -151,7 +120,7 @@ func withRecovery(next http.Handler) http.Handler {
 			if p == http.ErrAbortHandler { //nolint:errorlint // sentinel identity, as net/http compares it
 				panic(p) // a deliberate connection drop; net/http handles it
 			}
-			slog.ErrorContext(r.Context(), "handler panicked", "panic", p, "stack", string(debug.Stack()))
+			slog.ErrorContext(r.Context(), "handler panicked", "event", "http.panic", "panic", p, "stack", string(debug.Stack()))
 			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
 		}()
 		next.ServeHTTP(w, r)

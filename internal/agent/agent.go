@@ -44,8 +44,12 @@ type Server struct {
 	Files Files
 	// Git is how clone runs.
 	Git Git
+	// Journal reads the journal for GET /logs/stream.
+	Journal Journal
 	// Patch is how the security upgrade runs.
 	Patch Patcher
+
+	locks lockState
 }
 
 // Handler returns the agent's routes behind the address, token and
@@ -59,7 +63,10 @@ func (s *Server) Handler() http.Handler {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /apply-config", s.applyConfig)
+	mux.HandleFunc("POST /apply-secrets", s.applySecrets)
 	mux.HandleFunc("POST /clone", s.clone)
+	mux.HandleFunc("GET /disk-usage", s.diskUsage)
+	mux.HandleFunc("GET /logs/stream", s.logStream)
 	mux.HandleFunc("POST /patch", s.patch)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if reason := agentapi.Authorize(r, s.Iglu, s.ControlHash, s.Now()); reason != "" {
@@ -72,7 +79,7 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
-	st := agentapi.Status{Version: s.Version, UptimeSeconds: int64(s.Now().Sub(s.Started).Seconds()), Repos: []agentapi.RepoStatus{}}
+	st := agentapi.Status{Version: s.Version, UptimeSeconds: int64(s.Now().Sub(s.Started).Seconds()), Repos: []agentapi.RepoStatus{}, PackageDrift: s.takeDrift()}
 	if s.Git.Run != nil {
 		st.Repos = s.Git.status(r.Context())
 	}

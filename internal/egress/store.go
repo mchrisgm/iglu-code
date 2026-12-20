@@ -115,7 +115,7 @@ func entryOf(address string) string {
 // AuditDenied logs a refusal and records it as an egress.deny audit event.
 func AuditDenied(log *audit.Log) func(ctx context.Context, ig Igloo, host string, port int, reason string) {
 	return func(ctx context.Context, ig Igloo, host string, port int, reason string) {
-		slog.Warn("egress denied", "igloo", ig.ID, "user", ig.Owner, "host", host, "port", port, "reason", reason)
+		slog.Warn("egress denied", "event", "egress.denied", "igloo_id", ig.ID, "user_id", ig.Owner, "host", host, "port", port, "reason", reason)
 		e := audit.Event{Action: "egress.deny", TargetType: "igloo", TargetID: ig.ID, Outcome: audit.Denied,
 			Details: map[string]any{"user_id": ig.Owner, "host": host, "port": port, "reason": reason}}
 		if ig.ID == "" {
@@ -123,7 +123,7 @@ func AuditDenied(log *audit.Log) func(ctx context.Context, ig Igloo, host string
 		}
 		// shortcut: one audit row per refusal, written before the answer; a client retrying in a loop writes as fast as it retries; rate-limit them if that floods the log.
 		if err := log.Write(context.WithoutCancel(ctx), e); err != nil {
-			slog.Error("egress: audit a refusal", "err", err)
+			slog.Error("egress: audit a refusal", "event", "egress.audit_failed", "err", err)
 		}
 	}
 }

@@ -62,7 +62,10 @@ type sessionKey struct{}
 func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFunc {
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		w.Header().Set("Cache-Control", "no-store")
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		// A change the server itself is trying or applying (spec §13.1): the
+		// marker is set only by run, and names whose change it is.
+		rp, replaying := ctx.Value(replayKey{}).(replay)
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !replaying {
 			if !sameOrigin(r) {
 				WriteError(w, http.StatusForbidden, "bad_origin", "This request did not come from Iglu's own pages.", nil)
 				return nil, nil
@@ -75,19 +78,28 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 			}
 		}
 		ctx = context.WithValue(ctx, exchangeKey{}, exchange{w, r})
-		if c, err := r.Cookie(sessionCookie); err == nil && s.identity != nil {
+		if m := iglooPath.FindStringSubmatch(r.URL.Path); m != nil {
+			noteLogIgloo(ctx, m[1])
+		}
+		if replaying {
+			ctx = context.WithValue(ctx, sessionKey{}, rp.session)
+		} else if c, err := r.Cookie(sessionCookie); err == nil && s.identity != nil {
 			session, err := s.identity.Session(ctx, c.Value)
 			switch {
 			case err == nil:
 				ctx = context.WithValue(ctx, sessionKey{}, session)
+				noteLogUser(ctx, session.UserID)
 			case !errors.Is(err, identity.ErrNoSession):
 				// Fail closed, and say so: this is our fault, not a sign-out.
-				slog.ErrorContext(ctx, "session check failed", "error", err.Error())
+				slog.ErrorContext(ctx, "session check failed", "event", "auth.session_check_failed", "error", err.Error())
 				WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
 				return nil, nil
 			}
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/admin/") && !s.admit(ctx, w, r, operation) {
+			return nil, nil
+		}
+		if g, governed := governedOperations[operation]; governed && !replaying && s.changes != nil && s.govern(ctx, w, r, operation, g, request) {
 			return nil, nil
 		}
 		return next(ctx, w, r, request)
@@ -217,7 +229,7 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 		return FinishLogin302Response{Headers: FinishLogin302ResponseHeaders{Location: &location}}, nil
 	}
 	fail := func(code, reason string) (FinishLoginResponseObject, error) {
-		slog.WarnContext(ctx, "sign-in refused", "provider", string(request.Provider), "reason", reason)
+		slog.WarnContext(ctx, "sign-in refused", "event", "auth.sign_in_refused", "provider", string(request.Provider), "reason", reason)
 		// The code, never the reason: that can hold the provider's own words.
 		outcome := audit.Failure
 		if code != "sign_in_failed" {
@@ -274,14 +286,14 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 		return fail("access_denied", "user suspended or identity disabled")
 	}
 	if err != nil {
-		slog.ErrorContext(ctx, "sign-in failed", "error", err.Error())
+		slog.ErrorContext(ctx, "sign-in failed", "event", "auth.sign_in_failed", "error", err.Error())
 		return fail("sign_in_failed", "internal error")
 	}
 	// Signing in again replaces the browser's session, so the old one ends
 	// here instead of living on unseen until it times out.
 	if old, err := x.r.Cookie(sessionCookie); err == nil {
 		if err := s.identity.SignOut(ctx, old.Value); err != nil {
-			slog.ErrorContext(ctx, "cannot end the replaced session", "error", err.Error())
+			slog.ErrorContext(ctx, "cannot end the replaced session", "event", "auth.session_end_failed", "error", err.Error())
 		}
 	}
 	if session, err := s.identity.Session(ctx, token); err == nil {

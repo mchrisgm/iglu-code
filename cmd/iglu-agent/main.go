@@ -84,7 +84,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 
 	srv := &agent.Server{
 		Iglu: igluIP, ControlHash: control, Version: version, Started: time.Now(),
-		Root: "/", Now: time.Now, Sync: syscall.Sync, Git: agent.DefaultGit(), Patch: agent.DefaultPatcher(),
+		Root: "/", Now: time.Now, Sync: syscall.Sync, Git: agent.DefaultGit(), Journal: agent.DefaultJournal, Patch: agent.DefaultPatcher(),
 		Files: agent.DefaultFiles(func(unit string) error {
 			return exec.CommandContext(ctx, "systemctl", "restart", unit).Run() //nolint:gosec // units come from agent.Files, never from Iglu
 		}),
@@ -94,6 +94,17 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}},
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	go func() { // locked package settings are rechecked every five minutes (spec §9.3)
+		for t := time.NewTicker(5 * time.Minute); ; {
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return
+			case <-t.C:
+				srv.RecheckLocks()
+			}
+		}
+	}()
 	go func() {
 		<-ctx.Done()
 		shut, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)

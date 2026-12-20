@@ -53,7 +53,7 @@ func (s *Server) finishLink(ctx context.Context, request FinishLoginRequestObjec
 		return FinishLogin302Response{Headers: FinishLogin302ResponseHeaders{Location: &location}}, nil
 	}
 	fail := func(code, reason string) (FinishLoginResponseObject, error) {
-		slog.WarnContext(ctx, "account link refused", "provider", string(request.Provider), "user_id", session.UserID, "reason", reason)
+		slog.WarnContext(ctx, "account link refused", "event", "auth.link_refused", "provider", string(request.Provider), "user_id", session.UserID, "reason", reason)
 		return done("link_error=" + code)
 	}
 	code := deref(request.Params.Code)
@@ -73,7 +73,7 @@ func (s *Server) finishLink(ctx context.Context, request FinishLoginRequestObjec
 	case errors.Is(err, identity.ErrProviderLinked):
 		return fail("already", "another account of that provider is already linked")
 	case err != nil:
-		slog.ErrorContext(ctx, "account link failed", "error", err.Error())
+		slog.ErrorContext(ctx, "account link failed", "event", "auth.link_failed", "error", err.Error())
 		return fail("failed", "internal error")
 	}
 	s.record(ctx, audit.Event{Action: "identity.link", TargetType: "user", TargetID: session.UserID, Outcome: audit.Success,
@@ -127,7 +127,7 @@ func (s *Server) RefreshMyGroups(ctx context.Context, _ RefreshMyGroupsRequestOb
 	switch err := s.identity.RefreshNow(ctx, refreshers, session.UserID, session.AuthProvider); {
 	case errors.Is(err, identity.ErrRevoked):
 		// The account was disabled and this session ended with it.
-		slog.WarnContext(ctx, "account disabled on a refresh its owner asked for", "provider", string(session.AuthProvider), "user_id", session.UserID)
+		slog.WarnContext(ctx, "account disabled on a refresh its owner asked for", "event", "identity.account_disabled", "provider", string(session.AuthProvider), "user_id", session.UserID)
 		setCookie(ctx, sessionCookie, "", -1)
 		return RefreshMyGroups401JSONResponse{unauthenticated}, nil
 	case errors.Is(err, identity.ErrNoToken):

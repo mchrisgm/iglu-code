@@ -138,6 +138,60 @@ func (e AuditEventOutcome) Valid() bool {
 	}
 }
 
+// Defines values for ChangeRequestMode.
+const (
+	Bootstrap ChangeRequestMode = "bootstrap"
+	Emergency ChangeRequestMode = "emergency"
+	FourEyes  ChangeRequestMode = "four_eyes"
+	Off       ChangeRequestMode = "off"
+)
+
+// Valid indicates whether the value is a known member of the ChangeRequestMode enum.
+func (e ChangeRequestMode) Valid() bool {
+	switch e {
+	case Bootstrap:
+		return true
+	case Emergency:
+		return true
+	case FourEyes:
+		return true
+	case Off:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeRequestStatus.
+const (
+	ChangeRequestStatusApplied   ChangeRequestStatus = "applied"
+	ChangeRequestStatusApproved  ChangeRequestStatus = "approved"
+	ChangeRequestStatusExpired   ChangeRequestStatus = "expired"
+	ChangeRequestStatusPending   ChangeRequestStatus = "pending"
+	ChangeRequestStatusRejected  ChangeRequestStatus = "rejected"
+	ChangeRequestStatusWithdrawn ChangeRequestStatus = "withdrawn"
+)
+
+// Valid indicates whether the value is a known member of the ChangeRequestStatus enum.
+func (e ChangeRequestStatus) Valid() bool {
+	switch e {
+	case ChangeRequestStatusApplied:
+		return true
+	case ChangeRequestStatusApproved:
+		return true
+	case ChangeRequestStatusExpired:
+		return true
+	case ChangeRequestStatusPending:
+		return true
+	case ChangeRequestStatusRejected:
+		return true
+	case ChangeRequestStatusWithdrawn:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EntitlementStepLayer.
 const (
 	EntitlementStepLayerCeiling        EntitlementStepLayer = "ceiling"
@@ -267,6 +321,48 @@ func (e IglooStatus) Valid() bool {
 	case IglooStatusStopped:
 		return true
 	case IglooStatusStopping:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IglooGraphsTimeframe.
+const (
+	IglooGraphsTimeframeDay  IglooGraphsTimeframe = "day"
+	IglooGraphsTimeframeHour IglooGraphsTimeframe = "hour"
+	IglooGraphsTimeframeWeek IglooGraphsTimeframe = "week"
+)
+
+// Valid indicates whether the value is a known member of the IglooGraphsTimeframe enum.
+func (e IglooGraphsTimeframe) Valid() bool {
+	switch e {
+	case IglooGraphsTimeframeDay:
+		return true
+	case IglooGraphsTimeframeHour:
+		return true
+	case IglooGraphsTimeframeWeek:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LiveWorkerState.
+const (
+	LiveWorkerStateFailing LiveWorkerState = "failing"
+	LiveWorkerStateOk      LiveWorkerState = "ok"
+	LiveWorkerStateSilent  LiveWorkerState = "silent"
+)
+
+// Valid indicates whether the value is a known member of the LiveWorkerState enum.
+func (e LiveWorkerState) Valid() bool {
+	switch e {
+	case LiveWorkerStateFailing:
+		return true
+	case LiveWorkerStateOk:
+		return true
+	case LiveWorkerStateSilent:
 		return true
 	default:
 		return false
@@ -477,6 +573,30 @@ func (e SavePointKind) Valid() bool {
 	case Other:
 		return true
 	case Save:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecretClassification.
+const (
+	SecretConfidential SecretClassification = "confidential"
+	SecretInternal     SecretClassification = "internal"
+	SecretPublic       SecretClassification = "public"
+	SecretRestricted   SecretClassification = "restricted"
+)
+
+// Valid indicates whether the value is a known member of the SecretClassification enum.
+func (e SecretClassification) Valid() bool {
+	switch e {
+	case SecretConfidential:
+		return true
+	case SecretInternal:
+		return true
+	case SecretPublic:
+		return true
+	case SecretRestricted:
 		return true
 	default:
 		return false
@@ -702,6 +822,84 @@ func (e TemplateStatus) Valid() bool {
 	}
 }
 
+// Defines values for TimelineEventKind.
+const (
+	ActionAutosave        TimelineEventKind = "action.autosave"
+	ActionClone           TimelineEventKind = "action.clone"
+	ActionDelete          TimelineEventKind = "action.delete"
+	ActionDone            TimelineEventKind = "action.done"
+	ActionFailed          TimelineEventKind = "action.failed"
+	ActionFinish          TimelineEventKind = "action.finish"
+	ActionPark            TimelineEventKind = "action.park"
+	ActionReset           TimelineEventKind = "action.reset"
+	ActionRestart         TimelineEventKind = "action.restart"
+	ActionRestore         TimelineEventKind = "action.restore"
+	ActionSavePointDelete TimelineEventKind = "action.save_point.delete"
+	ActionSnapshot        TimelineEventKind = "action.snapshot"
+	ActionStart           TimelineEventKind = "action.start"
+	ActionStop            TimelineEventKind = "action.stop"
+	AgentEnrolled         TimelineEventKind = "agent.enrolled"
+	CloneDone             TimelineEventKind = "clone.done"
+	CloneFailed           TimelineEventKind = "clone.failed"
+	Created               TimelineEventKind = "created"
+	ProvisionFailed       TimelineEventKind = "provision.failed"
+	ReconcileFixed        TimelineEventKind = "reconcile.fixed"
+	RecoveryError         TimelineEventKind = "recovery.error"
+	SettingsEdited        TimelineEventKind = "settings.edited"
+)
+
+// Valid indicates whether the value is a known member of the TimelineEventKind enum.
+func (e TimelineEventKind) Valid() bool {
+	switch e {
+	case ActionAutosave:
+		return true
+	case ActionClone:
+		return true
+	case ActionDelete:
+		return true
+	case ActionDone:
+		return true
+	case ActionFailed:
+		return true
+	case ActionFinish:
+		return true
+	case ActionPark:
+		return true
+	case ActionReset:
+		return true
+	case ActionRestart:
+		return true
+	case ActionRestore:
+		return true
+	case ActionSavePointDelete:
+		return true
+	case ActionSnapshot:
+		return true
+	case ActionStart:
+		return true
+	case ActionStop:
+		return true
+	case AgentEnrolled:
+		return true
+	case CloneDone:
+		return true
+	case CloneFailed:
+		return true
+	case Created:
+		return true
+	case ProvisionFailed:
+		return true
+	case ReconcileFixed:
+		return true
+	case RecoveryError:
+		return true
+	case SettingsEdited:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListAuditEventsParamsOutcome.
 const (
 	ListAuditEventsParamsOutcomeDenied  ListAuditEventsParamsOutcome = "denied"
@@ -762,6 +960,27 @@ func (e ExportAuditEventsParamsOutcome) Valid() bool {
 	}
 }
 
+// Defines values for ListChangeRequestsParamsQueue.
+const (
+	All      ListChangeRequestsParamsQueue = "all"
+	Awaiting ListChangeRequestsParamsQueue = "awaiting"
+	Mine     ListChangeRequestsParamsQueue = "mine"
+)
+
+// Valid indicates whether the value is a known member of the ListChangeRequestsParamsQueue enum.
+func (e ListChangeRequestsParamsQueue) Valid() bool {
+	switch e {
+	case All:
+		return true
+	case Awaiting:
+		return true
+	case Mine:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ImportGroupMembersJSONBodyFormat.
 const (
 	ImportGroupMembersJSONBodyFormatCsv  ImportGroupMembersJSONBodyFormat = "csv"
@@ -780,6 +999,54 @@ func (e ImportGroupMembersJSONBodyFormat) Valid() bool {
 	}
 }
 
+// Defines values for ListEgressLogsParamsLevel.
+const (
+	ListEgressLogsParamsLevelDEBUG ListEgressLogsParamsLevel = "DEBUG"
+	ListEgressLogsParamsLevelERROR ListEgressLogsParamsLevel = "ERROR"
+	ListEgressLogsParamsLevelINFO  ListEgressLogsParamsLevel = "INFO"
+	ListEgressLogsParamsLevelWARN  ListEgressLogsParamsLevel = "WARN"
+)
+
+// Valid indicates whether the value is a known member of the ListEgressLogsParamsLevel enum.
+func (e ListEgressLogsParamsLevel) Valid() bool {
+	switch e {
+	case ListEgressLogsParamsLevelDEBUG:
+		return true
+	case ListEgressLogsParamsLevelERROR:
+		return true
+	case ListEgressLogsParamsLevelINFO:
+		return true
+	case ListEgressLogsParamsLevelWARN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListPlatformLogsParamsLevel.
+const (
+	ListPlatformLogsParamsLevelDEBUG ListPlatformLogsParamsLevel = "DEBUG"
+	ListPlatformLogsParamsLevelERROR ListPlatformLogsParamsLevel = "ERROR"
+	ListPlatformLogsParamsLevelINFO  ListPlatformLogsParamsLevel = "INFO"
+	ListPlatformLogsParamsLevelWARN  ListPlatformLogsParamsLevel = "WARN"
+)
+
+// Valid indicates whether the value is a known member of the ListPlatformLogsParamsLevel enum.
+func (e ListPlatformLogsParamsLevel) Valid() bool {
+	switch e {
+	case ListPlatformLogsParamsLevelDEBUG:
+		return true
+	case ListPlatformLogsParamsLevelERROR:
+		return true
+	case ListPlatformLogsParamsLevelINFO:
+		return true
+	case ListPlatformLogsParamsLevelWARN:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListUsersParamsStatus.
 const (
 	ListUsersParamsStatusActive    ListUsersParamsStatus = "active"
@@ -792,6 +1059,27 @@ func (e ListUsersParamsStatus) Valid() bool {
 	case ListUsersParamsStatusActive:
 		return true
 	case ListUsersParamsStatusSuspended:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetIglooGraphsParamsTimeframe.
+const (
+	GetIglooGraphsParamsTimeframeDay  GetIglooGraphsParamsTimeframe = "day"
+	GetIglooGraphsParamsTimeframeHour GetIglooGraphsParamsTimeframe = "hour"
+	GetIglooGraphsParamsTimeframeWeek GetIglooGraphsParamsTimeframe = "week"
+)
+
+// Valid indicates whether the value is a known member of the GetIglooGraphsParamsTimeframe enum.
+func (e GetIglooGraphsParamsTimeframe) Valid() bool {
+	switch e {
+	case GetIglooGraphsParamsTimeframeDay:
+		return true
+	case GetIglooGraphsParamsTimeframeHour:
+		return true
+	case GetIglooGraphsParamsTimeframeWeek:
 		return true
 	default:
 		return false
@@ -1048,6 +1336,105 @@ type CACertificate struct {
 	Subject     string    `json:"subject"`
 }
 
+// CatalogSecret A Key Vault secret Iglu may hand to igloos, by name only (spec §12.10).
+type CatalogSecret struct {
+	Classification SecretClassification `json:"classification"`
+	Description    string               `json:"description"`
+
+	// EnvVar The environment variable igloos get the value under.
+	EnvVar             string `json:"env_var"`
+	Id                 string `json:"id"`
+	KeyvaultSecretName string `json:"keyvault_secret_name"`
+	Name               string `json:"name"`
+
+	// Owner The user id of the person answerable for the secret; empty for none.
+	Owner     string    `json:"owner"`
+	OwnerName string    `json:"owner_name"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Version   int       `json:"version"`
+}
+
+// CatalogSecretDraft defines model for CatalogSecretDraft.
+type CatalogSecretDraft struct {
+	Classification *SecretClassification `json:"classification,omitempty"`
+	Description    *string               `json:"description,omitempty"`
+
+	// EnvVar 2 to 64 capital letters, digits and underscores; not one the igloo sets itself.
+	EnvVar string `json:"env_var"`
+
+	// KeyvaultSecretName 1 to 127 letters, digits and dashes, as Key Vault names secrets.
+	KeyvaultSecretName string `json:"keyvault_secret_name"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// Owner A user id; empty or absent for none.
+	Owner *string `json:"owner,omitempty"`
+}
+
+// ChangeRequest A change to the control plane that waits for a second person, or that
+// applied and is kept for the record (spec §13.1).
+type ChangeRequest struct {
+	// After The object with the change. Missing when the change deletes it.
+	After     any        `json:"after,omitempty"`
+	AppliedAt *time.Time `json:"applied_at,omitempty"`
+
+	// Author Who proposed it. Missing once their account is gone.
+	Author *NamedRef `json:"author,omitempty"`
+
+	// Before The object before the change, as the API shows it. Missing for a new object.
+	Before any `json:"before,omitempty"`
+
+	// Body The JSON body of the request it runs.
+	Body any `json:"body,omitempty"`
+
+	// CanDecide Whether the caller can approve or reject it now.
+	CanDecide bool `json:"can_decide"`
+
+	// CanWithdraw Whether the caller can withdraw it now.
+	CanWithdraw bool       `json:"can_withdraw"`
+	CreatedAt   time.Time  `json:"created_at"`
+	DecidedAt   *time.Time `json:"decided_at,omitempty"`
+
+	// DecidedBy A group or a person, by id and name.
+	DecidedBy       *NamedRef `json:"decided_by,omitempty"`
+	DecisionComment string    `json:"decision_comment"`
+
+	// ExpiresAt A pending request expires then, undecided.
+	ExpiresAt time.Time          `json:"expires_at"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Kind The kind of object it changes, such as `policy`.
+	Kind   string `json:"kind"`
+	Method string `json:"method"`
+
+	// Mode How it came to apply: `four_eyes` through a second person; at once
+	// because approval was `off`, in `bootstrap` mode, or as an
+	// `emergency`.
+	Mode ChangeRequestMode `json:"mode"`
+
+	// Operation The API operation it runs, such as `changePolicy`.
+	Operation string `json:"operation"`
+	Path      string `json:"path"`
+	Reason    string `json:"reason"`
+
+	// Stale True when it can no longer apply as written and has to be proposed again.
+	Stale       bool                `json:"stale"`
+	StaleReason string              `json:"stale_reason"`
+	Status      ChangeRequestStatus `json:"status"`
+
+	// TargetId Which object. Empty for one that does not exist until the request applies.
+	TargetId string `json:"target_id"`
+}
+
+// ChangeRequestMode How it came to apply: `four_eyes` through a second person; at once
+// because approval was `off`, in `bootstrap` mode, or as an
+// `emergency`.
+type ChangeRequestMode string
+
+// ChangeRequestStatus defines model for ChangeRequestStatus.
+type ChangeRequestStatus string
+
 // CloneRequest defines model for CloneRequest.
 type CloneRequest struct {
 	// Branch The branch to check out; the repository's default when left out.
@@ -1059,6 +1446,22 @@ type CloneRequest struct {
 
 	// Shallow Clone only the latest commit (`--depth 1`), for large repositories.
 	Shallow *bool `json:"shallow,omitempty"`
+}
+
+// DiskUsage defines model for DiskUsage.
+type DiskUsage struct {
+	Checked  bool `json:"checked"`
+	Complete bool `json:"complete"`
+
+	// Folders Its largest folders, largest first.
+	Folders    []FolderUsage `json:"folders"`
+	MeasuredAt *time.Time    `json:"measuredAt,omitempty"`
+
+	// Path The folder measured.
+	Path string `json:"path"`
+
+	// RestBytes Files directly inside it and the smaller folders.
+	RestBytes int64 `json:"restBytes"`
 }
 
 // EffectivePermission defines model for EffectivePermission.
@@ -1208,6 +1611,47 @@ type Error struct {
 
 	// Message Text a person can read.
 	Message string `json:"message"`
+}
+
+// FolderUsage defines model for FolderUsage.
+type FolderUsage struct {
+	Bytes int64  `json:"bytes"`
+	Name  string `json:"name"`
+}
+
+// GraphPoint One sample, averaged over its period. Null where nothing was recorded.
+type GraphPoint struct {
+	Cores *float64 `json:"cores"`
+
+	// Cpu Share of the igloo's cores in use, 0 to 1.
+	Cpu *float64 `json:"cpu"`
+
+	// Disk Bytes used on the igloo's disk.
+	Disk *float64 `json:"disk"`
+
+	// DiskMax The disk's size in bytes.
+	DiskMax *float64 `json:"diskMax"`
+
+	// DiskRead Bytes per second read from disk.
+	DiskRead *float64 `json:"diskRead"`
+
+	// DiskWrite Bytes per second written to disk.
+	DiskWrite *float64 `json:"diskWrite"`
+
+	// Memory Bytes in use.
+	Memory *float64 `json:"memory"`
+
+	// MemoryMax Bytes the igloo may use.
+	MemoryMax *float64 `json:"memoryMax"`
+
+	// NetIn Bytes per second received.
+	NetIn *float64 `json:"netIn"`
+
+	// NetOut Bytes per second sent.
+	NetOut *float64 `json:"netOut"`
+
+	// Time The start of the sample's period.
+	Time time.Time `json:"time"`
 }
 
 // Group One of Iglu's own groups (spec §5.1).
@@ -1466,6 +1910,18 @@ type IglooChoices struct {
 	Templates       []TemplateChoice       `json:"templates"`
 }
 
+// IglooGraphs defines model for IglooGraphs.
+type IglooGraphs struct {
+	Points []GraphPoint `json:"points"`
+
+	// StorageOnly Set for a saved igloo, whose container is stopped. Only the disk values are given.
+	StorageOnly bool                 `json:"storageOnly"`
+	Timeframe   IglooGraphsTimeframe `json:"timeframe"`
+}
+
+// IglooGraphsTimeframe defines model for IglooGraphs.Timeframe.
+type IglooGraphsTimeframe string
+
 // IglooOrphan defines model for IglooOrphan.
 type IglooOrphan struct {
 	FirstSeen time.Time `json:"first_seen"`
@@ -1491,6 +1947,128 @@ type IglooPreset struct {
 	// TemplateId Empty when the preset names no template.
 	TemplateId string    `json:"template_id"`
 	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+// IglooTimeline defines model for IglooTimeline.
+type IglooTimeline struct {
+	Events []TimelineEvent `json:"events"`
+
+	// NextBefore Present when there may be older events.
+	NextBefore *int64 `json:"nextBefore,omitempty"`
+}
+
+// LiveHeader defines model for LiveHeader.
+type LiveHeader struct {
+	EgressDeniesPerMinute float64     `json:"egressDeniesPerMinute"`
+	LoginsLastHour        int         `json:"loginsLastHour"`
+	Nodes                 *[]LiveNode `json:"nodes"`
+
+	// Queue Igloos waiting in the provisioning queue.
+	Queue   int           `json:"queue"`
+	Workers *[]LiveWorker `json:"workers"`
+}
+
+// LiveHistory defines model for LiveHistory.
+type LiveHistory struct {
+	Cpu    *[]float64 `json:"cpu"`
+	Memory *[]int64   `json:"memory"`
+}
+
+// LiveIgloo One row of the console's igloos table. Usage is null while the container is not running.
+type LiveIgloo struct {
+	// Cpu Share of the igloo's cores in use, 0 to 1.
+	Cpu *float64 `json:"cpu"`
+
+	// Disk Share of the disk in use, 0 to 1.
+	Disk *float64 `json:"disk"`
+
+	// Groups The owner's groups, primary first (direct memberships by when they began, then groups held through Entra or GitHub by name). Built-in groups are left out.
+	Groups []struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+	} `json:"groups"`
+	Id openapi_types.UUID `json:"id"`
+
+	// Idle Seconds since the owner last used a workspace app.
+	Idle      int64  `json:"idle"`
+	Ip        string `json:"ip"`
+	Kind      string `json:"kind"`
+	LegalHold bool   `json:"legalHold"`
+	Memory    *int64 `json:"memory"`
+	MemoryMax *int64 `json:"memoryMax"`
+	Name      string `json:"name"`
+
+	// NetIn Bytes a second received, since the last sample.
+	NetIn *float64 `json:"netIn"`
+
+	// NetOut Bytes a second sent, since the last sample.
+	NetOut      *float64           `json:"netOut"`
+	Node        string             `json:"node"`
+	Owner       string             `json:"owner"`
+	OwnerId     openapi_types.UUID `json:"ownerId"`
+	Quarantined bool               `json:"quarantined"`
+	Status      string             `json:"status"`
+	Template    string             `json:"template"`
+
+	// Uptime Seconds since the container started.
+	Uptime  int64  `json:"uptime"`
+	Version string `json:"version"`
+}
+
+// LiveNode defines model for LiveNode.
+type LiveNode struct {
+	Cores float64 `json:"cores"`
+
+	// Cpu Share of the node's cores in use, 0 to 1.
+	Cpu       float64 `json:"cpu"`
+	Disk      int64   `json:"disk"`
+	DiskMax   int64   `json:"diskMax"`
+	Memory    int64   `json:"memory"`
+	MemoryMax int64   `json:"memoryMax"`
+	Name      string  `json:"name"`
+
+	// Running Igloos running on the node.
+	Running int `json:"running"`
+
+	// Status Proxmox's node status, such as online or offline.
+	Status string `json:"status"`
+}
+
+// LiveSnapshot defines model for LiveSnapshot.
+type LiveSnapshot struct {
+	Header LiveHeader `json:"header"`
+
+	// History Each igloo's last ten minutes of samples, by igloo id.
+	History map[string]LiveHistory `json:"history"`
+	Igloos  []LiveIgloo            `json:"igloos"`
+
+	// SampledAt When Proxmox was last asked.
+	SampledAt time.Time `json:"sampledAt"`
+}
+
+// LiveWorker defines model for LiveWorker.
+type LiveWorker struct {
+	Name  string          `json:"name"`
+	State LiveWorkerState `json:"state"`
+}
+
+// LiveWorkerState defines model for LiveWorker.State.
+type LiveWorkerState string
+
+// LogLine One log line of the live console (spec §19.5).
+type LogLine struct {
+	Event *string `json:"event,omitempty"`
+
+	// Level DEBUG, INFO, WARN or ERROR.
+	Level string `json:"level"`
+
+	// Line The whole line as Iglu wrote it.
+	Line map[string]any `json:"line"`
+	Msg  string         `json:"msg"`
+
+	// Seq Its number in the source, for following; 0 for a platform line read from the table.
+	Seq int64     `json:"seq"`
+	Ts  time.Time `json:"ts"`
 }
 
 // Me defines model for Me.
@@ -1848,6 +2426,40 @@ type ReadinessChecks string
 // ReadinessStatus defines model for Readiness.Status.
 type ReadinessStatus string
 
+// RegistryTLS The registry's certificate, absent over plain http.
+type RegistryTLS struct {
+	Cipher   string    `json:"cipher"`
+	Issuer   string    `json:"issuer"`
+	NotAfter time.Time `json:"not_after"`
+
+	// Problem Why it is not trusted; empty when it is.
+	Problem string `json:"problem"`
+	Subject string `json:"subject"`
+
+	// Verified The certificate chains to a system CA or the registry's CA bundle, for its host.
+	Verified bool   `json:"verified"`
+	Version  string `json:"version"`
+}
+
+// RegistryTest What test connection found (spec §9.1).
+type RegistryTest struct {
+	// Error Why there was no answer; empty when there was one.
+	Error     string `json:"error"`
+	LatencyMs int    `json:"latency_ms"`
+
+	// Reachable The registry answered over HTTP.
+	Reachable bool `json:"reachable"`
+
+	// Status The HTTP status, 0 when there was no answer.
+	Status int `json:"status"`
+
+	// Tls The registry's certificate, absent over plain http.
+	Tls *RegistryTLS `json:"tls,omitempty"`
+
+	// Url The address asked for.
+	Url string `json:"url"`
+}
+
 // Repo defines model for Repo.
 type Repo struct {
 	// CanPush The provider lets the person push. Whether an igloo may is `source.git_push`.
@@ -1977,6 +2589,9 @@ type SavePoint struct {
 
 // SavePointKind defines model for SavePoint.Kind.
 type SavePointKind string
+
+// SecretClassification defines model for SecretClassification.
+type SecretClassification string
 
 // SessionInfo defines model for SessionInfo.
 type SessionInfo struct {
@@ -2298,6 +2913,31 @@ type TemplateVulnerabilities struct {
 	Top     []TemplateCVE  `json:"top"`
 }
 
+// TimelineEvent One event. Only the fields its kind carries are present.
+type TimelineEvent struct {
+	// Action The action that a done or failed event ends.
+	Action *string   `json:"action,omitempty"`
+	At     time.Time `json:"at"`
+
+	// By Who asked, for an action or a settings edit.
+	By    *string `json:"by,omitempty"`
+	Error *string `json:"error,omitempty"`
+
+	// Id Absent on the `created` entry.
+	Id *int64 `json:"id,omitempty"`
+
+	// Keys The settings an edit changed.
+	Keys *[]string         `json:"keys,omitempty"`
+	Kind TimelineEventKind `json:"kind"`
+	Repo *string           `json:"repo,omitempty"`
+
+	// What What the reconcile loop put right.
+	What *string `json:"what,omitempty"`
+}
+
+// TimelineEventKind defines model for TimelineEvent.Kind.
+type TimelineEventKind string
+
 // UnsavedRepo defines model for UnsavedRepo.
 type UnsavedRepo struct {
 	Branch string `json:"branch"`
@@ -2345,6 +2985,12 @@ type UserOverride struct {
 // AccessRequestId defines model for AccessRequestId.
 type AccessRequestId = openapi_types.UUID
 
+// ChangeReason defines model for ChangeReason.
+type ChangeReason = string
+
+// ChangeRequestId defines model for ChangeRequestId.
+type ChangeRequestId = openapi_types.UUID
+
 // IdempotencyKey defines model for IdempotencyKey.
 type IdempotencyKey = string
 
@@ -2359,6 +3005,13 @@ type SavePointName = string
 
 // SettingKey defines model for SettingKey.
 type SettingKey = string
+
+// ChangeProposed defines model for ChangeProposed.
+type ChangeProposed struct {
+	// ChangeRequest A change to the control plane that waits for a second person, or that
+	// applied and is kept for the record (spec §13.1).
+	ChangeRequest ChangeRequest `json:"change_request"`
+}
 
 // DecideAccessRequestJSONBody defines body for DecideAccessRequest for application/json ContentType.
 type DecideAccessRequestJSONBody struct {
@@ -2444,6 +3097,26 @@ type CreateCABundleJSONBody struct {
 	Pem string `json:"pem"`
 }
 
+// CreateCABundleParams defines parameters for CreateCABundle.
+type CreateCABundleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// DeleteCABundleParams defines parameters for DeleteCABundle.
+type DeleteCABundleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
 // ChangeCABundleJSONBody defines body for ChangeCABundle for application/json ContentType.
 type ChangeCABundleJSONBody struct {
 	// Name 1 to 100 characters, unique whatever the case.
@@ -2455,6 +3128,37 @@ type ChangeCABundleJSONBody struct {
 
 	// Version The bundle's version when it was read.
 	Version int `json:"version"`
+}
+
+// ChangeCABundleParams defines parameters for ChangeCABundle.
+type ChangeCABundleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// ListChangeRequestsParams defines parameters for ListChangeRequests.
+type ListChangeRequestsParams struct {
+	Queue *ListChangeRequestsParamsQueue `form:"queue,omitempty" json:"queue,omitempty"`
+
+	// Status Only requests with this status. `awaiting` is always pending.
+	Status *ChangeRequestStatus `form:"status,omitempty" json:"status,omitempty"`
+}
+
+// ListChangeRequestsParamsQueue defines parameters for ListChangeRequests.
+type ListChangeRequestsParamsQueue string
+
+// ApproveChangeRequestJSONBody defines body for ApproveChangeRequest for application/json ContentType.
+type ApproveChangeRequestJSONBody struct {
+	Comment *string `json:"comment,omitempty"`
+}
+
+// RejectChangeRequestJSONBody defines body for RejectChangeRequest for application/json ContentType.
+type RejectChangeRequestJSONBody struct {
+	Comment string `json:"comment"`
 }
 
 // CreateEgressSetJSONBody defines body for CreateEgressSet for application/json ContentType.
@@ -2473,6 +3177,26 @@ type CreateEgressSetJSONBody struct {
 	ReviewDue openapi_types.Date `json:"review_due"`
 }
 
+// CreateEgressSetParams defines parameters for CreateEgressSet.
+type CreateEgressSetParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// DeleteEgressSetParams defines parameters for DeleteEgressSet.
+type DeleteEgressSetParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
 // ChangeEgressSetJSONBody defines body for ChangeEgressSet for application/json ContentType.
 type ChangeEgressSetJSONBody struct {
 	Description *string  `json:"description,omitempty"`
@@ -2489,11 +3213,81 @@ type ChangeEgressSetJSONBody struct {
 	Version int `json:"version"`
 }
 
+// ChangeEgressSetParams defines parameters for ChangeEgressSet.
+type ChangeEgressSetParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// CreateGroupParams defines parameters for CreateGroup.
+type CreateGroupParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// DeleteGroupParams defines parameters for DeleteGroup.
+type DeleteGroupParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// ChangeGroupParams defines parameters for ChangeGroup.
+type ChangeGroupParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// AddGroupLinkParams defines parameters for AddGroupLink.
+type AddGroupLinkParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// RemoveGroupLinkParams defines parameters for RemoveGroupLink.
+type RemoveGroupLinkParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
 // AddGroupMembersJSONBody defines body for AddGroupMembers for application/json ContentType.
 type AddGroupMembersJSONBody struct {
 	// ExpiresAt When the memberships end. Left out, they do not end.
 	ExpiresAt *time.Time           `json:"expires_at,omitempty"`
 	Users     []openapi_types.UUID `json:"users"`
+}
+
+// AddGroupMembersParams defines parameters for AddGroupMembers.
+type AddGroupMembersParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
 }
 
 // ImportGroupMembersJSONBody defines body for ImportGroupMembers for application/json ContentType.
@@ -2507,8 +3301,28 @@ type ImportGroupMembersJSONBody struct {
 	Text      string                           `json:"text"`
 }
 
+// ImportGroupMembersParams defines parameters for ImportGroupMembers.
+type ImportGroupMembersParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
 // ImportGroupMembersJSONBodyFormat defines model for ImportGroupMembersJSONBody.Format.
 type ImportGroupMembersJSONBodyFormat string
+
+// RemoveGroupMemberParams defines parameters for RemoveGroupMember.
+type RemoveGroupMemberParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
 
 // SetGroupOwnersJSONBody defines body for SetGroupOwners for application/json ContentType.
 type SetGroupOwnersJSONBody struct {
@@ -2523,6 +3337,106 @@ type AttachGroupPolicyJSONBody struct {
 	Policy openapi_types.UUID `json:"policy"`
 }
 
+// AttachGroupPolicyParams defines parameters for AttachGroupPolicy.
+type AttachGroupPolicyParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// DetachGroupPolicyParams defines parameters for DetachGroupPolicy.
+type DetachGroupPolicyParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// SendIglooMessageJSONBody defines body for SendIglooMessage for application/json ContentType.
+type SendIglooMessageJSONBody struct {
+	Text string `json:"text"`
+}
+
+// StreamWorkspaceLogsJSONBody defines body for StreamWorkspaceLogs for application/json ContentType.
+type StreamWorkspaceLogsJSONBody struct {
+	Reason                string `json:"reason"`
+	SecurityInvestigation *bool  `json:"security_investigation,omitempty"`
+
+	// Since Read from this time; without it, from the last 200 lines.
+	Since *time.Time `json:"since,omitempty"`
+
+	// Unit iglu-agent, code-server, iglu-static, iglu-site-NAME or iglu-job-NAME.
+	Unit string `json:"unit"`
+}
+
+// GetLiveStreamParams defines parameters for GetLiveStream.
+type GetLiveStreamParams struct {
+	// Topics Comma-separated topics; igloos, host and events when left out.
+	Topics *string `form:"topics,omitempty" json:"topics,omitempty"`
+
+	// Hidden Send deltas every 15 seconds instead of every 2.
+	Hidden *bool `form:"hidden,omitempty" json:"hidden,omitempty"`
+}
+
+// ListAuditLogLinesParams defines parameters for ListAuditLogLines.
+type ListAuditLogLinesParams struct {
+	Before *int64     `form:"before,omitempty" json:"before,omitempty"`
+	Until  *time.Time `form:"until,omitempty" json:"until,omitempty"`
+
+	// Q Text found in the details, any case.
+	Q     *string `form:"q,omitempty" json:"q,omitempty"`
+	Limit *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListEgressLogsParams defines parameters for ListEgressLogs.
+type ListEgressLogsParams struct {
+	Before *int64     `form:"before,omitempty" json:"before,omitempty"`
+	Until  *time.Time `form:"until,omitempty" json:"until,omitempty"`
+
+	// Level The lowest level shown (refusals are WARN).
+	Level *ListEgressLogsParamsLevel `form:"level,omitempty" json:"level,omitempty"`
+
+	// Q Text found anywhere in the line, any case.
+	Q     *string `form:"q,omitempty" json:"q,omitempty"`
+	Limit *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListEgressLogsParamsLevel defines parameters for ListEgressLogs.
+type ListEgressLogsParamsLevel string
+
+// ListPlatformLogsParams defines parameters for ListPlatformLogs.
+type ListPlatformLogsParams struct {
+	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
+
+	// Event The start of the lines' event, such as `provision.`.
+	Event *string `form:"event,omitempty" json:"event,omitempty"`
+
+	// Level The lowest level shown.
+	Level *ListPlatformLogsParamsLevel `form:"level,omitempty" json:"level,omitempty"`
+
+	// Q Text found anywhere in the line, any case.
+	Q     *string `form:"q,omitempty" json:"q,omitempty"`
+	Limit *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListPlatformLogsParamsLevel defines parameters for ListPlatformLogs.
+type ListPlatformLogsParamsLevel string
+
+// DeleteOverrideParams defines parameters for DeleteOverride.
+type DeleteOverrideParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
 // PutOverrideJSONBody defines body for PutOverride for application/json ContentType.
 type PutOverrideJSONBody struct {
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
@@ -2531,6 +3445,16 @@ type PutOverrideJSONBody struct {
 	Fields  map[string]any `json:"fields"`
 	Reason  string         `json:"reason"`
 	Version int            `json:"version"`
+}
+
+// PutOverrideParams defines parameters for PutOverride.
+type PutOverrideParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
 }
 
 // CreatePackageProfileJSONBody defines body for CreatePackageProfile for application/json ContentType.
@@ -2555,6 +3479,26 @@ type CreatePackageProfileJSONBody struct {
 	Options *PackageProfileOptions `json:"options,omitempty"`
 }
 
+// CreatePackageProfileParams defines parameters for CreatePackageProfile.
+type CreatePackageProfileParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// DeletePackageProfileParams defines parameters for DeletePackageProfile.
+type DeletePackageProfileParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
 // ChangePackageProfileJSONBody defines body for ChangePackageProfile for application/json ContentType.
 type ChangePackageProfileJSONBody struct {
 	Description *string `json:"description,omitempty"`
@@ -2575,6 +3519,16 @@ type ChangePackageProfileJSONBody struct {
 
 	// Version The version when it was read.
 	Version int `json:"version"`
+}
+
+// ChangePackageProfileParams defines parameters for ChangePackageProfile.
+type ChangePackageProfileParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
 }
 
 // CreatePackageRegistryJSONBody defines body for CreatePackageRegistry for application/json ContentType.
@@ -2606,6 +3560,26 @@ type CreatePackageRegistryJSONBody struct {
 	Url string `json:"url"`
 }
 
+// CreatePackageRegistryParams defines parameters for CreatePackageRegistry.
+type CreatePackageRegistryParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// DeletePackageRegistryParams defines parameters for DeletePackageRegistry.
+type DeletePackageRegistryParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
 // ChangePackageRegistryJSONBody defines body for ChangePackageRegistry for application/json ContentType.
 type ChangePackageRegistryJSONBody struct {
 	Auth *PackageRegistryAuth `json:"auth,omitempty"`
@@ -2635,6 +3609,36 @@ type ChangePackageRegistryJSONBody struct {
 	Version int `json:"version"`
 }
 
+// ChangePackageRegistryParams defines parameters for ChangePackageRegistry.
+type ChangePackageRegistryParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// CreatePolicyParams defines parameters for CreatePolicy.
+type CreatePolicyParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// DeletePolicyParams defines parameters for DeletePolicy.
+type DeletePolicyParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
 // ChangePolicyJSONBody defines body for ChangePolicy for application/json ContentType.
 type ChangePolicyJSONBody struct {
 	Description *string `json:"description,omitempty"`
@@ -2652,15 +3656,147 @@ type ChangePolicyJSONBody struct {
 	Version int `json:"version"`
 }
 
+// ChangePolicyParams defines parameters for ChangePolicy.
+type ChangePolicyParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// CreateRoleAssignmentParams defines parameters for CreateRoleAssignment.
+type CreateRoleAssignmentParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
 // FindPeopleForRolesParams defines parameters for FindPeopleForRoles.
 type FindPeopleForRolesParams struct {
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
+}
+
+// DeleteRoleAssignmentParams defines parameters for DeleteRoleAssignment.
+type DeleteRoleAssignmentParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// CreateRoleParams defines parameters for CreateRole.
+type CreateRoleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// DeleteRoleParams defines parameters for DeleteRole.
+type DeleteRoleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// ChangeRoleParams defines parameters for ChangeRole.
+type ChangeRoleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
 }
 
 // GetRoleImpactParams defines parameters for GetRoleImpact.
 type GetRoleImpactParams struct {
 	Permissions *[]string             `form:"permissions,omitempty" json:"permissions,omitempty"`
 	Parents     *[]openapi_types.UUID `form:"parents,omitempty" json:"parents,omitempty"`
+}
+
+// CreateCatalogSecretJSONBody defines body for CreateCatalogSecret for application/json ContentType.
+type CreateCatalogSecretJSONBody struct {
+	Classification *SecretClassification `json:"classification,omitempty"`
+	Description    *string               `json:"description,omitempty"`
+
+	// EnvVar 2 to 64 capital letters, digits and underscores; not one the igloo sets itself.
+	EnvVar string `json:"env_var"`
+
+	// Id 2 to 64 lower-case letters, digits and dashes.
+	Id string `json:"id"`
+
+	// KeyvaultSecretName 1 to 127 letters, digits and dashes, as Key Vault names secrets.
+	KeyvaultSecretName string `json:"keyvault_secret_name"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// Owner A user id; empty or absent for none.
+	Owner *string `json:"owner,omitempty"`
+}
+
+// CreateCatalogSecretParams defines parameters for CreateCatalogSecret.
+type CreateCatalogSecretParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// DeleteCatalogSecretParams defines parameters for DeleteCatalogSecret.
+type DeleteCatalogSecretParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
+// ChangeCatalogSecretJSONBody defines body for ChangeCatalogSecret for application/json ContentType.
+type ChangeCatalogSecretJSONBody struct {
+	Classification *SecretClassification `json:"classification,omitempty"`
+	Description    *string               `json:"description,omitempty"`
+
+	// EnvVar 2 to 64 capital letters, digits and underscores; not one the igloo sets itself.
+	EnvVar string `json:"env_var"`
+
+	// KeyvaultSecretName 1 to 127 letters, digits and dashes, as Key Vault names secrets.
+	KeyvaultSecretName string `json:"keyvault_secret_name"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// Owner A user id; empty or absent for none.
+	Owner *string `json:"owner,omitempty"`
+
+	// Version The entry's version when it was read.
+	Version int `json:"version"`
+}
+
+// ChangeCatalogSecretParams defines parameters for ChangeCatalogSecret.
+type ChangeCatalogSecretParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
 }
 
 // ListSettingsParams defines parameters for ListSettings.
@@ -2672,6 +3808,16 @@ type ListSettingsParams struct {
 // ChangeSettingsJSONBody defines body for ChangeSettings for application/json ContentType.
 type ChangeSettingsJSONBody struct {
 	Changes []SettingChange `json:"changes"`
+}
+
+// ChangeSettingsParams defines parameters for ChangeSettings.
+type ChangeSettingsParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
 }
 
 // SetGroupValueJSONBody defines body for SetGroupValue for application/json ContentType.
@@ -2688,9 +3834,29 @@ type SetGroupValueJSONBody struct {
 	Version *int `json:"version,omitempty"`
 }
 
+// SetGroupValueParams defines parameters for SetGroupValue.
+type SetGroupValueParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+}
+
 // SetTemplateStatusJSONBody defines body for SetTemplateStatus for application/json ContentType.
 type SetTemplateStatusJSONBody struct {
 	Status TemplateStatus `json:"status"`
+}
+
+// SetTemplateStatusParams defines parameters for SetTemplateStatus.
+type SetTemplateStatusParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
 }
 
 // ListUsersParams defines parameters for ListUsers.
@@ -2754,6 +3920,15 @@ type FinishIglooParams struct {
 	// returns the first answer instead of acting again (spec §12.1).
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
+
+// GetIglooGraphsParams defines parameters for GetIglooGraphs.
+type GetIglooGraphsParams struct {
+	// Timeframe How far back to look. The default is the last hour.
+	Timeframe *GetIglooGraphsParamsTimeframe `form:"timeframe,omitempty" json:"timeframe,omitempty"`
+}
+
+// GetIglooGraphsParamsTimeframe defines parameters for GetIglooGraphs.
+type GetIglooGraphsParamsTimeframe string
 
 // PatchIglooParams defines parameters for PatchIgloo.
 type PatchIglooParams struct {
@@ -2826,6 +4001,12 @@ type StopIglooParams struct {
 	// the person means. For 24 hours, the same key from the same person
 	// returns the first answer instead of acting again (spec §12.1).
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// GetIglooTimelineParams defines parameters for GetIglooTimeline.
+type GetIglooTimelineParams struct {
+	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *int   `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // CreateAccessRequestJSONBody defines body for CreateAccessRequest for application/json ContentType.
@@ -2914,6 +4095,12 @@ type CreateCABundleJSONRequestBody CreateCABundleJSONBody
 // ChangeCABundleJSONRequestBody defines body for ChangeCABundle for application/json ContentType.
 type ChangeCABundleJSONRequestBody ChangeCABundleJSONBody
 
+// ApproveChangeRequestJSONRequestBody defines body for ApproveChangeRequest for application/json ContentType.
+type ApproveChangeRequestJSONRequestBody ApproveChangeRequestJSONBody
+
+// RejectChangeRequestJSONRequestBody defines body for RejectChangeRequest for application/json ContentType.
+type RejectChangeRequestJSONRequestBody RejectChangeRequestJSONBody
+
 // CheckAccessJSONRequestBody defines body for CheckAccess for application/json ContentType.
 type CheckAccessJSONRequestBody = AccessQuestion
 
@@ -2944,6 +4131,12 @@ type SetGroupOwnersJSONRequestBody SetGroupOwnersJSONBody
 // AttachGroupPolicyJSONRequestBody defines body for AttachGroupPolicy for application/json ContentType.
 type AttachGroupPolicyJSONRequestBody AttachGroupPolicyJSONBody
 
+// SendIglooMessageJSONRequestBody defines body for SendIglooMessage for application/json ContentType.
+type SendIglooMessageJSONRequestBody SendIglooMessageJSONBody
+
+// StreamWorkspaceLogsJSONRequestBody defines body for StreamWorkspaceLogs for application/json ContentType.
+type StreamWorkspaceLogsJSONRequestBody StreamWorkspaceLogsJSONBody
+
 // PutOverrideJSONRequestBody defines body for PutOverride for application/json ContentType.
 type PutOverrideJSONRequestBody PutOverrideJSONBody
 
@@ -2973,6 +4166,12 @@ type CreateRoleJSONRequestBody = RoleDraft
 
 // ChangeRoleJSONRequestBody defines body for ChangeRole for application/json ContentType.
 type ChangeRoleJSONRequestBody = RoleChange
+
+// CreateCatalogSecretJSONRequestBody defines body for CreateCatalogSecret for application/json ContentType.
+type CreateCatalogSecretJSONRequestBody CreateCatalogSecretJSONBody
+
+// ChangeCatalogSecretJSONRequestBody defines body for ChangeCatalogSecret for application/json ContentType.
+type ChangeCatalogSecretJSONRequestBody ChangeCatalogSecretJSONBody
 
 // ChangeSettingsJSONRequestBody defines body for ChangeSettings for application/json ContentType.
 type ChangeSettingsJSONRequestBody ChangeSettingsJSONBody
@@ -3056,16 +4255,31 @@ type ServerInterface interface {
 	ListCABundles(w http.ResponseWriter, r *http.Request)
 	// CreateCABundle Create a CA bundle.
 	// (POST /api/admin/ca-bundles)
-	CreateCABundle(w http.ResponseWriter, r *http.Request)
+	CreateCABundle(w http.ResponseWriter, r *http.Request, params CreateCABundleParams)
 	// DeleteCABundle Delete a CA bundle.
 	// (DELETE /api/admin/ca-bundles/{bundle})
-	DeleteCABundle(w http.ResponseWriter, r *http.Request, bundle string)
+	DeleteCABundle(w http.ResponseWriter, r *http.Request, bundle string, params DeleteCABundleParams)
 	// GetCABundle One CA bundle.
 	// (GET /api/admin/ca-bundles/{bundle})
 	GetCABundle(w http.ResponseWriter, r *http.Request, bundle string)
 	// ChangeCABundle Replace a CA bundle.
 	// (PUT /api/admin/ca-bundles/{bundle})
-	ChangeCABundle(w http.ResponseWriter, r *http.Request, bundle string)
+	ChangeCABundle(w http.ResponseWriter, r *http.Request, bundle string, params ChangeCABundleParams)
+	// ListChangeRequests Change requests, newest first (spec §13.1).
+	// (GET /api/admin/change-requests)
+	ListChangeRequests(w http.ResponseWriter, r *http.Request, params ListChangeRequestsParams)
+	// GetChangeRequest One change request, with the object before and after.
+	// (GET /api/admin/change-requests/{change})
+	GetChangeRequest(w http.ResponseWriter, r *http.Request, change ChangeRequestId)
+	// ApproveChangeRequest Approve a pending change, which applies it.
+	// (POST /api/admin/change-requests/{change}/approve)
+	ApproveChangeRequest(w http.ResponseWriter, r *http.Request, change ChangeRequestId)
+	// RejectChangeRequest Reject a pending change, with a comment for its author.
+	// (POST /api/admin/change-requests/{change}/reject)
+	RejectChangeRequest(w http.ResponseWriter, r *http.Request, change ChangeRequestId)
+	// WithdrawChangeRequest Take back one's own pending change.
+	// (POST /api/admin/change-requests/{change}/withdraw)
+	WithdrawChangeRequest(w http.ResponseWriter, r *http.Request, change ChangeRequestId)
 	// CheckAccess Can this person do this, and why?
 	// (POST /api/admin/check-access)
 	CheckAccess(w http.ResponseWriter, r *http.Request)
@@ -3074,52 +4288,52 @@ type ServerInterface interface {
 	ListEgressSets(w http.ResponseWriter, r *http.Request)
 	// CreateEgressSet Create an egress set.
 	// (POST /api/admin/egress-sets)
-	CreateEgressSet(w http.ResponseWriter, r *http.Request)
+	CreateEgressSet(w http.ResponseWriter, r *http.Request, params CreateEgressSetParams)
 	// DeleteEgressSet Delete an egress set.
 	// (DELETE /api/admin/egress-sets/{set})
-	DeleteEgressSet(w http.ResponseWriter, r *http.Request, set string)
+	DeleteEgressSet(w http.ResponseWriter, r *http.Request, set string, params DeleteEgressSetParams)
 	// GetEgressSet One egress set.
 	// (GET /api/admin/egress-sets/{set})
 	GetEgressSet(w http.ResponseWriter, r *http.Request, set string)
 	// ChangeEgressSet Replace an egress set.
 	// (PUT /api/admin/egress-sets/{set})
-	ChangeEgressSet(w http.ResponseWriter, r *http.Request, set string)
+	ChangeEgressSet(w http.ResponseWriter, r *http.Request, set string, params ChangeEgressSetParams)
 	// ListGroups List groups.
 	// (GET /api/admin/groups)
 	ListGroups(w http.ResponseWriter, r *http.Request)
 	// CreateGroup Create a group.
 	// (POST /api/admin/groups)
-	CreateGroup(w http.ResponseWriter, r *http.Request)
+	CreateGroup(w http.ResponseWriter, r *http.Request, params CreateGroupParams)
 	// DeleteGroup Delete a group.
 	// (DELETE /api/admin/groups/{group})
-	DeleteGroup(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
+	DeleteGroup(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params DeleteGroupParams)
 	// GetGroup One group, with its links to external groups.
 	// (GET /api/admin/groups/{group})
 	GetGroup(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
 	// ChangeGroup Change a group.
 	// (PATCH /api/admin/groups/{group})
-	ChangeGroup(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
+	ChangeGroup(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params ChangeGroupParams)
 	// GetGroupEffectiveSettings What a member of the group gets through it.
 	// (GET /api/admin/groups/{group}/effective-settings)
 	GetGroupEffectiveSettings(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
 	// AddGroupLink Link a group to an Entra group or a GitHub team.
 	// (POST /api/admin/groups/{group}/external-links)
-	AddGroupLink(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
+	AddGroupLink(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params AddGroupLinkParams)
 	// RemoveGroupLink Remove a group's link to an external group.
 	// (DELETE /api/admin/groups/{group}/external-links/{provider}/{ref})
-	RemoveGroupLink(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, provider ProviderID, ref string)
+	RemoveGroupLink(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, provider ProviderID, ref string, params RemoveGroupLinkParams)
 	// ListGroupMembers The people in a group, and how each one belongs.
 	// (GET /api/admin/groups/{group}/members)
 	ListGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
 	// AddGroupMembers Add people to a group by hand.
 	// (POST /api/admin/groups/{group}/members)
-	AddGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
+	AddGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params AddGroupMembersParams)
 	// ImportGroupMembers Add people from a pasted list or a CSV file, with a preview.
 	// (POST /api/admin/groups/{group}/members/import)
-	ImportGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
+	ImportGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params ImportGroupMembersParams)
 	// RemoveGroupMember Take away a membership that was added by hand.
 	// (DELETE /api/admin/groups/{group}/members/{user})
-	RemoveGroupMember(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, user openapi_types.UUID)
+	RemoveGroupMember(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, user openapi_types.UUID, params RemoveGroupMemberParams)
 	// SetGroupOwners Replace a group's owners.
 	// (PUT /api/admin/groups/{group}/owners)
 	SetGroupOwners(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
@@ -3128,40 +4342,64 @@ type ServerInterface interface {
 	ListGroupPolicies(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
 	// AttachGroupPolicy Attach a policy to a group.
 	// (POST /api/admin/groups/{group}/policies)
-	AttachGroupPolicy(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
+	AttachGroupPolicy(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params AttachGroupPolicyParams)
 	// DetachGroupPolicy Take a policy off a group.
 	// (DELETE /api/admin/groups/{group}/policies/{policy})
-	DetachGroupPolicy(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, policy openapi_types.UUID)
+	DetachGroupPolicy(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, policy openapi_types.UUID, params DetachGroupPolicyParams)
 	// ListIglooOrphans Containers tagged iglu that no igloo owns.
 	// (GET /api/admin/igloos/orphans)
 	ListIglooOrphans(w http.ResponseWriter, r *http.Request)
+	// SendIglooMessage Send an igloo's owner an in-app message.
+	// (POST /api/admin/igloos/{id}/message)
+	SendIglooMessage(w http.ResponseWriter, r *http.Request, id IglooId)
+	// StreamWorkspaceLogs Read a running igloo's own logs, as a session with a reason.
+	// (POST /api/admin/igloos/{id}/workspace-logs)
+	StreamWorkspaceLogs(w http.ResponseWriter, r *http.Request, id IglooId)
+	// GetLiveSocket The live operations console's WebSocket.
+	// (GET /api/admin/live)
+	GetLiveSocket(w http.ResponseWriter, r *http.Request)
+	// GetLiveSnapshot Everything the live operations console shows, now.
+	// (GET /api/admin/live/snapshot)
+	GetLiveSnapshot(w http.ResponseWriter, r *http.Request)
+	// GetLiveStream The live console as Server-Sent Events, the WebSocket's fallback.
+	// (GET /api/admin/live/stream)
+	GetLiveStream(w http.ResponseWriter, r *http.Request, params GetLiveStreamParams)
+	// ListAuditLogLines Audit events as log lines, newest first.
+	// (GET /api/admin/logs/audit)
+	ListAuditLogLines(w http.ResponseWriter, r *http.Request, params ListAuditLogLinesParams)
+	// ListEgressLogs Egress proxy decisions, newest first.
+	// (GET /api/admin/logs/egress)
+	ListEgressLogs(w http.ResponseWriter, r *http.Request, params ListEgressLogsParams)
+	// ListPlatformLogs Iglu's own log lines, newest first.
+	// (GET /api/admin/logs/platform)
+	ListPlatformLogs(w http.ResponseWriter, r *http.Request, params ListPlatformLogsParams)
 	// ListOverrides Every user override.
 	// (GET /api/admin/overrides)
 	ListOverrides(w http.ResponseWriter, r *http.Request)
 	// DeleteOverride Remove a person's user override.
 	// (DELETE /api/admin/overrides/{user})
-	DeleteOverride(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
+	DeleteOverride(w http.ResponseWriter, r *http.Request, user openapi_types.UUID, params DeleteOverrideParams)
 	// GetOverride One person's user override.
 	// (GET /api/admin/overrides/{user})
 	GetOverride(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
 	// PutOverride Give a person a user override, or replace theirs.
 	// (PUT /api/admin/overrides/{user})
-	PutOverride(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
+	PutOverride(w http.ResponseWriter, r *http.Request, user openapi_types.UUID, params PutOverrideParams)
 	// ListPackageProfiles List registry profiles.
 	// (GET /api/admin/package-profiles)
 	ListPackageProfiles(w http.ResponseWriter, r *http.Request)
 	// CreatePackageProfile Create a registry profile.
 	// (POST /api/admin/package-profiles)
-	CreatePackageProfile(w http.ResponseWriter, r *http.Request)
+	CreatePackageProfile(w http.ResponseWriter, r *http.Request, params CreatePackageProfileParams)
 	// DeletePackageProfile Delete a registry profile.
 	// (DELETE /api/admin/package-profiles/{profile})
-	DeletePackageProfile(w http.ResponseWriter, r *http.Request, profile string)
+	DeletePackageProfile(w http.ResponseWriter, r *http.Request, profile string, params DeletePackageProfileParams)
 	// GetPackageProfile One registry profile.
 	// (GET /api/admin/package-profiles/{profile})
 	GetPackageProfile(w http.ResponseWriter, r *http.Request, profile string)
 	// ChangePackageProfile Replace a registry profile.
 	// (PUT /api/admin/package-profiles/{profile})
-	ChangePackageProfile(w http.ResponseWriter, r *http.Request, profile string)
+	ChangePackageProfile(w http.ResponseWriter, r *http.Request, profile string, params ChangePackageProfileParams)
 	// GetPackageProfileFiles The files a registry profile writes into an igloo.
 	// (GET /api/admin/package-profiles/{profile}/files)
 	GetPackageProfileFiles(w http.ResponseWriter, r *http.Request, profile string)
@@ -3170,16 +4408,19 @@ type ServerInterface interface {
 	ListPackageRegistries(w http.ResponseWriter, r *http.Request)
 	// CreatePackageRegistry Create a package registry.
 	// (POST /api/admin/package-registries)
-	CreatePackageRegistry(w http.ResponseWriter, r *http.Request)
+	CreatePackageRegistry(w http.ResponseWriter, r *http.Request, params CreatePackageRegistryParams)
 	// DeletePackageRegistry Delete a package registry.
 	// (DELETE /api/admin/package-registries/{registry})
-	DeletePackageRegistry(w http.ResponseWriter, r *http.Request, registry string)
+	DeletePackageRegistry(w http.ResponseWriter, r *http.Request, registry string, params DeletePackageRegistryParams)
 	// GetPackageRegistry One package registry.
 	// (GET /api/admin/package-registries/{registry})
 	GetPackageRegistry(w http.ResponseWriter, r *http.Request, registry string)
 	// ChangePackageRegistry Replace a package registry.
 	// (PUT /api/admin/package-registries/{registry})
-	ChangePackageRegistry(w http.ResponseWriter, r *http.Request, registry string)
+	ChangePackageRegistry(w http.ResponseWriter, r *http.Request, registry string, params ChangePackageRegistryParams)
+	// TestPackageRegistry Test a registry's connection.
+	// (POST /api/admin/package-registries/{registry}/test)
+	TestPackageRegistry(w http.ResponseWriter, r *http.Request, registry string)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(w http.ResponseWriter, r *http.Request)
@@ -3188,31 +4429,31 @@ type ServerInterface interface {
 	ListPolicies(w http.ResponseWriter, r *http.Request)
 	// CreatePolicy Create a policy.
 	// (POST /api/admin/policies)
-	CreatePolicy(w http.ResponseWriter, r *http.Request)
+	CreatePolicy(w http.ResponseWriter, r *http.Request, params CreatePolicyParams)
 	// ListPolicyFields The definitions of the fields a policy can set.
 	// (GET /api/admin/policies/fields)
 	ListPolicyFields(w http.ResponseWriter, r *http.Request)
 	// DeletePolicy Delete a policy.
 	// (DELETE /api/admin/policies/{policy})
-	DeletePolicy(w http.ResponseWriter, r *http.Request, policy openapi_types.UUID)
+	DeletePolicy(w http.ResponseWriter, r *http.Request, policy openapi_types.UUID, params DeletePolicyParams)
 	// GetPolicy One policy.
 	// (GET /api/admin/policies/{policy})
 	GetPolicy(w http.ResponseWriter, r *http.Request, policy openapi_types.UUID)
 	// ChangePolicy Replace a policy.
 	// (PUT /api/admin/policies/{policy})
-	ChangePolicy(w http.ResponseWriter, r *http.Request, policy openapi_types.UUID)
+	ChangePolicy(w http.ResponseWriter, r *http.Request, policy openapi_types.UUID, params ChangePolicyParams)
 	// ListRoleAssignments Every role assignment, oldest first.
 	// (GET /api/admin/role-assignments)
 	ListRoleAssignments(w http.ResponseWriter, r *http.Request)
 	// CreateRoleAssignment Give a role to a person, an Iglu group or an Entra group.
 	// (POST /api/admin/role-assignments)
-	CreateRoleAssignment(w http.ResponseWriter, r *http.Request)
+	CreateRoleAssignment(w http.ResponseWriter, r *http.Request, params CreateRoleAssignmentParams)
 	// FindPeopleForRoles Find a person to give a role to, or to check the access of.
 	// (GET /api/admin/role-assignments/people)
 	FindPeopleForRoles(w http.ResponseWriter, r *http.Request, params FindPeopleForRolesParams)
 	// DeleteRoleAssignment Take a role away.
 	// (DELETE /api/admin/role-assignments/{id})
-	DeleteRoleAssignment(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	DeleteRoleAssignment(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteRoleAssignmentParams)
 	// GetRoleMapStatus Whether ROLE_MAP still matches the stored assignments.
 	// (GET /api/admin/role-map)
 	GetRoleMapStatus(w http.ResponseWriter, r *http.Request)
@@ -3221,25 +4462,40 @@ type ServerInterface interface {
 	ListRoles(w http.ResponseWriter, r *http.Request)
 	// CreateRole Create a custom role.
 	// (POST /api/admin/roles)
-	CreateRole(w http.ResponseWriter, r *http.Request)
+	CreateRole(w http.ResponseWriter, r *http.Request, params CreateRoleParams)
 	// DeleteRole Delete a custom role.
 	// (DELETE /api/admin/roles/{id})
-	DeleteRole(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	DeleteRole(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteRoleParams)
 	// GetRole One role.
 	// (GET /api/admin/roles/{id})
 	GetRole(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// ChangeRole Change a custom role.
 	// (PATCH /api/admin/roles/{id})
-	ChangeRole(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	ChangeRole(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params ChangeRoleParams)
 	// GetRoleImpact What a change to a custom role would do.
 	// (GET /api/admin/roles/{id}/impact)
 	GetRoleImpact(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params GetRoleImpactParams)
+	// ListCatalogSecrets List the secrets catalogue.
+	// (GET /api/admin/secrets)
+	ListCatalogSecrets(w http.ResponseWriter, r *http.Request)
+	// CreateCatalogSecret Add a secret to the catalogue.
+	// (POST /api/admin/secrets)
+	CreateCatalogSecret(w http.ResponseWriter, r *http.Request, params CreateCatalogSecretParams)
+	// DeleteCatalogSecret Remove a catalogue entry.
+	// (DELETE /api/admin/secrets/{secret})
+	DeleteCatalogSecret(w http.ResponseWriter, r *http.Request, secret string, params DeleteCatalogSecretParams)
+	// GetCatalogSecret One catalogue entry.
+	// (GET /api/admin/secrets/{secret})
+	GetCatalogSecret(w http.ResponseWriter, r *http.Request, secret string)
+	// ChangeCatalogSecret Replace a catalogue entry.
+	// (PUT /api/admin/secrets/{secret})
+	ChangeCatalogSecret(w http.ResponseWriter, r *http.Request, secret string, params ChangeCatalogSecretParams)
 	// ListSettings The global value of every setting, or of one category's.
 	// (GET /api/admin/settings)
 	ListSettings(w http.ResponseWriter, r *http.Request, params ListSettingsParams)
 	// ChangeSettings Change the global value of one or more settings.
 	// (PATCH /api/admin/settings)
-	ChangeSettings(w http.ResponseWriter, r *http.Request)
+	ChangeSettings(w http.ResponseWriter, r *http.Request, params ChangeSettingsParams)
 	// GetSettingsRegistry Every setting's definition, and the categories they sit in.
 	// (GET /api/admin/settings/registry)
 	GetSettingsRegistry(w http.ResponseWriter, r *http.Request)
@@ -3248,7 +4504,7 @@ type ServerInterface interface {
 	GetSystemSettings(w http.ResponseWriter, r *http.Request)
 	// SetGroupValue Give a group its own value for a policy field.
 	// (POST /api/admin/settings/{key}/group-values)
-	SetGroupValue(w http.ResponseWriter, r *http.Request, key SettingKey)
+	SetGroupValue(w http.ResponseWriter, r *http.Request, key SettingKey, params SetGroupValueParams)
 	// GetSettingUsage The groups that set a policy field, and whom each value reaches.
 	// (GET /api/admin/settings/{key}/usage)
 	GetSettingUsage(w http.ResponseWriter, r *http.Request, key SettingKey)
@@ -3260,7 +4516,7 @@ type ServerInterface interface {
 	ListTemplates(w http.ResponseWriter, r *http.Request)
 	// SetTemplateStatus Mark a template version current, deprecated or blocked.
 	// (PUT /api/admin/templates/{template}/versions/{version}/status)
-	SetTemplateStatus(w http.ResponseWriter, r *http.Request, template string, version string)
+	SetTemplateStatus(w http.ResponseWriter, r *http.Request, template string, version string, params SetTemplateStatusParams)
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
@@ -3306,9 +4562,15 @@ type ServerInterface interface {
 	// CloneIntoIgloo Clone a repository into a running igloo.
 	// (POST /api/igloos/{id}/clone)
 	CloneIntoIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params CloneIntoIglooParams)
+	// GetIglooDiskUsage How much of a running igloo's disk its work folder's largest folders take.
+	// (GET /api/igloos/{id}/disk-usage)
+	GetIglooDiskUsage(w http.ResponseWriter, r *http.Request, id IglooId)
 	// FinishIgloo Finish work - save a running igloo and stop it.
 	// (POST /api/igloos/{id}/finish)
 	FinishIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params FinishIglooParams)
+	// GetIglooGraphs An igloo's CPU, memory, disk and network over the last hour, day or week.
+	// (GET /api/igloos/{id}/graphs)
+	GetIglooGraphs(w http.ResponseWriter, r *http.Request, id IglooId, params GetIglooGraphsParams)
 	// OpenIgloo Open a running igloo's workspace.
 	// (GET /api/igloos/{id}/open)
 	OpenIgloo(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -3339,9 +4601,15 @@ type ServerInterface interface {
 	// StopIgloo Stop a running igloo.
 	// (POST /api/igloos/{id}/stop)
 	StopIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params StopIglooParams)
+	// GetIglooTimeline What happened to an igloo, newest first.
+	// (GET /api/igloos/{id}/timeline)
+	GetIglooTimeline(w http.ResponseWriter, r *http.Request, id IglooId, params GetIglooTimelineParams)
 	// GetUnsavedWork Repositories in a running igloo holding work on no remote.
 	// (GET /api/igloos/{id}/unsaved-work)
 	GetUnsavedWork(w http.ResponseWriter, r *http.Request, id IglooId)
+	// GetOwnLiveSocket The owner's live view of their own igloos (WebSocket).
+	// (GET /api/live)
+	GetOwnLiveSocket(w http.ResponseWriter, r *http.Request)
 	// GetMe The signed-in person.
 	// (GET /api/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -3870,8 +5138,35 @@ func (siw *ServerInterfaceWrapper) ListCABundles(w http.ResponseWriter, r *http.
 // CreateCABundle operation middleware
 func (siw *ServerInterfaceWrapper) CreateCABundle(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateCABundleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreateCABundle(w, r)
+		siw.Handler.CreateCABundle(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3896,8 +5191,32 @@ func (siw *ServerInterfaceWrapper) DeleteCABundle(w http.ResponseWriter, r *http
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteCABundleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteCABundle(w, r, bundle)
+		siw.Handler.DeleteCABundle(w, r, bundle, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3948,8 +5267,182 @@ func (siw *ServerInterfaceWrapper) ChangeCABundle(w http.ResponseWriter, r *http
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeCABundleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ChangeCABundle(w, r, bundle)
+		siw.Handler.ChangeCABundle(w, r, bundle, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListChangeRequests operation middleware
+func (siw *ServerInterfaceWrapper) ListChangeRequests(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListChangeRequestsParams
+
+	// ------------- Optional query parameter "queue" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "queue", r.URL.Query(), &params.Queue, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "queue"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "queue", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListChangeRequests(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetChangeRequest operation middleware
+func (siw *ServerInterfaceWrapper) GetChangeRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "change" -------------
+	var change ChangeRequestId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "change", r.PathValue("change"), &change, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "change", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetChangeRequest(w, r, change)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApproveChangeRequest operation middleware
+func (siw *ServerInterfaceWrapper) ApproveChangeRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "change" -------------
+	var change ChangeRequestId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "change", r.PathValue("change"), &change, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "change", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApproveChangeRequest(w, r, change)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RejectChangeRequest operation middleware
+func (siw *ServerInterfaceWrapper) RejectChangeRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "change" -------------
+	var change ChangeRequestId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "change", r.PathValue("change"), &change, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "change", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RejectChangeRequest(w, r, change)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WithdrawChangeRequest operation middleware
+func (siw *ServerInterfaceWrapper) WithdrawChangeRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "change" -------------
+	var change ChangeRequestId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "change", r.PathValue("change"), &change, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "change", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WithdrawChangeRequest(w, r, change)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3990,8 +5483,35 @@ func (siw *ServerInterfaceWrapper) ListEgressSets(w http.ResponseWriter, r *http
 // CreateEgressSet operation middleware
 func (siw *ServerInterfaceWrapper) CreateEgressSet(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateEgressSetParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreateEgressSet(w, r)
+		siw.Handler.CreateEgressSet(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4016,8 +5536,32 @@ func (siw *ServerInterfaceWrapper) DeleteEgressSet(w http.ResponseWriter, r *htt
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteEgressSetParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteEgressSet(w, r, set)
+		siw.Handler.DeleteEgressSet(w, r, set, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4068,8 +5612,32 @@ func (siw *ServerInterfaceWrapper) ChangeEgressSet(w http.ResponseWriter, r *htt
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeEgressSetParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ChangeEgressSet(w, r, set)
+		siw.Handler.ChangeEgressSet(w, r, set, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4096,8 +5664,35 @@ func (siw *ServerInterfaceWrapper) ListGroups(w http.ResponseWriter, r *http.Req
 // CreateGroup operation middleware
 func (siw *ServerInterfaceWrapper) CreateGroup(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateGroupParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreateGroup(w, r)
+		siw.Handler.CreateGroup(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4122,8 +5717,32 @@ func (siw *ServerInterfaceWrapper) DeleteGroup(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteGroupParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteGroup(w, r, group)
+		siw.Handler.DeleteGroup(w, r, group, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4174,8 +5793,32 @@ func (siw *ServerInterfaceWrapper) ChangeGroup(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeGroupParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ChangeGroup(w, r, group)
+		siw.Handler.ChangeGroup(w, r, group, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4226,8 +5869,32 @@ func (siw *ServerInterfaceWrapper) AddGroupLink(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AddGroupLinkParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.AddGroupLink(w, r, group)
+		siw.Handler.AddGroupLink(w, r, group, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4270,8 +5937,32 @@ func (siw *ServerInterfaceWrapper) RemoveGroupLink(w http.ResponseWriter, r *htt
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RemoveGroupLinkParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RemoveGroupLink(w, r, group, provider, ref)
+		siw.Handler.RemoveGroupLink(w, r, group, provider, ref, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4322,8 +6013,32 @@ func (siw *ServerInterfaceWrapper) AddGroupMembers(w http.ResponseWriter, r *htt
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AddGroupMembersParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.AddGroupMembers(w, r, group)
+		siw.Handler.AddGroupMembers(w, r, group, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4348,8 +6063,32 @@ func (siw *ServerInterfaceWrapper) ImportGroupMembers(w http.ResponseWriter, r *
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ImportGroupMembersParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ImportGroupMembers(w, r, group)
+		siw.Handler.ImportGroupMembers(w, r, group, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4383,8 +6122,32 @@ func (siw *ServerInterfaceWrapper) RemoveGroupMember(w http.ResponseWriter, r *h
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RemoveGroupMemberParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RemoveGroupMember(w, r, group, user)
+		siw.Handler.RemoveGroupMember(w, r, group, user, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4461,8 +6224,32 @@ func (siw *ServerInterfaceWrapper) AttachGroupPolicy(w http.ResponseWriter, r *h
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AttachGroupPolicyParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.AttachGroupPolicy(w, r, group)
+		siw.Handler.AttachGroupPolicy(w, r, group, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4496,8 +6283,32 @@ func (siw *ServerInterfaceWrapper) DetachGroupPolicy(w http.ResponseWriter, r *h
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DetachGroupPolicyParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DetachGroupPolicy(w, r, group, policy)
+		siw.Handler.DetachGroupPolicy(w, r, group, policy, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4512,6 +6323,374 @@ func (siw *ServerInterfaceWrapper) ListIglooOrphans(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListIglooOrphans(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SendIglooMessage operation middleware
+func (siw *ServerInterfaceWrapper) SendIglooMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendIglooMessage(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StreamWorkspaceLogs operation middleware
+func (siw *ServerInterfaceWrapper) StreamWorkspaceLogs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StreamWorkspaceLogs(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetLiveSocket operation middleware
+func (siw *ServerInterfaceWrapper) GetLiveSocket(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLiveSocket(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetLiveSnapshot operation middleware
+func (siw *ServerInterfaceWrapper) GetLiveSnapshot(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLiveSnapshot(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetLiveStream operation middleware
+func (siw *ServerInterfaceWrapper) GetLiveStream(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetLiveStreamParams
+
+	// ------------- Optional query parameter "topics" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "topics", r.URL.Query(), &params.Topics, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "topics"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "topics", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "hidden" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "hidden", r.URL.Query(), &params.Hidden, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "hidden"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hidden", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLiveStream(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAuditLogLines operation middleware
+func (siw *ServerInterfaceWrapper) ListAuditLogLines(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAuditLogLinesParams
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "until" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "until", r.URL.Query(), &params.Until, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "until"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "until", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAuditLogLines(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListEgressLogs operation middleware
+func (siw *ServerInterfaceWrapper) ListEgressLogs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListEgressLogsParams
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "until" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "until", r.URL.Query(), &params.Until, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "until"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "until", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "level" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "level", r.URL.Query(), &params.Level, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "level"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "level", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEgressLogs(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPlatformLogs operation middleware
+func (siw *ServerInterfaceWrapper) ListPlatformLogs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListPlatformLogsParams
+
+	// ------------- Optional query parameter "until" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "until", r.URL.Query(), &params.Until, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "until"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "until", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "event" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "event", r.URL.Query(), &params.Event, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "event"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "event", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "level" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "level", r.URL.Query(), &params.Level, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "level"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "level", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPlatformLogs(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4550,8 +6729,32 @@ func (siw *ServerInterfaceWrapper) DeleteOverride(w http.ResponseWriter, r *http
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteOverrideParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteOverride(w, r, user)
+		siw.Handler.DeleteOverride(w, r, user, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4602,8 +6805,32 @@ func (siw *ServerInterfaceWrapper) PutOverride(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutOverrideParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PutOverride(w, r, user)
+		siw.Handler.PutOverride(w, r, user, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4630,8 +6857,35 @@ func (siw *ServerInterfaceWrapper) ListPackageProfiles(w http.ResponseWriter, r 
 // CreatePackageProfile operation middleware
 func (siw *ServerInterfaceWrapper) CreatePackageProfile(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreatePackageProfileParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreatePackageProfile(w, r)
+		siw.Handler.CreatePackageProfile(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4656,8 +6910,32 @@ func (siw *ServerInterfaceWrapper) DeletePackageProfile(w http.ResponseWriter, r
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeletePackageProfileParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeletePackageProfile(w, r, profile)
+		siw.Handler.DeletePackageProfile(w, r, profile, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4708,8 +6986,32 @@ func (siw *ServerInterfaceWrapper) ChangePackageProfile(w http.ResponseWriter, r
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangePackageProfileParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ChangePackageProfile(w, r, profile)
+		siw.Handler.ChangePackageProfile(w, r, profile, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4762,8 +7064,35 @@ func (siw *ServerInterfaceWrapper) ListPackageRegistries(w http.ResponseWriter, 
 // CreatePackageRegistry operation middleware
 func (siw *ServerInterfaceWrapper) CreatePackageRegistry(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreatePackageRegistryParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreatePackageRegistry(w, r)
+		siw.Handler.CreatePackageRegistry(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4788,8 +7117,32 @@ func (siw *ServerInterfaceWrapper) DeletePackageRegistry(w http.ResponseWriter, 
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeletePackageRegistryParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeletePackageRegistry(w, r, registry)
+		siw.Handler.DeletePackageRegistry(w, r, registry, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4840,8 +7193,58 @@ func (siw *ServerInterfaceWrapper) ChangePackageRegistry(w http.ResponseWriter, 
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangePackageRegistryParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ChangePackageRegistry(w, r, registry)
+		siw.Handler.ChangePackageRegistry(w, r, registry, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestPackageRegistry operation middleware
+func (siw *ServerInterfaceWrapper) TestPackageRegistry(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "registry" -------------
+	var registry string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "registry", r.PathValue("registry"), &registry, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "registry", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestPackageRegistry(w, r, registry)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4882,8 +7285,35 @@ func (siw *ServerInterfaceWrapper) ListPolicies(w http.ResponseWriter, r *http.R
 // CreatePolicy operation middleware
 func (siw *ServerInterfaceWrapper) CreatePolicy(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreatePolicyParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreatePolicy(w, r)
+		siw.Handler.CreatePolicy(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4922,8 +7352,32 @@ func (siw *ServerInterfaceWrapper) DeletePolicy(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeletePolicyParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeletePolicy(w, r, policy)
+		siw.Handler.DeletePolicy(w, r, policy, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4974,8 +7428,32 @@ func (siw *ServerInterfaceWrapper) ChangePolicy(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangePolicyParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ChangePolicy(w, r, policy)
+		siw.Handler.ChangePolicy(w, r, policy, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5002,8 +7480,35 @@ func (siw *ServerInterfaceWrapper) ListRoleAssignments(w http.ResponseWriter, r 
 // CreateRoleAssignment operation middleware
 func (siw *ServerInterfaceWrapper) CreateRoleAssignment(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateRoleAssignmentParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreateRoleAssignment(w, r)
+		siw.Handler.CreateRoleAssignment(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5061,8 +7566,32 @@ func (siw *ServerInterfaceWrapper) DeleteRoleAssignment(w http.ResponseWriter, r
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteRoleAssignmentParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteRoleAssignment(w, r, id)
+		siw.Handler.DeleteRoleAssignment(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5103,8 +7632,35 @@ func (siw *ServerInterfaceWrapper) ListRoles(w http.ResponseWriter, r *http.Requ
 // CreateRole operation middleware
 func (siw *ServerInterfaceWrapper) CreateRole(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateRoleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreateRole(w, r)
+		siw.Handler.CreateRole(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5129,8 +7685,32 @@ func (siw *ServerInterfaceWrapper) DeleteRole(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteRoleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteRole(w, r, id)
+		siw.Handler.DeleteRole(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5181,8 +7761,32 @@ func (siw *ServerInterfaceWrapper) ChangeRole(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeRoleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ChangeRole(w, r, id)
+		siw.Handler.ChangeRole(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5247,6 +7851,187 @@ func (siw *ServerInterfaceWrapper) GetRoleImpact(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListCatalogSecrets operation middleware
+func (siw *ServerInterfaceWrapper) ListCatalogSecrets(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCatalogSecrets(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateCatalogSecret operation middleware
+func (siw *ServerInterfaceWrapper) CreateCatalogSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateCatalogSecretParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateCatalogSecret(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteCatalogSecret operation middleware
+func (siw *ServerInterfaceWrapper) DeleteCatalogSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "secret" -------------
+	var secret string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "secret", r.PathValue("secret"), &secret, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "secret", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteCatalogSecretParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteCatalogSecret(w, r, secret, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCatalogSecret operation middleware
+func (siw *ServerInterfaceWrapper) GetCatalogSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "secret" -------------
+	var secret string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "secret", r.PathValue("secret"), &secret, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "secret", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCatalogSecret(w, r, secret)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeCatalogSecret operation middleware
+func (siw *ServerInterfaceWrapper) ChangeCatalogSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "secret" -------------
+	var secret string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "secret", r.PathValue("secret"), &secret, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "secret", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeCatalogSecretParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeCatalogSecret(w, r, secret, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListSettings operation middleware
 func (siw *ServerInterfaceWrapper) ListSettings(w http.ResponseWriter, r *http.Request) {
 
@@ -5283,8 +8068,35 @@ func (siw *ServerInterfaceWrapper) ListSettings(w http.ResponseWriter, r *http.R
 // ChangeSettings operation middleware
 func (siw *ServerInterfaceWrapper) ChangeSettings(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeSettingsParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ChangeSettings(w, r)
+		siw.Handler.ChangeSettings(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5337,8 +8149,32 @@ func (siw *ServerInterfaceWrapper) SetGroupValue(w http.ResponseWriter, r *http.
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetGroupValueParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SetGroupValue(w, r, key)
+		siw.Handler.SetGroupValue(w, r, key, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5426,8 +8262,32 @@ func (siw *ServerInterfaceWrapper) SetTemplateStatus(w http.ResponseWriter, r *h
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetTemplateStatusParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SetTemplateStatus(w, r, template, version)
+		siw.Handler.SetTemplateStatus(w, r, template, version, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5863,6 +8723,32 @@ func (siw *ServerInterfaceWrapper) CloneIntoIgloo(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetIglooDiskUsage operation middleware
+func (siw *ServerInterfaceWrapper) GetIglooDiskUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIglooDiskUsage(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // FinishIgloo operation middleware
 func (siw *ServerInterfaceWrapper) FinishIgloo(w http.ResponseWriter, r *http.Request) {
 
@@ -5904,6 +8790,48 @@ func (siw *ServerInterfaceWrapper) FinishIgloo(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.FinishIgloo(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIglooGraphs operation middleware
+func (siw *ServerInterfaceWrapper) GetIglooGraphs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetIglooGraphsParams
+
+	// ------------- Optional query parameter "timeframe" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "timeframe", r.URL.Query(), &params.Timeframe, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "timeframe"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "timeframe", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIglooGraphs(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6350,6 +9278,61 @@ func (siw *ServerInterfaceWrapper) StopIgloo(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// GetIglooTimeline operation middleware
+func (siw *ServerInterfaceWrapper) GetIglooTimeline(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetIglooTimelineParams
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIglooTimeline(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetUnsavedWork operation middleware
 func (siw *ServerInterfaceWrapper) GetUnsavedWork(w http.ResponseWriter, r *http.Request) {
 
@@ -6367,6 +9350,20 @@ func (siw *ServerInterfaceWrapper) GetUnsavedWork(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetUnsavedWork(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOwnLiveSocket operation middleware
+func (siw *ServerInterfaceWrapper) GetOwnLiveSocket(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOwnLiveSocket(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7210,6 +10207,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/snapshot", wrapper.SnapshotIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/open", wrapper.OpenIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/unsaved-work", wrapper.GetUnsavedWork)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/graphs", wrapper.GetIglooGraphs)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/timeline", wrapper.GetIglooTimeline)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/disk-usage", wrapper.GetIglooDiskUsage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/finish", wrapper.FinishIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/restore", wrapper.RestoreIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/reset", wrapper.ResetIgloo)
@@ -7238,7 +10238,16 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/role-map", wrapper.GetRoleMapStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/role-assignments/people", wrapper.FindPeopleForRoles)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/role-assignments/{id}", wrapper.DeleteRoleAssignment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{id}/message", wrapper.SendIglooMessage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{id}/workspace-logs", wrapper.StreamWorkspaceLogs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/orphans", wrapper.ListIglooOrphans)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/live", wrapper.GetOwnLiveSocket)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/live", wrapper.GetLiveSocket)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/logs/platform", wrapper.ListPlatformLogs)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/logs/egress", wrapper.ListEgressLogs)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/logs/audit", wrapper.ListAuditLogLines)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/live/stream", wrapper.GetLiveStream)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/live/snapshot", wrapper.GetLiveSnapshot)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/admins", wrapper.ListAdmins)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/warnings", wrapper.ListAdminWarnings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/system-status", wrapper.GetSystemStatus)
@@ -7274,8 +10283,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/ca-bundles/{bundle}", wrapper.DeleteCABundle)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ca-bundles/{bundle}", wrapper.GetCABundle)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/ca-bundles/{bundle}", wrapper.ChangeCABundle)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/secrets", wrapper.ListCatalogSecrets)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/secrets", wrapper.CreateCatalogSecret)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/secrets/{secret}", wrapper.DeleteCatalogSecret)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/secrets/{secret}", wrapper.GetCatalogSecret)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/secrets/{secret}", wrapper.ChangeCatalogSecret)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries", wrapper.ListPackageRegistries)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/package-registries", wrapper.CreatePackageRegistry)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/package-registries/{registry}/test", wrapper.TestPackageRegistry)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.DeletePackageRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.GetPackageRegistry)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.ChangePackageRegistry)
@@ -7314,6 +10329,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/templates", wrapper.ListTemplates)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/templates/{template}/versions/{version}/status", wrapper.SetTemplateStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/overrides", wrapper.ListOverrides)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/change-requests", wrapper.ListChangeRequests)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/change-requests/{change}", wrapper.GetChangeRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/change-requests/{change}/approve", wrapper.ApproveChangeRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/change-requests/{change}/reject", wrapper.RejectChangeRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/change-requests/{change}/withdraw", wrapper.WithdrawChangeRequest)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/overrides/{user}", wrapper.DeleteOverride)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/overrides/{user}", wrapper.GetOverride)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/overrides/{user}", wrapper.PutOverride)
@@ -7324,6 +10344,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/people", wrapper.ListMockPeople)
 
 	return m
+}
+
+type ChangeProposedJSONResponse struct {
+	// ChangeRequest A change to the control plane that waits for a second person, or that
+	// applied and is kept for the record (spec §13.1).
+	ChangeRequest ChangeRequest `json:"change_request"`
 }
 
 type ErrorJSONResponse Error
@@ -7825,7 +10851,8 @@ func (response ListCABundles403JSONResponse) VisitListCABundlesResponse(w http.R
 }
 
 type CreateCABundleRequestObject struct {
-	Body *CreateCABundleJSONRequestBody
+	Params CreateCABundleParams
+	Body   *CreateCABundleJSONRequestBody
 }
 
 type CreateCABundleResponseObject interface {
@@ -7842,6 +10869,20 @@ func (response CreateCABundle201JSONResponse) VisitCreateCABundleResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCABundle202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateCABundle202JSONResponse) VisitCreateCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -7904,10 +10945,25 @@ func (response CreateCABundle422JSONResponse) VisitCreateCABundleResponse(w http
 
 type DeleteCABundleRequestObject struct {
 	Bundle string `json:"bundle"`
+	Params DeleteCABundleParams
 }
 
 type DeleteCABundleResponseObject interface {
 	VisitDeleteCABundleResponse(w http.ResponseWriter) error
+}
+
+type DeleteCABundle202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeleteCABundle202JSONResponse) VisitDeleteCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type DeleteCABundle204Response struct {
@@ -8040,6 +11096,7 @@ func (response GetCABundle404JSONResponse) VisitGetCABundleResponse(w http.Respo
 
 type ChangeCABundleRequestObject struct {
 	Bundle string `json:"bundle"`
+	Params ChangeCABundleParams
 	Body   *ChangeCABundleJSONRequestBody
 }
 
@@ -8057,6 +11114,20 @@ func (response ChangeCABundle200JSONResponse) VisitChangeCABundleResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCABundle202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeCABundle202JSONResponse) VisitChangeCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -8127,6 +11198,386 @@ func (response ChangeCABundle422JSONResponse) VisitChangeCABundleResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListChangeRequestsRequestObject struct {
+	Params ListChangeRequestsParams
+}
+
+type ListChangeRequestsResponseObject interface {
+	VisitListChangeRequestsResponse(w http.ResponseWriter) error
+}
+
+type ListChangeRequests200JSONResponse struct {
+	ChangeRequests []ChangeRequest `json:"change_requests"`
+}
+
+func (response ListChangeRequests200JSONResponse) VisitListChangeRequestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListChangeRequests401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListChangeRequests401JSONResponse) VisitListChangeRequestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListChangeRequests403JSONResponse Error
+
+func (response ListChangeRequests403JSONResponse) VisitListChangeRequestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetChangeRequestRequestObject struct {
+	Change ChangeRequestId `json:"change"`
+}
+
+type GetChangeRequestResponseObject interface {
+	VisitGetChangeRequestResponse(w http.ResponseWriter) error
+}
+
+type GetChangeRequest200JSONResponse ChangeRequest
+
+func (response GetChangeRequest200JSONResponse) VisitGetChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetChangeRequest401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetChangeRequest401JSONResponse) VisitGetChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetChangeRequest403JSONResponse Error
+
+func (response GetChangeRequest403JSONResponse) VisitGetChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetChangeRequest404JSONResponse Error
+
+func (response GetChangeRequest404JSONResponse) VisitGetChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveChangeRequestRequestObject struct {
+	Change ChangeRequestId `json:"change"`
+	Body   *ApproveChangeRequestJSONRequestBody
+}
+
+type ApproveChangeRequestResponseObject interface {
+	VisitApproveChangeRequestResponse(w http.ResponseWriter) error
+}
+
+type ApproveChangeRequest200JSONResponse ChangeRequest
+
+func (response ApproveChangeRequest200JSONResponse) VisitApproveChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveChangeRequest401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ApproveChangeRequest401JSONResponse) VisitApproveChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveChangeRequest403JSONResponse Error
+
+func (response ApproveChangeRequest403JSONResponse) VisitApproveChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveChangeRequest404JSONResponse Error
+
+func (response ApproveChangeRequest404JSONResponse) VisitApproveChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveChangeRequest409JSONResponse Error
+
+func (response ApproveChangeRequest409JSONResponse) VisitApproveChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveChangeRequest422JSONResponse Error
+
+func (response ApproveChangeRequest422JSONResponse) VisitApproveChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RejectChangeRequestRequestObject struct {
+	Change ChangeRequestId `json:"change"`
+	Body   *RejectChangeRequestJSONRequestBody
+}
+
+type RejectChangeRequestResponseObject interface {
+	VisitRejectChangeRequestResponse(w http.ResponseWriter) error
+}
+
+type RejectChangeRequest200JSONResponse ChangeRequest
+
+func (response RejectChangeRequest200JSONResponse) VisitRejectChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RejectChangeRequest401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RejectChangeRequest401JSONResponse) VisitRejectChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RejectChangeRequest403JSONResponse Error
+
+func (response RejectChangeRequest403JSONResponse) VisitRejectChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RejectChangeRequest404JSONResponse Error
+
+func (response RejectChangeRequest404JSONResponse) VisitRejectChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RejectChangeRequest409JSONResponse Error
+
+func (response RejectChangeRequest409JSONResponse) VisitRejectChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RejectChangeRequest422JSONResponse Error
+
+func (response RejectChangeRequest422JSONResponse) VisitRejectChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawChangeRequestRequestObject struct {
+	Change ChangeRequestId `json:"change"`
+}
+
+type WithdrawChangeRequestResponseObject interface {
+	VisitWithdrawChangeRequestResponse(w http.ResponseWriter) error
+}
+
+type WithdrawChangeRequest200JSONResponse ChangeRequest
+
+func (response WithdrawChangeRequest200JSONResponse) VisitWithdrawChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawChangeRequest401JSONResponse struct{ ErrorJSONResponse }
+
+func (response WithdrawChangeRequest401JSONResponse) VisitWithdrawChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawChangeRequest403JSONResponse Error
+
+func (response WithdrawChangeRequest403JSONResponse) VisitWithdrawChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawChangeRequest404JSONResponse Error
+
+func (response WithdrawChangeRequest404JSONResponse) VisitWithdrawChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawChangeRequest409JSONResponse Error
+
+func (response WithdrawChangeRequest409JSONResponse) VisitWithdrawChangeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -8261,7 +11712,8 @@ func (response ListEgressSets403JSONResponse) VisitListEgressSetsResponse(w http
 }
 
 type CreateEgressSetRequestObject struct {
-	Body *CreateEgressSetJSONRequestBody
+	Params CreateEgressSetParams
+	Body   *CreateEgressSetJSONRequestBody
 }
 
 type CreateEgressSetResponseObject interface {
@@ -8278,6 +11730,20 @@ func (response CreateEgressSet201JSONResponse) VisitCreateEgressSetResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEgressSet202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateEgressSet202JSONResponse) VisitCreateEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -8339,11 +11805,26 @@ func (response CreateEgressSet422JSONResponse) VisitCreateEgressSetResponse(w ht
 }
 
 type DeleteEgressSetRequestObject struct {
-	Set string `json:"set"`
+	Set    string `json:"set"`
+	Params DeleteEgressSetParams
 }
 
 type DeleteEgressSetResponseObject interface {
 	VisitDeleteEgressSetResponse(w http.ResponseWriter) error
+}
+
+type DeleteEgressSet202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeleteEgressSet202JSONResponse) VisitDeleteEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type DeleteEgressSet204Response struct {
@@ -8475,8 +11956,9 @@ func (response GetEgressSet404JSONResponse) VisitGetEgressSetResponse(w http.Res
 }
 
 type ChangeEgressSetRequestObject struct {
-	Set  string `json:"set"`
-	Body *ChangeEgressSetJSONRequestBody
+	Set    string `json:"set"`
+	Params ChangeEgressSetParams
+	Body   *ChangeEgressSetJSONRequestBody
 }
 
 type ChangeEgressSetResponseObject interface {
@@ -8493,6 +11975,20 @@ func (response ChangeEgressSet200JSONResponse) VisitChangeEgressSetResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeEgressSet202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeEgressSet202JSONResponse) VisitChangeEgressSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -8619,7 +12115,8 @@ func (response ListGroups403JSONResponse) VisitListGroupsResponse(w http.Respons
 }
 
 type CreateGroupRequestObject struct {
-	Body *CreateGroupJSONRequestBody
+	Params CreateGroupParams
+	Body   *CreateGroupJSONRequestBody
 }
 
 type CreateGroupResponseObject interface {
@@ -8636,6 +12133,20 @@ func (response CreateGroup201JSONResponse) VisitCreateGroupResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateGroup202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateGroup202JSONResponse) VisitCreateGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -8697,11 +12208,26 @@ func (response CreateGroup422JSONResponse) VisitCreateGroupResponse(w http.Respo
 }
 
 type DeleteGroupRequestObject struct {
-	Group openapi_types.UUID `json:"group"`
+	Group  openapi_types.UUID `json:"group"`
+	Params DeleteGroupParams
 }
 
 type DeleteGroupResponseObject interface {
 	VisitDeleteGroupResponse(w http.ResponseWriter) error
+}
+
+type DeleteGroup202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeleteGroup202JSONResponse) VisitDeleteGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type DeleteGroup204Response struct {
@@ -8833,8 +12359,9 @@ func (response GetGroup404JSONResponse) VisitGetGroupResponse(w http.ResponseWri
 }
 
 type ChangeGroupRequestObject struct {
-	Group openapi_types.UUID `json:"group"`
-	Body  *ChangeGroupJSONRequestBody
+	Group  openapi_types.UUID `json:"group"`
+	Params ChangeGroupParams
+	Body   *ChangeGroupJSONRequestBody
 }
 
 type ChangeGroupResponseObject interface {
@@ -8851,6 +12378,20 @@ func (response ChangeGroup200JSONResponse) VisitChangeGroupResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeGroup202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeGroup202JSONResponse) VisitChangeGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -8990,12 +12531,27 @@ func (response GetGroupEffectiveSettings404JSONResponse) VisitGetGroupEffectiveS
 }
 
 type AddGroupLinkRequestObject struct {
-	Group openapi_types.UUID `json:"group"`
-	Body  *AddGroupLinkJSONRequestBody
+	Group  openapi_types.UUID `json:"group"`
+	Params AddGroupLinkParams
+	Body   *AddGroupLinkJSONRequestBody
 }
 
 type AddGroupLinkResponseObject interface {
 	VisitAddGroupLinkResponse(w http.ResponseWriter) error
+}
+
+type AddGroupLink202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response AddGroupLink202JSONResponse) VisitAddGroupLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type AddGroupLink204Response struct {
@@ -9080,10 +12636,25 @@ type RemoveGroupLinkRequestObject struct {
 	Group    openapi_types.UUID `json:"group"`
 	Provider ProviderID         `json:"provider"`
 	Ref      string             `json:"ref"`
+	Params   RemoveGroupLinkParams
 }
 
 type RemoveGroupLinkResponseObject interface {
 	VisitRemoveGroupLinkResponse(w http.ResponseWriter) error
+}
+
+type RemoveGroupLink202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response RemoveGroupLink202JSONResponse) VisitRemoveGroupLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type RemoveGroupLink204Response struct {
@@ -9217,12 +12788,27 @@ func (response ListGroupMembers404JSONResponse) VisitListGroupMembersResponse(w 
 }
 
 type AddGroupMembersRequestObject struct {
-	Group openapi_types.UUID `json:"group"`
-	Body  *AddGroupMembersJSONRequestBody
+	Group  openapi_types.UUID `json:"group"`
+	Params AddGroupMembersParams
+	Body   *AddGroupMembersJSONRequestBody
 }
 
 type AddGroupMembersResponseObject interface {
 	VisitAddGroupMembersResponse(w http.ResponseWriter) error
+}
+
+type AddGroupMembers202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response AddGroupMembers202JSONResponse) VisitAddGroupMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type AddGroupMembers204Response struct {
@@ -9304,8 +12890,9 @@ func (response AddGroupMembers422JSONResponse) VisitAddGroupMembersResponse(w ht
 }
 
 type ImportGroupMembersRequestObject struct {
-	Group openapi_types.UUID `json:"group"`
-	Body  *ImportGroupMembersJSONRequestBody
+	Group  openapi_types.UUID `json:"group"`
+	Params ImportGroupMembersParams
+	Body   *ImportGroupMembersJSONRequestBody
 }
 
 type ImportGroupMembersResponseObject interface {
@@ -9322,6 +12909,20 @@ func (response ImportGroupMembers200JSONResponse) VisitImportGroupMembersRespons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportGroupMembers202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ImportGroupMembers202JSONResponse) VisitImportGroupMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -9397,12 +12998,27 @@ func (response ImportGroupMembers422JSONResponse) VisitImportGroupMembersRespons
 }
 
 type RemoveGroupMemberRequestObject struct {
-	Group openapi_types.UUID `json:"group"`
-	User  openapi_types.UUID `json:"user"`
+	Group  openapi_types.UUID `json:"group"`
+	User   openapi_types.UUID `json:"user"`
+	Params RemoveGroupMemberParams
 }
 
 type RemoveGroupMemberResponseObject interface {
 	VisitRemoveGroupMemberResponse(w http.ResponseWriter) error
+}
+
+type RemoveGroupMember202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response RemoveGroupMember202JSONResponse) VisitRemoveGroupMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type RemoveGroupMember204Response struct {
@@ -9629,12 +13245,27 @@ func (response ListGroupPolicies404JSONResponse) VisitListGroupPoliciesResponse(
 }
 
 type AttachGroupPolicyRequestObject struct {
-	Group openapi_types.UUID `json:"group"`
-	Body  *AttachGroupPolicyJSONRequestBody
+	Group  openapi_types.UUID `json:"group"`
+	Params AttachGroupPolicyParams
+	Body   *AttachGroupPolicyJSONRequestBody
 }
 
 type AttachGroupPolicyResponseObject interface {
 	VisitAttachGroupPolicyResponse(w http.ResponseWriter) error
+}
+
+type AttachGroupPolicy202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response AttachGroupPolicy202JSONResponse) VisitAttachGroupPolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type AttachGroupPolicy204Response struct {
@@ -9690,10 +13321,25 @@ func (response AttachGroupPolicy404JSONResponse) VisitAttachGroupPolicyResponse(
 type DetachGroupPolicyRequestObject struct {
 	Group  openapi_types.UUID `json:"group"`
 	Policy openapi_types.UUID `json:"policy"`
+	Params DetachGroupPolicyParams
 }
 
 type DetachGroupPolicyResponseObject interface {
 	VisitDetachGroupPolicyResponse(w http.ResponseWriter) error
+}
+
+type DetachGroupPolicy202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DetachGroupPolicy202JSONResponse) VisitDetachGroupPolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type DetachGroupPolicy204Response struct {
@@ -9797,6 +13443,665 @@ func (response ListIglooOrphans403JSONResponse) VisitListIglooOrphansResponse(w 
 	return err
 }
 
+type SendIglooMessageRequestObject struct {
+	Id   IglooId `json:"id"`
+	Body *SendIglooMessageJSONRequestBody
+}
+
+type SendIglooMessageResponseObject interface {
+	VisitSendIglooMessageResponse(w http.ResponseWriter) error
+}
+
+type SendIglooMessage200JSONResponse struct {
+	Delivered bool `json:"delivered"`
+}
+
+func (response SendIglooMessage200JSONResponse) VisitSendIglooMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendIglooMessage400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SendIglooMessage400JSONResponse) VisitSendIglooMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendIglooMessage401JSONResponse Error
+
+func (response SendIglooMessage401JSONResponse) VisitSendIglooMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendIglooMessage403JSONResponse Error
+
+func (response SendIglooMessage403JSONResponse) VisitSendIglooMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendIglooMessage404JSONResponse Error
+
+func (response SendIglooMessage404JSONResponse) VisitSendIglooMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamWorkspaceLogsRequestObject struct {
+	Id   IglooId `json:"id"`
+	Body *StreamWorkspaceLogsJSONRequestBody
+}
+
+type StreamWorkspaceLogsResponseObject interface {
+	VisitStreamWorkspaceLogsResponse(w http.ResponseWriter) error
+}
+
+type StreamWorkspaceLogs200ApplicationxNdjsonResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response StreamWorkspaceLogs200ApplicationxNdjsonResponse) VisitStreamWorkspaceLogsResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		// If w doesn't support flushing, fall back to io.Copy.
+		_, err := io.Copy(w, response.Body)
+		return err
+	}
+	// text/event-stream messages are typically small; use a
+	// modest buffer and flush after each chunk so clients see
+	// events immediately instead of waiting on OS buffering.
+	buf := make([]byte, 4096)
+	for {
+		n, err := response.Body.Read(buf)
+		if n > 0 {
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return writeErr
+			}
+			flusher.Flush()
+		}
+		if err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+type StreamWorkspaceLogs400JSONResponse struct{ ErrorJSONResponse }
+
+func (response StreamWorkspaceLogs400JSONResponse) VisitStreamWorkspaceLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamWorkspaceLogs401JSONResponse Error
+
+func (response StreamWorkspaceLogs401JSONResponse) VisitStreamWorkspaceLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamWorkspaceLogs403JSONResponse Error
+
+func (response StreamWorkspaceLogs403JSONResponse) VisitStreamWorkspaceLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamWorkspaceLogs404JSONResponse Error
+
+func (response StreamWorkspaceLogs404JSONResponse) VisitStreamWorkspaceLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamWorkspaceLogs409JSONResponse Error
+
+func (response StreamWorkspaceLogs409JSONResponse) VisitStreamWorkspaceLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveSocketRequestObject struct {
+}
+
+type GetLiveSocketResponseObject interface {
+	VisitGetLiveSocketResponse(w http.ResponseWriter) error
+}
+
+type GetLiveSocket101Response struct {
+}
+
+func (response GetLiveSocket101Response) VisitGetLiveSocketResponse(w http.ResponseWriter) error {
+	w.WriteHeader(101)
+	return nil
+}
+
+type GetLiveSocket401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetLiveSocket401JSONResponse) VisitGetLiveSocketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveSocket403JSONResponse Error
+
+func (response GetLiveSocket403JSONResponse) VisitGetLiveSocketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveSocket429JSONResponse Error
+
+func (response GetLiveSocket429JSONResponse) VisitGetLiveSocketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveSocket503JSONResponse Error
+
+func (response GetLiveSocket503JSONResponse) VisitGetLiveSocketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveSnapshotRequestObject struct {
+}
+
+type GetLiveSnapshotResponseObject interface {
+	VisitGetLiveSnapshotResponse(w http.ResponseWriter) error
+}
+
+type GetLiveSnapshot200JSONResponse LiveSnapshot
+
+func (response GetLiveSnapshot200JSONResponse) VisitGetLiveSnapshotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveSnapshot401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetLiveSnapshot401JSONResponse) VisitGetLiveSnapshotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveSnapshot403JSONResponse Error
+
+func (response GetLiveSnapshot403JSONResponse) VisitGetLiveSnapshotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveSnapshot503JSONResponse Error
+
+func (response GetLiveSnapshot503JSONResponse) VisitGetLiveSnapshotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveStreamRequestObject struct {
+	Params GetLiveStreamParams
+}
+
+type GetLiveStreamResponseObject interface {
+	VisitGetLiveStreamResponse(w http.ResponseWriter) error
+}
+
+type GetLiveStream200TexteventStreamResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response GetLiveStream200TexteventStreamResponse) VisitGetLiveStreamResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		// If w doesn't support flushing, fall back to io.Copy.
+		_, err := io.Copy(w, response.Body)
+		return err
+	}
+	// text/event-stream messages are typically small; use a
+	// modest buffer and flush after each chunk so clients see
+	// events immediately instead of waiting on OS buffering.
+	buf := make([]byte, 4096)
+	for {
+		n, err := response.Body.Read(buf)
+		if n > 0 {
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return writeErr
+			}
+			flusher.Flush()
+		}
+		if err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+type GetLiveStream400JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetLiveStream400JSONResponse) VisitGetLiveStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveStream401JSONResponse Error
+
+func (response GetLiveStream401JSONResponse) VisitGetLiveStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveStream403JSONResponse Error
+
+func (response GetLiveStream403JSONResponse) VisitGetLiveStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveStream429JSONResponse Error
+
+func (response GetLiveStream429JSONResponse) VisitGetLiveStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveStream503JSONResponse Error
+
+func (response GetLiveStream503JSONResponse) VisitGetLiveStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAuditLogLinesRequestObject struct {
+	Params ListAuditLogLinesParams
+}
+
+type ListAuditLogLinesResponseObject interface {
+	VisitListAuditLogLinesResponse(w http.ResponseWriter) error
+}
+
+type ListAuditLogLines200JSONResponse struct {
+	Lines      []LogLine `json:"lines"`
+	NextBefore *int64    `json:"next_before,omitempty"`
+}
+
+func (response ListAuditLogLines200JSONResponse) VisitListAuditLogLinesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAuditLogLines400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListAuditLogLines400JSONResponse) VisitListAuditLogLinesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAuditLogLines401JSONResponse Error
+
+func (response ListAuditLogLines401JSONResponse) VisitListAuditLogLinesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAuditLogLines403JSONResponse Error
+
+func (response ListAuditLogLines403JSONResponse) VisitListAuditLogLinesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEgressLogsRequestObject struct {
+	Params ListEgressLogsParams
+}
+
+type ListEgressLogsResponseObject interface {
+	VisitListEgressLogsResponse(w http.ResponseWriter) error
+}
+
+type ListEgressLogs200JSONResponse struct {
+	Lines      []LogLine `json:"lines"`
+	NextBefore *int64    `json:"next_before,omitempty"`
+}
+
+func (response ListEgressLogs200JSONResponse) VisitListEgressLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEgressLogs400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListEgressLogs400JSONResponse) VisitListEgressLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEgressLogs401JSONResponse Error
+
+func (response ListEgressLogs401JSONResponse) VisitListEgressLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEgressLogs403JSONResponse Error
+
+func (response ListEgressLogs403JSONResponse) VisitListEgressLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPlatformLogsRequestObject struct {
+	Params ListPlatformLogsParams
+}
+
+type ListPlatformLogsResponseObject interface {
+	VisitListPlatformLogsResponse(w http.ResponseWriter) error
+}
+
+type ListPlatformLogs200JSONResponse struct {
+	Lines     []LogLine  `json:"lines"`
+	NextUntil *time.Time `json:"next_until,omitempty"`
+}
+
+func (response ListPlatformLogs200JSONResponse) VisitListPlatformLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPlatformLogs400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListPlatformLogs400JSONResponse) VisitListPlatformLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPlatformLogs401JSONResponse Error
+
+func (response ListPlatformLogs401JSONResponse) VisitListPlatformLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPlatformLogs403JSONResponse Error
+
+func (response ListPlatformLogs403JSONResponse) VisitListPlatformLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOverridesRequestObject struct {
 }
 
@@ -9849,11 +14154,26 @@ func (response ListOverrides403JSONResponse) VisitListOverridesResponse(w http.R
 }
 
 type DeleteOverrideRequestObject struct {
-	User openapi_types.UUID `json:"user"`
+	User   openapi_types.UUID `json:"user"`
+	Params DeleteOverrideParams
 }
 
 type DeleteOverrideResponseObject interface {
 	VisitDeleteOverrideResponse(w http.ResponseWriter) error
+}
+
+type DeleteOverride202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeleteOverride202JSONResponse) VisitDeleteOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type DeleteOverride204Response struct {
@@ -9971,8 +14291,9 @@ func (response GetOverride404JSONResponse) VisitGetOverrideResponse(w http.Respo
 }
 
 type PutOverrideRequestObject struct {
-	User openapi_types.UUID `json:"user"`
-	Body *PutOverrideJSONRequestBody
+	User   openapi_types.UUID `json:"user"`
+	Params PutOverrideParams
+	Body   *PutOverrideJSONRequestBody
 }
 
 type PutOverrideResponseObject interface {
@@ -9989,6 +14310,20 @@ func (response PutOverride200JSONResponse) VisitPutOverrideResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutOverride202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response PutOverride202JSONResponse) VisitPutOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10115,7 +14450,8 @@ func (response ListPackageProfiles403JSONResponse) VisitListPackageProfilesRespo
 }
 
 type CreatePackageProfileRequestObject struct {
-	Body *CreatePackageProfileJSONRequestBody
+	Params CreatePackageProfileParams
+	Body   *CreatePackageProfileJSONRequestBody
 }
 
 type CreatePackageProfileResponseObject interface {
@@ -10132,6 +14468,20 @@ func (response CreatePackageProfile201JSONResponse) VisitCreatePackageProfileRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePackageProfile202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreatePackageProfile202JSONResponse) VisitCreatePackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10194,10 +14544,25 @@ func (response CreatePackageProfile422JSONResponse) VisitCreatePackageProfileRes
 
 type DeletePackageProfileRequestObject struct {
 	Profile string `json:"profile"`
+	Params  DeletePackageProfileParams
 }
 
 type DeletePackageProfileResponseObject interface {
 	VisitDeletePackageProfileResponse(w http.ResponseWriter) error
+}
+
+type DeletePackageProfile202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeletePackageProfile202JSONResponse) VisitDeletePackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type DeletePackageProfile204Response struct {
@@ -10330,6 +14695,7 @@ func (response GetPackageProfile404JSONResponse) VisitGetPackageProfileResponse(
 
 type ChangePackageProfileRequestObject struct {
 	Profile string `json:"profile"`
+	Params  ChangePackageProfileParams
 	Body    *ChangePackageProfileJSONRequestBody
 }
 
@@ -10347,6 +14713,20 @@ func (response ChangePackageProfile200JSONResponse) VisitChangePackageProfileRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePackageProfile202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangePackageProfile202JSONResponse) VisitChangePackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10537,7 +14917,8 @@ func (response ListPackageRegistries403JSONResponse) VisitListPackageRegistriesR
 }
 
 type CreatePackageRegistryRequestObject struct {
-	Body *CreatePackageRegistryJSONRequestBody
+	Params CreatePackageRegistryParams
+	Body   *CreatePackageRegistryJSONRequestBody
 }
 
 type CreatePackageRegistryResponseObject interface {
@@ -10554,6 +14935,20 @@ func (response CreatePackageRegistry201JSONResponse) VisitCreatePackageRegistryR
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePackageRegistry202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreatePackageRegistry202JSONResponse) VisitCreatePackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10616,10 +15011,25 @@ func (response CreatePackageRegistry422JSONResponse) VisitCreatePackageRegistryR
 
 type DeletePackageRegistryRequestObject struct {
 	Registry string `json:"registry"`
+	Params   DeletePackageRegistryParams
 }
 
 type DeletePackageRegistryResponseObject interface {
 	VisitDeletePackageRegistryResponse(w http.ResponseWriter) error
+}
+
+type DeletePackageRegistry202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeletePackageRegistry202JSONResponse) VisitDeletePackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type DeletePackageRegistry204Response struct {
@@ -10752,6 +15162,7 @@ func (response GetPackageRegistry404JSONResponse) VisitGetPackageRegistryRespons
 
 type ChangePackageRegistryRequestObject struct {
 	Registry string `json:"registry"`
+	Params   ChangePackageRegistryParams
 	Body     *ChangePackageRegistryJSONRequestBody
 }
 
@@ -10769,6 +15180,20 @@ func (response ChangePackageRegistry200JSONResponse) VisitChangePackageRegistryR
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePackageRegistry202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangePackageRegistry202JSONResponse) VisitChangePackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10839,6 +15264,70 @@ func (response ChangePackageRegistry422JSONResponse) VisitChangePackageRegistryR
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestPackageRegistryRequestObject struct {
+	Registry string `json:"registry"`
+}
+
+type TestPackageRegistryResponseObject interface {
+	VisitTestPackageRegistryResponse(w http.ResponseWriter) error
+}
+
+type TestPackageRegistry200JSONResponse RegistryTest
+
+func (response TestPackageRegistry200JSONResponse) VisitTestPackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestPackageRegistry401JSONResponse struct{ ErrorJSONResponse }
+
+func (response TestPackageRegistry401JSONResponse) VisitTestPackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestPackageRegistry403JSONResponse Error
+
+func (response TestPackageRegistry403JSONResponse) VisitTestPackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestPackageRegistry404JSONResponse Error
+
+func (response TestPackageRegistry404JSONResponse) VisitTestPackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10946,7 +15435,8 @@ func (response ListPolicies403JSONResponse) VisitListPoliciesResponse(w http.Res
 }
 
 type CreatePolicyRequestObject struct {
-	Body *CreatePolicyJSONRequestBody
+	Params CreatePolicyParams
+	Body   *CreatePolicyJSONRequestBody
 }
 
 type CreatePolicyResponseObject interface {
@@ -10963,6 +15453,20 @@ func (response CreatePolicy201JSONResponse) VisitCreatePolicyResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePolicy202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreatePolicy202JSONResponse) VisitCreatePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11074,10 +15578,25 @@ func (response ListPolicyFields403JSONResponse) VisitListPolicyFieldsResponse(w 
 
 type DeletePolicyRequestObject struct {
 	Policy openapi_types.UUID `json:"policy"`
+	Params DeletePolicyParams
 }
 
 type DeletePolicyResponseObject interface {
 	VisitDeletePolicyResponse(w http.ResponseWriter) error
+}
+
+type DeletePolicy202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeletePolicy202JSONResponse) VisitDeletePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type DeletePolicy204Response struct {
@@ -11210,6 +15729,7 @@ func (response GetPolicy404JSONResponse) VisitGetPolicyResponse(w http.ResponseW
 
 type ChangePolicyRequestObject struct {
 	Policy openapi_types.UUID `json:"policy"`
+	Params ChangePolicyParams
 	Body   *ChangePolicyJSONRequestBody
 }
 
@@ -11227,6 +15747,20 @@ func (response ChangePolicy200JSONResponse) VisitChangePolicyResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePolicy202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangePolicy202JSONResponse) VisitChangePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11353,7 +15887,8 @@ func (response ListRoleAssignments403JSONResponse) VisitListRoleAssignmentsRespo
 }
 
 type CreateRoleAssignmentRequestObject struct {
-	Body *CreateRoleAssignmentJSONRequestBody
+	Params CreateRoleAssignmentParams
+	Body   *CreateRoleAssignmentJSONRequestBody
 }
 
 type CreateRoleAssignmentResponseObject interface {
@@ -11370,6 +15905,20 @@ func (response CreateRoleAssignment201JSONResponse) VisitCreateRoleAssignmentRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoleAssignment202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateRoleAssignment202JSONResponse) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11469,11 +16018,26 @@ func (response FindPeopleForRoles403JSONResponse) VisitFindPeopleForRolesRespons
 }
 
 type DeleteRoleAssignmentRequestObject struct {
-	Id openapi_types.UUID `json:"id"`
+	Id     openapi_types.UUID `json:"id"`
+	Params DeleteRoleAssignmentParams
 }
 
 type DeleteRoleAssignmentResponseObject interface {
 	VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error
+}
+
+type DeleteRoleAssignment202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeleteRoleAssignment202JSONResponse) VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type DeleteRoleAssignment204Response struct {
@@ -11643,7 +16207,8 @@ func (response ListRoles403JSONResponse) VisitListRolesResponse(w http.ResponseW
 }
 
 type CreateRoleRequestObject struct {
-	Body *CreateRoleJSONRequestBody
+	Params CreateRoleParams
+	Body   *CreateRoleJSONRequestBody
 }
 
 type CreateRoleResponseObject interface {
@@ -11660,6 +16225,20 @@ func (response CreateRole201JSONResponse) VisitCreateRoleResponse(w http.Respons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRole202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateRole202JSONResponse) VisitCreateRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11721,11 +16300,26 @@ func (response CreateRole422JSONResponse) VisitCreateRoleResponse(w http.Respons
 }
 
 type DeleteRoleRequestObject struct {
-	Id openapi_types.UUID `json:"id"`
+	Id     openapi_types.UUID `json:"id"`
+	Params DeleteRoleParams
 }
 
 type DeleteRoleResponseObject interface {
 	VisitDeleteRoleResponse(w http.ResponseWriter) error
+}
+
+type DeleteRole202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeleteRole202JSONResponse) VisitDeleteRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type DeleteRole204Response struct {
@@ -11857,8 +16451,9 @@ func (response GetRole404JSONResponse) VisitGetRoleResponse(w http.ResponseWrite
 }
 
 type ChangeRoleRequestObject struct {
-	Id   openapi_types.UUID `json:"id"`
-	Body *ChangeRoleJSONRequestBody
+	Id     openapi_types.UUID `json:"id"`
+	Params ChangeRoleParams
+	Body   *ChangeRoleJSONRequestBody
 }
 
 type ChangeRoleResponseObject interface {
@@ -11875,6 +16470,20 @@ func (response ChangeRole200JSONResponse) VisitChangeRoleResponse(w http.Respons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRole202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeRole202JSONResponse) VisitChangeRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -12042,6 +16651,409 @@ func (response GetRoleImpact422JSONResponse) VisitGetRoleImpactResponse(w http.R
 	return err
 }
 
+type ListCatalogSecretsRequestObject struct {
+}
+
+type ListCatalogSecretsResponseObject interface {
+	VisitListCatalogSecretsResponse(w http.ResponseWriter) error
+}
+
+type ListCatalogSecrets200JSONResponse struct {
+	Secrets []CatalogSecret `json:"secrets"`
+}
+
+func (response ListCatalogSecrets200JSONResponse) VisitListCatalogSecretsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCatalogSecrets401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListCatalogSecrets401JSONResponse) VisitListCatalogSecretsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCatalogSecrets403JSONResponse Error
+
+func (response ListCatalogSecrets403JSONResponse) VisitListCatalogSecretsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCatalogSecretRequestObject struct {
+	Params CreateCatalogSecretParams
+	Body   *CreateCatalogSecretJSONRequestBody
+}
+
+type CreateCatalogSecretResponseObject interface {
+	VisitCreateCatalogSecretResponse(w http.ResponseWriter) error
+}
+
+type CreateCatalogSecret201JSONResponse CatalogSecret
+
+func (response CreateCatalogSecret201JSONResponse) VisitCreateCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCatalogSecret202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateCatalogSecret202JSONResponse) VisitCreateCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCatalogSecret401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateCatalogSecret401JSONResponse) VisitCreateCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCatalogSecret403JSONResponse Error
+
+func (response CreateCatalogSecret403JSONResponse) VisitCreateCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCatalogSecret409JSONResponse Error
+
+func (response CreateCatalogSecret409JSONResponse) VisitCreateCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCatalogSecret422JSONResponse Error
+
+func (response CreateCatalogSecret422JSONResponse) VisitCreateCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCatalogSecretRequestObject struct {
+	Secret string `json:"secret"`
+	Params DeleteCatalogSecretParams
+}
+
+type DeleteCatalogSecretResponseObject interface {
+	VisitDeleteCatalogSecretResponse(w http.ResponseWriter) error
+}
+
+type DeleteCatalogSecret202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeleteCatalogSecret202JSONResponse) VisitDeleteCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCatalogSecret204Response struct {
+}
+
+func (response DeleteCatalogSecret204Response) VisitDeleteCatalogSecretResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteCatalogSecret401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteCatalogSecret401JSONResponse) VisitDeleteCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCatalogSecret403JSONResponse Error
+
+func (response DeleteCatalogSecret403JSONResponse) VisitDeleteCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCatalogSecret404JSONResponse Error
+
+func (response DeleteCatalogSecret404JSONResponse) VisitDeleteCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCatalogSecret422JSONResponse Error
+
+func (response DeleteCatalogSecret422JSONResponse) VisitDeleteCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCatalogSecretRequestObject struct {
+	Secret string `json:"secret"`
+}
+
+type GetCatalogSecretResponseObject interface {
+	VisitGetCatalogSecretResponse(w http.ResponseWriter) error
+}
+
+type GetCatalogSecret200JSONResponse CatalogSecret
+
+func (response GetCatalogSecret200JSONResponse) VisitGetCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCatalogSecret401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetCatalogSecret401JSONResponse) VisitGetCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCatalogSecret403JSONResponse Error
+
+func (response GetCatalogSecret403JSONResponse) VisitGetCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCatalogSecret404JSONResponse Error
+
+func (response GetCatalogSecret404JSONResponse) VisitGetCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCatalogSecretRequestObject struct {
+	Secret string `json:"secret"`
+	Params ChangeCatalogSecretParams
+	Body   *ChangeCatalogSecretJSONRequestBody
+}
+
+type ChangeCatalogSecretResponseObject interface {
+	VisitChangeCatalogSecretResponse(w http.ResponseWriter) error
+}
+
+type ChangeCatalogSecret200JSONResponse CatalogSecret
+
+func (response ChangeCatalogSecret200JSONResponse) VisitChangeCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCatalogSecret202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeCatalogSecret202JSONResponse) VisitChangeCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCatalogSecret401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeCatalogSecret401JSONResponse) VisitChangeCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCatalogSecret403JSONResponse Error
+
+func (response ChangeCatalogSecret403JSONResponse) VisitChangeCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCatalogSecret404JSONResponse Error
+
+func (response ChangeCatalogSecret404JSONResponse) VisitChangeCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCatalogSecret409JSONResponse Error
+
+func (response ChangeCatalogSecret409JSONResponse) VisitChangeCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCatalogSecret422JSONResponse Error
+
+func (response ChangeCatalogSecret422JSONResponse) VisitChangeCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListSettingsRequestObject struct {
 	Params ListSettingsParams
 }
@@ -12109,7 +17121,8 @@ func (response ListSettings422JSONResponse) VisitListSettingsResponse(w http.Res
 }
 
 type ChangeSettingsRequestObject struct {
-	Body *ChangeSettingsJSONRequestBody
+	Params ChangeSettingsParams
+	Body   *ChangeSettingsJSONRequestBody
 }
 
 type ChangeSettingsResponseObject interface {
@@ -12128,6 +17141,20 @@ func (response ChangeSettings200JSONResponse) VisitChangeSettingsResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeSettings202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeSettings202JSONResponse) VisitChangeSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -12275,8 +17302,9 @@ func (response GetSystemSettings403JSONResponse) VisitGetSystemSettingsResponse(
 }
 
 type SetGroupValueRequestObject struct {
-	Key  SettingKey `json:"key"`
-	Body *SetGroupValueJSONRequestBody
+	Key    SettingKey `json:"key"`
+	Params SetGroupValueParams
+	Body   *SetGroupValueJSONRequestBody
 }
 
 type SetGroupValueResponseObject interface {
@@ -12293,6 +17321,20 @@ func (response SetGroupValue200JSONResponse) VisitSetGroupValueResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetGroupValue202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response SetGroupValue202JSONResponse) VisitSetGroupValueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -12536,6 +17578,7 @@ func (response ListTemplates403JSONResponse) VisitListTemplatesResponse(w http.R
 type SetTemplateStatusRequestObject struct {
 	Template string `json:"template"`
 	Version  string `json:"version"`
+	Params   SetTemplateStatusParams
 	Body     *SetTemplateStatusJSONRequestBody
 }
 
@@ -12553,6 +17596,20 @@ func (response SetTemplateStatus200JSONResponse) VisitSetTemplateStatusResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTemplateStatus202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response SetTemplateStatus202JSONResponse) VisitSetTemplateStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -13653,6 +18710,56 @@ func (response CloneIntoIgloo422JSONResponse) VisitCloneIntoIglooResponse(w http
 	return err
 }
 
+type GetIglooDiskUsageRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type GetIglooDiskUsageResponseObject interface {
+	VisitGetIglooDiskUsageResponse(w http.ResponseWriter) error
+}
+
+type GetIglooDiskUsage200JSONResponse DiskUsage
+
+func (response GetIglooDiskUsage200JSONResponse) VisitGetIglooDiskUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooDiskUsage401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetIglooDiskUsage401JSONResponse) VisitGetIglooDiskUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooDiskUsage404JSONResponse Error
+
+func (response GetIglooDiskUsage404JSONResponse) VisitGetIglooDiskUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type FinishIglooRequestObject struct {
 	Id     IglooId `json:"id"`
 	Params FinishIglooParams
@@ -13757,6 +18864,85 @@ func (response FinishIgloo422JSONResponse) VisitFinishIglooResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooGraphsRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params GetIglooGraphsParams
+}
+
+type GetIglooGraphsResponseObject interface {
+	VisitGetIglooGraphsResponse(w http.ResponseWriter) error
+}
+
+type GetIglooGraphs200JSONResponse IglooGraphs
+
+func (response GetIglooGraphs200JSONResponse) VisitGetIglooGraphsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooGraphs400JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetIglooGraphs400JSONResponse) VisitGetIglooGraphsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooGraphs401JSONResponse Error
+
+func (response GetIglooGraphs401JSONResponse) VisitGetIglooGraphsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooGraphs404JSONResponse Error
+
+func (response GetIglooGraphs404JSONResponse) VisitGetIglooGraphsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooGraphs503JSONResponse Error
+
+func (response GetIglooGraphs503JSONResponse) VisitGetIglooGraphsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -14744,6 +19930,57 @@ func (response StopIgloo422JSONResponse) VisitStopIglooResponse(w http.ResponseW
 	return err
 }
 
+type GetIglooTimelineRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params GetIglooTimelineParams
+}
+
+type GetIglooTimelineResponseObject interface {
+	VisitGetIglooTimelineResponse(w http.ResponseWriter) error
+}
+
+type GetIglooTimeline200JSONResponse IglooTimeline
+
+func (response GetIglooTimeline200JSONResponse) VisitGetIglooTimelineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooTimeline401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetIglooTimeline401JSONResponse) VisitGetIglooTimelineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooTimeline404JSONResponse Error
+
+func (response GetIglooTimeline404JSONResponse) VisitGetIglooTimelineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetUnsavedWorkRequestObject struct {
 	Id IglooId `json:"id"`
 }
@@ -14790,6 +20027,77 @@ func (response GetUnsavedWork404JSONResponse) VisitGetUnsavedWorkResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOwnLiveSocketRequestObject struct {
+}
+
+type GetOwnLiveSocketResponseObject interface {
+	VisitGetOwnLiveSocketResponse(w http.ResponseWriter) error
+}
+
+type GetOwnLiveSocket101Response struct {
+}
+
+func (response GetOwnLiveSocket101Response) VisitGetOwnLiveSocketResponse(w http.ResponseWriter) error {
+	w.WriteHeader(101)
+	return nil
+}
+
+type GetOwnLiveSocket401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetOwnLiveSocket401JSONResponse) VisitGetOwnLiveSocketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOwnLiveSocket403JSONResponse Error
+
+func (response GetOwnLiveSocket403JSONResponse) VisitGetOwnLiveSocketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOwnLiveSocket429JSONResponse Error
+
+func (response GetOwnLiveSocket429JSONResponse) VisitGetOwnLiveSocketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOwnLiveSocket503JSONResponse Error
+
+func (response GetOwnLiveSocket503JSONResponse) VisitGetOwnLiveSocketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -16300,6 +21608,21 @@ type StrictServerInterface interface {
 	// ChangeCABundle Replace a CA bundle.
 	// (PUT /api/admin/ca-bundles/{bundle})
 	ChangeCABundle(ctx context.Context, request ChangeCABundleRequestObject) (ChangeCABundleResponseObject, error)
+	// ListChangeRequests Change requests, newest first (spec §13.1).
+	// (GET /api/admin/change-requests)
+	ListChangeRequests(ctx context.Context, request ListChangeRequestsRequestObject) (ListChangeRequestsResponseObject, error)
+	// GetChangeRequest One change request, with the object before and after.
+	// (GET /api/admin/change-requests/{change})
+	GetChangeRequest(ctx context.Context, request GetChangeRequestRequestObject) (GetChangeRequestResponseObject, error)
+	// ApproveChangeRequest Approve a pending change, which applies it.
+	// (POST /api/admin/change-requests/{change}/approve)
+	ApproveChangeRequest(ctx context.Context, request ApproveChangeRequestRequestObject) (ApproveChangeRequestResponseObject, error)
+	// RejectChangeRequest Reject a pending change, with a comment for its author.
+	// (POST /api/admin/change-requests/{change}/reject)
+	RejectChangeRequest(ctx context.Context, request RejectChangeRequestRequestObject) (RejectChangeRequestResponseObject, error)
+	// WithdrawChangeRequest Take back one's own pending change.
+	// (POST /api/admin/change-requests/{change}/withdraw)
+	WithdrawChangeRequest(ctx context.Context, request WithdrawChangeRequestRequestObject) (WithdrawChangeRequestResponseObject, error)
 	// CheckAccess Can this person do this, and why?
 	// (POST /api/admin/check-access)
 	CheckAccess(ctx context.Context, request CheckAccessRequestObject) (CheckAccessResponseObject, error)
@@ -16369,6 +21692,30 @@ type StrictServerInterface interface {
 	// ListIglooOrphans Containers tagged iglu that no igloo owns.
 	// (GET /api/admin/igloos/orphans)
 	ListIglooOrphans(ctx context.Context, request ListIglooOrphansRequestObject) (ListIglooOrphansResponseObject, error)
+	// SendIglooMessage Send an igloo's owner an in-app message.
+	// (POST /api/admin/igloos/{id}/message)
+	SendIglooMessage(ctx context.Context, request SendIglooMessageRequestObject) (SendIglooMessageResponseObject, error)
+	// StreamWorkspaceLogs Read a running igloo's own logs, as a session with a reason.
+	// (POST /api/admin/igloos/{id}/workspace-logs)
+	StreamWorkspaceLogs(ctx context.Context, request StreamWorkspaceLogsRequestObject) (StreamWorkspaceLogsResponseObject, error)
+	// GetLiveSocket The live operations console's WebSocket.
+	// (GET /api/admin/live)
+	GetLiveSocket(ctx context.Context, request GetLiveSocketRequestObject) (GetLiveSocketResponseObject, error)
+	// GetLiveSnapshot Everything the live operations console shows, now.
+	// (GET /api/admin/live/snapshot)
+	GetLiveSnapshot(ctx context.Context, request GetLiveSnapshotRequestObject) (GetLiveSnapshotResponseObject, error)
+	// GetLiveStream The live console as Server-Sent Events, the WebSocket's fallback.
+	// (GET /api/admin/live/stream)
+	GetLiveStream(ctx context.Context, request GetLiveStreamRequestObject) (GetLiveStreamResponseObject, error)
+	// ListAuditLogLines Audit events as log lines, newest first.
+	// (GET /api/admin/logs/audit)
+	ListAuditLogLines(ctx context.Context, request ListAuditLogLinesRequestObject) (ListAuditLogLinesResponseObject, error)
+	// ListEgressLogs Egress proxy decisions, newest first.
+	// (GET /api/admin/logs/egress)
+	ListEgressLogs(ctx context.Context, request ListEgressLogsRequestObject) (ListEgressLogsResponseObject, error)
+	// ListPlatformLogs Iglu's own log lines, newest first.
+	// (GET /api/admin/logs/platform)
+	ListPlatformLogs(ctx context.Context, request ListPlatformLogsRequestObject) (ListPlatformLogsResponseObject, error)
 	// ListOverrides Every user override.
 	// (GET /api/admin/overrides)
 	ListOverrides(ctx context.Context, request ListOverridesRequestObject) (ListOverridesResponseObject, error)
@@ -16414,6 +21761,9 @@ type StrictServerInterface interface {
 	// ChangePackageRegistry Replace a package registry.
 	// (PUT /api/admin/package-registries/{registry})
 	ChangePackageRegistry(ctx context.Context, request ChangePackageRegistryRequestObject) (ChangePackageRegistryResponseObject, error)
+	// TestPackageRegistry Test a registry's connection.
+	// (POST /api/admin/package-registries/{registry}/test)
+	TestPackageRegistry(ctx context.Context, request TestPackageRegistryRequestObject) (TestPackageRegistryResponseObject, error)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(ctx context.Context, request ListPermissionsRequestObject) (ListPermissionsResponseObject, error)
@@ -16468,6 +21818,21 @@ type StrictServerInterface interface {
 	// GetRoleImpact What a change to a custom role would do.
 	// (GET /api/admin/roles/{id}/impact)
 	GetRoleImpact(ctx context.Context, request GetRoleImpactRequestObject) (GetRoleImpactResponseObject, error)
+	// ListCatalogSecrets List the secrets catalogue.
+	// (GET /api/admin/secrets)
+	ListCatalogSecrets(ctx context.Context, request ListCatalogSecretsRequestObject) (ListCatalogSecretsResponseObject, error)
+	// CreateCatalogSecret Add a secret to the catalogue.
+	// (POST /api/admin/secrets)
+	CreateCatalogSecret(ctx context.Context, request CreateCatalogSecretRequestObject) (CreateCatalogSecretResponseObject, error)
+	// DeleteCatalogSecret Remove a catalogue entry.
+	// (DELETE /api/admin/secrets/{secret})
+	DeleteCatalogSecret(ctx context.Context, request DeleteCatalogSecretRequestObject) (DeleteCatalogSecretResponseObject, error)
+	// GetCatalogSecret One catalogue entry.
+	// (GET /api/admin/secrets/{secret})
+	GetCatalogSecret(ctx context.Context, request GetCatalogSecretRequestObject) (GetCatalogSecretResponseObject, error)
+	// ChangeCatalogSecret Replace a catalogue entry.
+	// (PUT /api/admin/secrets/{secret})
+	ChangeCatalogSecret(ctx context.Context, request ChangeCatalogSecretRequestObject) (ChangeCatalogSecretResponseObject, error)
 	// ListSettings The global value of every setting, or of one category's.
 	// (GET /api/admin/settings)
 	ListSettings(ctx context.Context, request ListSettingsRequestObject) (ListSettingsResponseObject, error)
@@ -16540,9 +21905,15 @@ type StrictServerInterface interface {
 	// CloneIntoIgloo Clone a repository into a running igloo.
 	// (POST /api/igloos/{id}/clone)
 	CloneIntoIgloo(ctx context.Context, request CloneIntoIglooRequestObject) (CloneIntoIglooResponseObject, error)
+	// GetIglooDiskUsage How much of a running igloo's disk its work folder's largest folders take.
+	// (GET /api/igloos/{id}/disk-usage)
+	GetIglooDiskUsage(ctx context.Context, request GetIglooDiskUsageRequestObject) (GetIglooDiskUsageResponseObject, error)
 	// FinishIgloo Finish work - save a running igloo and stop it.
 	// (POST /api/igloos/{id}/finish)
 	FinishIgloo(ctx context.Context, request FinishIglooRequestObject) (FinishIglooResponseObject, error)
+	// GetIglooGraphs An igloo's CPU, memory, disk and network over the last hour, day or week.
+	// (GET /api/igloos/{id}/graphs)
+	GetIglooGraphs(ctx context.Context, request GetIglooGraphsRequestObject) (GetIglooGraphsResponseObject, error)
 	// OpenIgloo Open a running igloo's workspace.
 	// (GET /api/igloos/{id}/open)
 	OpenIgloo(ctx context.Context, request OpenIglooRequestObject) (OpenIglooResponseObject, error)
@@ -16573,9 +21944,15 @@ type StrictServerInterface interface {
 	// StopIgloo Stop a running igloo.
 	// (POST /api/igloos/{id}/stop)
 	StopIgloo(ctx context.Context, request StopIglooRequestObject) (StopIglooResponseObject, error)
+	// GetIglooTimeline What happened to an igloo, newest first.
+	// (GET /api/igloos/{id}/timeline)
+	GetIglooTimeline(ctx context.Context, request GetIglooTimelineRequestObject) (GetIglooTimelineResponseObject, error)
 	// GetUnsavedWork Repositories in a running igloo holding work on no remote.
 	// (GET /api/igloos/{id}/unsaved-work)
 	GetUnsavedWork(ctx context.Context, request GetUnsavedWorkRequestObject) (GetUnsavedWorkResponseObject, error)
+	// GetOwnLiveSocket The owner's live view of their own igloos (WebSocket).
+	// (GET /api/live)
+	GetOwnLiveSocket(ctx context.Context, request GetOwnLiveSocketRequestObject) (GetOwnLiveSocketResponseObject, error)
 	// GetMe The signed-in person.
 	// (GET /api/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -16921,8 +22298,10 @@ func (sh *strictHandler) ListCABundles(w http.ResponseWriter, r *http.Request) {
 }
 
 // CreateCABundle operation middleware
-func (sh *strictHandler) CreateCABundle(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) CreateCABundle(w http.ResponseWriter, r *http.Request, params CreateCABundleParams) {
 	var request CreateCABundleRequestObject
+
+	request.Params = params
 
 	var body CreateCABundleJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -16952,10 +22331,11 @@ func (sh *strictHandler) CreateCABundle(w http.ResponseWriter, r *http.Request) 
 }
 
 // DeleteCABundle operation middleware
-func (sh *strictHandler) DeleteCABundle(w http.ResponseWriter, r *http.Request, bundle string) {
+func (sh *strictHandler) DeleteCABundle(w http.ResponseWriter, r *http.Request, bundle string, params DeleteCABundleParams) {
 	var request DeleteCABundleRequestObject
 
 	request.Bundle = bundle
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.DeleteCABundle(ctx, request.(DeleteCABundleRequestObject))
@@ -17004,10 +22384,11 @@ func (sh *strictHandler) GetCABundle(w http.ResponseWriter, r *http.Request, bun
 }
 
 // ChangeCABundle operation middleware
-func (sh *strictHandler) ChangeCABundle(w http.ResponseWriter, r *http.Request, bundle string) {
+func (sh *strictHandler) ChangeCABundle(w http.ResponseWriter, r *http.Request, bundle string, params ChangeCABundleParams) {
 	var request ChangeCABundleRequestObject
 
 	request.Bundle = bundle
+	request.Params = params
 
 	var body ChangeCABundleJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -17029,6 +22410,153 @@ func (sh *strictHandler) ChangeCABundle(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangeCABundleResponseObject); ok {
 		if err := validResponse.VisitChangeCABundleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListChangeRequests operation middleware
+func (sh *strictHandler) ListChangeRequests(w http.ResponseWriter, r *http.Request, params ListChangeRequestsParams) {
+	var request ListChangeRequestsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListChangeRequests(ctx, request.(ListChangeRequestsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListChangeRequests")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListChangeRequestsResponseObject); ok {
+		if err := validResponse.VisitListChangeRequestsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetChangeRequest operation middleware
+func (sh *strictHandler) GetChangeRequest(w http.ResponseWriter, r *http.Request, change ChangeRequestId) {
+	var request GetChangeRequestRequestObject
+
+	request.Change = change
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetChangeRequest(ctx, request.(GetChangeRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetChangeRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetChangeRequestResponseObject); ok {
+		if err := validResponse.VisitGetChangeRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ApproveChangeRequest operation middleware
+func (sh *strictHandler) ApproveChangeRequest(w http.ResponseWriter, r *http.Request, change ChangeRequestId) {
+	var request ApproveChangeRequestRequestObject
+
+	request.Change = change
+
+	var body ApproveChangeRequestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ApproveChangeRequest(ctx, request.(ApproveChangeRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApproveChangeRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApproveChangeRequestResponseObject); ok {
+		if err := validResponse.VisitApproveChangeRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RejectChangeRequest operation middleware
+func (sh *strictHandler) RejectChangeRequest(w http.ResponseWriter, r *http.Request, change ChangeRequestId) {
+	var request RejectChangeRequestRequestObject
+
+	request.Change = change
+
+	var body RejectChangeRequestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RejectChangeRequest(ctx, request.(RejectChangeRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RejectChangeRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RejectChangeRequestResponseObject); ok {
+		if err := validResponse.VisitRejectChangeRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// WithdrawChangeRequest operation middleware
+func (sh *strictHandler) WithdrawChangeRequest(w http.ResponseWriter, r *http.Request, change ChangeRequestId) {
+	var request WithdrawChangeRequestRequestObject
+
+	request.Change = change
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.WithdrawChangeRequest(ctx, request.(WithdrawChangeRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "WithdrawChangeRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(WithdrawChangeRequestResponseObject); ok {
+		if err := validResponse.VisitWithdrawChangeRequestResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -17092,8 +22620,10 @@ func (sh *strictHandler) ListEgressSets(w http.ResponseWriter, r *http.Request) 
 }
 
 // CreateEgressSet operation middleware
-func (sh *strictHandler) CreateEgressSet(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) CreateEgressSet(w http.ResponseWriter, r *http.Request, params CreateEgressSetParams) {
 	var request CreateEgressSetRequestObject
+
+	request.Params = params
 
 	var body CreateEgressSetJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -17123,10 +22653,11 @@ func (sh *strictHandler) CreateEgressSet(w http.ResponseWriter, r *http.Request)
 }
 
 // DeleteEgressSet operation middleware
-func (sh *strictHandler) DeleteEgressSet(w http.ResponseWriter, r *http.Request, set string) {
+func (sh *strictHandler) DeleteEgressSet(w http.ResponseWriter, r *http.Request, set string, params DeleteEgressSetParams) {
 	var request DeleteEgressSetRequestObject
 
 	request.Set = set
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.DeleteEgressSet(ctx, request.(DeleteEgressSetRequestObject))
@@ -17175,10 +22706,11 @@ func (sh *strictHandler) GetEgressSet(w http.ResponseWriter, r *http.Request, se
 }
 
 // ChangeEgressSet operation middleware
-func (sh *strictHandler) ChangeEgressSet(w http.ResponseWriter, r *http.Request, set string) {
+func (sh *strictHandler) ChangeEgressSet(w http.ResponseWriter, r *http.Request, set string, params ChangeEgressSetParams) {
 	var request ChangeEgressSetRequestObject
 
 	request.Set = set
+	request.Params = params
 
 	var body ChangeEgressSetJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -17232,8 +22764,10 @@ func (sh *strictHandler) ListGroups(w http.ResponseWriter, r *http.Request) {
 }
 
 // CreateGroup operation middleware
-func (sh *strictHandler) CreateGroup(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) CreateGroup(w http.ResponseWriter, r *http.Request, params CreateGroupParams) {
 	var request CreateGroupRequestObject
+
+	request.Params = params
 
 	var body CreateGroupJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -17263,10 +22797,11 @@ func (sh *strictHandler) CreateGroup(w http.ResponseWriter, r *http.Request) {
 }
 
 // DeleteGroup operation middleware
-func (sh *strictHandler) DeleteGroup(w http.ResponseWriter, r *http.Request, group openapi_types.UUID) {
+func (sh *strictHandler) DeleteGroup(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params DeleteGroupParams) {
 	var request DeleteGroupRequestObject
 
 	request.Group = group
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.DeleteGroup(ctx, request.(DeleteGroupRequestObject))
@@ -17315,10 +22850,11 @@ func (sh *strictHandler) GetGroup(w http.ResponseWriter, r *http.Request, group 
 }
 
 // ChangeGroup operation middleware
-func (sh *strictHandler) ChangeGroup(w http.ResponseWriter, r *http.Request, group openapi_types.UUID) {
+func (sh *strictHandler) ChangeGroup(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params ChangeGroupParams) {
 	var request ChangeGroupRequestObject
 
 	request.Group = group
+	request.Params = params
 
 	var body ChangeGroupJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -17374,10 +22910,11 @@ func (sh *strictHandler) GetGroupEffectiveSettings(w http.ResponseWriter, r *htt
 }
 
 // AddGroupLink operation middleware
-func (sh *strictHandler) AddGroupLink(w http.ResponseWriter, r *http.Request, group openapi_types.UUID) {
+func (sh *strictHandler) AddGroupLink(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params AddGroupLinkParams) {
 	var request AddGroupLinkRequestObject
 
 	request.Group = group
+	request.Params = params
 
 	var body AddGroupLinkJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -17407,12 +22944,13 @@ func (sh *strictHandler) AddGroupLink(w http.ResponseWriter, r *http.Request, gr
 }
 
 // RemoveGroupLink operation middleware
-func (sh *strictHandler) RemoveGroupLink(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, provider ProviderID, ref string) {
+func (sh *strictHandler) RemoveGroupLink(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, provider ProviderID, ref string, params RemoveGroupLinkParams) {
 	var request RemoveGroupLinkRequestObject
 
 	request.Group = group
 	request.Provider = provider
 	request.Ref = ref
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.RemoveGroupLink(ctx, request.(RemoveGroupLinkRequestObject))
@@ -17461,10 +22999,11 @@ func (sh *strictHandler) ListGroupMembers(w http.ResponseWriter, r *http.Request
 }
 
 // AddGroupMembers operation middleware
-func (sh *strictHandler) AddGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID) {
+func (sh *strictHandler) AddGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params AddGroupMembersParams) {
 	var request AddGroupMembersRequestObject
 
 	request.Group = group
+	request.Params = params
 
 	var body AddGroupMembersJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -17494,10 +23033,11 @@ func (sh *strictHandler) AddGroupMembers(w http.ResponseWriter, r *http.Request,
 }
 
 // ImportGroupMembers operation middleware
-func (sh *strictHandler) ImportGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID) {
+func (sh *strictHandler) ImportGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params ImportGroupMembersParams) {
 	var request ImportGroupMembersRequestObject
 
 	request.Group = group
+	request.Params = params
 
 	var body ImportGroupMembersJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -17527,11 +23067,12 @@ func (sh *strictHandler) ImportGroupMembers(w http.ResponseWriter, r *http.Reque
 }
 
 // RemoveGroupMember operation middleware
-func (sh *strictHandler) RemoveGroupMember(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, user openapi_types.UUID) {
+func (sh *strictHandler) RemoveGroupMember(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, user openapi_types.UUID, params RemoveGroupMemberParams) {
 	var request RemoveGroupMemberRequestObject
 
 	request.Group = group
 	request.User = user
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.RemoveGroupMember(ctx, request.(RemoveGroupMemberRequestObject))
@@ -17613,10 +23154,11 @@ func (sh *strictHandler) ListGroupPolicies(w http.ResponseWriter, r *http.Reques
 }
 
 // AttachGroupPolicy operation middleware
-func (sh *strictHandler) AttachGroupPolicy(w http.ResponseWriter, r *http.Request, group openapi_types.UUID) {
+func (sh *strictHandler) AttachGroupPolicy(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params AttachGroupPolicyParams) {
 	var request AttachGroupPolicyRequestObject
 
 	request.Group = group
+	request.Params = params
 
 	var body AttachGroupPolicyJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -17646,11 +23188,12 @@ func (sh *strictHandler) AttachGroupPolicy(w http.ResponseWriter, r *http.Reques
 }
 
 // DetachGroupPolicy operation middleware
-func (sh *strictHandler) DetachGroupPolicy(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, policy openapi_types.UUID) {
+func (sh *strictHandler) DetachGroupPolicy(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, policy openapi_types.UUID, params DetachGroupPolicyParams) {
 	var request DetachGroupPolicyRequestObject
 
 	request.Group = group
 	request.Policy = policy
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.DetachGroupPolicy(ctx, request.(DetachGroupPolicyRequestObject))
@@ -17696,6 +23239,224 @@ func (sh *strictHandler) ListIglooOrphans(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// SendIglooMessage operation middleware
+func (sh *strictHandler) SendIglooMessage(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request SendIglooMessageRequestObject
+
+	request.Id = id
+
+	var body SendIglooMessageJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SendIglooMessage(ctx, request.(SendIglooMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SendIglooMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SendIglooMessageResponseObject); ok {
+		if err := validResponse.VisitSendIglooMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StreamWorkspaceLogs operation middleware
+func (sh *strictHandler) StreamWorkspaceLogs(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request StreamWorkspaceLogsRequestObject
+
+	request.Id = id
+
+	var body StreamWorkspaceLogsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StreamWorkspaceLogs(ctx, request.(StreamWorkspaceLogsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StreamWorkspaceLogs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StreamWorkspaceLogsResponseObject); ok {
+		if err := validResponse.VisitStreamWorkspaceLogsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetLiveSocket operation middleware
+func (sh *strictHandler) GetLiveSocket(w http.ResponseWriter, r *http.Request) {
+	var request GetLiveSocketRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetLiveSocket(ctx, request.(GetLiveSocketRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetLiveSocket")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetLiveSocketResponseObject); ok {
+		if err := validResponse.VisitGetLiveSocketResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetLiveSnapshot operation middleware
+func (sh *strictHandler) GetLiveSnapshot(w http.ResponseWriter, r *http.Request) {
+	var request GetLiveSnapshotRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetLiveSnapshot(ctx, request.(GetLiveSnapshotRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetLiveSnapshot")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetLiveSnapshotResponseObject); ok {
+		if err := validResponse.VisitGetLiveSnapshotResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetLiveStream operation middleware
+func (sh *strictHandler) GetLiveStream(w http.ResponseWriter, r *http.Request, params GetLiveStreamParams) {
+	var request GetLiveStreamRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetLiveStream(ctx, request.(GetLiveStreamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetLiveStream")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetLiveStreamResponseObject); ok {
+		if err := validResponse.VisitGetLiveStreamResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAuditLogLines operation middleware
+func (sh *strictHandler) ListAuditLogLines(w http.ResponseWriter, r *http.Request, params ListAuditLogLinesParams) {
+	var request ListAuditLogLinesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAuditLogLines(ctx, request.(ListAuditLogLinesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAuditLogLines")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAuditLogLinesResponseObject); ok {
+		if err := validResponse.VisitListAuditLogLinesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListEgressLogs operation middleware
+func (sh *strictHandler) ListEgressLogs(w http.ResponseWriter, r *http.Request, params ListEgressLogsParams) {
+	var request ListEgressLogsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListEgressLogs(ctx, request.(ListEgressLogsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListEgressLogs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListEgressLogsResponseObject); ok {
+		if err := validResponse.VisitListEgressLogsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPlatformLogs operation middleware
+func (sh *strictHandler) ListPlatformLogs(w http.ResponseWriter, r *http.Request, params ListPlatformLogsParams) {
+	var request ListPlatformLogsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListPlatformLogs(ctx, request.(ListPlatformLogsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPlatformLogs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPlatformLogsResponseObject); ok {
+		if err := validResponse.VisitListPlatformLogsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListOverrides operation middleware
 func (sh *strictHandler) ListOverrides(w http.ResponseWriter, r *http.Request) {
 	var request ListOverridesRequestObject
@@ -17721,10 +23482,11 @@ func (sh *strictHandler) ListOverrides(w http.ResponseWriter, r *http.Request) {
 }
 
 // DeleteOverride operation middleware
-func (sh *strictHandler) DeleteOverride(w http.ResponseWriter, r *http.Request, user openapi_types.UUID) {
+func (sh *strictHandler) DeleteOverride(w http.ResponseWriter, r *http.Request, user openapi_types.UUID, params DeleteOverrideParams) {
 	var request DeleteOverrideRequestObject
 
 	request.User = user
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.DeleteOverride(ctx, request.(DeleteOverrideRequestObject))
@@ -17773,10 +23535,11 @@ func (sh *strictHandler) GetOverride(w http.ResponseWriter, r *http.Request, use
 }
 
 // PutOverride operation middleware
-func (sh *strictHandler) PutOverride(w http.ResponseWriter, r *http.Request, user openapi_types.UUID) {
+func (sh *strictHandler) PutOverride(w http.ResponseWriter, r *http.Request, user openapi_types.UUID, params PutOverrideParams) {
 	var request PutOverrideRequestObject
 
 	request.User = user
+	request.Params = params
 
 	var body PutOverrideJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -17830,8 +23593,10 @@ func (sh *strictHandler) ListPackageProfiles(w http.ResponseWriter, r *http.Requ
 }
 
 // CreatePackageProfile operation middleware
-func (sh *strictHandler) CreatePackageProfile(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) CreatePackageProfile(w http.ResponseWriter, r *http.Request, params CreatePackageProfileParams) {
 	var request CreatePackageProfileRequestObject
+
+	request.Params = params
 
 	var body CreatePackageProfileJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -17861,10 +23626,11 @@ func (sh *strictHandler) CreatePackageProfile(w http.ResponseWriter, r *http.Req
 }
 
 // DeletePackageProfile operation middleware
-func (sh *strictHandler) DeletePackageProfile(w http.ResponseWriter, r *http.Request, profile string) {
+func (sh *strictHandler) DeletePackageProfile(w http.ResponseWriter, r *http.Request, profile string, params DeletePackageProfileParams) {
 	var request DeletePackageProfileRequestObject
 
 	request.Profile = profile
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.DeletePackageProfile(ctx, request.(DeletePackageProfileRequestObject))
@@ -17913,10 +23679,11 @@ func (sh *strictHandler) GetPackageProfile(w http.ResponseWriter, r *http.Reques
 }
 
 // ChangePackageProfile operation middleware
-func (sh *strictHandler) ChangePackageProfile(w http.ResponseWriter, r *http.Request, profile string) {
+func (sh *strictHandler) ChangePackageProfile(w http.ResponseWriter, r *http.Request, profile string, params ChangePackageProfileParams) {
 	var request ChangePackageProfileRequestObject
 
 	request.Profile = profile
+	request.Params = params
 
 	var body ChangePackageProfileJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -17996,8 +23763,10 @@ func (sh *strictHandler) ListPackageRegistries(w http.ResponseWriter, r *http.Re
 }
 
 // CreatePackageRegistry operation middleware
-func (sh *strictHandler) CreatePackageRegistry(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) CreatePackageRegistry(w http.ResponseWriter, r *http.Request, params CreatePackageRegistryParams) {
 	var request CreatePackageRegistryRequestObject
+
+	request.Params = params
 
 	var body CreatePackageRegistryJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -18027,10 +23796,11 @@ func (sh *strictHandler) CreatePackageRegistry(w http.ResponseWriter, r *http.Re
 }
 
 // DeletePackageRegistry operation middleware
-func (sh *strictHandler) DeletePackageRegistry(w http.ResponseWriter, r *http.Request, registry string) {
+func (sh *strictHandler) DeletePackageRegistry(w http.ResponseWriter, r *http.Request, registry string, params DeletePackageRegistryParams) {
 	var request DeletePackageRegistryRequestObject
 
 	request.Registry = registry
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.DeletePackageRegistry(ctx, request.(DeletePackageRegistryRequestObject))
@@ -18079,10 +23849,11 @@ func (sh *strictHandler) GetPackageRegistry(w http.ResponseWriter, r *http.Reque
 }
 
 // ChangePackageRegistry operation middleware
-func (sh *strictHandler) ChangePackageRegistry(w http.ResponseWriter, r *http.Request, registry string) {
+func (sh *strictHandler) ChangePackageRegistry(w http.ResponseWriter, r *http.Request, registry string, params ChangePackageRegistryParams) {
 	var request ChangePackageRegistryRequestObject
 
 	request.Registry = registry
+	request.Params = params
 
 	var body ChangePackageRegistryJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -18104,6 +23875,32 @@ func (sh *strictHandler) ChangePackageRegistry(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangePackageRegistryResponseObject); ok {
 		if err := validResponse.VisitChangePackageRegistryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TestPackageRegistry operation middleware
+func (sh *strictHandler) TestPackageRegistry(w http.ResponseWriter, r *http.Request, registry string) {
+	var request TestPackageRegistryRequestObject
+
+	request.Registry = registry
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TestPackageRegistry(ctx, request.(TestPackageRegistryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TestPackageRegistry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TestPackageRegistryResponseObject); ok {
+		if err := validResponse.VisitTestPackageRegistryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -18160,8 +23957,10 @@ func (sh *strictHandler) ListPolicies(w http.ResponseWriter, r *http.Request) {
 }
 
 // CreatePolicy operation middleware
-func (sh *strictHandler) CreatePolicy(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) CreatePolicy(w http.ResponseWriter, r *http.Request, params CreatePolicyParams) {
 	var request CreatePolicyRequestObject
+
+	request.Params = params
 
 	var body CreatePolicyJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -18215,10 +24014,11 @@ func (sh *strictHandler) ListPolicyFields(w http.ResponseWriter, r *http.Request
 }
 
 // DeletePolicy operation middleware
-func (sh *strictHandler) DeletePolicy(w http.ResponseWriter, r *http.Request, policy openapi_types.UUID) {
+func (sh *strictHandler) DeletePolicy(w http.ResponseWriter, r *http.Request, policy openapi_types.UUID, params DeletePolicyParams) {
 	var request DeletePolicyRequestObject
 
 	request.Policy = policy
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.DeletePolicy(ctx, request.(DeletePolicyRequestObject))
@@ -18267,10 +24067,11 @@ func (sh *strictHandler) GetPolicy(w http.ResponseWriter, r *http.Request, polic
 }
 
 // ChangePolicy operation middleware
-func (sh *strictHandler) ChangePolicy(w http.ResponseWriter, r *http.Request, policy openapi_types.UUID) {
+func (sh *strictHandler) ChangePolicy(w http.ResponseWriter, r *http.Request, policy openapi_types.UUID, params ChangePolicyParams) {
 	var request ChangePolicyRequestObject
 
 	request.Policy = policy
+	request.Params = params
 
 	var body ChangePolicyJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -18324,8 +24125,10 @@ func (sh *strictHandler) ListRoleAssignments(w http.ResponseWriter, r *http.Requ
 }
 
 // CreateRoleAssignment operation middleware
-func (sh *strictHandler) CreateRoleAssignment(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) CreateRoleAssignment(w http.ResponseWriter, r *http.Request, params CreateRoleAssignmentParams) {
 	var request CreateRoleAssignmentRequestObject
+
+	request.Params = params
 
 	var body CreateRoleAssignmentJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -18381,10 +24184,11 @@ func (sh *strictHandler) FindPeopleForRoles(w http.ResponseWriter, r *http.Reque
 }
 
 // DeleteRoleAssignment operation middleware
-func (sh *strictHandler) DeleteRoleAssignment(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+func (sh *strictHandler) DeleteRoleAssignment(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteRoleAssignmentParams) {
 	var request DeleteRoleAssignmentRequestObject
 
 	request.Id = id
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.DeleteRoleAssignment(ctx, request.(DeleteRoleAssignmentRequestObject))
@@ -18455,8 +24259,10 @@ func (sh *strictHandler) ListRoles(w http.ResponseWriter, r *http.Request) {
 }
 
 // CreateRole operation middleware
-func (sh *strictHandler) CreateRole(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) CreateRole(w http.ResponseWriter, r *http.Request, params CreateRoleParams) {
 	var request CreateRoleRequestObject
+
+	request.Params = params
 
 	var body CreateRoleJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -18486,10 +24292,11 @@ func (sh *strictHandler) CreateRole(w http.ResponseWriter, r *http.Request) {
 }
 
 // DeleteRole operation middleware
-func (sh *strictHandler) DeleteRole(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+func (sh *strictHandler) DeleteRole(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteRoleParams) {
 	var request DeleteRoleRequestObject
 
 	request.Id = id
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.DeleteRole(ctx, request.(DeleteRoleRequestObject))
@@ -18538,10 +24345,11 @@ func (sh *strictHandler) GetRole(w http.ResponseWriter, r *http.Request, id open
 }
 
 // ChangeRole operation middleware
-func (sh *strictHandler) ChangeRole(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+func (sh *strictHandler) ChangeRole(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params ChangeRoleParams) {
 	var request ChangeRoleRequestObject
 
 	request.Id = id
+	request.Params = params
 
 	var body ChangeRoleJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -18597,6 +24405,150 @@ func (sh *strictHandler) GetRoleImpact(w http.ResponseWriter, r *http.Request, i
 	}
 }
 
+// ListCatalogSecrets operation middleware
+func (sh *strictHandler) ListCatalogSecrets(w http.ResponseWriter, r *http.Request) {
+	var request ListCatalogSecretsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCatalogSecrets(ctx, request.(ListCatalogSecretsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCatalogSecrets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCatalogSecretsResponseObject); ok {
+		if err := validResponse.VisitListCatalogSecretsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateCatalogSecret operation middleware
+func (sh *strictHandler) CreateCatalogSecret(w http.ResponseWriter, r *http.Request, params CreateCatalogSecretParams) {
+	var request CreateCatalogSecretRequestObject
+
+	request.Params = params
+
+	var body CreateCatalogSecretJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateCatalogSecret(ctx, request.(CreateCatalogSecretRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateCatalogSecret")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateCatalogSecretResponseObject); ok {
+		if err := validResponse.VisitCreateCatalogSecretResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteCatalogSecret operation middleware
+func (sh *strictHandler) DeleteCatalogSecret(w http.ResponseWriter, r *http.Request, secret string, params DeleteCatalogSecretParams) {
+	var request DeleteCatalogSecretRequestObject
+
+	request.Secret = secret
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteCatalogSecret(ctx, request.(DeleteCatalogSecretRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteCatalogSecret")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteCatalogSecretResponseObject); ok {
+		if err := validResponse.VisitDeleteCatalogSecretResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCatalogSecret operation middleware
+func (sh *strictHandler) GetCatalogSecret(w http.ResponseWriter, r *http.Request, secret string) {
+	var request GetCatalogSecretRequestObject
+
+	request.Secret = secret
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCatalogSecret(ctx, request.(GetCatalogSecretRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCatalogSecret")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCatalogSecretResponseObject); ok {
+		if err := validResponse.VisitGetCatalogSecretResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeCatalogSecret operation middleware
+func (sh *strictHandler) ChangeCatalogSecret(w http.ResponseWriter, r *http.Request, secret string, params ChangeCatalogSecretParams) {
+	var request ChangeCatalogSecretRequestObject
+
+	request.Secret = secret
+	request.Params = params
+
+	var body ChangeCatalogSecretJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeCatalogSecret(ctx, request.(ChangeCatalogSecretRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeCatalogSecret")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeCatalogSecretResponseObject); ok {
+		if err := validResponse.VisitChangeCatalogSecretResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListSettings operation middleware
 func (sh *strictHandler) ListSettings(w http.ResponseWriter, r *http.Request, params ListSettingsParams) {
 	var request ListSettingsRequestObject
@@ -18624,8 +24576,10 @@ func (sh *strictHandler) ListSettings(w http.ResponseWriter, r *http.Request, pa
 }
 
 // ChangeSettings operation middleware
-func (sh *strictHandler) ChangeSettings(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) ChangeSettings(w http.ResponseWriter, r *http.Request, params ChangeSettingsParams) {
 	var request ChangeSettingsRequestObject
+
+	request.Params = params
 
 	var body ChangeSettingsJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -18703,10 +24657,11 @@ func (sh *strictHandler) GetSystemSettings(w http.ResponseWriter, r *http.Reques
 }
 
 // SetGroupValue operation middleware
-func (sh *strictHandler) SetGroupValue(w http.ResponseWriter, r *http.Request, key SettingKey) {
+func (sh *strictHandler) SetGroupValue(w http.ResponseWriter, r *http.Request, key SettingKey, params SetGroupValueParams) {
 	var request SetGroupValueRequestObject
 
 	request.Key = key
+	request.Params = params
 
 	var body SetGroupValueJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -18810,11 +24765,12 @@ func (sh *strictHandler) ListTemplates(w http.ResponseWriter, r *http.Request) {
 }
 
 // SetTemplateStatus operation middleware
-func (sh *strictHandler) SetTemplateStatus(w http.ResponseWriter, r *http.Request, template string, version string) {
+func (sh *strictHandler) SetTemplateStatus(w http.ResponseWriter, r *http.Request, template string, version string, params SetTemplateStatusParams) {
 	var request SetTemplateStatusRequestObject
 
 	request.Template = template
 	request.Version = version
+	request.Params = params
 
 	var body SetTemplateStatusJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -19260,6 +25216,32 @@ func (sh *strictHandler) CloneIntoIgloo(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// GetIglooDiskUsage operation middleware
+func (sh *strictHandler) GetIglooDiskUsage(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request GetIglooDiskUsageRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIglooDiskUsage(ctx, request.(GetIglooDiskUsageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIglooDiskUsage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIglooDiskUsageResponseObject); ok {
+		if err := validResponse.VisitGetIglooDiskUsageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // FinishIgloo operation middleware
 func (sh *strictHandler) FinishIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params FinishIglooParams) {
 	var request FinishIglooRequestObject
@@ -19290,6 +25272,33 @@ func (sh *strictHandler) FinishIgloo(w http.ResponseWriter, r *http.Request, id 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(FinishIglooResponseObject); ok {
 		if err := validResponse.VisitFinishIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIglooGraphs operation middleware
+func (sh *strictHandler) GetIglooGraphs(w http.ResponseWriter, r *http.Request, id IglooId, params GetIglooGraphsParams) {
+	var request GetIglooGraphsRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIglooGraphs(ctx, request.(GetIglooGraphsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIglooGraphs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIglooGraphsResponseObject); ok {
+		if err := validResponse.VisitGetIglooGraphsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -19589,6 +25598,33 @@ func (sh *strictHandler) StopIgloo(w http.ResponseWriter, r *http.Request, id Ig
 	}
 }
 
+// GetIglooTimeline operation middleware
+func (sh *strictHandler) GetIglooTimeline(w http.ResponseWriter, r *http.Request, id IglooId, params GetIglooTimelineParams) {
+	var request GetIglooTimelineRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIglooTimeline(ctx, request.(GetIglooTimelineRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIglooTimeline")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIglooTimelineResponseObject); ok {
+		if err := validResponse.VisitGetIglooTimelineResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetUnsavedWork operation middleware
 func (sh *strictHandler) GetUnsavedWork(w http.ResponseWriter, r *http.Request, id IglooId) {
 	var request GetUnsavedWorkRequestObject
@@ -19608,6 +25644,30 @@ func (sh *strictHandler) GetUnsavedWork(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetUnsavedWorkResponseObject); ok {
 		if err := validResponse.VisitGetUnsavedWorkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOwnLiveSocket operation middleware
+func (sh *strictHandler) GetOwnLiveSocket(w http.ResponseWriter, r *http.Request) {
+	var request GetOwnLiveSocketRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetOwnLiveSocket(ctx, request.(GetOwnLiveSocketRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOwnLiveSocket")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOwnLiveSocketResponseObject); ok {
+		if err := validResponse.VisitGetOwnLiveSocketResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

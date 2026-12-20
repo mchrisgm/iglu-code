@@ -27,6 +27,29 @@ needs a recent sign-in and is audited as `package_registry.create`, `.change` or
 
 A registry that a profile uses, as an entry or an npm scope, cannot be deleted.
 
+### Test connection
+
+**Test connection** on a registry's page (or
+`POST /api/admin/package-registries/{id}/test`, with `catalog.registries.manage`) has
+Iglu, the igloos' gateway, ask the registry's index for a known address, without
+credentials and without following a redirect, within 10 seconds:
+
+| Package manager | Address asked |
+|---|---|
+| pip | `<url>/pip/` |
+| npm | `<url>/-/ping` |
+| conda | `<url>/noarch/repodata.json` |
+| cargo | `<url>/config.json` |
+| cran | `<url>/src/contrib/PACKAGES` |
+| openvsx | `<url>/api/-/search?size=1` |
+| others | `<url>/` |
+
+The answer gives the HTTP status, the time taken and, over https, the certificate,
+the TLS version and whether Iglu trusts it (the system CAs plus the registry's CA
+bundle). An untrusted certificate stops the test unless the host is marked trusted.
+It needs no recent sign-in, because it changes nothing, and is audited as
+`package_registry.test`.
+
 ## CA bundles
 
 A CA bundle holds the certificates of the firm's private CAs, so igloos can trust an
@@ -69,7 +92,7 @@ the same permissions as registries. Changes are audited as `package_profile.crea
 |---|---|
 | pip | `timeout`, `retries` (whole numbers up to 3600), `require_hashes`, `no_binary`, `only_binary` |
 | npm | `strict_ssl`, `always_auth`, `audit`, `fund`, `ignore_scripts`, and `scopes`: `{"@firm": "<npm registry id>"}` |
-| apt | `suite`, `components` |
+| apt | `suite`, `components`, `signing_key` (the repository's ASCII-armored public key, `gpg --armor --export`) |
 | conda | `channel_alias`, `default_channels` (a list), `custom_channels`: `{"name": "https://…"}` |
 | maven, gradle | `mirror_of` |
 | go | `gonosumdb`, `goprivate`, `goflags` |
@@ -93,7 +116,7 @@ profile order and an option from the first profile that sets it.
 | pip | `/etc/pip.conf` | `index-url` (the primary), `extra-index-url`, `trusted-host` for registries marked trusted, the options |
 | uv | `/etc/uv/uv.toml` | an `[[index]]` per registry, the primary as the default, `allow-insecure-host` |
 | npm, yarn, pnpm | `/etc/npmrc` | `registry`, scoped registries, the options |
-| apt | `/etc/apt/sources.list.d/iglu.sources` | a deb822 stanza per registry (suite `bookworm`, component `main` unless set) |
+| apt | `/etc/apt/sources.list.d/iglu.sources`, `/etc/apt/keyrings/iglu-<profile>.asc` | a deb822 stanza per registry (suite `bookworm`, component `main` unless set); with signing keys, each stanza's `Signed-By` names every profile's key, so apt trusts only those for Iglu's registries |
 | conda | `/etc/conda/.condarc` | `channels`, `channel_alias`, `default_channels`, `custom_channels` |
 | maven | `/etc/maven/settings.xml` | the primary as the mirror of `mirror_of` (default `*`) |
 | gradle | `/etc/gradle/init.d/iglu.gradle` | the primary replacing the repositories `mirror_of` names (default all) |
@@ -124,6 +147,25 @@ profile asks for any more are removed. With public registries blocked
 (`packages.allow_public_registries` off) and an apt registry in a profile, Debian's
 own apt sources are turned off, so apt uses only the profile's registries. The agent
 writes nothing outside these paths.
+
+## Locked package settings
+
+With **Lock package settings** (`packages.package_config_locked`) on in a person's
+entitlements, the agent in each of their igloos also writes the user-level files the
+package managers read after the system-wide ones, empty and owned by root, and makes
+them immutable where the container allows it:
+
+`~/.pip/pip.conf`, `~/.config/pip/pip.conf`, `~/.config/uv/uv.toml`, `~/.npmrc`,
+`~/.condarc`, `~/.m2/settings.xml`, `~/.nuget/NuGet/NuGet.Config`,
+`~/.cargo/config.toml`, `~/.config/go/env` and `~/.Rprofile`.
+
+A file the person had there is set aside as `<file>.before-iglu-lock` and comes back
+when the lock goes. Every five minutes the agent puts back any of these files that was
+changed or removed, and Iglu records it in the audit log as `igloo.reconcile` with
+`what: package_config` and the paths. The lock is advisory: a person can still pass
+`--index-url` on a command line. The egress proxy's block on public registries is the
+control that holds. Gradle has no user-level file that only names repositories, so it
+is left to the proxy too.
 
 ## What igloos may reach
 

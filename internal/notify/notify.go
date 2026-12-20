@@ -21,6 +21,8 @@ import (
 const (
 	AccessRequestPending = "access_request.pending"
 	AccessRequestDecided = "access_request.decided"
+	ChangeRequestPending = "change_request.pending"
+	ChangeRequestDecided = "change_request.decided"
 	RoleActivated        = "role.activated"
 	RoleExpiring         = "role.expiring"
 	GrantExpiring        = "grant.expiring"
@@ -38,6 +40,8 @@ const (
 	IglooCloneFailed     = "igloo.clone_failed"
 	IglooIdleSoon        = "igloo.idle_soon"
 	IglooIdleStopped     = "igloo.idle_stopped"
+	IglooAdminMessage    = "igloo.admin_message"
+	IglooWorkspaceLogs   = "igloo.workspace_logs"
 )
 
 // Kind describes one kind of notice for the mute settings.
@@ -52,6 +56,8 @@ type Kind struct {
 var Kinds = []Kind{
 	{AccessRequestPending, "Access requests waiting for your decision", false},
 	{AccessRequestDecided, "Decisions on your access requests", false},
+	{ChangeRequestPending, "Changes waiting for your approval", false},
+	{ChangeRequestDecided, "Decisions on the changes you proposed", false},
 	{RoleActivated, "Admin roles activated", false},
 	{RoleExpiring, "Roles about to end", false},
 	{GrantExpiring, "Temporary access about to end", false},
@@ -66,6 +72,8 @@ var Kinds = []Kind{
 	{IglooCloneFailed, "A repository that could not be cloned", false},
 	{IglooIdleSoon, "An idle igloo about to be stopped", false},
 	{IglooIdleStopped, "An igloo stopped for being idle", false},
+	{IglooAdminMessage, "Messages from administrators about your igloos", false},
+	{IglooWorkspaceLogs, "An administrator reading your igloo's logs", true},
 	{TemplateVulnerable, "A template version deprecated after a vulnerability scan", false},
 	{AuditChainBroken, "A broken audit chain", true},
 	{BreakGlassUsed, "The break-glass account switched on or used", true},

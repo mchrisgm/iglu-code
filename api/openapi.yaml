@@ -679,6 +679,105 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/graphs:
+    get:
+      operationId: getIglooGraphs
+      summary: An igloo's CPU, memory, disk and network over the last hour, day or week.
+      description: |
+        Read from Proxmox and reused for a minute (spec §19.3). A saved igloo
+        shows storage only (`storageOnly`); an igloo with no container (queued,
+        being created, archived) has no points. A value is null where Proxmox
+        recorded nothing. Open to whoever may see the igloo.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - name: timeframe
+          in: query
+          required: false
+          description: How far back to look. The default is the last hour.
+          schema:
+            type: string
+            enum: [hour, day, week]
+            default: hour
+      responses:
+        "200":
+          description: The samples, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooGraphs"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/timeline:
+    get:
+      operationId: getIglooTimeline
+      summary: What happened to an igloo, newest first.
+      description: |
+        The igloo's events (spec §19.3): actions and who asked for them, how
+        they ended, settings edits, changes the reconcile loop applied,
+        repositories cloned, and failures. The last page ends with a
+        `created` entry. Pass `nextBefore` from one page as `before` to get
+        the next. Open to whoever may see the igloo.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - name: before
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: A page of the timeline.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooTimeline"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/disk-usage:
+    get:
+      operationId: getIglooDiskUsage
+      summary: How much of a running igloo's disk its work folder's largest folders take.
+      description: |
+        The agent adds up each folder directly inside `/home/dev/work`
+        (spec §19.3), and Iglu reuses the answer for ten minutes;
+        `measuredAt` says when it was taken. `checked` is false when the
+        igloo is not running or its agent did not answer. `complete` is
+        false when the walk ran out of time, so the sizes are too low. Open
+        to whoever may see the igloo.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: What the agent measured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiskUsage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/finish:
     post:
       operationId: finishIgloo
@@ -1313,6 +1412,8 @@ paths:
         only permissions, its own or inherited, that the caller holds
         globally.
       tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
       requestBody:
         required: true
         content:
@@ -1326,6 +1427,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Role"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -1372,6 +1475,7 @@ paths:
         `builtin_role`.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: id
           in: path
           required: true
@@ -1391,6 +1495,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Role"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -1410,6 +1516,7 @@ paths:
         `builtin_role`.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: id
           in: path
           required: true
@@ -1419,6 +1526,8 @@ paths:
       responses:
         "204":
           description: The role is gone.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -1512,6 +1621,8 @@ paths:
         account rule is refused. With `eligible` the role waits for its
         holder to activate it (`POST /api/me/role-activations`).
       tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
       requestBody:
         required: true
         content:
@@ -1525,6 +1636,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RoleAssignment"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -1600,6 +1713,7 @@ paths:
         `admins.min_admins`.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: id
           in: path
           required: true
@@ -1609,6 +1723,8 @@ paths:
       responses:
         "204":
           description: The assignment is gone.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -1658,6 +1774,112 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /api/admin/igloos/{id}/message:
+    post:
+      operationId: sendIglooMessage
+      summary: Send an igloo's owner an in-app message.
+      description: |
+        A row action of the live console (spec §19.5). Needs `igloos.control`
+        for the owner's part of the organisation. The owner gets a notice
+        linking to the igloo, with the text as written and the sender's name;
+        `delivered` is false when they muted these messages or cannot sign
+        in. Audited as `igloo.message` with the text.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+      responses:
+        "200":
+          description: The message was sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [delivered]
+                properties:
+                  delivered:
+                    type: boolean
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/igloos/{id}/workspace-logs:
+    post:
+      operationId: streamWorkspaceLogs
+      summary: Read a running igloo's own logs, as a session with a reason.
+      description: |
+        The live console's Workspace log source (spec §19.5): one unit's
+        journal inside the igloo, streamed by its agent with injected
+        secrets and common tokens masked. Needs `ops.logs.read_workspace` for
+        the owner's part of the organisation. Each call is one session,
+        audited as `workspace_logs.open` with its reason before any line is
+        sent; the owner is told who is reading and why, unless
+        `security_investigation` is set, which needs `forensics.export`.
+        The answer is JSON lines (`LogLine`) until the agent's stream ends,
+        the reader closes it, or an hour passes; when the agent stops
+        answering, a last ERROR line says so. 409 when the igloo is not
+        running.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [unit, reason]
+              properties:
+                unit:
+                  type: string
+                  description: iglu-agent, code-server, iglu-static, iglu-site-NAME or iglu-job-NAME.
+                  maxLength: 80
+                reason:
+                  type: string
+                  minLength: 10
+                  maxLength: 500
+                security_investigation:
+                  type: boolean
+                  default: false
+                since:
+                  type: string
+                  format: date-time
+                  description: Read from this time; without it, from the last 200 lines.
+      responses:
+        "200":
+          description: The log lines, one JSON object per line.
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/orphans:
     get:
       operationId: listIglooOrphans
@@ -1684,6 +1906,317 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+  /api/live:
+    get:
+      operationId: getOwnLiveSocket
+      summary: The owner's live view of their own igloos (WebSocket).
+      description: |
+        The igloo page's live figures (spec §19.5): the same protocol as
+        `/api/admin/live`, for any signed-in person, scoped to the igloos
+        they own. The snapshot and deltas carry only their igloos, with no
+        host header, node or address. Topics are `igloos` and `events`
+        (site status and job logs arrive with sites and jobs). Needs the
+        session cookie and an `Origin` naming this server. Counts against
+        the same 10 per person and 100 in all; closes with 1008 when the
+        session ends.
+      tags: [igloos]
+      responses:
+        "101":
+          description: Switched to the WebSocket protocol.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/admin/live:
+    get:
+      operationId: getLiveSocket
+      summary: The live operations console's WebSocket.
+      description: |
+        Needs `ops.live.view` (spec §19.5), the session cookie, and an
+        `Origin` naming this server (a request without one is refused). On
+        connect the server sends `{"type":"snapshot","data":LiveSnapshot}`,
+        then `delta` messages with only the changed fields every 2 seconds
+        (every 15 seconds while the tab is hidden), `event` messages as
+        igloos change status, `error` when Proxmox cannot be read, and a
+        `heartbeat` after 30 quiet seconds. The client sends
+        `{"type":"subscribe","topics":[...]}` (topics `igloos`, `host`,
+        `events`; alerts and logs arrive with their features) and
+        `{"type":"visibility","hidden":true|false}`. At most 10 consoles per
+        person and 100 in all. The server rechecks the session and the
+        permission every minute and closes with 1008 when either is gone.
+      tags: [admin]
+      responses:
+        "101":
+          description: Switched to the WebSocket protocol.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/admin/logs/platform:
+    get:
+      operationId: listPlatformLogs
+      summary: Iglu's own log lines, newest first.
+      description: |
+        The live console's Platform log source (spec §19.5). Needs
+        `ops.logs.read` for the whole organisation, as lines name anyone.
+        Without `until` the newest lines come from memory (the last 50,000);
+        with it, lines older than that time from `platform_logs` (7 days).
+        `next_until` asks for the page before. New lines arrive on the
+        console's `logs:platform` topic. `event` keeps lines whose event
+        starts with it: `provision.` is the Provisioning source, whose new
+        lines arrive on `logs:provisioning`.
+      tags: [admin]
+      parameters:
+        - name: until
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: event
+          in: query
+          description: The start of the lines' event, such as `provision.`.
+          schema:
+            type: string
+            maxLength: 64
+            pattern: '^[a-z0-9_.]*$'
+        - name: level
+          in: query
+          description: The lowest level shown.
+          schema:
+            type: string
+            enum: [DEBUG, INFO, WARN, ERROR]
+        - name: q
+          in: query
+          description: Text found anywhere in the line, any case.
+          schema:
+            type: string
+            maxLength: 200
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 200
+      responses:
+        "200":
+          description: A page of lines.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [lines]
+                properties:
+                  lines:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/LogLine"
+                  next_until:
+                    type: string
+                    format: date-time
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/logs/egress:
+    get:
+      operationId: listEgressLogs
+      summary: Egress proxy decisions, newest first.
+      description: |
+        The live console's Egress log source (spec §19.5): allow and deny
+        decisions, sampled at no more than 200 lines a second and kept in
+        memory (the last 10,000 lines). Needs `ops.logs.read` for the whole
+        organisation. `before` is a line number from `next_before`; `until`
+        a time to jump to. New lines arrive on the console's `logs:egress`
+        topic.
+      tags: [admin]
+      parameters:
+        - name: before
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: until
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: level
+          in: query
+          description: The lowest level shown (refusals are WARN).
+          schema:
+            type: string
+            enum: [DEBUG, INFO, WARN, ERROR]
+        - name: q
+          in: query
+          description: Text found anywhere in the line, any case.
+          schema:
+            type: string
+            maxLength: 200
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 200
+      responses:
+        "200":
+          description: A page of lines.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [lines]
+                properties:
+                  lines:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/LogLine"
+                  next_before:
+                    type: integer
+                    format: int64
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/logs/audit:
+    get:
+      operationId: listAuditLogLines
+      summary: Audit events as log lines, newest first.
+      description: |
+        The live console's Audit log source (spec §19.5). Needs `audit.read`.
+        `before` is an event number from `next_before`; `until` a time to
+        jump to. New events arrive on the console's `logs:audit` topic.
+      tags: [admin]
+      parameters:
+        - name: before
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: until
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: q
+          in: query
+          description: Text found in the details, any case.
+          schema:
+            type: string
+            maxLength: 200
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 200
+      responses:
+        "200":
+          description: A page of lines.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [lines]
+                properties:
+                  lines:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/LogLine"
+                  next_before:
+                    type: integer
+                    format: int64
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/live/stream:
+    get:
+      operationId: getLiveStream
+      summary: The live console as Server-Sent Events, the WebSocket's fallback.
+      description: |
+        Needs `ops.live.view`. The same messages as the WebSocket, each as an
+        event named by its type with its data as JSON. Topics and visibility
+        are chosen in the query; to change them, reconnect. Counts against
+        the same limits as the WebSocket.
+      tags: [admin]
+      parameters:
+        - name: topics
+          in: query
+          description: Comma-separated topics; igloos, host and events when left out.
+          schema:
+            type: string
+            maxLength: 200
+        - name: hidden
+          in: query
+          description: Send deltas every 15 seconds instead of every 2.
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: The stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/admin/live/snapshot:
+    get:
+      operationId: getLiveSnapshot
+      summary: Everything the live operations console shows, now.
+      description: |
+        Needs `ops.live.view` (spec §19.5). A role limited to some cost
+        centres or groups sees only the igloos of people inside them; the
+        header has no people in it and is whole. The snapshot is at most
+        5 seconds old: one Proxmox call for every container serves every
+        console, and nothing is sampled while no console asks. This is the
+        polling fallback of the console's WebSocket; opening the console is
+        audited once per session (`live.open`).
+      tags: [admin]
+      responses:
+        "200":
+          description: The snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveSnapshot"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "503":
           $ref: "#/components/responses/Error"
   /api/admin/admins:
     get:
@@ -2084,6 +2617,8 @@ paths:
         owner. 409 `name_taken` when another group has the name, whatever the
         case.
       tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
       requestBody:
         required: true
         content:
@@ -2097,6 +2632,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Group"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2144,6 +2681,7 @@ paths:
         409 `builtin_group` for a built-in group.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: group
           in: path
           required: true
@@ -2163,6 +2701,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Group"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2183,6 +2723,7 @@ paths:
         is given to it, 409 `builtin_group` for a built-in group.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: group
           in: path
           required: true
@@ -2192,6 +2733,8 @@ paths:
       responses:
         "204":
           description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2261,6 +2804,7 @@ paths:
         replaces its name.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: group
           in: path
           required: true
@@ -2276,6 +2820,8 @@ paths:
       responses:
         "204":
           description: Linked.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2296,6 +2842,7 @@ paths:
         being members at once.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: group
           in: path
           required: true
@@ -2316,6 +2863,8 @@ paths:
       responses:
         "204":
           description: Removed.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2371,6 +2920,7 @@ paths:
         `builtin_group` for a built-in group.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: group
           in: path
           required: true
@@ -2397,6 +2947,8 @@ paths:
       responses:
         "204":
           description: Added.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2422,6 +2974,7 @@ paths:
         are added and the rest are skipped. At most 1,000 entries.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: group
           in: path
           required: true
@@ -2455,6 +3008,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/GroupImport"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2476,6 +3031,7 @@ paths:
         link is removed.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: group
           in: path
           required: true
@@ -2491,6 +3047,8 @@ paths:
       responses:
         "204":
           description: Removed.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2572,6 +3130,7 @@ paths:
         every group below it. Attaching it again changes nothing.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: group
           in: path
           required: true
@@ -2592,6 +3151,8 @@ paths:
       responses:
         "204":
           description: Attached.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2607,6 +3168,7 @@ paths:
         minutes. 404 `not_attached` when the policy is not on the group.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: group
           in: path
           required: true
@@ -2622,6 +3184,8 @@ paths:
       responses:
         "204":
           description: Taken off.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2661,6 +3225,8 @@ paths:
         minutes. 422 `invalid` names the field in `details.field`; 409
         `id_taken` or `name_taken` when another registry profile has the id or the name.
       tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
       requestBody:
         required: true
         content:
@@ -2681,6 +3247,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PackageProfile"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2723,6 +3291,7 @@ paths:
         422 `invalid` as for create.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: profile
           in: path
           required: true
@@ -2748,6 +3317,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PackageProfile"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2766,6 +3337,7 @@ paths:
         minutes. 409 `in_use` while a policy or an igloo names it.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: profile
           in: path
           required: true
@@ -2774,6 +3346,8 @@ paths:
       responses:
         "204":
           description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2843,6 +3417,8 @@ paths:
         minutes. 422 `invalid` names the field in `details.field`; 409
         `id_taken` or `name_taken` when another bundle has the id or the name.
       tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
       requestBody:
         required: true
         content:
@@ -2863,6 +3439,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CABundle"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2905,6 +3483,7 @@ paths:
         422 `invalid` as for create.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: bundle
           in: path
           required: true
@@ -2930,6 +3509,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CABundle"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2948,6 +3529,7 @@ paths:
         minutes. 409 `in_use` while a registry points at it.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: bundle
           in: path
           required: true
@@ -2956,6 +3538,8 @@ paths:
       responses:
         "204":
           description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2963,6 +3547,173 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/secrets:
+    get:
+      operationId: listCatalogSecrets
+      summary: List the secrets catalogue.
+      description: |
+        Needs `policies.read` for any part of the organisation. Each entry
+        names a Key Vault secret and the variable igloos get it under; Iglu
+        never stores or returns a value (spec §12.10). By name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The catalogue.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [secrets]
+                properties:
+                  secrets:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CatalogSecret"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createCatalogSecret
+      summary: Add a secret to the catalogue.
+      description: |
+        Needs `catalog.secrets.manage` and a sign-in from the last few
+        minutes. 422 `invalid` names the field in `details.field`; 409
+        `id_taken`, `name_taken` or `env_var_taken` when another entry has the
+        id, the name or the variable.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/CatalogSecretDraft"
+                - type: object
+                  required: [id]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes.
+      responses:
+        "201":
+          description: The entry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogSecret"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/secrets/{secret}:
+    get:
+      operationId: getCatalogSecret
+      summary: One catalogue entry.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: secret
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The entry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogSecret"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: changeCatalogSecret
+      summary: Replace a catalogue entry.
+      description: |
+        Needs `catalog.secrets.manage` and a sign-in from the last few
+        minutes. 409 `stale` when the entry changed since `version` was read;
+        422 and 409 as for create.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - name: secret
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/CatalogSecretDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The entry's version when it was read.
+      responses:
+        "200":
+          description: The entry after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogSecret"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteCatalogSecret
+      summary: Remove a catalogue entry.
+      description: |
+        Needs `catalog.secrets.manage` and a sign-in from the last few
+        minutes. Policies name secrets by name or pattern, so a name left in a
+        policy matches nothing.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - name: secret
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/admin/package-registries:
     get:
@@ -2998,6 +3749,8 @@ paths:
         minutes. 422 `invalid` names the field in `details.field`; 409
         `id_taken` or `name_taken` when another registry has the id or the name.
       tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
       requestBody:
         required: true
         content:
@@ -3018,6 +3771,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PackageRegistry"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -3025,6 +3780,36 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/package-registries/{registry}/test:
+    post:
+      operationId: testPackageRegistry
+      summary: Test a registry's connection.
+      description: |
+        Needs `catalog.registries.manage`; no recent sign-in, because it changes
+        nothing. Iglu, the igloos' gateway, asks the registry's index for a known
+        address (pip `pip/`, npm `-/ping`, cargo `config.json`, …), without
+        credentials and without following redirects, trusting the system CAs
+        and the registry's CA bundle. Audited as `package_registry.test`.
+      tags: [admin]
+      parameters:
+        - name: registry
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: What the test found; a failed test is still a 200.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistryTest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/admin/package-registries/{registry}:
     get:
@@ -3060,6 +3845,7 @@ paths:
         read; 422 `invalid` as for create.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: registry
           in: path
           required: true
@@ -3085,6 +3871,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PackageRegistry"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -3103,6 +3891,7 @@ paths:
         minutes. 409 `in_use` while a registry profile uses it.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: registry
           in: path
           required: true
@@ -3111,6 +3900,8 @@ paths:
       responses:
         "204":
           description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -3152,6 +3943,8 @@ paths:
         422 `invalid` names the field in `details.field`; 409 `id_taken` or
         `name_taken` when another set has the id or the name.
       tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
       requestBody:
         required: true
         content:
@@ -3172,6 +3965,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EgressSet"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -3214,6 +4009,7 @@ paths:
         the set changed since `version` was read; 422 `invalid` as for create.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: set
           in: path
           required: true
@@ -3239,6 +4035,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EgressSet"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -3257,6 +4055,7 @@ paths:
         409 `in_use` while a policy or an igloo names the set.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: set
           in: path
           required: true
@@ -3265,6 +4064,8 @@ paths:
       responses:
         "204":
           description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -3309,6 +4110,8 @@ paths:
         `invalid_field` or `wrong_kind` name the field in `details.field`.
         409 `name_taken` when another policy has the name, whatever the case.
       tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
       requestBody:
         required: true
         content:
@@ -3322,6 +4125,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Policy"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -3386,6 +4191,7 @@ paths:
         since `version` was read, 409 `builtin_policy` for a built-in one.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: policy
           in: path
           required: true
@@ -3412,6 +4218,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Policy"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -3431,6 +4239,7 @@ paths:
         `builtin_policy` for a built-in one.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: policy
           in: path
           required: true
@@ -3440,6 +4249,8 @@ paths:
       responses:
         "204":
           description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -3679,6 +4490,8 @@ paths:
         is: when any is refused the answer is 422 `invalid`, with `details`
         giving the reason by setting key. A stored change is in force at once.
       tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
       requestBody:
         required: true
         content:
@@ -3706,6 +4519,8 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/SettingValue"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -4135,6 +4950,7 @@ paths:
         starts again if it is unblocked and blocked later.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: template
           in: path
           required: true
@@ -4163,6 +4979,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TemplateVersion"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -4195,6 +5013,177 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/change-requests:
+    get:
+      operationId: listChangeRequests
+      summary: Change requests, newest first (spec §13.1).
+      description: |
+        Needs `policies.read`. `awaiting` lists the pending requests of other
+        people, which the caller can decide if they hold `changes.approve`;
+        `mine` the caller's own, whatever their status; `all` every request.
+        Someone whose role covers only part of the organisation sees their
+        own requests in every queue.
+      tags: [admin]
+      parameters:
+        - name: queue
+          in: query
+          schema:
+            type: string
+            enum: [awaiting, mine, all]
+            default: awaiting
+        - name: status
+          in: query
+          description: Only requests with this status. `awaiting` is always pending.
+          schema:
+            $ref: "#/components/schemas/ChangeRequestStatus"
+      responses:
+        "200":
+          description: Up to 200 requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [change_requests]
+                properties:
+                  change_requests:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ChangeRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/change-requests/{change}:
+    get:
+      operationId: getChangeRequest
+      summary: One change request, with the object before and after.
+      description: Needs `policies.read`, as the list does.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeRequestId"
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/change-requests/{change}/approve:
+    post:
+      operationId: approveChangeRequest
+      summary: Approve a pending change, which applies it.
+      description: |
+        Needs `changes.approve` and a sign-in from the last few minutes. The
+        change runs in its author's name, in the transaction that marks the
+        request applied, so both happen or neither does.
+
+        403 `own_change`: never the author, and never the person a role
+        assignment is for. 409 `decided`: it is no longer pending, or its
+        seven days have passed. 409 `stale`: what it changes has changed
+        since, or Iglu now refuses the change; `details.refusal` holds that
+        answer. The author withdraws a stale request and proposes again.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeRequestId"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                comment:
+                  type: string
+                  maxLength: 1000
+      responses:
+        "200":
+          description: The request, applied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/change-requests/{change}/reject:
+    post:
+      operationId: rejectChangeRequest
+      summary: Reject a pending change, with a comment for its author.
+      description: |
+        Needs `changes.approve` and a sign-in from the last few minutes.
+        Nothing is applied. 403 `own_change`, 409 `decided` as for approving;
+        a stale request can be rejected. 422 `reason_required` without a
+        comment.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeRequestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [comment]
+              properties:
+                comment:
+                  type: string
+                  maxLength: 1000
+      responses:
+        "200":
+          description: The request, rejected.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/change-requests/{change}/withdraw:
+    post:
+      operationId: withdrawChangeRequest
+      summary: Take back one's own pending change.
+      description: |
+        Only the author. 403 `forbidden` for anyone else, 409 `decided` when
+        it is no longer pending.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeRequestId"
+      responses:
+        "200":
+          description: The request, withdrawn.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
   /api/admin/overrides/{user}:
     get:
@@ -4238,6 +5227,7 @@ paths:
         part in `details.field`.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: user
           in: path
           required: true
@@ -4272,6 +5262,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserOverride"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -4290,6 +5282,7 @@ paths:
         and a recent sign-in. 404 `not_found` when they have none.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: user
           in: path
           required: true
@@ -4299,6 +5292,8 @@ paths:
       responses:
         "204":
           description: Removed.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -4351,6 +5346,7 @@ paths:
         the group; 409 `name_taken` when a policy has the name already.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/SettingKey"
       requestBody:
         required: true
@@ -4379,6 +5375,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Policy"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -4474,6 +5472,25 @@ components:
         The server-side session (spec §4). Requests that change something must
         also carry an `Origin` header naming this server, and JSON bodies.
   parameters:
+    ChangeReason:
+      name: Iglu-Change-Reason
+      in: header
+      description: |
+        Why the change is made, shown to whoever approves it (spec §13.1).
+        Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+        when the change will wait for approval: without it the answer is 422
+        `reason_required` and nothing is stored. Kept with the record of a
+        change that applies at once.
+      schema:
+        type: string
+        maxLength: 9000
+    ChangeRequestId:
+      name: change
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     IglooId:
       name: id
       in: path
@@ -4528,7 +5545,389 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    ChangeProposed:
+      description: |
+        The change needs a second person (spec §13.1), so nothing was applied:
+        it waits as a change request for someone with `changes.approve`. Sent
+        by every operation that documents this answer, while four-eyes
+        approval is on and bootstrap mode is over. The request was checked as
+        if it were applied, so a change Iglu would refuse is refused now, with
+        the operation's usual answer.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [change_request]
+            properties:
+              change_request:
+                $ref: "#/components/schemas/ChangeRequest"
   schemas:
+    IglooTimeline:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/TimelineEvent"
+        nextBefore:
+          type: integer
+          format: int64
+          description: Present when there may be older events.
+    TimelineEvent:
+      type: object
+      additionalProperties: false
+      required: [at, kind]
+      description: One event. Only the fields its kind carries are present.
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Absent on the `created` entry.
+        at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          enum: [created, action.start, action.stop, action.restart, action.finish, action.park, action.autosave,
+            action.snapshot, action.save_point.delete, action.restore, action.reset, action.clone, action.delete,
+            action.done, action.failed, provision.failed, agent.enrolled, settings.edited, reconcile.fixed,
+            clone.done, clone.failed, recovery.error]
+        by:
+          type: string
+          description: Who asked, for an action or a settings edit.
+        action:
+          type: string
+          description: The action that a done or failed event ends.
+        error:
+          type: string
+        repo:
+          type: string
+        keys:
+          type: array
+          items:
+            type: string
+          description: The settings an edit changed.
+        what:
+          type: string
+          description: What the reconcile loop put right.
+    DiskUsage:
+      type: object
+      additionalProperties: false
+      required: [checked, path, folders, restBytes, complete]
+      properties:
+        checked:
+          type: boolean
+        path:
+          type: string
+          description: The folder measured.
+        folders:
+          type: array
+          maxItems: 10
+          description: Its largest folders, largest first.
+          items:
+            $ref: "#/components/schemas/FolderUsage"
+        restBytes:
+          type: integer
+          format: int64
+          description: Files directly inside it and the smaller folders.
+        complete:
+          type: boolean
+        measuredAt:
+          type: string
+          format: date-time
+    FolderUsage:
+      type: object
+      additionalProperties: false
+      required: [name, bytes]
+      properties:
+        name:
+          type: string
+        bytes:
+          type: integer
+          format: int64
+    IglooGraphs:
+      type: object
+      additionalProperties: false
+      required: [timeframe, storageOnly, points]
+      properties:
+        timeframe:
+          type: string
+          enum: [hour, day, week]
+        storageOnly:
+          type: boolean
+          description: Set for a saved igloo, whose container is stopped. Only the disk values are given.
+        points:
+          type: array
+          items:
+            $ref: "#/components/schemas/GraphPoint"
+    LogLine:
+      type: object
+      additionalProperties: false
+      description: One log line of the live console (spec §19.5).
+      required: [seq, ts, level, msg, line]
+      properties:
+        seq:
+          type: integer
+          format: int64
+          description: Its number in the source, for following; 0 for a platform line read from the table.
+        ts:
+          type: string
+          format: date-time
+        level:
+          type: string
+          description: DEBUG, INFO, WARN or ERROR.
+        event:
+          type: string
+        msg:
+          type: string
+        line:
+          type: object
+          additionalProperties: true
+          description: The whole line as Iglu wrote it.
+    LiveSnapshot:
+      type: object
+      additionalProperties: false
+      required: [sampledAt, header, igloos, history]
+      properties:
+        sampledAt:
+          type: string
+          format: date-time
+          description: When Proxmox was last asked.
+        header:
+          $ref: "#/components/schemas/LiveHeader"
+        igloos:
+          type: array
+          items:
+            $ref: "#/components/schemas/LiveIgloo"
+        history:
+          type: object
+          description: Each igloo's last ten minutes of samples, by igloo id.
+          additionalProperties:
+            $ref: "#/components/schemas/LiveHistory"
+    LiveHeader:
+      type: object
+      additionalProperties: false
+      required: [nodes, queue, workers, egressDeniesPerMinute, loginsLastHour]
+      properties:
+        nodes:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/LiveNode"
+        queue:
+          type: integer
+          description: Igloos waiting in the provisioning queue.
+        workers:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/LiveWorker"
+        egressDeniesPerMinute:
+          type: number
+          format: double
+        loginsLastHour:
+          type: integer
+    LiveNode:
+      type: object
+      additionalProperties: false
+      required: [name, status, cpu, cores, memory, memoryMax, disk, diskMax, running]
+      properties:
+        name:
+          type: string
+        status:
+          type: string
+          description: Proxmox's node status, such as online or offline.
+        cpu:
+          type: number
+          format: double
+          description: Share of the node's cores in use, 0 to 1.
+        cores:
+          type: number
+          format: double
+        memory:
+          type: integer
+          format: int64
+        memoryMax:
+          type: integer
+          format: int64
+        disk:
+          type: integer
+          format: int64
+        diskMax:
+          type: integer
+          format: int64
+        running:
+          type: integer
+          description: Igloos running on the node.
+    LiveWorker:
+      type: object
+      additionalProperties: false
+      required: [name, state]
+      properties:
+        name:
+          type: string
+        state:
+          type: string
+          enum: [ok, failing, silent]
+    LiveHistory:
+      type: object
+      additionalProperties: false
+      required: [cpu, memory]
+      properties:
+        cpu:
+          type: array
+          nullable: true
+          items:
+            type: number
+            format: double
+        memory:
+          type: array
+          nullable: true
+          items:
+            type: integer
+            format: int64
+    LiveIgloo:
+      type: object
+      additionalProperties: false
+      description: One row of the console's igloos table. Usage is null while the container is not running.
+      required: [id, name, status, kind, owner, ownerId, groups, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, quarantined, legalHold]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+        kind:
+          type: string
+        owner:
+          type: string
+        ownerId:
+          type: string
+          format: uuid
+        groups:
+          type: array
+          description: The owner's groups, primary first (direct memberships by when they began, then groups held through Entra or GitHub by name). Built-in groups are left out.
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name]
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+        template:
+          type: string
+        version:
+          type: string
+        node:
+          type: string
+        ip:
+          type: string
+        uptime:
+          type: integer
+          format: int64
+          description: Seconds since the container started.
+        idle:
+          type: integer
+          format: int64
+          description: Seconds since the owner last used a workspace app.
+        cpu:
+          type: number
+          format: double
+          nullable: true
+          description: Share of the igloo's cores in use, 0 to 1.
+        memory:
+          type: integer
+          format: int64
+          nullable: true
+        memoryMax:
+          type: integer
+          format: int64
+          nullable: true
+        netIn:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes a second received, since the last sample.
+        netOut:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes a second sent, since the last sample.
+        disk:
+          type: number
+          format: double
+          nullable: true
+          description: Share of the disk in use, 0 to 1.
+        quarantined:
+          type: boolean
+        legalHold:
+          type: boolean
+    GraphPoint:
+      type: object
+      additionalProperties: false
+      description: One sample, averaged over its period. Null where nothing was recorded.
+      required: [time, cpu, cores, memory, memoryMax, disk, diskMax, netIn, netOut, diskRead, diskWrite]
+      properties:
+        time:
+          type: string
+          format: date-time
+          description: The start of the sample's period.
+        cpu:
+          type: number
+          format: double
+          nullable: true
+          description: Share of the igloo's cores in use, 0 to 1.
+        cores:
+          type: number
+          format: double
+          nullable: true
+        memory:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes in use.
+        memoryMax:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes the igloo may use.
+        disk:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes used on the igloo's disk.
+        diskMax:
+          type: number
+          format: double
+          nullable: true
+          description: The disk's size in bytes.
+        netIn:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes per second received.
+        netOut:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes per second sent.
+        diskRead:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes per second read from disk.
+        diskWrite:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes per second written to disk.
     CloneRequest:
       type: object
       additionalProperties: false
@@ -6044,6 +7443,82 @@ components:
             role, or roles it inherits from.
           items:
             type: string
+    ChangeRequestStatus:
+      type: string
+      enum: [pending, approved, rejected, applied, expired, withdrawn]
+    ChangeRequest:
+      type: object
+      description: |
+        A change to the control plane that waits for a second person, or that
+        applied and is kept for the record (spec §13.1).
+      required: [id, kind, target_id, operation, method, path, reason, status, mode, stale, stale_reason, created_at, expires_at,
+                 decision_comment, can_decide, can_withdraw]
+      properties:
+        id:
+          type: string
+          format: uuid
+        author:
+          description: Who proposed it. Missing once their account is gone.
+          allOf:
+            - $ref: "#/components/schemas/NamedRef"
+        kind:
+          type: string
+          description: The kind of object it changes, such as `policy`.
+        target_id:
+          type: string
+          description: Which object. Empty for one that does not exist until the request applies.
+        operation:
+          type: string
+          description: The API operation it runs, such as `changePolicy`.
+        method:
+          type: string
+        path:
+          type: string
+        body:
+          description: The JSON body of the request it runs.
+        before:
+          description: The object before the change, as the API shows it. Missing for a new object.
+        after:
+          description: The object with the change. Missing when the change deletes it.
+        reason:
+          type: string
+        status:
+          $ref: "#/components/schemas/ChangeRequestStatus"
+        mode:
+          type: string
+          enum: [four_eyes, "off", bootstrap, emergency]
+          description: |
+            How it came to apply: `four_eyes` through a second person; at once
+            because approval was `off`, in `bootstrap` mode, or as an
+            `emergency`.
+        stale:
+          type: boolean
+          description: True when it can no longer apply as written and has to be proposed again.
+        stale_reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          description: A pending request expires then, undecided.
+        decided_by:
+          $ref: "#/components/schemas/NamedRef"
+        decided_at:
+          type: string
+          format: date-time
+        decision_comment:
+          type: string
+        applied_at:
+          type: string
+          format: date-time
+        can_decide:
+          type: boolean
+          description: Whether the caller can approve or reject it now.
+        can_withdraw:
+          type: boolean
+          description: Whether the caller can withdraw it now.
     NamedRef:
       type: object
       description: A group or a person, by id and name.
@@ -6362,6 +7837,102 @@ components:
         notes:
           type: string
           maxLength: 2000
+    CatalogSecret:
+      type: object
+      description: A Key Vault secret Iglu may hand to igloos, by name only (spec §12.10).
+      required: [id, name, description, keyvault_secret_name, env_var, owner, owner_name, classification, version, updated_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        keyvault_secret_name:
+          type: string
+        env_var:
+          type: string
+          description: The environment variable igloos get the value under.
+        owner:
+          type: string
+          description: The user id of the person answerable for the secret; empty for none.
+        owner_name:
+          type: string
+        classification:
+          $ref: "#/components/schemas/SecretClassification"
+        version:
+          type: integer
+        updated_at:
+          type: string
+          format: date-time
+    SecretClassification:
+      type: string
+      enum: [public, internal, confidential, restricted]
+      x-enum-varnames: [SecretPublic, SecretInternal, SecretConfidential, SecretRestricted]
+    CatalogSecretDraft:
+      type: object
+      required: [name, keyvault_secret_name, env_var]
+      properties:
+        name:
+          type: string
+          description: 1 to 100 characters, unique whatever the case.
+        description:
+          type: string
+          maxLength: 2000
+        keyvault_secret_name:
+          type: string
+          description: 1 to 127 letters, digits and dashes, as Key Vault names secrets.
+        env_var:
+          type: string
+          description: 2 to 64 capital letters, digits and underscores; not one the igloo sets itself.
+        owner:
+          type: string
+          description: A user id; empty or absent for none.
+        classification:
+          $ref: "#/components/schemas/SecretClassification"
+    RegistryTest:
+      type: object
+      description: What test connection found (spec §9.1).
+      required: [url, reachable, status, latency_ms, error]
+      properties:
+        url:
+          type: string
+          description: The address asked for.
+        reachable:
+          type: boolean
+          description: The registry answered over HTTP.
+        status:
+          type: integer
+          description: The HTTP status, 0 when there was no answer.
+        latency_ms:
+          type: integer
+        error:
+          type: string
+          description: Why there was no answer; empty when there was one.
+        tls:
+          $ref: "#/components/schemas/RegistryTLS"
+    RegistryTLS:
+      type: object
+      description: The registry's certificate, absent over plain http.
+      required: [version, cipher, subject, issuer, not_after, verified, problem]
+      properties:
+        version:
+          type: string
+        cipher:
+          type: string
+        subject:
+          type: string
+        issuer:
+          type: string
+        not_after:
+          type: string
+          format: date-time
+        verified:
+          type: boolean
+          description: The certificate chains to a system CA or the registry's CA bundle, for its host.
+        problem:
+          type: string
+          description: Why it is not trusted; empty when it is.
     PackageRegistry:
       type: object
       description: A package source igloos use through registry profiles (spec §9.1).

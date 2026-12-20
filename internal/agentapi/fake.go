@@ -1,6 +1,10 @@
 package agentapi
 
-import "context"
+import (
+	"context"
+	"fmt"
+	"time"
+)
 
 // Fake is the mock agent (spec §30): it answers as an enrolled agent in a
 // healthy igloo would.
@@ -14,9 +18,49 @@ type Fake struct {
 // ApplyConfig implements the agent's POST /apply-config.
 func (f Fake) ApplyConfig(context.Context, Config) (Applied, error) { return Applied{}, nil }
 
+// ApplySecrets implements the agent's POST /apply-secrets.
+func (f Fake) ApplySecrets(context.Context, Secrets) error { return nil }
+
 // Clone implements the agent's POST /clone: it clones nothing.
 func (f Fake) Clone(_ context.Context, req CloneRequest) (Cloned, error) {
 	return Cloned{Dir: req.Dir}, nil
+}
+
+// DiskUsage implements the agent's GET /disk-usage with a made-up work
+// folder (spec §30).
+func (f Fake) DiskUsage(context.Context) (DiskUsage, error) {
+	return DiskUsage{Path: "/home/dev/work", Complete: true, Rest: 48 << 20, Folders: []FolderUsage{
+		{Name: "notes", Bytes: 1200 << 20}, {Name: "risk-model", Bytes: 640 << 20}, {Name: ".cache", Bytes: 310 << 20},
+	}}, nil
+}
+
+// LogStream implements the agent's GET /logs/stream with made-up lines
+// (spec §30): a few at once, then, when following, one every 2 seconds.
+func (f Fake) LogStream(ctx context.Context, unit string, _ time.Time, follow bool, fn func(LogLine) error) error {
+	if !LogUnit.MatchString(unit) {
+		return &Refused{Status: 400, Message: "that unit's logs are not available"}
+	}
+	start := time.Now().UTC()
+	for i, m := range []string{"Started " + unit + ".", "listening on 127.0.0.1:8080", "GET /healthz 200", "token=[masked] refreshed"} {
+		if err := fn(LogLine{TS: start.Add(time.Duration(i-4) * time.Second), Level: "INFO", Unit: unit, Msg: m}); err != nil {
+			return err
+		}
+	}
+	for n := 1; follow; n++ {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(2 * time.Second):
+		}
+		level := "INFO"
+		if n%5 == 0 {
+			level = "WARN"
+		}
+		if err := fn(LogLine{TS: time.Now().UTC(), Level: level, Unit: unit, Msg: fmt.Sprintf("GET /api/items?page=%d 200", n)}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Sync implements the agent's POST /sync.

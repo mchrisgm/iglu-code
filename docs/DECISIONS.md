@@ -4172,6 +4172,102 @@ with §18 (P2), which is what it serves.
   accepts those (above). The registry form offers the bundles in a list with "None".
 - **The browser test's certificate is a committed `.crt` fixture**, self-signed with a
   key that was thrown away; `.pem` stays ignored so no key is committed by mistake.
+- **3e4, test connection**: Iglu is the igloos' gateway (their traffic leaves through
+  its egress proxy), so "from the gateway path" means the server asks. One GET of a
+  known index address per package manager (table in `docs/admin/packages.md`); the
+  spec names pip's and npm's, the others are the cheapest address each protocol
+  defines, and the URL itself where none is cheap and standard.
+- **Guards**: `catalog.registries.manage` only (it makes Iglu send a request), no
+  credentials, no redirects followed (the status is reported), 10 s, the body never
+  read or returned, audited with the address and status. Registry addresses are
+  internal by design, so private addresses are not refused; the admin who may set the
+  address is the only one who may test it.
+- **TLS is checked by hand** after the handshake, so an untrusted certificate is
+  still described; the request then goes ahead only for a trusted host, as its tools
+  would. No step-up, like Check access: nothing changes.
+- **3e5, the apt signing key** is the apt option `signing_key`: one ASCII-armored
+  OpenPGP public key, at most 64 KB. The server and the agent both check it (armor,
+  CRC-24 checksum when present, a public-key packet first; a private key is refused).
+- **It is written as `/etc/apt/keyrings/iglu-<profile>.asc`, not `.gpg`** as the spec
+  shows: apt reads armored keys from `.asc` files, and the agent's JSON carries text,
+  not the binary `.gpg` form. The `iglu-*` name is kept.
+- **One key per profile, and each stanza trusts all of them** (`Signed-By` takes several
+  keyrings). Every key came from an admin, and this needs no mapping of keys to
+  registries when profiles merge. The agent removes an `iglu-*.asc` that was not sent
+  and leaves other packages' keys alone; nothing restarts, apt reads keys when it runs.
+- **3e6, locked settings**: the agent writes the user-level files (list in
+  `docs/admin/packages.md`) root-owned with a one-line comment, or a bare root element
+  where the format is XML, and Go's env file empty since it has no comments. It sets
+  `FS_IMMUTABLE_FL` by ioctl on the open file where the container allows it, and
+  carries on without it where not.
+- **Through `os.Root` on the home folder**, so a link the person plants (`~/.pip` to
+  `/etc`) never leads the root-run agent out of their home. A folder it makes is owned
+  like the home folder, so `~/.config` stays theirs.
+- **The person's own file is set aside**, not deleted, on the first lock, and put back
+  on unlock; files changed later are drift and are replaced without being kept.
+- **Drift reaches Iglu through `GET /status`**: the agent rechecks every five minutes
+  and keeps the paths it fixed; the reconcile pass of a locked igloo asks for them and
+  audits them as `igloo.reconcile` (`what: package_config`). Taking them clears them,
+  so drift found as an audit write fails is lost until it recurs (a `shortcut:` note).
+- **The lock and `packages.allow_public_registries` are read from the owner's
+  entitlements**, not the igloo's settings: neither has the igloo scope, so the
+  settings never held them. This also fixes 3c2, where Debian's apt sources were never
+  turned off for that reason.
+
+## D-168: Key Vault secrets and personal secrets (§12.10)
+
+- **Row 4 splits in six**: 4a the secrets catalogue and its admin API; 4b the Key Vault
+  client, a fake vault for mock mode, and delivery at first configure and every start
+  (`POST /apply-secrets`, the tmpfs file, the fetch audit); 4c the dialog's choice,
+  Refresh secrets and the reconcile loop removing what is no longer allowed; 4d
+  personal secrets; 4e registry credentials on tmpfs; 4f the catalogue pages.
+- **The catalogue keeps names, never values.** `secrets_catalog` has the columns §12.10
+  lists plus `version` and timestamps. The API has no field for a value and the audit
+  record holds the name, vault name and variable only.
+- **The spec gives no classification scale for secrets.** They take the data sources'
+  scale (public, internal, confidential, restricted), default confidential, so one
+  word means the same everywhere.
+- **The variable must be safe to export.** `[A-Z][A-Z0-9_]{1,63}` as for personal
+  secrets, unique across the catalogue (two secrets under one variable would hide one
+  of them), and never a variable the igloo sets itself: the shell's own (`HOME`,
+  `PATH`...), the proxy and CA variables, the Go package variables, or anything under
+  `LD_`, `IGLU_`, `BASH_` or `XDG_`. A secret under one of those would break the igloo
+  or let a secret steer the loader.
+- **The vault name** follows Key Vault's rule for secret names: 1 to 127 letters,
+  digits and dashes.
+- **Permissions**: `catalog.secrets.manage` changes the catalogue, with the usual
+  step-up; `policies.read` reads it, as for the other catalogues. Deleting an entry is
+  not refused while a policy names it, because `secrets.secret_names` holds names and
+  globs: a name left behind matches nothing.
+- **Change approval**: §12.10 puts the catalogue under change approval. That is row 7's
+  work (D-201 on); these operations join its list of governed operations when both are
+  on main.
+- **A merged user's ownership moves** to the user kept, like egress sets.
+- **Patterns match the catalogue id**, with Go's `path.Match` globs (`market-*`). The
+  id is a fixed slug; names have spaces and case and can be renamed, which would
+  silently change what a policy grants.
+- **4b, the vault**: Azure's own Go SDK (`azsecrets` 1.5.1, `azidentity` 1.15.0, read
+  from their docs and source). `GetSecret` with an empty version reads the current
+  one; a 404 means the vault has no such secret. The identity is the standard Azure
+  variables: a client secret or certificate through `EnvironmentCredential`, otherwise
+  `ManagedIdentityCredential` (user-assigned when `AZURE_CLIENT_ID` is set). Not
+  `DefaultAzureCredential`, which would also try developer sign-ins such as the Azure
+  CLI and could borrow a person's access on a misconfigured server. Without
+  `AZURE_KEYVAULT_URL` Iglu starts, and any secret an igloo asks for fails its fetch.
+- **4b, which secrets go**: catalogue entries matched both by the igloo's
+  `secrets.secret_names` and by the owner's entitlement, read at delivery, so a choice
+  left after the entitlement went gets nothing.
+- **4b, a missing secret does not stop the igloo**: it is audited as a failed
+  `secret.fetch` and left out, and the others are delivered.
+- **4b, the file is shell, and nothing restarts**: `/run/iglu/secrets.env` holds
+  `export NAME='value'` lines (single quotes, `'` written as `'\''`), sourced by
+  `/etc/profile.d/iglu-secrets.sh` and `/etc/bash.bashrc` in the template. It is not
+  an `EnvironmentFile=` of code-server, because restarting code-server for a rotated
+  secret would end open terminals; new terminals read the file instead. The agent
+  refuses to write the file unless its folder is tmpfs (`statfs`), and writes it
+  `O_EXCL` as `dev`'s, mode 600, then renames it into place.
+- **4b, "wiped from memory"**: Go strings cannot be overwritten. Values live only in
+  the delivery call and nothing keeps a reference after it; marked as a `shortcut:`.
 
 ## D-200: Migrations may land out of number order (§15.4, §27)
 
@@ -4256,6 +4352,446 @@ has some forty admin operations in scope, each with its own validation and refus
   kinds today and as many again by the end of P1, each needing both kept in step with
   the direct path. **Rejected: validating only at approval.** The author would learn
   of a mistake from the approver, days later.
+
+## D-202: Change requests (§13.1)
+
+Slice 7b, on top of D-201.
+
+- **Saving answers 202 with the change request** (`components/responses/ChangeProposed`)
+  on every governed operation, while four-eyes approval is on and bootstrap mode is
+  over. Clients that already handle 2xx keep working; the screens learn to show it
+  in 7e. The request is tried first in a transaction that is rolled back, so a change
+  Iglu would refuse gets the operation's usual refusal and stores nothing.
+- **The reason travels in a header, `Iglu-Change-Reason`** (percent-encoded), so no
+  request body changes shape. It is needed when the change will wait; a change that
+  applies at once keeps it if given.
+- **The governed list is a table in `internal/api/changes.go`**, with every other admin
+  operation that changes something named, with its reason, in a second table. A test
+  fails when an operation is in neither. Settings changes wait only when one of their
+  settings is four-eyes or they change a ceiling, and then wait whole (D-067).
+  Creating a group waits only when it names parents; changing one only when its
+  parents change. Members wait only with `admins.membership_changes_need_approval`.
+- **Approval runs the stored request in its author's name**, not the approver's:
+  the author's permissions decided what they could propose, and the change records
+  them as its maker (`created_by`, audit actor). Their eligible roles count as
+  activated for it (`roles.AsActivated`), because approval may take longer than an
+  activation lasts. The approver's own check is `changes.approve` for the whole
+  organisation.
+- **Stale requests.** Applying a change marks the other open requests with the same
+  kind and target stale. At approval Iglu also compares the object now with the
+  request's "before": if a part the request changes no longer has its before value,
+  the request is stale. So is one Iglu now refuses (the refusal is in
+  `details.refusal`) and one whose author is no longer active. A stale request can be
+  rejected or withdrawn, not approved.
+- **Never the author, never the beneficiary.** The author cannot approve or reject;
+  nobody approves a role assignment naming themselves (§4.1).
+- **Bootstrap mode** counts the people who can approve now (`roles.Holders`, so an
+  eligible approver counts while activated). It ends for good, recorded in
+  `change_approval_state`, the first time two can. Changes in bootstrap mode, or with
+  `admins.require_four_eyes` off, apply at once and are stored as applied requests
+  with that mode, which 7c's retrospective review reads.
+- **New settings** in Admins & roles (so four-eyes themselves): `admins.require_four_eyes`
+  (seed `REQUIRE_FOUR_EYES`, default true; read failing closed),
+  `admins.change_request_expiry_days` (7) and
+  `admins.membership_changes_need_approval` (false).
+- **Expiry** is a 15-minute worker that marks pending requests past their time expired
+  and tells their authors. Deciding one also checks the time.
+- **Who sees requests:** `policies.read` everywhere shows every request; anyone else
+  with an admin screen sees their own. Withdrawing is the author's.
+- **Account merge** moves a merged person's requests to the account kept.
+- **Browser tests start the server with `REQUIRE_FOUR_EYES=false`** until the screens
+  arrive (7e), since they exercise direct editing.
+
+## D-301: counters and histograms (§19.2)
+
+- **Counted where it happens, in process-wide collectors** (`internal/metrics/events.go`).
+  The packages that do the work call them directly; no metrics object is threaded
+  through every service. Tests compare before and after, since the test binary shares
+  them.
+- **`op` on external requests is the HTTP method**, lower case. Paths hold node names,
+  ids, repository names and tenant ids, so they cannot be labels. One `http.RoundTripper`
+  (`metrics.Transport`) times every client, so a new client cannot forget to. Marked as
+  a shortcut in the code: name operations when a dashboard needs them apart.
+- **An external error is no answer or a 5xx.** A 4xx is the other system answering
+  (a 404 for a repository, a 401 for an expired token) and says nothing of its health.
+- **Entra and Graph share a client**; the request's host decides which one is counted.
+  Key Vault joins with row 4.
+- **`iglu_logins_total` takes its provider from a fixed list** (`microsoft`, `github`,
+  `breakglass`), anything else is `unknown`: a refused attempt's provider comes from
+  the address, and must not let a stranger add series. Outcomes are the audit log's.
+- **`iglu_egress_requests_total`**: `decision` is `allow` or `deny`; `reason` is the
+  proxy's own refusal code, empty for an allow. Counted on the request, before any
+  byte moves. Direction of `iglu_egress_bytes_total` is `out` (igloo to destination) and
+  `in`.
+- **`iglu_queue_wait_seconds`** is measured in the database when a worker claims the
+  igloo (`now() - status_at`), so it is right across instances and restarts.
+- **`iglu_reconcile_duration_seconds`** is observed only by the instance that ran the
+  pass, not by those that skipped it.
+- **Not in this slice**, because their features come later in the P1 order: capacity and
+  host usage (row 11), credentials and secrets (rows 4, 5), jobs, downloads (row 15),
+  alerts, change requests (row 7), data and drive mounts (row 6), sites and tunnels
+  (row 24), live consoles (row 26), node state and backups (row 12), GPUs, search
+  (row 29) and tickets. Each row adds its metrics and its line in `docs/admin/metrics.md`.
+
+## D-302: per-igloo graph data (§19.3)
+
+- **25c splits in three**: 25c1 the statistics from Proxmox (`rrddata`); 25c2 the
+  event timeline; 25c3 disk usage per path from the agent. "Preview" and "Host…" on
+  listening ports come with hosting (row 24), which owns them (§24.5).
+- **Checked against Proxmox's API schema** (`apidoc.js`) and `PVE/RRD.pm`:
+  `GET /nodes/{node}/lxc/{vmid}/rrddata` takes `timeframe` (hour, day, week, month,
+  year) and `cf` (AVERAGE or MAX), needs `VM.Audit`, and returns objects with `time`
+  and the fields `cpu`, `maxcpu`, `mem`, `maxmem`, `disk`, `maxdisk`, `netin`,
+  `netout`, `diskread`, `diskwrite`. A value Proxmox did not record is left out, so
+  every field is a pointer and the API sends `null`: a gap, not a zero. Iglu asks for
+  AVERAGE.
+- **One route, `GET /api/igloos/{id}/graphs?timeframe=`**, default hour, open to whoever
+  may see the igloo (owner, or an admin with `igloos.read_all` or `igloos.control`
+  in scope); 404 otherwise, like the igloo itself. A timeframe other than hour, day or
+  week is a 400.
+- **The cache is per container and timeframe, for 60 s**, in the server process, shared
+  by everyone who looks. Stale entries are dropped on each write, so it holds only what
+  was read in the last minute. Two readers missing at once both ask Proxmox (marked as
+  a shortcut).
+- **Saved igloos show storage only** (§19.3): the disk values, nothing else, and
+  `storageOnly` says so. An igloo with no container (queued, being created, archived)
+  answers an empty list, not an error.
+- **Proxmox unreachable is a 503 `statistics_unavailable`** with fixed words; Proxmox's
+  own message goes to the log only.
+- **Mock series** (§30): smooth waves that depend only on the container and the time,
+  sized from its `cores`, `memory` and `rootfs`, at the sample periods Proxmox used
+  before version 9 (60 points for an hour, 70 for a day or week). A stopped container
+  uses no CPU, memory or network.
+- **Numbers are `double`** in the API, so byte counts keep their precision.
+
+## D-303: the igloo's event timeline (§19.3)
+
+- **Read from `igloo_events`**, which Iglu already writes for every action, its end,
+  settings edits, reconcile fixes, clones and failures. No new table.
+- **An allowlist of kinds** (`igloos.TimelineKinds`), kept equal to the API's enum by a
+  test. Provisioning's step timings (`provision.step`) stay out: they are for metrics,
+  not for the owner. A kind added later is hidden until it is listed, so a new event
+  that carries something private is not shown by accident.
+- **Typed fields, never the raw event data**: who asked (display name, for actions and
+  edits), the action a done or failed event ends, the error the igloo showed, the
+  repository, the setting keys an edit changed, and what reconcile put right. The
+  reconcile event's before and after values are not sent.
+- **`created` comes from the igloo itself**, as the last entry of the last page, with no
+  id. Policy changes applied show as `reconcile.fixed` (`settings`, `restart_needed`).
+  Jobs and alerts join when they exist (rows of later tiers and §22 rules).
+- **Paging by event id** (`before`, `limit` up to 200, default 50, `nextBefore` when the
+  page was full), like notifications. Visibility is the igloo's own.
+
+## D-304: disk usage per folder (§19.3)
+
+- **"Top 10 directories" means the ten largest folders directly inside
+  `/home/dev/work`**, as `du -d1 | sort -rn | head` would give, plus one figure for
+  the rest (files directly inside it and the smaller folders). That is what a person
+  can act on: a folder to clean up or delete.
+- **The agent walks the folder in Go** (`GET /disk-usage`) instead of running `du`: the
+  agent runs no command for this, and the result is the same: allocated blocks
+  (`st_blocks × 512`), symbolic links not followed (the link itself counts), unreadable
+  entries skipped. A hard-linked file counts once per link (du counts it once); the
+  difference is small in a work folder and marked by this note.
+- **A walk stops after 20 seconds** and says `complete: false`, so a folder with
+  millions of files answers with a lower bound instead of timing out.
+- **Iglu reuses an answer for ten minutes per igloo** (§19.3), with the same expiring
+  cache as the graphs, now generic. `measuredAt` says when it was taken. Only a running
+  igloo is measured; otherwise `checked` is false, as for unsaved work.
+- **Mock mode** (§30): the fake agent reports three folders.
+
+## D-305: the igloo page's overview (§19.3, §29)
+
+- **The igloo detail page starts here, at `/igloos/{id}`, with its Overview only**:
+  usage charts, disk usage by folder and events. The other tabs of §29 (Apps, Settings,
+  Save points, Data, Hosting, Jobs, Sessions, Downloads, Logs) arrive with their rows;
+  the card's actions stay on the dashboard until then. The igloo's name on its card
+  links to the page.
+- **The chart is `LineChart`, hand-written SVG** (§3: no chart library): one scale per
+  chart, topping out at the igloo's own limit (all its cores, its memory, its disk) so a
+  full chart means a full igloo; network fits its data. Gaps in the samples stay gaps.
+  Hover or arrow keys show a crosshair and the sample's values; every chart also opens
+  as a table, and its accessible name gives the latest value and the peak. Two series
+  (network in and out) get a legend; one series none.
+- **Series colours are new tokens** `--color-chart-1` (ice 500) and `--color-chart-2`
+  (ember 500). Run through a colour-blind separation check: ΔE 20.9 at worst (protan),
+  both at least 3:1 on the surface.
+- **The charts reload every 60 s while the page is open**, matching the server's cache;
+  the previous charts stay up while a reload runs. Live 5-second charts are the live
+  view's (§19.5, row 26).
+- **Events page by 50** with "Show older events"; failures are drawn in the danger
+  colour with the reason in words.
+
+## D-306: Grafana dashboard and alert rules (§19.4)
+
+- **Row 25e in two slices**: 25e1 the dashboard and the alert rules; 25e2 the log
+  fields, which touch every log line in the server.
+- **"readyz failing" alerts on a new gauge, `iglu_ready{check}`**, filled from the same
+  checks `/readyz` runs (now `api.RunChecks`), at each scrape. Prometheus cannot read
+  `/readyz`'s JSON without a blackbox exporter, and the gauge also names the check.
+- **"Queue stuck > 15 min"** is igloos queued while `iglu_queue_wait_seconds_count`
+  has not grown in 15 minutes: nothing left the queue. No new metric needed.
+- **"Proxmox errors"** is more than 5% of Proxmox requests failing for 10 minutes, so a
+  single timeout does not page anyone. **"Worker stale"** is no clean pass in an hour:
+  the slowest worker runs every 15 minutes.
+- **"Disk ceiling" reads `iglu_host_usage_ratio{resource="disk"}` above 85%.** That
+  gauge, and the capacity panels' `iglu_capacity_committed_ratio`, are §19.2 metrics of
+  capacity and admission control (row 11), so the rule and panels ship now and start
+  working when that row publishes them. A Go test checks that every metric the two
+  files name is published or listed as pending, so a typo cannot leave an alert silent.
+- **The rules have promtool unit tests** (`deploy/prometheus/alerts_test.yml`), checked
+  with promtool 3.9.1; CI has no promtool, so `docs/admin/metrics.md` gives the commands.
+- **The dashboard picks its data source and instance from variables**, so it imports
+  into any Grafana without editing, and every query was parsed by promtool.
+
+## D-307: log fields (§19.4)
+
+- **Every server log call names its `event`**: a stable dotted name, area first
+  (`auth.sign_in_refused`, `provision.failed`, `http.request`), so operators filter on it
+  while `msg` stays free to be reworded. A test parses the server's Go files and fails on
+  any `slog` call without one.
+- **`ts` is slog's `time`, renamed**; `level` and `msg` are slog's own.
+- **`request_id`, `user_id` and `igloo_id` come from the request**: the request
+  middleware puts a small holder in the context, the session check fills in the person,
+  and a path of the form `/api/igloos/{uuid}` fills in the igloo (only a well-formed ID,
+  so a caller cannot write other text into the log). Lines outside a request, from the
+  workers, name `igloo_id` or `user_id` themselves; a field the line gives itself is not
+  repeated. The old `igloo`, `user` and `actor` keys on log lines are now `igloo_id` and
+  `user_id`.
+- **The agent and `iglu-hostd` keep plain text to journald**: they run on their own
+  machines, where journald adds its own timestamp and unit, and §19.4 describes the
+  server's log.
+
+## D-308: the live console's sampler and slices (§19.5)
+
+- **Row 26 ships in slices**: 26a1 the sampler, the snapshot and delta model and the
+  polling endpoint; 26a2 the WebSocket and Server-Sent Events transports; 26b the Live
+  page; 26c row actions and the detail drawer; 26d live logs; 26e workspace logs; 26f the
+  owners' own view. Header items whose features are not built yet (alerts, freeze and
+  kill switch, sessions, tunnels, hosted sites, GPUs, drain) join the header with their
+  rows.
+- **The sampler runs on demand, not on a timer.** A console (or the polling fallback)
+  asks for a snapshot; the sampler asks Proxmox only when the last one is older than 5
+  seconds. Many consoles cost one `GET /cluster/resources?type=vm` per 5 seconds, and
+  with no console open nothing is asked. Nodes and the sign-in count are read once a
+  minute, like the metering sampler.
+- **Network rates come from Proxmox's cumulative counters** (`netin`, `netout` since the
+  container started, verified in pve-manager's `PVE/API2/Cluster.pm`) against the
+  previous sample. A counter that went backwards (a restart) gives no rate that tick.
+- **Deltas carry only changed fields**, found by comparing each field's JSON, so a field
+  added to a row is diffed with no new code.
+- **Scope is applied per request**: a role limited to cost centres or groups gets the
+  igloos of the owners inside them (the same rule as the users list); the header holds no
+  people and stays whole.
+- **`live.open` is audited once per session**, remembered in memory by session for a day;
+  a restart of the server can log a session's opening again.
+- **The polling endpoint writes the live package's JSON directly**; a test decodes it into
+  the generated `LiveSnapshot` type with unknown fields refused, so the schema and the
+  code cannot drift apart.
+
+## D-309: the live console's transports (§19.5)
+
+- **WebSocket library: `github.com/coder/websocket` v1.8.17**, already in the module
+  graph; it reaches the hijacker through the middleware's `Unwrap`. Its own origin check
+  lets a request with no `Origin` through, so Iglu checks first with the same rule as
+  every state-changing request: `Origin` must name this server, and a missing one is
+  refused. WebSockets are outside CORS, so this check is what keeps other sites out.
+- **The Server-Sent Events fallback has no origin check**: EventSource sends no `Origin`
+  to its own server, a page elsewhere cannot read the stream (CORS), and the session
+  cookie is `SameSite=Lax`, so it is not sent on another site's subresource request.
+- **Every minute a console reads its session again and recomputes its reach**: signing
+  out, suspension, an expired session or a lost role closes a WebSocket with 1008 and
+  ends a stream. `live.open` is still audited once per session.
+- **Deltas are checked every 2 seconds (15 while hidden) but the sampler refreshes at
+  most every 5**, so a tick with nothing new sends nothing; a heartbeat follows 30 quiet
+  seconds so proxies keep the connection.
+- **Topics now are `igloos`, `host` and `events`** (status changes found between
+  samples). `alerts` and `logs:<source>` are refused by name until their features exist,
+  rather than accepted and left silent.
+- **Consoles close when the server stops** (the server's context is passed in), so a
+  graceful shutdown is not held up by open streams.
+- **Limits** (10 per person, 100 in all) count WebSockets and streams together and answer
+  429 `too_many_consoles`.
+
+## D-310: the Live page (§19.5, §29)
+
+- **Virtualisation is hand-rolled** (`windowed()` in `liveView.ts`): fixed 44 px rows,
+  only the visible rows plus 8 either side are drawn. A library would add a dependency for
+  twenty lines.
+- **The table is a `div` grid with ARIA table roles**, not a `<table>`, because
+  virtualised rows need absolute positions; headers are buttons carrying `aria-sort`.
+- **Connection chain**: the page reads the snapshot over HTTP first (so a refusal shows
+  its reason), then opens the WebSocket; if that never opens it tries Server-Sent Events,
+  and if no event arrives it polls the snapshot every 5 seconds. A socket closed with
+  1008 means the session or permission went and shows the access error, not a retry.
+- **History for the sparklines is kept in the browser** from deltas (120 points, as the
+  server keeps), so a delta does not resend ten minutes of numbers.
+- **"Hot" is CPU over 80% and "idle" is no use for 2 hours**, matching the dashboard's
+  idle wording; both are filters, not settings, until someone asks to tune them.
+- **The e2e test plays back a fixed snapshot for sorting and filters**: every mock person
+  allowed to make igloos is already used by another e2e file (one running igloo per
+  person), and a fixed snapshot makes the screenshot stable. A second test uses the real
+  WebSocket against the mock server.
+- **The owner's primary group and the group filter wait for 26b2**: the snapshot has no
+  group per owner yet, and "primary" needs a rule when a person is in several groups.
+
+## D-311: live console views and groups (§19.5)
+
+- **An owner's primary group** is the group they joined directly first (`added_at`);
+  someone whose groups all come through Entra or GitHub has the first of those by name.
+  The spec names a primary group without a rule; the oldest direct membership is the one
+  an admin chose for the person, and it does not change when a team is added. Built-in
+  groups (Everyone) are left out because they say nothing.
+- **The group filter matches any of the owner's groups**, not only the primary one, so
+  "Quants" finds every quant's igloo.
+- **Saved views live in the browser** (`localStorage`, 20 at most), and are read back
+  through a parser that drops anything malformed. shortcut: views do not follow an admin
+  to another browser; move them to a per-user table if admins ask for that.
+- **CSV export is built in the browser** from the rows and columns on screen, so it is
+  exactly the current view and needs no endpoint. Numbers are in plain units; cells that
+  start with `= + - @`, a tab or a return get a leading `'` (CSV injection).
+- **Columns and filters that depend on other rows wait for them** (26g in STATUS.md):
+  workspace apps, GPU, sessions, jobs, data sources, hosted sites, alerts and template
+  flags have no data in the snapshot yet.
+
+## D-312: the live console's drawer and row actions (§19.5)
+
+- **Row actions live in the drawer**: each row has one **Details** button, and the
+  drawer holds the actions with an inline confirmation. A menu per row would need a new
+  component and a second way to reach the same actions.
+- **Start, stop and save and stop reuse the igloo endpoints** (`igloos.control`, a fresh
+  sign-in, `Idempotency-Key`, audited as before), so an admin action is the same request
+  an owner makes. Save and stop sends `save_anyway`: an admin cannot push someone else's
+  work, and a save point keeps it rather than refusing.
+- **Messaging the owner** is `POST /api/admin/igloos/{id}/message` (`igloos.control` for
+  the owner, no fresh sign-in, as it changes nothing of theirs). It is a notice of the new
+  kind `igloo.admin_message` with the sender's name; owners may mute it, and the sender
+  is told when it was not delivered. The text is kept in the audit event.
+- **The drawer's charts are Proxmox's** (the igloo page's, once a minute) until the
+  agent's `/stats/stream` lands (26c2); processes, ports, sessions, data, sites and logs
+  come with 26c2 and 26d. Quarantine, legal hold, support access and site or tunnel
+  actions come with rows 14, P2 §12.14 and 24.
+- **The drawer's e2e test plays back its data**, for the reason in D-310.
+
+## D-313: live log sources (§19.5)
+
+- **The platform log is a ring in the server's memory** (50,000 lines, as §19.5 says),
+  filled by teeing the server's slog JSON output. A worker copies new lines to
+  `platform_logs` every 5 seconds and deletes rows older than 7 days once an hour. Lines
+  pushed out of the ring before a copy (more than 50,000 in 5 seconds) are lost.
+  shortcut: the live tail reads this server's ring only; P1 runs one server, so when
+  server HA arrives the tail must read the table or a shared stream.
+- **Log topics need a global grant**: `logs:platform` needs `ops.logs.read` and
+  `logs:audit` needs `audit.read`, both unscoped, because these logs are not about one
+  group. A refused topic gets one `error` message; the rest of the connection carries on.
+- **Tails start at the moment of subscribing**; older lines come from the history
+  endpoints (`/api/admin/logs/platform`, `/api/admin/logs/audit`), newest first. Each
+  tick sends at most 400 lines per topic and counts the rest as skipped, so a burst
+  cannot stall the console.
+- **Audit lines leave out the IP address and user agent**: the console shows what
+  happened; the audit page with `audit.read` already shows the full event.
+- **The level filter is a minimum** (WARN means WARN and ERROR) and search is a
+  case-insensitive substring of the message, escaped for `LIKE`.
+- Egress (≤200 lines/s), provisioning and the viewer's controls come in 26d2 and 26d3.
+
+## D-314: the live console's log viewer (§19.5)
+
+- **Logs is a section of the Live page**, below the igloos, rather than a tab: the
+  console has one view, and a section keeps the igloos and logs on screen together. The
+  drawer's Logs tab comes with workspace logs (26e).
+- **Sources are offered from the session's organisation-wide permissions** (`/api/me`),
+  matching the server's global-only rule (D-313); the server still refuses a topic the
+  role does not grant, and the viewer says so.
+- **The viewer keeps 2,000 lines** in the browser. Older lines are read on request
+  (Load older, Jump to), so the page stays light while following all day.
+- **Pause holds lines instead of dropping them**, and Follow after a jump reloads the
+  newest page, since lines between the jump and now are not in the buffer.
+- **Copy and download give JSON lines of what is shown** (filters applied), each object
+  as Iglu wrote it plus its source. Only `audit.export` holders see the buttons; the
+  lines were already readable on screen, so there is no server-side export to audit.
+- **When the page polls** (no WebSocket or stream), the viewer reads the newest page
+  every 5 seconds instead of following.
+- **The e2e test plays back lines and permissions**: no mock person holds
+  `ops.live.view`, `audit.read` and `audit.export` together. A second test follows the
+  real server's platform log as Harry.
+
+## D-315: egress and provisioning log sources (§19.5)
+
+- **Egress decisions are sampled where they are written**: one limiter (200 a second,
+  bursts of 200) in front of a 10,000-line memory ring of its own, so every console sees
+  the same lines and a flood of refusals costs nothing past the limit. Lines over the
+  limit are not kept anywhere for the console; refusals are still audited one by one
+  (D-155, `egress.deny`) and counted in `iglu_egress_requests_total`.
+- **Egress lines are not saved to a table**: §19.5 gives the table to platform lines
+  only. Older egress lines come from the ring, by line number or by time.
+- **Provisioning is the platform log filtered to `provision.*` events**, not a store of
+  its own: each step now logs its start (`provision.step_started`, with the step's
+  description) and finish (`provision.step_done`, with its duration), and failures
+  already log `provision.failed`. History reads the platform ring and table with an
+  event prefix (`event=provision.`), so the 7 days apply.
+- **Per-igloo egress** (§19.5 "per igloo or all") is a search on the igloo's id for
+  now; the drawer's Logs tab (26e) will filter to its igloo.
+- The generated server does not check query patterns or lengths, so the log endpoints
+  check the search (200 characters) and event (64, `[a-z0-9_.]`) themselves.
+
+## D-316: the agent's log stream (§19.5, §12.3)
+
+- **`GET /logs/stream` runs `journalctl --no-pager --output=json --unit=<unit>.service`**
+  with `--since=@<epoch seconds>` or `--lines=200`, and `--follow` when asked. The flags
+  and the JSON form (MESSAGE as a string, a byte array when not printable UTF-8, null
+  when over 4,096 bytes; `__REALTIME_TIMESTAMP` in microseconds) were checked against
+  journalctl(1) and systemd's Journal JSON Format. Iglu never names a flag; the agent
+  builds them.
+- **Units are one fixed list** (`agentapi.LogUnit`): `iglu-agent`, `code-server`,
+  `iglu-static`, `iglu-site-<name>` and `iglu-job-<name>`, names in `[a-z0-9-]`, so no
+  glob or other unit can be asked for. Both sides share the pattern.
+- **Levels come from syslog priorities**: 0-3 ERROR, 4 WARN, 5-6 INFO, 7 DEBUG.
+- **Masking happens in the igloo**: every value in the secrets file (re-read per stream,
+  so a new secret is masked at once; values under 4 characters are left, as masking
+  them would hide ordinary words), then JWTs, AWS access key IDs, `password=`/`pwd=`
+  values and a URL's `user:password@`. Messages are cut at 16 KiB.
+- **Lines that are not JSON, or carry several messages, are skipped** rather than shown
+  half-read.
+- The relay, the reason per session, the audit and the owner's notice come in 26e2.
+
+## D-317: workspace logs in the console (§19.5)
+
+- **They live in the igloo's drawer**, not as a fifth source of the console-wide viewer.
+  A workspace session belongs to one igloo, one service and one reason, so it opens where
+  the admin has already picked the igloo. The drawer keeps the viewer's controls (pause
+  and follow, level, search with marks, wrap, copy and download with `audit.export`);
+  "jump to a time" becomes **Read from**, the start of a new session.
+- **`POST /api/admin/igloos/{id}/workspace-logs` answers JSON lines** and is read with
+  `fetch`. A POST keeps the reason out of URLs and access logs, and nothing reopens a
+  dropped stream by itself (as EventSource would), so every session has exactly one
+  reason, one audit event and one notice.
+- **The session is audited and the owner told before the agent is asked**, so even a
+  session that reads nothing is on record. A notice failure fails the request.
+- **The notice kind `igloo.workspace_logs` is critical**, so the owner cannot mute it;
+  §19.5 says the owner is notified.
+- **A security investigation needs `forensics.export` for that igloo's owner**, checked
+  like the other scoped permissions; the audit event says `security_investigation`
+  and `notified: false`.
+- **A session lasts at most an hour**; reading again opens a new one with a new record.
+- **The drawer offers the section from the org-wide permission list**, like the
+  console's log sources (D-314); the server still checks the igloo's scope, and a 403
+  shows its message.
+- **Mock mode's agent** streams four lines, then one every 2 seconds while following.
+
+## D-318: the owners' live view (§19.5)
+
+- **`/api/live` reuses the console**: same sampler, deltas, seats and session recheck,
+  with the reach set to one owner. `Snapshot.Own` keeps only their igloos and blanks the
+  host header, node names and addresses, which the owner's igloo API never shows either.
+- **Topics are `igloos` and `events`.** Site status and job logs join when hosted sites
+  (§24) and jobs (§23) exist; asking for any other topic is refused, as on the console.
+- **WebSocket only, no Server-Sent Events or polling fallback.** The page already
+  refreshes its charts every minute, so a blocked socket loses only the 2-second figures;
+  the page says so. This keeps one more streaming endpoint off the public surface.
+- **Not audited.** Watching one's own igloos is no access to anyone else's data; the
+  console's `live.open` is about seeing others.
+- **The page shows a Now row and a live status**, and reads its events again when the
+  igloo's status changes, rather than drawing 2-second points into the minute charts.
 
 ## D-400: template versions, slices and the status API (§12.7)
 
