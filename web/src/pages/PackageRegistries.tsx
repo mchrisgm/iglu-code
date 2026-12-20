@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
-import { ApiError, getJSON, sendJSON, type CABundle, type Me, type PackageRegistry } from '../api/client'
+import { ApiError, getJSON, sendJSON, type CABundle, type Me, type PackageRegistry, type RegistryTest } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { idFrom } from './egressSetView'
 import { authTypes, bodyOf, draftOf, ecosystems, keptRegistry, type RegistryDraft } from './registryView'
@@ -26,6 +26,80 @@ function Badges({ r }: { r: PackageRegistry }) {
       {r.public_upstream && <StatusBadge tone="info">Public upstream</StatusBadge>}
       {r.trusted_host && <StatusBadge tone="danger">Trusted host</StatusBadge>}
     </>
+  )
+}
+
+const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+
+/** Test connection (spec §9.1): Iglu asks the registry's index, and says what came back. */
+function TestConnection({ id }: { id: string }) {
+  const [testing, setTesting] = useState(false)
+  const [result, setResult] = useState<RegistryTest>()
+  const [failed, setFailed] = useState(false)
+  const run = () => {
+    setTesting(true)
+    setFailed(false)
+    sendJSON<RegistryTest>('POST', `/api/admin/package-registries/${id}/test`).then(
+      (r) => {
+        setTesting(false)
+        setResult(r)
+      },
+      () => {
+        setTesting(false)
+        setResult(undefined)
+        setFailed(true)
+      },
+    )
+  }
+  return (
+    <section className="probe" aria-labelledby="probe-title" data-tour="registry-test">
+      <div className="page__section-header">
+        <h2 id="probe-title">Connection</h2>
+        <Button loading={testing} onClick={run}>
+          Test connection
+        </Button>
+      </div>
+      <div role="status">
+        {failed && <p className="notice notice--error">Unable to run the test. Check your connection and try again.</p>}
+        {result && (
+          <>
+            <p className="rows__meta">
+              {result.reachable ? <StatusBadge tone="info">Reachable</StatusBadge> : <StatusBadge tone="danger">Not reachable</StatusBadge>}
+              {result.reachable && <span>HTTP {result.status}</span>}
+              <span>{result.latency_ms} ms</span>
+            </p>
+            {result.status >= 400 && <p className="notice">The registry answered, but not with its index. Check the address and the package manager.</p>}
+            <dl className="facts">
+              <dt>Asked</dt>
+              <dd>
+                <code className="rows__wrap">{result.url}</code>
+              </dd>
+              {result.error && (
+                <>
+                  <dt>Error</dt>
+                  <dd className="rows__wrap">{result.error}</dd>
+                </>
+              )}
+              {result.tls && (
+                <>
+                  <dt>Certificate</dt>
+                  <dd className="rows__wrap">
+                    {result.tls.subject}, issued by {result.tls.issuer}, valid until {day(new Date(result.tls.not_after))}
+                  </dd>
+                  <dt>Trusted</dt>
+                  <dd className="rows__wrap">{result.tls.verified ? 'Yes' : `No: ${result.tls.problem}`}</dd>
+                  <dt>TLS</dt>
+                  <dd>
+                    {result.tls.version}, {result.tls.cipher}
+                  </dd>
+                </>
+              )}
+            </dl>
+          </>
+        )}
+        {!result && !failed && <p className="page__hint">Iglu asks the registry’s index for a known address, as igloos reach it, without credentials.</p>}
+      </div>
+    </section>
   )
 }
 
@@ -291,6 +365,7 @@ function RegistryEditor({ registry, bundles, onSaved }: { registry?: PackageRegi
                 </>
               )}
             </dl>
+            {canEdit && <TestConnection id={registry.id} />}
           </>
         )
       )}

@@ -27,6 +27,29 @@ needs a recent sign-in and is audited as `package_registry.create`, `.change` or
 
 A registry that a profile uses, as an entry or an npm scope, cannot be deleted.
 
+### Test connection
+
+**Test connection** on a registry's page (or
+`POST /api/admin/package-registries/{id}/test`, with `catalog.registries.manage`) has
+Iglu, the igloos' gateway, ask the registry's index for a known address, without
+credentials and without following a redirect, within 10 seconds:
+
+| Package manager | Address asked |
+|---|---|
+| pip | `<url>/pip/` |
+| npm | `<url>/-/ping` |
+| conda | `<url>/noarch/repodata.json` |
+| cargo | `<url>/config.json` |
+| cran | `<url>/src/contrib/PACKAGES` |
+| openvsx | `<url>/api/-/search?size=1` |
+| others | `<url>/` |
+
+The answer gives the HTTP status, the time taken and, over https, the certificate,
+the TLS version and whether Iglu trusts it (the system CAs plus the registry's CA
+bundle). An untrusted certificate stops the test unless the host is marked trusted.
+It needs no recent sign-in, because it changes nothing, and is audited as
+`package_registry.test`.
+
 ## CA bundles
 
 A CA bundle holds the certificates of the firm's private CAs, so igloos can trust an
