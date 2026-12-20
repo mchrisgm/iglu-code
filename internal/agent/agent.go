@@ -46,6 +46,8 @@ type Server struct {
 	Git Git
 	// Patch is how the security upgrade runs.
 	Patch Patcher
+	// Work is the folder "Move to new template" carries across.
+	Work Work
 }
 
 // Handler returns the agent's routes behind the address, token and
@@ -61,6 +63,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /apply-config", s.applyConfig)
 	mux.HandleFunc("POST /clone", s.clone)
 	mux.HandleFunc("POST /patch", s.patch)
+	mux.HandleFunc("GET /work-archive", s.archive)
+	mux.HandleFunc("POST /work-archive", s.restore)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if reason := agentapi.Authorize(r, s.Iglu, s.ControlHash, s.Now()); reason != "" {
 			slog.Warn("a call to the agent was refused", "from", r.RemoteAddr, "path", r.URL.Path, "reason", reason)

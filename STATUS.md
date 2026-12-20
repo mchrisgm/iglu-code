@@ -428,7 +428,8 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 13e2 | "Update available" and the blocked warning on the Dashboard (D-406) | §12.7 | in review |
 | 13e3 | The "update available" notification to owners when a newer version becomes current (D-407) | §12.7, §22 | in review |
 | 13f | "Patch now" (D-408) | §12.7 | in review |
-| 13g | "Move to new template" | §12.7 | |
+| 13g1 | "Move to new template": agent work-folder archive (D-409) | §12.7 | in review |
+| 13g2 | "Move to new template": the move and its UI | §12.7 | |
 | 13h | Packer VM templates and `iglu-admin template build` | §12.7 | |
 | 14 | Kill switch and quarantine; agent token rotation and revocation (D-122) | §15 | |
 | 15 | Download approval | §16 | |

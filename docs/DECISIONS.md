@@ -4449,3 +4449,24 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   why.
 - **Who may:** as for start and stop (the owner, or `igloos.control` with step-up).
 
+## D-409: Move to new template, the work folder archive (§12.7)
+
+- **Split in two.** 13g1 adds the agent's two routes that carry `/home/dev/work`; 13g2
+  adds the move itself (a new igloo with the same settings, the copy through Iglu
+  capped by `MIGRATE_MAX_GB`, progress, then the offer to delete the old igloo) and its
+  UI.
+- **A tar stream, agent to Iglu to agent.** The spec says "an Iglu-mediated tar
+  stream through both agents": the old agent writes the tar, Iglu copies it to the new
+  agent without storing it, so neither igloo reaches the other. Go's `archive/tar` is
+  the standard library; no `tar` binary runs.
+- **The size comes first.** The archive walks the folder once to total its file bytes
+  and sends that in `X-Iglu-Work-Bytes` before the tar, so Iglu can refuse a folder
+  over the cap before anything moves and show progress against a known total.
+- **Safe extraction.** Only folders, regular files and symbolic links are restored. A
+  name that is absolute, contains `..` or passes through a link or file is refused;
+  files are created with `O_EXCL`, so nothing already there (including a link planted
+  by an earlier entry) is written through or replaced. Owners in the tar are ignored:
+  every entry becomes `dev`'s, and only permission bits are kept (no set-uid).
+- **No deadline but the caller's.** A 20 GB folder takes as long as it takes, so the
+  client drops its usual request timeout for these two calls and the move bounds them.
+

@@ -213,36 +213,48 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 
 func (c *Client) call(ctx context.Context, hc *http.Client, method, path string, in, out any) error {
 	var body io.Reader
+	contentType := ""
 	if in != nil {
 		raw, err := json.Marshal(in)
 		if err != nil {
 			return err
 		}
-		body = bytes.NewReader(raw)
+		body, contentType = bytes.NewReader(raw), "application/json"
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
+	resp, err := c.send(ctx, hc, method, path, contentType, body)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+c.control)
-	req.Header.Set(TimeHeader, strconv.FormatInt(c.Now().Unix(), 10))
-	if in != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	resp, err := hc.Do(req)
-	if err != nil {
-		return fmt.Errorf("the agent cannot be reached: %w", err)
-	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode/100 == 4 && resp.StatusCode != http.StatusUnauthorized {
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return &Refused{Status: resp.StatusCode, Message: strings.TrimSpace(string(msg))}
-	}
-	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("the agent answered %s to %s %s", resp.Status, method, path)
-	}
 	if out == nil {
 		return nil
 	}
 	return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out)
+}
+
+// send makes one authorized request and returns a 2xx answer for the caller
+// to read and close; any other answer is an error.
+func (c *Client) send(ctx context.Context, hc *http.Client, method, path, contentType string, body io.Reader) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.control)
+	req.Header.Set(TimeHeader, strconv.FormatInt(c.Now().Unix(), 10))
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("the agent cannot be reached: %w", err)
+	}
+	if resp.StatusCode/100 == 2 {
+		return resp, nil
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 == 4 && resp.StatusCode != http.StatusUnauthorized {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return nil, &Refused{Status: resp.StatusCode, Message: strings.TrimSpace(string(msg))}
+	}
+	return nil, fmt.Errorf("the agent answered %s to %s %s", resp.Status, method, path)
 }
