@@ -683,19 +683,40 @@ func (e SourceProvider) Valid() bool {
 
 // Defines values for TemplateChoiceStatus.
 const (
-	Blocked    TemplateChoiceStatus = "blocked"
-	Current    TemplateChoiceStatus = "current"
-	Deprecated TemplateChoiceStatus = "deprecated"
+	TemplateChoiceStatusBlocked    TemplateChoiceStatus = "blocked"
+	TemplateChoiceStatusCurrent    TemplateChoiceStatus = "current"
+	TemplateChoiceStatusDeprecated TemplateChoiceStatus = "deprecated"
 )
 
 // Valid indicates whether the value is a known member of the TemplateChoiceStatus enum.
 func (e TemplateChoiceStatus) Valid() bool {
 	switch e {
-	case Blocked:
+	case TemplateChoiceStatusBlocked:
 		return true
-	case Current:
+	case TemplateChoiceStatusCurrent:
 		return true
-	case Deprecated:
+	case TemplateChoiceStatusDeprecated:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TemplateStatus.
+const (
+	TemplateStatusBlocked    TemplateStatus = "blocked"
+	TemplateStatusCurrent    TemplateStatus = "current"
+	TemplateStatusDeprecated TemplateStatus = "deprecated"
+)
+
+// Valid indicates whether the value is a known member of the TemplateStatus enum.
+func (e TemplateStatus) Valid() bool {
+	switch e {
+	case TemplateStatusBlocked:
+		return true
+	case TemplateStatusCurrent:
+		return true
+	case TemplateStatusDeprecated:
 		return true
 	default:
 		return false
@@ -1996,6 +2017,40 @@ type ReadinessChecks string
 // ReadinessStatus defines model for Readiness.Status.
 type ReadinessStatus string
 
+// RegistryTLS The registry's certificate, absent over plain http.
+type RegistryTLS struct {
+	Cipher   string    `json:"cipher"`
+	Issuer   string    `json:"issuer"`
+	NotAfter time.Time `json:"not_after"`
+
+	// Problem Why it is not trusted; empty when it is.
+	Problem string `json:"problem"`
+	Subject string `json:"subject"`
+
+	// Verified The certificate chains to a system CA or the registry's CA bundle, for its host.
+	Verified bool   `json:"verified"`
+	Version  string `json:"version"`
+}
+
+// RegistryTest What test connection found (spec §9.1).
+type RegistryTest struct {
+	// Error Why there was no answer; empty when there was one.
+	Error     string `json:"error"`
+	LatencyMs int    `json:"latency_ms"`
+
+	// Reachable The registry answered over HTTP.
+	Reachable bool `json:"reachable"`
+
+	// Status The HTTP status, 0 when there was no answer.
+	Status int `json:"status"`
+
+	// Tls The registry's certificate, absent over plain http.
+	Tls *RegistryTLS `json:"tls,omitempty"`
+
+	// Url The address asked for.
+	Url string `json:"url"`
+}
+
 // Repo defines model for Repo.
 type Repo struct {
 	// CanPush The provider lets the person push. Whether an igloo may is `source.git_push`.
@@ -2374,6 +2429,31 @@ type TemplateCodeServer struct {
 	CodeServer string `json:"code_server"`
 	Id         string `json:"id"`
 	Version    string `json:"version"`
+}
+
+// TemplateStatus defines model for TemplateStatus.
+type TemplateStatus string
+
+// TemplateVersion One built version of an igloo template (spec §12.7).
+type TemplateVersion struct {
+	// AgentVersion The agent in the template; empty when the build did not record it.
+	AgentVersion string `json:"agent_version"`
+
+	// BlockedAt When the version was blocked; absent unless it is blocked.
+	BlockedAt   *time.Time `json:"blocked_at,omitempty"`
+	BuiltAt     time.Time  `json:"built_at"`
+	Description string     `json:"description"`
+	Flavour     string     `json:"flavour"`
+	Id          string     `json:"id"`
+
+	// Igloos How many igloos were built from this version.
+	Igloos  int            `json:"igloos"`
+	Name    string         `json:"name"`
+	Status  TemplateStatus `json:"status"`
+	Version string         `json:"version"`
+
+	// Vmid The template container on Proxmox.
+	Vmid int `json:"vmid"`
 }
 
 // TimelineEvent One event. Only the fields its kind carries are present.
@@ -2791,6 +2871,11 @@ type SetGroupValueJSONBody struct {
 	Version *int `json:"version,omitempty"`
 }
 
+// SetTemplateStatusJSONBody defines body for SetTemplateStatus for application/json ContentType.
+type SetTemplateStatusJSONBody struct {
+	Status TemplateStatus `json:"status"`
+}
+
 // ListUsersParams defines parameters for ListUsers.
 type ListUsersParams struct {
 	Q      *string                `form:"q,omitempty" json:"q,omitempty"`
@@ -3085,6 +3170,9 @@ type ChangeSettingsJSONRequestBody ChangeSettingsJSONBody
 // SetGroupValueJSONRequestBody defines body for SetGroupValue for application/json ContentType.
 type SetGroupValueJSONRequestBody SetGroupValueJSONBody
 
+// SetTemplateStatusJSONRequestBody defines body for SetTemplateStatus for application/json ContentType.
+type SetTemplateStatusJSONRequestBody SetTemplateStatusJSONBody
+
 // MergeUserJSONRequestBody defines body for MergeUser for application/json ContentType.
 type MergeUserJSONRequestBody = MergeUser
 
@@ -3282,6 +3370,9 @@ type ServerInterface interface {
 	// ChangePackageRegistry Replace a package registry.
 	// (PUT /api/admin/package-registries/{registry})
 	ChangePackageRegistry(w http.ResponseWriter, r *http.Request, registry string)
+	// TestPackageRegistry Test a registry's connection.
+	// (POST /api/admin/package-registries/{registry}/test)
+	TestPackageRegistry(w http.ResponseWriter, r *http.Request, registry string)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(w http.ResponseWriter, r *http.Request)
@@ -3357,6 +3448,12 @@ type ServerInterface interface {
 	// GetSystemStatus The platform's health, versions and background workers.
 	// (GET /api/admin/system-status)
 	GetSystemStatus(w http.ResponseWriter, r *http.Request)
+	// ListTemplates List every template version.
+	// (GET /api/admin/templates)
+	ListTemplates(w http.ResponseWriter, r *http.Request)
+	// SetTemplateStatus Mark a template version current, deprecated or blocked.
+	// (PUT /api/admin/templates/{template}/versions/{version}/status)
+	SetTemplateStatus(w http.ResponseWriter, r *http.Request, template string, version string)
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
@@ -4950,6 +5047,32 @@ func (siw *ServerInterfaceWrapper) ChangePackageRegistry(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// TestPackageRegistry operation middleware
+func (siw *ServerInterfaceWrapper) TestPackageRegistry(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "registry" -------------
+	var registry string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "registry", r.PathValue("registry"), &registry, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "registry", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestPackageRegistry(w, r, registry)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPermissions operation middleware
 func (siw *ServerInterfaceWrapper) ListPermissions(w http.ResponseWriter, r *http.Request) {
 
@@ -5478,6 +5601,55 @@ func (siw *ServerInterfaceWrapper) GetSystemStatus(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetSystemStatus(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListTemplates operation middleware
+func (siw *ServerInterfaceWrapper) ListTemplates(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTemplates(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetTemplateStatus operation middleware
+func (siw *ServerInterfaceWrapper) SetTemplateStatus(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "template" -------------
+	var template string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template", r.PathValue("template"), &template, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "version" -------------
+	var version string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version", r.PathValue("version"), &version, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetTemplateStatus(w, r, template, version)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7374,6 +7546,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/ca-bundles/{bundle}", wrapper.ChangeCABundle)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries", wrapper.ListPackageRegistries)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/package-registries", wrapper.CreatePackageRegistry)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/package-registries/{registry}/test", wrapper.TestPackageRegistry)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.DeletePackageRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.GetPackageRegistry)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.ChangePackageRegistry)
@@ -7409,6 +7582,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/igloo-presets/{id}", wrapper.DeleteIglooPreset)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/access-requests", wrapper.ListAccessRequestsToDecide)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/access-requests/{id}/decision", wrapper.DecideAccessRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/templates", wrapper.ListTemplates)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/templates/{template}/versions/{version}/status", wrapper.SetTemplateStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/overrides", wrapper.ListOverrides)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/overrides/{user}", wrapper.DeleteOverride)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/overrides/{user}", wrapper.GetOverride)
@@ -10939,6 +11114,70 @@ func (response ChangePackageRegistry422JSONResponse) VisitChangePackageRegistryR
 	return err
 }
 
+type TestPackageRegistryRequestObject struct {
+	Registry string `json:"registry"`
+}
+
+type TestPackageRegistryResponseObject interface {
+	VisitTestPackageRegistryResponse(w http.ResponseWriter) error
+}
+
+type TestPackageRegistry200JSONResponse RegistryTest
+
+func (response TestPackageRegistry200JSONResponse) VisitTestPackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestPackageRegistry401JSONResponse struct{ ErrorJSONResponse }
+
+func (response TestPackageRegistry401JSONResponse) VisitTestPackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestPackageRegistry403JSONResponse Error
+
+func (response TestPackageRegistry403JSONResponse) VisitTestPackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestPackageRegistry404JSONResponse Error
+
+func (response TestPackageRegistry404JSONResponse) VisitTestPackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListPermissionsRequestObject struct {
 }
 
@@ -12574,6 +12813,137 @@ func (response GetSystemStatus403JSONResponse) VisitGetSystemStatusResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTemplatesRequestObject struct {
+}
+
+type ListTemplatesResponseObject interface {
+	VisitListTemplatesResponse(w http.ResponseWriter) error
+}
+
+type ListTemplates200JSONResponse struct {
+	Templates []TemplateVersion `json:"templates"`
+}
+
+func (response ListTemplates200JSONResponse) VisitListTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTemplates401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListTemplates401JSONResponse) VisitListTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTemplates403JSONResponse Error
+
+func (response ListTemplates403JSONResponse) VisitListTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTemplateStatusRequestObject struct {
+	Template string `json:"template"`
+	Version  string `json:"version"`
+	Body     *SetTemplateStatusJSONRequestBody
+}
+
+type SetTemplateStatusResponseObject interface {
+	VisitSetTemplateStatusResponse(w http.ResponseWriter) error
+}
+
+type SetTemplateStatus200JSONResponse TemplateVersion
+
+func (response SetTemplateStatus200JSONResponse) VisitSetTemplateStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTemplateStatus401JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetTemplateStatus401JSONResponse) VisitSetTemplateStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTemplateStatus403JSONResponse Error
+
+func (response SetTemplateStatus403JSONResponse) VisitSetTemplateStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTemplateStatus404JSONResponse Error
+
+func (response SetTemplateStatus404JSONResponse) VisitSetTemplateStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTemplateStatus422JSONResponse Error
+
+func (response SetTemplateStatus422JSONResponse) VisitSetTemplateStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -16402,6 +16772,9 @@ type StrictServerInterface interface {
 	// ChangePackageRegistry Replace a package registry.
 	// (PUT /api/admin/package-registries/{registry})
 	ChangePackageRegistry(ctx context.Context, request ChangePackageRegistryRequestObject) (ChangePackageRegistryResponseObject, error)
+	// TestPackageRegistry Test a registry's connection.
+	// (POST /api/admin/package-registries/{registry}/test)
+	TestPackageRegistry(ctx context.Context, request TestPackageRegistryRequestObject) (TestPackageRegistryResponseObject, error)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(ctx context.Context, request ListPermissionsRequestObject) (ListPermissionsResponseObject, error)
@@ -16477,6 +16850,12 @@ type StrictServerInterface interface {
 	// GetSystemStatus The platform's health, versions and background workers.
 	// (GET /api/admin/system-status)
 	GetSystemStatus(ctx context.Context, request GetSystemStatusRequestObject) (GetSystemStatusResponseObject, error)
+	// ListTemplates List every template version.
+	// (GET /api/admin/templates)
+	ListTemplates(ctx context.Context, request ListTemplatesRequestObject) (ListTemplatesResponseObject, error)
+	// SetTemplateStatus Mark a template version current, deprecated or blocked.
+	// (PUT /api/admin/templates/{template}/versions/{version}/status)
+	SetTemplateStatus(ctx context.Context, request SetTemplateStatusRequestObject) (SetTemplateStatusResponseObject, error)
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
@@ -18096,6 +18475,32 @@ func (sh *strictHandler) ChangePackageRegistry(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// TestPackageRegistry operation middleware
+func (sh *strictHandler) TestPackageRegistry(w http.ResponseWriter, r *http.Request, registry string) {
+	var request TestPackageRegistryRequestObject
+
+	request.Registry = registry
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TestPackageRegistry(ctx, request.(TestPackageRegistryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TestPackageRegistry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TestPackageRegistryResponseObject); ok {
+		if err := validResponse.VisitTestPackageRegistryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListPermissions operation middleware
 func (sh *strictHandler) ListPermissions(w http.ResponseWriter, r *http.Request) {
 	var request ListPermissionsRequestObject
@@ -18763,6 +19168,64 @@ func (sh *strictHandler) GetSystemStatus(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetSystemStatusResponseObject); ok {
 		if err := validResponse.VisitGetSystemStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTemplates operation middleware
+func (sh *strictHandler) ListTemplates(w http.ResponseWriter, r *http.Request) {
+	var request ListTemplatesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTemplates(ctx, request.(ListTemplatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTemplates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTemplatesResponseObject); ok {
+		if err := validResponse.VisitListTemplatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetTemplateStatus operation middleware
+func (sh *strictHandler) SetTemplateStatus(w http.ResponseWriter, r *http.Request, template string, version string) {
+	var request SetTemplateStatusRequestObject
+
+	request.Template = template
+	request.Version = version
+
+	var body SetTemplateStatusJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetTemplateStatus(ctx, request.(SetTemplateStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetTemplateStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetTemplateStatusResponseObject); ok {
+		if err := validResponse.VisitSetTemplateStatusResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

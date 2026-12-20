@@ -3064,6 +3064,36 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/package-registries/{registry}/test:
+    post:
+      operationId: testPackageRegistry
+      summary: Test a registry's connection.
+      description: |
+        Needs `catalog.registries.manage`; no recent sign-in, because it changes
+        nothing. Iglu, the igloos' gateway, asks the registry's index for a known
+        address (pip `pip/`, npm `-/ping`, cargo `config.json`, …), without
+        credentials and without following redirects, trusting the system CAs
+        and the registry's CA bundle. Audited as `package_registry.test`.
+      tags: [admin]
+      parameters:
+        - name: registry
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: What the test found; a failed test is still a 200.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistryTest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/package-registries/{registry}:
     get:
       operationId: getPackageRegistry
@@ -4133,6 +4163,82 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/templates:
+    get:
+      operationId: listTemplates
+      summary: List every template version.
+      description: |
+        Needs `policies.read` for any part of the organisation, so policy
+        editors can see what `igloos.allowed_templates` chooses from. By
+        template, newest build first, with how many igloos are on each version
+        (spec §12.7).
+      tags: [admin]
+      responses:
+        "200":
+          description: The template versions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [templates]
+                properties:
+                  templates:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TemplateVersion"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/templates/{template}/versions/{version}/status:
+    put:
+      operationId: setTemplateStatus
+      summary: Mark a template version current, deprecated or blocked.
+      description: |
+        Needs `catalog.templates.manage` and a sign-in from the last few
+        minutes. `deprecated` warns people and still allows new igloos;
+        `blocked` refuses new igloos, and igloos on the version are saved and
+        stopped after `igloos.blocked_template_grace_days` (spec §12.7). The
+        grace period counts from the first time the version was blocked and
+        starts again if it is unblocked and blocked later.
+      tags: [admin]
+      parameters:
+        - name: template
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status:
+                  $ref: "#/components/schemas/TemplateStatus"
+      responses:
+        "200":
+          description: The version as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TemplateVersion"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/overrides:
     get:
       operationId: listOverrides
@@ -4660,6 +4766,42 @@ components:
           description: Igloo setting key → chosen value, as for validate-settings.
           maxProperties: 200
           additionalProperties: true
+    TemplateStatus:
+      type: string
+      enum: [current, deprecated, blocked]
+    TemplateVersion:
+      type: object
+      description: One built version of an igloo template (spec §12.7).
+      required: [id, version, name, description, flavour, status, vmid, built_at, agent_version, igloos]
+      properties:
+        id:
+          type: string
+        version:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        flavour:
+          type: string
+        status:
+          $ref: "#/components/schemas/TemplateStatus"
+        vmid:
+          type: integer
+          description: The template container on Proxmox.
+        built_at:
+          type: string
+          format: date-time
+        agent_version:
+          type: string
+          description: The agent in the template; empty when the build did not record it.
+        blocked_at:
+          type: string
+          format: date-time
+          description: When the version was blocked; absent unless it is blocked.
+        igloos:
+          type: integer
+          description: How many igloos were built from this version.
     IglooPreset:
       type: object
       required: [id, name, template_id, settings, updated_at]
@@ -6340,6 +6482,49 @@ components:
         notes:
           type: string
           maxLength: 2000
+    RegistryTest:
+      type: object
+      description: What test connection found (spec §9.1).
+      required: [url, reachable, status, latency_ms, error]
+      properties:
+        url:
+          type: string
+          description: The address asked for.
+        reachable:
+          type: boolean
+          description: The registry answered over HTTP.
+        status:
+          type: integer
+          description: The HTTP status, 0 when there was no answer.
+        latency_ms:
+          type: integer
+        error:
+          type: string
+          description: Why there was no answer; empty when there was one.
+        tls:
+          $ref: "#/components/schemas/RegistryTLS"
+    RegistryTLS:
+      type: object
+      description: The registry's certificate, absent over plain http.
+      required: [version, cipher, subject, issuer, not_after, verified, problem]
+      properties:
+        version:
+          type: string
+        cipher:
+          type: string
+        subject:
+          type: string
+        issuer:
+          type: string
+        not_after:
+          type: string
+          format: date-time
+        verified:
+          type: boolean
+          description: The certificate chains to a system CA or the registry's CA bundle, for its host.
+        problem:
+          type: string
+          description: Why it is not trusted; empty when it is.
     PackageRegistry:
       type: object
       description: A package source igloos use through registry profiles (spec §9.1).

@@ -366,3 +366,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - `GET /api/igloos/{id}/timeline` lists what happened to an igloo, newest first: actions
   and who asked, how they ended, settings edits, changes the reconcile loop applied,
   clones and failures.
+- Admins can list every template version with the igloos on it and mark a version
+  current, deprecated or blocked (`/api/admin/templates`). See
+  [Template versions](docs/admin/templates.md).
