@@ -1242,6 +1242,28 @@ func (q *Queries) SetTemplateEnrolKey(ctx context.Context, arg SetTemplateEnrolK
 	return err
 }
 
+const setTemplateStatus = `-- name: SetTemplateStatus :one
+UPDATE templates t SET status = $1,
+    blocked_at = CASE WHEN $1 = 'blocked' THEN coalesce(t.blocked_at, now()) END
+FROM (SELECT status FROM templates WHERE id = $2 AND version = $3 FOR UPDATE) was
+WHERE t.id = $2 AND t.version = $3
+RETURNING was.status AS was
+`
+
+type SetTemplateStatusParams struct {
+	Status  string
+	ID      string
+	Version string
+}
+
+// The grace period of a blocked version counts from when it was first blocked.
+func (q *Queries) SetTemplateStatus(ctx context.Context, arg SetTemplateStatusParams) (string, error) {
+	row := q.db.QueryRow(ctx, setTemplateStatus, arg.Status, arg.ID, arg.Version)
+	var was string
+	err := row.Scan(&was)
+	return was, err
+}
+
 const stuckIgloos = `-- name: StuckIgloos :many
 SELECT id, status, owner_id FROM igloos
 WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'stopping', 'saving', 'restoring', 'deleting')
@@ -1313,6 +1335,60 @@ func (q *Queries) TemplateCodeServers(ctx context.Context) ([]TemplateCodeServer
 	for rows.Next() {
 		var i TemplateCodeServersRow
 		if err := rows.Scan(&i.ID, &i.Version, &i.CodeServer); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const templateVersions = `-- name: TemplateVersions :many
+SELECT t.id, t.version, t.name, t.description, t.flavour, t.status, t.vmid, t.built_at, t.agent_version, t.blocked_at,
+       (SELECT count(*) FROM igloos i WHERE i.template_id = t.id AND i.template_version = t.version) AS igloos
+FROM templates t ORDER BY t.id, t.built_at DESC, t.version DESC
+`
+
+type TemplateVersionsRow struct {
+	ID           string
+	Version      string
+	Name         string
+	Description  string
+	Flavour      string
+	Status       string
+	Vmid         int32
+	BuiltAt      pgtype.Timestamptz
+	AgentVersion string
+	BlockedAt    pgtype.Timestamptz
+	Igloos       int64
+}
+
+// Every template version, newest build first within a template, with the
+// igloos built from it (spec §12.7).
+func (q *Queries) TemplateVersions(ctx context.Context) ([]TemplateVersionsRow, error) {
+	rows, err := q.db.Query(ctx, templateVersions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TemplateVersionsRow
+	for rows.Next() {
+		var i TemplateVersionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Version,
+			&i.Name,
+			&i.Description,
+			&i.Flavour,
+			&i.Status,
+			&i.Vmid,
+			&i.BuiltAt,
+			&i.AgentVersion,
+			&i.BlockedAt,
+			&i.Igloos,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

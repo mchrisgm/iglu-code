@@ -2408,6 +2408,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List every template version.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can see what `igloos.allowed_templates` chooses from. By
+         *     template, newest build first, with how many igloos are on each version
+         *     (spec §12.7).
+         */
+        get: operations["listTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/templates/{template}/versions/{version}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a template version current, deprecated or blocked.
+         * @description Needs `catalog.templates.manage` and a sign-in from the last few
+         *     minutes. `deprecated` warns people and still allows new igloos;
+         *     `blocked` refuses new igloos, and igloos on the version are saved and
+         *     stopped after `igloos.blocked_template_grace_days` (spec §12.7). The
+         *     grace period counts from the first time the version was blocked and
+         *     starts again if it is unblocked and blocked later.
+         */
+        put: operations["setTemplateStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/overrides": {
         parameters: {
             query?: never;
@@ -2605,6 +2653,30 @@ export interface components {
             settings: {
                 [key: string]: unknown;
             };
+        };
+        /** @enum {string} */
+        TemplateStatus: "current" | "deprecated" | "blocked";
+        /** @description One built version of an igloo template (spec §12.7). */
+        TemplateVersion: {
+            id: string;
+            version: string;
+            name: string;
+            description: string;
+            flavour: string;
+            status: components["schemas"]["TemplateStatus"];
+            /** @description The template container on Proxmox. */
+            vmid: number;
+            /** Format: date-time */
+            built_at: string;
+            /** @description The agent in the template; empty when the build did not record it. */
+            agent_version: string;
+            /**
+             * Format: date-time
+             * @description When the version was blocked; absent unless it is blocked.
+             */
+            blocked_at?: string;
+            /** @description How many igloos were built from this version. */
+            igloos: number;
         };
         IglooPreset: {
             /** Format: uuid */
@@ -7477,6 +7549,63 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        templates: components["schemas"]["TemplateVersion"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    setTemplateStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    status: components["schemas"]["TemplateStatus"];
+                };
+            };
+        };
+        responses: {
+            /** @description The version as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateVersion"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };
     };
