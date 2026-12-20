@@ -99,7 +99,7 @@ func TestTheConsoleFollowsLogsItsViewerMayRead(t *testing.T) {
 	}
 	var refused, logged bool
 	deadline := time.Now().Add(5 * time.Second)
-	for !(refused && logged) && time.Now().Before(deadline) {
+	for (!refused || !logged) && time.Now().Before(deadline) {
 		_, _ = fmt.Fprintf(ring, `{"level":"INFO","event":"test.line","msg":"hello"}`+"\n")
 		var m message
 		if err := wsjson.Read(t.Context(), conn, &m); err != nil {

@@ -20,7 +20,7 @@ const (
 	pruneEvery = time.Hour
 )
 
-// Levels, lowest first.
+// Levels lists the log levels, lowest first.
 var Levels = []string{"DEBUG", "INFO", "WARN", "ERROR"}
 
 // AtLeast is level and the levels above it; all of them for "" or an
