@@ -50,6 +50,7 @@ type Proxy struct {
 	BytesPerSecond float64
 
 	limits limits
+	open   openConns
 }
 
 const dialTimeout = 10 * time.Second
@@ -109,6 +110,10 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release() // tunnel and forward return once the connection is over
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	defer p.open.add(&open{src: src.Addr().Unmap(), ig: ig, host: host, port: port, stop: stop})()
+	r = r.WithContext(ctx)
 	to := upstream{ig: ig, host: host, addrs: addrs, port: port, bandwidth: bandwidth}
 	if r.Method == http.MethodConnect {
 		p.tunnel(w, r, to)
@@ -195,6 +200,12 @@ func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, to upstream) {
 		_ = down.Close()
 		return
 	}
+	// Recheck ends the tunnel by cancelling its context; so does its own end.
+	go func() {
+		<-r.Context().Done()
+		_ = up.Close()
+		_ = down.Close()
+	}()
 	done := make(chan struct{}, 2)
 	pipe := func(dst net.Conn, src io.Reader) {
 		_, _ = io.Copy(dst, src)

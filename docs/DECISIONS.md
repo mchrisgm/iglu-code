@@ -3979,3 +3979,16 @@ with §18 (P2), which is what it serves.
   directions together**, with a token bucket (`golang.org/x/time/rate`, the Go
   team's) of one second's worth, at least 64 KiB so a copy buffer always fits.
   Both values must be whole numbers of at least 1; there is no "unlimited".
+
+## D-161: ending connections that are no longer allowed (§7.5)
+
+- **A recheck every 30 seconds**, not a push from every place that changes settings,
+  entitlements or an igloo's state: one loop covers them all, including a quarantine
+  or a policy change, and new connections are already checked at once.
+- **It asks the same questions as a new request**: the igloo behind the source
+  address, then its rules for the host and port. An address that now belongs to no
+  running igloo, or to another one, ends the connection as `unknown_igloo`.
+- **An ended connection is a refusal**: logged and audited as `egress.deny` with the
+  reason, like a new one.
+- **A lookup that fails leaves the connection to the next pass** rather than cutting
+  every tunnel when the database blinks; new requests still fail closed.

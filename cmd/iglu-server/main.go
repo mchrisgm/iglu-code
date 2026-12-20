@@ -472,6 +472,8 @@ func run(ctx context.Context) error {
 				slog.Error("egress: the last usage flush failed", "error", err.Error())
 			}
 		}()
+		// Open connections end within half a minute once they are no longer allowed.
+		go monitor.Every(ctx, "egress-recheck", 30*time.Second, nil, proxy.Recheck)
 		monitor.Register("egress")
 		go func() {
 			monitor.Up("egress", true)
