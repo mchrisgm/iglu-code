@@ -156,3 +156,45 @@ func TestGenerateInstallsTheCABundlesOfTheRegistriesUsed(t *testing.T) {
 		t.Errorf("no bundle, yet %s", env)
 	}
 }
+
+// aptKey is a throwaway ed25519 public key made with gpg for these tests.
+const aptKey = `-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mDMEayfE0xYJKwYBBAHaRw8BAQdAFwgS7SySod6ppUk8UMOO2VNCDNyujO0ttMKG
+ZwNwQuq0G0Zpcm0gYXB0IDxhcHRAZmlybS5leGFtcGxlPoiTBBMWCgA7FiEEpmKo
+GH1PJgQfHX/dZl8uMpYgf/UFAmsnxNMCGwMFCwkIBwICIgIGFQoJCAsCBBYCAwEC
+HgcCF4AACgkQZl8uMpYgf/VqsQEAvmofmehvCrsa62RsapA8WD0+ebzbXrObtqGZ
+z7QwyMgBAP9bDCt2Y93U9Y8HP8w3gmHq63Rs+XeG7hKxSOzKQuYJ
+=qbvD
+-----END PGP PUBLIC KEY BLOCK-----
+`
+
+func TestGenerateWritesEachProfilesAptKey(t *testing.T) {
+	regs := []Registry{reg("deb", "apt", "https://apt.firm.example/debian"), reg("deb-ml", "apt", "https://ml.firm.example/debian")}
+	files := filesByPath(Generate([]Profile{
+		{ID: "firm", Name: "Firm", Version: 1, Entries: map[string][]string{"apt": {"deb"}}, Options: map[string]map[string]any{"apt": {"signing_key": aptKey}}},
+		{ID: "ml", Name: "ML", Version: 1, Entries: map[string][]string{"apt": {"deb-ml"}}, Options: map[string]map[string]any{"apt": {"signing_key": aptKey}}},
+	}, regs, nil))
+	for _, path := range []string{"/etc/apt/keyrings/iglu-firm.asc", "/etc/apt/keyrings/iglu-ml.asc"} {
+		if files[path] != aptKey || !agentapi.AptKeyPath.MatchString(path) {
+			t.Errorf("%s =\n%s", path, files[path])
+		}
+	}
+	sources := files["/etc/apt/sources.list.d/iglu.sources"]
+	if strings.Count(sources, "Signed-By: /etc/apt/keyrings/iglu-firm.asc /etc/apt/keyrings/iglu-ml.asc\n") != 2 {
+		t.Errorf("each stanza should name both keys:\n%s", sources)
+	}
+
+	// A key without an apt registry to use it is not written.
+	files = filesByPath(Generate([]Profile{{ID: "firm", Name: "Firm", Version: 1, Entries: map[string][]string{"pip": {"p"}},
+		Options: map[string]map[string]any{"apt": {"signing_key": aptKey}}}}, []Registry{reg("p", "pip", "https://p.example/simple/")}, nil))
+	for path := range files {
+		if strings.HasPrefix(path, "/etc/apt/") {
+			t.Errorf("wrote %s", path)
+		}
+	}
+
+	if !fits(kindKey, aptKey, nil) || fits(kindKey, strings.ReplaceAll(aptKey, "PUBLIC", "PRIVATE"), nil) || fits(kindKey, 1.0, nil) {
+		t.Error("the signing key option takes only an armored public key")
+	}
+}
