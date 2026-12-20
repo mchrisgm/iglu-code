@@ -34,6 +34,8 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 	exec(t, f.pool, "INSERT INTO notifications (user_id, kind, title) VALUES ($1, 'test.kind', 'Hello')", gone)
 	exec(t, f.pool, "INSERT INTO notification_mutes (user_id, kind) VALUES ($1, 'test.kind'), ($2, 'test.kind')", kept, gone)
 	exec(t, f.pool, "UPDATE users SET manager_user_id = $1 WHERE id = $2", gone, admin)
+	exec(t, f.pool, `INSERT INTO data_sources (slug, name, type, owner_user_ids, environment, classification, auth_modes_allowed, discoverable)
+		VALUES ('lab-db', 'Lab DB', 'postgres', ARRAY[$1::uuid, $2::uuid], 'dev', 'internal', '{service}', true)`, kept, gone)
 
 	renamed, err := f.Merge(ctx, admin, gone, kept)
 	if err != nil {
@@ -51,6 +53,7 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 		"SELECT count(*) FROM notifications WHERE user_id = $1":                                           1,
 		"SELECT count(*) FROM notification_mutes WHERE user_id = $1":                                      1,
 		"SELECT count(*) FROM users WHERE manager_user_id = $1":                                           1,
+		"SELECT cardinality(owner_user_ids) FROM data_sources WHERE $1 = ALL(owner_user_ids)":             1,
 	} {
 		if got := f.count(t, sql, kept); got != want {
 			t.Errorf("%s = %d, want %d", sql, got, want)

@@ -5424,3 +5424,39 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **Once per igloo and version** (`SendOnce` key `igloo:ID/update:VERSION`): a second
   newer version sends a second notice; nothing repeats.
 - **Info, and mutable.** It asks nothing urgent of the owner, unlike the blocked notice.
+
+## D-170: Data sources and data access (§8)
+
+Row 6 is one branch and one pull request. Its slices, each a commit:
+6a the catalogue (table, checks per type, network targets, `DATA_ALLOWED_CIDRS`);
+6b its admin API under change approval, Test connection, Disable, Who has access;
+6c the policy rules (selectors, restrict ceilings, firm guardrails, the explanation);
+6d grants and access requests for data; 6e the dialog's Data section and the igloo's
+Data tab (attach, detach, conditions); 6f delivery of databases, storage and APIs
+(`/apply-data`, firewall and proxy rules); 6g the data broker, the helpers and
+Profile → Data credentials; 6h drives through `iglu-hostd`; 6i hours windows,
+reporting and activity; 6j the admin pages.
+
+- **6a, one config struct for every type.** `datasources.Config` carries every type's
+  fields and `check` validates those its type uses, filling in the secure default
+  (SMB 3.1.1, `sslmode=verify-full`, `Encrypt=Strict`, `VERIFY_IDENTITY`, NFS 4.2).
+  One shape keeps the API schema, the form and the versioned history simple.
+- **6a, the slug is the handle.** Paths, rules (`slug:`) and igloo files name the
+  slug, so it and the type cannot change after creation; the uuid stays internal.
+- **6a, `DATA_ALLOWED_CIDRS`** is the global setting `data.allowed_cidrs`, empty by
+  default, which allows no direct target: an admin must name the data networks
+  before the first source. A target given as an address is checked when the source
+  is saved; a host name is checked when the gateway resolves it (6f). Sources
+  reached over HTTPS through the egress proxy (Snowflake, Databricks, Azure storage,
+  HTTP APIs) are host names on the proxy allowlist, not firewall rules, so the
+  guardrail, which is about private ranges, does not apply to them.
+- **6a, authentication per type.** Entra tokens only where Microsoft issues them
+  (Azure SQL via `mssql`, Snowflake, Databricks, Azure storage, APIs); anonymous only
+  for `http_api` and `nfs` (§8.2); Kerberos is not offered (§8.2). A service account
+  needs a Key Vault secret name, except NFS (the host mounts with `sec=sys`) and S3
+  with a role ARN.
+- **6a, `odbc_generic`** takes the host and port as their own fields, because the
+  firewall rule needs them and DSN keys differ per driver; DSN keys are plain words
+  and never carry `UID`, `PWD`, `User` or `Password`.
+- **6a, owners** are active Iglu users, at least one, because they approve requests.
+  A merge of two accounts replaces the merged one in every source's owners.

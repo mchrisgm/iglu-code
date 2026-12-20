@@ -73,6 +73,8 @@ var mergeMoves = []string{
 	"DELETE FROM igloo_presets p WHERE p.user_id = $1 AND EXISTS (SELECT 1 FROM igloo_presets k WHERE k.user_id = $2 AND k.name = p.name)",
 	"UPDATE igloo_presets SET user_id = $2 WHERE user_id = $1",
 	"UPDATE role_assignments SET principal_id = $2::text WHERE principal_type = 'user' AND principal_id = $1::text",
+	// Data source owners are an array of user ids, so no foreign key lists them.
+	"UPDATE data_sources SET owner_user_ids = ARRAY(SELECT DISTINCT unnest(array_replace(owner_user_ids, $1::uuid, $2::uuid))) WHERE $1::uuid = ANY(owner_user_ids)",
 	"UPDATE role_activations SET user_id = $2 WHERE user_id = $1",
 	"UPDATE change_requests SET author_id = $2 WHERE author_id = $1",
 	"UPDATE access_review_items SET subject_id = $2::text WHERE subject_type = 'override' AND subject_id = $1::text",

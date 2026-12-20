@@ -151,6 +151,31 @@ type ConfigSigningKey struct {
 	RetiredAt        pgtype.Timestamptz
 }
 
+type DataSource struct {
+	ID                    pgtype.UUID
+	Slug                  string
+	Name                  string
+	Description           string
+	Type                  string
+	OwnerUserIds          []pgtype.UUID
+	StewardGroupID        pgtype.UUID
+	Environment           string
+	Classification        string
+	ConfigJson            []byte
+	AuthModesAllowed      []string
+	SecretRefsJson        []byte
+	Discoverable          bool
+	BarrierSide           string
+	Tags                  []string
+	DocsUrl               string
+	ReviewDueAt           pgtype.Timestamptz
+	OwnerCanGrantDirectly bool
+	Enabled               bool
+	Version               int32
+	CreatedAt             pgtype.Timestamptz
+	UpdatedAt             pgtype.Timestamptz
+}
+
 type EgressSet struct {
 	ID          string
 	Name        string

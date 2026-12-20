@@ -1,0 +1,82 @@
+package datasources
+
+import (
+	"net/netip"
+	"slices"
+	"testing"
+)
+
+func TestEachTypeIsCheckedAndSaysWhereItConnects(t *testing.T) {
+	ok := []struct {
+		typ  string
+		c    Config
+		want []Target
+	}{
+		{"smb", Config{UNC: `\\files01.firm.example\research\shared`, SubpathsAllowed: []string{`\Quant`}}, []Target{{Host: "files01.firm.example", Port: 445}}},
+		{"nfs", Config{Server: "10.20.0.5", Export: "/exports/research", Options: []string{"ro", "nosuid"}}, []Target{{Host: "10.20.0.5", Port: 2049}}},
+		{"mssql", Config{Host: "sql01.firm.example", Database: "Trades"}, []Target{{Host: "sql01.firm.example", Port: 1433}}},
+		{"postgres", Config{Host: "10.30.1.9", Port: 6432, Database: "risk"}, []Target{{Host: "10.30.1.9", Port: 6432}}},
+		{"oracle", Config{Host: "ora.firm.example", ServiceName: "LEDGER"}, []Target{{Host: "ora.firm.example", Port: 1521}}},
+		{"odbc_generic", Config{Host: "kdb.firm.example", Port: 5001, Driver: "KDB ODBC", DSN: map[string]string{"Timeout": "30"}}, []Target{{Host: "kdb.firm.example", Port: 5001}}},
+		{"snowflake", Config{Account: "Firm-Prod"}, []Target{{Host: "firm-prod.snowflakecomputing.com", Port: 443, Proxied: true}}},
+		{"adls", Config{Account: "firmlake", Container: "curated"}, []Target{{Host: "firmlake.dfs.core.windows.net", Port: 443, Proxied: true}}},
+		{"s3", Config{Endpoint: "https://minio.firm.example:9000", Bucket: "research"}, []Target{{Host: "minio.firm.example", Port: 9000}}},
+		{"http_api", Config{BaseURLs: []string{"https://api.vendor.example/v1", "https://api.vendor.example/v2"}}, []Target{{Host: "api.vendor.example", Port: 443, Proxied: true}}},
+	}
+	for _, tc := range ok {
+		c := tc.c
+		got, p := check(tc.typ, &c)
+		if p != nil || !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %v, %v; want %v", tc.typ, got, p, tc.want)
+		}
+	}
+
+	// Defaults are the secure choice.
+	smb := Config{UNC: `\\f\s`}
+	pg := Config{Host: "h", Database: "d"}
+	ms := Config{Host: "h", Database: "d"}
+	check("smb", &smb)
+	check("postgres", &pg)
+	check("mssql", &ms)
+	if smb.MinDialect != "3.1.1" || pg.SSLMode != "verify-full" || ms.Encrypt != "Strict" {
+		t.Errorf("defaults: smb %q, postgres %q, mssql %q", smb.MinDialect, pg.SSLMode, ms.Encrypt)
+	}
+
+	bad := []struct {
+		typ, field string
+		c          Config
+	}{
+		{"smb", "config.unc", Config{UNC: `\\files01\research\..\hr`}},
+		{"smb", "config.unc", Config{UNC: `\\files01\re,search`}}, // a comma would add mount options
+		{"smb", "config.min_dialect", Config{UNC: `\\f\s`, MinDialect: "2.1"}},
+		{"nfs", "config.options", Config{Server: "f", Export: "/e", Options: []string{"exec"}}},
+		{"mssql", "config.encrypt", Config{Host: "h", Database: "d", Encrypt: "Optional"}},
+		{"postgres", "config.sslmode", Config{Host: "h", Database: "d", SSLMode: "disable"}},
+		{"odbc_generic", "config.dsn", Config{Host: "h", Port: 1, Driver: "x", DSN: map[string]string{"PWD": "hunter2"}}},
+		{"s3", "config.endpoint", Config{Endpoint: "http://minio:9000", Bucket: "b"}},
+		{"http_api", "config.base_urls", Config{BaseURLs: []string{"https://me:pw@api.example"}}}, //nolint:gosec // G101: a refused address, no secret
+		{"mysql", "config.host", Config{Host: "db; rm -rf /", Database: "d"}},
+	}
+	for _, tc := range bad {
+		c := tc.c
+		if _, p := check(tc.typ, &c); p == nil || p.Field != tc.field {
+			t.Errorf("%s %+v: %v, want a problem on %s", tc.typ, tc.c, p, tc.field)
+		}
+	}
+}
+
+func TestDirectTargetsMustBeInsideTheDataNetworks(t *testing.T) {
+	allowed := []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")}
+	targets := []Target{
+		{Host: "10.20.3.4", Port: 1433},
+		{Host: "10.99.0.1", Port: 5432},
+		{Host: "sql.firm.example", Port: 1433},       // checked when resolved
+		{Host: "52.1.2.3", Port: 443, Proxied: true}, // the egress proxy's business
+	}
+	if got := Outside(targets, allowed); !slices.Equal(got, []string{"10.99.0.1:5432"}) {
+		t.Errorf("Outside = %v", got)
+	}
+	if got := Outside(targets[:1], nil); len(got) != 1 {
+		t.Errorf("no networks should allow nothing: %v", got)
+	}
+}

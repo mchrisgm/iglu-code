@@ -1374,6 +1374,23 @@ Extra domains. Further domains an igloo may reach in allowlist mode.
 
 ## Data access
 
+### `data.allowed_cidrs`
+
+Networks data sources may be in. Every data source's servers must lie inside these networks, so nobody can grant a whole private range. Sources reached over HTTPS through the egress proxy are checked by host name instead. Empty allows none.
+
+| | |
+|---|---|
+| Type | list of cidr |
+| Default | `[]` |
+| Subcategory | Guardrails |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `DATA_ALLOWED_CIDRS` environment variable |
+
 ### `data.data_access`
 
 Data access rules. Which data sources a person may attach, how, and under what conditions. Each rule names its sources with a selector such as slug:trades-uat or env:uat&class:internal; a restricted source is matched only by its slug. Rules are kept apart: any rule whose conditions an igloo meets may be used.

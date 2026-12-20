@@ -585,6 +585,23 @@ var globalSettings = []Definition{
 		Restart:     RestartNone,
 		Since:       "0.1.0",
 	},
+	{
+		Key:   "data.allowed_cidrs",
+		Label: "Networks data sources may be in",
+		Help: "Every data source's servers must lie inside these networks, so nobody can grant a whole private range. " +
+			"Sources reached over HTTPS through the egress proxy are checked by host name instead. Empty allows none.",
+		Type:        TypeList,
+		Elem:        TypeCIDR,
+		Default:     []string{},
+		Category:    "data_access",
+		Subcategory: "Guardrails",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		FourEyes:    &yes, // a wide network opens every data source path in it
+		Since:       "0.1.0",
+		EnvSeed:     "DATA_ALLOWED_CIDRS",
+	},
 }
 
 var (
