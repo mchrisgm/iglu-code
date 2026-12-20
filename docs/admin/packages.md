@@ -145,6 +145,7 @@ in no snapshot, backup or template, and `packages.env` points the tools at them:
 | `/run/iglu/creds/gradle` | Gradle, through the init script at each build | none | `basic` becomes `username=…` and `password=…` (a properties file); Gradle takes no token |
 | `/run/iglu/creds/maven` | Maven, through `/etc/maven/settings.xml`, which becomes a link to it | none | the whole global settings: the mirror plus a `<server>` with the same id, `basic` only |
 | `/run/iglu/creds/nuget` | NuGet, through `/etc/opt/NuGet/Config/NuGet.Config`, which becomes a link to it | none | the whole computer-level config: the sources plus `packageSourceCredentials` with `Username` and `ClearTextPassword`, `basic` only |
+| `/run/iglu/creds/apt` | apt, through `/etc/apt/auth.conf.d/iglu.conf`, which becomes a link to it | none | `basic` becomes `machine <scheme>://<host>/<path> login … password …`; `netrc` is written as it is (name the machine with its scheme for an `http` registry); apt takes no token. The file has no header, as apt has no comments |
 | `/run/iglu/creds/cargo` | cargo, through `credential-provider = "cargo:token-from-stdout cat /run/iglu/creds/cargo"` | none | `bearer` is the token as it is; `basic` becomes `Basic` and `user:password` in base64. The registry's `config.json` must say `"auth-required": true` |
 
 A registry's secret reaches an igloo only when the owner is entitled to it: some
@@ -158,7 +159,8 @@ keep credentials inside their settings, so when a profile's Maven or NuGet regis
 has `auth` the settings file in `/etc` is a link to the copy on tmpfs, readable only
 by `dev`. Debian's Maven reads `/etc/maven/settings.xml` as its global settings; a
 Maven installed another way (SDKMAN, `mvnw`) reads its own and gets neither the
-mirror nor the credentials. apt credentials come later (STATUS row 4e3c).
+mirror nor the credentials. apt uses every registry's credentials; it reads them as root
+before dropping to its `_apt` user, so the file on tmpfs needs no other owner.
 
 The new-igloo dialog shows a profile the person is entitled to, but whose registry
 secret they may not use, greyed out with the reason ("Needs credentials for Trades

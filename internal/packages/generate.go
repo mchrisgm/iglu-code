@@ -63,6 +63,9 @@ func Generate(profiles []Profile, registries []Registry, bundles []CABundle) []F
 	if rs := p.entries["apt"]; len(rs) > 0 {
 		add("/etc/apt/sources.list.d/iglu.sources", hash, p.aptSources(rs))
 		files = append(files, p.aptKeys...)
+		if len(p.authed("apt")) > 0 {
+			files = append(files, File{Path: agentapi.AptAuth, Link: agentapi.CredsDir + "/apt"})
+		}
 	}
 	if rs := p.entries["conda"]; len(rs) > 0 {
 		add("/etc/conda/.condarc", hash, p.condarc(rs))
@@ -78,7 +81,7 @@ func Generate(profiles []Profile, registries []Registry, bundles []CABundle) []F
 		add(agentapi.GradleInit, "// "+p.header+"\n", gradleInit(rs[0], p.text("gradle", "mirror_of", "*")))
 	}
 	if rs := p.entries["nuget"]; len(rs) > 0 {
-		if len(p.nugetNeeds()) > 0 {
+		if len(p.authed("nuget")) > 0 {
 			files = append(files, File{Path: "/etc/opt/NuGet/Config/NuGet.Config", Link: agentapi.CredsDir + "/nuget"})
 		} else {
 			add("/etc/opt/NuGet/Config/NuGet.Config", "<!-- "+p.header+" -->\n", nugetConfig(rs, ""))

@@ -4383,6 +4383,17 @@ with §18 (P2), which is what it serves.
   config reference); a leading digit is encoded `_x0031_` as XmlConvert does. Both
   take `basic` only. apt splits off as 4e3c, because apt reads its auth files as
   root and `_apt`, which needs checking.
+- **4e3c, apt**: checked on apt 2.8 with strace: the download method opens
+  `/etc/apt/auth.conf.d/*.conf` as root, then drops to `_apt`, and follows a symbolic
+  link. So `/etc/apt/auth.conf.d/iglu.conf` links to `/run/iglu/creds/apt` like
+  Maven's settings (the agent's third `PackageLinks` entry). Each entry names the
+  machine as `scheme://host[:port]/path`: without the scheme apt matches https only
+  (it warns and skips an http match), and the path keeps the login to that
+  repository. Checked end to end against a local server: apt sent the Basic header.
+  The same run showed apt has no comment syntax (it read the words of a `#` line as
+  tokens and matched a `machine` in it), so the file has no header line. `basic`
+  becomes `machine … login … password …`; `netrc` is written as it is; apt takes no
+  bearer token.
 
 ## D-200: Migrations may land out of number order (§15.4, §27)
 

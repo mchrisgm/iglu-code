@@ -226,3 +226,50 @@ func TestMavenAndNuGetSettingsWithCredentialsMoveToTmpfs(t *testing.T) {
 		t.Errorf("masked maven:\n%s", masked["maven"])
 	}
 }
+
+func TestAptCredentialsGoToAuthConfDOnTmpfsWithoutAComment(t *testing.T) {
+	regs := []Registry{
+		authed(reg("deb", "apt", "https://nexus.firm.example/repository/debian/"), "basic", "nexus-deb"),
+		authed(reg("deb-int", "apt", "http://apt.internal.example:8081/debian"), "netrc", "apt-netrc"),
+		authed(reg("deb-tok", "apt", "https://tok.firm.example/debian"), "bearer", "apt-tok"),
+		reg("deb-open", "apt", "https://deb.debian.org/debian"),
+	}
+	p := Profile{Name: "Debian", Version: 2, Entries: map[string][]string{"apt": {"deb", "deb-int", "deb-tok", "deb-open"}}}
+	var link File
+	for _, f := range Generate([]Profile{p}, regs, nil) {
+		if f.Path == "/etc/apt/auth.conf.d/iglu.conf" {
+			link = f
+		}
+	}
+	if link.Link != agentapi.CredsDir+"/apt" || link.Content != "" {
+		t.Fatalf("auth.conf.d file = %+v", link)
+	}
+	if ids := len(CredentialNeeds([]Profile{p}, regs)); ids != 3 {
+		t.Errorf("needs %d registries, want the 3 with auth", ids)
+	}
+
+	creds, problems := Credentials([]Profile{p}, regs, map[string]string{
+		"deb": "svc:pw", "deb-int": "machine http://apt.internal.example:8081/debian login ann password tok\n", "deb-tok": "t0k",
+	})
+	got := credsByName(creds)["apt"]
+	// apt reads every word as a token, comments included, so the file has
+	// no header; the scheme lets an http registry match, and the path
+	// keeps the entry to that repository.
+	want := "machine https://nexus.firm.example/repository/debian login svc password pw\nmachine http://apt.internal.example:8081/debian login ann password tok\n"
+	if got != want {
+		t.Errorf("apt creds:\n%q\nwant\n%q", got, want)
+	}
+	if problems["deb-tok"] == nil || len(problems) != 1 {
+		t.Errorf("problems %v: apt takes no bearer token", problems)
+	}
+	if masked := credsByName(MaskedCredentials([]Profile{p}, regs))["apt"]; !strings.Contains(masked, "login ******** password ********") {
+		t.Errorf("masked apt:\n%s", masked)
+	}
+
+	// Without credentials there is nothing to link.
+	for _, f := range Generate([]Profile{p}, []Registry{regs[3]}, nil) {
+		if f.Path == "/etc/apt/auth.conf.d/iglu.conf" {
+			t.Errorf("auth file without credentials: %+v", f)
+		}
+	}
+}
