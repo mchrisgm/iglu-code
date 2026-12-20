@@ -25,6 +25,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/workers"
@@ -76,6 +77,8 @@ type Config struct {
 	CABundles *packages.CABundles
 	// Profiles reads and changes registry profiles (§9.2).
 	Profiles *packages.Profiles
+	// Runtimes reads and changes the runtime catalogue (§12.22).
+	Runtimes *runtimes.Service
 	// Overrides reads and changes user overrides (spec §5.1).
 	Overrides *overrides.Service
 	// AccessRequests keeps access requests and temporary grants (spec §5.5).
@@ -130,6 +133,7 @@ type Server struct {
 	registries     *packages.Registries
 	caBundles      *packages.CABundles
 	profiles       *packages.Profiles
+	runtimes       *runtimes.Service
 	overrides      *overrides.Service
 	accessRequests *accessrequests.Service
 	entitlements   *entitlements.Service
@@ -169,6 +173,7 @@ func New(cfg Config) *Server {
 		registries:     cfg.Registries,
 		caBundles:      cfg.CABundles,
 		profiles:       cfg.Profiles,
+		runtimes:       cfg.Runtimes,
 		overrides:      cfg.Overrides,
 		accessRequests: cfg.AccessRequests,
 		entitlements:   cfg.Entitlements,

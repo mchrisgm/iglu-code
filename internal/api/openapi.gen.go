@@ -456,6 +456,48 @@ func (e RoleAssignmentStatus) Valid() bool {
 	}
 }
 
+// Defines values for RuntimeStatus.
+const (
+	RuntimeStatusBlocked    RuntimeStatus = "blocked"
+	RuntimeStatusCurrent    RuntimeStatus = "current"
+	RuntimeStatusDeprecated RuntimeStatus = "deprecated"
+	RuntimeStatusSupported  RuntimeStatus = "supported"
+)
+
+// Valid indicates whether the value is a known member of the RuntimeStatus enum.
+func (e RuntimeStatus) Valid() bool {
+	switch e {
+	case RuntimeStatusBlocked:
+		return true
+	case RuntimeStatusCurrent:
+		return true
+	case RuntimeStatusDeprecated:
+		return true
+	case RuntimeStatusSupported:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RuntimeVersionKind.
+const (
+	Language RuntimeVersionKind = "language"
+	Tool     RuntimeVersionKind = "tool"
+)
+
+// Valid indicates whether the value is a known member of the RuntimeVersionKind enum.
+func (e RuntimeVersionKind) Valid() bool {
+	switch e {
+	case Language:
+		return true
+	case Tool:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SavePointKind.
 const (
 	Auto     SavePointKind = "auto"
@@ -1968,6 +2010,45 @@ type RoleRef struct {
 	Name string             `json:"name"`
 }
 
+// RuntimeStatus defines model for RuntimeStatus.
+type RuntimeStatus string
+
+// RuntimeVersion One language or tool version in the runtime catalogue (spec §12.22).
+type RuntimeVersion struct {
+	// ArtifactRef Where the artifact is in the runtime store.
+	ArtifactRef string `json:"artifact_ref"`
+
+	// BlockedAt When it was first blocked; its grace period counts from here. Absent unless blocked.
+	BlockedAt *time.Time `json:"blocked_at,omitempty"`
+
+	// EolDate Upstream's end-of-life date, when known.
+	EolDate *openapi_types.Date `json:"eol_date,omitempty"`
+
+	// Igloos How many igloos have it installed.
+	Igloos int                `json:"igloos"`
+	Kind   RuntimeVersionKind `json:"kind"`
+
+	// Lang The language or tool, such as python, node or ruff.
+	Lang  string `json:"lang"`
+	Notes string `json:"notes"`
+
+	// Published Offered to igloos (while current or supported). An imported version is not, until someone publishes it.
+	Published   bool                `json:"published"`
+	PublishedAt *time.Time          `json:"published_at,omitempty"`
+	PublishedBy *openapi_types.UUID `json:"published_by,omitempty"`
+
+	// Sha256 The artifact's SHA-256, checked against upstream's published checksum at import.
+	Sha256 string `json:"sha256"`
+
+	// SignatureOk Upstream signs this artifact and its signature checked out.
+	SignatureOk bool          `json:"signature_ok"`
+	Status      RuntimeStatus `json:"status"`
+	Version     string        `json:"version"`
+}
+
+// RuntimeVersionKind defines model for RuntimeVersion.Kind.
+type RuntimeVersionKind string
+
 // SavePoint defines model for SavePoint.
 type SavePoint struct {
 	Kind SavePointKind `json:"kind"`
@@ -2666,6 +2747,11 @@ type GetRoleImpactParams struct {
 	Parents     *[]openapi_types.UUID `form:"parents,omitempty" json:"parents,omitempty"`
 }
 
+// SetRuntimeStatusJSONBody defines body for SetRuntimeStatus for application/json ContentType.
+type SetRuntimeStatusJSONBody struct {
+	Status RuntimeStatus `json:"status"`
+}
+
 // ListSettingsParams defines parameters for ListSettings.
 type ListSettingsParams struct {
 	// Category A category id; without it, every setting.
@@ -2991,6 +3077,9 @@ type CreateRoleJSONRequestBody = RoleDraft
 // ChangeRoleJSONRequestBody defines body for ChangeRole for application/json ContentType.
 type ChangeRoleJSONRequestBody = RoleChange
 
+// SetRuntimeStatusJSONRequestBody defines body for SetRuntimeStatus for application/json ContentType.
+type SetRuntimeStatusJSONRequestBody SetRuntimeStatusJSONBody
+
 // ChangeSettingsJSONRequestBody defines body for ChangeSettings for application/json ContentType.
 type ChangeSettingsJSONRequestBody ChangeSettingsJSONBody
 
@@ -3254,6 +3343,12 @@ type ServerInterface interface {
 	// GetRoleImpact What a change to a custom role would do.
 	// (GET /api/admin/roles/{id}/impact)
 	GetRoleImpact(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params GetRoleImpactParams)
+	// ListRuntimes List the runtime catalogue.
+	// (GET /api/admin/runtimes)
+	ListRuntimes(w http.ResponseWriter, r *http.Request)
+	// SetRuntimeStatus Publish, deprecate or block a runtime version.
+	// (PUT /api/admin/runtimes/{lang}/{version}/status)
+	SetRuntimeStatus(w http.ResponseWriter, r *http.Request, lang string, version string)
 	// ListSettings The global value of every setting, or of one category's.
 	// (GET /api/admin/settings)
 	ListSettings(w http.ResponseWriter, r *http.Request, params ListSettingsParams)
@@ -5261,6 +5356,55 @@ func (siw *ServerInterfaceWrapper) GetRoleImpact(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetRoleImpact(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRuntimes operation middleware
+func (siw *ServerInterfaceWrapper) ListRuntimes(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRuntimes(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetRuntimeStatus operation middleware
+func (siw *ServerInterfaceWrapper) SetRuntimeStatus(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "lang" -------------
+	var lang string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "lang", r.PathValue("lang"), &lang, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lang", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "version" -------------
+	var version string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version", r.PathValue("version"), &version, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetRuntimeStatus(w, r, lang, version)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7386,6 +7530,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/access-requests", wrapper.ListAccessRequestsToDecide)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/access-requests/{id}/decision", wrapper.DecideAccessRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/templates", wrapper.ListTemplates)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes", wrapper.ListRuntimes)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/runtimes/{lang}/{version}/status", wrapper.SetRuntimeStatus)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/templates/{template}/versions/{version}/status", wrapper.SetTemplateStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/overrides", wrapper.ListOverrides)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/overrides/{user}", wrapper.DeleteOverride)
@@ -12116,6 +12262,137 @@ func (response GetRoleImpact422JSONResponse) VisitGetRoleImpactResponse(w http.R
 	return err
 }
 
+type ListRuntimesRequestObject struct {
+}
+
+type ListRuntimesResponseObject interface {
+	VisitListRuntimesResponse(w http.ResponseWriter) error
+}
+
+type ListRuntimes200JSONResponse struct {
+	Runtimes []RuntimeVersion `json:"runtimes"`
+}
+
+func (response ListRuntimes200JSONResponse) VisitListRuntimesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRuntimes401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListRuntimes401JSONResponse) VisitListRuntimesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRuntimes403JSONResponse Error
+
+func (response ListRuntimes403JSONResponse) VisitListRuntimesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRuntimeStatusRequestObject struct {
+	Lang    string `json:"lang"`
+	Version string `json:"version"`
+	Body    *SetRuntimeStatusJSONRequestBody
+}
+
+type SetRuntimeStatusResponseObject interface {
+	VisitSetRuntimeStatusResponse(w http.ResponseWriter) error
+}
+
+type SetRuntimeStatus200JSONResponse RuntimeVersion
+
+func (response SetRuntimeStatus200JSONResponse) VisitSetRuntimeStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRuntimeStatus401JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetRuntimeStatus401JSONResponse) VisitSetRuntimeStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRuntimeStatus403JSONResponse Error
+
+func (response SetRuntimeStatus403JSONResponse) VisitSetRuntimeStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRuntimeStatus404JSONResponse Error
+
+func (response SetRuntimeStatus404JSONResponse) VisitSetRuntimeStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRuntimeStatus422JSONResponse Error
+
+func (response SetRuntimeStatus422JSONResponse) VisitSetRuntimeStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListSettingsRequestObject struct {
 	Params ListSettingsParams
 }
@@ -16650,6 +16927,12 @@ type StrictServerInterface interface {
 	// GetRoleImpact What a change to a custom role would do.
 	// (GET /api/admin/roles/{id}/impact)
 	GetRoleImpact(ctx context.Context, request GetRoleImpactRequestObject) (GetRoleImpactResponseObject, error)
+	// ListRuntimes List the runtime catalogue.
+	// (GET /api/admin/runtimes)
+	ListRuntimes(ctx context.Context, request ListRuntimesRequestObject) (ListRuntimesResponseObject, error)
+	// SetRuntimeStatus Publish, deprecate or block a runtime version.
+	// (PUT /api/admin/runtimes/{lang}/{version}/status)
+	SetRuntimeStatus(ctx context.Context, request SetRuntimeStatusRequestObject) (SetRuntimeStatusResponseObject, error)
 	// ListSettings The global value of every setting, or of one category's.
 	// (GET /api/admin/settings)
 	ListSettings(ctx context.Context, request ListSettingsRequestObject) (ListSettingsResponseObject, error)
@@ -18775,6 +19058,64 @@ func (sh *strictHandler) GetRoleImpact(w http.ResponseWriter, r *http.Request, i
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRoleImpactResponseObject); ok {
 		if err := validResponse.VisitGetRoleImpactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRuntimes operation middleware
+func (sh *strictHandler) ListRuntimes(w http.ResponseWriter, r *http.Request) {
+	var request ListRuntimesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRuntimes(ctx, request.(ListRuntimesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRuntimes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRuntimesResponseObject); ok {
+		if err := validResponse.VisitListRuntimesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetRuntimeStatus operation middleware
+func (sh *strictHandler) SetRuntimeStatus(w http.ResponseWriter, r *http.Request, lang string, version string) {
+	var request SetRuntimeStatusRequestObject
+
+	request.Lang = lang
+	request.Version = version
+
+	var body SetRuntimeStatusJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetRuntimeStatus(ctx, request.(SetRuntimeStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetRuntimeStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetRuntimeStatusResponseObject); ok {
+		if err := validResponse.VisitSetRuntimeStatusResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

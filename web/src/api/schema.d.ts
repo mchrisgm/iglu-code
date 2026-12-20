@@ -2411,6 +2411,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/runtimes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the runtime catalogue.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can see what `runtimes.allowed` chooses from. Every language
+         *     and tool version in the catalogue (spec §12.22), languages first in a
+         *     fixed order, newest version first within each, with how many igloos
+         *     have it installed. A version is offered to igloos once published and
+         *     while current or supported.
+         */
+        get: operations["listRuntimes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/runtimes/{lang}/{version}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Publish, deprecate or block a runtime version.
+         * @description Needs `settings.manage` (the catalogue sits in Admin → Settings →
+         *     Languages, tools & code quality) and a sign-in from the last few minutes. Marking a version that is not yet published `current` or
+         *     `supported` publishes it (audited as `runtime.publish`); `blocked`
+         *     is audited as `runtime.block` and starts its grace period, counted
+         *     from the first time it was blocked (spec §12.22). Until change
+         *     approval (spec §13.1) exists the change applies at once.
+         */
+        put: operations["setRuntimeStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/templates/{template}/versions/{version}/status": {
         parameters: {
             query?: never;
@@ -2633,6 +2683,42 @@ export interface components {
             settings: {
                 [key: string]: unknown;
             };
+        };
+        /** @enum {string} */
+        RuntimeStatus: "current" | "supported" | "deprecated" | "blocked";
+        /** @description One language or tool version in the runtime catalogue (spec §12.22). */
+        RuntimeVersion: {
+            /** @description The language or tool, such as python, node or ruff. */
+            lang: string;
+            /** @enum {string} */
+            kind: "language" | "tool";
+            version: string;
+            status: components["schemas"]["RuntimeStatus"];
+            /** @description Offered to igloos (while current or supported). An imported version is not, until someone publishes it. */
+            published: boolean;
+            /** Format: date-time */
+            published_at?: string;
+            /** Format: uuid */
+            published_by?: string;
+            /** @description Where the artifact is in the runtime store. */
+            artifact_ref: string;
+            /** @description The artifact's SHA-256, checked against upstream's published checksum at import. */
+            sha256: string;
+            /** @description Upstream signs this artifact and its signature checked out. */
+            signature_ok: boolean;
+            /**
+             * Format: date
+             * @description Upstream's end-of-life date, when known.
+             */
+            eol_date?: string;
+            notes: string;
+            /**
+             * Format: date-time
+             * @description When it was first blocked; its grace period counts from here. Absent unless blocked.
+             */
+            blocked_at?: string;
+            /** @description How many igloos have it installed. */
+            igloos: number;
         };
         /** @enum {string} */
         TemplateStatus: "current" | "deprecated" | "blocked";
@@ -7467,6 +7553,63 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listRuntimes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The catalogue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        runtimes: components["schemas"]["RuntimeVersion"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    setRuntimeStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lang: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    status: components["schemas"]["RuntimeStatus"];
+                };
+            };
+        };
+        responses: {
+            /** @description The version as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeVersion"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     setTemplateStatus: {

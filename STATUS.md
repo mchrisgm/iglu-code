@@ -438,7 +438,14 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 17 | Secret scanning | §12.12 | |
 | 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | |
 | 19 | Pre-provisioning users by email, first-day tutorial paths | §4.2 | |
-| 20 | Languages and runtimes managed from the dashboard | §12.22 | |
+| 20 | Languages and runtimes managed from the dashboard | §12.22 | in progress (D-412) |
+| 20a | Runtime catalogue: table, list and publish/block API, mock catalogue | §12.22 | in review |
+| 20b | Runtime store and import (checksum, signature, scan) | §12.22 | |
+| 20c | Check for updates from upstream release indexes | §12.22 | |
+| 20d | Admin Runtimes page and report | §12.22 | |
+| 20e | Install in igloos (`POST /runtimes/apply`, mise), Languages picker, Jupyter kernels | §12.22 | |
+| 20f | Repo pins | §12.22 | |
+| 20g | Upgrades: staged patch rollout, opt-in minor upgrades, blocked grace | §12.22 | |
 | 21 | Workspace apps (JupyterLab, RStudio) | §12.15 | |
 | 22 | Iglu VS Code extension and JupyterLab sidebar | §12.20 | |
 | 23 | Firm code-quality hooks | §12.21 | |

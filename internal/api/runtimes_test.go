@@ -1,0 +1,61 @@
+package api
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/runtimes"
+)
+
+func TestTheRuntimeCatalogueIsListedAndPublishedByCatalogueAdmins(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol") // admin: settings.manage
+	frank := signIn(t, s, "microsoft", "frank") // policy admin: reads, publishes nothing
+	erin := signIn(t, s, "microsoft", "erin")   // auditor: reads, changes none
+	dave := signIn(t, s, "microsoft", "dave")   // no role
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO runtimes (lang, version, sha256, eol_date) VALUES
+			('python', '3.12.8', repeat('a', 64), '2028-10-31'), ('python', '3.13.1', '', NULL), ('ruff', '0.8.4', '', NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	const path = "/api/admin/runtimes"
+	const py = path + "/python/3.12.8/status"
+	expect := func(what, method, p, body string, who *http.Cookie, status int, code string) {
+		t.Helper()
+		rec := send(s, method, p, body, who)
+		if rec.Code != status || (code != "" && decode[Error](t, rec).Error != code) {
+			t.Errorf("%s: %s %s = %d %s, want %d %s", what, method, p, rec.Code, rec.Body, status, code)
+		}
+	}
+	expect("no role", http.MethodGet, path, "", dave, http.StatusForbidden, "forbidden")
+	if list := decode[ListRuntimes200JSONResponse](t, send(s, http.MethodGet, path, "", erin)); list.Runtimes == nil || len(list.Runtimes) != 0 {
+		t.Errorf("without a catalogue %+v", list)
+	}
+	s.runtimes = runtimes.New(pool)
+	expect("an auditor publishes", http.MethodPut, py, `{"status":"current"}`, erin, http.StatusForbidden, "forbidden")
+	expect("a policy admin publishes", http.MethodPut, py, `{"status":"current"}`, frank, http.StatusForbidden, "forbidden")
+
+	list := decode[ListRuntimes200JSONResponse](t, send(s, http.MethodGet, path, "", erin)).Runtimes
+	if len(list) != 3 || list[0].Version != "3.13.1" || list[1].Kind != Language || list[1].Published ||
+		list[1].EolDate == nil || list[1].EolDate.String() != "2028-10-31" || list[2].Kind != Tool {
+		t.Fatalf("an auditor lists %+v", list)
+	}
+
+	rec := send(s, http.MethodPut, py, `{"status":"current"}`, carol)
+	got := decode[RuntimeVersion](t, rec)
+	if rec.Code != http.StatusOK || got.Status != RuntimeStatusCurrent || !got.Published || got.PublishedAt == nil || got.PublishedBy == nil {
+		t.Fatalf("publish = %d %s", rec.Code, rec.Body)
+	}
+	expect("block", http.MethodPut, py, `{"status":"blocked"}`, carol, http.StatusOK, "")
+	expect("deprecate", http.MethodPut, py, `{"status":"deprecated"}`, carol, http.StatusOK, "")
+	expect("an unknown status", http.MethodPut, py, `{"status":"gone"}`, carol, http.StatusUnprocessableEntity, "invalid")
+	expect("a missing version", http.MethodPut, path+"/python/2.7/status", `{"status":"blocked"}`, carol, http.StatusNotFound, "not_found")
+
+	var actions string
+	if err := pool.QueryRow(t.Context(), `SELECT string_agg(action, ',' ORDER BY id) FROM audit_events WHERE target_type = 'runtime'`).Scan(&actions); err != nil {
+		t.Fatal(err)
+	}
+	if actions != "runtime.publish,runtime.block,runtime.status" {
+		t.Errorf("audit %s", actions)
+	}
+}

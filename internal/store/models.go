@@ -236,6 +236,14 @@ type IglooPreset struct {
 	UpdatedAt  pgtype.Timestamptz
 }
 
+type IglooRuntime struct {
+	IglooID     pgtype.UUID
+	Lang        string
+	Version     string
+	Source      string
+	InstalledAt pgtype.Timestamptz
+}
+
 type InternalCa struct {
 	ID        int16
 	CertPem   string
@@ -349,6 +357,22 @@ type RoleAssignment struct {
 type RoleParent struct {
 	RoleID       pgtype.UUID
 	ParentRoleID pgtype.UUID
+}
+
+type Runtime struct {
+	Lang            string
+	Version         string
+	Status          string
+	ArtifactRef     string
+	Sha256          string
+	SignatureOk     bool
+	EolDate         pgtype.Date
+	Notes           string
+	PublishedAt     pgtype.Timestamptz
+	PublishedBy     pgtype.UUID
+	ChangeRequestID pgtype.UUID
+	BlockedAt       pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
 }
 
 type ServerKey struct {

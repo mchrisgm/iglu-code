@@ -4524,3 +4524,27 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **Archived igloos do not move**: their container is gone. Restoring one first is
   the way (§12.8).
 
+## D-412: Runtime catalogue, the slices and the first choices (§12.22)
+
+- **Slices.** 20a the catalogue (table, list and status API, mock catalogue); 20b the
+  runtime store and import (download, checksum and signature check, scan, encrypted
+  store served on the internal listener); 20c "Check for updates" from the upstream
+  release indexes, with a fake index in mock mode; 20d the admin Runtimes page and its
+  report; 20e the agent's `POST /runtimes/apply` with mise, the Languages picker and
+  Jupyter kernels; 20f repo pins; 20g upgrades (staged patch rollout, opt-in minor
+  upgrades, blocked grace and forced switch).
+- **`settings.manage` publishes and blocks.** The spec's permission list has no
+  runtime permission and places the catalogue in Admin → Settings → Languages, tools &
+  code quality, so the permission for that page applies. Listing needs `policies.read`,
+  as for templates, so policy editors see what `runtimes.allowed` chooses from.
+- **Unpublished is `published_at` null**, not a fifth status: the spec's statuses are
+  current, supported, deprecated and blocked, and "publishing a version (status
+  current or supported)" is the first move to one of those. An imported version
+  waits unpublished and is offered to no igloo.
+- **Languages and tools are fixed lists in code** (`runtimes.Languages`,
+  `runtimes.Tools`): the seven languages and the tools the spec names, with the
+  database CLIs as `psql`, `sqlcmd` and `mariadb` (the clients the templates install).
+- **Versions sort by their parts**, numbers as numbers (`3.12.10` after `3.12.8`).
+- **No change approval yet.** Publishing and blocking are in §13.1's scope; they apply
+  at once until row 7 lands, as template statuses do (D-400).
+

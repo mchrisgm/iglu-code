@@ -101,6 +101,10 @@ var adminOperations = map[string]roles.Permission{
 	"ListTemplates":     "policies.read",
 	"SetTemplateStatus": "catalog.templates.manage",
 
+	// Policy editors choose runtime versions; a row holds checksums, not artifacts.
+	"ListRuntimes":     "policies.read",
+	"SetRuntimeStatus": "settings.manage",
+
 	// Registries hold addresses and Key Vault secret names, never secrets.
 	"ListPackageRegistries":  "policies.read",
 	"GetPackageRegistry":     "policies.read",
@@ -128,7 +132,7 @@ var adminOperations = map[string]roles.Permission{
 var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "GetSettingsRegistry": true, "ListGroups": true, "CreateGroup": true,
 	"ListPolicies": true, "GetPolicy": true, "ListEgressSets": true, "GetEgressSet": true,
 	"ListPackageRegistries": true, "GetPackageRegistry": true, "ListCABundles": true, "GetCABundle": true,
-	"ListTemplates":       true,
+	"ListTemplates": true, "ListRuntimes": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true}
 
 // ownerOperations are what owning a group opens without any role (spec

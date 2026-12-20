@@ -45,6 +45,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/reminders"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -484,6 +485,9 @@ func run(ctx context.Context) error {
 			if err := registerMockTemplate(ctx, pool); err != nil {
 				return err
 			}
+			if err := seedMockRuntimes(ctx, pool); err != nil {
+				return err
+			}
 		}
 		// Igloos enrol and fetch credentials on the internal listener (spec §12.3).
 		internal, err := listenInternal(ctx, pool, cfg.keys, cfg.mock, iglooNet.Internal)
@@ -700,6 +704,7 @@ func run(ctx context.Context) error {
 		Registries:     packages.NewRegistries(pool),
 		CABundles:      packages.NewCABundles(pool),
 		Profiles:       packages.NewProfiles(pool),
+		Runtimes:       runtimes.New(pool),
 		Overrides:      overrides.New(pool),
 		AccessRequests: requests,
 		Audit:          auditLog,

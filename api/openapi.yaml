@@ -4181,6 +4181,84 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/admin/runtimes:
+    get:
+      operationId: listRuntimes
+      summary: List the runtime catalogue.
+      description: |
+        Needs `policies.read` for any part of the organisation, so policy
+        editors can see what `runtimes.allowed` chooses from. Every language
+        and tool version in the catalogue (spec §12.22), languages first in a
+        fixed order, newest version first within each, with how many igloos
+        have it installed. A version is offered to igloos once published and
+        while current or supported.
+      tags: [admin]
+      responses:
+        "200":
+          description: The catalogue.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runtimes]
+                properties:
+                  runtimes:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RuntimeVersion"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/runtimes/{lang}/{version}/status:
+    put:
+      operationId: setRuntimeStatus
+      summary: Publish, deprecate or block a runtime version.
+      description: |
+        Needs `settings.manage` (the catalogue sits in Admin → Settings →
+        Languages, tools & code quality) and a sign-in from the last few minutes. Marking a version that is not yet published `current` or
+        `supported` publishes it (audited as `runtime.publish`); `blocked`
+        is audited as `runtime.block` and starts its grace period, counted
+        from the first time it was blocked (spec §12.22). Until change
+        approval (spec §13.1) exists the change applies at once.
+      tags: [admin]
+      parameters:
+        - name: lang
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status:
+                  $ref: "#/components/schemas/RuntimeStatus"
+      responses:
+        "200":
+          description: The version as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuntimeVersion"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/templates/{template}/versions/{version}/status:
     put:
       operationId: setTemplateStatus
@@ -4633,6 +4711,55 @@ components:
           description: Igloo setting key → chosen value, as for validate-settings.
           maxProperties: 200
           additionalProperties: true
+    RuntimeStatus:
+      type: string
+      enum: [current, supported, deprecated, blocked]
+    RuntimeVersion:
+      type: object
+      description: One language or tool version in the runtime catalogue (spec §12.22).
+      required: [lang, kind, version, status, published, artifact_ref, sha256, signature_ok, notes, igloos]
+      properties:
+        lang:
+          type: string
+          description: The language or tool, such as python, node or ruff.
+        kind:
+          type: string
+          enum: [language, tool]
+        version:
+          type: string
+        status:
+          $ref: "#/components/schemas/RuntimeStatus"
+        published:
+          type: boolean
+          description: Offered to igloos (while current or supported). An imported version is not, until someone publishes it.
+        published_at:
+          type: string
+          format: date-time
+        published_by:
+          type: string
+          format: uuid
+        artifact_ref:
+          type: string
+          description: Where the artifact is in the runtime store.
+        sha256:
+          type: string
+          description: The artifact's SHA-256, checked against upstream's published checksum at import.
+        signature_ok:
+          type: boolean
+          description: Upstream signs this artifact and its signature checked out.
+        eol_date:
+          type: string
+          format: date
+          description: Upstream's end-of-life date, when known.
+        notes:
+          type: string
+        blocked_at:
+          type: string
+          format: date-time
+          description: When it was first blocked; its grace period counts from here. Absent unless blocked.
+        igloos:
+          type: integer
+          description: How many igloos have it installed.
     TemplateStatus:
       type: string
       enum: [current, deprecated, blocked]
