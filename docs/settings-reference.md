@@ -2499,6 +2499,23 @@ Where runtimes are downloaded from. The only hosts an import, or a check for upd
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `runtimes.index_mirrors`
+
+Artifactory mirrors of runtime sources. Send update checks and imports for an upstream host through the firm's Artifactory instead: each entry names the upstream host and the HTTPS address of the remote repository that mirrors it, such as https://artifactory.example.com/artifactory/nodejs-dist. The upstream path is added to that address. The Artifactory host must also be in runtimes.download_hosts.
+
+| | |
+|---|---|
+| Type | list of object: upstream (domain); url (string) |
+| Default | `[]` |
+| Subcategory | Runtimes |
+| Scopes | global |
+| Policy merge | rules |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `runtimes.allowed`
 
 Language versions. The versions of each language an igloo may use, as versions or patterns such as 3.12.*.

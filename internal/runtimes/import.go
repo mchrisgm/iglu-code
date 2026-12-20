@@ -58,6 +58,38 @@ type Import struct {
 type Source struct {
 	Dir   string
 	Hosts []string
+	// Mirrors send an upstream host's requests to the firm's Artifactory
+	// (runtimes.index_mirrors), for update checks and imports alike.
+	Mirrors []Mirror
+}
+
+// Mirror is an Artifactory remote repository standing in for an upstream
+// host: upstream's path is appended to URL.
+type Mirror struct {
+	Upstream string `json:"upstream"`
+	URL      string `json:"url"`
+}
+
+// route is link with its host's mirror, if one is set, in its place.
+func (src Source) route(link *url.URL) (*url.URL, error) {
+	for _, m := range src.Mirrors {
+		if !strings.EqualFold(m.Upstream, link.Hostname()) {
+			continue
+		}
+		base, err := url.Parse(strings.TrimSuffix(m.URL, "/"))
+		if err != nil || base.Scheme != "https" || base.Host == "" {
+			return nil, &Refusal{"invalid", "The mirror of " + m.Upstream + " is not an HTTPS address."}
+		}
+		out := *base
+		out.Path = base.Path + link.Path
+		out.RawPath = ""
+		if link.RawPath != "" {
+			out.RawPath = base.EscapedPath() + link.RawPath
+		}
+		out.RawQuery = link.RawQuery
+		return &out, nil
+	}
+	return link, nil
 }
 
 // Import downloads an artifact over HTTPS from an allowed host, checks it
@@ -87,6 +119,9 @@ func (s *Service) Import(ctx context.Context, in Import, src Source) (string, er
 	if err != nil {
 		return "", &Refusal{"invalid", "The download address is not a URL."}
 	}
+	if link, err = src.route(link); err != nil {
+		return "", err
+	}
 	if err := allowed(link, src.Hosts); err != nil {
 		return "", err
 	}
@@ -98,6 +133,9 @@ func (s *Service) Import(ctx context.Context, in Import, src Source) (string, er
 		}
 		if sigLink, err = url.Parse(in.SignatureURL); err != nil {
 			return "", &Refusal{"invalid", "The signature address is not a URL."}
+		}
+		if sigLink, err = src.route(sigLink); err != nil {
+			return "", err
 		}
 		if err := allowed(sigLink, src.Hosts); err != nil {
 			return "", err

@@ -146,6 +146,7 @@ timeout long enough for large artifacts.
 | `runtimes.store_dir` (`RUNTIME_STORE_DIR`) | empty | The folder that holds the runtime store. Put it on encrypted storage. Nothing can be imported while it is empty. |
 | `runtimes.block_grace_days` | 14 | How long igloos may keep a blocked version, counted from when it was first blocked. See [Blocked versions](#blocked-versions). |
 | `runtimes.download_hosts` | the upstream hosts of the seven languages and the tools | The only hosts imports download from, redirects included. Add the firm's Artifactory to import through it. Changing the list is a four-eyes change. |
+| `runtimes.index_mirrors` | none | Artifactory remote repositories standing in for upstream hosts, for update checks and imports. See [Through the firm's Artifactory](#through-the-firms-artifactory). Four-eyes. |
 
 ## Serving igloos
 
@@ -346,8 +347,30 @@ entries carry **no checksum**, because Posit publishes none for its builds (no
 trust, such as the firm's Artifactory, and add it before importing.
 
 An index that cannot be read (down, or its host not allowed) is reported under
-`problems` and the others still count. Reading the indexes through the firm's
-Artifactory follows (STATUS row 20c3).
+`problems` and the others still count.
+
+### Through the firm's Artifactory
+
+Set `runtimes.index_mirrors` to read an upstream host through an Artifactory remote
+repository instead. Each entry names the upstream host and the repository's HTTPS
+address; the upstream path and query are added to that address, so with
+
+```json
+[{"upstream": "nodejs.org", "url": "https://artifactory.example.com/artifactory/nodejs-dist"}]
+```
+
+`https://nodejs.org/dist/index.json` is read from
+`https://artifactory.example.com/artifactory/nodejs-dist/dist/index.json`. The same
+mapping applies to imports: the download and signature addresses an update offers stay
+upstream's, and the import fetches them through the mirror. Put the Artifactory host
+in `runtimes.download_hosts`; the upstream host can then come off it.
+
+Create each remote repository as a **Generic** remote whose URL is the upstream host's
+root (for example `https://nodejs.org`), and turn on **Propagate Query Params**: the Go
+and Adoptium indexes need their query strings. Checksums still come from the upstream
+index (through the mirror), and Node.js, Java and Rust signatures are still checked
+against the keys pinned in Iglu, so a mirror cannot swap an artifact unnoticed except
+for R, whose checksum the admin supplies.
 
 ## Mock mode
 

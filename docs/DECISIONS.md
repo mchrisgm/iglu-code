@@ -5939,3 +5939,26 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   no `.mise.local.toml` for the terminal hook to read.
 - Not verified against a real R or .NET build in this container; the wrappers were
   tested with stand-in programs, as the kernels were (D-423).
+
+## D-431: The firm's Artifactory as the runtime index source (§12.22)
+
+- **Per-host mirrors.** `runtimes.index_mirrors` (global, four-eyes) maps an upstream
+  host to an Artifactory remote repository address; every request Iglu makes for a
+  runtime (update-check indexes, imports, signatures) to that host goes to the address
+  plus the upstream path and query instead, and the host allowlist then applies to the
+  mirror's host. One list for both, because the spec's "the firm's Artifactory if
+  configured as the source" covers the check, and an import of what the check offered
+  should take the same road.
+- **Offers keep upstream addresses**, so an offer reads the same with or without a
+  mirror and the import maps it; changing the mirror needs no data migration.
+- **Verified:** JFrog documents remote-repository downloads as
+  `/artifactory/<remote-repository-name>/<artifact-path>` and an opt-in "Propagate Query
+  Params" for Generic remotes (docs.jfrog.com/artifactory/docs/remote-repositories,
+  read 2026-12-20). **Not verified:** that the artifact path maps one-to-one onto the
+  upstream URL's path; the page read does not say so verbatim. It is how Generic
+  remotes behave in practice, and the admin guide tells admins to set the remote's URL
+  to the upstream root. No Artifactory was available to test against.
+- **Integrity:** checksums still come from upstream's own index and signatures are
+  checked against keys pinned in Iglu, so a mirror cannot substitute an artifact
+  without failing verification, except R (no published checksum; the admin supplies one).
+

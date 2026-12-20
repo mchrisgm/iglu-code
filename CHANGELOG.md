@@ -11,6 +11,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Checks for runtime updates and runtime imports can go through the firm's Artifactory
+  (`runtimes.index_mirrors`).
 - R and .NET versions pinned by a repository are used inside that repository.
 - Repository pins are read again at each start, and a terminal opened in a repository
   that pins a version policy does not allow says which allowed version is used.

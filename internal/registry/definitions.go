@@ -260,6 +260,26 @@ var globalSettings = []Definition{
 		Since:       "0.1.0",
 	},
 	{
+		Key:   "runtimes.index_mirrors",
+		Label: "Artifactory mirrors of runtime sources",
+		Help: "Send update checks and imports for an upstream host through the firm's Artifactory instead: each entry names the upstream host " +
+			"and the HTTPS address of the remote repository that mirrors it, such as https://artifactory.example.com/artifactory/nodejs-dist. " +
+			"The upstream path is added to that address. The Artifactory host must also be in runtimes.download_hosts.",
+		Type: TypeList, Elem: TypeObject, Item: &Definition{Key: "mirror", Label: "Mirror", Type: TypeObject, Fields: []Definition{
+			{Key: "upstream", Label: "Upstream host", Type: TypeDomain},
+			{Key: "url", Label: "Mirror address", Type: TypeString, Pattern: `^https://[^/?#\s]+(/[^?#\s]*)?$`},
+		}},
+		Default:     []map[string]any{},
+		Merge:       MergeRules, // entries stand alone; global only, so nothing merges
+		Category:    "languages_tools_quality",
+		Subcategory: "Runtimes",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		FourEyes:    &yes, // what igloos run may come through these mirrors
+		Since:       "0.1.0",
+	},
+	{
 		Key:         "templates.vuln_block_severity",
 		Label:       "Severity that deprecates a template version",
 		Help:        "When a vulnerability scan finds something of this severity or worse that has a fix available, the template version is marked deprecated and admins are told. People can still make igloos from a deprecated version; blocking it stays an admin's decision. Choose none to switch this off.",

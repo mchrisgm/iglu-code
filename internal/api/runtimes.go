@@ -83,11 +83,8 @@ func (s *Server) ImportRuntime(ctx context.Context, request ImportRuntimeRequest
 		return refused{status: http.StatusNotFound, body: Error{Error: "not_found", Message: "Iglu has no runtime catalogue."}}, nil
 	}
 	b := request.Body
-	var src runtimes.Source
-	if err := s.settings.Decode("runtimes.store_dir", &src.Dir); err != nil {
-		return nil, err
-	}
-	if err := s.settings.Decode("runtimes.download_hosts", &src.Hosts); err != nil {
+	src, err := s.runtimeSource()
+	if err != nil {
 		return nil, err
 	}
 	in := runtimes.Import{Lang: b.Lang, Version: b.Version, URL: b.Url}
@@ -107,7 +104,7 @@ func (s *Server) ImportRuntime(ctx context.Context, request ImportRuntimeRequest
 		in.Notes = *b.Notes
 	}
 	target := b.Lang + " " + b.Version
-	_, err := s.runtimes.Import(ctx, in, src)
+	_, err = s.runtimes.Import(ctx, in, src)
 	var no *runtimes.Refusal
 	if errors.As(err, &no) {
 		if no.Code == "checksum_mismatch" || no.Code == "signature_invalid" {
@@ -141,8 +138,8 @@ func (s *Server) CheckRuntimeUpdates(ctx context.Context, _ CheckRuntimeUpdatesR
 	if s.runtimes == nil {
 		return refused{status: http.StatusNotFound, body: Error{Error: "not_found", Message: "Iglu has no runtime catalogue."}}, nil
 	}
-	var src runtimes.Source
-	if err := s.settings.Decode("runtimes.download_hosts", &src.Hosts); err != nil {
+	src, err := s.runtimeSource()
+	if err != nil {
 		return nil, err
 	}
 	found, problems, err := s.runtimes.CheckForUpdates(ctx, src, time.Now())
@@ -287,4 +284,16 @@ func (s *Server) GetRuntimeReport(ctx context.Context, _ GetRuntimeReportRequest
 		out.AtRisk = append(out.AtRisk, row)
 	}
 	return out, nil
+}
+
+// runtimeSource is where runtimes come from and are kept: the allowed
+// download hosts and the Artifactory mirrors standing in for them.
+func (s *Server) runtimeSource() (runtimes.Source, error) {
+	var src runtimes.Source
+	for key, into := range map[string]any{"runtimes.store_dir": &src.Dir, "runtimes.download_hosts": &src.Hosts, "runtimes.index_mirrors": &src.Mirrors} {
+		if err := s.settings.Decode(key, into); err != nil {
+			return src, err
+		}
+	}
+	return src, nil
 }
