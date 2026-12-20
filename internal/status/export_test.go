@@ -16,7 +16,7 @@ func TestTheStaticCopyStandsAloneAndReadsBack(t *testing.T) {
 	if err := Export(dir, s, "https://iglu.firm.example"); err != nil {
 		t.Fatal(err)
 	}
-	html, err := os.ReadFile(filepath.Join(dir, "status.html"))
+	html, err := os.ReadFile(filepath.Join(dir, "status.html")) //nolint:gosec // G304: the test's own temp folder
 	if err != nil {
 		t.Fatal(err)
 	}

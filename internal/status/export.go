@@ -45,14 +45,14 @@ func replace(path string, body []byte) error {
 	if err != nil {
 		return fmt.Errorf("status: %w", err)
 	}
-	defer os.Remove(tmp.Name()) // gone already after a rename
+	defer func() { _ = os.Remove(tmp.Name()) }() // gone already after a rename
 	if _, err := tmp.Write(body); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return fmt.Errorf("status: %w", err)
 	}
 	// A web server or share serves these to the LAN, as /status is.
 	if err := tmp.Chmod(0o644); err != nil { //nolint:gosec // G302: public by design
-		tmp.Close()
+		_ = tmp.Close()
 		return fmt.Errorf("status: %w", err)
 	}
 	if err := tmp.Close(); err != nil {

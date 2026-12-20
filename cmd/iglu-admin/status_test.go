@@ -43,8 +43,8 @@ func TestStatusPostWritesTheCopyWhileIgluIsDown(t *testing.T) {
 	if len(st.Active) != 1 || st.Active[0].Title != "Sign-in is down" {
 		t.Fatalf("active = %+v", st.Active)
 	}
-	page, _ := os.ReadFile(filepath.Join(dir, "status.html"))
-	feed, _ := os.ReadFile(filepath.Join(dir, "feed.atom"))
+	page, _ := os.ReadFile(filepath.Join(dir, "status.html")) //nolint:gosec // G304: the test's own temp folder
+	feed, _ := os.ReadFile(filepath.Join(dir, "feed.atom"))   //nolint:gosec // G304: the test's own temp folder
 	if !strings.Contains(string(page), "<strong>fails</strong>") || !strings.Contains(string(feed), "Sign-in is down") {
 		t.Error("the page or feed lacks the post")
 	}
