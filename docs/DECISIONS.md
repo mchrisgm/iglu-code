@@ -4656,3 +4656,23 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **Mock indexes** have the real shapes and offer one newer version per language, each
   with the mock upstream's checksum, so check-then-import works end to end.
 
+## D-417: .NET and R in the update check (§12.22)
+
+- **.NET, checked live (December 2026)**: `builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json`
+  lists each channel's `support-phase`, `eol-date` and `releases.json`; the newest
+  release's `sdk.files` has the `linux-x64` `.tar.gz` with `hash`, a SHA-512 (128 hex
+  characters). Microsoft publishes no SHA-256, so imports take `sha512` instead of
+  `sha256` (exactly one of them), hash with both while downloading, and still name the
+  stored file by its SHA-256 so the store and `artifact_ref` stay one scheme. Channels
+  offered: active or maintenance, end of life still ahead; previews are not.
+- **R from Posit, checked live**: `cdn.posit.co/r/versions.json` lists releases;
+  Posit's portable build `manylinux_2_34/R-<v>-manylinux_2_34.tar.gz` runs on the
+  Debian 12 templates (its `debian-12` `.deb`s lag behind). Posit publishes **no
+  checksum or signature** (`.sha256`, `.sha512`, `.asc`, `.sig` all 403). The update
+  check still lists R, with no checksum, and the import keeps requiring one: the admin
+  brings it from a source the firm trusts (its Artifactory). Downloading and trusting
+  whatever arrives would drop the checksum control. Offered: the newest release of the
+  two newest minor versions.
+- **CRAN's own R source tarballs** were not chosen: they would have to be compiled
+  for every igloo, where the other languages install a prebuilt build.
+

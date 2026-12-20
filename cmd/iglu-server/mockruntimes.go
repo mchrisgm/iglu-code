@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -123,14 +124,22 @@ func mockSum(link string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// mockSum512 is the SHA-512 of the same, for .NET, which publishes no SHA-256.
+func mockSum512(link string) string {
+	sum := sha512.Sum512([]byte("iglu mock runtime " + link))
+	return hex.EncodeToString(sum[:])
+}
+
 // mockIndexes are the mock's upstream release indexes, shaped as the real
 // ones (internal/runtimes/updates.go), each offering a version newer than
 // the mock catalogue's.
 func mockIndexes() map[string]string {
 	const (
-		pbs  = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215"
-		jdk  = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz"
-		rust = "https://static.rust-lang.org/dist/2026-11-27/rust-1.100.1-x86_64-unknown-linux-gnu.tar.xz"
+		pbs      = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215"
+		jdk      = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz"
+		rust     = "https://static.rust-lang.org/dist/2026-11-27/rust-1.100.1-x86_64-unknown-linux-gnu.tar.xz"
+		dotnet   = "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-x64.tar.gz"
+		dotnet10 = "https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json"
 	)
 	py := pbs + "/cpython-3.13.18%2B20261215-x86_64-unknown-linux-gnu-install_only.tar.gz"
 	return map[string]string{
@@ -148,6 +157,12 @@ func mockIndexes() map[string]string {
 			`","checksum":"` + mockSum(jdk) + `","signature_link":"` + jdk + `.sig"}}}]`,
 		"https://static.rust-lang.org/dist/channel-rust-stable.toml": "[pkg.rust]\nversion = \"1.100.1 (20ddd0171 2026-11-25)\"\n" +
 			"[pkg.rust.target.x86_64-unknown-linux-gnu]\nxz_url = \"" + rust + "\"\nxz_hash = \"" + mockSum(rust) + "\"\n",
+		"https://builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json": `{"releases-index":[{"support-phase":"active",` +
+			`"eol-date":"2028-11-14","releases.json":"` + dotnet10 + `"},{"support-phase":"eol","eol-date":"2026-11-10","releases.json":"x"}]}`,
+		dotnet10: `{"releases":[{"release-notes":"https://github.com/dotnet/core/blob/main/release-notes/10.0/10.0.5/10.0.5.md",` +
+			`"sdk":{"version":"10.0.405","files":[{"name":"dotnet-sdk-linux-x64.tar.gz","rid":"linux-x64","url":"` + dotnet +
+			`","hash":"` + mockSum512(dotnet) + `"}]}}]}`,
+		"https://cdn.posit.co/r/versions.json": `{"r_versions":["4.6.2","devel"]}`,
 	}
 }
 

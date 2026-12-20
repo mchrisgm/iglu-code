@@ -2787,13 +2787,19 @@ export interface components {
             scanned_at?: string;
             vulnerabilities?: components["schemas"]["TemplateVulnerabilities"];
         };
-        /** @description A version an upstream index offers, ready to import as it is. */
+        /**
+         * @description A version an upstream index offers, ready to import as it is. It has
+         *     neither checksum where upstream publishes none (R from Posit): the
+         *     import then needs one from elsewhere, such as the firm's Artifactory.
+         */
         AvailableRuntime: {
             lang: string;
             version: string;
             url: string;
             /** @description Upstream's published SHA-256 of the build. */
-            sha256: string;
+            sha256?: string;
+            /** @description Upstream's published SHA-512, for languages that publish no SHA-256 (.NET). */
+            sha512?: string;
             /** @description Upstream's signature, for languages that sign. */
             signature_url?: string;
             /**
@@ -7678,8 +7684,10 @@ export interface operations {
                     version: string;
                     /** @description The artifact's HTTPS address. */
                     url: string;
-                    /** @description Upstream's published SHA-256 of the artifact. */
-                    sha256: string;
+                    /** @description Upstream's published SHA-256 of the artifact. Give this or sha512, not both. */
+                    sha256?: string;
+                    /** @description Upstream's published SHA-512 of the artifact, where it publishes no SHA-256 (.NET). */
+                    sha512?: string;
                     /**
                      * @description Upstream's OpenPGP signature, needed for languages whose
                      *     releases are signed: Node.js (the release's

@@ -18,7 +18,8 @@ import (
 // catalogue does not have yet, with what an import needs (spec §12.22).
 type Available struct {
 	Lang, Version string
-	URL, SHA256   string
+	URL, SHA256   string // SHA256 is empty where upstream publishes none (R)
+	SHA512        string // instead of SHA256, for .NET
 	SignatureURL  string // empty where upstream does not sign
 	EOL           *time.Time
 	NotesURL      string
@@ -38,6 +39,11 @@ const (
 	adoptiumIndex  = "https://api.adoptium.net/v3/info/available_releases"
 	adoptiumLatest = "https://api.adoptium.net/v3/assets/latest/%d/hotspot?architecture=x64&image_type=jdk&os=linux&vendor=eclipse"
 	rustStable     = "https://static.rust-lang.org/dist/channel-rust-stable.toml"
+	dotnetIndex    = "https://builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json"
+	rVersions      = "https://cdn.posit.co/r/versions.json"
+	// Posit's portable R build for glibc 2.34 and later, which the Debian 12
+	// templates have, unpacked as /opt/R/<version> (Posit's r-builds README).
+	rBuild = "https://cdn.posit.co/r/manylinux_2_34/R-%s-manylinux_2_34.tar.gz"
 )
 
 // maxIndex caps one index; Rust's channel manifest is about 1 MB.
@@ -59,7 +65,8 @@ func (s *Service) CheckForUpdates(ctx context.Context, src Source, now time.Time
 		lang  string
 		check func(context.Context, Source, time.Time) ([]Available, error)
 	}{
-		{"python", s.pythonUpdates}, {"node", s.nodeUpdates}, {"java", s.javaUpdates}, {"go", s.goUpdates}, {"rust", s.rustUpdates},
+		{"python", s.pythonUpdates}, {"node", s.nodeUpdates}, {"java", s.javaUpdates}, {"go", s.goUpdates},
+		{"r", s.rUpdates}, {"dotnet", s.dotnetUpdates}, {"rust", s.rustUpdates},
 	}
 	out := []Available{}
 	var problems []Problem
@@ -338,4 +345,72 @@ func (s *Service) rustUpdates(ctx context.Context, src Source, _ time.Time) ([]A
 	}
 	return []Available{{Lang: "rust", Version: version, URL: link, SHA256: sum, SignatureURL: link + ".asc",
 		NotesURL: "https://github.com/rust-lang/rust/blob/stable/RELEASES.md"}}, nil
+}
+
+// dotnetUpdates: the newest SDK of each .NET release in support. Microsoft
+// publishes SHA-512 checksums only.
+func (s *Service) dotnetUpdates(ctx context.Context, src Source, now time.Time) ([]Available, error) {
+	var index struct {
+		Releases []struct {
+			Phase    string `json:"support-phase"`
+			EOL      string `json:"eol-date"`
+			Releases string `json:"releases.json"`
+		} `json:"releases-index"`
+	}
+	if err := s.indexJSON(ctx, dotnetIndex, src, &index); err != nil {
+		return nil, err
+	}
+	var found []Available
+	for _, channel := range index.Releases {
+		eol := date(channel.EOL)
+		if !slices.Contains([]string{"active", "maintenance"}, channel.Phase) || (eol != nil && !eol.After(now)) {
+			continue
+		}
+		var releases struct {
+			Releases []struct {
+				Notes string `json:"release-notes"`
+				SDK   struct {
+					Version string
+					Files   []struct{ Name, RID, URL, Hash string }
+				} `json:"sdk"`
+			} `json:"releases"`
+		}
+		if err := s.indexJSON(ctx, channel.Releases, src, &releases); err != nil {
+			return nil, err
+		}
+		if len(releases.Releases) == 0 {
+			continue
+		}
+		latest := releases.Releases[0]
+		for _, f := range latest.SDK.Files {
+			if f.RID == "linux-x64" && strings.HasSuffix(f.Name, ".tar.gz") && sum512Pattern.MatchString(strings.ToLower(f.Hash)) {
+				found = append(found, Available{Lang: "dotnet", Version: latest.SDK.Version, URL: f.URL, SHA512: strings.ToLower(f.Hash),
+					EOL: eol, NotesURL: latest.Notes})
+			}
+		}
+	}
+	return found, nil
+}
+
+var rRelease = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
+
+// rUpdates: the newest release of R's two newest minor versions, as Posit
+// builds them. Posit publishes no checksums, so the import needs one from
+// elsewhere, such as the firm's Artifactory.
+func (s *Service) rUpdates(ctx context.Context, src Source, _ time.Time) ([]Available, error) {
+	var index struct {
+		Versions []string `json:"r_versions"`
+	}
+	if err := s.indexJSON(ctx, rVersions, src, &index); err != nil {
+		return nil, err
+	}
+	var found []Available
+	for _, v := range index.Versions {
+		if rRelease.MatchString(v) {
+			found = append(found, Available{Lang: "r", Version: v, URL: fmt.Sprintf(rBuild, v), NotesURL: "https://cran.r-project.org/doc/manuals/r-release/NEWS.html"})
+		}
+	}
+	found = newestPerLine(found, minor)
+	slices.SortFunc(found, func(a, b Available) int { return Compare(b.Version, a.Version) })
+	return found[:min(2, len(found))], nil
 }

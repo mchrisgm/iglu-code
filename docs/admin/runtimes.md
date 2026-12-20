@@ -47,17 +47,17 @@ is in place; until then they apply at once.
 
 An import brings one artifact into the runtime store. Admins with `settings.manage`
 send `POST /api/admin/runtimes/import` with the language or tool, the version, the
-artifact's HTTPS address and upstream's published SHA-256 (and, if known, the
-end-of-life date and notes), with a recent sign-in. Iglu then:
+artifact's HTTPS address and upstream's published SHA-256 (`sha256`; for .NET, which
+publishes only SHA-512, `sha512` instead) and, if known, the end-of-life date and notes, with a recent sign-in. Iglu then:
 
 1. refuses an address that is not HTTPS on port 443, carries a user name or password,
    or names a host outside `runtimes.download_hosts`. Each redirect is checked the same
    way, and there may be at most five;
 2. downloads the artifact, up to 2 GB and 30 minutes, into a temporary file in the
    store folder, hashing it as it arrives;
-3. throws the file away if its SHA-256 is not the published one, or if upstream signs
+3. throws the file away if its checksum is not the published one, or if upstream signs
    its releases and the signature does not check out (both audited as a failed
-   `runtime.import`), and otherwise names it by its checksum in the store folder,
+   `runtime.import`), and otherwise names it by its SHA-256 in the store folder,
    readable by Iglu only;
 4. unpacks it into a scratch folder beside it in the store and scans it with the Iglu
    host's Trivy (`trivy rootfs --format json --scanners vuln`), keeping the same
@@ -109,7 +109,7 @@ timeout long enough for large artifacts.
 `POST /api/admin/runtimes/updates` (`settings.manage`) reads the upstream release
 indexes through the hosts in `runtimes.download_hosts` and lists, for each supported
 line, the newest x86_64 Linux build the catalogue does not have yet, with its address,
-published SHA-256, signature address, end-of-life date where upstream gives one, and
+published checksum, signature address, end-of-life date where upstream gives one, and
 release notes. Each entry can be passed to the import as it is. Nothing changes until
 someone imports.
 
@@ -119,11 +119,18 @@ someone imports.
 | Node.js | `nodejs.org/dist/index.json`, the release's `SHASUMS256.txt` | each major still in Node's release schedule; no pre-releases | `nodejs/Release` `schedule.json` |
 | Java | Adoptium API: every LTS release and the newest feature release | Temurin JDK | not published |
 | Go | `go.dev/dl/?mode=json` | the stable releases (the two supported) | not published |
+| R | Posit's `cdn.posit.co/r/versions.json`; the `manylinux_2_34` portable build | the newest release of the two newest minor versions | not published |
+| .NET | `builds.dotnet.microsoft.com` `releases-index.json` and each channel's `releases.json` (SDK, `linux-x64` `.tar.gz`) | each channel in active or maintenance support, before its end of life | the index's `eol-date` |
 | Rust | `static.rust-lang.org/dist/channel-rust-stable.toml` | the current stable | not published |
 
+.NET entries carry `sha512` instead of `sha256`: Microsoft publishes nothing else. R
+entries carry **no checksum**, because Posit publishes none for its builds (no
+`.sha256`, `.sha512` or signature files exist). Get the SHA-256 from a source you
+trust, such as the firm's Artifactory, and add it before importing.
+
 An index that cannot be read (down, or its host not allowed) is reported under
-`problems` and the others still count. .NET and Posit's R builds follow
-(STATUS row 20c2).
+`problems` and the others still count. Reading the indexes through the firm's
+Artifactory follows (STATUS row 20c3).
 
 ## Mock mode
 
@@ -137,8 +144,9 @@ Imports work with nothing external: every download answers with the text
 address with `.asc` added as `signature_url`, and for Node.js the release folder's
 `SHASUMS256.txt.asc`: the mock signs them with a key it makes at start, which stands
 in for every upstream's keys. **Check for updates** offers Node.js 24.24.0 and
-22.24.0, Python 3.13.18, Go 1.27.5, Temurin 21.0.13.1+2 and Rust 1.100.1, each ready
-to import. Mock scans find nothing; the
+22.24.0, Python 3.13.18, Go 1.27.5, Temurin 21.0.13.1+2, R 4.6.2, .NET SDK 10.0.405
+(with the SHA-512 of its mock answer) and Rust 1.100.1, each ready to import; give R
+the mock checksum yourself. Mock scans find nothing; the
 seeded versions carry made-up scans, with the blocked Python 3.12.7's critical
 OpenSSL finding. The store is
 `iglu-mock-runtimes` in the system's temporary folder unless `runtimes.store_dir`

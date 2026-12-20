@@ -28,6 +28,9 @@ func (ix indexes) RoundTrip(req *http.Request) (*http.Response, error) {
 
 var sum = func(c string) string { return strings.Repeat(c, 64) }
 
+const dotnet11 = "https://builds.dotnet.microsoft.com/dotnet/release-metadata/11.0/releases.json"
+const dotnet10 = "https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json"
+
 var upstream = indexes{
 	nodeIndex: `[{"version":"v27.0.0-alpha.0.4.0"},{"version":"v26.15.1"},{"version":"v26.15.0"},{"version":"v24.24.0"},{"version":"v23.11.1"},{"version":"v22.24.0"},{"version":"v20.20.0"}]`,
 	nodeSchedule: `{"v20":{"start":"2023-04-18","end":"2026-04-30"},"v22":{"end":"2027-04-30"},"v23":{"end":"2025-06-01"},
@@ -57,6 +60,29 @@ var upstream = indexes{
 	rustStable: "manifest-version = \"2\"\n[pkg.cargo]\nversion = \"0.101.0 (abc 2026-11-20)\"\n[pkg.rust]\nversion = \"1.100.1 (20ddd0171 2026-11-25)\"\n" +
 		"[pkg.rust.target.aarch64-unknown-linux-gnu]\nxz_url = \"https://static.rust-lang.org/dist/2026-11-27/rust-1.100.1-aarch64-unknown-linux-gnu.tar.xz\"\nxz_hash = \"" + sum("e") + "\"\n" +
 		"[pkg.rust.target.x86_64-unknown-linux-gnu]\navailable = true\nxz_url = \"https://static.rust-lang.org/dist/2026-11-27/rust-1.100.1-x86_64-unknown-linux-gnu.tar.xz\"\nxz_hash = \"" + sum("0") + "\"\n",
+	dotnetIndex: `{"releases-index":[{"channel-version":"11.0","support-phase":"active","eol-date":"2029-11-13","releases.json":"` + dotnet11 + `"},
+		{"channel-version":"10.0","support-phase":"active","eol-date":"2028-11-14","releases.json":"` + dotnet10 + `"},
+		{"channel-version":"9.0","support-phase":"maintenance","eol-date":"2026-11-10","releases.json":"https://builds.dotnet.microsoft.com/9.json"},
+		{"channel-version":"12.0","support-phase":"preview","eol-date":null,"releases.json":"https://builds.dotnet.microsoft.com/12.json"}]}`,
+	dotnet11: `{"releases":[{"release-notes":"https://github.com/dotnet/core/blob/main/release-notes/11.0/11.0.1/11.0.1.md","sdk":{"version":"11.0.101","files":[
+		{"name":"dotnet-sdk-linux-arm64.tar.gz","rid":"linux-arm64","url":"https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-arm64.tar.gz","hash":"` + strings.Repeat("a", 128) + `"},
+		{"name":"dotnet-sdk-linux-x64.tar.gz","rid":"linux-x64","url":"https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-x64.tar.gz","hash":"` + strings.Repeat("B", 128) + `"}]}},
+		{"sdk":{"version":"11.0.100","files":[]}}]}`,
+	dotnet10: `{"releases":[{"release-notes":"https://github.com/dotnet/core/blob/main/release-notes/10.0/10.0.5/10.0.5.md","sdk":{"version":"10.0.405","files":[
+		{"name":"dotnet-sdk-linux-x64.zip","rid":"linux-x64","url":"https://builds.dotnet.microsoft.com/x.zip","hash":"` + strings.Repeat("e", 128) + `"},
+		{"name":"dotnet-sdk-linux-x64.tar.gz","rid":"linux-x64","url":"https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-x64.tar.gz","hash":"` + strings.Repeat("c", 128) + `"}]}}]}`,
+	rVersions: `{"r_versions":["3.6.3","4.4.3","4.5.0","4.5.3","4.6.0","4.6.2","devel","next"]}`,
+}
+
+// checksum names an offer's checksum by its first character, 512: for SHA-512.
+func checksum(a Available) string {
+	switch {
+	case a.SHA256 != "":
+		return a.SHA256[:1]
+	case a.SHA512 != "":
+		return "512:" + a.SHA512[:1]
+	}
+	return "none"
 }
 
 func TestCheckForUpdatesReadsTheUpstreamIndexes(t *testing.T) {
@@ -75,7 +101,8 @@ func TestCheckForUpdatesReadsTheUpstreamIndexes(t *testing.T) {
 	s := New(pool)
 	ix := maps.Clone(upstream)
 	s.Client = &http.Client{Transport: ix}
-	src := Source{Hosts: []string{"nodejs.org", "raw.githubusercontent.com", "peps.python.org", "go.dev", "api.adoptium.net", "static.rust-lang.org", "github.com"}}
+	src := Source{Hosts: []string{"nodejs.org", "raw.githubusercontent.com", "peps.python.org", "go.dev", "api.adoptium.net", "static.rust-lang.org", "github.com",
+		"builds.dotnet.microsoft.com", "cdn.posit.co"}}
 	now := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
 
 	found, problems, err := s.CheckForUpdates(ctx, src, now)
@@ -88,13 +115,15 @@ func TestCheckForUpdatesReadsTheUpstreamIndexes(t *testing.T) {
 		if a.EOL != nil {
 			eol = a.EOL.Format(time.DateOnly)
 		}
-		got = append(got, a.Lang+" "+a.Version+" "+a.SHA256[:1]+" "+eol+" "+map[bool]string{true: "signed", false: "unsigned"}[a.SignatureURL != ""])
+		got = append(got, a.Lang+" "+a.Version+" "+checksum(a)+" "+eol+" "+map[bool]string{true: "signed", false: "unsigned"}[a.SignatureURL != ""])
 	}
 	want := []string{
 		"python 3.14.11 1 2030-10-01 unsigned", "python 3.13.18 4 2029-10-01 unsigned",
 		"node 26.15.1 a 2029-04-30 signed", "node 24.24.0 b 2028-04-30 signed", "node 22.24.0 c 2027-04-30 signed",
 		"java 27.0.1.1+4 d - signed", "java 21.0.13.1+2 b - signed",
 		"go 1.27.5 7 - unsigned", // 1.26.12 is in the catalogue already
+		"r 4.6.2 none - unsigned", "r 4.5.3 none - unsigned",
+		"dotnet 11.0.101 512:b 2029-11-13 unsigned", "dotnet 10.0.405 512:c 2028-11-14 unsigned",
 		"rust 1.100.1 0 - signed",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
@@ -104,16 +133,22 @@ func TestCheckForUpdatesReadsTheUpstreamIndexes(t *testing.T) {
 		if a.Lang == "python" && !strings.Contains(a.URL, "cpython-3.14.11%2B20261215-x86_64") && !strings.Contains(a.URL, "cpython-3.13.18%2B20261215-x86_64") {
 			t.Errorf("python URL %s", a.URL)
 		}
+		if a.Lang == "r" && a.URL != "https://cdn.posit.co/r/manylinux_2_34/R-"+a.Version+"-manylinux_2_34.tar.gz" {
+			t.Errorf("R URL %s", a.URL)
+		}
+		if a.Lang == "dotnet" && !strings.HasSuffix(a.URL, "/dotnet-sdk-"+a.Version+"-linux-x64.tar.gz") {
+			t.Errorf(".NET URL %s", a.URL)
+		}
 		if a.Lang == "java" && a.Version == "21.0.13.1+2" && a.SHA256 != strings.ToLower("BB8A93F9AE6E7A693B2B721E85DBEFF26AE1A77447985A8D7AFCDD9C7CF6222E") {
 			t.Errorf("java checksum %s", a.SHA256)
 		}
 	}
 
 	// One upstream down, or off the host list, leaves the others.
-	src.Hosts = []string{"nodejs.org", "raw.githubusercontent.com", "go.dev", "api.adoptium.net", "static.rust-lang.org", "github.com"}
+	src.Hosts = []string{"nodejs.org", "raw.githubusercontent.com", "go.dev", "api.adoptium.net", "static.rust-lang.org", "github.com", "builds.dotnet.microsoft.com", "cdn.posit.co"}
 	delete(ix, rustStable)
 	found, problems, err = s.CheckForUpdates(ctx, src, now)
-	if err != nil || len(problems) != 2 || problems[0].Lang != "python" || problems[1].Lang != "rust" || len(found) != 6 {
+	if err != nil || len(problems) != 2 || problems[0].Lang != "python" || problems[1].Lang != "rust" || len(found) != 10 {
 		t.Errorf("found %d, problems %+v, %v", len(found), problems, err)
 	}
 }

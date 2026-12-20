@@ -85,7 +85,13 @@ func (s *Server) ImportRuntime(ctx context.Context, request ImportRuntimeRequest
 	if err := s.settings.Decode("runtimes.download_hosts", &src.Hosts); err != nil {
 		return nil, err
 	}
-	in := runtimes.Import{Lang: b.Lang, Version: b.Version, URL: b.Url, SHA256: b.Sha256}
+	in := runtimes.Import{Lang: b.Lang, Version: b.Version, URL: b.Url}
+	if b.Sha256 != nil {
+		in.SHA256 = *b.Sha256
+	}
+	if b.Sha512 != nil {
+		in.SHA512 = *b.Sha512
+	}
 	if b.EolDate != nil {
 		in.EOL = &b.EolDate.Time
 	}
@@ -101,7 +107,7 @@ func (s *Server) ImportRuntime(ctx context.Context, request ImportRuntimeRequest
 	if errors.As(err, &no) {
 		if no.Code == "checksum_mismatch" || no.Code == "signature_invalid" {
 			s.record(ctx, audit.Event{Action: "runtime.import", TargetType: "runtime", TargetID: target, Outcome: audit.Failure,
-				Details: map[string]any{"url": b.Url, "sha256": in.SHA256, "reason": no.Message}})
+				Details: map[string]any{"url": b.Url, "sha256": in.SHA256, "sha512": in.SHA512, "reason": no.Message}})
 		}
 		code := http.StatusUnprocessableEntity
 		switch no.Code {
@@ -143,7 +149,13 @@ func (s *Server) CheckRuntimeUpdates(ctx context.Context, _ CheckRuntimeUpdatesR
 		Message string `json:"message"`
 	}{}}
 	for i, a := range found {
-		row := AvailableRuntime{Lang: a.Lang, Version: a.Version, Url: a.URL, Sha256: a.SHA256, NotesUrl: a.NotesURL}
+		row := AvailableRuntime{Lang: a.Lang, Version: a.Version, Url: a.URL, NotesUrl: a.NotesURL}
+		if a.SHA256 != "" {
+			row.Sha256 = &a.SHA256
+		}
+		if a.SHA512 != "" {
+			row.Sha512 = &a.SHA512
+		}
 		if a.SignatureURL != "" {
 			row.SignatureUrl = &a.SignatureURL
 		}

@@ -1048,7 +1048,9 @@ type AuthProviders struct {
 	} `json:"providers"`
 }
 
-// AvailableRuntime A version an upstream index offers, ready to import as it is.
+// AvailableRuntime A version an upstream index offers, ready to import as it is. It has
+// neither checksum where upstream publishes none (R from Posit): the
+// import then needs one from elsewhere, such as the firm's Artifactory.
 type AvailableRuntime struct {
 	// EolDate When upstream ends support for this line, when it says.
 	EolDate *openapi_types.Date `json:"eol_date,omitempty"`
@@ -1058,7 +1060,10 @@ type AvailableRuntime struct {
 	NotesUrl string `json:"notes_url"`
 
 	// Sha256 Upstream's published SHA-256 of the build.
-	Sha256 string `json:"sha256"`
+	Sha256 *string `json:"sha256,omitempty"`
+
+	// Sha512 Upstream's published SHA-512, for languages that publish no SHA-256 (.NET).
+	Sha512 *string `json:"sha512,omitempty"`
 
 	// SignatureUrl Upstream's signature, for languages that sign.
 	SignatureUrl *string `json:"signature_url,omitempty"`
@@ -2781,8 +2786,11 @@ type ImportRuntimeJSONBody struct {
 	Lang  string  `json:"lang"`
 	Notes *string `json:"notes,omitempty"`
 
-	// Sha256 Upstream's published SHA-256 of the artifact.
-	Sha256 string `json:"sha256"`
+	// Sha256 Upstream's published SHA-256 of the artifact. Give this or sha512, not both.
+	Sha256 *string `json:"sha256,omitempty"`
+
+	// Sha512 Upstream's published SHA-512 of the artifact, where it publishes no SHA-256 (.NET).
+	Sha512 *string `json:"sha512,omitempty"`
 
 	// SignatureUrl Upstream's OpenPGP signature, needed for languages whose
 	// releases are signed: Node.js (the release's

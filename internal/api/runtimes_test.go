@@ -122,7 +122,7 @@ func TestCheckingForRuntimeUpdatesNeedsSettingsManage(t *testing.T) {
 	}
 	rec := send(s, http.MethodPost, path, "", carol)
 	got := decode[CheckRuntimeUpdates200JSONResponse](t, rec)
-	if rec.Code != http.StatusOK || len(got.Available) != 0 || len(got.Problems) != 5 || !strings.Contains(got.Problems[0].Message, "503") {
+	if rec.Code != http.StatusOK || len(got.Available) != 0 || len(got.Problems) != 7 || !strings.Contains(got.Problems[0].Message, "503") {
 		t.Errorf("check = %d %s", rec.Code, rec.Body)
 	}
 }

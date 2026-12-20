@@ -446,7 +446,8 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 20b3 | Trivy scan at import; publishing needs a clean scan (D-415) | §12.22 | in review (#235) |
 | 20c | Check for updates from upstream release indexes (D-416) | §12.22 | in progress |
 | 20c1 | Python, Node.js, Java, Go and Rust indexes, mock indexes | §12.22 | in review |
-| 20c2 | .NET (SHA-512 checksums) and Posit R builds; the firm's Artifactory as the index source | §12.22 | |
+| 20c2 | .NET (SHA-512 checksums) and Posit R builds (D-417) | §12.22 | in review |
+| 20c3 | The firm's Artifactory as the index source | §12.22 | |
 | 20d | Admin Runtimes page and report | §12.22 | |
 | 20e | Install in igloos (`POST /runtimes/apply`, mise), Languages picker, Jupyter kernels | §12.22 | |
 | 20f | Repo pins | §12.22 | |

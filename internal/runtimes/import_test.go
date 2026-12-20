@@ -3,6 +3,7 @@ package runtimes
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -37,6 +38,8 @@ func TestImportKeepsOnlyAVerifiedArtifact(t *testing.T) {
 	rustSum := sha256.Sum256(rust)
 	node := []byte("node 24.1.0 build")
 	nodeSum := sha256.Sum256(node)
+	dotnet := []byte("dotnet 10.0.405 build")
+	dotnet256, dotnet512 := sha256.Sum256(dotnet), sha512.Sum512(dotnet)
 	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/python.tar.gz":
@@ -53,6 +56,8 @@ func TestImportKeepsOnlyAVerifiedArtifact(t *testing.T) {
 			_, _ = w.Write(node)
 		case "/SHASUMS256.txt.asc":
 			_, _ = w.Write(sums(hex.EncodeToString(nodeSum[:]) + "  node.tar.xz\n"))
+		case "/dotnet.tar.gz":
+			_, _ = w.Write(dotnet)
 		case "/elsewhere":
 			http.Redirect(w, r, "https://evil.example/python.tar.gz", http.StatusFound)
 		default:
@@ -145,14 +150,26 @@ func TestImportKeepsOnlyAVerifiedArtifact(t *testing.T) {
 	}
 	rustIn.SignatureURL = at("/rust.tar.xz.asc")
 	nodeIn := Import{Lang: "node", Version: "24.1.0", URL: at("/node.tar.xz"), SHA256: hex.EncodeToString(nodeSum[:]), SignatureURL: at("/SHASUMS256.txt.asc")}
-	for _, in := range []Import{rustIn, nodeIn} {
+	dotnetIn := Import{Lang: "dotnet", Version: "10.0.405", URL: at("/dotnet.tar.gz"), SHA512: hex.EncodeToString(dotnet512[:])}
+	both := dotnetIn
+	both.SHA256 = hex.EncodeToString(dotnet256[:])
+	refused("invalid", both, src)
+	refused("invalid", Import{Lang: "dotnet", Version: "10.0.405", URL: dotnetIn.URL}, src)
+	refused("invalid", Import{Lang: "dotnet", Version: "10.0.405", URL: dotnetIn.URL, SHA512: good}, src)
+	wrong512 := dotnetIn
+	wrong512.SHA512 = hex.EncodeToString(make([]byte, 64))
+	refused("checksum_mismatch", wrong512, src)
+	for _, in := range []Import{rustIn, nodeIn, dotnetIn} {
 		if _, err := s.Import(ctx, in, src); err != nil {
 			t.Fatalf("%s: %v", in.Lang, err)
 		}
 	}
 	all, _ = s.List(ctx)
 	for _, r := range all {
-		if r.SignatureOk != (r.Lang != "python") {
+		if r.Lang == "dotnet" && (r.Sha256 != hex.EncodeToString(dotnet256[:]) || r.ArtifactRef != r.Sha256) {
+			t.Errorf(".NET kept as %+v, want its SHA-256", r)
+		}
+		if r.SignatureOk != (r.Lang == "rust" || r.Lang == "node") {
 			t.Errorf("%s %s signature_ok = %v", r.Lang, r.Version, r.SignatureOk)
 		}
 	}

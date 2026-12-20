@@ -393,5 +393,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   Rust, upstream's OpenPGP signature checks out against the release keys shipped with
   Iglu. Imports are scanned with the host's Trivy, and a version is published only
   with a scan that has no fixable finding at `templates.vuln_block_severity`.
-  **Check for updates** lists the newer Python, Node.js, Java, Go and Rust builds
-  upstream offers, ready to import.
+  **Check for updates** lists the newer Python, Node.js, Java, Go, R, .NET and Rust
+  builds upstream offers, ready to import (.NET with its SHA-512, which imports
+  accept; R without a checksum, since Posit publishes none).

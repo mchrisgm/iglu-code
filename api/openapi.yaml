@@ -4235,7 +4235,7 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [lang, version, url, sha256]
+              required: [lang, version, url]
               properties:
                 lang:
                   type: string
@@ -4247,7 +4247,10 @@ paths:
                   description: The artifact's HTTPS address.
                 sha256:
                   type: string
-                  description: Upstream's published SHA-256 of the artifact.
+                  description: Upstream's published SHA-256 of the artifact. Give this or sha512, not both.
+                sha512:
+                  type: string
+                  description: Upstream's published SHA-512 of the artifact, where it publishes no SHA-256 (.NET).
                 signature_url:
                   type: string
                   description: |
@@ -4885,8 +4888,11 @@ components:
           $ref: "#/components/schemas/TemplateVulnerabilities"
     AvailableRuntime:
       type: object
-      description: A version an upstream index offers, ready to import as it is.
-      required: [lang, version, url, sha256, notes_url]
+      description: |
+        A version an upstream index offers, ready to import as it is. It has
+        neither checksum where upstream publishes none (R from Posit): the
+        import then needs one from elsewhere, such as the firm's Artifactory.
+      required: [lang, version, url, notes_url]
       properties:
         lang:
           type: string
@@ -4897,6 +4903,9 @@ components:
         sha256:
           type: string
           description: Upstream's published SHA-256 of the build.
+        sha512:
+          type: string
+          description: Upstream's published SHA-512, for languages that publish no SHA-256 (.NET).
         signature_url:
           type: string
           description: Upstream's signature, for languages that sign.

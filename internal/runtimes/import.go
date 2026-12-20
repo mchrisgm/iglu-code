@@ -3,6 +3,7 @@ package runtimes
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -34,6 +35,7 @@ const ScanTimeout = 15 * time.Minute
 var (
 	versionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$`)
 	sumPattern     = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	sum512Pattern  = regexp.MustCompile(`^[0-9a-f]{128}$`)
 )
 
 // Import is one artifact to bring into the runtime store.
@@ -41,6 +43,7 @@ type Import struct {
 	Lang, Version string
 	URL           string
 	SHA256        string // upstream's published checksum
+	SHA512        string // instead of SHA256, where upstream publishes only SHA-512 (.NET)
 	// SignatureURL is upstream's signature: of the artifact, or of the
 	// SHASUMS256.txt listing it. Needed where upstream signs.
 	SignatureURL string
@@ -57,18 +60,23 @@ type Source struct {
 }
 
 // Import downloads an artifact over HTTPS from an allowed host, checks it
-// against its published SHA-256 and keeps it in the store under that
-// checksum, then adds the version to the catalogue unpublished. It returns
+// against its published SHA-256 (or SHA-512) and keeps it in the store
+// under its SHA-256, then adds the version to the catalogue unpublished. It returns
 // the artifact's name in the store. A published version is never replaced.
 func (s *Service) Import(ctx context.Context, in Import, src Source) (string, error) {
 	in.SHA256 = strings.ToLower(strings.TrimSpace(in.SHA256))
+	in.SHA512 = strings.ToLower(strings.TrimSpace(in.SHA512))
 	switch {
 	case !slices.Contains(Languages, in.Lang) && !slices.Contains(Tools, in.Lang):
 		return "", &Refusal{"invalid", in.Lang + " is not a language or tool Iglu manages."}
 	case !versionPattern.MatchString(in.Version):
 		return "", &Refusal{"invalid", "A version is up to 64 letters, digits, dots, dashes, pluses and underscores."}
-	case !sumPattern.MatchString(in.SHA256):
+	case (in.SHA256 == "") == (in.SHA512 == ""):
+		return "", &Refusal{"invalid", "Give upstream's published checksum: a SHA-256, or a SHA-512 where upstream publishes only that."}
+	case in.SHA256 != "" && !sumPattern.MatchString(in.SHA256):
 		return "", &Refusal{"invalid", "The checksum is a SHA-256: 64 hexadecimal characters."}
+	case in.SHA512 != "" && !sum512Pattern.MatchString(in.SHA512):
+		return "", &Refusal{"invalid", "The checksum is a SHA-512: 128 hexadecimal characters."}
 	case src.Dir == "":
 		return "", &Refusal{"no_store", "Set the runtime store folder (runtimes.store_dir) before importing."}
 	case s.Scanner == nil:
@@ -107,6 +115,9 @@ func (s *Service) Import(ctx context.Context, in Import, src Source) (string, er
 			return "", err
 		}
 		if signer.Sums {
+			if in.SHA256 == "" {
+				return "", &Refusal{"invalid", in.Lang + "'s signed checksum list gives SHA-256 checksums: give the SHA-256."}
+			}
 			if err := checkSums(signer, signature, link, in.SHA256); err != nil {
 				return "", err
 			}
@@ -115,20 +126,24 @@ func (s *Service) Import(ctx context.Context, in Import, src Source) (string, er
 		}
 	}
 
-	path := filepath.Join(src.Dir, in.SHA256)
-	if kept, err := os.Open(path); err == nil { //nolint:gosec // path is the store folder and a checked hex checksum
+	// An artifact already in the store under its published SHA-256 is not
+	// fetched again; a SHA-512 names no file, so that always downloads.
+	kept, err := os.Open(filepath.Join(src.Dir, in.SHA256)) //nolint:gosec // the store folder and a checked hex checksum
+	switch {
+	case in.SHA256 != "" && err == nil:
 		err = verify(kept)
 		_ = kept.Close()
 		if err != nil {
 			return "", err
 		}
-	} else if errors.Is(err, os.ErrNotExist) {
-		if err := s.download(ctx, link, src, path, in.SHA256, verify); err != nil {
+	case in.SHA256 == "" || errors.Is(err, os.ErrNotExist):
+		if in.SHA256, err = s.download(ctx, link, src, in.SHA256, in.SHA512, verify); err != nil {
 			return "", err
 		}
-	} else {
+	default:
 		return "", fmt.Errorf("runtimes: store: %w", err)
 	}
+	path := filepath.Join(src.Dir, in.SHA256)
 	// shortcut: a replaced unpublished artifact stays in the store; a sweep
 	// of unreferenced files would free the space.
 
@@ -231,49 +246,53 @@ func (s *Service) fetch(ctx context.Context, link *url.URL, src Source) ([]byte,
 	return body, nil
 }
 
-// download fetches link into the store as path, through a temporary file
-// in the same folder, and keeps it only if its SHA-256 is sum and verify
-// accepts it.
-func (s *Service) download(ctx context.Context, link *url.URL, src Source, path, sum string, verify func(*os.File) error) error {
+// download fetches link into the store, through a temporary file in the
+// same folder, and keeps it under its SHA-256 only if that is want256 (or
+// its SHA-512 is want512) and verify accepts it. It returns the SHA-256.
+func (s *Service) download(ctx context.Context, link *url.URL, src Source, want256, want512 string, verify func(*os.File) error) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, ImportTimeout)
 	defer cancel()
 	resp, err := s.get(ctx, link, src)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	tmp, err := os.CreateTemp(src.Dir, ".import-*")
 	if err != nil {
-		return fmt.Errorf("runtimes: store: %w", err)
+		return "", fmt.Errorf("runtimes: store: %w", err)
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }() // a no-op once renamed
 	defer func() { _ = tmp.Close() }()
-	hash := sha256.New()
-	n, err := io.Copy(io.MultiWriter(tmp, hash), io.LimitReader(resp.Body, MaxArtifact+1))
+	hash, hash512 := sha256.New(), sha512.New()
+	n, err := io.Copy(io.MultiWriter(tmp, hash, hash512), io.LimitReader(resp.Body, MaxArtifact+1))
 	if err != nil {
-		return &Refusal{"download_failed", "The download failed: " + err.Error()}
+		return "", &Refusal{"download_failed", "The download failed: " + err.Error()}
 	}
 	if n > MaxArtifact {
-		return &Refusal{"too_large", fmt.Sprintf("The artifact is larger than %d GB.", MaxArtifact>>30)}
+		return "", &Refusal{"too_large", fmt.Sprintf("The artifact is larger than %d GB.", MaxArtifact>>30)}
 	}
-	if got := hex.EncodeToString(hash.Sum(nil)); got != sum {
-		return &Refusal{"checksum_mismatch", "The download's SHA-256 is " + got + ", not the published " + sum + ", so it was thrown away."}
+	got := hex.EncodeToString(hash.Sum(nil))
+	if want256 != "" && got != want256 {
+		return "", &Refusal{"checksum_mismatch", "The download's SHA-256 is " + got + ", not the published " + want256 + ", so it was thrown away."}
+	}
+	if got512 := hex.EncodeToString(hash512.Sum(nil)); want512 != "" && got512 != want512 {
+		return "", &Refusal{"checksum_mismatch", "The download's SHA-512 is " + got512 + ", not the published " + want512 + ", so it was thrown away."}
 	}
 	if err := verify(tmp); err != nil {
-		return err
+		return "", err
 	}
 	if err := tmp.Chmod(0o640); err != nil {
-		return fmt.Errorf("runtimes: store: %w", err)
+		return "", fmt.Errorf("runtimes: store: %w", err)
 	}
 	if err := tmp.Sync(); err != nil {
-		return fmt.Errorf("runtimes: store: %w", err)
+		return "", fmt.Errorf("runtimes: store: %w", err)
 	}
 	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("runtimes: store: %w", err)
+		return "", fmt.Errorf("runtimes: store: %w", err)
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		return fmt.Errorf("runtimes: store: %w", err)
+	if err := os.Rename(tmp.Name(), filepath.Join(src.Dir, got)); err != nil {
+		return "", fmt.Errorf("runtimes: store: %w", err)
 	}
-	return nil
+	return got, nil
 }
