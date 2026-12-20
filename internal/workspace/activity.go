@@ -171,13 +171,22 @@ func polls(p string) bool {
 }
 
 // refusal is why a workspace request is not passed on, if it is not:
-// previewed ports need hosting, and reading files through code-server needs
-// downloads to be on (spec §20).
+// previewed ports need hosting, and reading files through code-server or
+// downloading them from JupyterLab needs downloads to be on (spec §20, §12.15).
 func (s *Service) refusal(ctx context.Context, ig store.Igloo, app, rest string, query url.Values) string {
+	p := strings.ToLower(path.Clean("/" + rest))
+	if app == "jupyterlab" {
+		// JupyterLab hands out whole files at /files/, converted notebooks at
+		// /nbconvert/ and any of them with ?download (spec §12.15). Opening a
+		// file to work on it reads /api/contents, which stays.
+		if !downloads(ig) && (strings.HasPrefix(p, "/files/") || strings.HasPrefix(p, "/nbconvert/") || query.Has("download")) {
+			return "Downloading files is not part of your access, so this file cannot be downloaded here."
+		}
+		return ""
+	}
 	if app != "vscode" {
 		return ""
 	}
-	p := strings.ToLower(path.Clean("/" + rest))
 	if strings.HasPrefix(p, "/proxy/") || strings.HasPrefix(p, "/absproxy/") {
 		if s.Hosting == nil || !s.Hosting(ctx, ig.OwnerID.String()) {
 			return "Previewing ports is not part of your access. Ask for hosting to use it."

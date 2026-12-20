@@ -78,17 +78,40 @@ func TestAppsRunAsUnitsAndChangeLive(t *testing.T) {
 	if !strings.Contains(read("etc/iglu/jupyter/jupyter_server_config.json"), `"port": 8082`) {
 		t.Error("JupyterLab is not on 8082")
 	}
+	// Downloads and uploads off: no /files/ handler, the upload hook, and the
+	// download menu items disabled.
+	for file, want := range map[string]string{
+		"etc/iglu/jupyter/jupyter_server_config.json": `"files_handler_class": null`,
+		"etc/jupyter/labconfig/page_config.json":      `"@jupyterlab/filebrowser-extension:download": true`,
+		"etc/iglu/jupyter/iglu_jupyter.py":            `raise HTTPError(403`,
+		"etc/systemd/system/iglu-jupyterlab.service":  "PYTHONPATH=/etc/iglu/jupyter",
+	} {
+		if !strings.Contains(read(file), want) {
+			t.Errorf("%s lacks %q:\n%s", file, want, read(file))
+		}
+	}
+	if c := read("etc/iglu/jupyter/jupyter_server_config.json"); !strings.Contains(c, `"pre_save_hook": "iglu_jupyter.refuse_uploads"`) ||
+		!strings.Contains(c, `"contents_manager_class": "jupyter_server.services.contents.filemanager.AsyncFileContentsManager"`) {
+		t.Error("JupyterLab uploads are not refused")
+	}
 
-	// Downloads on: only RStudio's file changes, so only it restarts.
+	// Downloads on: RStudio and JupyterLab restart, the terminal does not.
 	sd.calls = nil
 	if _, err := a.apply(ctx, agentapi.AppsRequest{Apps: []string{"jupyterlab", "rstudio", "terminal"}, FileDownloads: true}); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(sd.calls, "restart iglu-rstudio.service") || slices.Contains(sd.calls, "restart iglu-jupyterlab.service") || slices.Contains(sd.calls, "daemon-reload") {
+	if !slices.Contains(sd.calls, "restart iglu-rstudio.service") || !slices.Contains(sd.calls, "restart iglu-jupyterlab.service") ||
+		slices.Contains(sd.calls, "restart iglu-terminal.service") || slices.Contains(sd.calls, "daemon-reload") {
 		t.Errorf("calls %v", sd.calls)
 	}
 	if !strings.Contains(read("etc/rstudio/rsession.conf"), "allow-file-downloads=1\n") {
 		t.Error("downloads stayed off in RStudio")
+	}
+	if c := read("etc/iglu/jupyter/jupyter_server_config.json"); strings.Contains(c, "files_handler_class") || !strings.Contains(c, "pre_save_hook") {
+		t.Errorf("JupyterLab with downloads on, uploads off:\n%s", c)
+	}
+	if !strings.Contains(read("etc/jupyter/labconfig/page_config.json"), `"@jupyterlab/filebrowser-extension:download": false`) {
+		t.Error("the download menu stayed off")
 	}
 
 	// A broken app is reported, and /status reports the last request's apps.

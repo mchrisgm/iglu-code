@@ -50,9 +50,21 @@ change is audited as `igloo.app.add` or `igloo.app.remove`. Each pass also recor
 app's health as systemd reports it. An app that is not running is logged with the event
 `igloo.app_down`.
 
-RStudio downloads and uploads follow `features.file_download` and
-`features.file_upload` and are on only when the setting is fully `on`. These settings
-cover the Files pane only.
+## Downloads and uploads
+
+Each app follows `features.file_download` and `features.file_upload`, which are on only
+when the setting is fully `on` (with `approval`, files leave through the Downloads panel
+only):
+
+| App | Downloads off | Uploads off |
+|---|---|---|
+| `vscode` | code-server's own flags, and Iglu's proxy refuses file reads | code-server's own flags |
+| `jupyterlab` | Iglu's proxy refuses `/files/`, `/nbconvert/` and any `?download` request; the server has no `/files/` handler; the Download menu items are disabled (`/etc/jupyter/labconfig/page_config.json`) | a pre-save hook (`/etc/iglu/jupyter/iglu_jupyter.py`) refuses what the uploader sends, and the plain contents manager is used so chunked uploads hit it too |
+| `rstudio` | `allow-file-downloads=0` in `rsession.conf` (Files pane) | `allow-file-uploads=0` |
+| `terminal` | no file transfer | no file transfer |
+
+Opening a file in JupyterLab to work on it still reads its content through the contents
+API, as any editor must, and images in Markdown cells do not show while downloads are off.
 
 ## Opening apps
 

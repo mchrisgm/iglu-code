@@ -11,6 +11,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- JupyterLab follows the download and upload settings: downloads are refused at Iglu's
+  proxy and in the igloo, and uploads are refused by a contents hook.
 - Each workspace app opens at its own address, from Open or the Other apps menu on the
   igloo card. App sessions are audited when they start and end.
 - Igloos run their chosen workspace apps (code-server, JupyterLab, RStudio Server, a

@@ -55,13 +55,31 @@ type appFile struct {
 // people in as; ttyd writes to a login shell on eth0.
 func appFiles(req agentapi.AppsRequest) []appFile {
 	onOff := map[bool]string{true: "1", false: "0"}
+	// Downloads off: no /files/ handler (Iglu's proxy also refuses it and
+	// /nbconvert/) and no Download menu items. Uploads off: the pre-save hook
+	// refuses what JupyterLab's uploader sends (spec §12.15, D-435).
+	server := map[string]any{
+		"ip": "0.0.0.0", "port": agentapi.AppPorts["jupyterlab"], "base_url": "/", "allow_remote_access": true,
+		"open_browser": false, "root_dir": "/home/dev/work",
+	}
+	contents := map[string]any{}
+	if !req.FileDownloads {
+		contents["files_handler_class"] = nil
+	}
+	if !req.FileUploads {
+		contents["pre_save_hook"] = "iglu_jupyter.refuse_uploads"
+		// The default large-file manager runs the hook on a chunked upload's
+		// first chunk only, so later chunks could slip past it.
+		server["contents_manager_class"] = "jupyter_server.services.contents.filemanager.AsyncFileContentsManager"
+	}
 	jupyter, _ := json.MarshalIndent(map[string]any{
-		"ServerApp": map[string]any{
-			"ip": "0.0.0.0", "port": agentapi.AppPorts["jupyterlab"], "base_url": "/", "allow_remote_access": true,
-			"open_browser": false, "root_dir": "/home/dev/work",
-		},
+		"ServerApp":        server,
 		"IdentityProvider": map[string]any{"token": ""},
+		"ContentsManager":  contents,
 	}, "", "  ")
+	pageConfig, _ := json.MarshalIndent(map[string]any{"disabledExtensions": map[string]bool{
+		"@jupyterlab/docmanager-extension:download": !req.FileDownloads, "@jupyterlab/filebrowser-extension:download": !req.FileDownloads,
+	}}, "", "  ")
 	unit := func(desc, exec string, extra ...string) []byte {
 		var b strings.Builder
 		fmt.Fprintf(&b, "# Written by iglu-agent (spec §12.15); changes here are replaced.\n[Unit]\nDescription=%s\nAfter=network-online.target\n\n[Service]\n", desc)
@@ -74,8 +92,10 @@ func appFiles(req agentapi.AppsRequest) []appFile {
 	}
 	return []appFile{
 		{"jupyterlab", "etc/iglu/jupyter/jupyter_server_config.json", append(jupyter, '\n')},
+		{"jupyterlab", "etc/iglu/jupyter/iglu_jupyter.py", []byte(jupyterHook)},
+		{"jupyterlab", "etc/jupyter/labconfig/page_config.json", append(pageConfig, '\n')},
 		{"jupyterlab", "etc/systemd/system/iglu-jupyterlab.service", unit("JupyterLab for the dev user",
-			"/usr/local/bin/jupyter lab --config=/etc/iglu/jupyter/jupyter_server_config.json")},
+			"/usr/local/bin/jupyter lab --config=/etc/iglu/jupyter/jupyter_server_config.json", "Environment=PYTHONPATH=/etc/iglu/jupyter")},
 		{"rstudio", "etc/rstudio/rserver.conf", []byte(fmt.Sprintf("# Written by iglu-agent (spec §12.15).\nwww-port=%d\nwww-address=0.0.0.0\nauth-none=1\nserver-user=dev\n", agentapi.AppPorts["rstudio"]))},
 		{"rstudio", "etc/rstudio/rsession.conf", []byte("# Written by iglu-agent (spec §12.15).\nallow-file-downloads=" + onOff[req.FileDownloads] +
 			"\nallow-file-uploads=" + onOff[req.FileUploads] + "\n")},
@@ -86,6 +106,19 @@ func appFiles(req agentapi.AppsRequest) []appFile {
 			fmt.Sprintf("/usr/local/bin/ttyd --port %d --interface eth0 --writable bash -l", agentapi.AppPorts["terminal"]))},
 	}
 }
+
+// jupyterHook refuses uploads. jupyter_server lets a pre-save hook's
+// tornado HTTPError reject the save; JupyterLab's uploader sends every file,
+// notebooks too, as type "file" in base64, which editors never save as.
+// shortcut: a client calling the contents API itself can still send text, which pasting allows anyway.
+const jupyterHook = `"""Written by iglu-agent (spec §12.15); changes here are replaced."""
+from tornado.web import HTTPError
+
+
+def refuse_uploads(model, path, contents_manager, **kwargs):
+    if model.get("type") == "file" and model.get("format") == "base64":
+        raise HTTPError(403, "Uploading files is not part of your access.")
+`
 
 func (s *Server) applyApps(w http.ResponseWriter, r *http.Request) {
 	var req agentapi.AppsRequest

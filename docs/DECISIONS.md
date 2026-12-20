@@ -6120,3 +6120,22 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   sign-out are not logged one by one; the sign-out event covers them.
 - The download and session-tail refusals that read code-server URLs stay code-server
   only. Per-app download controls come in 21d.
+
+## D-435: JupyterLab download and upload controls (§12.15)
+
+- **Downloads**: Iglu's proxy refuses `/files/`, `/nbconvert/` and any request with a
+  `download` query on the JupyterLab host, unless downloads are fully on. In the igloo,
+  `ContentsManager.files_handler_class` is set to null, which drops the `/files/` route
+  (jupyter_server `get_extra_handlers` adds it only when set), and the plugins
+  `@jupyterlab/docmanager-extension:download` and
+  `@jupyterlab/filebrowser-extension:download` are disabled in
+  `/etc/jupyter/labconfig/page_config.json`, which jupyterlab_server reads from the
+  system config path. `/api/contents` reads stay, because the editor needs them.
+- **Uploads**: `ContentsManager.pre_save_hook` names a hook that raises tornado's
+  `HTTPError(403)` for a model of type `file` in `base64`. jupyter_server re-raises a
+  hook's `HTTPError` and refuses the save. JupyterLab's uploader sends every file, notebooks
+  included, that way (filebrowser `model.ts`), and editors save text or JSON.
+  `AsyncLargeFileManager` runs hooks on the first chunk only, so with uploads off the
+  server uses `AsyncFileContentsManager`, which runs them on every save.
+- Verified 2026-12-20 against jupyter_server and jupyterlab `main` sources. Not yet run
+  in a real igloo.
