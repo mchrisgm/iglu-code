@@ -96,6 +96,13 @@ var adminOperations = map[string]roles.Permission{
 	"CreateEgressSet": "catalog.egress.manage",
 	"ChangeEgressSet": "catalog.egress.manage",
 	"DeleteEgressSet": "catalog.egress.manage",
+
+	// Registries hold addresses and Key Vault secret names, never secrets.
+	"ListPackageRegistries": "policies.read",
+	"GetPackageRegistry":    "policies.read",
+	"CreatePackageRegistry": "catalog.registries.manage",
+	"ChangePackageRegistry": "catalog.registries.manage",
+	"DeletePackageRegistry": "catalog.registries.manage",
 }
 
 // reachLists are the lists that show each caller what their role reaches,
@@ -104,7 +111,8 @@ var adminOperations = map[string]roles.Permission{
 // group is nowhere until its body says where, so CreateGroup checks that itself.
 // A policy holds the same values wherever it is attached.
 var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "GetSettingsRegistry": true, "ListGroups": true, "CreateGroup": true,
-	"ListPolicies": true, "GetPolicy": true, "ListEgressSets": true, "GetEgressSet": true}
+	"ListPolicies": true, "GetPolicy": true, "ListEgressSets": true, "GetEgressSet": true,
+	"ListPackageRegistries": true, "GetPackageRegistry": true}
 
 // ownerOperations are what owning a group opens without any role (spec
 // §5.1): seeing the group and the groups below it (false), and managing the

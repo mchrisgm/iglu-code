@@ -1539,6 +1539,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/package-registries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List package registries.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can see what registry profiles use; a registry holds an address
+         *     and a Key Vault secret's name, never a secret. By name.
+         */
+        get: operations["listPackageRegistries"];
+        put?: never;
+        /**
+         * Create a package registry.
+         * @description Needs `catalog.registries.manage` and a sign-in from the last few
+         *     minutes. 422 `invalid` names the field in `details.field`; 409
+         *     `id_taken` or `name_taken` when another registry has the id or the name.
+         */
+        post: operations["createPackageRegistry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/package-registries/{registry}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One package registry.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getPackageRegistry"];
+        /**
+         * Replace a package registry.
+         * @description Needs `catalog.registries.manage` and a sign-in from the last few
+         *     minutes. 409 `stale` when the registry changed since `version` was
+         *     read; 422 `invalid` as for create.
+         */
+        put: operations["changePackageRegistry"];
+        post?: never;
+        /**
+         * Delete a package registry.
+         * @description Needs `catalog.registries.manage` and a sign-in from the last few minutes.
+         */
+        delete: operations["deletePackageRegistry"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/egress-sets": {
         parameters: {
             query?: never;
@@ -3231,6 +3289,46 @@ export interface components {
          * @enum {string}
          */
         PolicyKind: "grant" | "restrict";
+        /** @description A package source igloos use through registry profiles (spec §9.1). */
+        PackageRegistry: {
+            id: string;
+            name: string;
+            ecosystem: components["schemas"]["PackageEcosystem"];
+            url: string;
+            /** @description The address's host, which igloos using the registry may reach. */
+            host: string;
+            auth: components["schemas"]["PackageRegistryAuth"];
+            /** @description The Key Vault secret holding the credentials; empty with auth `none`. */
+            secret_name: string;
+            trusted_host: boolean;
+            public_upstream: boolean;
+            notes: string;
+            enabled: boolean;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PackageRegistryDraft: {
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            ecosystem: components["schemas"]["PackageEcosystem"];
+            /** @description https, or http when `trusted_host`; no credentials, query or fragment. */
+            url: string;
+            auth?: components["schemas"]["PackageRegistryAuth"];
+            /** @description Required unless auth is `none`; letters, digits and dashes. */
+            secret_name?: string;
+            /** @description Allows plain http and tells tools to trust the host. */
+            trusted_host?: boolean;
+            /** @description The registry is a public one, such as pypi.org. */
+            public_upstream?: boolean;
+            notes?: string;
+            /** @default true */
+            enabled: boolean;
+        };
+        /** @enum {string} */
+        PackageEcosystem: "pip" | "npm" | "apt" | "conda" | "maven" | "gradle" | "nuget" | "go" | "cargo" | "cran" | "openvsx";
+        /** @enum {string} */
+        PackageRegistryAuth: "none" | "basic" | "bearer" | "netrc";
         /** @description A named list of destinations policies give igloos in allowlist mode (spec §7.6). */
         EgressSet: {
             id: string;
@@ -5508,6 +5606,143 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Taken off. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listPackageRegistries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The registries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        registries: components["schemas"]["PackageRegistry"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createPackageRegistry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackageRegistryDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes; profiles name the registry by it. */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The registry. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageRegistry"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getPackageRegistry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                registry: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The registry. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageRegistry"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changePackageRegistry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                registry: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackageRegistryDraft"] & {
+                    /** @description The registry's version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The registry after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageRegistry"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deletePackageRegistry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                registry: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
             204: {
                 headers: {
                     [name: string]: unknown;

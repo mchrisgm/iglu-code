@@ -4017,3 +4017,24 @@ with §18 (P2), which is what it serves.
   `here`) with bash's `/dev/tcp`, so it needs no tools the template may lack. It first
   checks that the proxy answers, since otherwise every refusal proves nothing, and
   warns when a target does not answer from the node either.
+
+## D-163: package registries, slices and the catalogue (§9)
+
+- **Slices.** 3a the registry catalogue and admin API; 3b registry profiles, the
+  policy and dialog choice and profile hosts in the egress allowlist (§9.4); 3c the
+  agent's generated files; 3d the admin pages with the file preview; 3e CA bundles,
+  test connection and locked settings. Credentials are fetched from Key Vault, which
+  is row 4, so until then the agent writes only the parts that need no secret.
+- **Ids are slugs** (`nexus-pypi`), like egress sets, so profiles name registries
+  readably and an id never changes.
+- **The address is checked**: `https://`, or `http://` only for a host marked
+  trusted; no user name or password (credentials live in Key Vault, §9.1), no query
+  or fragment. The host is derived from it for the egress allowlist.
+- **The secret is a name**, checked against Key Vault's rule for secret names
+  (letters, digits and dashes, up to 127), required exactly when `auth` is not
+  `none`; the database checks the same pairing.
+- **Reading needs `policies.read`**, as for egress sets: a registry holds an address
+  and a secret's name, and policy editors see what profiles use. Changes need
+  `catalog.registries.manage` and step-up.
+- **`ca_bundle_name` arrives with 3e**, together with the CA bundle upload it points
+  at, as an added column.

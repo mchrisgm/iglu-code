@@ -39,6 +39,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
+	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/reminders"
@@ -654,6 +655,7 @@ func run(ctx context.Context) error {
 		Groups:         groups.New(pool),
 		Policies:       policies.New(pool),
 		EgressSets:     egress.NewSets(pool),
+		Registries:     packages.NewRegistries(pool),
 		Overrides:      overrides.New(pool),
 		AccessRequests: requests,
 		Audit:          auditLog,

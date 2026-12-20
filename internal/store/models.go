@@ -262,6 +262,22 @@ type NotificationReminder struct {
 	SentAt pgtype.Timestamptz
 }
 
+type PackageRegistry struct {
+	ID               string
+	Name             string
+	Ecosystem        string
+	Url              string
+	AuthType         string
+	AuthSecretName   string
+	TrustedHost      bool
+	IsPublicUpstream bool
+	Notes            string
+	Enabled          bool
+	Version          int32
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+}
+
 type Policy struct {
 	ID          pgtype.UUID
 	Name        string
