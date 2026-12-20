@@ -190,7 +190,7 @@ func New(cfg Config) *Server {
 			WriteError(w, http.StatusBadRequest, "bad_request", "The request could not be read.", nil)
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			slog.ErrorContext(r.Context(), "handler failed", "path", r.URL.Path, "error", err.Error())
+			slog.ErrorContext(r.Context(), "handler failed", "event", "http.handler_failed", "path", r.URL.Path, "error", err.Error())
 			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
 		},
 	})
@@ -268,7 +268,7 @@ func (s *Server) GetReadyz(ctx context.Context, _ GetReadyzRequestObject) (GetRe
 	result := Readiness{Status: ReadinessStatusOk, Checks: make(map[string]ReadinessChecks, len(s.checks))}
 	for name, err := range s.runChecks(ctx) {
 		if err != nil {
-			slog.WarnContext(ctx, "readiness check failing", "check", name, "error", err.Error())
+			slog.WarnContext(ctx, "readiness check failing", "event", "health.check_failing", "check", name, "error", err.Error())
 			result.Checks[name] = ReadinessChecksFailing
 			result.Status = ReadinessStatusFailing
 			continue

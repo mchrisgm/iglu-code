@@ -39,6 +39,9 @@ Each address is limited to 300 requests a minute, like any other client.
 
 ## Dashboard and alerts
 
+For what the server writes to its log, see [Logs](logs.md).
+
+
 Iglu ships both, ready to load:
 
 - `deploy/grafana/iglu-dashboard.json`: a Grafana dashboard with capacity,

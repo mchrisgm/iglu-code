@@ -436,7 +436,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 25c3 | `GET /api/igloos/{id}/disk-usage`: the agent's ten largest folders in `/home/dev/work`, cached 10 min; the clean-up hint is on the page (25d) (D-304) | §19.3 | in review |
 | 25d | The igloo page (`/igloos/{id}`, Overview): charts (in-house SVG) for hour, day and week, disk usage with the clean-up hint, events (D-305) | §19.3 | in review |
 | 25e1 | `deploy/grafana/iglu-dashboard.json`, `deploy/prometheus/alerts.yml` (with promtool unit tests), `iglu_ready{check}` (D-306) | §19.4 | in review |
-| 25e2 | Log fields: `ts`, `level`, `request_id`, `user_id`, `igloo_id`, `event`, `msg` on every line | §19.4 | |
+| 25e2 | Log fields: `ts`, `level`, `request_id`, `user_id`, `igloo_id`, `event`, `msg` on every line (D-307) | §19.4 | in review |
 | 26 | The live operations console | §19.5 | |
 | 27 | The status page | §19.6 | |
 | 28 | Privacy and retention tooling | §21.1 | |

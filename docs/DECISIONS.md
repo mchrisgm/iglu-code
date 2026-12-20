@@ -4391,3 +4391,21 @@ has some forty admin operations in scope, each with its own validation and refus
   with promtool 3.9.1; CI has no promtool, so `docs/admin/metrics.md` gives the commands.
 - **The dashboard picks its data source and instance from variables**, so it imports
   into any Grafana without editing, and every query was parsed by promtool.
+
+## D-307: log fields (§19.4)
+
+- **Every server log call names its `event`**: a stable dotted name, area first
+  (`auth.sign_in_refused`, `provision.failed`, `http.request`), so operators filter on it
+  while `msg` stays free to be reworded. A test parses the server's Go files and fails on
+  any `slog` call without one.
+- **`ts` is slog's `time`, renamed**; `level` and `msg` are slog's own.
+- **`request_id`, `user_id` and `igloo_id` come from the request**: the request
+  middleware puts a small holder in the context, the session check fills in the person,
+  and a path of the form `/api/igloos/{uuid}` fills in the igloo (only a well-formed ID,
+  so a caller cannot write other text into the log). Lines outside a request, from the
+  workers, name `igloo_id` or `user_id` themselves; a field the line gives itself is not
+  repeated. The old `igloo`, `user` and `actor` keys on log lines are now `igloo_id` and
+  `user_id`.
+- **The agent and `iglu-hostd` keep plain text to journald**: they run on their own
+  machines, where journald adds its own timestamp and unit, and §19.4 describes the
+  server's log.

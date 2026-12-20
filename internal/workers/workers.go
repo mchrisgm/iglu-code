@@ -146,7 +146,7 @@ func (m *Monitor) Every(ctx context.Context, name string, interval time.Duration
 			return
 		}
 		if err != nil {
-			slog.ErrorContext(ctx, "a background worker's pass failed; it will try again", "worker", name, "error", err.Error())
+			slog.ErrorContext(ctx, "a background worker's pass failed; it will try again", "event", "worker.pass_failed", "worker", name, "error", err.Error())
 		}
 		m.Beat(name, err)
 		if !m.wait(ctx, name, interval, wake) {

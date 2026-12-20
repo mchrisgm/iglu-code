@@ -31,7 +31,7 @@ func (s *Server) GetIglooGraphs(ctx context.Context, request GetIglooGraphsReque
 	}
 	g, err := s.igloos.Graphs(ctx, ig, string(timeframe))
 	if err != nil {
-		slog.WarnContext(ctx, "igloo statistics unavailable", "igloo_id", ig.ID.String(), "error", err.Error())
+		slog.WarnContext(ctx, "igloo statistics unavailable", "event", "igloo.statistics_unavailable", "igloo_id", ig.ID.String(), "error", err.Error())
 		return GetIglooGraphs503JSONResponse{Error: "statistics_unavailable", Message: "The igloo's statistics cannot be read right now. Try again in a minute."}, nil
 	}
 	out := GetIglooGraphs200JSONResponse{Timeframe: IglooGraphsTimeframe(timeframe), StorageOnly: g.StorageOnly, Points: make([]GraphPoint, len(g.Points))}

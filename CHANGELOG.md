@@ -376,3 +376,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   (`deploy/prometheus/alerts.yml`: Iglu down, a readiness check failing, the queue stuck
   for 15 minutes, Proxmox errors, a stale worker, cluster storage nearly full).
   `/metrics` now includes `iglu_ready{check}`, the outcome of each readiness check.
+- Every server log line is JSON with `ts`, `level`, `msg` and a stable `event` name, plus
+  `request_id`, `user_id` and `igloo_id` when it belongs to a request, a person or an
+  igloo ([Logs](docs/admin/logs.md)).

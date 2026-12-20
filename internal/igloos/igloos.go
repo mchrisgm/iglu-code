@@ -183,7 +183,7 @@ func (s *Service) Recover(ctx context.Context) (Report, error) {
 		return r, err
 	}
 	for _, g := range r.Orphans {
-		slog.Warn("a container tagged iglu belongs to no igloo; Iglu leaves it alone", "vmid", g.VMID, "node", g.Node, "name", g.Name)
+		slog.Warn("a container tagged iglu belongs to no igloo; Iglu leaves it alone", "event", "igloo.orphan_container", "vmid", g.VMID, "node", g.Node, "name", g.Name)
 	}
 
 	live, err := q.IgloosWithContainers(ctx)

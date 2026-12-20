@@ -36,8 +36,8 @@ func (s *Server) record(ctx context.Context, e audit.Event) {
 	}
 	e.RequestID = RequestID(ctx)
 	if err := s.audit.Write(ctx, e); err != nil {
-		slog.ErrorContext(ctx, "audit event not written", "action", e.Action, "outcome", e.Outcome,
-			"target_type", e.TargetType, "target_id", e.TargetID, "actor", e.Actor.UserID, "error", err.Error())
+		slog.ErrorContext(ctx, "audit event not written", "event", "audit.write_failed", "action", e.Action, "outcome", e.Outcome,
+			"target_type", e.TargetType, "target_id", e.TargetID, "user_id", e.Actor.UserID, "error", err.Error())
 	}
 }
 
@@ -60,7 +60,7 @@ func (s *Server) auditActor(ctx context.Context, session identity.Session) audit
 	if s.roles != nil {
 		held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
 		if err != nil {
-			slog.ErrorContext(ctx, "roles unknown for an audit event", "error", err.Error())
+			slog.ErrorContext(ctx, "roles unknown for an audit event", "event", "audit.roles_unknown", "error", err.Error())
 		}
 		for _, g := range held.Grants {
 			if !slices.Contains(a.Roles, g.Role) {
