@@ -453,6 +453,89 @@ paths:
                 $ref: "#/components/schemas/IglooChoices"
         "401":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/data:
+    get:
+      operationId: listIglooData
+      summary: The data sources attached to an igloo, and those asked for it.
+      description: |
+        For the igloo's owner, and admins who may see it. Each attachment is
+        checked again as it is read: `attached`, `blocked` (a condition the
+        igloo does not meet, with the reason), `outside_hours`, or `expired`
+        (no rule or grant stands behind it any more). `pending` lists the
+        owner's open requests that name this igloo (spec §8.4).
+      tags: [data]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The igloo's data.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [attachments, pending]
+                properties:
+                  attachments:
+                    type: array
+                    items: {$ref: "#/components/schemas/IglooDataAttachment"}
+                  pending:
+                    type: array
+                    items: {$ref: "#/components/schemas/DataAccessRequest"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: attachIglooData
+      summary: Attach a data source to the owner's igloo.
+      description: |
+        Only the igloo's owner. Checked against their rules and grants now:
+        422 `not_entitled` when nothing lets them use the source at that
+        mode, 409 `blocked` with `details.unmet` when the igloo does not meet
+        a condition. Attaching again replaces the earlier attachment. Audited
+        as `data.attach`.
+      tags: [data]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/IglooDataChoice"}
+      responses:
+        "201":
+          description: Attached.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/IglooDataAttachment"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/data/{source}:
+    delete:
+      operationId: detachIglooData
+      summary: Detach a data source from an igloo.
+      description: By the owner, or an admin with `igloos.control` for the owner. Audited as `data.detach`.
+      tags: [data]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: source, in: path, required: true, schema: {type: string}}
+      responses:
+        "204":
+          description: Detached.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}:
     get:
       operationId: getIgloo
@@ -8286,6 +8369,14 @@ components:
           description: Igloo setting key → chosen value, as for validate-settings.
           maxProperties: 200
           additionalProperties: true
+        data:
+          type: array
+          maxItems: 50
+          description: |
+            Data sources to attach once it is made, each checked as for
+            attaching to an igloo (spec §8.4); one that may not be attached
+            answers 422 `data_not_allowed` with `details.sources`.
+          items: {$ref: "#/components/schemas/IglooDataChoice"}
         runtimes:
           type: object
           description: |
@@ -10933,6 +11024,28 @@ components:
         subpaths: {type: array, items: {type: string}}
         approved_at: {type: string, format: date-time}
         expires_at: {type: string, format: date-time}
+    IglooDataChoice:
+      type: object
+      required: [source, mode]
+      properties:
+        source: {type: string, description: The source's slug.}
+        mode: {type: string, enum: [read, read_write]}
+    IglooDataAttachment:
+      type: object
+      required: [source, name, type, environment, mode, auth_mode, via, status, reason, attached_at]
+      properties:
+        source: {type: string}
+        name: {type: string}
+        type: {$ref: "#/components/schemas/DataSourceType"}
+        environment: {type: string}
+        mode: {type: string, enum: [read, read_write]}
+        auth_mode: {$ref: "#/components/schemas/DataAuthMode"}
+        via: {type: string, enum: [rule, request, owner_grant]}
+        rule: {$ref: "#/components/schemas/DataRuleOrigin"}
+        expires_at: {type: string, format: date-time, description: When the grant it stands on ends.}
+        status: {type: string, enum: [attached, blocked, outside_hours, expired, error]}
+        reason: {type: string, description: Why it is not attached, in words.}
+        attached_at: {type: string, format: date-time}
     DataSourceProbe:
       type: object
       required: [target, ok, check, detail, latency_ms]

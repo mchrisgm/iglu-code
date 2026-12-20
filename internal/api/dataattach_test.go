@@ -1,0 +1,96 @@
+package api
+
+import (
+	"fmt"
+	"net/http"
+	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/runtimes"
+)
+
+func TestDataIsAttachedToIgloosOnlyAsRulesAndGrantsAllow(t *testing.T) {
+	s, pool := changeServer(t)
+	frank := signIn(t, s, "microsoft", "frank")
+	dave := signIn(t, s, "microsoft", "dave")
+	erin := signIn(t, s, "microsoft", "erin")
+	owner := signIn(t, s, "microsoft", "carol")
+	signIn(t, s, "microsoft", "fiona")
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	s.runtimes = runtimes.New(pool)
+	for _, q := range []string{
+		`INSERT INTO settings (key, value_json) VALUES ('admins.require_four_eyes', 'false')`,
+		`INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000)`,
+		`WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Data', 'grant', '{"igloos.max_igloos": 3, "igloos.max_running_igloos": 3, "igloos.allowed_templates": ["base"],
+			"data.data_access": [{"source": "slug:trades-uat", "mode": "read"}, {"source": "slug:risk-uat", "mode": "read", "conditions": {"templates": ["gpu"]}},
+				{"source": "slug:trades-prod", "mode": "read", "requires_approval": "owner"}]}') RETURNING id)
+		 INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`,
+	} {
+		if _, err := pool.Exec(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.settings.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	const src = `{"slug":"%s","name":"%s","type":"postgres","environment":"%s","classification":"internal","owners":[%q],
+		"config":{"host":"db.firm.example","database":"x"},"auth_modes":["service"],"secrets":{"read":"ro"}}`
+	carol := userID(t, pool, "Carol Clark")
+	for _, x := range [][2]string{{"trades-uat", "uat"}, {"risk-uat", "uat"}, {"trades-prod", "prod"}} {
+		if rec := send(s, http.MethodPost, "/api/admin/data-sources", fmt.Sprintf(src, x[0], x[0], x[1], carol), frank); rec.Code != http.StatusCreated {
+			t.Fatalf("source %s = %d %s", x[0], rec.Code, rec.Body)
+		}
+	}
+	expect := func(what, method, p, body string, who *http.Cookie, status int, code string) {
+		t.Helper()
+		rec := send(s, method, p, body, who)
+		if rec.Code != status || (code != "" && decode[Error](t, rec).Error != code) {
+			t.Errorf("%s: %s %s = %d %s, want %d %s", what, method, p, rec.Code, rec.Body, status, code)
+		}
+	}
+
+	const igloo = `{"name":"%s","template_id":"base","settings":{},"data":[{"source":"%s","mode":"read"}]}`
+	expect("a source the template blocks", http.MethodPost, "/api/igloos", fmt.Sprintf(igloo, "two", "risk-uat"), dave, http.StatusUnprocessableEntity, "data_not_allowed")
+	rec := send(s, http.MethodPost, "/api/igloos", fmt.Sprintf(igloo, "one", "trades-uat"), dave)
+	made := decode[Igloo](t, rec)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body)
+	}
+	data := "/api/igloos/" + made.Id.String() + "/data"
+	got := decode[ListIglooData200JSONResponse](t, send(s, http.MethodGet, data, "", dave))
+	if len(got.Attachments) != 1 || got.Attachments[0].Source != "trades-uat" || got.Attachments[0].Via != "rule" || got.Attachments[0].Status != "attached" {
+		t.Fatalf("after create %+v", got)
+	}
+	expect("blocked by a condition", http.MethodPost, data, `{"source":"risk-uat","mode":"read"}`, dave, http.StatusConflict, "blocked")
+	expect("more than the rule allows", http.MethodPost, data, `{"source":"trades-uat","mode":"read_write"}`, dave, http.StatusUnprocessableEntity, "not_entitled")
+	expect("needs approval first", http.MethodPost, data, `{"source":"trades-prod","mode":"read"}`, dave, http.StatusUnprocessableEntity, "not_entitled")
+	expect("an auditor, who sees the igloo", http.MethodPost, data, `{"source":"trades-uat","mode":"read"}`, erin, http.StatusForbidden, "forbidden")
+
+	// Asking for production names the igloo; approval attaches it there.
+	expect("an igloo not one's own", http.MethodPost, "/api/data-access-requests",
+		`{"source":"trades-prod","mode":"read","justification":"Close","igloos":["`+carol+`"]}`, dave, http.StatusUnprocessableEntity, "invalid")
+	rec = send(s, http.MethodPost, "/api/data-access-requests", `{"source":"trades-prod","mode":"read","justification":"Close","igloos":["`+made.Id.String()+`"]}`, dave)
+	r := decode[DataAccessRequest](t, rec)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("request = %d %s", rec.Code, rec.Body)
+	}
+	if got := decode[ListIglooData200JSONResponse](t, send(s, http.MethodGet, data, "", dave)); len(got.Pending) != 1 {
+		t.Errorf("pending on the Data tab %+v", got)
+	}
+	expect("approve", http.MethodPost, "/api/data-access-requests/"+r.Id.String()+"/decision", `{"approve":true}`, owner, http.StatusOK, "")
+	got = decode[ListIglooData200JSONResponse](t, send(s, http.MethodGet, data, "", dave))
+	if len(got.Attachments) != 2 || got.Attachments[1].Source != "trades-prod" || got.Attachments[1].Via != "request" || got.Attachments[1].ExpiresAt == nil || len(got.Pending) != 0 {
+		t.Fatalf("after approval %+v", got)
+	}
+
+	expect("detach", http.MethodDelete, data+"/trades-uat", "", dave, http.StatusNoContent, "")
+	expect("detach again", http.MethodDelete, data+"/trades-uat", "", dave, http.StatusNotFound, "not_found")
+	var actions string
+	if err := pool.QueryRow(t.Context(), `SELECT string_agg(action, ',' ORDER BY id) FROM audit_events WHERE action LIKE 'data.%'`).Scan(&actions); err != nil {
+		t.Fatal(err)
+	}
+	if actions != "data.attach,data.attach,data.detach" {
+		t.Errorf("audited %q", actions)
+	}
+}

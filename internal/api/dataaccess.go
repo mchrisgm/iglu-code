@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 )
 
@@ -251,11 +253,19 @@ func (s *Server) CreateDataAccessRequest(ctx context.Context, request CreateData
 	}
 	if b.Igloos != nil {
 		for _, id := range *b.Igloos {
+			if s.igloos == nil {
+				return dataRefused(http.StatusUnprocessableEntity, "invalid", "Choose igloos of your own.", "igloos"), nil
+			}
+			ig, err := s.igloos.Get(ctx, id.String())
+			if errors.Is(err, igloos.ErrNotFound) || (err == nil && ig.OwnerID.String() != session.UserID) {
+				return dataRefused(http.StatusUnprocessableEntity, "invalid", "Choose igloos of your own.", "igloos"), nil
+			}
+			if err != nil {
+				return nil, err
+			}
 			d.Igloos = append(d.Igloos, id.String())
 		}
 	}
-	// shortcut: the igloos are kept with the request but not checked as the
-	// requester's own until the Data tab attaches them on approval (6e).
 	r, err := s.dataAccess.Request(ctx, session.UserID, d, *src, v.options[src.Slug])
 	if ref, ok := dataRequestRefusal(err); ok {
 		return ref, nil
@@ -330,6 +340,11 @@ func (s *Server) DecideDataAccessRequest(ctx context.Context, request DecideData
 		details["grant_id"], details["grant_expires_at"] = g.ID, g.ExpiresAt
 	}
 	s.record(ctx, audit.Event{Action: "data_request.decide", TargetType: "data_access_request", TargetID: r.ID, Outcome: audit.Success, Details: details})
+	if r.Status == "approved" {
+		if err := s.attachApproved(ctx, r); err != nil {
+			return nil, err
+		}
+	}
 	if r.Status != "pending" {
 		n := notify.Notice{Kind: notify.DataRequestDecided, Link: "/requests", Body: r.SourceName}
 		if r.Status == "approved" {
@@ -376,3 +391,31 @@ func (r refused) VisitWithdrawDataAccessRequestResponse(w http.ResponseWriter) e
 	return r.write(w)
 }
 func (r refused) VisitDecideDataAccessRequestResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// attachApproved attaches an approved request's source to the igloos it
+// named that are still the requester's, each checked as any attachment is
+// (spec §8.4). One the igloo's settings block stays off; the Data tab says why.
+func (s *Server) attachApproved(ctx context.Context, r datasources.Request) error {
+	if s.igloos == nil {
+		return nil
+	}
+	for _, id := range r.Igloos {
+		ig, err := s.igloos.Get(ctx, id)
+		if errors.Is(err, igloos.ErrNotFound) || (err == nil && ig.OwnerID.String() != r.UserID) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		var settings map[string]json.RawMessage
+		_ = json.Unmarshal(ig.SettingsJson, &settings)
+		u, err := s.dataUseOf(ctx, r.UserID, id, ig.TemplateID, settings)
+		if err != nil {
+			return err
+		}
+		if _, err := s.attach(ctx, u, r.Source, r.Mode); err != nil && !errors.As(err, new(refusedErr)) {
+			return err
+		}
+	}
+	return nil
+}

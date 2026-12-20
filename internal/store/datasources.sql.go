@@ -35,6 +35,59 @@ func (q *Queries) ActiveUsersAmong(ctx context.Context, ids []pgtype.UUID) ([]pg
 	return items, nil
 }
 
+const attachedElsewhere = `-- name: AttachedElsewhere :one
+SELECT count(*)::int FROM data_attachments a JOIN igloos i ON i.id = a.igloo_id
+WHERE a.source_id = $1 AND i.owner_id = $2 AND a.igloo_id <> $3
+`
+
+type AttachedElsewhereParams struct {
+	SourceID pgtype.UUID
+	OwnerID  pgtype.UUID
+	IglooID  pgtype.UUID
+}
+
+// How many of owner's other igloos have the source attached.
+func (q *Queries) AttachedElsewhere(ctx context.Context, arg AttachedElsewhereParams) (int32, error) {
+	row := q.db.QueryRow(ctx, attachedElsewhere, arg.SourceID, arg.OwnerID, arg.IglooID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const dataAttachmentsOf = `-- name: DataAttachmentsOf :many
+SELECT igloo_id, source_id, mode, auth_mode, grant_id, rule_ref, status, status_reason, attached_at FROM data_attachments WHERE igloo_id = $1 ORDER BY attached_at
+`
+
+func (q *Queries) DataAttachmentsOf(ctx context.Context, iglooID pgtype.UUID) ([]DataAttachment, error) {
+	rows, err := q.db.Query(ctx, dataAttachmentsOf, iglooID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DataAttachment
+	for rows.Next() {
+		var i DataAttachment
+		if err := rows.Scan(
+			&i.IglooID,
+			&i.SourceID,
+			&i.Mode,
+			&i.AuthMode,
+			&i.GrantID,
+			&i.RuleRef,
+			&i.Status,
+			&i.StatusReason,
+			&i.AttachedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const dataGrantsOf = `-- name: DataGrantsOf :many
 SELECT id, user_id, source_id, mode, auth_mode, subpaths, approved_by, approved_at, expires_at, request_id, rule_ref, revoked_at, revoked_by FROM data_access_grants WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now() ORDER BY approved_at
 `
@@ -411,6 +464,23 @@ func (q *Queries) DecideDataRequest(ctx context.Context, arg DecideDataRequestPa
 	return i, err
 }
 
+const deleteDataAttachment = `-- name: DeleteDataAttachment :execrows
+DELETE FROM data_attachments WHERE igloo_id = $1 AND source_id = $2
+`
+
+type DeleteDataAttachmentParams struct {
+	IglooID  pgtype.UUID
+	SourceID pgtype.UUID
+}
+
+func (q *Queries) DeleteDataAttachment(ctx context.Context, arg DeleteDataAttachmentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteDataAttachment, arg.IglooID, arg.SourceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteDataSource = `-- name: DeleteDataSource :execrows
 DELETE FROM data_sources WHERE slug = $1
 `
@@ -636,6 +706,55 @@ func (q *Queries) LockDataRequest(ctx context.Context, id pgtype.UUID) (DataAcce
 	return i, err
 }
 
+const openDataRequestsFor = `-- name: OpenDataRequestsFor :many
+SELECT id, user_id, source_id, mode, auth_mode, subpaths, justification, days, igloo_ids, approval, manager_id, rule_ref, status, owner_decided_by, manager_decided_by, decided_at, note, created_at FROM data_access_requests WHERE user_id = $1 AND status = 'pending' AND $2::uuid = ANY(igloo_ids) ORDER BY created_at
+`
+
+type OpenDataRequestsForParams struct {
+	UserID  pgtype.UUID
+	IglooID pgtype.UUID
+}
+
+// The person's open requests that name the igloo.
+func (q *Queries) OpenDataRequestsFor(ctx context.Context, arg OpenDataRequestsForParams) ([]DataAccessRequest, error) {
+	rows, err := q.db.Query(ctx, openDataRequestsFor, arg.UserID, arg.IglooID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DataAccessRequest
+	for rows.Next() {
+		var i DataAccessRequest
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.SourceID,
+			&i.Mode,
+			&i.AuthMode,
+			&i.Subpaths,
+			&i.Justification,
+			&i.Days,
+			&i.IglooIds,
+			&i.Approval,
+			&i.ManagerID,
+			&i.RuleRef,
+			&i.Status,
+			&i.OwnerDecidedBy,
+			&i.ManagerDecidedBy,
+			&i.DecidedAt,
+			&i.Note,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const peopleNamed = `-- name: PeopleNamed :many
 SELECT id, display_name, manager_user_id FROM users WHERE id = ANY($1::uuid[])
 `
@@ -758,4 +877,45 @@ func (q *Queries) UpdateDataSource(ctx context.Context, arg UpdateDataSourcePara
 	var slug string
 	err := row.Scan(&slug)
 	return slug, err
+}
+
+const upsertDataAttachment = `-- name: UpsertDataAttachment :one
+INSERT INTO data_attachments (igloo_id, source_id, mode, auth_mode, grant_id, rule_ref)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (igloo_id, source_id) DO UPDATE SET mode = excluded.mode, auth_mode = excluded.auth_mode, grant_id = excluded.grant_id,
+    rule_ref = excluded.rule_ref, status = 'attached', status_reason = '', attached_at = now()
+RETURNING igloo_id, source_id, mode, auth_mode, grant_id, rule_ref, status, status_reason, attached_at
+`
+
+type UpsertDataAttachmentParams struct {
+	IglooID  pgtype.UUID
+	SourceID pgtype.UUID
+	Mode     string
+	AuthMode string
+	GrantID  pgtype.UUID
+	RuleRef  []byte
+}
+
+func (q *Queries) UpsertDataAttachment(ctx context.Context, arg UpsertDataAttachmentParams) (DataAttachment, error) {
+	row := q.db.QueryRow(ctx, upsertDataAttachment,
+		arg.IglooID,
+		arg.SourceID,
+		arg.Mode,
+		arg.AuthMode,
+		arg.GrantID,
+		arg.RuleRef,
+	)
+	var i DataAttachment
+	err := row.Scan(
+		&i.IglooID,
+		&i.SourceID,
+		&i.Mode,
+		&i.AuthMode,
+		&i.GrantID,
+		&i.RuleRef,
+		&i.Status,
+		&i.StatusReason,
+		&i.AttachedAt,
+	)
+	return i, err
 }

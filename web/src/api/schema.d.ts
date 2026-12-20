@@ -374,6 +374,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The data sources attached to an igloo, and those asked for it.
+         * @description For the igloo's owner, and admins who may see it. Each attachment is
+         *     checked again as it is read: `attached`, `blocked` (a condition the
+         *     igloo does not meet, with the reason), `outside_hours`, or `expired`
+         *     (no rule or grant stands behind it any more). `pending` lists the
+         *     owner's open requests that name this igloo (spec §8.4).
+         */
+        get: operations["listIglooData"];
+        put?: never;
+        /**
+         * Attach a data source to the owner's igloo.
+         * @description Only the igloo's owner. Checked against their rules and grants now:
+         *     422 `not_entitled` when nothing lets them use the source at that
+         *     mode, 409 `blocked` with `details.unmet` when the igloo does not meet
+         *     a condition. Attaching again replaces the earlier attachment. Audited
+         *     as `data.attach`.
+         */
+        post: operations["attachIglooData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/data/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Detach a data source from an igloo.
+         * @description By the owner, or an admin with `igloos.control` for the owner. Audited as `data.detach`.
+         */
+        delete: operations["detachIglooData"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}": {
         parameters: {
             query?: never;
@@ -4805,6 +4857,12 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
+             * @description Data sources to attach once it is made, each checked as for
+             *     attaching to an igloo (spec §8.4); one that may not be attached
+             *     answers 422 `data_not_allowed` with `details.sources`.
+             */
+            data?: components["schemas"]["IglooDataChoice"][];
+            /**
              * @description Language → version, from the choices' `languages` (spec §12.22).
              *     Leave out for every language's default; an empty object installs
              *     none. A version not offered is a violation (422).
@@ -6516,6 +6574,35 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
         };
+        IglooDataChoice: {
+            /** @description The source's slug. */
+            source: string;
+            /** @enum {string} */
+            mode: "read" | "read_write";
+        };
+        IglooDataAttachment: {
+            source: string;
+            name: string;
+            type: components["schemas"]["DataSourceType"];
+            environment: string;
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode: components["schemas"]["DataAuthMode"];
+            /** @enum {string} */
+            via: "rule" | "request" | "owner_grant";
+            rule?: components["schemas"]["DataRuleOrigin"];
+            /**
+             * Format: date-time
+             * @description When the grant it stands on ends.
+             */
+            expires_at?: string;
+            /** @enum {string} */
+            status: "attached" | "blocked" | "outside_hours" | "expired" | "error";
+            /** @description Why it is not attached */
+            reason: string;
+            /** Format: date-time */
+            attached_at: string;
+        };
         DataSourceProbe: {
             /** @description host:port */
             target: string;
@@ -7371,6 +7458,88 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    listIglooData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo's data. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        attachments: components["schemas"]["IglooDataAttachment"][];
+                        pending: components["schemas"]["DataAccessRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    attachIglooData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IglooDataChoice"];
+            };
+        };
+        responses: {
+            /** @description Attached. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooDataAttachment"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    detachIglooData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Detached. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getIgloo: {

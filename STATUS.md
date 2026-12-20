@@ -433,6 +433,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 6d1 | Data access requests and grants: ask through an approval rule, owner and manager decisions, grants that last while still askable, notices | §8.3, §8.4 | done |
 | 6d2a | Who has access (every way a person may use a source), owner direct grants, revoke | §8.1, §8.3 | done |
 | 6d2b | Test connection: TCP and a handshake per type (Postgres SSLRequest, MySQL greeting, TDS prelogin, SMB2 negotiate, TLS, S3 HEAD bucket), only at allowed addresses. The authenticated test with the service credential comes with the broker (6g) | §8.1 | done |
+| 6e1 | Attaching data to igloos: checks against rules, grants and conditions, the Data tab API, data in a new igloo, attach on approval, re-attach on move, `system.display_tz` | §8.4 | done |
 | 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | in progress (D-201) |
 | 7a | A change can run inside a caller's transaction, so it can be tried and rolled back, and applied in one piece | §13.1 | merged (#180) |
 | 7b | Change requests: saving proposes, another person approves or rejects, the author withdraws; expiry after 7 days; conflicting requests go stale (D-202) | §13.1 | in review (#270) |

@@ -87,3 +87,25 @@ RETURNING *;
 -- name: InGroup :one
 -- Whether person is in group, directly, through a group below it or a linked one.
 SELECT EXISTS (SELECT 1 FROM member_groups_of(sqlc.arg(person)::uuid) AS g WHERE g = sqlc.arg(group_id)::uuid);
+
+-- name: UpsertDataAttachment :one
+INSERT INTO data_attachments (igloo_id, source_id, mode, auth_mode, grant_id, rule_ref)
+VALUES (@igloo_id, @source_id, @mode, @auth_mode, sqlc.narg(grant_id), sqlc.narg(rule_ref))
+ON CONFLICT (igloo_id, source_id) DO UPDATE SET mode = excluded.mode, auth_mode = excluded.auth_mode, grant_id = excluded.grant_id,
+    rule_ref = excluded.rule_ref, status = 'attached', status_reason = '', attached_at = now()
+RETURNING *;
+
+-- name: DeleteDataAttachment :execrows
+DELETE FROM data_attachments WHERE igloo_id = @igloo_id AND source_id = @source_id;
+
+-- name: DataAttachmentsOf :many
+SELECT * FROM data_attachments WHERE igloo_id = @igloo_id ORDER BY attached_at;
+
+-- name: AttachedElsewhere :one
+-- How many of owner's other igloos have the source attached.
+SELECT count(*)::int FROM data_attachments a JOIN igloos i ON i.id = a.igloo_id
+WHERE a.source_id = @source_id AND i.owner_id = @owner_id AND a.igloo_id <> @igloo_id;
+
+-- name: OpenDataRequestsFor :many
+-- The person's open requests that name the igloo.
+SELECT * FROM data_access_requests WHERE user_id = @user_id AND status = 'pending' AND @igloo_id::uuid = ANY(igloo_ids) ORDER BY created_at;

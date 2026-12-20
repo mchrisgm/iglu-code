@@ -188,6 +188,18 @@ type DataAccessRequest struct {
 	CreatedAt        pgtype.Timestamptz
 }
 
+type DataAttachment struct {
+	IglooID      pgtype.UUID
+	SourceID     pgtype.UUID
+	Mode         string
+	AuthMode     string
+	GrantID      pgtype.UUID
+	RuleRef      []byte
+	Status       string
+	StatusReason string
+	AttachedAt   pgtype.Timestamptz
+}
+
 type DataSource struct {
 	ID                    pgtype.UUID
 	Slug                  string

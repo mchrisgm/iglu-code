@@ -176,7 +176,16 @@ func (s *Server) moveIgloo(ctx context.Context, session identity.Session, id, na
 	for lang, c := range chosen {
 		versions[lang] = c.Version
 	}
-	return s.createIgloo(ctx, n, settings, versions)
+	// Data attachments are re-attached, not copied (spec §12.7), each checked again.
+	attached, err := s.dataAccess.Attachments(ctx, id)
+	if err != nil {
+		return answer{}, err
+	}
+	data := make([]IglooDataChoice, len(attached))
+	for i, at := range attached {
+		data[i] = IglooDataChoice{Source: at.Source, Mode: IglooDataChoiceMode(at.Mode)}
+	}
+	return s.createIgloo(ctx, n, settings, versions, data)
 }
 
 func (a answer) VisitMoveIglooResponse(w http.ResponseWriter) error { return a.write(w) }

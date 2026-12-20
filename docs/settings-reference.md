@@ -2654,6 +2654,23 @@ Apply database migrations on startup. When on, Iglu brings its database schema u
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `system.display_tz`
+
+Display time zone. The IANA time zone, such as Europe/London, that Iglu shows times in and reads data access hours windows in. An unknown name counts as UTC.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"UTC"` |
+| Subcategory | Time |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `IGLU_DISPLAY_TZ` environment variable |
+
 ### `system.trusted_proxy_cidrs`
 
 Trusted reverse proxies. Networks of the reverse proxies in front of Iglu. Only from these does Iglu believe the X-Forwarded-For header when it works out a client's address, which feeds rate limits, audit and login checks. Leave empty when clients connect directly.

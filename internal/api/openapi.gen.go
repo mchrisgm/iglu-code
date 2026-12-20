@@ -1071,6 +1071,90 @@ func (e IglooStatus) Valid() bool {
 	}
 }
 
+// Defines values for IglooDataAttachmentMode.
+const (
+	IglooDataAttachmentModeRead      IglooDataAttachmentMode = "read"
+	IglooDataAttachmentModeReadWrite IglooDataAttachmentMode = "read_write"
+)
+
+// Valid indicates whether the value is a known member of the IglooDataAttachmentMode enum.
+func (e IglooDataAttachmentMode) Valid() bool {
+	switch e {
+	case IglooDataAttachmentModeRead:
+		return true
+	case IglooDataAttachmentModeReadWrite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IglooDataAttachmentStatus.
+const (
+	IglooDataAttachmentStatusAttached     IglooDataAttachmentStatus = "attached"
+	IglooDataAttachmentStatusBlocked      IglooDataAttachmentStatus = "blocked"
+	IglooDataAttachmentStatusError        IglooDataAttachmentStatus = "error"
+	IglooDataAttachmentStatusExpired      IglooDataAttachmentStatus = "expired"
+	IglooDataAttachmentStatusOutsideHours IglooDataAttachmentStatus = "outside_hours"
+)
+
+// Valid indicates whether the value is a known member of the IglooDataAttachmentStatus enum.
+func (e IglooDataAttachmentStatus) Valid() bool {
+	switch e {
+	case IglooDataAttachmentStatusAttached:
+		return true
+	case IglooDataAttachmentStatusBlocked:
+		return true
+	case IglooDataAttachmentStatusError:
+		return true
+	case IglooDataAttachmentStatusExpired:
+		return true
+	case IglooDataAttachmentStatusOutsideHours:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IglooDataAttachmentVia.
+const (
+	IglooDataAttachmentViaOwnerGrant IglooDataAttachmentVia = "owner_grant"
+	IglooDataAttachmentViaRequest    IglooDataAttachmentVia = "request"
+	IglooDataAttachmentViaRule       IglooDataAttachmentVia = "rule"
+)
+
+// Valid indicates whether the value is a known member of the IglooDataAttachmentVia enum.
+func (e IglooDataAttachmentVia) Valid() bool {
+	switch e {
+	case IglooDataAttachmentViaOwnerGrant:
+		return true
+	case IglooDataAttachmentViaRequest:
+		return true
+	case IglooDataAttachmentViaRule:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IglooDataChoiceMode.
+const (
+	IglooDataChoiceModeRead      IglooDataChoiceMode = "read"
+	IglooDataChoiceModeReadWrite IglooDataChoiceMode = "read_write"
+)
+
+// Valid indicates whether the value is a known member of the IglooDataChoiceMode enum.
+func (e IglooDataChoiceMode) Valid() bool {
+	switch e {
+	case IglooDataChoiceModeRead:
+		return true
+	case IglooDataChoiceModeReadWrite:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IglooGraphsTimeframe.
 const (
 	IglooGraphsTimeframeDay  IglooGraphsTimeframe = "day"
@@ -4013,6 +4097,50 @@ type IglooChoices struct {
 	Templates []TemplateChoice `json:"templates"`
 }
 
+// IglooDataAttachment defines model for IglooDataAttachment.
+type IglooDataAttachment struct {
+	AttachedAt time.Time `json:"attached_at"`
+
+	// AuthMode How a source's connections authenticate (spec §8.2). Kerberos is not offered.
+	AuthMode    DataAuthMode `json:"auth_mode"`
+	Environment string       `json:"environment"`
+
+	// ExpiresAt When the grant it stands on ends.
+	ExpiresAt *time.Time              `json:"expires_at,omitempty"`
+	Mode      IglooDataAttachmentMode `json:"mode"`
+	Name      string                  `json:"name"`
+
+	// Reason Why it is not attached
+	Reason string `json:"reason"`
+
+	// Rule The policy a rule came from.
+	Rule   *DataRuleOrigin           `json:"rule,omitempty"`
+	Source string                    `json:"source"`
+	Status IglooDataAttachmentStatus `json:"status"`
+	Type   DataSourceType            `json:"type"`
+	Via    IglooDataAttachmentVia    `json:"via"`
+}
+
+// IglooDataAttachmentMode defines model for IglooDataAttachment.Mode.
+type IglooDataAttachmentMode string
+
+// IglooDataAttachmentStatus defines model for IglooDataAttachment.Status.
+type IglooDataAttachmentStatus string
+
+// IglooDataAttachmentVia defines model for IglooDataAttachment.Via.
+type IglooDataAttachmentVia string
+
+// IglooDataChoice defines model for IglooDataChoice.
+type IglooDataChoice struct {
+	Mode IglooDataChoiceMode `json:"mode"`
+
+	// Source The source's slug.
+	Source string `json:"source"`
+}
+
+// IglooDataChoiceMode defines model for IglooDataChoice.Mode.
+type IglooDataChoiceMode string
+
 // IglooGraphs defines model for IglooGraphs.
 type IglooGraphs struct {
 	Points []GraphPoint `json:"points"`
@@ -4330,7 +4458,11 @@ type NamedRef struct {
 
 // NewIgloo defines model for NewIgloo.
 type NewIgloo struct {
-	Description *string `json:"description,omitempty"`
+	// Data Data sources to attach once it is made, each checked as for
+	// attaching to an igloo (spec §8.4); one that may not be attached
+	// answers 422 `data_not_allowed` with `details.sources`.
+	Data        *[]IglooDataChoice `json:"data,omitempty"`
+	Description *string            `json:"description,omitempty"`
 
 	// Name Unique among the person's igloos.
 	Name string `json:"name"`
@@ -7332,6 +7464,9 @@ type EditIglooSettingsJSONRequestBody EditIglooSettingsJSONBody
 // CloneIntoIglooJSONRequestBody defines body for CloneIntoIgloo for application/json ContentType.
 type CloneIntoIglooJSONRequestBody = CloneRequest
 
+// AttachIglooDataJSONRequestBody defines body for AttachIglooData for application/json ContentType.
+type AttachIglooDataJSONRequestBody = IglooDataChoice
+
 // FinishIglooJSONRequestBody defines body for FinishIgloo for application/json ContentType.
 type FinishIglooJSONRequestBody FinishIglooJSONBody
 
@@ -7853,6 +7988,15 @@ type ServerInterface interface {
 	// CloneIntoIgloo Clone a repository into a running igloo.
 	// (POST /api/igloos/{id}/clone)
 	CloneIntoIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params CloneIntoIglooParams)
+	// ListIglooData The data sources attached to an igloo, and those asked for it.
+	// (GET /api/igloos/{id}/data)
+	ListIglooData(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// AttachIglooData Attach a data source to the owner's igloo.
+	// (POST /api/igloos/{id}/data)
+	AttachIglooData(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// DetachIglooData Detach a data source from an igloo.
+	// (DELETE /api/igloos/{id}/data/{source})
+	DetachIglooData(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, source string)
 	// GetIglooDiskUsage How much of a running igloo's disk its work folder's largest folders take.
 	// (GET /api/igloos/{id}/disk-usage)
 	GetIglooDiskUsage(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -14328,6 +14472,93 @@ func (siw *ServerInterfaceWrapper) CloneIntoIgloo(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListIglooData operation middleware
+func (siw *ServerInterfaceWrapper) ListIglooData(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIglooData(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AttachIglooData operation middleware
+func (siw *ServerInterfaceWrapper) AttachIglooData(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AttachIglooData(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DetachIglooData operation middleware
+func (siw *ServerInterfaceWrapper) DetachIglooData(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "source" -------------
+	var source string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "source", r.PathValue("source"), &source, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DetachIglooData(w, r, id, source)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetIglooDiskUsage operation middleware
 func (siw *ServerInterfaceWrapper) GetIglooDiskUsage(w http.ResponseWriter, r *http.Request) {
 
@@ -16144,6 +16375,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos", wrapper.ListIgloos)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos", wrapper.CreateIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/choices", wrapper.GetIglooChoices)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/data", wrapper.ListIglooData)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/data", wrapper.AttachIglooData)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}/data/{source}", wrapper.DetachIglooData)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}", wrapper.DeleteIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}", wrapper.GetIgloo)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/igloos/{id}", wrapper.EditIglooSettings)
@@ -28777,6 +29011,211 @@ func (response CloneIntoIgloo422JSONResponse) VisitCloneIntoIglooResponse(w http
 	return err
 }
 
+type ListIglooDataRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type ListIglooDataResponseObject interface {
+	VisitListIglooDataResponse(w http.ResponseWriter) error
+}
+
+type ListIglooData200JSONResponse struct {
+	Attachments []IglooDataAttachment `json:"attachments"`
+	Pending     []DataAccessRequest   `json:"pending"`
+}
+
+func (response ListIglooData200JSONResponse) VisitListIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooData401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListIglooData401JSONResponse) VisitListIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooData404JSONResponse Error
+
+func (response ListIglooData404JSONResponse) VisitListIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AttachIglooDataRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *AttachIglooDataJSONRequestBody
+}
+
+type AttachIglooDataResponseObject interface {
+	VisitAttachIglooDataResponse(w http.ResponseWriter) error
+}
+
+type AttachIglooData201JSONResponse IglooDataAttachment
+
+func (response AttachIglooData201JSONResponse) VisitAttachIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AttachIglooData401JSONResponse struct{ ErrorJSONResponse }
+
+func (response AttachIglooData401JSONResponse) VisitAttachIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AttachIglooData403JSONResponse Error
+
+func (response AttachIglooData403JSONResponse) VisitAttachIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AttachIglooData404JSONResponse Error
+
+func (response AttachIglooData404JSONResponse) VisitAttachIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AttachIglooData409JSONResponse Error
+
+func (response AttachIglooData409JSONResponse) VisitAttachIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AttachIglooData422JSONResponse Error
+
+func (response AttachIglooData422JSONResponse) VisitAttachIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DetachIglooDataRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Source string             `json:"source"`
+}
+
+type DetachIglooDataResponseObject interface {
+	VisitDetachIglooDataResponse(w http.ResponseWriter) error
+}
+
+type DetachIglooData204Response struct {
+}
+
+func (response DetachIglooData204Response) VisitDetachIglooDataResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DetachIglooData401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DetachIglooData401JSONResponse) VisitDetachIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DetachIglooData403JSONResponse Error
+
+func (response DetachIglooData403JSONResponse) VisitDetachIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DetachIglooData404JSONResponse Error
+
+func (response DetachIglooData404JSONResponse) VisitDetachIglooDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetIglooDiskUsageRequestObject struct {
 	Id IglooId `json:"id"`
 }
@@ -32994,6 +33433,15 @@ type StrictServerInterface interface {
 	// CloneIntoIgloo Clone a repository into a running igloo.
 	// (POST /api/igloos/{id}/clone)
 	CloneIntoIgloo(ctx context.Context, request CloneIntoIglooRequestObject) (CloneIntoIglooResponseObject, error)
+	// ListIglooData The data sources attached to an igloo, and those asked for it.
+	// (GET /api/igloos/{id}/data)
+	ListIglooData(ctx context.Context, request ListIglooDataRequestObject) (ListIglooDataResponseObject, error)
+	// AttachIglooData Attach a data source to the owner's igloo.
+	// (POST /api/igloos/{id}/data)
+	AttachIglooData(ctx context.Context, request AttachIglooDataRequestObject) (AttachIglooDataResponseObject, error)
+	// DetachIglooData Detach a data source from an igloo.
+	// (DELETE /api/igloos/{id}/data/{source})
+	DetachIglooData(ctx context.Context, request DetachIglooDataRequestObject) (DetachIglooDataResponseObject, error)
 	// GetIglooDiskUsage How much of a running igloo's disk its work folder's largest folders take.
 	// (GET /api/igloos/{id}/disk-usage)
 	GetIglooDiskUsage(ctx context.Context, request GetIglooDiskUsageRequestObject) (GetIglooDiskUsageResponseObject, error)
@@ -37674,6 +38122,92 @@ func (sh *strictHandler) CloneIntoIgloo(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CloneIntoIglooResponseObject); ok {
 		if err := validResponse.VisitCloneIntoIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListIglooData operation middleware
+func (sh *strictHandler) ListIglooData(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request ListIglooDataRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIglooData(ctx, request.(ListIglooDataRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIglooData")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIglooDataResponseObject); ok {
+		if err := validResponse.VisitListIglooDataResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AttachIglooData operation middleware
+func (sh *strictHandler) AttachIglooData(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request AttachIglooDataRequestObject
+
+	request.Id = id
+
+	var body AttachIglooDataJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AttachIglooData(ctx, request.(AttachIglooDataRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AttachIglooData")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AttachIglooDataResponseObject); ok {
+		if err := validResponse.VisitAttachIglooDataResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DetachIglooData operation middleware
+func (sh *strictHandler) DetachIglooData(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, source string) {
+	var request DetachIglooDataRequestObject
+
+	request.Id = id
+	request.Source = source
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DetachIglooData(ctx, request.(DetachIglooDataRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DetachIglooData")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DetachIglooDataResponseObject); ok {
+		if err := validResponse.VisitDetachIglooDataResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

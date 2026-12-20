@@ -94,3 +94,13 @@ HEAD bucket. Other types are checked for TCP reachability. It reports, per
 target, whether it answered, how long it took and what went wrong. Addresses
 outside the data networks are never tried. A test that signs in with the
 service account is not available yet.
+
+## Attaching data to igloos
+
+People attach sources to their own igloos, in the new-igloo dialog or on the
+igloo's Data tab. Iglu checks each one against their policy rules and grants and
+the igloo's settings: a rule's conditions (templates, network access, file
+download, command audit, hours, how many igloos) must all be met. The Data tab
+shows each attachment as attached, blocked (with the reason), outside its hours,
+or expired. Hours windows are read in the **Display time zone** setting
+(`IGLU_DISPLAY_TZ`).

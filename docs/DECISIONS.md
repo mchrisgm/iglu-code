@@ -5752,6 +5752,23 @@ reporting and activity; 6j the admin pages.
   the egress proxy, using the proxy's own rule (`egress.Public`). The test
   with the service credential needs the broker's secret fetch, so it comes
   with 6g.
+- **6e, attaching** stands on the most permissive rule needing no approval
+  whose conditions the igloo meets, else on a grant in force (with the
+  conditions of the rules it was asked under; an owner's grant keeps only the
+  production open-network guardrail). Only the igloo's owner attaches; the
+  owner or an admin with `igloos.control` detaches. Each attachment is checked
+  again whenever the Data tab reads it (`blocked`, `outside_hours` when only
+  an hours window is unmet, `expired`); the reconcile loop that acts on that
+  comes with delivery (6f).
+- **6e, a new igloo's data** is checked with its settings before it is made,
+  and any refusal answers 422 `data_not_allowed`. A moved igloo takes the old
+  one's attachments that still pass and leaves the rest (spec §12.7: re-
+  attached, not copied). An approved request attaches its source to the igloos
+  it named that are still the requester's; requests may name only one's own
+  igloos.
+- **6e, hours windows are read in `system.display_tz`** (seeded from
+  `IGLU_DISPLAY_TZ`, default UTC; an unknown name counts as UTC). Hosted-site
+  exposure and tutorial conditions see none until rows 24 and §29.3 land.
 
 ## D-408: Patch now (§12.7)
 
