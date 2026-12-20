@@ -23,7 +23,7 @@ test('an igloo shows as a card that can be stopped, started and deleted', async 
     const res = await fetch('/api/igloos', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'risk-model', description: 'Credit risk model', template_id: 'base', settings: { 'igloos.cores': 2, 'igloos.memory_mb': 4096, 'igloos.disk_gb': 20 } }),
+      body: JSON.stringify({ name: 'risk-model', description: 'Credit risk model', template_id: 'base', settings: { 'igloos.cores': 2, 'igloos.memory_mb': 4096, 'igloos.disk_gb': 20, 'secrets.secret_names': ['market-data'] } }),
     })
     return res.status
   })
@@ -39,6 +39,11 @@ test('an igloo shows as a card that can be stopped, started and deleted', async 
   expect((await scan(page)).violations).toEqual([])
   expect(await overflow(page)).toBe(0)
   await shot(page, 'dashboard-igloo', project)
+
+  // A secret was chosen, so Refresh secrets fetches it again from the vault (spec §12.10).
+  await card.getByRole('button', { name: 'Refresh secrets' }).click()
+  await expect(card.getByText('Secrets refreshed. New terminals get the new values.')).toHaveRole('status')
+  await shot(page, 'dashboard-refresh-secrets', project)
 
   // Open takes the owner to the workspace, on its own address, in a new tab.
   const [workspace] = await Promise.all([page.waitForEvent('popup'), card.getByRole('link', { name: 'Open risk-model in a new tab' }).click()])

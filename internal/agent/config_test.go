@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -302,3 +303,69 @@ z7QwyMgBAP9bDCt2Y93U9Y8HP8w3gmHq63Rs+XeG7hKxSOzKQuYJ
 =qbvD
 -----END PGP PUBLIC KEY BLOCK-----
 `
+
+func TestTheGradleInitScriptGoesInDevsGradleHomeWithoutTakingItOver(t *testing.T) {
+	f, _ := testFiles(t)
+	home := filepath.Join(f.Root, "home/dev")
+	if err := os.MkdirAll(home, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chown(home, 1000, 1000); err != nil {
+		t.Skip("needs root to set owners:", err)
+	}
+	// Left by an older agent at a path Gradle never read: removed.
+	old := filepath.Join(f.Root, "etc/gradle/init.d/iglu.gradle")
+	if err := os.MkdirAll(filepath.Dir(old), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(old, []byte("// old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.apply(agentapi.Config{Packages: []agentapi.PackageFile{{Path: agentapi.GradleInit, Content: "// iglu\n"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := os.ReadFile(filepath.Join(f.Root, agentapi.GradleInit)); err != nil || string(raw) != "// iglu\n" {
+		t.Fatalf("init script %q, %v", raw, err)
+	}
+	// Gradle writes its caches in ~/.gradle, so the folders stay dev's.
+	for _, d := range []string{".gradle", ".gradle/init.d"} {
+		info, err := os.Stat(filepath.Join(home, d))
+		if err != nil || info.Sys().(*syscall.Stat_t).Uid != 1000 {
+			t.Errorf("%s: %v owned by %v", d, err, info)
+		}
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Errorf("the old init script was left: %v", err)
+	}
+}
+
+func TestSettingsHoldingCredentialsAreLinksToTmpfsAndOnlyThere(t *testing.T) {
+	f, _ := testFiles(t)
+	at := func(p string) string { return filepath.Join(f.Root, p) }
+	maven := agentapi.PackageFile{Path: "/etc/maven/settings.xml", Link: agentapi.CredsDir + "/maven"}
+	if _, err := f.apply(agentapi.Config{Packages: []agentapi.PackageFile{maven}}); err != nil {
+		t.Fatal(err)
+	}
+	if to, err := os.Readlink(at(maven.Path)); err != nil || to != maven.Link {
+		t.Fatalf("link %q, %v", to, err)
+	}
+	// Again: nothing changes. Then a plain file replaces the link.
+	if _, err := f.apply(agentapi.Config{Packages: []agentapi.PackageFile{maven}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.apply(agentapi.Config{Packages: []agentapi.PackageFile{{Path: maven.Path, Content: "<settings/>\n"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Lstat(at(maven.Path)); err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("not a file again: %v %v", info, err)
+	}
+	for _, bad := range []agentapi.PackageFile{
+		{Path: "/etc/pip.conf", Link: agentapi.CredsDir + "/netrc"},
+		{Path: maven.Path, Link: "/etc/shadow"},
+		{Path: maven.Path, Link: agentapi.CredsDir + "/nuget"},
+	} {
+		if _, err := f.apply(agentapi.Config{Packages: []agentapi.PackageFile{bad}}); err == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+}

@@ -83,6 +83,8 @@ type Config struct {
 	CABundles *packages.CABundles
 	// SecretsCatalog reads and changes the secrets catalogue (§12.10).
 	SecretsCatalog *secrets.Catalog
+	// PersonalSecrets keeps people's own secrets (§12.10).
+	PersonalSecrets *secrets.Personal
 	// Profiles reads and changes registry profiles (§9.2).
 	Profiles *packages.Profiles
 	// Runtimes reads and changes the runtime catalogue (§12.22).
@@ -158,6 +160,7 @@ type Server struct {
 	registries     *packages.Registries
 	caBundles      *packages.CABundles
 	secretsCatalog *secrets.Catalog
+	personal       *secrets.Personal
 	profiles       *packages.Profiles
 	runtimes       *runtimes.Service
 	overrides      *overrides.Service
@@ -213,6 +216,7 @@ func New(cfg Config) *Server {
 		registries:     cfg.Registries,
 		caBundles:      cfg.CABundles,
 		secretsCatalog: cfg.SecretsCatalog,
+		personal:       cfg.PersonalSecrets,
 		profiles:       cfg.Profiles,
 		runtimes:       cfg.Runtimes,
 		overrides:      cfg.Overrides,

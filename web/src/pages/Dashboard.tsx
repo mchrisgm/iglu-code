@@ -100,6 +100,8 @@ export function Dashboard() {
   )
 }
 
+type Action = 'start' | 'stop' | 'restart' | 'patch' | 'refresh-secrets'
+
 type CardProps = {
   igloo: Igloo
   /** The igloo whose work folder was copied into this one, while it exists. */
@@ -111,8 +113,9 @@ type CardProps = {
 }
 
 function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved }: CardProps) {
-  const [doing, setDoing] = useState<'start' | 'stop' | 'restart' | 'patch'>()
+  const [doing, setDoing] = useState<Action>()
   const [problem, setProblem] = useState('')
+  const [done, setDone] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [finishing, setFinishing] = useState(false)
   const [points, setPoints] = useState(false)
@@ -122,19 +125,23 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved }: CardProps) {
   const [waiting, setWaiting] = useState<string[]>([])
   const can = actions(igloo.status)
   const size = sizeText(igloo.settings)
+  const chosenSecrets = igloo.settings['secrets.secret_names']
+  const hasSecrets = Array.isArray(chosenSecrets) && chosenSecrets.length > 0
 
-  const act = (what: 'start' | 'stop' | 'restart' | 'patch') => {
+  const act = (what: Action) => {
     setDoing(what)
     setProblem('')
+    setDone('')
     setWaiting([])
     postJSON<Igloo>(`/api/igloos/${igloo.id}/${what}`).then(
       (i) => {
         setDoing(undefined)
+        if (what === 'refresh-secrets') setDone('Secrets refreshed. New terminals get the new values.')
         onChanged(i)
       },
       (e: ApiError) => {
         setDoing(undefined)
-        setProblem(e.detail || `Unable to ${what} ${igloo.name}. Check your connection and try again.`)
+        setProblem(e.detail || `Unable to ${what === 'refresh-secrets' ? 'refresh the secrets of' : what} ${igloo.name}. Check your connection and try again.`)
       },
     )
   }
@@ -197,6 +204,11 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved }: CardProps) {
           {problem}
         </p>
       )}
+      {done && (
+        <p className="igloo__detail" role="status">
+          {done}
+        </p>
+      )}
       {waiting.length > 0 && igloo.status === 'running' && (
         <div className="notice igloo__waiting" role="status" data-tour="igloo-restart-needed">
           <p>Settings saved. {waiting.length === 1 ? 'One change waits' : `${waiting.length} changes wait`} for a restart.</p>
@@ -242,6 +254,11 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved }: CardProps) {
         {['running', 'stopped', 'saved'].includes(igloo.status) && igloo.template_update && (
           <Button variant="ghost" onClick={() => setMoving(true)} data-tour="igloo-move">
             Move to new version
+          </Button>
+        )}
+        {can.stop && hasSecrets && (
+          <Button variant="ghost" loading={doing === 'refresh-secrets'} onClick={() => act('refresh-secrets')} data-tour="igloo-refresh-secrets">
+            Refresh secrets
           </Button>
         )}
         {can.edit && (

@@ -11,6 +11,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
@@ -50,7 +51,7 @@ var mockPolicies = []struct {
 		"features.file_upload": "on", "features.file_download": "on", "saving.save_points_max": 5,
 		"source.providers":  []string{"github", "azure_devops"},
 		"runtimes.allowed":  map[string][]string{"python": {"3.12.*", "3.13.*"}, "node": {"22", "20"}, "ruff": {"0.8.*"}},
-		"runtimes.defaults": map[string]string{"python": "3.12", "node": "22", "ruff": "0.8"}}},
+		"runtimes.defaults": map[string]string{"python": "3.12", "node": "22", "ruff": "0.8"}, "secrets.personal": true}},
 	{"AI-Pilot", "The AI assistant pilot.", policies.Grant, map[string]any{"ai.ai_providers": []string{"firm-gateway"}}},
 	{"Jobs-Scheduled", "Scheduled jobs.", policies.Grant, map[string]any{"jobs.jobs": "scheduled", "jobs.max_schedules": 5}},
 	{"Hosting-Firm", "Sites visible across the firm.", policies.Grant, map[string]any{"hosting.enabled": true, "hosting.max_exposure": "firm"}},
@@ -59,7 +60,8 @@ var mockPolicies = []struct {
 		"igloos.allowed_templates": []string{"base"}, "network.network_mode": "allowlist",
 		"features.terminal": true, "features.snapshots": true, "features.reset": true, "features.file_upload": "on",
 		"features.file_download": "approval", "saving.save_points_max": 3, "source.providers": []string{"azure_devops"},
-		"runtimes.allowed": map[string][]string{"python": {"3.11.*", "3.12.*"}}, "runtimes.defaults": map[string]string{"python": "3.12"}}},
+		"runtimes.allowed": map[string][]string{"python": {"3.11.*", "3.12.*"}}, "runtimes.defaults": map[string]string{"python": "3.12"},
+		"secrets.secret_names": []string{"market-*"}}},
 	{"Contractor-Basic", "A small igloo for contractors.", policies.Grant, map[string]any{
 		"igloos.max_igloos": 1, "igloos.max_running_igloos": 1, "igloos.cores": 2, "igloos.memory_mb": 4096, "igloos.disk_gb": 20,
 		"igloos.allowed_templates": []string{"base"}, "features.terminal": true, "source.providers": []string{"github"}}},
@@ -83,7 +85,7 @@ var mockCatalogue = []struct {
 
 // seedMockOrganisation writes the groups and policies of spec §30 the first
 // time mock mode starts on a database; after that they are the admin's.
-func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool) error {
+func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring.Keyring) error {
 	g, p := groups.New(pool), policies.New(pool)
 	existing, err := g.List(ctx)
 	if err != nil {
@@ -115,6 +117,15 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool) error {
 		if _, err := catalog.Create(ctx, e.id, e.d); err != nil {
 			return fmt.Errorf("mock secret %s: %w", e.id, err)
 		}
+	}
+	// Alice's own key (spec §30): what Profile → My secrets looks like in use.
+	alice, err := mockPerson(ctx, pool, "alice")
+	if err != nil {
+		return err
+	}
+	if _, err := secrets.NewPersonal(pool, keys).Create(ctx, alice, 10, secrets.PersonalDraft{
+		Name: "OPENAI_API_KEY", Value: "mock-personal-key", Description: "My own key for model experiments.", Delivery: "env"}); err != nil {
+		return fmt.Errorf("mock personal secret: %w", err)
 	}
 	groupIDs := map[string]string{}
 	for _, mg := range mockGroups {
