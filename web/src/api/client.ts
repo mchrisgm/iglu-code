@@ -109,3 +109,6 @@ export type AuditEvent = components['schemas']['AuditEvent']
 /** Sends a JSON POST and returns the open answer, for a stream the caller reads itself. The server checks its Origin. */
 export const openStream = (path: string, body: unknown, signal: AbortSignal): Promise<Response> =>
   call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal })
+
+/** Opens a GET whose answer the caller reads as a stream. */
+export const readStream = (path: string, signal: AbortSignal): Promise<Response> => call(path, { signal })

@@ -11,6 +11,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- The live console's igloo panel charts the igloo every 5 seconds from its agent, and
+  lists its busiest processes and listening ports for those who may read workspace logs.
+
 - An igloo's page shows its owner live figures (processor, memory, network, disk, time
   running) every 2 seconds, and its status as it changes.
 

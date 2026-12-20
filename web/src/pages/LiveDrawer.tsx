@@ -2,7 +2,8 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, sendJSON } from '../api/client'
 import { Button, Dialog, StatusBadge, TextField } from '../components'
-import { Disk, Events, Usage } from './IglooPage'
+import { DrawerCharts, DrawerProcesses } from './DrawerStats'
+import { Disk, Events } from './IglooPage'
 import { statusTone, type IglooStatus } from './iglooView'
 import { kindText, liveStatus, primaryGroup, type LiveIgloo } from './liveView'
 import { StepUp } from './StepUp'
@@ -135,11 +136,12 @@ export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgl
             {failed}
           </p>
         )}
-        <Usage id={ig.id} />
+        <DrawerCharts id={ig.id} running={running} />
         <div className="igloo-page__columns">
           <Disk id={ig.id} running={running} />
           <Events id={ig.id} />
         </div>
+        {running && permissions.includes('ops.logs.read_workspace') && <DrawerProcesses id={ig.id} />}
         {permissions.includes('ops.logs.read_workspace') && <WorkspaceLogs igloo={ig} permissions={permissions} />}
       </div>
     </Dialog>

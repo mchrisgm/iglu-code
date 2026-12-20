@@ -46,6 +46,8 @@ var adminOperations = map[string]roles.Permission{
 	"GetLiveStream":       "ops.live.view",
 	"SendIglooMessage":    "igloos.control",
 	"StreamWorkspaceLogs": "ops.logs.read_workspace",
+	"StreamIglooStats":    "ops.live.view",
+	"GetIglooProcesses":   "ops.logs.read_workspace",
 	"ListPlatformLogs":    "ops.logs.read",
 	"ListEgressLogs":      "ops.logs.read",
 	"ListAuditLogLines":   "audit.read",
@@ -155,7 +157,7 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListTemplates":       true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
-	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true}
+	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true, "StreamIglooStats": true}
 
 // ownerOperations are what owning a group opens without any role (spec
 // §5.1): seeing the group and the groups below it (false), and managing the
