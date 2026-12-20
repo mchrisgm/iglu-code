@@ -69,11 +69,45 @@ test('a policy admin adds, changes and deletes a package registry', async ({ pag
   await expect(page.getByRole('main')).not.toContainText(name)
 })
 
+test('a policy admin tests a registry’s connection', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const name = `Local index ${project}`
+  await signInAs(page, 'Microsoft', 'Frank Foster')
+  await page.goto('/admin/package-registries/new')
+  await page.getByRole('textbox', { name: 'Name' }).fill(name)
+  // Iglu itself stands in for a registry: it answers over plain http.
+  await page.getByRole('textbox', { name: 'Address' }).fill(new URL('/simple/', page.url()).href)
+  await page.getByRole('checkbox', { name: 'Trusted host' }).check()
+  await page.getByRole('button', { name: 'Create registry' }).click()
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Test connection' }).click()
+  const result = page.getByRole('region', { name: 'Connection' }).getByRole('status')
+  await expect(result).toContainText('Reachable')
+  await expect(result).toContainText(/HTTP \d{3}/)
+  await expect(result).toContainText('/simple/pip/')
+  // Iglu has no pip index there, so the page says the answer was not one.
+  await expect(result).toContainText('not with its index')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  await shot(page, 'package-registry-test', project)
+
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete registry' }).click()
+  await expect(page.getByRole('heading', { name: 'Package registries', level: 1 })).toBeVisible()
+})
+
 test('an auditor reads package registries but cannot change them', async ({ page }) => {
   await signInAs(page, 'Microsoft', 'Erin Evans')
   await page.goto('/admin/package-registries')
   await expect(page.getByRole('heading', { name: 'Package registries', level: 1 })).toBeVisible()
   await expect(page.getByRole('link', { name: 'New registry' })).toHaveCount(0)
+  const first = page.getByRole('list', { name: 'Package registries' }).getByRole('link').first()
+  if (await first.isVisible()) {
+    await first.click()
+    await expect(page.getByRole('button', { name: 'Test connection' })).toHaveCount(0)
+  }
 })
 
 test('someone without policies.read is told so', async ({ page }) => {
