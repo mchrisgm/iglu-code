@@ -60,6 +60,9 @@ type Status struct {
 	DiskUsed      uint64 `json:"disk_used_bytes"`
 	// Repos are the git repositories under the work folder.
 	Repos []RepoStatus `json:"repos"`
+	// PackageDrift are the locked user-level package files ("~/.npmrc") the
+	// agent found changed and put back since Iglu last asked (spec §9.3).
+	PackageDrift []string `json:"package_drift,omitempty"`
 }
 
 // DiskUsage is GET /disk-usage (spec §19.3): how much of the disk the work
@@ -108,6 +111,10 @@ type Config struct {
 	// A PackageFile may also be a CA certificate at a CAPath.
 	Packages       []PackageFile `json:"packages"`
 	AptDefaultsOff bool          `json:"apt_defaults_off"`
+	// PackagesLocked keeps the dev user's own package manager files empty
+	// and root-owned, rechecked every five minutes (spec §9.3,
+	// packages.package_config_locked).
+	PackagesLocked bool `json:"packages_locked"`
 }
 
 // PackageFile is one file the agent writes, root-owned, mode 0644.

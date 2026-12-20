@@ -4195,6 +4195,24 @@ with §18 (P2), which is what it serves.
   keyrings). Every key came from an admin, and this needs no mapping of keys to
   registries when profiles merge. The agent removes an `iglu-*.asc` that was not sent
   and leaves other packages' keys alone; nothing restarts, apt reads keys when it runs.
+- **3e6, locked settings**: the agent writes the user-level files (list in
+  `docs/admin/packages.md`) root-owned with a one-line comment, or a bare root element
+  where the format is XML, and Go's env file empty since it has no comments. It sets
+  `FS_IMMUTABLE_FL` by ioctl on the open file where the container allows it, and
+  carries on without it where not.
+- **Through `os.Root` on the home folder**, so a link the person plants (`~/.pip` to
+  `/etc`) never leads the root-run agent out of their home. A folder it makes is owned
+  like the home folder, so `~/.config` stays theirs.
+- **The person's own file is set aside**, not deleted, on the first lock, and put back
+  on unlock; files changed later are drift and are replaced without being kept.
+- **Drift reaches Iglu through `GET /status`**: the agent rechecks every five minutes
+  and keeps the paths it fixed; the reconcile pass of a locked igloo asks for them and
+  audits them as `igloo.reconcile` (`what: package_config`). Taking them clears them,
+  so drift found as an audit write fails is lost until it recurs (a `shortcut:` note).
+- **The lock and `packages.allow_public_registries` are read from the owner's
+  entitlements**, not the igloo's settings: neither has the igloo scope, so the
+  settings never held them. This also fixes 3c2, where Debian's apt sources were never
+  turned off for that reason.
 
 ## D-168: Key Vault secrets and personal secrets (§12.10)
 

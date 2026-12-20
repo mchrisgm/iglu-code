@@ -504,6 +504,7 @@ func run(ctx context.Context) error {
 		iglooRecords.Settings = config
 		liveConsole = liveSampler(pool, pve, monitor)
 		iglooRecords.Internal = iglooNet.Internal
+		iglooRecords.Entitlements = ents
 		var pvePool, storage string
 		if err := errors.Join(config.Decode("cluster.pve_pool", &pvePool), config.Decode("cluster.pve_storage", &storage)); err != nil {
 			return err
