@@ -3,7 +3,9 @@ package igloos
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -183,5 +185,33 @@ func TestReconcileRecordsThePolicyVersionsBehindAnIgloo(t *testing.T) {
 	}
 	if before := events[1]["before"].([]any)[0].(map[string]any)["version"]; before != float64(7) {
 		t.Errorf("the event's before = %v, want version 7", before)
+	}
+}
+
+func TestReconcileLocksPackageSettingsAndAuditsDrift(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	locked := ents{"packages.package_config_locked": "true"}
+	maps.Copy(locked, generous)
+	id, d, r := f.running(t, locked)
+	f.Entitlements = locked
+	d.applied = nil
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.applied) != 1 || !d.applied[0].PackagesLocked {
+		t.Fatalf("applied %v", d.applied)
+	}
+
+	// The agent put back a file the person changed: that is audited once.
+	d.drift = []string{"~/.npmrc"}
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.fixes(t, id); !slices.Equal(got, []string{"agent_config", "package_config"}) {
+		t.Errorf("fixes %v", got)
 	}
 }

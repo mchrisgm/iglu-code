@@ -4,12 +4,12 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 4b, the Key Vault client and a fake vault (§12.10).
+**Next task:** P1 row 4c, the dialog's choice, Refresh secrets and reconcile (§12.10).
 
 ## Open pull requests
 
 - Row 3e6: locked settings and their drift check (§9.3).
-- Row 4a: the secrets catalogue and its admin API (§12.10).
+- Row 4b: the Key Vault client and delivery at configure and start (§12.10).
 
 ## Merged pull requests
 
@@ -180,6 +180,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#191](https://github.com/mchrisgm/iglu-code/pull/191) The CA bundles pages (§9.1).
 - [#194](https://github.com/mchrisgm/iglu-code/pull/194) Test connection (§9.1).
 - [#199](https://github.com/mchrisgm/iglu-code/pull/199) The apt signing key (§9.2, §9.3).
+- [#207](https://github.com/mchrisgm/iglu-code/pull/207) The secrets catalogue and its admin API (§12.10).
 
 ## P0 order of work
 
@@ -403,11 +404,11 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 3e3 | The CA bundles pages, and the bundle on a registry's page | §9.1 | done (#191) |
 | 3e4 | Test connection | §9.1 | done (#194) |
 | 3e5 | The apt signing key | §9.2, §9.3 | done (#199) |
-| 3e6 | Locked settings: user-level overrides and their drift check | §9.3 | |
+| 3e6 | Locked settings: user-level overrides and their drift check | §9.3 | merged (#202) |
 | 4 | Key Vault secrets and personal secrets (D-168) | §12.10 | in progress |
-| 4a | The secrets catalogue and its admin API | §12.10 | in review |
-| 4b | The Key Vault client, and a fake vault for mock mode | §12.10 | |
-| 4c | Delivery: the dialog's choice, `/apply-secrets`, refresh and reconcile | §12.10 | |
+| 4a | The secrets catalogue and its admin API | §12.10 | done (#207) |
+| 4b | The Key Vault client, a fake vault, and delivery at configure and start | §12.10 | in review |
+| 4c | The dialog's choice, Refresh secrets, and the reconcile loop removing secrets | §12.10 | |
 | 4d | Personal secrets | §12.10 | |
 | 4e | Registry credentials on tmpfs | §9.1, §12.10 | |
 | 4f | The secrets catalogue pages | §12.10 | |
@@ -437,10 +438,10 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 13 | Template versioning, patching and vulnerability scanning | §12.7 | in progress (D-400) |
 | 13a | Every version listed with its igloos; marking a version current, deprecated or blocked | §12.7 | done (#181) |
 | 13b | Vulnerability scan import (Trivy), `VULN_BLOCK_SEVERITY` deprecating a version, the admin alert (D-401) | §12.7 | done (#184) |
-| 13c | `scripts/build-template.sh` and `scripts/scan-template.sh`, manifest and SBOM import, Grype reports | §12.7 | in progress (D-402) |
+| 13c | `scripts/build-template.sh` and `scripts/scan-template.sh`, manifest and SBOM import, Grype reports | §12.7 | done (D-402) |
 | 13c1 | `template register --manifest --sbom` (derived SBOM without syft), Grype reports in `import-scan` | §12.7 | done (#188) |
-| 13c2 | `scripts/build-template.sh`, `scripts/scan-template.sh`, the nightly rescan on the host (D-403) | §12.7 | in review (#196) |
-| 13d | The admin Templates page | §12.7 | |
+| 13c2 | `scripts/build-template.sh`, `scripts/scan-template.sh`, the nightly rescan on the host (D-403) | §12.7 | done (#196) |
+| 13d | The admin Templates page (D-404) | §12.7 | in review (#200) |
 | 13e | Version badges, vulnerability counts and version choice in the dialog; "Update available" and the blocked banner | §12.7 | |
 | 13f | "Patch now" | §12.7 | |
 | 13g | "Move to new template" | §12.7 | |
