@@ -3499,6 +3499,13 @@ export interface components {
             error: string;
             template_id: string;
             template_version: string;
+            /** @description A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none. */
+            template_update?: string;
+            /**
+             * Format: date-time
+             * @description Its template version is blocked; when the grace period ends and it is saved and stopped (spec §12.7). Absent unless blocked.
+             */
+            template_blocked_until?: string;
             /** Format: date-time */
             created_at: string;
             /**
