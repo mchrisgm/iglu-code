@@ -85,7 +85,7 @@ terminal opened.
 
 People keep their own secrets, such as a personal API key, under Profile → My secrets
 (`/api/me/secrets`). Policy decides who may: `secrets.personal` turns it on and
-`secrets.max_personal` (default 10) caps how many each person keeps.
+`secrets.max_personal` caps how many each person keeps (0, the default, means 10).
 
 Each has a name (`MY_API_KEY` style), a value that is never shown again, a
 description, a delivery and a scope:

@@ -2126,12 +2126,12 @@ Personal secrets. Whether a person may keep secrets of their own for their igloo
 
 ### `secrets.max_personal`
 
-Personal secrets per person. How many personal secrets a person may keep.
+Personal secrets per person. How many personal secrets a person may keep. 0 with personal secrets on means the usual 10.
 
 | | |
 |---|---|
 | Type | int, min 0 |
-| Default | `10` |
+| Default | `0` |
 | Subcategory | Secrets |
 | Scopes | global, policy, user_override |
 | Policy merge | max |

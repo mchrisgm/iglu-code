@@ -121,8 +121,14 @@ func (s *Server) personalAllowance(ctx context.Context, user string) (bool, int,
 	if err != nil {
 		return false, 0, err
 	}
-	return entitled[bool](ents, "secrets.personal"), entitled[int](ents, "secrets.max_personal"), nil
+	max := entitled[int](ents, "secrets.max_personal")
+	if max == 0 {
+		max = defaultMaxPersonal // §12.10's default; the field's own default must grant nothing
+	}
+	return entitled[bool](ents, "secrets.personal"), max, nil
 }
+
+const defaultMaxPersonal = 10
 
 // personalDraft reads the body, holding its igloos to the person's own.
 func (s *Server) personalDraft(ctx context.Context, user string, b *PersonalSecretDraft) (secrets.PersonalDraft, *refused, error) {

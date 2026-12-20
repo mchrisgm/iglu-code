@@ -4268,13 +4268,6 @@ paths:
         "422":
           $ref: "#/components/responses/Error"
   /api/me/secrets/{id}:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
     put:
       operationId: changePersonalSecret
       summary: Change or rotate a personal secret.
@@ -4283,6 +4276,13 @@ paths:
         A non-empty `value` rotates the secret. 404 `not_found`; 422
         `invalid`.
       tags: [me]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
       requestBody:
         required: true
         content:
@@ -4309,6 +4309,13 @@ paths:
       summary: Delete a personal secret.
       description: Igloos lose it at their next reconcile pass. 404 `not_found`.
       tags: [me]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
       responses:
         "204":
           description: Deleted.
