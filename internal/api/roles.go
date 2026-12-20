@@ -41,6 +41,7 @@ var adminOperations = map[string]roles.Permission{
 	"ListAdmins":        "roles.read",
 	"ListAdminWarnings": "roles.read",
 	"GetSystemStatus":   "system.read",
+	"GetLiveSnapshot":   "ops.live.view",
 	// Orphan containers are the cluster's business, not a person's.
 	"ListIglooOrphans": "cluster.manage",
 	// Signing someone out everywhere is part of what users.suspend allows.
@@ -154,7 +155,8 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListTemplates":       true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
-	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true}
+	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
+	"GetLiveSnapshot": true}
 
 // ownerOperations are what owning a group opens without any role (spec
 // §5.1): seeing the group and the groups below it (false), and managing the
@@ -194,13 +196,13 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	}
 	permission, listed := adminOperations[operation]
 	if !listed || s.roles == nil {
-		slog.ErrorContext(ctx, "admin operation refused: it names no permission", "operation", operation)
+		slog.ErrorContext(ctx, "admin operation refused: it names no permission", "event", "authz.no_permission_named", "operation", operation)
 		WriteError(w, http.StatusForbidden, "forbidden", "Denied: this action is not open to anyone yet.", nil)
 		return false
 	}
 	held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
 	if err != nil {
-		slog.ErrorContext(ctx, "permission check failed", "error", err.Error())
+		slog.ErrorContext(ctx, "permission check failed", "event", "authz.check_failed", "error", err.Error())
 		WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
 		return false
 	}
@@ -209,7 +211,7 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	var on roles.Resource
 	if target := r.PathValue("user"); target != "" {
 		if on, err = s.roles.ResourceOf(ctx, target); err != nil {
-			slog.ErrorContext(ctx, "permission check failed", "error", err.Error())
+			slog.ErrorContext(ctx, "permission check failed", "event", "authz.check_failed", "error", err.Error())
 			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
 			return false
 		}
@@ -225,12 +227,12 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 		case err == nil:
 			group = g.ID
 			if on, err = s.roles.GroupResource(ctx, g.ID, g.CostCentre); err != nil {
-				slog.ErrorContext(ctx, "permission check failed", "error", err.Error())
+				slog.ErrorContext(ctx, "permission check failed", "event", "authz.check_failed", "error", err.Error())
 				WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
 				return false
 			}
 		case !errors.As(err, &none):
-			slog.ErrorContext(ctx, "permission check failed", "error", err.Error())
+			slog.ErrorContext(ctx, "permission check failed", "event", "authz.check_failed", "error", err.Error())
 			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
 			return false
 		}
@@ -241,7 +243,7 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	}
 	if !decision.Allowed {
 		if decision.Allowed, err = s.owns(ctx, session, operation, group); err != nil {
-			slog.ErrorContext(ctx, "permission check failed", "error", err.Error())
+			slog.ErrorContext(ctx, "permission check failed", "event", "authz.check_failed", "error", err.Error())
 			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
 			return false
 		}

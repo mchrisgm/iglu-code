@@ -75,7 +75,7 @@ func (s *Service) Run(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		slog.ErrorContext(ctx, "entitlements: lost the change listener; not caching until it is back", "error", err.Error())
+		slog.ErrorContext(ctx, "entitlements: lost the change listener; not caching until it is back", "event", "entitlements.listener_lost", "error", err.Error())
 		select {
 		case <-ctx.Done():
 			return
