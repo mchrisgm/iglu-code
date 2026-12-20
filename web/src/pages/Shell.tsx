@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { getJSON, post, type AdminWarning, type Me } from '../api/client'
 import { Button, ErrorState, Icon, Logo, Skeleton } from '../components'
 import { decidesRequests } from './accessView'
+import { ChangeReasonPrompt } from './ChangeReasonPrompt'
 import { bellLabel, countText, unreadEvent } from './notificationView'
 import { returnPath } from './roleDraft'
 import './shell.css'
@@ -104,7 +105,10 @@ export function Shell() {
         </p>
       )}
       {me.status === 'ready' ? (
-        <Outlet context={me.data} />
+        <>
+          <Outlet context={me.data} />
+          <ChangeReasonPrompt emergencyAllowed={me.data.emergency_changes} />
+        </>
       ) : (
         <main className="page">
           {me.status === 'error' && !signedOut ? (

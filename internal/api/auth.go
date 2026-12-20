@@ -344,6 +344,7 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 			return nil, err
 		}
 		me.Permissions = held.Names()
+		me.EmergencyChanges = globalAdmin(held)
 	}
 	if me.OwnsGroups, err = s.owns(ctx, session, "ListGroups", ""); err != nil {
 		return nil, err

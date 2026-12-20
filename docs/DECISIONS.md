@@ -4354,3 +4354,23 @@ Slice 7e1, on top of D-204.
   string counts as nothing, so a new object lists only what it holds.
 - **Applied requests are not shown in the warm accent**, which means "running"
   (§29); pending is informational, rejected red, emergency and bootstrap flagged red.
+
+## D-206: The reason prompt on every save (§13.1)
+
+Slice 7e2, on top of D-205.
+
+- **The API client asks, not each editor.** A governed save is sent as it always
+  was. When the server answers 422 `reason_required`, the client opens one dialog
+  (mounted in the page shell), then sends the same request again with
+  `Iglu-Change-Reason` and, if ticked, `Iglu-Change-Emergency`. A 202 that carries
+  a `change_request` opens that request with a "Sent for approval" notice and
+  rejects the editor's promise with `change_proposed`, so no editor ever takes a
+  proposal for the saved object. Other 202 answers (igloo actions) pass through.
+  Every editor, present and future, gets the flow with no code of its own.
+- **`GET /api/me` says `emergency_changes`** (the global `admin` role, the same check
+  the server makes), so only those who may tick "Emergency, apply now" see it.
+- **The browser suite keeps approval off** (a small deployment, spec §13.1), so
+  each flow still saves directly. `four-eyes.spec.ts` runs as its own project after
+  the others: it turns approval on, proposes, approves, makes and reviews an
+  emergency change, then turns approval off through a second approver. This
+  replaces the "until 7e" note of D-202.

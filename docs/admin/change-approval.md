@@ -38,6 +38,14 @@ before and after, and undoes the trial. It shows:
 The analysis is of the moment it was proposed. Lists name the first twenty; the
 counts are whole.
 
+## Saving a change in the admin pages
+
+When a save needs a second person, Iglu asks **Why this change?** before sending it.
+The reason is required. An admin (the built-in `admin` role for the whole
+organisation) also sees **Emergency, apply now**. Sending opens the new request,
+marked "Waiting for approval"; nothing has changed yet. Cancelling sends nothing
+and keeps what you typed.
+
 ## The Change requests page
 
 **Admin → Change requests** lists requests in queues. Approvers start at **Awaiting

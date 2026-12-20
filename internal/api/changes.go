@@ -902,7 +902,11 @@ func (s *Server) isAdmin(ctx context.Context, session identity.Session) (bool, e
 	if err != nil {
 		return false, err
 	}
-	return slices.ContainsFunc(held.Grants, func(g roles.Grant) bool {
-		return g.Role == "admin" && g.Scope.Type == roles.ScopeGlobal
-	}), nil
+	return globalAdmin(held), nil
+}
+
+// globalAdmin says whether the built-in admin role for the whole organisation
+// is among what is held, which an emergency change needs (spec §13.1).
+func globalAdmin(held roles.Permissions) bool {
+	return slices.ContainsFunc(held.Grants, func(g roles.Grant) bool { return g.Role == "admin" && g.Scope.Type == roles.ScopeGlobal })
 }

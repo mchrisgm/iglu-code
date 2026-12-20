@@ -2842,6 +2842,12 @@ export interface components {
              *     like roles). For showing screens only: every route checks again.
              */
             owns_groups: boolean;
+            /**
+             * @description Whether this session may make an emergency change (spec §13.1):
+             *     the built-in `admin` role for the whole organisation. For showing
+             *     the choice only: the server checks again.
+             */
+            emergency_changes: boolean;
         };
         Identity: {
             provider: components["schemas"]["ProviderID"];

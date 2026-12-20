@@ -471,3 +471,15 @@ func TestAProposalShowsWhoAndWhatItReaches(t *testing.T) {
 		t.Errorf("role impact = %+v", role.Impact)
 	}
 }
+
+func TestMeSaysWhoMayMakeEmergencyChanges(t *testing.T) {
+	s, _ := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	frank := signIn(t, s, "microsoft", "frank")
+	if !decode[Me](t, call(s, http.MethodGet, "/api/me", carol)).EmergencyChanges {
+		t.Error("Carol, an admin, may make emergency changes")
+	}
+	if decode[Me](t, call(s, http.MethodGet, "/api/me", frank)).EmergencyChanges {
+		t.Error("Frank, a policy admin, may not")
+	}
+}

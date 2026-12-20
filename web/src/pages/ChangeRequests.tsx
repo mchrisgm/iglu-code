@@ -113,6 +113,9 @@ function QueueList({ queue }: { queue: Queue }) {
 export function ChangeRequestPage() {
   const { id = '' } = useParams()
   const loaded = useLoad(() => getJSON<ChangeRequest>(`/api/admin/change-requests/${id}`))
+  // What was just done here, kept while the request loads again; a change just sent for approval arrives with one.
+  const arrived = (useLocation().state as { notice?: string } | null)?.notice
+  const [done, setDone] = useState(arrived)
   if (loaded.status !== 'ready') {
     return (
       <main className="page">
@@ -131,7 +134,17 @@ export function ChangeRequestPage() {
       </main>
     )
   }
-  return <ChangeRequestView key={loaded.data.id + loaded.data.status} cr={loaded.data} onChanged={loaded.retry} />
+  return (
+    <ChangeRequestView
+      key={loaded.data.id}
+      cr={loaded.data}
+      done={done}
+      onChanged={(what) => {
+        setDone(what)
+        loaded.retry()
+      }}
+    />
+  )
 }
 
 type Action = 'approve' | 'reject' | 'review' | 'withdraw'
@@ -171,13 +184,12 @@ const actions: Record<
   },
 }
 
-function ChangeRequestView({ cr, onChanged }: { cr: ChangeRequest; onChanged: () => void }) {
+function ChangeRequestView({ cr, done, onChanged }: { cr: ChangeRequest; done?: string; onChanged: (done: string) => void }) {
   const [acting, setActing] = useState<Action>()
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ApiError>()
   const [askSignIn, setAskSignIn] = useState(false)
-  const [done, setDone] = useState<string>()
   const open = (a: Action) => {
     setActing(a)
     setComment('')
@@ -191,9 +203,8 @@ function ChangeRequestView({ cr, onChanged }: { cr: ChangeRequest; onChanged: ()
     sendJSON<ChangeRequest>('POST', `/api/admin/change-requests/${cr.id}/${acting}`, body).then(
       () => {
         setBusy(false)
-        setDone(actions[acting].done)
         setActing(undefined)
-        onChanged()
+        onChanged(actions[acting].done)
       },
       (e: unknown) => {
         setBusy(false)

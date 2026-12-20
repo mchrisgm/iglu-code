@@ -5145,7 +5145,7 @@ components:
           description: True when every external system is simulated (spec §30).
     Me:
       type: object
-      required: [id, display_name, auth_provider, identities, permissions, owns_groups]
+      required: [id, display_name, auth_provider, identities, permissions, owns_groups, emergency_changes]
       properties:
         id:
           type: string
@@ -5176,6 +5176,12 @@ components:
             Whether this session owns an Iglu group, which opens the Groups
             screens without an admin role (counted in Microsoft sessions only,
             like roles). For showing screens only: every route checks again.
+        emergency_changes:
+          type: boolean
+          description: |
+            Whether this session may make an emergency change (spec §13.1):
+            the built-in `admin` role for the whole organisation. For showing
+            the choice only: the server checks again.
     Identity:
       type: object
       required: [provider, login, linked_at, active]

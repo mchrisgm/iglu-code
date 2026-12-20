@@ -22,7 +22,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
   Each request carries an impact analysis: the people, groups and igloos it reaches,
   the entitlements and permissions it moves, and the running igloos it tightens now
   or at their next restart. Admin → Change requests lists the queues and shows each
-  request's diff and impact, with approve, reject, review and withdraw.
+  request's diff and impact, with approve, reject, review and withdraw. Every admin
+  page asks for the reason when a save needs approval, with "Emergency, apply now"
+  for admins.
 - Licence, contribution guide, security policy and code of conduct.
 - The server connects to Postgres (`IGLU_DATABASE_URL`) and applies its schema
   migrations on startup. Set `system.auto_migrate` to `false` to apply them yourself.

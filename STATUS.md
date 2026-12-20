@@ -407,7 +407,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 7c | Emergency changes with retrospective approval, bootstrap mode and its review queue, `REQUIRE_FOUR_EYES=false` warnings and alerts (D-203) | §13.1 | in review |
 | 7d | Impact analysis: people, groups and igloos affected, features gained and lost (D-204) | §13.1 | in review |
 | 7e1 | Admin → Change requests: the queues (awaiting my approval, needs review, mine, all), each request with its diff, reason, impact and approve, reject, review and withdraw (D-205) | §13.1, §28 | in review |
-| 7e2 | The reason prompt and "Emergency, apply now" on every governed save, 202 "sent for approval" in each editor, browser tests with approval on (D-147 banners already show) | §13.1, §28 | |
+| 7e2 | The reason prompt and "Emergency, apply now" on every governed save, "sent for approval" opening the request, browser tests with approval on (D-206) | §13.1, §28 | in review |
 | 7f | Versions of every applied change, history, diff and roll back; igloos record the policy versions behind their entitlements | §13.2 | |
 | 7g | Access reviews: campaigns, items, the reviewer page, outcomes, reminders and reports | §13.3 | |
 | 8 | Configuration export and import (not config-as-code) | §13.4 | |
