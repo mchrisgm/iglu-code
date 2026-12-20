@@ -30,3 +30,10 @@ DELETE FROM personal_secrets p USING users u
 WHERE u.id = p.user_id AND u.status = 'suspended' AND u.suspended_at < @before
   AND NOT EXISTS (SELECT 1 FROM igloos i WHERE i.owner_id = u.id AND i.legal_hold)
 RETURNING p.user_id, p.name;
+
+-- name: ExpiringPersonalSecrets :many
+-- Personal secrets that expire within the window, for their owners' reminders.
+SELECT id, user_id, name, expires_at::timestamptz AS expires_at
+FROM personal_secrets
+WHERE expires_at > @now::timestamptz AND expires_at <= @until::timestamptz
+ORDER BY expires_at, id;

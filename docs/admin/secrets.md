@@ -95,7 +95,8 @@ description, a delivery and a scope:
   can open. Both are tmpfs, so neither is in a snapshot, backup, duplicate, export or
   team template.
 - **Scope** is all the person's igloos, or the ones they choose.
-- **Expiry** is optional: an expired secret is no longer delivered.
+- **Expiry** is optional: the owner gets a `secret.expiring` notice 7 days and 1 day
+  before, and an expired secret is no longer delivered.
 
 Iglu seals each value with its keyring (`IGLU_ENC_KEYS`); it never appears in an API
 answer, a log or the audit. Create, change, rotate, delete and every injection are

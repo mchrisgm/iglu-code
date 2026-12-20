@@ -72,6 +72,51 @@ func (q *Queries) DeletePersonalSecretsOfLongSuspended(ctx context.Context, befo
 	return items, nil
 }
 
+const expiringPersonalSecrets = `-- name: ExpiringPersonalSecrets :many
+SELECT id, user_id, name, expires_at::timestamptz AS expires_at
+FROM personal_secrets
+WHERE expires_at > $1::timestamptz AND expires_at <= $2::timestamptz
+ORDER BY expires_at, id
+`
+
+type ExpiringPersonalSecretsParams struct {
+	Now   pgtype.Timestamptz
+	Until pgtype.Timestamptz
+}
+
+type ExpiringPersonalSecretsRow struct {
+	ID        pgtype.UUID
+	UserID    pgtype.UUID
+	Name      string
+	ExpiresAt pgtype.Timestamptz
+}
+
+// Personal secrets that expire within the window, for their owners' reminders.
+func (q *Queries) ExpiringPersonalSecrets(ctx context.Context, arg ExpiringPersonalSecretsParams) ([]ExpiringPersonalSecretsRow, error) {
+	rows, err := q.db.Query(ctx, expiringPersonalSecrets, arg.Now, arg.Until)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExpiringPersonalSecretsRow
+	for rows.Next() {
+		var i ExpiringPersonalSecretsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Name,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertPersonalSecret = `-- name: InsertPersonalSecret :one
 INSERT INTO personal_secrets (id, user_id, name, value_enc, description, delivery, igloo_ids, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
