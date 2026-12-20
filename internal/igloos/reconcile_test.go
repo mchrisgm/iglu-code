@@ -11,6 +11,8 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
+	"github.com/mchrisgm/iglu-code/internal/metrics/metricstest"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 )
 
@@ -115,9 +117,13 @@ func TestReconcileRestoresTheBaselineFirewall(t *testing.T) {
 	if err := f.fake.DeleteFirewallRule(ctx, "pve-mock", vmid, 0); err != nil {
 		t.Fatal(err)
 	}
+	fixed, passes := metricstest.Total(metrics.ReconcileCorrections, "kind", "firewall"), metricstest.Total(metrics.ReconcileDuration)
 
 	if err := r.Pass(ctx); err != nil {
 		t.Fatal(err)
+	}
+	if metricstest.Total(metrics.ReconcileCorrections, "kind", "firewall") < fixed+1 || metricstest.Total(metrics.ReconcileDuration) < passes+1 {
+		t.Error("the correction and the pass were not counted for /metrics")
 	}
 	after, _ := f.fake.FirewallRules(ctx, "pve-mock", vmid)
 	if len(after) != len(before) {

@@ -452,12 +452,23 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 23 | Firm code-quality hooks | §12.21 | |
 | 24 | LAN hosting with web names (not the CLI) | §24 | |
 | 25 | Metrics and per-igloo graphs | §19.1–19.4 | in progress (D-300) |
-| 25a | `GET /metrics` behind `METRICS_TOKEN` or `METRICS_ALLOW_CIDRS`; igloos by status and template, agent versions, queue length, worker last run | §19.2 | in review |
-| 25b | Counters and histograms of what exists: provision steps, queue wait, egress, reconcile, sign-ins, external systems. Metrics of later rows arrive with those rows | §19.2 | |
-| 25c | Per-igloo graph data: Proxmox `rrddata` proxied and cached 60 s, disk usage per path, event timeline; mock series | §19.3, §30 | |
-| 25d | The igloo page's charts (in-house SVG), hour, day and week | §19.3 | |
-| 25e | `deploy/grafana/iglu-dashboard.json`, `deploy/prometheus/alerts.yml`, log fields | §19.4 | |
-| 26 | The live operations console | §19.5 | |
+| 25a | `GET /metrics` behind `METRICS_TOKEN` or `METRICS_ALLOW_CIDRS`; igloos by status and template, agent versions, queue length, worker last run | §19.2 | done (#182) |
+| 25b | Counters and histograms of what exists: provision steps, queue wait, egress, reconcile, sign-ins, external systems. Metrics of later rows arrive with those rows (D-301) | §19.2 | in review |
+| 25c | Per-igloo graph data: Proxmox `rrddata` proxied and cached 60 s, disk usage per path, event timeline; mock series (D-302) | §19.3, §30 | in progress |
+| 25c1 | `GET /api/igloos/{id}/graphs`: Proxmox `rrddata` for hour, day and week, cached 60 s, storage only when saved; mock series | §19.3, §30 | in review |
+| 25c2 | `GET /api/igloos/{id}/timeline`: the igloo's events (created, actions, saves, policy changes applied, clones, failures); jobs and alerts join when they exist (D-303) | §19.3 | in review |
+| 25c3 | `GET /api/igloos/{id}/disk-usage`: the agent's ten largest folders in `/home/dev/work`, cached 10 min; the clean-up hint is on the page (25d) (D-304) | §19.3 | in review |
+| 25d | The igloo page (`/igloos/{id}`, Overview): charts (in-house SVG) for hour, day and week, disk usage with the clean-up hint, events (D-305) | §19.3 | in review |
+| 25e1 | `deploy/grafana/iglu-dashboard.json`, `deploy/prometheus/alerts.yml` (with promtool unit tests), `iglu_ready{check}` (D-306) | §19.4 | in review |
+| 25e2 | Log fields: `ts`, `level`, `request_id`, `user_id`, `igloo_id`, `event`, `msg` on every line (D-307) | §19.4 | in review |
+| 26 | The live operations console | §19.5 | in progress (D-308) |
+| 26a1 | The fast sampler (one Proxmox call for every container, only while asked), snapshot and delta model, `GET /api/admin/live/snapshot` (scoped, audited once per session) | §19.5 | in review |
+| 26a2 | `wss://…/api/admin/live`: session and Origin checked, snapshot then 2 s deltas, topics, hidden tabs at 15 s, 10 consoles per admin and 100 in all; Server-Sent Events fallback | §19.5 | |
+| 26b | The Live page: header strip, virtualised igloos table (sort, filters, search, saved views, column chooser, CSV), events feed | §19.5, §29 | |
+| 26c | Row actions and the detail drawer: agent `/stats/stream` and `/ps` (redacted), ports, sessions, events | §19.5 | |
+| 26d | Live logs: platform (50,000-line ring and `platform_logs`, 7 days), audit, egress (≤200 lines/s), provisioning; viewer controls | §19.5 | |
+| 26e | Workspace logs through the agent's `/logs/stream`, with a reason per session and the owner told | §19.5 | |
+| 26f | Owners' own live view, `wss://…/api/live`, scoped to their igloos | §19.5 | |
 | 27 | The status page | §19.6 | |
 | 28 | Privacy and retention tooling | §21.1 | |
 | 29 | Onboarding, tutorials with practice igloos, global search; the `data-tour` check ([#1](https://github.com/mchrisgm/iglu-code/issues/1)) | §29.1–29.3 | |

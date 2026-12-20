@@ -3,6 +3,7 @@ package proxmox
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -45,6 +46,8 @@ type FakeContainer struct {
 	// Firewall holds the firewall options and Rules its rules, in order.
 	Firewall url.Values
 	Rules    []Rule
+	// started is when it last started, for its uptime and traffic.
+	started time.Time
 }
 
 type fakeTask struct {
@@ -112,11 +115,30 @@ func (f *Fake) Resources(_ context.Context, kind string) ([]Resource, error) {
 	case "storage":
 		return append([]Resource(nil), f.storages...), nil
 	case "node":
-		return []Resource{{ID: "node/" + f.node, Type: "node", Node: f.node, Status: "online"}}, nil
+		return []Resource{{ID: "node/" + f.node, Type: "node", Node: f.node, Status: "online",
+			CPU: 0.2 + 0.1*fakeWave(time.Now().Unix(), 300, 0), MaxCPU: 32, Mem: 40 << 30, MaxMem: 128 << 30,
+			Disk: 300 << 30, MaxDisk: 2 << 40, Uptime: 864000}}, nil
 	case "vm":
 		out := make([]Resource, 0, len(f.containers))
+		now := time.Now()
 		for _, c := range f.containers {
-			out = append(out, Resource{ID: "lxc/" + strconv.Itoa(c.VMID), Type: "lxc", Node: f.node, VMID: c.VMID, Name: c.Name, Status: c.Status, Tags: c.Config.Get("tags"), Pool: c.Pool})
+			r := Resource{ID: "lxc/" + strconv.Itoa(c.VMID), Type: "lxc", Node: f.node, VMID: c.VMID, Name: c.Name, Status: c.Status, Tags: c.Config.Get("tags"), Pool: c.Pool}
+			r.MaxCPU, _ = strconv.ParseFloat(c.Config.Get("cores"), 64)
+			memMiB, _ := strconv.ParseInt(c.Config.Get("memory"), 10, 64)
+			diskGiB, _ := strconv.ParseInt(strings.TrimSuffix(c.Disks["rootfs"], "G"), 10, 64)
+			r.MaxMem, r.MaxDisk = memMiB<<20, diskGiB<<30
+			r.Disk = r.MaxDisk / 4
+			if c.Status == "running" {
+				// Live values move every few seconds, as a busy container's would; the
+				// byte counters grow with the time since it started.
+				t, up := now.Unix(), int64(now.Sub(c.started).Seconds())
+				r.Uptime = up
+				r.CPU = 0.05 + 0.5*fakeWave(t+int64(c.VMID), 40, 0)
+				r.Mem = int64(float64(r.MaxMem) * (0.3 + 0.3*fakeWave(t+int64(c.VMID), 120, 1)))
+				r.NetIn, r.NetOut = up*40_000, up*8_000
+				r.DiskRead, r.DiskWrite = up*20_000, up*60_000
+			}
+			out = append(out, r)
 		}
 		sort.Slice(out, func(i, j int) bool { return out[i].VMID < out[j].VMID })
 		return out, nil
@@ -243,6 +265,9 @@ func (f *Fake) setStatus(op, kind, node string, vmid int, status string) (string
 	}
 	if c.Template {
 		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: "you can't start a CT if it's a template"}
+	}
+	if status == "running" && c.Status != "running" {
+		c.started = time.Now()
 	}
 	c.Status = status
 	return f.startTask(kind, vmid, ""), nil
@@ -420,6 +445,54 @@ func (f *Fake) DeleteFirewallRule(_ context.Context, node string, vmid int, pos 
 	}
 	c.Rules = append(c.Rules[:pos], c.Rules[pos+1:]...)
 	return nil
+}
+
+// fakeRRD is each timeframe's sample period and count, as Proxmox kept them
+// before version 9: small enough for a quick demo page.
+var fakeRRD = map[string][2]int64{"hour": {60, 60}, "day": {1800, 70}, "week": {10800, 70}}
+
+// RRDData implements API with smooth made-up series that depend only on the
+// container and the time, so two reads in a row agree (spec §30). A stopped
+// container uses no CPU, memory or network; its disk stays.
+func (f *Fake) RRDData(_ context.Context, node string, vmid int, timeframe string) ([]RRDPoint, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, err := f.container("GET rrddata", node, vmid)
+	if err != nil {
+		return nil, err
+	}
+	period, ok := fakeRRD[timeframe]
+	if !ok {
+		return nil, &Error{Kind: Invalid, Op: "GET rrddata", Fields: map[string]string{"timeframe": "value '" + timeframe + "' does not have a value in the enumeration 'hour, day, week, month, year'"}}
+	}
+	cores, _ := strconv.ParseFloat(c.Config.Get("cores"), 64)
+	memMiB, _ := strconv.ParseFloat(c.Config.Get("memory"), 64)
+	diskGiB, _ := strconv.ParseFloat(strings.TrimSuffix(c.Disks["rootfs"], "G"), 64)
+	maxMem, maxDisk := memMiB*(1<<20), diskGiB*(1<<30)
+	running := 0.0
+	if c.Status == "running" {
+		running = 1
+	}
+	step, count := period[0], period[1]
+	end := step * (time.Now().Unix() / step)
+	out := make([]RRDPoint, 0, count)
+	for t := end - step*(count-1); t <= end; t += step {
+		wave := func(every, phase float64) float64 { return (1 + math.Sin(float64(t)/every+float64(vmid)+phase)) / 2 }
+		v := func(x float64) *float64 { return &x }
+		out = append(out, RRDPoint{
+			Time: t, CPU: v(running * (0.05 + 0.4*wave(900, 0)*wave(5400, 1))), MaxCPU: v(cores),
+			Mem: v(running * maxMem * (0.3 + 0.3*wave(3600, 2))), MaxMem: v(maxMem),
+			Disk: v(maxDisk * (0.25 + 0.02*wave(86400, 3))), MaxDisk: v(maxDisk),
+			NetIn: v(running * 40e3 * wave(600, 4)), NetOut: v(running * 8e3 * wave(700, 5)),
+			DiskRead: v(running * 20e3 * wave(1200, 6)), DiskWrite: v(running * 60e3 * wave(800, 7)),
+		})
+	}
+	return out, nil
+}
+
+// fakeWave is a smooth value between 0 and 1 that repeats every 2π×every seconds.
+func fakeWave(t int64, every, phase float64) float64 {
+	return (1 + math.Sin(float64(t)/every+phase)) / 2
 }
 
 var _ API = (*Fake)(nil)

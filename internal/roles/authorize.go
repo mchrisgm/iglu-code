@@ -254,7 +254,7 @@ func (s *Service) Effective(ctx context.Context, userID string, microsoft bool) 
 	}
 	if listed {
 		admin(PrincipalBootstrap)
-		slog.WarnContext(ctx, "IGLU_BOOTSTRAP_ADMIN_UPNS gave this person the admin role. The list is for first setup and emergencies: assign roles in Iglu, then remove it from the environment.",
+		slog.WarnContext(ctx, "IGLU_BOOTSTRAP_ADMIN_UPNS gave this person the admin role. The list is for first setup and emergencies: assign roles in Iglu, then remove it from the environment.", "event", "authz.bootstrap_admin",
 			"user_id", userID)
 	}
 	// Map order is random; a stable order keeps answers and explanations
@@ -279,7 +279,7 @@ func (s *Service) matchesAccountRule(ctx context.Context, login string) bool {
 		rule, err = regexp.Compile("(?i:" + pattern + ")") // sign-in names ignore letter case
 	}
 	if err != nil {
-		slog.ErrorContext(ctx, "cannot read the admin account rule (ADMIN_UPN_PATTERN); no stored role counts until it is fixed", "error", err.Error())
+		slog.ErrorContext(ctx, "cannot read the admin account rule (ADMIN_UPN_PATTERN); no stored role counts until it is fixed", "event", "authz.admin_rule_invalid", "error", err.Error())
 		return false
 	}
 	return rule.MatchString(login)

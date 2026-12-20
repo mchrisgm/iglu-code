@@ -101,7 +101,7 @@ func (s *Service) Enrol(ctx context.Context, e Enrolment) (agentapi.Credentials,
 		}
 		return creds, nil
 	}
-	slog.Warn("an igloo enrolment was refused", "source", e.Source.String(), "igloo", iglooID, "reason", refused)
+	slog.Warn("an igloo enrolment was refused", "event", "agent.enrol_refused", "source", e.Source.String(), "igloo_id", iglooID, "reason", refused)
 	if err := s.audit.Write(ctx, enrolAudit(e, iglooID, audit.Denied, refused)); err != nil {
 		return agentapi.Credentials{}, err
 	}
@@ -180,7 +180,7 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, e Enrolment) (pgtype.UUI
 		return none, "no igloo is starting at this address with this MAC"
 	}
 	if err != nil {
-		slog.Error("enrolment could not be checked", "error", err.Error())
+		slog.Error("enrolment could not be checked", "event", "agent.enrol_check_failed", "error", err.Error())
 		return none, "the igloo could not be looked up"
 	}
 	switch {

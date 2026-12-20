@@ -1,0 +1,100 @@
+import type { components } from '../api/schema'
+import type { ChartSeries } from '../components'
+
+export type GraphPoint = components['schemas']['GraphPoint']
+export type Timeframe = components['schemas']['IglooGraphs']['timeframe']
+export type TimelineEvent = components['schemas']['TimelineEvent']
+export type DiskUsage = components['schemas']['DiskUsage']
+
+const units = ['B', 'KB', 'MB', 'GB', 'TB']
+
+/** "1.5 GB": binary multiples, as the igloo's own size is given. */
+export function bytesText(n: number): string {
+  let i = 0
+  while (n >= 1024 && i < units.length - 1) {
+    n /= 1024
+    i++
+  }
+  return `${i === 0 ? Math.round(n) : Number(n.toFixed(n < 10 ? 1 : 0))} ${units[i]}`
+}
+
+export const rateText = (n: number) => `${bytesText(n)}/s`
+export const percentText = (share: number) => `${Math.round(share * 100)}%`
+
+export type ChartData = { title: string; series: ChartSeries[]; max: number; format: (n: number) => string }
+
+const last = (values: (number | null)[]) => [...values].reverse().find((v) => v !== null) ?? null
+
+/**
+ * The four charts of spec §19.3. The scale tops out at the igloo's own limit
+ * where there is one (all its cores, its memory, its disk), so a full chart
+ * means a full igloo. A saved igloo has only its disk.
+ */
+export function charts(points: GraphPoint[], storageOnly: boolean): ChartData[] {
+  const of = (pick: (p: GraphPoint) => number | null) => points.map(pick)
+  const disk: ChartData = { title: 'Disk', series: [{ name: 'Used', values: of((p) => p.disk) }], max: last(of((p) => p.diskMax)) ?? 0, format: bytesText }
+  if (storageOnly) return [disk]
+  const netIn = of((p) => p.netIn), netOut = of((p) => p.netOut)
+  return [
+    { title: 'CPU', series: [{ name: 'In use', values: of((p) => p.cpu) }], max: 1, format: percentText },
+    { title: 'Memory', series: [{ name: 'In use', values: of((p) => p.memory) }], max: last(of((p) => p.memoryMax)) ?? 0, format: bytesText },
+    disk,
+    { title: 'Network', series: [{ name: 'In', values: netIn }, { name: 'Out', values: netOut }], max: 0, format: rateText },
+  ]
+}
+
+const actions: Record<string, string> = {
+  start: 'Start',
+  stop: 'Stop',
+  restart: 'Restart',
+  finish: 'Finish work',
+  park: 'Park',
+  autosave: 'Autosave',
+  snapshot: 'Save point',
+  'save_point.delete': 'Deleting a save point',
+  restore: 'Restore',
+  reset: 'Reset',
+  clone: 'Clone',
+  delete: 'Delete',
+}
+const actionText = (name = '') => actions[name] ?? name
+
+/** One timeline entry as a sentence a person reads at a glance. */
+export function eventText(e: TimelineEvent): string {
+  const by = e.by ? ` by ${e.by}` : ''
+  const why = e.error ? `: ${e.error}` : ''
+  switch (e.kind) {
+    case 'created':
+      return 'Created'
+    case 'action.done':
+      return `${actionText(e.action)} finished`
+    case 'action.failed':
+      return `${actionText(e.action)} failed${why}`
+    case 'provision.failed':
+      return `Setting up failed${why}`
+    case 'agent.enrolled':
+      return 'Iglu connected to the igloo'
+    case 'settings.edited':
+      return `Settings changed${by}${e.keys?.length ? `: ${e.keys.join(', ')}` : ''}`
+    case 'reconcile.fixed':
+      return `Iglu put something right${e.what ? `: ${e.what}` : ''}`
+    case 'clone.done':
+      return `Cloned ${e.repo ?? 'a repository'}`
+    case 'clone.failed':
+      return `Couldn’t clone ${e.repo ?? 'a repository'}${why}`
+    case 'recovery.error':
+      return `Recovery after a restart of Iglu went wrong${why}`
+    default:
+      return `${actionText(e.kind.slice('action.'.length))} asked for${by}`
+  }
+}
+
+/** Failures stand out in the list. */
+export const eventFailed = (e: TimelineEvent) => e.kind.endsWith('failed') || e.kind === 'recovery.error'
+
+/** The "clean up" hint of spec §19.3: name the biggest folder, say what to do. */
+export function cleanupHint(usage: DiskUsage): string {
+  const [top] = usage.folders
+  if (!top) return ''
+  return `${top.name} is the largest folder, at ${bytesText(top.bytes)}. Delete what you no longer need there, or keep large data on a network drive, to free space.`
+}
