@@ -2892,6 +2892,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
       requestBody:
         required: true
         content:
@@ -2957,6 +2958,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: bundle
           in: path
           required: true
@@ -3003,6 +3005,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: bundle
           in: path
           required: true
