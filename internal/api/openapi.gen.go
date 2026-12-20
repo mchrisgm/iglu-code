@@ -958,6 +958,13 @@ type EgressSet struct {
 	Version   int                `json:"version"`
 }
 
+// EgressSetChoice defines model for EgressSetChoice.
+type EgressSetChoice struct {
+	Description string `json:"description"`
+	Id          string `json:"id"`
+	Name        string `json:"name"`
+}
+
 // EgressSetDraft defines model for EgressSetDraft.
 type EgressSetDraft struct {
 	Description *string  `json:"description,omitempty"`
@@ -1315,6 +1322,9 @@ type IglooChoices struct {
 		// Running Running, or on the way to running.
 		Running int `json:"running"`
 	} `json:"counts"`
+
+	// EgressSets The egress sets the person may give an igloo, by name (spec §7.6).
+	EgressSets []EgressSetChoice `json:"egress_sets"`
 
 	// Fields The igloo settings, in registry order.
 	Fields    []SettingDefinition `json:"fields"`

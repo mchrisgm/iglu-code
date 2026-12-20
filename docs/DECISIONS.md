@@ -3940,3 +3940,11 @@ with §18 (P2), which is what it serves.
   alone.
 - **Domains are typed one per line or separated by commas**; the server's message
   for a bad entry shows under the field.
+
+## D-158: egress set names in the new-igloo dialog (§7.6, §6)
+
+- **The igloo choices carry `egress_sets`**: id, name and description of each set
+  the person's entitlement names, so people without `policies.read` see names, not
+  ids. Only sets they may pick are sent; the catalogue stays an admin read.
+- **An id that names no set is still offered as its id**, as before. Picking it adds
+  no domain (D-156), and hiding it would make the entitlement look smaller than it is.

@@ -3987,8 +3987,13 @@ components:
           additionalProperties: true
     IglooChoices:
       type: object
-      required: [categories, fields, templates, counts]
+      required: [categories, fields, templates, egress_sets, counts]
       properties:
+        egress_sets:
+          type: array
+          description: The egress sets the person may give an igloo, by name (spec §7.6).
+          items:
+            $ref: "#/components/schemas/EgressSetChoice"
         categories:
           type: array
           items:
@@ -4015,6 +4020,16 @@ components:
               description: Running, or on the way to running.
             max_running:
               type: integer
+    EgressSetChoice:
+      type: object
+      required: [id, name, description]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
     TemplateChoice:
       type: object
       required: [id, version, name, description, status, allowed]

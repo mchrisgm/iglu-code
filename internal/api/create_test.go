@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/mchrisgm/iglu-code/internal/egress"
 	"net/http"
 	"strings"
 	"testing"
@@ -22,6 +23,14 @@ func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
 		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`); err != nil {
 		t.Fatal(err)
 	}
+	s.egressSets = egress.NewSets(pool)
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO egress_sets (id, name, description, domains, review_due_at) VALUES
+			('python-docs', 'Python docs', 'Manuals', '{docs.python.org}', '2030-01-01'), ('cran', 'CRAN', '', '{cran.r-project.org}', '2030-01-01');
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Py', 'grant', '{"network.egress_sets": ["python-docs", "gone"]}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`); err != nil {
+		t.Fatal(err)
+	}
 
 	rec := send(s, http.MethodGet, "/api/igloos/choices", "", dave)
 	choices := decode[IglooChoices](t, rec)
@@ -34,6 +43,10 @@ func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
 	}
 	if !allowed["base"] || allowed["gpu"] || allowed["old"] {
 		t.Errorf("allowed templates = %v, want base only (old is blocked)", allowed)
+	}
+	// Only the sets the person is entitled to, by name; an id naming no set is left out.
+	if len(choices.EgressSets) != 1 || choices.EgressSets[0] != (EgressSetChoice{Id: "python-docs", Name: "Python docs", Description: "Manuals"}) {
+		t.Errorf("egress sets = %+v, want python-docs only", choices.EgressSets)
 	}
 	for _, f := range choices.Fields {
 		if f.Key == "igloos.max_igloos" {

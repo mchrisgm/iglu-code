@@ -147,6 +147,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
   const formId = useId()
   const entValues = useMemo(() => Object.fromEntries([...ents].map(([k, e]) => [k, e.value])), [ents])
   const drawn = useMemo(() => sections(choices.categories, choices.fields, entValues), [choices, entValues])
+  const setNames: Named = useMemo(() => new Map(choices.egress_sets.map((s) => [s.id, s])), [choices])
   const keys = useMemo(() => drawn.flatMap((s) => s.groups.flatMap((g) => g.fields.map((f) => f.def.key))), [drawn])
   const usable = choices.templates.filter((t) => t.allowed && t.status !== 'blocked')
 
@@ -347,6 +348,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
                     value={settings[f.def.key]}
                     violation={violationOf(f.def.key)}
                     requestable={requestable.fields.some((d) => d.key === f.def.key)}
+                    named={f.def.key === 'network.egress_sets' ? setNames : undefined}
                     onAsk={() => setAsking(f.def)}
                     onChange={(v) => changed(setSettings)({ ...settings, [f.def.key]: v })}
                   />
@@ -627,10 +629,12 @@ function Lines({ title, lines }: { title: string; lines: { key: string; text: st
   )
 }
 
-type FieldProps = { field: Drawn; value: unknown; violation?: Violation; requestable: boolean; onAsk: () => void; onChange: (v: unknown) => void }
+/** What a pick option shows in place of its id, such as an egress set's name. */
+type Named = Map<string, { name: string; description: string }>
+type FieldProps = { field: Drawn; value: unknown; violation?: Violation; requestable: boolean; named?: Named; onAsk: () => void; onChange: (v: unknown) => void }
 
 /** One setting, offering only what the person is entitled to, with Request access where it is locked (spec §6). */
-function Field({ field: { def, control }, value, violation, requestable, onAsk, onChange }: FieldProps) {
+function Field({ field: { def, control }, value, violation, requestable, named, onAsk, onChange }: FieldProps) {
   const id = useId()
   const error = violation?.message
   const ask = control.locked && requestable && (
@@ -738,7 +742,8 @@ function Field({ field: { def, control }, value, violation, requestable, onAsk, 
           {control.options.map((o) => (
             <Checkbox
               key={o}
-              label={o}
+              label={named?.get(o)?.name ?? o}
+              note={named?.get(o)?.description || undefined}
               checked={list.includes(o)}
               onChange={(e) => onChange(control.options.filter((x) => (x === o ? e.target.checked : list.includes(x))))}
             />

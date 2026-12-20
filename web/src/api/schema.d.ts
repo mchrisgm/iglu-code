@@ -2323,6 +2323,8 @@ export interface components {
             };
         };
         IglooChoices: {
+            /** @description The egress sets the person may give an igloo, by name (spec §7.6). */
+            egress_sets: components["schemas"]["EgressSetChoice"][];
             categories: components["schemas"]["SettingCategory"][];
             /** @description The igloo settings, in registry order. */
             fields: components["schemas"]["SettingDefinition"][];
@@ -2334,6 +2336,11 @@ export interface components {
                 running: number;
                 max_running: number;
             };
+        };
+        EgressSetChoice: {
+            id: string;
+            name: string;
+            description: string;
         };
         TemplateChoice: {
             id: string;

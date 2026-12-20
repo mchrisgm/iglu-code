@@ -22,7 +22,7 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 		return GetIglooChoices401JSONResponse{unauthenticated}, nil
 	}
 	defs := definitions(func(d registry.Definition) bool { return slices.Contains(d.Scopes, registry.ScopeIgloo) })
-	out := GetIglooChoices200JSONResponse{Categories: defs.Categories, Fields: defs.Settings, Templates: []TemplateChoice{}}
+	out := GetIglooChoices200JSONResponse{Categories: defs.Categories, Fields: defs.Settings, Templates: []TemplateChoice{}, EgressSets: []EgressSetChoice{}}
 	if s.igloos == nil {
 		return out, nil
 	}
@@ -38,6 +38,18 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 	for _, t := range templates {
 		out.Templates = append(out.Templates, TemplateChoice{Id: t.ID, Version: t.Version, Name: t.Name, Description: t.Description,
 			Status: TemplateChoiceStatus(t.Status), Allowed: t.Status != "blocked" && slices.Contains(allowed, t.ID)})
+	}
+	if s.egressSets != nil {
+		sets, err := s.egressSets.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		mine := entitled[[]string](ents, "network.egress_sets")
+		for _, set := range sets {
+			if slices.Contains(mine, set.ID) {
+				out.EgressSets = append(out.EgressSets, EgressSetChoice{Id: set.ID, Name: set.Name, Description: set.Description})
+			}
+		}
 	}
 	count, err := s.igloos.Count(ctx, session.UserID)
 	if err != nil {
