@@ -78,8 +78,8 @@ UPDATE igloos SET status = @status, status_detail = @detail, status_at = now()
 WHERE id = @id AND status = @expected_status;
 
 -- name: UpsertTemplate :exec
-INSERT INTO templates (id, version, name, description, flavour, status, vmid)
-VALUES (@id, @version, @name, @description, @flavour, @status, @vmid)
+INSERT INTO templates (id, version, name, description, flavour, status, vmid, built_at)
+VALUES (@id, @version, @name, @description, @flavour, @status, @vmid, coalesce(sqlc.narg(built_at)::timestamptz, now()))
 ON CONFLICT (id, version) DO NOTHING;
 
 -- name: EnrolCandidate :one

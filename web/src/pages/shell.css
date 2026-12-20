@@ -771,3 +771,50 @@
   padding: 0;
   border: 0;
 }
+
+/* Admin → Templates (spec §12.7): one section per template, its versions as rows. */
+.templates__group + .templates__group {
+  margin-top: var(--space-6);
+}
+
+.templates__version {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.templates__findings {
+  margin: 0;
+}
+
+.templates__findings--serious {
+  color: var(--color-danger-text);
+  font-weight: 600;
+}
+
+.templates__findings--serious .settings__help {
+  font-weight: 400;
+}
+
+.templates__details > summary {
+  padding-block: var(--space-2);
+  cursor: pointer;
+  color: var(--color-text-secondary);
+}
+
+.templates__cves {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  margin-bottom: var(--space-2);
+}
+
+.templates__cves li {
+  overflow-wrap: anywhere;
+}
+
+.templates__package {
+  color: var(--color-text-secondary);
+}

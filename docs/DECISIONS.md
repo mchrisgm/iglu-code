@@ -4344,3 +4344,20 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   code-quality hooks (row 23), the credential helper (row 5) and the `iglu-data` helpers
   (row 6). Each row adds its part to `provision.sh`.
 
+## D-404: the admin Templates page (§12.7)
+
+- **One page, no detail page.** Each template is a section with its versions as rows,
+  newest first, so an admin compares versions side by side. The worst findings sit in
+  a disclosure on the row.
+- **Status changes ask first.** Each change opens a dialog saying what happens to new
+  and existing igloos, and how many igloos use the version. Block is the danger button.
+- **Readers see everything but the buttons.** The page needs `policies.read`, like the
+  list API; the buttons need `catalog.templates.manage`.
+- **No SBOM download on the page.** The spec does not ask for one there; the SBOM stays
+  in the database for the configuration export (row 8).
+- **Mock mode seeds a second version.** Base 2026.11.1, built a month earlier, is
+  deprecated with two fixable criticals, and both versions carry made-up scans, so the
+  page and its browser test show a real history. `UpsertTemplate` gained an optional
+  `built_at` for it. Only the desktop browser test changes the old version's status, so
+  the two viewport runs never race.
+

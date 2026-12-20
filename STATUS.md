@@ -420,7 +420,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 13c | `scripts/build-template.sh` and `scripts/scan-template.sh`, manifest and SBOM import, Grype reports | §12.7 | in progress (D-402) |
 | 13c1 | `template register --manifest --sbom` (derived SBOM without syft), Grype reports in `import-scan` | §12.7 | in review (#188) |
 | 13c2 | `scripts/build-template.sh`, `scripts/scan-template.sh`, the nightly rescan on the host (D-403) | §12.7 | in review |
-| 13d | The admin Templates page | §12.7 | |
+| 13d | The admin Templates page (D-404) | §12.7 | in review |
 | 13e | Version badges, vulnerability counts and version choice in the dialog; "Update available" and the blocked banner | §12.7 | |
 | 13f | "Patch now" | §12.7 | |
 | 13g | "Move to new template" | §12.7 | |
