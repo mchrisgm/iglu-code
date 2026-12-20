@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -44,7 +45,16 @@ type Runtimes struct {
 	// tar, a Rust installer, mise, and an installed Python or R adding its
 	// kernel package, never a command Iglu names.
 	Run func(ctx context.Context, dir string, argv []string, env ...string) ([]byte, error)
+	// Pins holds the R and .NET versions repositories use, as
+	// Pins/<repository>/<lang>: the version, then the pin it replaces.
+	Pins string
+	// WorkDir is where repositories are cloned (Git.WorkDir).
+	WorkDir string
 }
+
+// wrapped are the languages mise cannot switch, with the programs Iglu's
+// wrappers stand in for, each in the version's folder (D-430).
+var wrapped = map[string][]string{"r": {"bin/R", "bin/Rscript"}, "dotnet": {"dotnet"}}
 
 // MiseData is where mise keeps its links and shims, shared by every user.
 const MiseData = "/opt/iglu/mise"
@@ -69,7 +79,7 @@ const maxArtifact = 2 << 30
 func DefaultRuntimes(iglu, state string, hc *http.Client) Runtimes {
 	return Runtimes{
 		Root: "/opt/iglu/runtimes", MiseConfig: "/etc/mise/config.toml", Profile: "/etc/profile.d/iglu-runtimes.sh",
-		Kernels: "/usr/local/share/jupyter/kernels", ProxyEnv: "/etc/iglu/proxy.env",
+		Kernels: "/usr/local/share/jupyter/kernels", ProxyEnv: "/etc/iglu/proxy.env", Pins: "/etc/iglu/pins", WorkDir: "/home/dev/work",
 		Fetch: func(ctx context.Context, sum string) (io.ReadCloser, error) {
 			token, err := os.ReadFile(filepath.Join(state, "token")) //nolint:gosec // the agent's own state folder
 			if err != nil {
@@ -153,6 +163,11 @@ func (rt Runtimes) apply(ctx context.Context, req agentapi.RuntimesRequest) (age
 			return got, badRequest{fmt.Errorf("the override of %s in %q is not a folder and an installed version", o.Lang, o.Dir)}
 		}
 	}
+	for _, o := range req.Selected {
+		if _, ok := wrapped[o.Lang]; !ok || !agentapi.ValidDir(o.Dir) || !seen[o.Lang+"@"+o.Version] || (o.Pinned != "" && !versionPattern.MatchString(o.Pinned)) {
+			return got, badRequest{fmt.Errorf("the selection of %s in %q is not a folder and an installed R or .NET version", o.Lang, o.Dir)}
+		}
+	}
 	for _, v := range req.Remove {
 		if !langPattern.MatchString(v.Lang) || !versionPattern.MatchString(v.Version) || seen[v.Lang+"@"+v.Version] {
 			return got, badRequest{fmt.Errorf("%q %q is not a runtime to remove", v.Lang, v.Version)}
@@ -177,6 +192,9 @@ func (rt Runtimes) apply(ctx context.Context, req agentapi.RuntimesRequest) (age
 		got.Removed = append(got.Removed, v.Lang+"@"+v.Version)
 	}
 	if err := rt.switcher(ctx, req); err != nil {
+		return got, err
+	}
+	if err := rt.select_(req); err != nil {
 		return got, err
 	}
 	got.Kernels, got.NoKernel = rt.kernels(ctx, req.Runtimes)
@@ -332,8 +350,10 @@ func (rt Runtimes) switcher(ctx context.Context, req agentapi.RuntimesRequest) e
 			path[len(path)-1] = dir // the dotnet program is at the top of the SDK
 		}
 	}
+	path = append([]string{filepath.Join(rt.Root, ".wrappers")}, path...)
 	path = append(path, MiseData+"/shims")
 	profile += "case \":$PATH:\" in *\":" + MiseData + "/shims:\"*) ;; *) PATH=\"" + strings.Join(path, ":") + ":$PATH\" ;; esac\nexport PATH\n"
+	profile += pinWarning
 	for file, text := range map[string]string{rt.MiseConfig: tools, rt.Profile: profile} {
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil { //nolint:gosec // read by every user's shell
 			return err
@@ -393,6 +413,129 @@ func (g Git) overrides(ctx context.Context, list []agentapi.Override) []string {
 	}
 	return done
 }
+
+// select_ records the R and .NET versions repositories use and writes the
+// wrappers that run them: Root/.wrappers/<program>, first on PATH, runs the
+// version Pins/<repository>/<lang> names when the current folder is in that
+// repository, else the default (or the newest installed), and says so when
+// it is a fallback.
+func (rt Runtimes) select_(req agentapi.RuntimesRequest) error {
+	byDir := map[string][]agentapi.Override{}
+	for _, o := range req.Selected {
+		byDir[o.Dir] = append(byDir[o.Dir], o)
+	}
+	for dir, list := range byDir {
+		folder := filepath.Join(rt.Pins, dir)
+		if err := os.RemoveAll(folder); err != nil {
+			return err
+		}
+		if err := os.MkdirAll(folder, 0o755); err != nil { //nolint:gosec // read by every user's wrapper
+			return err
+		}
+		for _, o := range list {
+			if err := writeReplace(filepath.Join(folder, o.Lang), o.Version+"\n"+o.Pinned+"\n"); err != nil {
+				return err
+			}
+		}
+	}
+	wrappers := filepath.Join(rt.Root, ".wrappers")
+	if err := os.MkdirAll(wrappers, 0o755); err != nil { //nolint:gosec // on every user's PATH
+		return err
+	}
+	for lang, programs := range wrapped {
+		def := req.Defaults[lang]
+		if def == "" {
+			for _, v := range req.Runtimes {
+				if v.Lang == lang && (def == "" || versionLess(def, v.Version)) {
+					def = v.Version
+				}
+			}
+		}
+		for _, program := range programs {
+			path := filepath.Join(wrappers, filepath.Base(program))
+			if def == "" {
+				if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+					return err
+				}
+				continue
+			}
+			if err := writeReplace(path, wrapper(rt, lang, program, def)); err != nil {
+				return err
+			}
+			if err := os.Chmod(path, 0o755); err != nil { //nolint:gosec // a program for every user
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// versionLess orders versions by their dotted parts, numbers as numbers.
+func versionLess(a, b string) bool {
+	pa, pb := strings.FieldsFunc(a, func(r rune) bool { return r == '.' || r == '-' }), strings.FieldsFunc(b, func(r rune) bool { return r == '.' || r == '-' })
+	for i := 0; i < len(pa) && i < len(pb); i++ {
+		na, ea := strconv.Atoi(pa[i])
+		nb, eb := strconv.Atoi(pb[i])
+		switch {
+		case ea == nil && eb == nil && na != nb:
+			return na < nb
+		case (ea != nil || eb != nil) && pa[i] != pb[i]:
+			return pa[i] < pb[i]
+		}
+	}
+	return len(pa) < len(pb)
+}
+
+// wrapper is the script that runs program of lang: the version the current
+// repository selected, else def. The folder names come from checked
+// names (agentapi.ValidDir, versionPattern), so the script holds no shell
+// metacharacters from a request.
+func wrapper(rt Runtimes, lang, program, def string) string {
+	run := `exec "` + rt.Root + `/` + lang + `/$v/` + program + `" "$@"`
+	if lang == "dotnet" {
+		run = `DOTNET_ROOT="` + rt.Root + `/dotnet/$v"; export DOTNET_ROOT; exec "$DOTNET_ROOT/dotnet" "$@"`
+	}
+	return `#!/bin/sh
+# Written by the Iglu agent (spec §12.22): runs the ` + lang + ` version this repository
+# uses, else the igloo's default.
+v=` + def + `
+case "$PWD/" in
+` + rt.WorkDir + `/*/*)
+	d=${PWD#` + rt.WorkDir + `/}; d=${d%%/*}
+	if [ -r "` + rt.Pins + `/$d/` + lang + `" ]; then
+		{ read -r picked; read -r pinned; } <"` + rt.Pins + `/$d/` + lang + `"
+		if [ -n "$picked" ] && [ -d "` + rt.Root + `/` + lang + `/$picked" ]; then v=$picked; fi
+		if [ -n "$pinned" ]; then echo "Iglu: $d pins ` + lang + ` $pinned, which your firm's policy does not allow; $v is used." >&2; fi
+	fi
+	;;
+esac
+` + run + `
+`
+}
+
+// pinWarning is the part of the profile that warns, once per repository in
+// each interactive bash, when Iglu points a repository at an allowed version
+// in place of the one it pins: it reads the comments of the .mise.local.toml
+// Git.overrides wrote (spec §12.22, "a warning in the terminal").
+const pinWarning = `if [ -n "${BASH_VERSION:-}" ] && [ -n "${PS1:-}" ]; then
+  __iglu_pins() {
+    local d=$PWD first
+    while [ -n "$d" ] && [ "$d" != / ]; do
+      if [ -f "$d/.mise.local.toml" ] && [ ! -L "$d/.mise.local.toml" ]; then
+        case " ${__IGLU_PINS_TOLD:-} " in *" $d "*) return ;; esac
+        if IFS= read -r first <"$d/.mise.local.toml" && [ "${first#\# Written by Iglu}" != "$first" ]; then
+          __IGLU_PINS_TOLD="${__IGLU_PINS_TOLD:-} $d"
+          sed -n 's/^# \(.* is pinned; .* is used\.\)$/Iglu: \1/p' "$d/.mise.local.toml" >&2
+          printf '%s\n' "Iglu: your firm's policy does not allow the pinned version. To ask for it, request access to Language versions in the igloo's Edit settings." >&2
+        fi
+        return
+      fi
+      d=${d%/*}
+    done
+  }
+  case ";${PROMPT_COMMAND:-};" in *";__iglu_pins;"*) ;; *) PROMPT_COMMAND="__iglu_pins${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;; esac
+fi
+`
 
 // rProfile is where the firm's package profiles name R's CRAN mirror
 // (internal/packages); the store's R builds read it through R_PROFILE.

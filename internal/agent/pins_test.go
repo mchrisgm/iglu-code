@@ -2,6 +2,9 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -83,5 +86,67 @@ func TestOverridesPointARepositoryAtTheAllowedVersion(t *testing.T) {
 	}
 	if mine, _ := os.ReadFile(filepath.Join(work, "mine", ".mise.local.toml")); string(mine) != "[tools]\npython = \"3.13\"\n" { //nolint:gosec // a test folder
 		t.Errorf("the person's own file was changed: %s", mine)
+	}
+}
+
+func TestPinsAreReadAgainForEveryRepositoryInTheWorkFolder(t *testing.T) {
+	work := t.TempDir()
+	for _, dir := range []string{"app/.git", "notes", ".hidden/.git"} {
+		if err := os.MkdirAll(filepath.Join(work, dir), 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, file := range []string{"app/.python-version", "notes/.python-version", ".hidden/.python-version"} {
+		if err := os.WriteFile(filepath.Join(work, file), []byte("3.13\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join(work, "app"), filepath.Join(work, "link")); err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{Git: Git{WorkDir: work}}
+	rec := httptest.NewRecorder()
+	s.pins(rec, httptest.NewRequest(http.MethodGet, "/pins", nil))
+	var got agentapi.Pins
+	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]map[string]string{"app": {"python": "3.13"}}; !reflect.DeepEqual(got.Repos, want) {
+		t.Errorf("pins %v, want %v (only real repositories, no links)", got.Repos, want)
+	}
+}
+
+func TestTheTerminalWarnsOnceInARepositoryWithAFallback(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("no bash")
+	}
+	work := t.TempDir()
+	repo, own := filepath.Join(work, "app"), filepath.Join(work, "mine")
+	for _, dir := range []string{filepath.Join(repo, "src"), own} {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := map[string]string{
+		filepath.Join(repo, ".mise.local.toml"): "# Written by Iglu (spec §12.22): this repository pins versions your firm's policy\n# does not allow, so the nearest allowed ones are used instead.\n# node 18 is pinned; 22.12.0 is used.\n[tools]\n\"node\" = \"22.12.0\"\n",
+		filepath.Join(own, ".mise.local.toml"):  "# node 18 is pinned; 22.12.0 is used.\n[tools]\nnode = \"18\"\n",
+		filepath.Join(work, "profile"):          pinWarning,
+	}
+	for name, text := range files {
+		if err := os.WriteFile(name, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script := `. ./profile; cd mine; eval "$PROMPT_COMMAND"; cd ../app; eval "$PROMPT_COMMAND"; cd src; eval "$PROMPT_COMMAND"; echo told`
+	cmd := exec.Command(bash, "--norc", "--noprofile", "-i", "-c", script) //nolint:gosec // a fixed test script
+	cmd.Dir = work
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	text := string(out)
+	if strings.Count(text, "Iglu: node 18 is pinned; 22.12.0 is used.") != 1 || strings.Count(text, "request access to Language versions") != 1 || !strings.Contains(text, "told") {
+		t.Errorf("the terminal said:\n%s", text)
 	}
 }

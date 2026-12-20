@@ -11,6 +11,14 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Checks for runtime updates and runtime imports can go through the firm's Artifactory
+  (`runtimes.index_mirrors`).
+- R and .NET versions pinned by a repository are used inside that repository.
+- Repository pins are read again at each start, and a terminal opened in a repository
+  that pins a version policy does not allow says which allowed version is used.
+- Newly published language patches roll out on their own to igloos with automatic
+  patching: 5%, then 25%, then all, pausing above 2% failures. Admins see, pause and
+  resume rollouts on Admin → Runtimes; the old patch goes at the igloo's next Finish.
 - Status page (§19.6): `/status` and `/status.json` show whether each part of Iglu is
   working, worked out from the readiness checks, background workers, error rates and
   compute nodes, without names or addresses. Open to the LAN unless
@@ -541,4 +549,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   allowed version and the owner gets a notice. A blocked version gets a grace period
   (`runtimes.block_grace_days`, default 14) with a notice to each owner; afterwards
   the igloo's next start takes a save point, then switches to the nearest allowed
-  version and removes the blocked one.
+  version and removes the blocked one. Edit settings lists an igloo's languages and offers
+  "Upgrade Python 3.12 → 3.13" for each newer allowed release line, after the
+  unpushed-work check and a save point.

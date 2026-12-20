@@ -155,11 +155,14 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"SetTemplateStatus": "catalog.templates.manage",
 
 	// Policy editors choose runtime versions; a row holds checksums, not artifacts.
-	"ListRuntimes":        "policies.read",
-	"SetRuntimeStatus":    "settings.manage",
-	"ImportRuntime":       "settings.manage",
-	"CheckRuntimeUpdates": "settings.manage",
-	"GetRuntimeReport":    "igloos.read_all",
+	"ListRuntimes":         "policies.read",
+	"SetRuntimeStatus":     "settings.manage",
+	"ImportRuntime":        "settings.manage",
+	"CheckRuntimeUpdates":  "settings.manage",
+	"GetRuntimeReport":     "igloos.read_all",
+	"ListRuntimeRollouts":  "policies.read",
+	"PauseRuntimeRollout":  "settings.manage",
+	"ResumeRuntimeRollout": "settings.manage",
 
 	// Registries hold addresses and Key Vault secret names, never secrets.
 	"ListPackageRegistries":  "policies.read",
@@ -195,7 +198,7 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListPolicies": true, "GetPolicy": true, "ListEgressSets": true, "GetEgressSet": true,
 	"ListPackageRegistries": true, "GetPackageRegistry": true, "ListCABundles": true, "GetCABundle": true,
 	"ListCatalogSecrets": true, "GetCatalogSecret": true,
-	"ListTemplates": true, "ListRuntimes": true, "GetRuntimeReport": true,
+	"ListTemplates": true, "ListRuntimes": true, "GetRuntimeReport": true, "ListRuntimeRollouts": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,

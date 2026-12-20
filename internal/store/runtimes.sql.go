@@ -102,6 +102,47 @@ func (q *Queries) IglooRuntimeArtifacts(ctx context.Context, iglooID pgtype.UUID
 	return items, nil
 }
 
+const iglooRuntimeVersions = `-- name: IglooRuntimeVersions :many
+SELECT ir.lang, ir.version, ir.source, r.status, r.eol_date FROM igloo_runtimes ir
+JOIN runtimes r ON r.lang = ir.lang AND r.version = ir.version
+WHERE ir.igloo_id = $1 ORDER BY ir.lang, ir.version
+`
+
+type IglooRuntimeVersionsRow struct {
+	Lang    string
+	Version string
+	Source  string
+	Status  string
+	EolDate pgtype.Date
+}
+
+// The versions installed in an igloo, with their catalogue status.
+func (q *Queries) IglooRuntimeVersions(ctx context.Context, iglooID pgtype.UUID) ([]IglooRuntimeVersionsRow, error) {
+	rows, err := q.db.Query(ctx, iglooRuntimeVersions, iglooID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IglooRuntimeVersionsRow
+	for rows.Next() {
+		var i IglooRuntimeVersionsRow
+		if err := rows.Scan(
+			&i.Lang,
+			&i.Version,
+			&i.Source,
+			&i.Status,
+			&i.EolDate,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const igloosOnBlockedRuntimes = `-- name: IgloosOnBlockedRuntimes :many
 SELECT i.id, i.owner_id, i.name, ir.lang, ir.version, r.blocked_at::timestamptz AS blocked_at FROM igloo_runtimes ir
 JOIN runtimes r ON r.lang = ir.lang AND r.version = ir.version
@@ -227,6 +268,25 @@ func (q *Queries) InstallableRuntimes(ctx context.Context) ([]InstallableRuntime
 	return items, nil
 }
 
+const pauseRollout = `-- name: PauseRollout :execrows
+UPDATE runtime_rollouts SET paused_reason = $1
+WHERE lang = $2 AND version = $3 AND completed_at IS NULL AND paused_reason = ''
+`
+
+type PauseRolloutParams struct {
+	Reason  string
+	Lang    string
+	Version string
+}
+
+func (q *Queries) PauseRollout(ctx context.Context, arg PauseRolloutParams) (int64, error) {
+	result, err := q.db.Exec(ctx, pauseRollout, arg.Reason, arg.Lang, arg.Version)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const recordIglooRuntime = `-- name: RecordIglooRuntime :exec
 INSERT INTO igloo_runtimes (igloo_id, lang, version, source) VALUES ($1, $2, $3, $4)
 ON CONFLICT (igloo_id, lang, version) DO UPDATE SET source = EXCLUDED.source, installed_at = now()
@@ -248,6 +308,122 @@ func (q *Queries) RecordIglooRuntime(ctx context.Context, arg RecordIglooRuntime
 		arg.Source,
 	)
 	return err
+}
+
+const recordRolloutIgloo = `-- name: RecordRolloutIgloo :exec
+INSERT INTO runtime_rollout_igloos (lang, version, igloo_id, from_version, ok, error)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (lang, version, igloo_id) DO UPDATE SET from_version = EXCLUDED.from_version, ok = EXCLUDED.ok, error = EXCLUDED.error, at = now()
+`
+
+type RecordRolloutIglooParams struct {
+	Lang        string
+	Version     string
+	IglooID     pgtype.UUID
+	FromVersion string
+	Ok          bool
+	Error       string
+}
+
+func (q *Queries) RecordRolloutIgloo(ctx context.Context, arg RecordRolloutIglooParams) error {
+	_, err := q.db.Exec(ctx, recordRolloutIgloo,
+		arg.Lang,
+		arg.Version,
+		arg.IglooID,
+		arg.FromVersion,
+		arg.Ok,
+		arg.Error,
+	)
+	return err
+}
+
+const replacedPatches = `-- name: ReplacedPatches :many
+SELECT DISTINCT ri.lang, ri.from_version FROM runtime_rollout_igloos ri
+JOIN igloo_runtimes ir ON ir.igloo_id = ri.igloo_id AND ir.lang = ri.lang AND ir.version = ri.from_version
+WHERE ri.igloo_id = $1 AND ri.ok AND ir.source <> 'repo'
+ORDER BY ri.lang, ri.from_version
+`
+
+type ReplacedPatchesRow struct {
+	Lang        string
+	FromVersion string
+}
+
+// The patches a rollout replaced in an igloo that are still installed and
+// no longer its default, to take out at its Finish (spec §12.22).
+func (q *Queries) ReplacedPatches(ctx context.Context, iglooID pgtype.UUID) ([]ReplacedPatchesRow, error) {
+	rows, err := q.db.Query(ctx, replacedPatches, iglooID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReplacedPatchesRow
+	for rows.Next() {
+		var i ReplacedPatchesRow
+		if err := rows.Scan(&i.Lang, &i.FromVersion); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const resumeRollout = `-- name: ResumeRollout :execrows
+WITH retried AS (
+    DELETE FROM runtime_rollout_igloos d WHERE d.lang = $1::text AND d.version = $2::text AND NOT d.ok
+)
+UPDATE runtime_rollouts ro SET paused_reason = '', stage_at = now()
+WHERE ro.lang = $1::text AND ro.version = $2::text AND ro.completed_at IS NULL AND ro.paused_reason <> ''
+`
+
+type ResumeRolloutParams struct {
+	Lang    string
+	Version string
+}
+
+// Resumes a paused rollout. Its failed igloos are tried again and the
+// stage's soak starts over.
+func (q *Queries) ResumeRollout(ctx context.Context, arg ResumeRolloutParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resumeRollout, arg.Lang, arg.Version)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const rolloutReached = `-- name: RolloutReached :many
+SELECT ri.lang, ri.version, ri.igloo_id FROM runtime_rollout_igloos ri
+WHERE EXISTS (SELECT 1 FROM runtime_rollouts ro WHERE ro.lang = ri.lang AND ro.version = ri.version AND ro.completed_at IS NULL)
+`
+
+type RolloutReachedRow struct {
+	Lang    string
+	Version string
+	IglooID pgtype.UUID
+}
+
+// The igloos an active rollout has already tried.
+func (q *Queries) RolloutReached(ctx context.Context) ([]RolloutReachedRow, error) {
+	rows, err := q.db.Query(ctx, rolloutReached)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RolloutReachedRow
+	for rows.Next() {
+		var i RolloutReachedRow
+		if err := rows.Scan(&i.Lang, &i.Version, &i.IglooID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const runtimeIgloosAtRisk = `-- name: RuntimeIgloosAtRisk :many
@@ -302,6 +478,59 @@ func (q *Queries) RuntimeIgloosAtRisk(ctx context.Context, arg RuntimeIgloosAtRi
 			&i.Status,
 			&i.EolDate,
 			&i.BlockedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const runtimeRollouts = `-- name: RuntimeRollouts :many
+SELECT ro.lang, ro.version, ro.stage, ro.started_at, ro.stage_at, ro.paused_reason, ro.completed_at,
+       count(ri.igloo_id) FILTER (WHERE ri.ok)::int AS updated,
+       count(ri.igloo_id) FILTER (WHERE NOT ri.ok)::int AS failed
+FROM runtime_rollouts ro
+LEFT JOIN runtime_rollout_igloos ri ON ri.lang = ro.lang AND ri.version = ro.version
+GROUP BY ro.lang, ro.version
+ORDER BY ro.started_at DESC, ro.lang, ro.version
+`
+
+type RuntimeRolloutsRow struct {
+	Lang         string
+	Version      string
+	Stage        int32
+	StartedAt    pgtype.Timestamptz
+	StageAt      pgtype.Timestamptz
+	PausedReason string
+	CompletedAt  pgtype.Timestamptz
+	Updated      int32
+	Failed       int32
+}
+
+// Every rollout with how many igloos it updated and how many failed, newest first.
+func (q *Queries) RuntimeRollouts(ctx context.Context) ([]RuntimeRolloutsRow, error) {
+	rows, err := q.db.Query(ctx, runtimeRollouts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RuntimeRolloutsRow
+	for rows.Next() {
+		var i RuntimeRolloutsRow
+		if err := rows.Scan(
+			&i.Lang,
+			&i.Version,
+			&i.Stage,
+			&i.StartedAt,
+			&i.StageAt,
+			&i.PausedReason,
+			&i.CompletedAt,
+			&i.Updated,
+			&i.Failed,
 		); err != nil {
 			return nil, err
 		}
@@ -446,6 +675,21 @@ func (q *Queries) ServableRuntime(ctx context.Context, sha256 string) (string, e
 	return artifact_ref, err
 }
 
+const setRolloutStage = `-- name: SetRolloutStage :exec
+UPDATE runtime_rollouts SET stage = $1, stage_at = now() WHERE lang = $2 AND version = $3
+`
+
+type SetRolloutStageParams struct {
+	Stage   int32
+	Lang    string
+	Version string
+}
+
+func (q *Queries) SetRolloutStage(ctx context.Context, arg SetRolloutStageParams) error {
+	_, err := q.db.Exec(ctx, setRolloutStage, arg.Stage, arg.Lang, arg.Version)
+	return err
+}
+
 const setRuntimeStatus = `-- name: SetRuntimeStatus :one
 UPDATE runtimes r SET status = $1,
     published_at = CASE WHEN r.published_at IS NULL AND $1 IN ('current', 'supported') THEN now() ELSE r.published_at END,
@@ -480,6 +724,28 @@ func (q *Queries) SetRuntimeStatus(ctx context.Context, arg SetRuntimeStatusPara
 	var i SetRuntimeStatusRow
 	err := row.Scan(&i.Was, &i.WasPublished)
 	return i, err
+}
+
+const startRuntimeRollout = `-- name: StartRuntimeRollout :exec
+WITH ended AS (
+    UPDATE runtime_rollouts e SET completed_at = now()
+    WHERE e.lang = $1::text AND e.version = ANY($3::text[]) AND e.completed_at IS NULL
+)
+INSERT INTO runtime_rollouts (lang, version) VALUES ($1::text, $2::text)
+ON CONFLICT (lang, version) DO NOTHING
+`
+
+type StartRuntimeRolloutParams struct {
+	Lang    string
+	Version string
+	Older   []string
+}
+
+// Starts the staged rollout of a newly published patch, and ends the
+// rollouts of older patches of the same release line (spec §12.22).
+func (q *Queries) StartRuntimeRollout(ctx context.Context, arg StartRuntimeRolloutParams) error {
+	_, err := q.db.Exec(ctx, startRuntimeRollout, arg.Lang, arg.Version, arg.Older)
+	return err
 }
 
 const upsertRuntime = `-- name: UpsertRuntime :exec

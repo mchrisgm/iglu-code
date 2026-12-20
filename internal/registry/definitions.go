@@ -254,6 +254,22 @@ var globalSettings = []Definition{
 		Since:       "0.1.0",
 	},
 	{
+		Key:         "runtimes.rollout_stage_hours",
+		Label:       "Hours between patch rollout stages",
+		Help:        "A newly published patch goes to 5% of the igloos on its release line, then 25%, then all of them. Each stage waits this long, and a rollout pauses if more than 2% of the igloos it updated failed.",
+		Type:        TypeInt,
+		Default:     24,
+		Min:         new(1.0),
+		Max:         new(720.0),
+		Unit:        "hours",
+		Category:    "languages_tools_quality",
+		Subcategory: "Runtimes",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		Since:       "0.1.0",
+	},
+	{
 		Key:   "runtimes.download_hosts",
 		Label: "Where runtimes are downloaded from",
 		Help: "The only hosts an import, or a check for updates, may download from, redirects included, over HTTPS. " +
@@ -269,6 +285,26 @@ var globalSettings = []Definition{
 		Control:     ControlHard,
 		Restart:     RestartNone,
 		FourEyes:    &yes, // what igloos run comes from these hosts
+		Since:       "0.1.0",
+	},
+	{
+		Key:   "runtimes.index_mirrors",
+		Label: "Artifactory mirrors of runtime sources",
+		Help: "Send update checks and imports for an upstream host through the firm's Artifactory instead: each entry names the upstream host " +
+			"and the HTTPS address of the remote repository that mirrors it, such as https://artifactory.example.com/artifactory/nodejs-dist. " +
+			"The upstream path is added to that address. The Artifactory host must also be in runtimes.download_hosts.",
+		Type: TypeList, Elem: TypeObject, Item: &Definition{Key: "mirror", Label: "Mirror", Type: TypeObject, Fields: []Definition{
+			{Key: "upstream", Label: "Upstream host", Type: TypeDomain},
+			{Key: "url", Label: "Mirror address", Type: TypeString, Pattern: `^https://[^/?#\s]+(/[^?#\s]*)?$`},
+		}},
+		Default:     []map[string]any{},
+		Merge:       MergeRules, // entries stand alone; global only, so nothing merges
+		Category:    "languages_tools_quality",
+		Subcategory: "Runtimes",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		FourEyes:    &yes, // what igloos run may come through these mirrors
 		Since:       "0.1.0",
 	},
 	{

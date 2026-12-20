@@ -182,6 +182,8 @@ var ungoverned = map[string]string{
 	"SendIglooMessage":     "a notice to an igloo's owner; it changes no setting or access",
 	"CheckRuntimeUpdates":  "reads upstream release indexes; it changes nothing",
 	"ImportRuntime":        "adds an unpublished version no igloo can get until publishing, which is governed",
+	"PauseRuntimeRollout":  "an emergency brake on a rollout already approved with its publish; waiting for a second admin would let it spread",
+	"ResumeRuntimeRollout": "continues a rollout already approved with its publish, to versions the policies already allow",
 	"StreamWorkspaceLogs":  "reads an igloo's logs; each session is audited with its reason and changes nothing",
 	"SetStatusOverride":    "what the status page shows; it changes no setting or access",
 	"ClearStatusOverride":  "what the status page shows; it changes no setting or access",

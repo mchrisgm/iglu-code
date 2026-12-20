@@ -123,3 +123,17 @@ type RepoStatus struct {
 
 // Dirty says the repository holds work that is on no remote.
 func (r RepoStatus) Dirty() bool { return r.Changed > 0 || r.Unpushed > 0 }
+
+// Pins is the answer to GET /pins: the language versions each repository
+// in the work folder pins now, by folder, read again at each start so a pin
+// changed since the clone is honoured (spec §12.22).
+type Pins struct {
+	Repos map[string]map[string]string `json:"repos"`
+}
+
+// Pins reads the pins of every repository in the work folder.
+func (c *Client) Pins(ctx context.Context) (Pins, error) {
+	var p Pins
+	err := c.do(ctx, http.MethodGet, "/pins", nil, &p)
+	return p, err
+}

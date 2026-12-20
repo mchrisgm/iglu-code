@@ -67,7 +67,11 @@ func seedMockRuntimes(ctx context.Context, pool *pgxpool.Pool) error {
 			}
 		}
 	}
-	return nil
+	// 3.12.8 replacing the blocked 3.12.7, a quarter of the way through its
+	// patch rollout, so Admin → Runtimes shows one (spec §12.22). Seeded once.
+	_, err := pool.Exec(ctx, `INSERT INTO runtime_rollouts (lang, version, stage, started_at, stage_at)
+		VALUES ('python', '3.12.8', 25, now() - interval '30 hours', now() - interval '6 hours') ON CONFLICT DO NOTHING`)
+	return err
 }
 
 // mockRuntimeScan is a made-up import scan: the blocked Python has the
