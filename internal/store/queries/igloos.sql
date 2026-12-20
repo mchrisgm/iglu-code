@@ -227,9 +227,10 @@ SELECT count(*) FILTER (WHERE kind = 'normal') AS total,
 FROM igloos WHERE owner_id = @owner_id;
 
 -- name: LatestTemplates :many
--- The newest version of each template (spec §12.7), for the new-igloo dialog.
-SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at
-FROM templates ORDER BY id, built_at DESC, version DESC;
+-- The version new igloos get of each template (spec §12.7): the newest one
+-- that is not blocked, or the newest when every version is blocked.
+SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json
+FROM templates ORDER BY id, status = 'blocked', built_at DESC, version DESC;
 
 -- name: PresetsOf :many
 -- A person's new-igloo presets, by name (spec §6).
