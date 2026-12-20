@@ -6980,6 +6980,48 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/igloos/{igloo}/forensic-export:
+    post:
+      operationId: exportForensicBundle
+      summary: Write a quarantined igloo's forensic bundle on the Iglu host.
+      description: |
+        Needs `forensics.export` and a recent sign-in. Writes a tar to
+        `IGLU_FORENSIC_EXPORT_PATH` on the Iglu host, never to the browser:
+        a signed manifest (Ed25519, SHA-256 of every file), the igloo and its
+        settings, its save points, its events, its audit events and its
+        egress. 409 `not_quarantined`, or `exports_off` when the path is not
+        set. Audited as `igloo.forensic_export`.
+      tags: [admin]
+      parameters:
+        - name: igloo
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonBody"
+      responses:
+        "201":
+          description: The bundle, written.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForensicBundle"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/{igloo}/quota-exclusion:
     put:
       operationId: setQuotaExclusion
@@ -10716,6 +10758,42 @@ components:
         finished_at:
           type: string
           format: date-time
+    ForensicBundle:
+      type: object
+      required: [file, sha256, bytes, files, not_included]
+      properties:
+        file:
+          description: Where the tar is on the Iglu host.
+          type: string
+        sha256:
+          description: The SHA-256 of the whole tar, in hex.
+          type: string
+        bytes:
+          type: integer
+          format: int64
+        files:
+          type: array
+          items:
+            type: object
+            required: [path, sha256, bytes]
+            properties:
+              path:
+                type: string
+              sha256:
+                type: string
+              bytes:
+                type: integer
+        not_included:
+          description: Evidence the spec lists that this bundle lacks, and why.
+          type: array
+          items:
+            type: object
+            required: [what, why]
+            properties:
+              what:
+                type: string
+              why:
+                type: string
     ReasonBody:
       type: object
       required: [reason]

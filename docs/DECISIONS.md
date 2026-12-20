@@ -5762,3 +5762,30 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   release issues a fresh pair. Nothing on Iglu's side accepts the agent token yet
   besides enrolment; any later agent-to-Iglu call checks it against this hash.
 - **The mock agent** accepts any rotation (spec §30).
+
+## D-328: the forensic bundle (§15.2)
+
+- **`IGLU_FORENSIC_EXPORT_PATH`**, the spec's `FORENSIC_EXPORT_PATH` with the prefix every
+  Iglu variable carries. Unset outside mock mode, exports are refused with 409
+  `exports_off`; mock mode writes to a folder in the temporary directory so `make demo`
+  can export. The folder is made 0700 and each tar 0600, written under a temporary name
+  and renamed. The encrypted-volume check of §31 (`ENCRYPTED_PATHS` from the host check)
+  is not built yet; it lands with the host check and covers this path and the download
+  staging store together. Until then the README tells operators to use an encrypted
+  volume.
+- **Only for quarantined igloos.** The bundle is the investigation step of a quarantine;
+  anything else is a 409 `not_quarantined`. It needs `forensics.export` (security) for
+  the igloo's owner, not `igloos.control`: helpdesk may quarantine but not take evidence.
+- **One key.** The manifest is signed with the Ed25519 key that signs configuration
+  bundles (`configio`, in Key Vault when `configio.signing_key_ref` is set), and carries
+  its id and public key. A second key would add a rotation story for no gain.
+- **What goes in** (as JSON files): the igloo and its settings and quarantine record, its
+  save points (the forensic snapshot references), every `igloo_events` row (the settings
+  history), every audit event about it (egress denials among them), its `egress_usage`
+  rows, and the egress proxy's recent decisions about it from the in-memory ring
+  (`shortcut:` only what the ring still holds). Command events, alerts and job logs do
+  not exist yet and are named in `not_included` with the reason; each joins the bundle
+  with its feature. Command events will need the exporter to hold `command_auditor`.
+- **Synchronous.** The bundle is a few database reads and one Proxmox call, so the
+  answer waits for the file and returns its path, size and SHA-256, which also go in
+  the audit event.

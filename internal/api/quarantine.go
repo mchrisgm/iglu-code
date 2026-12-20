@@ -10,6 +10,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/forensics"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -278,4 +279,48 @@ func (s *Server) RemoveLegalHold(ctx context.Context, request RemoveLegalHoldReq
 		return nil, err
 	}
 	return RemoveLegalHold204Response{}, nil
+}
+
+// ExportForensicBundle writes a quarantined igloo's forensic bundle on the
+// Iglu host (spec §15.2).
+func (s *Server) ExportForensicBundle(ctx context.Context, request ExportForensicBundleRequestObject) (ExportForensicBundleResponseObject, error) {
+	if s.forensics == nil {
+		return nil, errNoIgloos
+	}
+	reason := strings.TrimSpace(request.Body.Reason)
+	if reason == "" || len(reason) > 500 {
+		return ExportForensicBundle400JSONResponse{badReason()}, nil
+	}
+	ig, err := s.igloos.Get(ctx, request.Igloo.String())
+	if errors.Is(err, igloos.ErrNotFound) {
+		return ExportForensicBundle404JSONResponse{Error: "not_found", Message: "There is no igloo with that id."}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if ig.Status != "quarantined" {
+		return ExportForensicBundle409JSONResponse{Error: "not_quarantined", Message: "Only a quarantined igloo has a forensic bundle. Quarantine it first."}, nil
+	}
+	res, err := s.forensics.Export(context.WithoutCancel(ctx), ig, reason, s.adminEvent(ctx))
+	if errors.Is(err, forensics.ErrNoPath) {
+		return ExportForensicBundle409JSONResponse{Error: "exports_off", Message: "Forensic exports are off: set IGLU_FORENSIC_EXPORT_PATH on the Iglu host."}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := ExportForensicBundle201JSONResponse{File: res.Path, Sha256: res.SHA256, Bytes: res.Bytes}
+	for _, f := range res.Files {
+		out.Files = append(out.Files, struct {
+			Bytes  int    `json:"bytes"`
+			Path   string `json:"path"`
+			Sha256 string `json:"sha256"`
+		}{f.Bytes, f.Path, f.SHA256})
+	}
+	for _, m := range res.NotIncluded {
+		out.NotIncluded = append(out.NotIncluded, struct {
+			What string `json:"what"`
+			Why  string `json:"why"`
+		}{m.What, m.Why})
+	}
+	return out, nil
 }

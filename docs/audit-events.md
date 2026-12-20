@@ -92,6 +92,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `igloo.destroy` | igloo | Security or an admin deletes a quarantined igloo whose legal hold was removed, having typed its name. | `reason` |
 | `igloo.legal_hold` | igloo | Someone with `igloos.legal_hold` puts an igloo on legal hold, or its removal is applied after a second admin approves it. | `owner`, `on`, `reason` |
 | `igloo.quota_exclusion` | igloo | Security or an admin stops a quarantined igloo counting toward its owner's limit, or counts it again. | `owner`, `excluded` |
+| `igloo.forensic_export` | igloo | Someone with `forensics.export` writes a quarantined igloo's forensic bundle on the Iglu host. | `owner`, `reason`, `file`, `sha256` (of the tar), `files` |
 | `igloo.save_point.prune` | igloo | Iglu deletes an autosave beyond the newest three. No actor. | `owner`, `save_point` |
 | `igloo.delete` | igloo | Someone deletes an igloo, having typed its name: the owner, or an admin with `igloos.delete_any`. Iglu also deletes, with no actor and a `reason`, the igloos of people suspended longer than `identity.suspended_delete_days`. Recorded when the delete begins; the igloo's record and events go once the container is gone. | `owner`, `from` |
 | `live.open` | live_console | Someone opens the live operations console. Once per session; watching it is not logged. | `everywhere`, or `cost_centres` and `groups` (what their role reaches) |

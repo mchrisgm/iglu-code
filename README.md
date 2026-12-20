@@ -76,6 +76,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_ENTRA_CLIENT_SECRET` | none | The client secret of Iglu's Microsoft Entra app registration. See [Sign in with Microsoft](docs/admin/sign-in-microsoft.md). |
 | `IGLU_GITHUB_CLIENT_SECRET` | none | The client secret of the firm's GitHub App. See [Sign in with GitHub](docs/admin/sign-in-github.md). Your GitHub organisation should require two-factor authentication and SAML single sign-on. |
 | `IGLU_PVE_TOKEN_SECRET` | none | The secret of the Proxmox API token named in `cluster.pve_token_id`. Needed once `cluster.pve_url` is set. See [Proxmox](docs/admin/proxmox.md). |
+| `IGLU_FORENSIC_EXPORT_PATH` | none (mock mode: a folder in the temporary directory) | Where forensic bundles of quarantined igloos are written on the Iglu host. Put it on an encrypted volume. Unset, exports are refused. See [Operations](docs/admin/operations.md#quarantine). |
 | `IGLU_SUBNET`, `PVE_BRIDGE`, `IGLU_GATEWAY_IP`, `INTERNAL_LISTENER_IP`, `IGLU_DNS` | see [Igloo network](docs/admin/network.md) | Seed the `network.*` igloo network settings at the first start. |
 | `PVE_URL`, `PVE_TOKEN_ID`, `PVE_VERIFY_TLS`, `PVE_CA_BUNDLE`, `PVE_STORAGE`, `PVE_POOL`, `PVE_VMID_RANGE` | see [Proxmox](docs/admin/proxmox.md) | Seed the `cluster.pve_*` settings at the first start. |
 | `VULN_BLOCK_SEVERITY` | `critical` | Seeds `templates.vuln_block_severity` at the first start: the severity at which a fixable finding in a template scan deprecates the version. See [Template versions](docs/admin/templates.md). |

@@ -2943,6 +2943,28 @@ type FolderUsage struct {
 	Name  string `json:"name"`
 }
 
+// ForensicBundle defines model for ForensicBundle.
+type ForensicBundle struct {
+	Bytes int64 `json:"bytes"`
+
+	// File Where the tar is on the Iglu host.
+	File  string `json:"file"`
+	Files []struct {
+		Bytes  int    `json:"bytes"`
+		Path   string `json:"path"`
+		Sha256 string `json:"sha256"`
+	} `json:"files"`
+
+	// NotIncluded Evidence the spec lists that this bundle lacks, and why.
+	NotIncluded []struct {
+		What string `json:"what"`
+		Why  string `json:"why"`
+	} `json:"not_included"`
+
+	// Sha256 The SHA-256 of the whole tar, in hex.
+	Sha256 string `json:"sha256"`
+}
+
 // Freeze defines model for Freeze.
 type Freeze struct {
 	// Eta When it is expected to be lifted.
@@ -6277,6 +6299,9 @@ type StreamWorkspaceLogsJSONRequestBody StreamWorkspaceLogsJSONBody
 // DestroyIglooJSONRequestBody defines body for DestroyIgloo for application/json ContentType.
 type DestroyIglooJSONRequestBody DestroyIglooJSONBody
 
+// ExportForensicBundleJSONRequestBody defines body for ExportForensicBundle for application/json ContentType.
+type ExportForensicBundleJSONRequestBody = ReasonBody
+
 // SetLegalHoldJSONRequestBody defines body for SetLegalHold for application/json ContentType.
 type SetLegalHoldJSONRequestBody = ReasonBody
 
@@ -6600,6 +6625,9 @@ type ServerInterface interface {
 	// DestroyIgloo Delete a quarantined igloo whose legal hold was removed.
 	// (POST /api/admin/igloos/{igloo}/destroy)
 	DestroyIgloo(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID)
+	// ExportForensicBundle Write a quarantined igloo's forensic bundle on the Iglu host.
+	// (POST /api/admin/igloos/{igloo}/forensic-export)
+	ExportForensicBundle(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID)
 	// RemoveLegalHold Remove an igloo's legal hold, once a second admin approves.
 	// (DELETE /api/admin/igloos/{igloo}/legal-hold)
 	RemoveLegalHold(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID, params RemoveLegalHoldParams)
@@ -9745,6 +9773,32 @@ func (siw *ServerInterfaceWrapper) DestroyIgloo(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DestroyIgloo(w, r, igloo)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportForensicBundle operation middleware
+func (siw *ServerInterfaceWrapper) ExportForensicBundle(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "igloo" -------------
+	var igloo openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "igloo", r.PathValue("igloo"), &igloo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportForensicBundle(w, r, igloo)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15112,6 +15166,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/quarantine", wrapper.QuarantineUserIgloos)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{igloo}/release", wrapper.ReleaseIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{igloo}/destroy", wrapper.DestroyIgloo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{igloo}/forensic-export", wrapper.ExportForensicBundle)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/igloos/{igloo}/quota-exclusion", wrapper.SetQuotaExclusion)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/igloos/{igloo}/legal-hold", wrapper.RemoveLegalHold)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/igloos/{igloo}/legal-hold", wrapper.SetLegalHold)
@@ -20424,6 +20479,99 @@ func (response DestroyIgloo404JSONResponse) VisitDestroyIglooResponse(w http.Res
 type DestroyIgloo409JSONResponse Error
 
 func (response DestroyIgloo409JSONResponse) VisitDestroyIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportForensicBundleRequestObject struct {
+	Igloo openapi_types.UUID `json:"igloo"`
+	Body  *ExportForensicBundleJSONRequestBody
+}
+
+type ExportForensicBundleResponseObject interface {
+	VisitExportForensicBundleResponse(w http.ResponseWriter) error
+}
+
+type ExportForensicBundle201JSONResponse ForensicBundle
+
+func (response ExportForensicBundle201JSONResponse) VisitExportForensicBundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportForensicBundle400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportForensicBundle400JSONResponse) VisitExportForensicBundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportForensicBundle401JSONResponse Error
+
+func (response ExportForensicBundle401JSONResponse) VisitExportForensicBundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportForensicBundle403JSONResponse Error
+
+func (response ExportForensicBundle403JSONResponse) VisitExportForensicBundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportForensicBundle404JSONResponse Error
+
+func (response ExportForensicBundle404JSONResponse) VisitExportForensicBundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportForensicBundle409JSONResponse Error
+
+func (response ExportForensicBundle409JSONResponse) VisitExportForensicBundleResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -31104,6 +31252,9 @@ type StrictServerInterface interface {
 	// DestroyIgloo Delete a quarantined igloo whose legal hold was removed.
 	// (POST /api/admin/igloos/{igloo}/destroy)
 	DestroyIgloo(ctx context.Context, request DestroyIglooRequestObject) (DestroyIglooResponseObject, error)
+	// ExportForensicBundle Write a quarantined igloo's forensic bundle on the Iglu host.
+	// (POST /api/admin/igloos/{igloo}/forensic-export)
+	ExportForensicBundle(ctx context.Context, request ExportForensicBundleRequestObject) (ExportForensicBundleResponseObject, error)
 	// RemoveLegalHold Remove an igloo's legal hold, once a second admin approves.
 	// (DELETE /api/admin/igloos/{igloo}/legal-hold)
 	RemoveLegalHold(ctx context.Context, request RemoveLegalHoldRequestObject) (RemoveLegalHoldResponseObject, error)
@@ -33481,6 +33632,39 @@ func (sh *strictHandler) DestroyIgloo(w http.ResponseWriter, r *http.Request, ig
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DestroyIglooResponseObject); ok {
 		if err := validResponse.VisitDestroyIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportForensicBundle operation middleware
+func (sh *strictHandler) ExportForensicBundle(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID) {
+	var request ExportForensicBundleRequestObject
+
+	request.Igloo = igloo
+
+	var body ExportForensicBundleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportForensicBundle(ctx, request.(ExportForensicBundleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportForensicBundle")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportForensicBundleResponseObject); ok {
+		if err := validResponse.VisitExportForensicBundleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -5,6 +5,7 @@ import { Button, Checkbox, StatusBadge, TextField } from '../components'
 import { PersonPicker } from './PersonPicker'
 
 export type Quarantined = components['schemas']['QuarantinedIgloo']
+type Bundle = components['schemas']['ForensicBundle']
 
 const shortTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
 const failure = (e: unknown) => (e instanceof ApiError && e.detail) || 'That did not work. Check your connection and try again.'
@@ -22,7 +23,7 @@ export function QuarantineSection({ igloos, permissions, reload }: { igloos: Qua
         ) : (
           <ul className="rows" aria-label="Quarantined igloos" data-tour="ops-quarantined">
             {igloos.map((q) => (
-              <QuarantinedRow key={q.igloo_id} q={q} security={security} legal={permissions.includes('igloos.legal_hold')} reload={reload} />
+              <QuarantinedRow key={q.igloo_id} q={q} security={security} legal={permissions.includes('igloos.legal_hold')} forensics={permissions.includes('forensics.export')} reload={reload} />
             ))}
           </ul>
         )}
@@ -35,11 +36,11 @@ export function QuarantineSection({ igloos, permissions, reload }: { igloos: Qua
   )
 }
 
-type Doing = 'release' | 'destroy' | 'hold' | undefined
+type Doing = 'release' | 'destroy' | 'hold' | 'export' | undefined
 
-const doingText = { release: 'Release', destroy: 'Destroy', hold: 'Put on legal hold' }
+const doingText = { release: 'Release', destroy: 'Destroy', hold: 'Put on legal hold', export: 'Write the forensic bundle' }
 
-function QuarantinedRow({ q, security, legal, reload }: { q: Quarantined; security: boolean; legal: boolean; reload: () => void }) {
+function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quarantined; security: boolean; legal: boolean; forensics: boolean; reload: () => void }) {
   const [doing, setDoing] = useState<Doing>()
   const [reason, setReason] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -62,6 +63,11 @@ function QuarantinedRow({ q, security, legal, reload }: { q: Quarantined; securi
     if (doing === 'release') send('POST', 'release', { reason: reason.trim() })
     if (doing === 'destroy') send('POST', 'destroy', { reason: reason.trim(), confirm: confirm.trim() })
     if (doing === 'hold') send('PUT', 'legal-hold', { reason: reason.trim() })
+    if (doing === 'export')
+      sendJSON<Bundle>('POST', `/api/admin/igloos/${q.igloo_id}/forensic-export`, { reason: reason.trim() }).then((b) => {
+        setDoing(undefined)
+        setNotice(`Written on the Iglu host: ${b.file} (SHA-256 ${b.sha256}).${b.not_included.length ? ` Not included: ${b.not_included.map((m) => `${m.what} (${m.why})`).join('; ')}.` : ''}`)
+      }, (e) => setError(failure(e)))
   }
   return (
     <li className="rows__split" data-tour="ops-quarantined-row">
@@ -95,6 +101,7 @@ function QuarantinedRow({ q, security, legal, reload }: { q: Quarantined; securi
                   release: `${q.name} becomes saved, never running, and gets a new agent token. Its forensic save points are kept.`,
                   destroy: `${q.name} and its disk are deleted for good. Type its name to confirm.`,
                   hold: `${q.name} can’t be deleted, and its save points are kept, until a second admin approves removing the hold.`,
+                  export: `A signed bundle of ${q.name}’s settings, save points, events, audit events and egress is written on the Iglu host, not downloaded. The export is audited.`,
                 }[doing]
               }
             </p>
@@ -121,14 +128,23 @@ function QuarantinedRow({ q, security, legal, reload }: { q: Quarantined; securi
           </p>
         )}
       </div>
-      {security && !doing && (
+      {(security || forensics) && !doing && (
         <div className="page__actions" role="group" aria-label={`Actions for ${q.name}`}>
-          <Button onClick={() => open('release')} data-tour="ops-release">
-            Release
-          </Button>
-          <Button variant="ghost" onClick={() => send('PUT', 'quota-exclusion', { excluded: !q.quota_excluded })}>
-            {q.quota_excluded ? 'Count toward quota' : 'Exclude from quota'}
-          </Button>
+          {security && (
+            <Button onClick={() => open('release')} data-tour="ops-release">
+              Release
+            </Button>
+          )}
+          {forensics && (
+            <Button variant="ghost" onClick={() => open('export')} data-tour="ops-forensic-export">
+              Forensic bundle
+            </Button>
+          )}
+          {security && (
+            <Button variant="ghost" onClick={() => send('PUT', 'quota-exclusion', { excluded: !q.quota_excluded })}>
+              {q.quota_excluded ? 'Count toward quota' : 'Exclude from quota'}
+            </Button>
+          )}
           {legal && q.legal_hold && (
             <Button variant="ghost" onClick={() => send('DELETE', 'legal-hold')} data-tour="ops-remove-hold">
               Remove legal hold
@@ -139,7 +155,7 @@ function QuarantinedRow({ q, security, legal, reload }: { q: Quarantined; securi
               Put on legal hold
             </Button>
           )}
-          {!q.legal_hold && (
+          {security && !q.legal_hold && (
             <Button variant="danger" onClick={() => open('destroy')}>
               Destroy
             </Button>

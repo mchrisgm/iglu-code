@@ -176,6 +176,7 @@ var ungoverned = map[string]string{
 	"QuarantineIgloo":             "an urgent security control (§15.2); it grants nothing",
 	"QuarantineUserIgloos":        "an urgent security control (§15.2); it grants nothing",
 	"ReleaseIgloo":                "the end of a quarantine, which only ever leaves the igloo saved",
+	"ExportForensicBundle":        "evidence written to the Iglu host; it changes nothing",
 	"DestroyIgloo":                "allowed only once the legal hold, whose removal is approved, is gone",
 	"SetQuotaExclusion":           "a count toward a quota for an igloo its owner cannot use",
 	"SetLegalHold":                "it only keeps an igloo from deletion",

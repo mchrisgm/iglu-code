@@ -562,6 +562,43 @@ func (q *Queries) IglooByID(ctx context.Context, id pgtype.UUID) (Igloo, error) 
 	return i, err
 }
 
+const iglooEventsAll = `-- name: IglooEventsAll :many
+SELECT id, ts, kind, data_json FROM igloo_events WHERE igloo_id = $1 ORDER BY id
+`
+
+type IglooEventsAllRow struct {
+	ID       int64
+	Ts       pgtype.Timestamptz
+	Kind     string
+	DataJson []byte
+}
+
+// Every event of one igloo, oldest first, for a forensic bundle.
+func (q *Queries) IglooEventsAll(ctx context.Context, iglooID pgtype.UUID) ([]IglooEventsAllRow, error) {
+	rows, err := q.db.Query(ctx, iglooEventsAll, iglooID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IglooEventsAllRow
+	for rows.Next() {
+		var i IglooEventsAllRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Ts,
+			&i.Kind,
+			&i.DataJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const iglooOrphans = `-- name: IglooOrphans :many
 SELECT vmid, node, name, tags, first_seen, last_seen FROM igloo_orphans ORDER BY vmid
 `

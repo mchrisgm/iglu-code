@@ -20,6 +20,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/forensics"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
@@ -105,6 +106,9 @@ type Config struct {
 	AccessReviews *accessreviews.Service
 	// Export makes configuration bundles (spec §13.4).
 	Export *configio.Exporter
+	// ForensicDir is IGLU_FORENSIC_EXPORT_PATH, where forensic bundles are
+	// written (spec §15.2); empty refuses them.
+	ForensicDir string
 	// Entitlements works out what a person may do (spec §5.3).
 	Entitlements *entitlements.Service
 	// Audit records what people and Iglu do (spec §21). Nil records nothing.
@@ -175,6 +179,7 @@ type Server struct {
 	accessRequests *accessrequests.Service
 	reviews        *accessreviews.Service
 	export         *configio.Exporter
+	forensics      *forensics.Exporter
 	entitlements   *entitlements.Service
 	audit          *audit.Log
 	notify         *notify.Service
@@ -267,6 +272,9 @@ func New(cfg Config) *Server {
 		},
 	})
 	s.mux.HandleFunc("/", s.fallback)
+	if cfg.Igloos != nil && cfg.Export != nil {
+		s.forensics = &forensics.Exporter{Pool: cfg.Export.Pool, Audit: cfg.Audit, Keys: cfg.Export.Keys, Igloos: cfg.Igloos, EgressLog: cfg.EgressLogs, Dir: cfg.ForensicDir, Version: version(), Now: time.Now}
+	}
 	s.handler = s.chain(s.mux)
 	return s
 }

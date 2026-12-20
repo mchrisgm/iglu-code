@@ -94,7 +94,19 @@ and appears only once the legal hold is gone: **Remove legal hold** always waits
 second admin's approval, even when change approval is off, and can't be an emergency
 change.
 
-The API is `GET /api/admin/quarantine`, `POST /api/admin/igloos/{id}/quarantine`,
+**Forensic bundle** (`forensics.export`, with a reason) writes a tar on the Iglu host in
+`IGLU_FORENSIC_EXPORT_PATH`, never to the browser. It holds `manifest.json` (the SHA-256
+of every file, the exporter, the reason and the signing key), `manifest.sig` (its
+Ed25519 signature, base64, by the key that signs configuration bundles), and
+`igloo.json` (settings and quarantine record), `save-points.json` (the forensic
+snapshot references), `events.json` (its history, settings edits included),
+`audit.json` (its audit events, egress denials among them), `egress.json` (allowed
+egress per host and minute) and `connections.json` (the proxy's recent decisions for
+it). The manifest's `not_included` names what the spec lists that this Iglu cannot add
+yet: command events, alerts and job logs. To check a bundle, verify `manifest.sig`
+against `public_key` and compare each file's SHA-256 with the manifest.
+
+The API is `POST /api/admin/igloos/{id}/forensic-export`, `GET /api/admin/quarantine`, `POST /api/admin/igloos/{id}/quarantine`,
 `POST /api/admin/users/{id}/quarantine`, `POST /api/admin/igloos/{id}/release`,
 `POST /api/admin/igloos/{id}/destroy`, `PUT /api/admin/igloos/{id}/quota-exclusion` and
 `PUT`/`DELETE /api/admin/igloos/{id}/legal-hold`.

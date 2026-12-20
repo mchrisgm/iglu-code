@@ -31,6 +31,13 @@ test('security reads the quarantined igloos and releases one', async ({ page }, 
     igloos = []
     return route.fulfill({ status: 204 })
   })
+  await page.route(`**/api/admin/igloos/${id}/forensic-export`, (route) => {
+    sent.push(route.request().postData() ?? '')
+    return route.fulfill({
+      status: 201,
+      json: { file: `/srv/forensics/forensic-${id}.tar`, sha256: 'ab12', bytes: 4096, files: [], not_included: [{ what: 'job logs', why: 'jobs are not built yet' }] },
+    })
+  })
   await signInAs(page, 'Microsoft', 'Harry Hill')
   await page.goto('/admin/operations')
   const row = page.getByRole('list', { name: 'Quarantined igloos' }).getByRole('listitem').filter({ hasText: 'pricing-model' })
@@ -46,6 +53,13 @@ test('security reads the quarantined igloos and releases one', async ({ page }, 
   expect(await overflow(page)).toBe(0)
   await shot(page, 'operations-quarantine', testInfo.project.name)
 
+  await row.getByRole('button', { name: 'Forensic bundle' }).click()
+  const bundle = page.getByRole('form', { name: 'Write the forensic bundle pricing-model' })
+  await expect(bundle).toContainText('written on the Iglu host, not downloaded')
+  await bundle.getByLabel('Reason').fill('Case 41')
+  await bundle.getByRole('button', { name: 'Write the forensic bundle' }).click()
+  await expect(row.getByRole('status')).toContainText(`Written on the Iglu host: /srv/forensics/forensic-${id}.tar (SHA-256 ab12). Not included: job logs`)
+
   await row.getByRole('button', { name: 'Release' }).click()
   const release = page.getByRole('form', { name: 'Release pricing-model' })
   await expect(release).toContainText('becomes saved, never running, and gets a new agent token')
@@ -54,7 +68,7 @@ test('security reads the quarantined igloos and releases one', async ({ page }, 
   await release.getByLabel('Reason').fill('False positive: a backup job')
   await go.click()
   await expect(page.getByText('No igloo is quarantined.')).toBeVisible()
-  expect(sent).toEqual(['{"reason":"False positive: a backup job"}'])
+  expect(sent).toEqual(['{"reason":"Case 41"}', '{"reason":"False positive: a backup job"}'])
 })
 
 test('the owner sees that the igloo is under review and cannot open, start or delete it', async ({ page }, testInfo) => {

@@ -4112,6 +4112,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/igloos/{igloo}/forensic-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write a quarantined igloo's forensic bundle on the Iglu host.
+         * @description Needs `forensics.export` and a recent sign-in. Writes a tar to
+         *     `IGLU_FORENSIC_EXPORT_PATH` on the Iglu host, never to the browser:
+         *     a signed manifest (Ed25519, SHA-256 of every file), the igloo and its
+         *     settings, its save points, its events, its audit events and its
+         *     egress. 409 `not_quarantined`, or `exports_off` when the path is not
+         *     set. Audited as `igloo.forensic_export`.
+         */
+        post: operations["exportForensicBundle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/igloos/{igloo}/quota-exclusion": {
         parameters: {
             query?: never;
@@ -6260,6 +6285,24 @@ export interface components {
             error?: string;
             /** Format: date-time */
             finished_at?: string;
+        };
+        ForensicBundle: {
+            /** @description Where the tar is on the Iglu host. */
+            file: string;
+            /** @description The SHA-256 of the whole tar, in hex. */
+            sha256: string;
+            /** Format: int64 */
+            bytes: number;
+            files: {
+                path: string;
+                sha256: string;
+                bytes: number;
+            }[];
+            /** @description Evidence the spec lists that this bundle lacks, and why. */
+            not_included: {
+                what: string;
+                why: string;
+            }[];
         };
         ReasonBody: {
             reason: string;
@@ -12938,6 +12981,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    exportForensicBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonBody"];
+            };
+        };
+        responses: {
+            /** @description The bundle, written. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForensicBundle"];
+                };
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];

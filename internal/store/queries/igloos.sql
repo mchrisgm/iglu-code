@@ -373,3 +373,7 @@ WHERE id = @id AND agent_control_sealed = @was;
 
 -- name: RevokeAgentToken :exec
 UPDATE igloos SET agent_token_hash = @token_hash WHERE id = @id AND agent_token_hash IS NOT NULL;
+
+-- name: IglooEventsAll :many
+-- Every event of one igloo, oldest first, for a forensic bundle.
+SELECT id, ts, kind, data_json FROM igloo_events WHERE igloo_id = @igloo_id ORDER BY id;

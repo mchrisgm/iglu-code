@@ -170,6 +170,46 @@ func (q *Queries) EgressSets(ctx context.Context) ([]EgressSetsRow, error) {
 	return items, nil
 }
 
+const egressUsageOf = `-- name: EgressUsageOf :many
+SELECT host, minute, connections, bytes_up, bytes_down FROM egress_usage WHERE igloo_id = $1 ORDER BY minute, host
+`
+
+type EgressUsageOfRow struct {
+	Host        string
+	Minute      pgtype.Timestamptz
+	Connections int64
+	BytesUp     int64
+	BytesDown   int64
+}
+
+// One igloo's allowed egress by host and minute, oldest first, for a
+// forensic bundle.
+func (q *Queries) EgressUsageOf(ctx context.Context, iglooID pgtype.UUID) ([]EgressUsageOfRow, error) {
+	rows, err := q.db.Query(ctx, egressUsageOf, iglooID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EgressUsageOfRow
+	for rows.Next() {
+		var i EgressUsageOfRow
+		if err := rows.Scan(
+			&i.Host,
+			&i.Minute,
+			&i.Connections,
+			&i.BytesUp,
+			&i.BytesDown,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertEgressSet = `-- name: InsertEgressSet :one
 INSERT INTO egress_sets (id, name, description, domains, owner_id, review_due_at)
 VALUES ($1, $2, $3, $4, $5, $6)

@@ -908,6 +908,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Changes:         changeRequests,
 		AccessRequests:  requests,
 		AccessReviews:   reviews,
+		ForensicDir:     forensicDir(cfg.mock, os.Getenv),
 		Export: &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
 			Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,
 			EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
@@ -1072,4 +1073,13 @@ func signingKeys(pool *pgxpool.Pool, ring *keyring.Keyring, config *settings.Ser
 		return ref
 	}
 	return keys
+}
+
+// forensicDir is where forensic bundles go (spec §15.2): IGLU_FORENSIC_EXPORT_PATH,
+// or in mock mode a folder in the temporary directory, so make demo can export.
+func forensicDir(mock bool, getenv func(string) string) string {
+	if dir := getenv("IGLU_FORENSIC_EXPORT_PATH"); dir != "" || !mock {
+		return dir
+	}
+	return filepath.Join(os.TempDir(), "iglu-forensics")
 }
