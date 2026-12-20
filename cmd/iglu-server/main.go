@@ -470,7 +470,7 @@ func run(ctx context.Context) error {
 	changeRequests.RequireFourEyes = func() bool {
 		on := true // fail closed: unreadable means a second person is needed
 		if err := config.Decode("admins.require_four_eyes", &on); err != nil {
-			slog.Error("cannot read a setting; requiring approval", "key", "admins.require_four_eyes", "error", err.Error())
+			slog.Error("cannot read a setting; requiring approval", "event", "settings.read_failed", "key", "admins.require_four_eyes", "error", err.Error())
 			return true
 		}
 		return on
@@ -478,7 +478,7 @@ func run(ctx context.Context) error {
 	changeRequests.ExpiryDays = func() int {
 		days := 7
 		if err := config.Decode("admins.change_request_expiry_days", &days); err != nil {
-			slog.Error("cannot read a setting; using the default", "key", "admins.change_request_expiry_days", "error", err.Error())
+			slog.Error("cannot read a setting; using the default", "event", "settings.read_failed", "key", "admins.change_request_expiry_days", "error", err.Error())
 			return 7
 		}
 		return days
