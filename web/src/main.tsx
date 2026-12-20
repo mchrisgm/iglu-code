@@ -22,9 +22,11 @@ import { Policies, PolicyPage } from './pages/Policies'
 import { EgressSetPage, EgressSets } from './pages/EgressSets'
 import { CABundlePage, CABundles } from './pages/CABundles'
 import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
+import { Templates } from './pages/Templates'
 import { PackageRegistries, PackageRegistryPage } from './pages/PackageRegistries'
 import { OverridePage, Overrides } from './pages/Overrides'
 import { Audit } from './pages/Audit'
+import { Live } from './pages/Live'
 import { SystemStatus } from './pages/SystemStatus'
 import { Settings } from './pages/Settings'
 import { Dashboard } from './pages/Dashboard'
@@ -67,10 +69,12 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/ca-bundles/:id" element={<CABundlePage />} />
           <Route path="admin/package-profiles" element={<PackageProfiles />} />
           <Route path="admin/package-profiles/:id" element={<PackageProfilePage />} />
+          <Route path="admin/templates" element={<Templates />} />
           <Route path="admin/overrides" element={<Overrides />} />
           <Route path="admin/overrides/:user" element={<OverridePage />} />
           <Route path="admin/audit" element={<Audit />} />
           <Route path="admin/system" element={<SystemStatus />} />
+          <Route path="admin/live" element={<Live />} />
           <Route path="admin/settings" element={<Settings />} />
           <Route path="admin/settings/:category" element={<Settings />} />
           <Route path="admin/assignments/new" element={<GiveRolePage />} />

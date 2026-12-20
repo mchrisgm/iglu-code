@@ -42,6 +42,9 @@ var adminOperations = map[string]roles.Permission{
 	"ListAdminWarnings": "roles.read",
 	"GetSystemStatus":   "system.read",
 	"GetLiveSnapshot":   "ops.live.view",
+	"GetLiveSocket":     "ops.live.view",
+	"GetLiveStream":     "ops.live.view",
+	"SendIglooMessage":  "igloos.control",
 	// Orphan containers are the cluster's business, not a person's.
 	"ListIglooOrphans": "cluster.manage",
 	// Signing someone out everywhere is part of what users.suspend allows.
@@ -138,7 +141,7 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListCatalogSecrets": true, "GetCatalogSecret": true,
 	"ListTemplates":       true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
-	"GetLiveSnapshot": true}
+	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true}
 
 // ownerOperations are what owning a group opens without any role (spec
 // §5.1): seeing the group and the groups below it (false), and managing the
