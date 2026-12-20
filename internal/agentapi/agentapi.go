@@ -130,7 +130,12 @@ type PackageFile struct {
 var PackageLinks = map[string]string{
 	"/etc/maven/settings.xml":            CredsDir + "/maven",
 	"/etc/opt/NuGet/Config/NuGet.Config": CredsDir + "/nuget",
+	AptAuth:                              CredsDir + "/apt",
 }
+
+// AptAuth is apt's credentials file. apt opens auth.conf.d as root before
+// dropping to _apt, so a root-only file on tmpfs is enough (spec §9.3).
+const AptAuth = "/etc/apt/auth.conf.d/iglu.conf"
 
 // GradleInit is the Gradle init script. Gradle reads init scripts only from
 // the Gradle user home and an installed distribution, never a wrapper's,
@@ -141,7 +146,7 @@ const GradleInit = "/home/dev/.gradle/init.d/iglu.init.gradle"
 // reads /.cargo/config.toml for any project, walking up from it, and NuGet
 // its computer-level file in /etc/opt/NuGet/Config.
 var PackagePaths = []string{
-	"/etc/pip.conf", "/etc/uv/uv.toml", "/etc/npmrc", "/etc/apt/sources.list.d/iglu.sources",
+	"/etc/pip.conf", "/etc/uv/uv.toml", "/etc/npmrc", "/etc/apt/sources.list.d/iglu.sources", AptAuth,
 	"/etc/conda/.condarc", "/etc/maven/settings.xml", GradleInit,
 	"/etc/opt/NuGet/Config/NuGet.Config", "/etc/profile.d/iglu-go.sh", "/.cargo/config.toml",
 	"/usr/lib/R/etc/Rprofile.site", "/etc/iglu/packages.env",
@@ -177,8 +182,8 @@ const CredsDir = "/run/iglu/creds" //nolint:gosec // G101: a path, not a credent
 // CredNames are the credential files the agent writes in CredsDir: netrc
 // for pip, uv, conda and go, npmrc as npm's user config, gradle read by the
 // Gradle init script, cargo printed by cargo's credential provider, and
-// maven and nuget, the whole settings PackageLinks point at.
-var CredNames = []string{"netrc", "npmrc", "gradle", "cargo", "maven", "nuget"}
+// maven, nuget and apt, the whole files PackageLinks point at.
+var CredNames = []string{"netrc", "npmrc", "gradle", "cargo", "maven", "nuget", "apt"}
 
 // SecretName is what a secret's variable may be called (spec §12.10).
 var SecretName = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)

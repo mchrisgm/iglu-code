@@ -54,17 +54,16 @@ func (p plan) npmNeeds() []Registry {
 
 // CredentialNeeds are the registries the profiles use whose credentials
 // reach an igloo, so the caller knows which Key Vault secrets to read.
-// shortcut: apt credentials are not written yet (STATUS row 4e3c); apt
-// registries work only without auth.
 func CredentialNeeds(profiles []Profile, registries []Registry) []Registry {
 	p := newPlan(profiles, registries)
-	return append(append(append(p.netrcNeeds(), p.npmNeeds()...), p.primaryNeeds("gradle", "cargo", "maven")...), p.nugetNeeds()...)
+	return append(append(append(p.netrcNeeds(), p.npmNeeds()...), p.primaryNeeds("gradle", "cargo", "maven")...), append(p.authed("nuget"), p.authed("apt")...)...)
 }
 
-// nugetNeeds are the NuGet sources with credentials; NuGet uses them all.
-func (p plan) nugetNeeds() []Registry {
+// authed are an ecosystem's registries with credentials, for tools that
+// use them all (NuGet, apt).
+func (p plan) authed(eco string) []Registry {
 	var out []Registry
-	for _, r := range p.entries["nuget"] {
+	for _, r := range p.entries[eco] {
 		if r.Auth != "none" && r.Auth != "" {
 			out = append(out, r)
 		}
@@ -98,7 +97,7 @@ func Credentials(profiles []Profile, registries []Registry, values map[string]st
 		var b strings.Builder
 		b.WriteString(head)
 		for _, r := range rs {
-			entry, err := netrcEntry(r, values)
+			entry, err := netrcEntry(r, values, "")
 			if err != nil {
 				problems[r.ID] = err
 				continue
@@ -129,7 +128,7 @@ func Credentials(profiles []Profile, registries []Registry, values map[string]st
 		}
 		out = append(out, agentapi.Cred{Name: "maven", Content: "<!-- " + p.header + " -->\n" + mavenSettings(rs[0], p.text("maven", "mirror_of", "*"), servers)})
 	}
-	if rs := p.nugetNeeds(); len(rs) > 0 {
+	if rs := p.authed("nuget"); len(rs) > 0 {
 		var b strings.Builder
 		for _, r := range rs {
 			user, pass, err := basicPair(r, values, "nuget")
@@ -145,6 +144,19 @@ func Credentials(profiles []Profile, registries []Registry, values map[string]st
 			creds = "  <packageSourceCredentials>\n" + b.String() + "  </packageSourceCredentials>\n"
 		}
 		out = append(out, agentapi.Cred{Name: "nuget", Content: "<!-- " + p.header + " -->\n" + nugetConfig(p.entries["nuget"], creds)})
+	}
+	if rs := p.authed("apt"); len(rs) > 0 {
+		// No header: apt has no comments and would read its words as tokens.
+		var b strings.Builder
+		for _, r := range rs {
+			entry, err := netrcEntry(r, values, aptMachine(r))
+			if err != nil {
+				problems[r.ID] = err
+				continue
+			}
+			b.WriteString(entry)
+		}
+		out = append(out, agentapi.Cred{Name: "apt", Content: b.String()})
 	}
 	for _, r := range p.primaryNeeds("gradle", "cargo") {
 		var content string
@@ -247,7 +259,20 @@ func userPass(v string) (string, string, error) {
 	return user, pass, nil
 }
 
-func netrcEntry(r Registry, values map[string]string) (string, error) {
+// aptMachine is how apt's auth.conf names a registry: with its scheme,
+// without which apt matches https only, and its path, so the entry stays
+// with that repository.
+func aptMachine(r Registry) string {
+	u, err := url.Parse(r.URL)
+	if err != nil {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host + strings.TrimSuffix(u.EscapedPath(), "/")
+}
+
+// netrcEntry is a registry's netrc lines; machine names it, the host if
+// empty.
+func netrcEntry(r Registry, values map[string]string, machine string) (string, error) {
 	v, ok := values[r.ID]
 	if !ok {
 		return "", errNoValue
@@ -258,11 +283,14 @@ func netrcEntry(r Registry, values map[string]string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		u, err := url.Parse(r.URL)
-		if err != nil {
-			return "", err
+		if machine == "" {
+			u, err := url.Parse(r.URL)
+			if err != nil {
+				return "", err
+			}
+			machine = u.Hostname()
 		}
-		return fmt.Sprintf("machine %s login %s password %s\n", u.Hostname(), user, pass), nil
+		return fmt.Sprintf("machine %s login %s password %s\n", machine, user, pass), nil
 	case "netrc":
 		if strings.ContainsFunc(v, func(c rune) bool { return c != '\n' && c != '\t' && isControl(c) }) {
 			return "", errors.New("a netrc secret must be text")

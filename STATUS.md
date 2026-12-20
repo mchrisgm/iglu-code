@@ -4,7 +4,7 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 4e3c, apt credentials (§9.3).
+**Next task:** P1 row 4f, secrets catalogue pages (§12.10).
 
 ## Open pull requests
 
@@ -424,11 +424,11 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 4e | Registry credentials on tmpfs | §9.1, §12.10 | in progress |
 | 4e1 | netrc (pip, uv, conda, go) and npmrc on tmpfs, only for secrets the owner is entitled to | §9.1, §9.3, §12.10 | in review |
 | 4e2 | A profile whose secret the user lacks is unavailable in the dialog, with the reason; secrets masked in the admin preview | §9.2, §12.10 | in review |
-| 4e3 | Maven, Gradle, NuGet, cargo and apt credential files | §9.3 | in progress |
+| 4e3 | Maven, Gradle, NuGet, cargo and apt credential files | §9.3 | in review |
 | 4e3a | Gradle (init script reads a properties file) and cargo (token-from-stdout provider) credentials | §9.3 | in review |
 | 4e3a-fix | Gradle, cargo and NuGet files moved to where the tools read them (3c1 wrote them where none look) | §9.3 | in review |
 | 4e3b | Maven and NuGet credentials: their settings in /etc link to the copy on tmpfs | §9.3 | in review |
-| 4e3c | apt credentials | §9.3 | |
+| 4e3c | apt credentials: /etc/apt/auth.conf.d/iglu.conf links to the copy on tmpfs | §9.3 | in review |
 | 4f | The secrets catalogue pages | §12.10 | |
 | 5 | The credential broker | §10 | |
 | 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) | §8 | |
