@@ -122,28 +122,37 @@ func TestTheLiveSocketStreamsToWhoeverMayWatch(t *testing.T) {
 	srv := httptest.NewServer(s)
 	defer srv.Close()
 	ws := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/admin/live"
-	dial := func(who *http.Cookie, origin string) (*websocket.Conn, *http.Response, error) {
+	// dial answers the connection, or the status of a refusal.
+	dial := func(who *http.Cookie, origin string) (*websocket.Conn, int, error) {
 		h := http.Header{"Cookie": {who.Name + "=" + who.Value}}
 		if origin != "" {
 			h.Set("Origin", origin)
 		}
-		return websocket.Dial(t.Context(), ws, &websocket.DialOptions{HTTPHeader: h})
+		conn, resp, err := websocket.Dial(t.Context(), ws, &websocket.DialOptions{HTTPHeader: h})
+		status := 0
+		if resp != nil {
+			status = resp.StatusCode
+			if resp.Body != nil {
+				_ = resp.Body.Close()
+			}
+		}
+		return conn, status, err
 	}
 
 	for name, origin := range map[string]string{"no Origin": "", "another site": "https://evil.example"} {
-		if _, resp, err := dial(jane, origin); err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
-			t.Errorf("%s: err %v, status %v; want 403", name, err, resp)
+		if _, status, err := dial(jane, origin); err == nil || status != http.StatusForbidden {
+			t.Errorf("%s: err %v, status %d; want 403", name, err, status)
 		}
 	}
-	if _, resp, err := dial(dave, srv.URL); err == nil || resp.StatusCode != http.StatusForbidden {
-		t.Errorf("no role: want 403, got %v", resp)
+	if _, status, err := dial(dave, srv.URL); err == nil || status != http.StatusForbidden {
+		t.Errorf("no role: want 403, got %d", status)
 	}
 
 	conn, _, err := dial(jane, srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.CloseNow()
+	defer func() { _ = conn.CloseNow() }()
 	var first struct {
 		Type string       `json:"type"`
 		Data LiveSnapshot `json:"data"`
@@ -151,8 +160,8 @@ func TestTheLiveSocketStreamsToWhoeverMayWatch(t *testing.T) {
 	if err := wsjson.Read(t.Context(), conn, &first); err != nil || first.Type != "snapshot" || first.Data.SampledAt.IsZero() {
 		t.Fatalf("first message = %+v, %v", first, err)
 	}
-	if _, resp, err := dial(jane, srv.URL); err == nil || resp.StatusCode != http.StatusTooManyRequests {
-		t.Errorf("a second console over the limit: want 429, got %v", resp)
+	if _, status, err := dial(jane, srv.URL); err == nil || status != http.StatusTooManyRequests {
+		t.Errorf("a second console over the limit: want 429, got %d", status)
 	}
 
 	// A topic that does not exist yet is refused on the connection, which stays open.
@@ -173,7 +182,7 @@ func TestTheLiveSocketStreamsToWhoeverMayWatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer other.CloseNow()
+	defer func() { _ = other.CloseNow() }()
 	if err := wsjson.Read(t.Context(), other, &first); err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +198,7 @@ func TestTheLiveSocketStreamsToWhoeverMayWatch(t *testing.T) {
 	if websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
 		t.Errorf("after signing out: %v, want close 1008", err)
 	}
-	conn.Close(websocket.StatusNormalClosure, "")
+	_ = conn.Close(websocket.StatusNormalClosure, "")
 }
 
 func TestTheLiveStreamIsTheFallback(t *testing.T) {
@@ -207,7 +216,7 @@ func TestTheLiveStreamIsTheFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "text/event-stream" {
 		t.Fatalf("stream = %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
 	}

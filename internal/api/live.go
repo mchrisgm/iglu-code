@@ -126,7 +126,7 @@ func (s *Server) GetLiveSocket(ctx context.Context, _ GetLiveSocketRequestObject
 	if err != nil {
 		return nil, nil // Accept has answered the request
 	}
-	defer conn.CloseNow()
+	defer func() { _ = conn.CloseNow() }() // after Close this does nothing
 	conn.SetReadLimit(4096)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

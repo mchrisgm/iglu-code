@@ -12,13 +12,14 @@ import (
 )
 
 const (
-	// DeltaEvery is how often an open console is sent what changed; a hidden
-	// tab drops to HiddenEvery (spec §19.5).
-	DeltaEvery  = 2 * time.Second
+	// DeltaEvery is how often an open console is sent what changed.
+	DeltaEvery = 2 * time.Second
+	// HiddenEvery is the same for a hidden tab (spec §19.5).
 	HiddenEvery = 15 * time.Second
-	// MaxPerUser and MaxTotal cap the consoles open at once.
+	// MaxPerUser caps the consoles one person has open at once.
 	MaxPerUser = 10
-	MaxTotal   = 100
+	// MaxTotal caps everyone's consoles together.
+	MaxTotal = 100
 	// recheckEvery is how often a console checks its viewer may still watch.
 	recheckEvery = time.Minute
 	// heartbeatEvery keeps proxies from closing a quiet connection.
