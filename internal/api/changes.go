@@ -120,9 +120,32 @@ var governedOperations = map[string]governedOp{
 	"CreateCABundle":        {kind: "ca_bundle"},
 	"ChangeCABundle":        {kind: "ca_bundle", target: 4, view: own},
 	"DeleteCABundle":        {kind: "ca_bundle", target: 4, view: own},
-	"CreatePackageProfile":  {kind: "package_profile"},
-	"ChangePackageProfile":  {kind: "package_profile", target: 4, view: own},
-	"DeletePackageProfile":  {kind: "package_profile", target: 4, view: own},
+	"CreateCatalogSecret":   {kind: "secret"},
+	"ChangeCatalogSecret":   {kind: "secret", target: 4, view: own},
+	"DeleteCatalogSecret":   {kind: "secret", target: 4, view: own},
+	// shortcut: the target names the template, not the version, so a change to
+	// one version marks pending changes to the template's other versions stale
+	// too; their authors propose them again. Give the version its own target if
+	// that proves a nuisance.
+	"SetTemplateStatus": {kind: "template_version", target: 4, view: first(3), pick: func(view []byte, path string) json.RawMessage {
+		var list struct {
+			Templates []json.RawMessage `json:"templates"`
+		}
+		_ = json.Unmarshal(view, &list) // not a list: nothing picked
+		for _, v := range list.Templates {
+			var one struct {
+				ID      string `json:"id"`
+				Version string `json:"version"`
+			}
+			if json.Unmarshal(v, &one) == nil && one.ID == segment(path, 4) && one.Version == segment(path, 6) {
+				return v
+			}
+		}
+		return nil
+	}},
+	"CreatePackageProfile": {kind: "package_profile"},
+	"ChangePackageProfile": {kind: "package_profile", target: 4, view: own},
+	"DeletePackageProfile": {kind: "package_profile", target: 4, view: own},
 }
 
 // ungoverned names the admin operations that change something without a
@@ -470,11 +493,11 @@ func changeEvent(action string, cr changes.Request) audit.Event {
 }
 
 // kindNames are the kinds of governed object in words, for notices.
-var kindNames = map[string]string{
+var kindNames = map[string]string{ //nolint:gosec // G101: names of kinds of objects, not credentials
 	"policy": "a policy", "group_policies": "a group's policies", "override": "a person's override",
 	"group_value": "a setting's value for a group", "settings": "settings", "role": "a role",
 	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members",
-	"egress_set": "an egress set", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle",
+	"egress_set": "an egress set", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "secret": "a secrets catalogue entry", "template_version": "a template version",
 }
 
 // changeSummary says what a request changes in words: "A change to a policy."
