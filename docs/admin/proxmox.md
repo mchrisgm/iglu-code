@@ -111,6 +111,12 @@ iglu-admin template register --id base --version 2026.12.1 --vmid 9000 \
   --build-id <build id> --name "Base" < enrol-key.txt
 ```
 
+Add `--manifest manifest.json` to import the build's package manifest (the Debian
+and Python packages and the code-server and agent versions), and `--sbom sbom.cdx.json`
+for its CycloneDX SBOM, such as `syft dir:ROOTFS -o cyclonedx-json` writes. With a
+manifest and no SBOM, Iglu derives a CycloneDX SBOM from the manifest. Admin → System
+status reads the code-server version from the manifest.
+
 Iglu keeps only a hash of the key. When a new igloo first boots, its agent calls
 `POST /internal/enrol` with its MAC, the key and the build ID. Iglu accepts it only from
 the igloo's own address and MAC, while the igloo is starting, within 10 minutes of its

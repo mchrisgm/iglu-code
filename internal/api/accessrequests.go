@@ -207,7 +207,7 @@ func (s *Server) tellDeciders(ctx context.Context, session identity.Session, r a
 	}
 	deciders, err := s.notify.OwnersOfGroupsOf(ctx, session.UserID)
 	if err != nil {
-		slog.ErrorContext(ctx, "cannot list who to tell", "error", err.Error())
+		slog.ErrorContext(ctx, "cannot list who to tell", "event", "notify.recipients_failed", "error", err.Error())
 	}
 	if len(deciders) == 0 {
 		deciders = s.holders(ctx, "access_requests.decide", session.UserID)

@@ -27,6 +27,10 @@ func TestTheFakeRunsAContainerThroughItsLife(t *testing.T) {
 	}
 	must(f.Resize(ctx, FakeNode, 20001, "rootfs", "20G"))
 	must(f.Start(ctx, FakeNode, 20001))
+	vms, _ := f.Resources(ctx, "vm")
+	if r := vms[1]; r.MaxMem != 4096<<20 || r.MaxDisk != 20<<30 || r.Mem <= 0 || r.Mem > r.MaxMem || r.CPU <= 0 || r.CPU > 1 {
+		t.Errorf("a running container's usage = %+v", r)
+	}
 	must(f.Snapshot(ctx, FakeNode, 20001, "base", ""))
 	if _, err := f.Delete(ctx, FakeNode, 20001); err == nil {
 		t.Error("a running container was deleted")
@@ -38,8 +42,8 @@ func TestTheFakeRunsAContainerThroughItsLife(t *testing.T) {
 	if !ok || c.Config.Get("memory") != "4096" || c.Disks["rootfs"] != "20G" || len(c.Snapshots) != 1 || c.Pool != "iglu" {
 		t.Fatalf("container = %+v", c)
 	}
-	vms, _ := f.Resources(ctx, "vm")
-	if len(vms) != 2 || vms[1].Tags != "iglu;iglu-1234abcd" || vms[1].Status != "stopped" {
+	vms, _ = f.Resources(ctx, "vm")
+	if len(vms) != 2 || vms[1].Tags != "iglu;iglu-1234abcd" || vms[1].Status != "stopped" || vms[1].CPU != 0 || vms[1].Uptime != 0 {
 		t.Errorf("resources = %+v", vms)
 	}
 	must(f.Delete(ctx, FakeNode, 20001))
@@ -105,5 +109,37 @@ func TestFakeRollsBackOnlyToTheMostRecentSnapshot(t *testing.T) {
 	got, err := f.Snapshots(ctx, FakeNode, 20001)
 	if err != nil || len(got) != 1 || got[0].Name != "base" || got[0].Description != "note base" {
 		t.Errorf("snapshots %+v, %v", got, err)
+	}
+}
+
+func TestFakeRRDDataIsSteadyAndQuietWhenStopped(t *testing.T) {
+	ctx := context.Background()
+	f := NewFake(9000)
+	upid, err := f.Clone(ctx, CloneRequest{Node: FakeNode, Template: 9000, NewID: 20001, Hostname: "iglu-x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Wait(ctx, upid); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Configure(ctx, FakeNode, 20001, url.Values{"cores": {"2"}, "memory": {"4096"}}); err != nil {
+		t.Fatal(err)
+	}
+	stopped, err := f.RRDData(ctx, FakeNode, 20001, "hour")
+	if err != nil || len(stopped) != 60 {
+		t.Fatalf("hour = %d points, %v", len(stopped), err)
+	}
+	last := stopped[len(stopped)-1]
+	if *last.CPU != 0 || *last.NetIn != 0 || *last.MaxMem != 4096<<20 || *last.MaxCPU != 2 {
+		t.Errorf("stopped sample %+v", last)
+	}
+	if stopped[1].Time-stopped[0].Time != 60 {
+		t.Errorf("hour samples are %d s apart", stopped[1].Time-stopped[0].Time)
+	}
+	if _, err := f.RRDData(ctx, FakeNode, 20001, "fortnight"); err == nil {
+		t.Error("an unknown timeframe was accepted")
+	}
+	if _, err := f.RRDData(ctx, FakeNode, 99999, "hour"); err == nil {
+		t.Error("a missing container answered")
 	}
 }
