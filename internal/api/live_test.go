@@ -54,6 +54,12 @@ func TestTheLiveSnapshotShowsWhatTheRoleReaches(t *testing.T) {
 			SELECT id, 'bobs', 'running', $1, 20001 FROM users WHERE display_name = 'Bob Brown'
 			UNION ALL SELECT id, 'ninas', 'stopped', $1, NULL FROM users WHERE display_name = 'Nina Nash'`, proxmox.FakeNode)
 	}
+	if err == nil { // Bob joined Rates before Quants; the older membership is his primary group.
+		_, err = pool.Exec(ctx, `WITH g AS (INSERT INTO groups (name) VALUES ('Quants'), ('Rates') RETURNING id, name)
+			INSERT INTO group_members (group_id, user_id, added_at)
+			SELECT g.id, u.id, CASE g.name WHEN 'Rates' THEN now() - interval '1 day' ELSE now() END
+			FROM g, users u WHERE u.display_name = 'Bob Brown'`)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,6 +81,12 @@ func TestTheLiveSnapshotShowsWhatTheRoleReaches(t *testing.T) {
 		names := []string{}
 		for _, ig := range snap.Igloos {
 			names = append(names, ig.Name)
+			if ig.Name == "bobs" && (len(ig.Groups) != 2 || ig.Groups[0].Name != "Rates" || ig.Groups[1].Name != "Quants") {
+				t.Errorf("bob's groups = %+v, want Rates then Quants", ig.Groups)
+			}
+			if ig.Name == "ninas" && len(ig.Groups) != 0 {
+				t.Errorf("nina's groups = %+v, want none (Everyone is left out)", ig.Groups)
+			}
 			if ig.Name == "bobs" && (ig.Cpu == nil || ig.MemoryMax == nil || *ig.MemoryMax == 0) {
 				t.Errorf("a running igloo has no usage: %+v", ig)
 			}

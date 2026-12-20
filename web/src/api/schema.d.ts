@@ -2905,6 +2905,12 @@ export interface components {
             owner: string;
             /** Format: uuid */
             ownerId: string;
+            /** @description The owner's groups, primary first (direct memberships by when they began, then groups held through Entra or GitHub by name). Built-in groups are left out. */
+            groups: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            }[];
             template: string;
             version: string;
             node: string;
