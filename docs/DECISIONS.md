@@ -4474,6 +4474,25 @@ Slice 9b.
 - **Not cached yet.** Sides are read on each check; the LISTEN/NOTIFY cache of §18
   comes when profiles ask for it (`shortcut:` in `check.go`).
 
+## D-229: group conflicts and the compliance override (§5.9)
+
+Slice 9c.
+
+- **Checked where people are added by hand:** adding members and applying a member
+  import. A person counts as joining the group and every group above it; it is a
+  conflict when that gives them a side of a barrier they did not have and so puts
+  them on both. Refused with 409 `barrier_conflict`, naming the barrier and listing
+  each person in `details.conflicts`; each refusal is a stopped attempt.
+- **The override is a field, not a route:** `barrier_override_reason` (10 to 500
+  characters) on the same request, honoured only for `barriers.manage` holders, who
+  still need the right to manage the group's members. It is audited as
+  `barrier.override` with the conflicts and reason. The person is then on both sides
+  and, by D-228, across from everyone on either.
+- **Not checked here:** putting a group under another, linking it to an Entra group or
+  GitHub team, and memberships that arrive from those providers can also put people
+  on both sides. Those are changes to groups, not to one person, and they are found
+  by the barrier reconcile of slice 9e, which reports them to compliance.
+
 ## D-300: metrics endpoint and how row 25 is sliced (§19.2–19.4)
 
 - **Row 25 in five slices**: 25a `/metrics`, its protection and the gauges read from

@@ -3589,6 +3589,9 @@ paths:
         Someone who is a member already gets the new end. 422
         `unknown_member` when one of them is not a person in Iglu, 409
         `builtin_group` for a built-in group.
+        409 `barrier_conflict` when it would put someone on both sides of an
+        information barrier (spec §5.9): `details.conflicts` names each person
+        and barrier.
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
@@ -3616,6 +3619,13 @@ paths:
                   type: string
                   format: date-time
                   description: When the memberships end. Left out, they do not end.
+                barrier_override_reason:
+                  type: string
+                  maxLength: 500
+                  description: |
+                    Only with `barriers.manage`: add people even though it puts them on
+                    both sides of an information barrier, for this reason (10 to 500
+                    characters). They can then share with neither side.
       responses:
         "204":
           description: Added.
@@ -3644,6 +3654,7 @@ paths:
         the answer is the preview: every entry with the person it matched
         or why it will be skipped. With `apply`, the entries that matched
         are added and the rest are skipped. At most 1,000 entries.
+        Applying answers 409 `barrier_conflict` as adding does.
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
@@ -3674,6 +3685,13 @@ paths:
                 apply:
                   type: boolean
                   description: Add the people that matched. Left out or false, only preview.
+                barrier_override_reason:
+                  type: string
+                  maxLength: 500
+                  description: |
+                    Only with `barriers.manage`: add people even though it puts them on
+                    both sides of an information barrier, for this reason (10 to 500
+                    characters). They can then share with neither side.
       responses:
         "200":
           description: Every entry and what happens to it.

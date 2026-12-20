@@ -2,7 +2,11 @@ package api
 
 import (
 	"context"
+	"net/http"
 	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
@@ -42,4 +46,50 @@ func (s *Server) barrierBetween(ctx context.Context, session identity.Session, o
 		}
 	}
 	return s.barriers.Check(ctx, session.UserID, other)
+}
+
+// barrierJoin refuses adding people to a group when it would put one of
+// them on both sides of a barrier (spec §5.9), naming the barrier, unless a
+// barriers.manage holder gives a reason to override. Each refusal is a
+// stopped attempt; an override is audited.
+func (s *Server) barrierJoin(ctx context.Context, group string, users []string, reason *string) (refused, bool, error) {
+	if s.barriers == nil || len(users) == 0 {
+		return refused{}, false, nil
+	}
+	conflicts, err := s.barriers.Conflicts(ctx, group, users)
+	if err != nil || len(conflicts) == 0 {
+		return refused{}, false, err
+	}
+	session, held, err := s.actor(ctx)
+	if err != nil {
+		return refused{}, false, err
+	}
+	list := make([]map[string]string, len(conflicts))
+	for i, c := range conflicts {
+		list[i] = map[string]string{"user": c.User, "barrier": c.Barrier, "barrier_id": c.BarrierID}
+	}
+	if reason != nil {
+		why := strings.TrimSpace(*reason)
+		if !slices.Contains(held.Names(), "barriers.manage") {
+			return refused{status: http.StatusForbidden, body: Error{Error: "forbidden", Message: "Denied: only barriers.manage holders may override an information barrier."}}, true, nil
+		}
+		if n := utf8.RuneCountInString(why); n < 10 || n > 500 {
+			return refused{status: http.StatusUnprocessableEntity, body: Error{Error: "invalid", Message: "Give a reason of 10 to 500 characters for the override."},
+				details: map[string]any{"field": "barrier_override_reason"}}, true, nil
+		}
+		s.record(ctx, audit.Event{Action: "barrier.override", TargetType: "group", TargetID: group, Outcome: audit.Success,
+			Details: map[string]any{"conflicts": list, "reason": why}})
+		return refused{}, false, nil
+	}
+	for _, c := range conflicts {
+		stop := &barriers.Stop{BarrierID: c.BarrierID, Name: c.Barrier}
+		if err := s.barriers.Stopped(ctx, stop, session.UserID, c.User, barriers.Membership); err != nil {
+			return refused{}, false, err
+		}
+		s.record(ctx, audit.Event{Action: "barrier.blocked", TargetType: "barrier", TargetID: c.BarrierID, Outcome: audit.Denied,
+			Details: map[string]any{"other": c.User, "purpose": barriers.Membership, "group": group}})
+	}
+	return refused{status: http.StatusConflict, body: Error{Error: "barrier_conflict",
+		Message: "This would put someone on both sides of the information barrier " + strconv.Quote(conflicts[0].Barrier) + ". Ask compliance to override it with a reason."},
+		details: map[string]any{"conflicts": list}}, true, nil
 }

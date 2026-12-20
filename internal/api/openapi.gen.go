@@ -5068,6 +5068,11 @@ type RemoveGroupLinkParams struct {
 
 // AddGroupMembersJSONBody defines body for AddGroupMembers for application/json ContentType.
 type AddGroupMembersJSONBody struct {
+	// BarrierOverrideReason Only with `barriers.manage`: add people even though it puts them on
+	// both sides of an information barrier, for this reason (10 to 500
+	// characters). They can then share with neither side.
+	BarrierOverrideReason *string `json:"barrier_override_reason,omitempty"`
+
 	// ExpiresAt When the memberships end. Left out, they do not end.
 	ExpiresAt *time.Time           `json:"expires_at,omitempty"`
 	Users     []openapi_types.UUID `json:"users"`
@@ -5093,6 +5098,11 @@ type AddGroupMembersParams struct {
 type ImportGroupMembersJSONBody struct {
 	// Apply Add the people that matched. Left out or false, only preview.
 	Apply *bool `json:"apply,omitempty"`
+
+	// BarrierOverrideReason Only with `barriers.manage`: add people even though it puts them on
+	// both sides of an information barrier, for this reason (10 to 500
+	// characters). They can then share with neither side.
+	BarrierOverrideReason *string `json:"barrier_override_reason,omitempty"`
 
 	// ExpiresAt When the memberships end. Left out, they do not end.
 	ExpiresAt *time.Time                       `json:"expires_at,omitempty"`

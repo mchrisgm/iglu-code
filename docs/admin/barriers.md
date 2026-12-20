@@ -32,5 +32,9 @@ Iglu checks a barrier wherever one person reaches another or their igloo:
 - The admin people list and the person search for roles hide people across a
   barrier.
 - Access requests never go to a group owner or helpdesk member across a barrier.
+- Adding someone to a group that puts them on both sides of a barrier is refused,
+  naming the barrier. Someone with `barriers.manage` who may also manage the group's
+  members can add them anyway by giving a reason (`barrier_override_reason`); the
+  override is audited, and the person can then share with neither side.
 
 People with `barriers.exempt`, such as the compliance team, are never stopped.

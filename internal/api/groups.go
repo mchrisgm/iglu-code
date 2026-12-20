@@ -368,6 +368,11 @@ func (s *Server) AddGroupMembers(ctx context.Context, request AddGroupMembersReq
 	} else if no {
 		return r, nil
 	}
+	if r, no, err := s.barrierJoin(ctx, request.Group.String(), *ids(&request.Body.Users), request.Body.BarrierOverrideReason); err != nil {
+		return nil, err
+	} else if no {
+		return r, nil
+	}
 	err := s.groups.AddMembers(ctx, request.Group.String(), session.UserID, *ids(&request.Body.Users), request.Body.ExpiresAt)
 	if r, ok := groupRefusal(err); ok {
 		return r, nil
@@ -396,6 +401,11 @@ func (s *Server) ImportGroupMembers(ctx context.Context, request ImportGroupMemb
 		}
 		if err == nil && len(joining.Users) > 0 {
 			if r, no, err := s.mayJoin(ctx, []string{request.Group.String()}, joining); err != nil {
+				return nil, err
+			} else if no {
+				return r, nil
+			}
+			if r, no, err := s.barrierJoin(ctx, request.Group.String(), joining.Users, body.BarrierOverrideReason); err != nil {
 				return nil, err
 			} else if no {
 				return r, nil

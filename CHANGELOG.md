@@ -14,7 +14,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Information barriers (§5.9): compliance defines barriers between two sides of
   groups, in block or crossing-required mode, through change approval with history.
   Admins across a barrier cannot open each other's igloos or find each other, and
-  access requests are never routed across one.
+  access requests are never routed across one. Adding someone to both sides is refused
+  unless compliance overrides it with a reason.
 
 - Status page (§19.6): `/status` and `/status.json` show whether each part of Iglu is
   working, worked out from the readiness checks, background workers, error rates and

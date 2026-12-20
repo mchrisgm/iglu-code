@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -120,5 +121,49 @@ func TestABarrierHidesPeopleAndIgloosAcrossIt(t *testing.T) {
 	}
 	if rec := call(s, http.MethodGet, "/api/igloos/"+igloo, erin); rec.Code != http.StatusOK || find(erin) != 1 {
 		t.Errorf("with a crossing: igloo %d, found %d", rec.Code, find(erin))
+	}
+}
+
+func TestJoiningBothSidesOfABarrierIsRefusedUnlessComplianceOverrides(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	carol := signIn(t, s, "microsoft", "carol") // admin: manages members
+	lucy := signIn(t, s, "microsoft", "lucy")   // admin, given compliance below
+	quinn := signIn(t, s, "microsoft", "quinn")
+	signIn(t, s, "microsoft", "kim")
+	research, trading := twoGroups(t, pool)
+	kimID, quinnID := userID(t, pool, "Kim Khan"), userID(t, pool, "Quinn Quist")
+	if _, err := pool.Exec(ctx, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, research, kimID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO role_assignments (role_id, principal_type, principal_id)
+		SELECT r.id, 'user', u.id::text FROM roles r, users u WHERE r.name = 'compliance' AND u.display_name = 'Lucy Lopez'`); err != nil {
+		t.Fatal(err)
+	}
+	send(s, http.MethodPost, "/api/admin/barriers", `{"name":"Research and Trading","mode":"block","owner":"`+quinnID+
+		`","enabled":true,"side_a":["`+research+`"],"side_b":["`+trading+`"]}`, quinn)
+
+	members := "/api/admin/groups/" + trading + "/members"
+	rec := send(s, http.MethodPost, members, `{"users":["`+kimID+`"]}`, carol)
+	if got := decode[Error](t, rec); rec.Code != http.StatusConflict || got.Error != "barrier_conflict" || !strings.Contains(got.Message, "Research and Trading") {
+		t.Fatalf("joining the other side = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, members, `{"users":["`+kimID+`"],"barrier_override_reason":"Moving to the trading desk"}`, carol); rec.Code != http.StatusForbidden {
+		t.Errorf("an override without barriers.manage = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, members, `{"users":["`+kimID+`"],"barrier_override_reason":"short"}`, lucy); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("a short reason = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, members, `{"users":["`+kimID+`"],"barrier_override_reason":"Moving to the trading desk"}`, lucy); rec.Code != http.StatusNoContent {
+		t.Fatalf("compliance overriding = %d %s", rec.Code, rec.Body)
+	}
+	var stops, overrides int
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM barrier_events WHERE purpose = 'membership'),
+		(SELECT count(*) FROM audit_events WHERE action = 'barrier.override')`).Scan(&stops, &overrides); err != nil || stops != 1 || overrides != 1 {
+		t.Errorf("stops %d, overrides %d, %v", stops, overrides, err)
+	}
+	// Kim is now on both sides, so adding Kim again is no new conflict.
+	if rec := send(s, http.MethodPost, members, `{"users":["`+kimID+`"]}`, carol); rec.Code != http.StatusNoContent {
+		t.Errorf("a person already on both sides = %d %s", rec.Code, rec.Body)
 	}
 }

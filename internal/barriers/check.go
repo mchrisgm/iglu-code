@@ -3,6 +3,8 @@ package barriers
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -110,4 +112,51 @@ func (s *Service) Stopped(ctx context.Context, stop *Stop, actor, other, purpose
 		return fmt.Errorf("barriers: record stop: %w", err)
 	}
 	return nil
+}
+
+// Conflict is a person whom joining groups would put on both sides of a
+// barrier (spec §5.9).
+type Conflict struct{ User, BarrierID, Barrier string }
+
+// Conflicts lists the people that adding to the group would put on both
+// sides of a barrier they are not already on both sides of.
+func (s *Service) Conflicts(ctx context.Context, group string, users []string) ([]Conflict, error) {
+	rows, err := store.New(s.pool).EnabledBarrierSides(ctx)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	above, err := s.groups.Above(ctx, group)
+	if err != nil {
+		return nil, err
+	}
+	joins := sides{}
+	names := map[string]string{}
+	for _, r := range rows {
+		b := r.BarrierID.String()
+		names[b] = r.Name
+		if slices.Contains(above, r.GroupID.String()) {
+			if joins[b] == nil {
+				joins[b] = map[string]bool{}
+			}
+			joins[b][r.Side] = true
+		}
+	}
+	if len(joins) == 0 {
+		return nil, nil
+	}
+	var out []Conflict
+	for _, user := range users {
+		now, err := s.sidesOf(ctx, rows, user)
+		if err != nil {
+			return nil, err
+		}
+		for _, b := range slices.Sorted(maps.Keys(joins)) {
+			before := now[b]
+			both := (before["a"] || joins[b]["a"]) && (before["b"] || joins[b]["b"])
+			if both && (!before["a"] || !before["b"]) {
+				out = append(out, Conflict{User: user, BarrierID: b, Barrier: names[b]})
+			}
+		}
+	}
+	return out, nil
 }

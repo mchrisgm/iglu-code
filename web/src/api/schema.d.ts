@@ -2321,6 +2321,9 @@ export interface paths {
          *     Someone who is a member already gets the new end. 422
          *     `unknown_member` when one of them is not a person in Iglu, 409
          *     `builtin_group` for a built-in group.
+         *     409 `barrier_conflict` when it would put someone on both sides of an
+         *     information barrier (spec §5.9): `details.conflicts` names each person
+         *     and barrier.
          */
         post: operations["addGroupMembers"];
         delete?: never;
@@ -2348,6 +2351,7 @@ export interface paths {
          *     the answer is the preview: every entry with the person it matched
          *     or why it will be skipped. With `apply`, the entries that matched
          *     are added and the rest are skipped. At most 1,000 entries.
+         *     Applying answers 409 `barrier_conflict` as adding does.
          */
         post: operations["importGroupMembers"];
         delete?: never;
@@ -9637,6 +9641,12 @@ export interface operations {
                      * @description When the memberships end. Left out, they do not end.
                      */
                     expires_at?: string;
+                    /**
+                     * @description Only with `barriers.manage`: add people even though it puts them on
+                     *     both sides of an information barrier, for this reason (10 to 500
+                     *     characters). They can then share with neither side.
+                     */
+                    barrier_override_reason?: string;
                 };
             };
         };
@@ -9694,6 +9704,12 @@ export interface operations {
                     expires_at?: string;
                     /** @description Add the people that matched. Left out or false, only preview. */
                     apply?: boolean;
+                    /**
+                     * @description Only with `barriers.manage`: add people even though it puts them on
+                     *     both sides of an information barrier, for this reason (10 to 500
+                     *     characters). They can then share with neither side.
+                     */
+                    barrier_override_reason?: string;
                 };
             };
         };
