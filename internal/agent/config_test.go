@@ -115,10 +115,10 @@ func TestApplyConfigWritesThePackageFilesItMayAndRemovesTheRest(t *testing.T) {
 	at := func(p string) string { return filepath.Join(f.Root, p) }
 	// Debian's own apt sources, there before Iglu.
 	for _, p := range []string{"/etc/apt/sources.list", "/etc/apt/sources.list.d/debian.sources"} {
-		if err := os.MkdirAll(filepath.Dir(at(p)), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(at(p)), 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(at(p), []byte("deb http://deb.debian.org/debian bookworm main\n"), 0o644); err != nil {
+		if err := os.WriteFile(at(p), []byte("deb http://deb.debian.org/debian bookworm main\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
