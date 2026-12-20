@@ -128,7 +128,12 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 	if err != nil {
 		return err
 	}
-	return s.applyConfig(ctx, ig.ID, agent, now.SettingsJson)
+	if err := s.applyConfig(ctx, ig.ID, now.OwnerID, agent, now.SettingsJson); err != nil {
+		return err
+	}
+	// Resume always fetches again, so a secret rotated in the vault takes
+	// effect without anyone acting (spec §12.10).
+	return s.applySecrets(ctx, ig.ID, now.OwnerID, agent, now.SettingsJson)
 }
 
 // resize gives the stopped container the cores, memory and docker its

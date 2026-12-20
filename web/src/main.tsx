@@ -22,6 +22,7 @@ import { Policies, PolicyPage } from './pages/Policies'
 import { EgressSetPage, EgressSets } from './pages/EgressSets'
 import { CABundlePage, CABundles } from './pages/CABundles'
 import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
+import { Templates } from './pages/Templates'
 import { PackageRegistries, PackageRegistryPage } from './pages/PackageRegistries'
 import { OverridePage, Overrides } from './pages/Overrides'
 import { Audit } from './pages/Audit'
@@ -68,6 +69,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/ca-bundles/:id" element={<CABundlePage />} />
           <Route path="admin/package-profiles" element={<PackageProfiles />} />
           <Route path="admin/package-profiles/:id" element={<PackageProfilePage />} />
+          <Route path="admin/templates" element={<Templates />} />
           <Route path="admin/overrides" element={<Overrides />} />
           <Route path="admin/overrides/:user" element={<OverridePage />} />
           <Route path="admin/audit" element={<Audit />} />

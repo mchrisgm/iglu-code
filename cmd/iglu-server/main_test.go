@@ -379,3 +379,16 @@ func TestLoadConfigReadsMetricsAccess(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadConfigChecksTheKeyVaultAddress(t *testing.T) {
+	env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_ENC_KEYS": testKeys, "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example", "IGLU_BASE_URL": "https://iglu.firm.example",
+		"AZURE_KEYVAULT_URL": "https://firm-iglu.vault.azure.net/"}
+	cfg, problems := loadConfig(func(k string) string { return env[k] })
+	if len(problems) != 0 || cfg.keyVaultURL != "https://firm-iglu.vault.azure.net" {
+		t.Errorf("%q, %q", problems, cfg.keyVaultURL)
+	}
+	env["AZURE_KEYVAULT_URL"] = "http://firm-iglu.vault.azure.net"
+	if _, problems := loadConfig(func(k string) string { return env[k] }); len(problems) != 1 || !strings.Contains(problems[0], "AZURE_KEYVAULT_URL") {
+		t.Errorf("plain http: %q", problems)
+	}
+}
