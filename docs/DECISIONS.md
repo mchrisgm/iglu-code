@@ -4982,6 +4982,30 @@ of its permission.
 - An unreadable upload now answers with an `unsigned` signature rather than
   an empty one, so the schema's required fields always hold.
 
+## D-226: nightly configuration backups (§13.4)
+
+Slice 8h.
+
+- **A worker every 15 minutes, backing up when the last is 23 hours old.** The
+  spec says nightly. Counting from the last recorded backup, not a wall-clock
+  time, means a restart or a missed run catches up at once and never doubles a
+  day. There is no hour setting; the spec asks for none.
+- **The same signed bundle as an export of everything,** in YAML, with all
+  policy versions and hand-added group members, so a backup is restored with the
+  ordinary import and its dry run. Recorded in `config_exports` with its path
+  and no exporter; no audit event, since it changes nothing, and the server
+  logs `config.backup`.
+- **Iglu prunes only what it wrote.** Retention deletes regular files named
+  `iglu-config-YYYYMMDD-HHMMSS.zip` older than `configio.backup_retention_days`
+  (1-3650, default 90), by the time in the name. Other files, folders and
+  links in the folder stay, so a shared folder is safe.
+- **Files readable by Iglu alone.** Folder 0700, files 0600, written aside and
+  renamed. Encryption at rest is the storage's, as the spec's "encrypted
+  storage" says; the folder must be an absolute, clean path.
+- **Read-only API.** `GET /api/admin/config-backups` needs `config.export`.
+  The two settings are changed on the settings page like any other, so their
+  permission, approval and history are the settings route's own.
+
 ## D-301: counters and histograms (§19.2)
 
 - **Counted where it happens, in process-wide collectors** (`internal/metrics/events.go`).

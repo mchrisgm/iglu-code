@@ -154,6 +154,7 @@ export type ExportSelection = components['schemas']['ExportSelection']
 export type ImportValidation = components['schemas']['ImportValidation']
 export type ImportRequest = components['schemas']['ImportRequest']
 export type ImportResult = components['schemas']['ImportResult']
+export type ConfigBackups = components['schemas']['ConfigBackups']
 export type IglooDefinition = components['schemas']['IglooDefinition']
 
 /** Sends a file (a zip, or YAML) as the body of a POST and returns the JSON answer. The server checks its Origin. */

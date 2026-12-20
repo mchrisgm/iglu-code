@@ -2561,6 +2561,23 @@ type CloneRequest struct {
 	Shallow *bool `json:"shallow,omitempty"`
 }
 
+// ConfigBackups defines model for ConfigBackups.
+type ConfigBackups struct {
+	Backups []struct {
+		CreatedAt time.Time          `json:"created_at"`
+		Id        openapi_types.UUID `json:"id"`
+		Path      string             `json:"path"`
+
+		// Present Whether the file is still there.
+		Present bool   `json:"present"`
+		Sha256  string `json:"sha256"`
+	} `json:"backups"`
+
+	// Path Where nightly backups go; empty when there are none.
+	Path          string `json:"path"`
+	RetentionDays int    `json:"retention_days"`
+}
+
 // DiskUsage defines model for DiskUsage.
 type DiskUsage struct {
 	Checked  bool `json:"checked"`
@@ -6068,6 +6085,9 @@ type ServerInterface interface {
 	// CheckAccess Can this person do this, and why?
 	// (POST /api/admin/check-access)
 	CheckAccess(w http.ResponseWriter, r *http.Request)
+	// GetConfigBackups The nightly configuration backups.
+	// (GET /api/admin/config-backups)
+	GetConfigBackups(w http.ResponseWriter, r *http.Request)
 	// ListEgressSets List egress sets.
 	// (GET /api/admin/egress-sets)
 	ListEgressSets(w http.ResponseWriter, r *http.Request)
@@ -7580,6 +7600,20 @@ func (siw *ServerInterfaceWrapper) CheckAccess(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CheckAccess(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetConfigBackups operation middleware
+func (siw *ServerInterfaceWrapper) GetConfigBackups(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetConfigBackups(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13912,6 +13946,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit/export", wrapper.ExportAuditEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/export", wrapper.ExportConfig)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/import", wrapper.ImportConfig)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/config-backups", wrapper.GetConfigBackups)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/import/validate", wrapper.ValidateConfigImport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/{slug}/export", wrapper.ExportSettingsCategory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies/{slug}/export", wrapper.ExportPolicy)
@@ -15991,6 +16026,55 @@ func (response CheckAccess422JSONResponse) VisitCheckAccessResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetConfigBackupsRequestObject struct {
+}
+
+type GetConfigBackupsResponseObject interface {
+	VisitGetConfigBackupsResponse(w http.ResponseWriter) error
+}
+
+type GetConfigBackups200JSONResponse ConfigBackups
+
+func (response GetConfigBackups200JSONResponse) VisitGetConfigBackupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetConfigBackups401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetConfigBackups401JSONResponse) VisitGetConfigBackupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetConfigBackups403JSONResponse Error
+
+func (response GetConfigBackups403JSONResponse) VisitGetConfigBackupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -28248,6 +28332,9 @@ type StrictServerInterface interface {
 	// CheckAccess Can this person do this, and why?
 	// (POST /api/admin/check-access)
 	CheckAccess(ctx context.Context, request CheckAccessRequestObject) (CheckAccessResponseObject, error)
+	// GetConfigBackups The nightly configuration backups.
+	// (GET /api/admin/config-backups)
+	GetConfigBackups(ctx context.Context, request GetConfigBackupsRequestObject) (GetConfigBackupsResponseObject, error)
 	// ListEgressSets List egress sets.
 	// (GET /api/admin/egress-sets)
 	ListEgressSets(ctx context.Context, request ListEgressSetsRequestObject) (ListEgressSetsResponseObject, error)
@@ -29483,6 +29570,30 @@ func (sh *strictHandler) CheckAccess(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CheckAccessResponseObject); ok {
 		if err := validResponse.VisitCheckAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetConfigBackups operation middleware
+func (sh *strictHandler) GetConfigBackups(w http.ResponseWriter, r *http.Request) {
+	var request GetConfigBackupsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetConfigBackups(ctx, request.(GetConfigBackupsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetConfigBackups")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetConfigBackupsResponseObject); ok {
+		if err := validResponse.VisitGetConfigBackupsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

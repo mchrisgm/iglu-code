@@ -72,6 +72,11 @@ Iglu has no release yet. Progress towards the first one is tracked in
   as a saved definition (`POST /api/igloos/import-settings`), which its owner
   provisions later through the ordinary new-igloo checks, or deletes. The Dashboard
   lists them under the igloos; Profile has "Import an igloo file".
+- Nightly configuration backups (§13.4): with `configio.backup_path` set, Iglu writes
+  a signed bundle of all its configuration there once a day, readable by Iglu alone,
+  and deletes its own backups older than `configio.backup_retention_days` (90 by
+  default). The configuration page lists the last ones and whether each file is
+  still there.
 - Access reviews (§13.3): admins and policy admins schedule one-off or recurring
   reviews of group members, overrides, temporary grants and role assignments.
   Reviewers keep, remove or delegate each item; removals take effect at the close,

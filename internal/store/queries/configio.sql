@@ -80,3 +80,7 @@ SELECT * FROM igloo_definitions WHERE id = @id AND owner_id = @owner_id;
 
 -- name: DeleteIglooDefinition :execrows
 DELETE FROM igloo_definitions WHERE id = @id AND owner_id = @owner_id;
+
+-- name: ConfigBackups :many
+-- The scheduled backups made, newest first.
+SELECT id, sha256, path, created_at FROM config_exports WHERE path <> '' ORDER BY created_at DESC LIMIT 200;

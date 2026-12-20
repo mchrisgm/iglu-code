@@ -1732,6 +1732,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/config-backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The nightly configuration backups.
+         * @description Needs `config.export` (spec §13.4). Where the nightly signed bundle
+         *     goes (`configio.backup_path`, empty when there are none), how long
+         *     backups are kept, and the backups made, newest first, each saying
+         *     whether its file is still there.
+         */
+        get: operations["getConfigBackups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/import/validate": {
         parameters: {
             query?: never;
@@ -4473,6 +4496,21 @@ export interface components {
             }[];
             /** @description True when every external system is simulated (spec §30). */
             mock: boolean;
+        };
+        ConfigBackups: {
+            /** @description Where nightly backups go; empty when there are none. */
+            path: string;
+            retention_days: number;
+            backups: {
+                /** Format: uuid */
+                id: string;
+                sha256: string;
+                path: string;
+                /** Format: date-time */
+                created_at: string;
+                /** @description Whether the file is still there. */
+                present: boolean;
+            }[];
         };
         /** @description What to apply of a validated bundle (spec §13.4). */
         ImportRequest: {
@@ -8167,6 +8205,28 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getConfigBackups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The backups. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigBackups"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     validateConfigImport: {

@@ -27,6 +27,43 @@ func (q *Queries) ApplyConfigImport(ctx context.Context, arg ApplyConfigImportPa
 	return err
 }
 
+const configBackups = `-- name: ConfigBackups :many
+SELECT id, sha256, path, created_at FROM config_exports WHERE path <> '' ORDER BY created_at DESC LIMIT 200
+`
+
+type ConfigBackupsRow struct {
+	ID        pgtype.UUID
+	Sha256    string
+	Path      string
+	CreatedAt pgtype.Timestamptz
+}
+
+// The scheduled backups made, newest first.
+func (q *Queries) ConfigBackups(ctx context.Context) ([]ConfigBackupsRow, error) {
+	rows, err := q.db.Query(ctx, configBackups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ConfigBackupsRow
+	for rows.Next() {
+		var i ConfigBackupsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Sha256,
+			&i.Path,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const configImport = `-- name: ConfigImport :one
 SELECT id, bundle, status FROM config_imports WHERE id = $1
 `

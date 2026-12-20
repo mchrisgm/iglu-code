@@ -2260,6 +2260,38 @@ Configuration signing key. The name of the Key Vault secret holding Iglu's Ed255
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `configio.backup_path`
+
+Nightly backup folder. The absolute path of the folder, on encrypted storage, where Iglu writes a signed bundle of all its configuration once a day. Leave empty for no scheduled backups.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Scheduled backups |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `configio.backup_retention_days`
+
+Keep nightly backups for. How many days Iglu keeps its nightly configuration backups before deleting them from the backup folder.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `90` |
+| Subcategory | Scheduled backups |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Cluster, backup & DR
 
 ### `cluster.pve_url`

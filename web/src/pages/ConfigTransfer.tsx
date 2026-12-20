@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { ApiError, downloadJSON, sendFile, sendJSON, type ImportResult, type ImportValidation, type Me } from '../api/client'
-import { Button, Checkbox, Select, StatusBadge, TextField } from '../components'
+import { ApiError, downloadJSON, getJSON, sendFile, sendJSON, type ConfigBackups, type ImportResult, type ImportValidation, type Me } from '../api/client'
+import { Button, Checkbox, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { applies, blockers, exportKinds, exportSelection, firstExport, firstImport, importRequest, mappingKey, signatureLabel, tally, type ExportChoice, type ImportChoice } from './transferView'
+import { useLoad } from './useLoad'
 
 const actionWords = { create: 'Create', update: 'Update', unchanged: 'Unchanged', delete: 'Delete' } as const
 const appliedWords = { create: 'created', update: 'updated', delete: 'deleted', keep_both: 'kept beside', skip: 'passed over' } as const
@@ -28,6 +29,7 @@ export function ConfigTransfer({ me }: { me: Me }) {
     <div className="transfer">
       {canExport && <ExportForm />}
       {canImport && <ImportForm />}
+      {canExport && <BackupList />}
     </div>
   )
 }
@@ -90,6 +92,48 @@ function ExportForm() {
         </Button>
         {!selection && <p className="notice">Choose at least one thing to export.</p>}
       </div>
+    </section>
+  )
+}
+
+const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+
+/** The nightly signed backups (spec §13.4): where they go and the last ones made. */
+function BackupList() {
+  const loaded = useLoad(() => getJSON<ConfigBackups>('/api/admin/config-backups'))
+  return (
+    <section className="transfer__part" aria-labelledby="backups-title" data-tour="config-backups">
+      <h3 id="backups-title">Nightly backups</h3>
+      {loaded.status === 'loading' && <Skeleton label="Loading the backups" lines={2} />}
+      {loaded.status === 'error' && (
+        <p className="notice notice--error" role="alert">
+          Unable to load the backups. <Button variant="ghost" onClick={loaded.retry}>Try again</Button>
+        </p>
+      )}
+      {loaded.status === 'ready' && (
+        <>
+          <p className="settings__help">
+            {loaded.data.path
+              ? `Each night a signed bundle of everything goes to ${loaded.data.path}, kept ${loaded.data.retention_days} days.`
+              : 'Off. Set the nightly backup folder below to keep a signed bundle of everything each night.'}
+          </p>
+          {loaded.data.backups.length === 0 ? (
+            <p className="notice">No backups made yet.</p>
+          ) : (
+            <ul className="transfer__backups">
+              {loaded.data.backups.slice(0, 7).map((b) => (
+                <li key={b.id}>
+                  <time dateTime={b.created_at}>{when(new Date(b.created_at))}</time>
+                  <span className="transfer__file" title={`SHA-256 ${b.sha256}`}>
+                    {b.path.split('/').pop()}
+                  </span>
+                  <StatusBadge tone={b.present ? 'info' : 'danger'}>{b.present ? 'Kept' : 'Missing'}</StatusBadge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
     </section>
   )
 }

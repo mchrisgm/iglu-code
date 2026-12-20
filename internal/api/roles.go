@@ -123,6 +123,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ExportConfig":           "config.export",
 	"ValidateConfigImport":   "config.import",
 	"ImportConfig":           "config.import",
+	"GetConfigBackups":       "config.export",
 	"ExportSettingsCategory": "config.export",
 	"ExportPolicy":           "config.export",
 	"ExportGroup":            "config.export",

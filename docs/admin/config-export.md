@@ -237,3 +237,27 @@ with `POST /api/igloos/import-settings` (the YAML or JSON file as the body,
 Redacted values are left out, and a file with fields Iglu does not know is
 refused.
 
+## Nightly backups
+
+Set **Nightly backup folder** (`configio.backup_path`) to an absolute path on
+encrypted storage, and Iglu writes a signed bundle of everything (all
+settings, every object type, every policy version and hand-added group
+members) there once a day, named `iglu-config-YYYYMMDD-HHMMSS.zip`. The
+folder is made with mode 0700 and each file with 0600; a file is written
+beside its final name and renamed, so a backup is never half written. Each
+backup is recorded like an export, by "Iglu (nightly backup)", without an
+audit event (it changes nothing), and the server logs `config.backup`.
+
+After each backup Iglu deletes its own backups in the folder older than
+**Keep nightly backups for** (`configio.backup_retention_days`, 90 days by
+default). It only deletes regular files with that name pattern; anything else
+in the folder is left alone. The server checks every 15 minutes and backs up
+when the last backup is a day old, so a restart never skips or doubles a day,
+and a change of folder applies without a restart.
+
+`GET /api/admin/config-backups` (with `config.export`) answers with the
+folder, the retention and the last backups, each saying whether its file is
+still there; the configuration page shows the same under **Nightly backups**.
+To restore, import a backup bundle as any other (see Import above). The
+encryption of the storage is the deployment's: Iglu does not encrypt the file
+beyond signing it.

@@ -15,6 +15,7 @@ test('an admin downloads a bundle and checks it before importing', async ({ page
   const [download] = await Promise.all([page.waitForEvent('download'), exporting.getByRole('button', { name: 'Download bundle' }).click()])
   expect(download.suggestedFilename()).toMatch(/^iglu-config-\d{8}-\d{6}\.zip$/)
   const bundle = await download.path()
+  await expect(page.getByRole('region', { name: 'Nightly backups' })).toContainText('Set the nightly backup folder below')
 
   // Not a bundle: the dry run says so.
   const importing = page.getByRole('region', { name: 'Import' })
