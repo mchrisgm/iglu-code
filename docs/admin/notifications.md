@@ -21,6 +21,7 @@ delivery are not part of Iglu.
 | `change_request.decided` | The change's author | Their change is approved, rejected (warning), goes stale (warning) or expires (warning) |
 | `alert.change_approval` | Everyone whose role gives `changes.approve` for the whole organisation; for too few approvers, everyone whose role gives `roles.assign` | Once a day while an emergency change has waited more than a day for review, and once a day while fewer than two people can approve after bootstrap mode |
 | `alert.break_glass` | Everyone whose role gives `roles.manage` | The [break-glass account](break-glass.md) is switched on, or someone signs in with it |
+| `alert.template_vulnerable` | Everyone whose role gives `catalog.templates.manage` for the whole organisation | A [vulnerability scan](templates.md#vulnerability-scans) deprecates a template version (warning) |
 
 Roles count only while they are in effect: an eligible role reaches its holder only
 while activated, and a role scoped to some cost centres or groups does not make its
