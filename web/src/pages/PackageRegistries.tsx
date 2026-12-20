@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
-import { ApiError, getJSON, sendJSON, type Me, type PackageRegistry } from '../api/client'
+import { ApiError, getJSON, sendJSON, type CABundle, type Me, type PackageRegistry, type RegistryTest } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { idFrom } from './egressSetView'
 import { authTypes, bodyOf, draftOf, ecosystems, keptRegistry, type RegistryDraft } from './registryView'
@@ -26,6 +26,80 @@ function Badges({ r }: { r: PackageRegistry }) {
       {r.public_upstream && <StatusBadge tone="info">Public upstream</StatusBadge>}
       {r.trusted_host && <StatusBadge tone="danger">Trusted host</StatusBadge>}
     </>
+  )
+}
+
+const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
+
+/** Test connection (spec §9.1): Iglu asks the registry's index, and says what came back. */
+function TestConnection({ id }: { id: string }) {
+  const [testing, setTesting] = useState(false)
+  const [result, setResult] = useState<RegistryTest>()
+  const [failed, setFailed] = useState(false)
+  const run = () => {
+    setTesting(true)
+    setFailed(false)
+    sendJSON<RegistryTest>('POST', `/api/admin/package-registries/${id}/test`).then(
+      (r) => {
+        setTesting(false)
+        setResult(r)
+      },
+      () => {
+        setTesting(false)
+        setResult(undefined)
+        setFailed(true)
+      },
+    )
+  }
+  return (
+    <section className="probe" aria-labelledby="probe-title" data-tour="registry-test">
+      <div className="page__section-header">
+        <h2 id="probe-title">Connection</h2>
+        <Button loading={testing} onClick={run}>
+          Test connection
+        </Button>
+      </div>
+      <div role="status">
+        {failed && <p className="notice notice--error">Unable to run the test. Check your connection and try again.</p>}
+        {result && (
+          <>
+            <p className="rows__meta">
+              {result.reachable ? <StatusBadge tone="info">Reachable</StatusBadge> : <StatusBadge tone="danger">Not reachable</StatusBadge>}
+              {result.reachable && <span>HTTP {result.status}</span>}
+              <span>{result.latency_ms} ms</span>
+            </p>
+            {result.status >= 400 && <p className="notice">The registry answered, but not with its index. Check the address and the package manager.</p>}
+            <dl className="facts">
+              <dt>Asked</dt>
+              <dd>
+                <code className="rows__wrap">{result.url}</code>
+              </dd>
+              {result.error && (
+                <>
+                  <dt>Error</dt>
+                  <dd className="rows__wrap">{result.error}</dd>
+                </>
+              )}
+              {result.tls && (
+                <>
+                  <dt>Certificate</dt>
+                  <dd className="rows__wrap">
+                    {result.tls.subject}, issued by {result.tls.issuer}, valid until {day(new Date(result.tls.not_after))}
+                  </dd>
+                  <dt>Trusted</dt>
+                  <dd className="rows__wrap">{result.tls.verified ? 'Yes' : `No: ${result.tls.problem}`}</dd>
+                  <dt>TLS</dt>
+                  <dd>
+                    {result.tls.version}, {result.tls.cipher}
+                  </dd>
+                </>
+              )}
+            </dl>
+          </>
+        )}
+        {!result && !failed && <p className="page__hint">Iglu asks the registry’s index for a known address, as igloos reach it, without credentials.</p>}
+      </div>
+    </section>
   )
 }
 
@@ -84,7 +158,12 @@ export function PackageRegistryPage() {
 }
 
 function RegistryView({ id }: { id: string }) {
-  const loaded = useLoad(() => (id === 'new' ? Promise.resolve(undefined) : getJSON<PackageRegistry>(`/api/admin/package-registries/${id}`)))
+  const loaded = useLoad(() =>
+    Promise.all([
+      id === 'new' ? Promise.resolve(undefined) : getJSON<PackageRegistry>(`/api/admin/package-registries/${id}`),
+      getJSON<{ bundles: CABundle[] }>('/api/admin/ca-bundles').then((r) => r.bundles),
+    ]),
+  )
   if (loaded.status !== 'ready') {
     return (
       <main className="page">
@@ -103,10 +182,10 @@ function RegistryView({ id }: { id: string }) {
       </main>
     )
   }
-  return <RegistryEditor registry={loaded.data} onSaved={loaded.retry} />
+  return <RegistryEditor registry={loaded.data[0]} bundles={loaded.data[1]} onSaved={loaded.retry} />
 }
 
-function RegistryEditor({ registry, onSaved }: { registry?: PackageRegistry; onSaved: () => void }) {
+function RegistryEditor({ registry, bundles, onSaved }: { registry?: PackageRegistry; bundles: CABundle[]; onSaved: () => void }) {
   const me = useOutletContext<Me>()
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -240,6 +319,21 @@ function RegistryEditor({ registry, onSaved }: { registry?: PackageRegistry; onS
               data-tour="registry-secret"
             />
           )}
+          <Select
+            label="CA bundle"
+            value={draft.ca_bundle}
+            onChange={(e) => edit({ ca_bundle: e.target.value })}
+            error={failed('ca_bundle')}
+            help={bundles.length === 0 ? 'No CA bundles yet. Add one under CA bundles if a private CA signs this registry.' : 'For a registry whose certificate your firm’s own CA signed. Igloos using it trust the bundle.'}
+            data-tour="registry-ca-bundle"
+          >
+            <option value="">None: a public CA signs it</option>
+            {bundles.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </Select>
           <Checkbox label="Trusted host" note="Allows plain http and tells tools to skip certificate checks for this host. Only for internal registries." checked={draft.trusted_host} onChange={(e) => edit({ trusted_host: e.target.checked })} />
           <Checkbox label="Public upstream" note="This is a public registry, such as pypi.org. Igloos reach it only where policies allow public registries." checked={draft.public_upstream} onChange={(e) => edit({ public_upstream: e.target.checked })} />
           <Checkbox label="Enabled" note="A disabled registry is left out of every igloo’s files and allowlist." checked={draft.enabled} onChange={(e) => edit({ enabled: e.target.checked })} />
@@ -262,6 +356,8 @@ function RegistryEditor({ registry, onSaved }: { registry?: PackageRegistry; onS
               </dd>
               <dt>Credentials</dt>
               <dd>{registry.auth === 'none' ? 'None' : `${authLabel(registry.auth)}, from the Key Vault secret ${registry.secret_name}`}</dd>
+              <dt>CA bundle</dt>
+              <dd>{registry.ca_bundle ? <Link to={`/admin/ca-bundles/${registry.ca_bundle}`}>{bundles.find((b) => b.id === registry.ca_bundle)?.name ?? registry.ca_bundle}</Link> : 'None'}</dd>
               {registry.notes && (
                 <>
                   <dt>Notes</dt>
@@ -269,6 +365,7 @@ function RegistryEditor({ registry, onSaved }: { registry?: PackageRegistry; onS
                 </>
               )}
             </dl>
+            {canEdit && <TestConnection id={registry.id} />}
           </>
         )
       )}

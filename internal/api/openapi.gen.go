@@ -1985,6 +1985,40 @@ type ReadinessChecks string
 // ReadinessStatus defines model for Readiness.Status.
 type ReadinessStatus string
 
+// RegistryTLS The registry's certificate, absent over plain http.
+type RegistryTLS struct {
+	Cipher   string    `json:"cipher"`
+	Issuer   string    `json:"issuer"`
+	NotAfter time.Time `json:"not_after"`
+
+	// Problem Why it is not trusted; empty when it is.
+	Problem string `json:"problem"`
+	Subject string `json:"subject"`
+
+	// Verified The certificate chains to a system CA or the registry's CA bundle, for its host.
+	Verified bool   `json:"verified"`
+	Version  string `json:"version"`
+}
+
+// RegistryTest What test connection found (spec §9.1).
+type RegistryTest struct {
+	// Error Why there was no answer; empty when there was one.
+	Error     string `json:"error"`
+	LatencyMs int    `json:"latency_ms"`
+
+	// Reachable The registry answered over HTTP.
+	Reachable bool `json:"reachable"`
+
+	// Status The HTTP status, 0 when there was no answer.
+	Status int `json:"status"`
+
+	// Tls The registry's certificate, absent over plain http.
+	Tls *RegistryTLS `json:"tls,omitempty"`
+
+	// Url The address asked for.
+	Url string `json:"url"`
+}
+
 // Repo defines model for Repo.
 type Repo struct {
 	// CanPush The provider lets the person push. Whether an igloo may is `source.git_push`.
@@ -3844,6 +3878,9 @@ type ServerInterface interface {
 	// ChangePackageRegistry Replace a package registry.
 	// (PUT /api/admin/package-registries/{registry})
 	ChangePackageRegistry(w http.ResponseWriter, r *http.Request, registry string, params ChangePackageRegistryParams)
+	// TestPackageRegistry Test a registry's connection.
+	// (POST /api/admin/package-registries/{registry}/test)
+	TestPackageRegistry(w http.ResponseWriter, r *http.Request, registry string)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(w http.ResponseWriter, r *http.Request)
@@ -6729,6 +6766,32 @@ func (siw *ServerInterfaceWrapper) ChangePackageRegistry(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// TestPackageRegistry operation middleware
+func (siw *ServerInterfaceWrapper) TestPackageRegistry(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "registry" -------------
+	var registry string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "registry", r.PathValue("registry"), &registry, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "registry", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestPackageRegistry(w, r, registry)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPermissions operation middleware
 func (siw *ServerInterfaceWrapper) ListPermissions(w http.ResponseWriter, r *http.Request) {
 
@@ -9496,6 +9559,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/ca-bundles/{bundle}", wrapper.ChangeCABundle)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries", wrapper.ListPackageRegistries)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/package-registries", wrapper.CreatePackageRegistry)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/package-registries/{registry}/test", wrapper.TestPackageRegistry)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.DeletePackageRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.GetPackageRegistry)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.ChangePackageRegistry)
@@ -13902,6 +13966,70 @@ func (response ChangePackageRegistry422JSONResponse) VisitChangePackageRegistryR
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestPackageRegistryRequestObject struct {
+	Registry string `json:"registry"`
+}
+
+type TestPackageRegistryResponseObject interface {
+	VisitTestPackageRegistryResponse(w http.ResponseWriter) error
+}
+
+type TestPackageRegistry200JSONResponse RegistryTest
+
+func (response TestPackageRegistry200JSONResponse) VisitTestPackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestPackageRegistry401JSONResponse struct{ ErrorJSONResponse }
+
+func (response TestPackageRegistry401JSONResponse) VisitTestPackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestPackageRegistry403JSONResponse Error
+
+func (response TestPackageRegistry403JSONResponse) VisitTestPackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestPackageRegistry404JSONResponse Error
+
+func (response TestPackageRegistry404JSONResponse) VisitTestPackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -19407,6 +19535,9 @@ type StrictServerInterface interface {
 	// ChangePackageRegistry Replace a package registry.
 	// (PUT /api/admin/package-registries/{registry})
 	ChangePackageRegistry(ctx context.Context, request ChangePackageRegistryRequestObject) (ChangePackageRegistryResponseObject, error)
+	// TestPackageRegistry Test a registry's connection.
+	// (POST /api/admin/package-registries/{registry}/test)
+	TestPackageRegistry(ctx context.Context, request TestPackageRegistryRequestObject) (TestPackageRegistryResponseObject, error)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(ctx context.Context, request ListPermissionsRequestObject) (ListPermissionsResponseObject, error)
@@ -21300,6 +21431,32 @@ func (sh *strictHandler) ChangePackageRegistry(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangePackageRegistryResponseObject); ok {
 		if err := validResponse.VisitChangePackageRegistryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TestPackageRegistry operation middleware
+func (sh *strictHandler) TestPackageRegistry(w http.ResponseWriter, r *http.Request, registry string) {
+	var request TestPackageRegistryRequestObject
+
+	request.Registry = registry
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TestPackageRegistry(ctx, request.(TestPackageRegistryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TestPackageRegistry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TestPackageRegistryResponseObject); ok {
+		if err := validResponse.VisitTestPackageRegistryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

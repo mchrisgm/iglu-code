@@ -168,7 +168,11 @@ func (s *Service) packageFiles(ctx context.Context, ids []string) ([]packages.Fi
 	if err != nil {
 		return nil, err
 	}
-	return packages.Generate(profiles, regs), nil
+	bundles, err := packages.NewCABundles(s.pool).List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return packages.Generate(profiles, regs, bundles), nil
 }
 
 // ConfigHash identifies an agent configuration, so drift shows as a
