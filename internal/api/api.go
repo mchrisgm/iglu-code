@@ -21,6 +21,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
@@ -113,6 +114,9 @@ type Config struct {
 	// Workspace opens igloos' workspaces (spec §20). Nil means none can be
 	// opened.
 	Workspace *workspace.Service
+	// Live samples what the live operations console shows (spec §19.5). Nil
+	// while Proxmox is not connected.
+	Live *live.Sampler
 	// Mock is true when every external system is simulated (spec §30).
 	Mock bool
 }
@@ -147,6 +151,8 @@ type Server struct {
 	igloos         *igloos.Service
 	source         *source.Service
 	workspace      *workspace.Service
+	live           *live.Sampler
+	liveOpened     openedConsoles
 	providers      map[identity.Provider]identity.Authenticator
 	allowed        func() []identity.Provider
 	mock           bool
@@ -188,6 +194,7 @@ func New(cfg Config) *Server {
 		igloos:         cfg.Igloos,
 		source:         cfg.Source,
 		workspace:      cfg.Workspace,
+		live:           cfg.Live,
 		environment:    cfg.Environment,
 		stepUpWindow:   cfg.StepUpWindow,
 		providers:      cfg.Providers,
@@ -201,7 +208,7 @@ func New(cfg Config) *Server {
 			WriteError(w, http.StatusBadRequest, "bad_request", "The request could not be read.", nil)
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			slog.ErrorContext(r.Context(), "handler failed", "path", r.URL.Path, "error", err.Error())
+			slog.ErrorContext(r.Context(), "handler failed", "event", "http.handler_failed", "path", r.URL.Path, "error", err.Error())
 			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
 		},
 	})
@@ -279,7 +286,7 @@ func (s *Server) GetReadyz(ctx context.Context, _ GetReadyzRequestObject) (GetRe
 	result := Readiness{Status: ReadinessStatusOk, Checks: make(map[string]ReadinessChecks, len(s.checks))}
 	for name, err := range s.runChecks(ctx) {
 		if err != nil {
-			slog.WarnContext(ctx, "readiness check failing", "check", name, "error", err.Error())
+			slog.WarnContext(ctx, "readiness check failing", "event", "health.check_failing", "check", name, "error", err.Error())
 			result.Checks[name] = ReadinessChecksFailing
 			result.Status = ReadinessStatusFailing
 			continue
@@ -292,19 +299,22 @@ func (s *Server) GetReadyz(ctx context.Context, _ GetReadyzRequestObject) (GetRe
 	return GetReadyz200JSONResponse(result), nil
 }
 
-// runChecks runs every readiness check together, so the answer takes one
-// timeout at worst, not one per failing dependency.
-func (s *Server) runChecks(ctx context.Context) map[string]error {
+func (s *Server) runChecks(ctx context.Context) map[string]error { return RunChecks(ctx, s.checks) }
+
+// RunChecks runs every readiness check together, so the answer takes one
+// timeout at worst, not one per failing dependency. /metrics shows the same
+// outcomes (spec §19.4 alerts on them).
+func RunChecks(ctx context.Context, checks map[string]Check) map[string]error {
 	type outcome struct {
 		name string
 		err  error
 	}
-	outcomes := make(chan outcome, len(s.checks))
-	for name, check := range s.checks {
+	outcomes := make(chan outcome, len(checks))
+	for name, check := range checks {
 		go func() { outcomes <- outcome{name, runCheck(ctx, check)} }()
 	}
-	out := make(map[string]error, len(s.checks))
-	for range s.checks {
+	out := make(map[string]error, len(checks))
+	for range checks {
 		o := <-outcomes
 		out[o.name] = o.err
 	}

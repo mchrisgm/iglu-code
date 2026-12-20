@@ -77,7 +77,7 @@ func (p *Proxy) Recheck(ctx context.Context) error {
 		if reason == "" {
 			continue
 		}
-		slog.Info("egress: ending a connection no longer allowed", "igloo", c.ig.ID, "host", c.host, "port", c.port, "reason", reason)
+		slog.Info("egress: ending a connection no longer allowed", "event", "egress.connection_ended", "igloo_id", c.ig.ID, "host", c.host, "port", c.port, "reason", reason)
 		c.stop()
 		if p.Denied != nil {
 			p.Denied(ctx, c.ig, c.host, c.port, reason)

@@ -140,7 +140,7 @@ func (s *Service) visitor(r *http.Request, short string) (store.Igloo, []byte, b
 			delete(s.known, key)
 			s.mu.Unlock()
 			if !errors.Is(err, pgx.ErrNoRows) {
-				slog.ErrorContext(ctx, "a workspace cookie could not be checked", "error", err.Error())
+				slog.ErrorContext(ctx, "a workspace cookie could not be checked", "event", "workspace.cookie_check_failed", "error", err.Error())
 			}
 			return store.Igloo{}, nil, false
 		}
@@ -225,7 +225,7 @@ func proxyTo(target *url.URL, ig store.Igloo) http.Handler {
 				render(w, http.StatusForbidden, blocked, map[string]string{"Why": "Downloading files is not part of your access."})
 				return
 			}
-			slog.WarnContext(r.Context(), "a workspace could not be reached", "igloo", ig.ID.String(), "error", err.Error())
+			slog.WarnContext(r.Context(), "a workspace could not be reached", "event", "workspace.unreachable", "igloo_id", ig.ID.String(), "error", err.Error())
 			render(w, http.StatusBadGateway, unreachable, map[string]string{"Name": ig.Name})
 		},
 	}
@@ -239,7 +239,7 @@ func (s *Service) about(ig store.Igloo) map[string]string {
 }
 
 func (s *Service) fail(w http.ResponseWriter, r *http.Request, err error) {
-	slog.ErrorContext(r.Context(), "the workspace host failed", "error", err.Error())
+	slog.ErrorContext(r.Context(), "the workspace host failed", "event", "workspace.failed", "error", err.Error())
 	s.page(w, http.StatusInternalServerError, unreachable, map[string]string{"Name": "this igloo"})
 }
 
