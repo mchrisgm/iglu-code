@@ -4279,6 +4279,50 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
+  /api/admin/runtimes/updates:
+    post:
+      operationId: checkRuntimeUpdates
+      summary: Check the upstream release indexes for new runtime versions.
+      description: |
+        Needs `settings.manage`. Reads the release indexes of
+        python-build-standalone (with Python's release cycle), nodejs.org
+        (with Node's release schedule), go.dev, Adoptium and the Rust
+        distribution server, through the hosts in `runtimes.download_hosts`,
+        and lists the newest version of each supported line that the
+        catalogue does not have, with everything an import needs (spec
+        §12.22). An index that cannot be read is listed under `problems`
+        and the others still count. Nothing is changed. Builds are for
+        x86_64 Linux.
+      tags: [admin]
+      responses:
+        "200":
+          description: The versions upstream offers that the catalogue lacks.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available, problems]
+                properties:
+                  available:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AvailableRuntime"
+                  problems:
+                    type: array
+                    items:
+                      type: object
+                      required: [lang, message]
+                      properties:
+                        lang:
+                          type: string
+                        message:
+                          type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/runtimes/{lang}/{version}/status:
     put:
       operationId: setRuntimeStatus
@@ -4839,6 +4883,30 @@ components:
           description: When the artifact was scanned at import; absent for a version that never was.
         vulnerabilities:
           $ref: "#/components/schemas/TemplateVulnerabilities"
+    AvailableRuntime:
+      type: object
+      description: A version an upstream index offers, ready to import as it is.
+      required: [lang, version, url, sha256, notes_url]
+      properties:
+        lang:
+          type: string
+        version:
+          type: string
+        url:
+          type: string
+        sha256:
+          type: string
+          description: Upstream's published SHA-256 of the build.
+        signature_url:
+          type: string
+          description: Upstream's signature, for languages that sign.
+        eol_date:
+          type: string
+          format: date
+          description: When upstream ends support for this line, when it says.
+        notes_url:
+          type: string
+          description: Upstream's release notes.
     TemplateStatus:
       type: string
       enum: [current, deprecated, blocked]

@@ -2467,6 +2467,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/runtimes/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check the upstream release indexes for new runtime versions.
+         * @description Needs `settings.manage`. Reads the release indexes of
+         *     python-build-standalone (with Python's release cycle), nodejs.org
+         *     (with Node's release schedule), go.dev, Adoptium and the Rust
+         *     distribution server, through the hosts in `runtimes.download_hosts`,
+         *     and lists the newest version of each supported line that the
+         *     catalogue does not have, with everything an import needs (spec
+         *     §12.22). An index that cannot be read is listed under `problems`
+         *     and the others still count. Nothing is changed. Builds are for
+         *     x86_64 Linux.
+         */
+        post: operations["checkRuntimeUpdates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/runtimes/{lang}/{version}/status": {
         parameters: {
             query?: never;
@@ -2758,6 +2786,23 @@ export interface components {
              */
             scanned_at?: string;
             vulnerabilities?: components["schemas"]["TemplateVulnerabilities"];
+        };
+        /** @description A version an upstream index offers, ready to import as it is. */
+        AvailableRuntime: {
+            lang: string;
+            version: string;
+            url: string;
+            /** @description Upstream's published SHA-256 of the build. */
+            sha256: string;
+            /** @description Upstream's signature, for languages that sign. */
+            signature_url?: string;
+            /**
+             * Format: date
+             * @description When upstream ends support for this line, when it says.
+             */
+            eol_date?: string;
+            /** @description Upstream's release notes. */
+            notes_url: string;
         };
         /** @enum {string} */
         TemplateStatus: "current" | "deprecated" | "blocked";
@@ -7665,6 +7710,35 @@ export interface operations {
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             502: components["responses"]["Error"];
+        };
+    };
+    checkRuntimeUpdates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions upstream offers that the catalogue lacks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        available: components["schemas"]["AvailableRuntime"][];
+                        problems: {
+                            lang: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     setRuntimeStatus: {

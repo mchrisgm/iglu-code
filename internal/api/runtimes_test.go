@@ -106,3 +106,27 @@ func TestARuntimeImportNeedsTheStoreAndAnAllowedHost(t *testing.T) {
 		t.Errorf("%d runtimes after refused imports", n)
 	}
 }
+
+func TestCheckingForRuntimeUpdatesNeedsSettingsManage(t *testing.T) {
+	s, pool := authServer(t)
+	s.runtimes = runtimes.New(pool)
+	// Every upstream is down: each language is a problem, and none fails the call.
+	s.runtimes.Client = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusServiceUnavailable, Status: "503 Service Unavailable", Body: http.NoBody, Request: r}, nil
+	})}
+	carol := signIn(t, s, "microsoft", "carol")
+	frank := signIn(t, s, "microsoft", "frank")
+	const path = "/api/admin/runtimes/updates"
+	if rec := send(s, http.MethodPost, path, "", frank); rec.Code != http.StatusForbidden {
+		t.Errorf("a policy admin checks: %d", rec.Code)
+	}
+	rec := send(s, http.MethodPost, path, "", carol)
+	got := decode[CheckRuntimeUpdates200JSONResponse](t, rec)
+	if rec.Code != http.StatusOK || len(got.Available) != 0 || len(got.Problems) != 5 || !strings.Contains(got.Problems[0].Message, "503") {
+		t.Errorf("check = %d %s", rec.Code, rec.Body)
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

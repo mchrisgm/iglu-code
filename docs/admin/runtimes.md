@@ -7,8 +7,8 @@ Runtimes; which ones a person's igloos may use is the policy field `runtimes.all
 with `runtimes.defaults` picked first and `runtimes.auto_patch` for patch releases.
 
 This page grows as the feature does. Today the catalogue, its API, the statuses below
-and importing with checksum and signature checks and a scan are there; checking
-upstream for new versions, the admin page and installing in igloos
+importing with checksum and signature checks and a scan, and checking upstream for new
+versions are there, the admin page and installing in igloos
 follow (STATUS row 20).
 
 ## The catalogue
@@ -104,6 +104,27 @@ timeout long enough for large artifacts.
 | `runtimes.store_dir` (`RUNTIME_STORE_DIR`) | empty | The folder that holds the runtime store. Put it on encrypted storage. Nothing can be imported while it is empty. |
 | `runtimes.download_hosts` | the upstream hosts of the seven languages and the tools | The only hosts imports download from, redirects included. Add the firm's Artifactory to import through it. Changing the list is a four-eyes change. |
 
+## Checking for updates
+
+`POST /api/admin/runtimes/updates` (`settings.manage`) reads the upstream release
+indexes through the hosts in `runtimes.download_hosts` and lists, for each supported
+line, the newest x86_64 Linux build the catalogue does not have yet, with its address,
+published SHA-256, signature address, end-of-life date where upstream gives one, and
+release notes. Each entry can be passed to the import as it is. Nothing changes until
+someone imports.
+
+| Language | Index | Lines offered | End of life from |
+|---|---|---|---|
+| Python | python-build-standalone's `latest-release.json` and the release's `SHA256SUMS` (`install_only` builds) | each minor version in bugfix or security support | `peps.python.org/api/release-cycle.json` (the month) |
+| Node.js | `nodejs.org/dist/index.json`, the release's `SHASUMS256.txt` | each major still in Node's release schedule; no pre-releases | `nodejs/Release` `schedule.json` |
+| Java | Adoptium API: every LTS release and the newest feature release | Temurin JDK | not published |
+| Go | `go.dev/dl/?mode=json` | the stable releases (the two supported) | not published |
+| Rust | `static.rust-lang.org/dist/channel-rust-stable.toml` | the current stable | not published |
+
+An index that cannot be read (down, or its host not allowed) is reported under
+`problems` and the others still count. .NET and Posit's R builds follow
+(STATUS row 20c2).
+
 ## Mock mode
 
 `make demo` fills the catalogue with Python 3.13.1, 3.12.8 (current), 3.12.7
@@ -112,9 +133,12 @@ unpublished Python 3.14.0. The checksums are made up.
 
 Imports work with nothing external: every download answers with the text
 `iglu mock runtime <the address>`, so the checksum to give is that text's SHA-256
-(`printf 'iglu mock runtime %s' "$URL" | sha256sum`). For Node.js, Java and Rust give
-the address with `.asc` added as `signature_url`: the mock signs it with a key it makes
-at start, which stands in for every upstream's keys. Mock scans find nothing; the
+(`printf 'iglu mock runtime %s' "$URL" | sha256sum`). For Java and Rust give the
+address with `.asc` added as `signature_url`, and for Node.js the release folder's
+`SHASUMS256.txt.asc`: the mock signs them with a key it makes at start, which stands
+in for every upstream's keys. **Check for updates** offers Node.js 24.24.0 and
+22.24.0, Python 3.13.18, Go 1.27.5, Temurin 21.0.13.1+2 and Rust 1.100.1, each ready
+to import. Mock scans find nothing; the
 seeded versions carry made-up scans, with the blocked Python 3.12.7's critical
 OpenSSL finding. The store is
 `iglu-mock-runtimes` in the system's temporary folder unless `runtimes.store_dir`

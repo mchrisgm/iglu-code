@@ -2370,12 +2370,12 @@ Runtime store folder. The folder on the Iglu host where imported language and to
 
 ### `runtimes.download_hosts`
 
-Where runtimes are downloaded from. The only hosts an import may download a language or tool version from, redirects included, over HTTPS. Add the firm's Artifactory here to import from it instead.
+Where runtimes are downloaded from. The only hosts an import, or a check for updates, may download from, redirects included, over HTTPS. Add the firm's Artifactory here to import from it instead.
 
 | | |
 |---|---|
 | Type | list of domain |
-| Default | `["github.com","objects.githubusercontent.com","release-assets.githubusercontent.com","nodejs.org","go.dev","dl.google.com","api.adoptium.net","cdn.posit.co","builds.dotnet.microsoft.com","dotnetcli.azureedge.net","static.rust-lang.org","registry.npmjs.org","files.pythonhosted.org"]` |
+| Default | `["github.com","objects.githubusercontent.com","release-assets.githubusercontent.com","nodejs.org","go.dev","dl.google.com","api.adoptium.net","cdn.posit.co","builds.dotnet.microsoft.com","dotnetcli.azureedge.net","static.rust-lang.org","registry.npmjs.org","files.pythonhosted.org","raw.githubusercontent.com","peps.python.org"]` |
 | Subcategory | Runtimes |
 | Scopes | global |
 | Control | hard |

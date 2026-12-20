@@ -4630,3 +4630,29 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   summary type, so `internal/runtimes` does not import `internal/igloos` (which will
   import it for installs, 20e).
 
+## D-416: Checking for runtime updates (§12.22)
+
+- **Indexes, checked live (December 2026) before use**: python-build-standalone's
+  `latest-release.json` (the machine-readable file its docs point to, so no GitHub API
+  token is needed) with the release's `SHA256SUMS`; `peps.python.org/api/release-cycle.json`
+  for Python's support status and end of life; `nodejs.org/dist/index.json` with each
+  release's `SHASUMS256.txt` and `nodejs/Release`'s `schedule.json`; `go.dev/dl/?mode=json`;
+  Adoptium's `available_releases` and `assets/latest/{release}/hotspot`; Rust's
+  `channel-rust-stable.toml`, read line by line for `[pkg.rust] version` and the x86_64
+  Linux `xz_url`/`xz_hash` (no TOML library for three keys).
+- **What is offered**: the newest build of each supported line that the catalogue
+  lacks: Python minors in bugfix or security support, Node majors still in the
+  schedule (no pre-releases), every Temurin LTS plus the newest feature release, Go's
+  stable releases, Rust stable. x86_64 Linux only, which is what igloos run.
+- **Through the download hosts.** "The Iglu host's own allowlisted egress" is the same
+  four-eyes list as imports; `raw.githubusercontent.com` and `peps.python.org` join its
+  default. One upstream failing is a problem in the answer, not a failed call.
+- **Nothing is stored.** The answer is computed each time; the admin page (20d) imports
+  from it. No audit: nothing changes.
+- **Later (20c2)**: .NET publishes SHA-512 checksums only, so imports need a SHA-512
+  path; Posit's R builds need their checksum source verified; the firm's Artifactory as
+  the index source needs a mapping from upstream index addresses to its remote
+  repositories.
+- **Mock indexes** have the real shapes and offer one newer version per language, each
+  with the mock upstream's checksum, so check-then-import works end to end.
+

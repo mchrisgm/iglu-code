@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"testing"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/settings"
@@ -35,16 +36,24 @@ func TestTheMockImportsRuntimesWithNothingExternal(t *testing.T) {
 	if err := config.Decode("runtimes.store_dir", &src.Dir); err != nil || src.Dir == "" {
 		t.Fatalf("store_dir %q, %v", src.Dir, err)
 	}
-	const link = "https://nodejs.org/dist/v24.0.0/node-v24.0.0-linux-x64.tar.xz"
-	sum := sha256.Sum256([]byte("iglu mock runtime " + link))
-	in := runtimes.Import{Lang: "node", Version: "24.0.0", URL: link, SHA256: hex.EncodeToString(sum[:]), SignatureURL: link + ".asc"}
-	if _, err := svc.Import(ctx, in, runtimes.Source{Dir: src.Dir, Hosts: []string{"nodejs.org"}}); err != nil {
+	if err := config.Decode("runtimes.download_hosts", &src.Hosts); err != nil {
 		t.Fatal(err)
 	}
-	const rust = "https://static.rust-lang.org/dist/rust-1.84.0-x86_64-unknown-linux-gnu.tar.xz"
-	sum = sha256.Sum256([]byte("iglu mock runtime " + rust))
-	signed := runtimes.Import{Lang: "rust", Version: "1.84.0", URL: rust, SHA256: hex.EncodeToString(sum[:]), SignatureURL: rust + ".asc"}
-	if _, err := svc.Import(ctx, signed, runtimes.Source{Dir: src.Dir, Hosts: []string{"static.rust-lang.org"}}); err != nil {
+	const link = "https://nodejs.org/dist/v24.0.0/node-v24.0.0-linux-x64.tar.xz"
+	sum := sha256.Sum256([]byte("iglu mock runtime " + link))
+	in := runtimes.Import{Lang: "node", Version: "24.0.0", URL: link, SHA256: hex.EncodeToString(sum[:]), SignatureURL: "https://nodejs.org/dist/v24.0.0/SHASUMS256.txt.asc"}
+	if _, err := svc.Import(ctx, in, src); err != nil {
 		t.Fatal(err)
+	}
+
+	// Check for updates offers one version of each language, and each imports.
+	found, problems, err := svc.CheckForUpdates(ctx, src, time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC))
+	if err != nil || len(problems) != 0 || len(found) != 6 {
+		t.Fatalf("found %+v, problems %+v, %v", found, problems, err)
+	}
+	for _, a := range found {
+		if _, err := svc.Import(ctx, runtimes.Import{Lang: a.Lang, Version: a.Version, URL: a.URL, SHA256: a.SHA256, SignatureURL: a.SignatureURL}, src); err != nil {
+			t.Errorf("%s %s: %v", a.Lang, a.Version, err)
+		}
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ProtonMail/go-crypto/openpgp"
+	"github.com/ProtonMail/go-crypto/openpgp/clearsign"
 	"github.com/ProtonMail/go-crypto/openpgp/packet"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -85,11 +86,14 @@ func mockRuntimeScan(lang, version string) json.RawMessage {
 	return raw
 }
 
-// mockRuntimeImports lets the mock import runtimes with nothing external
-// (spec §30): every download answers "iglu mock runtime <its URL>", so the
-// checksum to give is that text's SHA-256; an address ending .asc or .sig
-// answers a signature of the address without it, by a key made at start
-// that stands in for every upstream that signs. Scans find nothing. The store is a folder under
+// mockRuntimeImports lets the mock import runtimes and check for updates
+// with nothing external (spec §30). Every download answers "iglu mock
+// runtime <its URL>", so the checksum to give is that text's SHA-256. An
+// address ending .asc or .sig answers a signature of the address without
+// it, and a Node.js SHASUMS256.txt(.asc) lists, signed, the Linux x64 build
+// in its folder, all by a key made at start that stands in for every
+// upstream that signs. The release indexes offer one newer version of each
+// language (mockIndexes). Scans find nothing. The store is a folder under
 // the system's temporary folder unless runtimes.store_dir names one.
 func mockRuntimeImports(ctx context.Context, config *settings.Service, svc *runtimes.Service) error {
 	key, err := openpgp.NewEntity("Iglu mock upstream", "", "", &packet.Config{Algorithm: packet.PubKeyAlgoEdDSA})
@@ -98,8 +102,8 @@ func mockRuntimeImports(ctx context.Context, config *settings.Service, svc *runt
 	}
 	svc.Client = &http.Client{Transport: mockUpstream{key}}
 	svc.Scanner = func(context.Context, string) (json.RawMessage, error) { return mockRuntimeScan("", ""), nil }
-	for lang := range svc.Signers {
-		svc.Signers[lang] = runtimes.Signer{Keys: openpgp.EntityList{key}}
+	for lang, signer := range svc.Signers {
+		svc.Signers[lang] = runtimes.Signer{Keys: openpgp.EntityList{key}, Sums: signer.Sums}
 	}
 	var dir string
 	if err := config.Decode("runtimes.store_dir", &dir); err != nil || dir != "" {
@@ -113,12 +117,64 @@ func mockRuntimeImports(ctx context.Context, config *settings.Service, svc *runt
 	return config.Set(ctx, "runtimes.store_dir", raw)
 }
 
+// mockSum is the SHA-256 of what the mock upstream answers for link.
+func mockSum(link string) string {
+	sum := sha256.Sum256([]byte("iglu mock runtime " + link))
+	return hex.EncodeToString(sum[:])
+}
+
+// mockIndexes are the mock's upstream release indexes, shaped as the real
+// ones (internal/runtimes/updates.go), each offering a version newer than
+// the mock catalogue's.
+func mockIndexes() map[string]string {
+	const (
+		pbs  = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215"
+		jdk  = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz"
+		rust = "https://static.rust-lang.org/dist/2026-11-27/rust-1.100.1-x86_64-unknown-linux-gnu.tar.xz"
+	)
+	py := pbs + "/cpython-3.13.18%2B20261215-x86_64-unknown-linux-gnu-install_only.tar.gz"
+	return map[string]string{
+		"https://nodejs.org/dist/index.json":                                  `[{"version":"v24.24.0"},{"version":"v22.24.0"}]`,
+		"https://raw.githubusercontent.com/nodejs/Release/main/schedule.json": `{"v22":{"end":"2027-04-30"},"v24":{"end":"2028-04-30"}}`,
+		"https://raw.githubusercontent.com/astral-sh/python-build-standalone/latest-release/latest-release.json": `{"version":1,"tag":"20261215",` +
+			`"release_url":"https://github.com/astral-sh/python-build-standalone/releases/tag/20261215","asset_url_prefix":"` + pbs + `"}`,
+		"https://peps.python.org/api/release-cycle.json": `{"3.13":{"status":"bugfix","end_of_life":"2029-10"}}`,
+		pbs + "/SHA256SUMS": mockSum(py) + "  cpython-3.13.18+20261215-x86_64-unknown-linux-gnu-install_only.tar.gz\n",
+		"https://go.dev/dl/?mode=json": `[{"version":"go1.27.5","stable":true,"files":[{"filename":"go1.27.5.linux-amd64.tar.gz","os":"linux","arch":"amd64","kind":"archive","sha256":"` +
+			mockSum("https://go.dev/dl/go1.27.5.linux-amd64.tar.gz") + `"}]}]`,
+		"https://api.adoptium.net/v3/info/available_releases": `{"available_lts_releases":[21],"most_recent_feature_release":21}`,
+		"https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=x64&image_type=jdk&os=linux&vendor=eclipse": `[{"release_name":"jdk-21.0.13.1+2",` +
+			`"release_link":"https://github.com/adoptium/temurin21-binaries/releases/tag/jdk-21.0.13.1%2B2","binary":{"package":{"link":"` + jdk +
+			`","checksum":"` + mockSum(jdk) + `","signature_link":"` + jdk + `.sig"}}}]`,
+		"https://static.rust-lang.org/dist/channel-rust-stable.toml": "[pkg.rust]\nversion = \"1.100.1 (20ddd0171 2026-11-25)\"\n" +
+			"[pkg.rust.target.x86_64-unknown-linux-gnu]\nxz_url = \"" + rust + "\"\nxz_hash = \"" + mockSum(rust) + "\"\n",
+	}
+}
+
 type mockUpstream struct{ key *openpgp.Entity }
 
 func (m mockUpstream) RoundTrip(req *http.Request) (*http.Response, error) {
 	link := req.URL.String()
-	body := "iglu mock runtime " + link
-	if signed, ok := strings.CutSuffix(link, ".asc"); ok || strings.HasSuffix(link, ".sig") {
+	body, indexed := mockIndexes()[link]
+	if !indexed {
+		body = "iglu mock runtime " + link
+	}
+	if dir, ok := strings.CutSuffix(link, "/SHASUMS256.txt"); ok {
+		v := dir[strings.LastIndex(dir, "/")+1:]
+		body = mockSum(dir+"/node-"+v+"-linux-x64.tar.xz") + "  node-" + v + "-linux-x64.tar.xz\n"
+	} else if dir, ok := strings.CutSuffix(link, "/SHASUMS256.txt.asc"); ok {
+		v := dir[strings.LastIndex(dir, "/")+1:]
+		var out strings.Builder
+		w, err := clearsign.Encode(&out, m.key.PrivateKey, nil)
+		if err != nil {
+			return nil, err
+		}
+		_, _ = io.WriteString(w, mockSum(dir+"/node-"+v+"-linux-x64.tar.xz")+"  node-"+v+"-linux-x64.tar.xz\n")
+		if err := w.Close(); err != nil {
+			return nil, err
+		}
+		body = out.String()
+	} else if signed, ok := strings.CutSuffix(link, ".asc"); ok || strings.HasSuffix(link, ".sig") {
 		if !ok {
 			signed = strings.TrimSuffix(link, ".sig")
 		}

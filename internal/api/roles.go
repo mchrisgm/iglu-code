@@ -102,9 +102,10 @@ var adminOperations = map[string]roles.Permission{
 	"SetTemplateStatus": "catalog.templates.manage",
 
 	// Policy editors choose runtime versions; a row holds checksums, not artifacts.
-	"ListRuntimes":     "policies.read",
-	"SetRuntimeStatus": "settings.manage",
-	"ImportRuntime":    "settings.manage",
+	"ListRuntimes":        "policies.read",
+	"SetRuntimeStatus":    "settings.manage",
+	"ImportRuntime":       "settings.manage",
+	"CheckRuntimeUpdates": "settings.manage",
 
 	// Registries hold addresses and Key Vault secret names, never secrets.
 	"ListPackageRegistries":  "policies.read",

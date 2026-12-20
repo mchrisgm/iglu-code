@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -123,6 +124,43 @@ func (s *Server) ImportRuntime(ctx context.Context, request ImportRuntimeRequest
 	return ImportRuntime200JSONResponse(row), nil
 }
 
+// CheckRuntimeUpdates lists the versions upstream release indexes offer
+// that the catalogue lacks (spec §12.22).
+func (s *Server) CheckRuntimeUpdates(ctx context.Context, _ CheckRuntimeUpdatesRequestObject) (CheckRuntimeUpdatesResponseObject, error) {
+	if s.runtimes == nil {
+		return refused{status: http.StatusNotFound, body: Error{Error: "not_found", Message: "Iglu has no runtime catalogue."}}, nil
+	}
+	var src runtimes.Source
+	if err := s.settings.Decode("runtimes.download_hosts", &src.Hosts); err != nil {
+		return nil, err
+	}
+	found, problems, err := s.runtimes.CheckForUpdates(ctx, src, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	out := CheckRuntimeUpdates200JSONResponse{Available: make([]AvailableRuntime, len(found)), Problems: []struct {
+		Lang    string `json:"lang"`
+		Message string `json:"message"`
+	}{}}
+	for i, a := range found {
+		row := AvailableRuntime{Lang: a.Lang, Version: a.Version, Url: a.URL, Sha256: a.SHA256, NotesUrl: a.NotesURL}
+		if a.SignatureURL != "" {
+			row.SignatureUrl = &a.SignatureURL
+		}
+		if a.EOL != nil {
+			row.EolDate = &openapi_types.Date{Time: *a.EOL}
+		}
+		out.Available[i] = row
+	}
+	for _, p := range problems {
+		out.Problems = append(out.Problems, struct {
+			Lang    string `json:"lang"`
+			Message string `json:"message"`
+		}{p.Lang, p.Message})
+	}
+	return out, nil
+}
+
 // publishable refuses to publish a version (move an unpublished one to
 // current or supported) without a clean import scan: none, or one with a
 // fixable finding at templates.vuln_block_severity or worse.
@@ -191,5 +229,6 @@ func runtimeRow(r runtimes.Runtime) RuntimeVersion {
 	return row
 }
 
-func (r refused) VisitSetRuntimeStatusResponse(w http.ResponseWriter) error { return r.write(w) }
-func (r refused) VisitImportRuntimeResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r refused) VisitSetRuntimeStatusResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r refused) VisitImportRuntimeResponse(w http.ResponseWriter) error       { return r.write(w) }
+func (r refused) VisitCheckRuntimeUpdatesResponse(w http.ResponseWriter) error { return r.write(w) }

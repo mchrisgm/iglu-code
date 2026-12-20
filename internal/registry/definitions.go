@@ -212,13 +212,13 @@ var globalSettings = []Definition{
 	{
 		Key:   "runtimes.download_hosts",
 		Label: "Where runtimes are downloaded from",
-		Help: "The only hosts an import may download a language or tool version from, redirects included, over HTTPS. " +
+		Help: "The only hosts an import, or a check for updates, may download from, redirects included, over HTTPS. " +
 			"Add the firm's Artifactory here to import from it instead.",
 		Type: TypeList,
 		Elem: TypeDomain,
 		Default: []string{"github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com", "nodejs.org", "go.dev", "dl.google.com",
 			"api.adoptium.net", "cdn.posit.co", "builds.dotnet.microsoft.com", "dotnetcli.azureedge.net", "static.rust-lang.org",
-			"registry.npmjs.org", "files.pythonhosted.org"},
+			"registry.npmjs.org", "files.pythonhosted.org", "raw.githubusercontent.com", "peps.python.org"},
 		Category:    "languages_tools_quality",
 		Subcategory: "Runtimes",
 		Scopes:      []Scope{ScopeGlobal},

@@ -1048,6 +1048,24 @@ type AuthProviders struct {
 	} `json:"providers"`
 }
 
+// AvailableRuntime A version an upstream index offers, ready to import as it is.
+type AvailableRuntime struct {
+	// EolDate When upstream ends support for this line, when it says.
+	EolDate *openapi_types.Date `json:"eol_date,omitempty"`
+	Lang    string              `json:"lang"`
+
+	// NotesUrl Upstream's release notes.
+	NotesUrl string `json:"notes_url"`
+
+	// Sha256 Upstream's published SHA-256 of the build.
+	Sha256 string `json:"sha256"`
+
+	// SignatureUrl Upstream's signature, for languages that sign.
+	SignatureUrl *string `json:"signature_url,omitempty"`
+	Url          string  `json:"url"`
+	Version      string  `json:"version"`
+}
+
 // BreakGlassSignIn defines model for BreakGlassSignIn.
 type BreakGlassSignIn struct {
 	Code     string `json:"code"`
@@ -3384,6 +3402,9 @@ type ServerInterface interface {
 	// ImportRuntime Import a runtime version into the runtime store.
 	// (POST /api/admin/runtimes/import)
 	ImportRuntime(w http.ResponseWriter, r *http.Request)
+	// CheckRuntimeUpdates Check the upstream release indexes for new runtime versions.
+	// (POST /api/admin/runtimes/updates)
+	CheckRuntimeUpdates(w http.ResponseWriter, r *http.Request)
 	// SetRuntimeStatus Publish, deprecate or block a runtime version.
 	// (PUT /api/admin/runtimes/{lang}/{version}/status)
 	SetRuntimeStatus(w http.ResponseWriter, r *http.Request, lang string, version string)
@@ -5422,6 +5443,20 @@ func (siw *ServerInterfaceWrapper) ImportRuntime(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ImportRuntime(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CheckRuntimeUpdates operation middleware
+func (siw *ServerInterfaceWrapper) CheckRuntimeUpdates(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckRuntimeUpdates(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7584,6 +7619,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/templates", wrapper.ListTemplates)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes", wrapper.ListRuntimes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes/import", wrapper.ImportRuntime)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes/updates", wrapper.CheckRuntimeUpdates)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/runtimes/{lang}/{version}/status", wrapper.SetRuntimeStatus)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/templates/{template}/versions/{version}/status", wrapper.SetTemplateStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/overrides", wrapper.ListOverrides)
@@ -12458,6 +12494,75 @@ func (response ImportRuntime502JSONResponse) VisitImportRuntimeResponse(w http.R
 	return err
 }
 
+type CheckRuntimeUpdatesRequestObject struct {
+}
+
+type CheckRuntimeUpdatesResponseObject interface {
+	VisitCheckRuntimeUpdatesResponse(w http.ResponseWriter) error
+}
+
+type CheckRuntimeUpdates200JSONResponse struct {
+	Available []AvailableRuntime `json:"available"`
+	Problems  []struct {
+		Lang    string `json:"lang"`
+		Message string `json:"message"`
+	} `json:"problems"`
+}
+
+func (response CheckRuntimeUpdates200JSONResponse) VisitCheckRuntimeUpdatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckRuntimeUpdates401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CheckRuntimeUpdates401JSONResponse) VisitCheckRuntimeUpdatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckRuntimeUpdates403JSONResponse Error
+
+func (response CheckRuntimeUpdates403JSONResponse) VisitCheckRuntimeUpdatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckRuntimeUpdates404JSONResponse Error
+
+func (response CheckRuntimeUpdates404JSONResponse) VisitCheckRuntimeUpdatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SetRuntimeStatusRequestObject struct {
 	Lang    string `json:"lang"`
 	Version string `json:"version"`
@@ -17092,6 +17197,9 @@ type StrictServerInterface interface {
 	// ImportRuntime Import a runtime version into the runtime store.
 	// (POST /api/admin/runtimes/import)
 	ImportRuntime(ctx context.Context, request ImportRuntimeRequestObject) (ImportRuntimeResponseObject, error)
+	// CheckRuntimeUpdates Check the upstream release indexes for new runtime versions.
+	// (POST /api/admin/runtimes/updates)
+	CheckRuntimeUpdates(ctx context.Context, request CheckRuntimeUpdatesRequestObject) (CheckRuntimeUpdatesResponseObject, error)
 	// SetRuntimeStatus Publish, deprecate or block a runtime version.
 	// (PUT /api/admin/runtimes/{lang}/{version}/status)
 	SetRuntimeStatus(ctx context.Context, request SetRuntimeStatusRequestObject) (SetRuntimeStatusResponseObject, error)
@@ -19275,6 +19383,30 @@ func (sh *strictHandler) ImportRuntime(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ImportRuntimeResponseObject); ok {
 		if err := validResponse.VisitImportRuntimeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CheckRuntimeUpdates operation middleware
+func (sh *strictHandler) CheckRuntimeUpdates(w http.ResponseWriter, r *http.Request) {
+	var request CheckRuntimeUpdatesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CheckRuntimeUpdates(ctx, request.(CheckRuntimeUpdatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckRuntimeUpdates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckRuntimeUpdatesResponseObject); ok {
+		if err := validResponse.VisitCheckRuntimeUpdatesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

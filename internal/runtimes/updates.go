@@ -1,0 +1,341 @@
+package runtimes
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+// Available is a version an upstream release index offers that the
+// catalogue does not have yet, with what an import needs (spec §12.22).
+type Available struct {
+	Lang, Version string
+	URL, SHA256   string
+	SignatureURL  string // empty where upstream does not sign
+	EOL           *time.Time
+	NotesURL      string
+}
+
+// Problem is an upstream whose index could not be read.
+type Problem struct{ Lang, Message string }
+
+// The upstream release indexes, read through the download hosts. Builds are
+// for x86_64 Linux, which igloos run on.
+const (
+	nodeIndex      = "https://nodejs.org/dist/index.json"
+	nodeSchedule   = "https://raw.githubusercontent.com/nodejs/Release/main/schedule.json"
+	pythonLatest   = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/latest-release/latest-release.json"
+	pythonCycle    = "https://peps.python.org/api/release-cycle.json"
+	goIndex        = "https://go.dev/dl/?mode=json"
+	adoptiumIndex  = "https://api.adoptium.net/v3/info/available_releases"
+	adoptiumLatest = "https://api.adoptium.net/v3/assets/latest/%d/hotspot?architecture=x64&image_type=jdk&os=linux&vendor=eclipse"
+	rustStable     = "https://static.rust-lang.org/dist/channel-rust-stable.toml"
+)
+
+// maxIndex caps one index; Rust's channel manifest is about 1 MB.
+const maxIndex = 16 << 20
+
+// CheckForUpdates reads the upstream release indexes and returns the
+// newest version of each supported line that the catalogue lacks. An
+// index that cannot be read is a Problem, and the others still count.
+func (s *Service) CheckForUpdates(ctx context.Context, src Source, now time.Time) ([]Available, []Problem, error) {
+	have, err := s.List(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	known := map[string]bool{}
+	for _, r := range have {
+		known[r.Lang+" "+r.Version] = true
+	}
+	checks := []struct {
+		lang  string
+		check func(context.Context, Source, time.Time) ([]Available, error)
+	}{
+		{"python", s.pythonUpdates}, {"node", s.nodeUpdates}, {"java", s.javaUpdates}, {"go", s.goUpdates}, {"rust", s.rustUpdates},
+	}
+	out := []Available{}
+	var problems []Problem
+	for _, c := range checks {
+		found, err := c.check(ctx, src, now)
+		if err != nil {
+			problems = append(problems, Problem{c.lang, err.Error()})
+			continue
+		}
+		for _, a := range found {
+			if !known[a.Lang+" "+a.Version] {
+				out = append(out, a)
+			}
+		}
+	}
+	return out, problems, nil
+}
+
+func (s *Service) index(ctx context.Context, link string, src Source) ([]byte, error) {
+	u, err := url.Parse(link)
+	if err != nil {
+		return nil, err
+	}
+	if err := allowed(u, src.Hosts); err != nil {
+		return nil, err
+	}
+	resp, err := s.get(ctx, u, src)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxIndex+1))
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", u.Hostname(), err)
+	}
+	if len(body) > maxIndex {
+		return nil, fmt.Errorf("%s is larger than %d MB", link, maxIndex>>20)
+	}
+	return body, nil
+}
+
+func (s *Service) indexJSON(ctx context.Context, link string, src Source, into any) error {
+	body, err := s.index(ctx, link, src)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(body, into); err != nil {
+		return fmt.Errorf("%s is not the JSON Iglu expects: %w", link, err)
+	}
+	return nil
+}
+
+// newestPerLine keeps the newest version of each line (line(version)),
+// in the order the lines first appear.
+func newestPerLine(found []Available, line func(string) string) []Available {
+	best := map[string]int{}
+	var out []Available
+	for _, a := range found {
+		l := line(a.Version)
+		if i, ok := best[l]; ok {
+			if Compare(a.Version, out[i].Version) > 0 {
+				out[i] = a
+			}
+			continue
+		}
+		best[l] = len(out)
+		out = append(out, a)
+	}
+	return out
+}
+
+func major(v string) string { return strings.SplitN(v, ".", 2)[0] }
+
+func minor(v string) string {
+	parts := strings.SplitN(v, ".", 3)
+	return strings.Join(parts[:min(2, len(parts))], ".")
+}
+
+func date(s string) *time.Time {
+	for _, layout := range []string{time.DateOnly, "2006-01"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return &t
+		}
+	}
+	return nil
+}
+
+// nodeUpdates: the newest release of each major still in its schedule.
+func (s *Service) nodeUpdates(ctx context.Context, src Source, now time.Time) ([]Available, error) {
+	var releases []struct{ Version string }
+	if err := s.indexJSON(ctx, nodeIndex, src, &releases); err != nil {
+		return nil, err
+	}
+	var schedule map[string]struct{ End string }
+	if err := s.indexJSON(ctx, nodeSchedule, src, &schedule); err != nil {
+		return nil, err
+	}
+	var found []Available
+	for _, r := range releases {
+		v := strings.TrimPrefix(r.Version, "v")
+		if strings.Contains(v, "-") {
+			continue // a pre-release
+		}
+		end, ok := schedule["v"+major(v)]
+		eol := date(end.End)
+		if !ok || eol == nil || !eol.After(now) {
+			continue
+		}
+		dist := "https://nodejs.org/dist/v" + v + "/"
+		found = append(found, Available{Lang: "node", Version: v, URL: dist + "node-v" + v + "-linux-x64.tar.xz",
+			SignatureURL: dist + "SHASUMS256.txt.asc", EOL: eol, NotesURL: "https://nodejs.org/en/blog/release/v" + v})
+	}
+	found = newestPerLine(found, major)
+	for i := range found {
+		sums, err := s.index(ctx, strings.TrimSuffix(found[i].SignatureURL, ".asc"), src)
+		if err != nil {
+			return nil, err
+		}
+		if found[i].SHA256 = sumFor(sums, "node-v"+found[i].Version+"-linux-x64.tar.xz"); found[i].SHA256 == "" {
+			return nil, fmt.Errorf("SHASUMS256.txt of Node.js %s does not list the Linux x64 build", found[i].Version)
+		}
+	}
+	return found, nil
+}
+
+// sumFor finds a file's SHA-256 in a "<sum>  <name>" checksum list.
+func sumFor(list []byte, name string) string {
+	lines := bufio.NewScanner(bytes.NewReader(list))
+	for lines.Scan() {
+		if f := strings.Fields(lines.Text()); len(f) == 2 && strings.TrimPrefix(f[1], "*") == name && sumPattern.MatchString(strings.ToLower(f[0])) {
+			return strings.ToLower(f[0])
+		}
+	}
+	return ""
+}
+
+var pythonBuild = regexp.MustCompile(`^cpython-(\d+\.\d+\.\d+)\+\d+-x86_64-unknown-linux-gnu-install_only\.tar\.gz$`)
+
+// pythonUpdates: the newest python-build-standalone build of each Python
+// minor version in bugfix or security support.
+func (s *Service) pythonUpdates(ctx context.Context, src Source, now time.Time) ([]Available, error) {
+	var latest struct {
+		Tag            string `json:"tag"`
+		ReleaseURL     string `json:"release_url"`
+		AssetURLPrefix string `json:"asset_url_prefix"`
+	}
+	if err := s.indexJSON(ctx, pythonLatest, src, &latest); err != nil {
+		return nil, err
+	}
+	var cycle map[string]struct {
+		Status    string `json:"status"`
+		EndOfLife string `json:"end_of_life"`
+	}
+	if err := s.indexJSON(ctx, pythonCycle, src, &cycle); err != nil {
+		return nil, err
+	}
+	sums, err := s.index(ctx, latest.AssetURLPrefix+"/SHA256SUMS", src)
+	if err != nil {
+		return nil, err
+	}
+	var found []Available
+	lines := bufio.NewScanner(bytes.NewReader(sums))
+	for lines.Scan() {
+		f := strings.Fields(lines.Text())
+		if len(f) != 2 || !sumPattern.MatchString(f[0]) {
+			continue
+		}
+		m := pythonBuild.FindStringSubmatch(f[1])
+		if m == nil {
+			continue
+		}
+		c, ok := cycle[minor(m[1])]
+		eol := date(c.EndOfLife)
+		if !ok || !slices.Contains([]string{"bugfix", "security"}, c.Status) || (eol != nil && !eol.After(now)) {
+			continue
+		}
+		found = append(found, Available{Lang: "python", Version: m[1], URL: latest.AssetURLPrefix + "/" + strings.ReplaceAll(f[1], "+", "%2B"),
+			SHA256: f[0], EOL: eol, NotesURL: latest.ReleaseURL})
+	}
+	return newestPerLine(found, minor), nil
+}
+
+// goUpdates: the stable releases go.dev lists, which are the supported ones.
+func (s *Service) goUpdates(ctx context.Context, src Source, _ time.Time) ([]Available, error) {
+	var releases []struct {
+		Version string
+		Stable  bool
+		Files   []struct{ Filename, OS, Arch, Kind, SHA256 string }
+	}
+	if err := s.indexJSON(ctx, goIndex, src, &releases); err != nil {
+		return nil, err
+	}
+	var found []Available
+	for _, r := range releases {
+		if !r.Stable {
+			continue
+		}
+		for _, f := range r.Files {
+			if f.OS == "linux" && f.Arch == "amd64" && f.Kind == "archive" && sumPattern.MatchString(f.SHA256) {
+				found = append(found, Available{Lang: "go", Version: strings.TrimPrefix(r.Version, "go"), URL: "https://go.dev/dl/" + f.Filename,
+					SHA256: f.SHA256, NotesURL: "https://go.dev/doc/devel/release"})
+			}
+		}
+	}
+	return newestPerLine(found, minor), nil
+}
+
+// javaUpdates: the newest Temurin JDK of each LTS release and of the most
+// recent feature release.
+func (s *Service) javaUpdates(ctx context.Context, src Source, _ time.Time) ([]Available, error) {
+	var info struct {
+		LTS    []int `json:"available_lts_releases"`
+		Recent int   `json:"most_recent_feature_release"`
+	}
+	if err := s.indexJSON(ctx, adoptiumIndex, src, &info); err != nil {
+		return nil, err
+	}
+	var found []Available
+	for _, feature := range slices.Compact(slices.Sorted(slices.Values(append(info.LTS, info.Recent)))) {
+		var assets []struct {
+			ReleaseName string `json:"release_name"`
+			ReleaseLink string `json:"release_link"`
+			Binary      struct {
+				Package struct {
+					Link          string `json:"link"`
+					Checksum      string `json:"checksum"`
+					SignatureLink string `json:"signature_link"`
+				} `json:"package"`
+			} `json:"binary"`
+		}
+		if err := s.indexJSON(ctx, fmt.Sprintf(adoptiumLatest, feature), src, &assets); err != nil {
+			return nil, err
+		}
+		if len(assets) == 0 {
+			continue // no Linux x64 JDK for this release
+		}
+		a := assets[0]
+		found = append(found, Available{Lang: "java", Version: strings.TrimPrefix(strings.TrimPrefix(a.ReleaseName, "jdk-"), "jdk"), URL: a.Binary.Package.Link,
+			SHA256: strings.ToLower(a.Binary.Package.Checksum), SignatureURL: a.Binary.Package.SignatureLink, NotesURL: a.ReleaseLink})
+	}
+	slices.Reverse(found) // newest first, as the other languages
+	return found, nil
+}
+
+// rustUpdates: the current stable release, from its channel manifest.
+func (s *Service) rustUpdates(ctx context.Context, src Source, _ time.Time) ([]Available, error) {
+	manifest, err := s.index(ctx, rustStable, src)
+	if err != nil {
+		return nil, err
+	}
+	var section, version, link, sum string
+	lines := bufio.NewScanner(bytes.NewReader(manifest))
+	lines.Buffer(make([]byte, 0, 64<<10), 1<<20)
+	for lines.Scan() {
+		line := strings.TrimSpace(lines.Text())
+		if strings.HasPrefix(line, "[") {
+			section = line
+			continue
+		}
+		key, value, ok := strings.Cut(line, " = ")
+		if !ok {
+			continue
+		}
+		value = strings.Trim(value, `"`)
+		switch {
+		case section == "[pkg.rust]" && key == "version":
+			version = strings.Fields(value + " ")[0]
+		case section == "[pkg.rust.target.x86_64-unknown-linux-gnu]" && key == "xz_url":
+			link = value
+		case section == "[pkg.rust.target.x86_64-unknown-linux-gnu]" && key == "xz_hash":
+			sum = value
+		}
+	}
+	if version == "" || link == "" || !sumPattern.MatchString(sum) {
+		return nil, fmt.Errorf("%s does not name the Linux x64 Rust build", rustStable)
+	}
+	return []Available{{Lang: "rust", Version: version, URL: link, SHA256: sum, SignatureURL: link + ".asc",
+		NotesURL: "https://github.com/rust-lang/rust/blob/stable/RELEASES.md"}}, nil
+}

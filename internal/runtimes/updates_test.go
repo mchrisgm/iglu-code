@@ -1,0 +1,119 @@
+package runtimes
+
+import (
+	"context"
+	"io"
+	"maps"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/store/storetest"
+)
+
+// indexes answers each index address with a trimmed copy of the real
+// upstream document (December 2026), and 404 otherwise.
+type indexes map[string]string
+
+func (ix indexes) RoundTrip(req *http.Request) (*http.Response, error) {
+	body, ok := ix[req.URL.String()]
+	status := http.StatusOK
+	if !ok {
+		status, body = http.StatusNotFound, "not found"
+	}
+	return &http.Response{StatusCode: status, Status: http.StatusText(status), Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+}
+
+var sum = func(c string) string { return strings.Repeat(c, 64) }
+
+var upstream = indexes{
+	nodeIndex: `[{"version":"v27.0.0-alpha.0.4.0"},{"version":"v26.15.1"},{"version":"v26.15.0"},{"version":"v24.24.0"},{"version":"v23.11.1"},{"version":"v22.24.0"},{"version":"v20.20.0"}]`,
+	nodeSchedule: `{"v20":{"start":"2023-04-18","end":"2026-04-30"},"v22":{"end":"2027-04-30"},"v23":{"end":"2025-06-01"},
+		"v24":{"end":"2028-04-30"},"v26":{"end":"2029-04-30"},"v27":{"end":"2027-06-01"}}`,
+	"https://nodejs.org/dist/v26.15.1/SHASUMS256.txt": sum("a") + "  node-v26.15.1-linux-x64.tar.xz\n" + sum("f") + "  node-v26.15.1-darwin-x64.tar.gz\n",
+	"https://nodejs.org/dist/v24.24.0/SHASUMS256.txt": sum("b") + "  node-v24.24.0-linux-x64.tar.xz\n",
+	"https://nodejs.org/dist/v22.24.0/SHASUMS256.txt": sum("c") + "  node-v22.24.0-linux-x64.tar.xz\n",
+	pythonLatest: `{"version":1,"tag":"20261215","release_url":"https://github.com/astral-sh/python-build-standalone/releases/tag/20261215",
+		"asset_url_prefix":"https://github.com/astral-sh/python-build-standalone/releases/download/20261215"}`,
+	pythonCycle: `{"3.16":{"status":"feature","end_of_life":"2032-10"},"3.14":{"status":"bugfix","end_of_life":"2030-10"},
+		"3.13":{"status":"bugfix","end_of_life":"2029-10"},"3.9":{"status":"end-of-life","end_of_life":"2025-10"}}`,
+	"https://github.com/astral-sh/python-build-standalone/releases/download/20261215/SHA256SUMS": sum("1") + "  cpython-3.14.11+20261215-x86_64-unknown-linux-gnu-install_only.tar.gz\n" +
+		sum("2") + "  cpython-3.14.11+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz\n" +
+		sum("3") + "  cpython-3.14.11+20261215-aarch64-unknown-linux-gnu-install_only.tar.gz\n" +
+		sum("4") + "  cpython-3.13.18+20261215-x86_64-unknown-linux-gnu-install_only.tar.gz\n" +
+		sum("5") + "  cpython-3.16.0a2+20261215-x86_64-unknown-linux-gnu-install_only.tar.gz\n" +
+		sum("6") + "  cpython-3.9.25+20261215-x86_64-unknown-linux-gnu-install_only.tar.gz\n",
+	goIndex: `[{"version":"go1.27.5","stable":true,"files":[{"filename":"go1.27.5.linux-amd64.tar.gz","os":"linux","arch":"amd64","kind":"archive","sha256":"` + sum("7") + `"},
+		{"filename":"go1.27.5.src.tar.gz","os":"","arch":"","kind":"source","sha256":"` + sum("8") + `"}]},
+		{"version":"go1.26.12","stable":true,"files":[{"filename":"go1.26.12.linux-amd64.tar.gz","os":"linux","arch":"amd64","kind":"archive","sha256":"` + sum("9") + `"}]}]`,
+	adoptiumIndex: `{"available_lts_releases":[21,25],"most_recent_feature_release":27}`,
+	"https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=x64&image_type=jdk&os=linux&vendor=eclipse": `[{"release_name":"jdk-21.0.13.1+2","release_link":"https://github.com/adoptium/temurin21-binaries/releases/tag/jdk-21.0.13.1%2B2",
+		"binary":{"package":{"link":"https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz",
+		"checksum":"BB8A93F9AE6E7A693B2B721E85DBEFF26AE1A77447985A8D7AFCDD9C7CF6222E","signature_link":"https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz.sig"}}}]`,
+	"https://api.adoptium.net/v3/assets/latest/25/hotspot?architecture=x64&image_type=jdk&os=linux&vendor=eclipse": `[]`,
+	"https://api.adoptium.net/v3/assets/latest/27/hotspot?architecture=x64&image_type=jdk&os=linux&vendor=eclipse": `[{"release_name":"jdk-27.0.1.1+4","binary":{"package":{"link":"https://github.com/x.tar.gz","checksum":"` + sum("d") + `","signature_link":"https://github.com/x.tar.gz.sig"}}}]`,
+	rustStable: "manifest-version = \"2\"\n[pkg.cargo]\nversion = \"0.101.0 (abc 2026-11-20)\"\n[pkg.rust]\nversion = \"1.100.1 (20ddd0171 2026-11-25)\"\n" +
+		"[pkg.rust.target.aarch64-unknown-linux-gnu]\nxz_url = \"https://static.rust-lang.org/dist/2026-11-27/rust-1.100.1-aarch64-unknown-linux-gnu.tar.xz\"\nxz_hash = \"" + sum("e") + "\"\n" +
+		"[pkg.rust.target.x86_64-unknown-linux-gnu]\navailable = true\nxz_url = \"https://static.rust-lang.org/dist/2026-11-27/rust-1.100.1-x86_64-unknown-linux-gnu.tar.xz\"\nxz_hash = \"" + sum("0") + "\"\n",
+}
+
+func TestCheckForUpdatesReadsTheUpstreamIndexes(t *testing.T) {
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.New(pool).UpsertRuntime(ctx, store.UpsertRuntimeParams{Lang: "go", Version: "1.26.12"}); err != nil {
+		t.Fatal(err)
+	}
+	s := New(pool)
+	ix := maps.Clone(upstream)
+	s.Client = &http.Client{Transport: ix}
+	src := Source{Hosts: []string{"nodejs.org", "raw.githubusercontent.com", "peps.python.org", "go.dev", "api.adoptium.net", "static.rust-lang.org", "github.com"}}
+	now := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+
+	found, problems, err := s.CheckForUpdates(ctx, src, now)
+	if err != nil || len(problems) != 0 {
+		t.Fatalf("problems %v, %v", problems, err)
+	}
+	var got []string
+	for _, a := range found {
+		eol := "-"
+		if a.EOL != nil {
+			eol = a.EOL.Format(time.DateOnly)
+		}
+		got = append(got, a.Lang+" "+a.Version+" "+a.SHA256[:1]+" "+eol+" "+map[bool]string{true: "signed", false: "unsigned"}[a.SignatureURL != ""])
+	}
+	want := []string{
+		"python 3.14.11 1 2030-10-01 unsigned", "python 3.13.18 4 2029-10-01 unsigned",
+		"node 26.15.1 a 2029-04-30 signed", "node 24.24.0 b 2028-04-30 signed", "node 22.24.0 c 2027-04-30 signed",
+		"java 27.0.1.1+4 d - signed", "java 21.0.13.1+2 b - signed",
+		"go 1.27.5 7 - unsigned", // 1.26.12 is in the catalogue already
+		"rust 1.100.1 0 - signed",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("found\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	for _, a := range found {
+		if a.Lang == "python" && !strings.Contains(a.URL, "cpython-3.14.11%2B20261215-x86_64") && !strings.Contains(a.URL, "cpython-3.13.18%2B20261215-x86_64") {
+			t.Errorf("python URL %s", a.URL)
+		}
+		if a.Lang == "java" && a.Version == "21.0.13.1+2" && a.SHA256 != strings.ToLower("BB8A93F9AE6E7A693B2B721E85DBEFF26AE1A77447985A8D7AFCDD9C7CF6222E") {
+			t.Errorf("java checksum %s", a.SHA256)
+		}
+	}
+
+	// One upstream down, or off the host list, leaves the others.
+	src.Hosts = []string{"nodejs.org", "raw.githubusercontent.com", "go.dev", "api.adoptium.net", "static.rust-lang.org", "github.com"}
+	delete(ix, rustStable)
+	found, problems, err = s.CheckForUpdates(ctx, src, now)
+	if err != nil || len(problems) != 2 || problems[0].Lang != "python" || problems[1].Lang != "rust" || len(found) != 6 {
+		t.Errorf("found %d, problems %+v, %v", len(found), problems, err)
+	}
+}
