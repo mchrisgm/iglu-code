@@ -23,6 +23,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -61,8 +62,14 @@ type Service struct {
 	Settings interface {
 		Decode(key string, into any) error
 	}
+	// Entitlements, if set, gives owners' entitlements for the agent
+	// configuration; unset, their defaults apply.
+	Entitlements Entitlements
 	// Repos, if set, says which repositories an owner may clone and how.
 	Repos RepoSource
+	// Secrets, if set, reads the catalogue secrets igloos get (spec §12.10);
+	// unset, igloos get none.
+	Secrets *secrets.Delivery
 	// Notices, if set, tells owners about igloos that are ready or broke,
 	// and clones that failed.
 	Notices interface {
