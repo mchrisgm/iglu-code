@@ -2,11 +2,13 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"flag"
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"slices"
 	"strings"
 
@@ -67,7 +69,9 @@ func registerTemplate(ctx context.Context, args []string, getenv func(string) st
 	flags.StringVar(&t.Name, "name", "", "name shown to people (required)")
 	flags.StringVar(&t.Flavour, "flavour", "", "flavour: base, python-data or data-plus (default: the ID)")
 	flags.StringVar(&t.Description, "description", "", "one line shown in the setup dialog")
-	flags.StringVar(&t.AgentVersion, "agent-version", "", "version of iglu-agent in the template")
+	flags.StringVar(&t.AgentVersion, "agent-version", "", "version of iglu-agent in the template (default: the manifest's)")
+	manifestFile := flags.String("manifest", "", "the package manifest build-template.sh wrote")
+	sbomFile := flags.String("sbom", "", "the CycloneDX JSON SBOM of the build (default: derived from the manifest)")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -77,6 +81,26 @@ func registerTemplate(ctx context.Context, args []string, getenv func(string) st
 	}
 	if t.Flavour == "" {
 		t.Flavour = t.ID
+	}
+	if *manifestFile != "" {
+		raw, err := readCapped(*manifestFile, maxScanBytes)
+		var m igloos.Manifest
+		if err == nil {
+			m, err = igloos.ParseManifest(bytes.NewReader(raw))
+		}
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "%s: %v\n", *manifestFile, err)
+			return 1
+		}
+		t.Manifest = &m
+	}
+	if *sbomFile != "" {
+		raw, err := readCapped(*sbomFile, maxScanBytes)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "%v\n", err)
+			return 1
+		}
+		t.SBOM = raw
 	}
 	key, _ := bufio.NewReader(stdin).ReadString('\n')
 	key = strings.TrimSpace(key)
@@ -92,6 +116,20 @@ func registerTemplate(ctx context.Context, args []string, getenv func(string) st
 	}
 	_, _ = fmt.Fprintf(stdout, "Registered template %s %s (container %d). Igloos made from it can enrol.\n", t.ID, t.Version, t.VMID)
 	return 0
+}
+
+// readCapped reads a file the admin named, refusing one over limit bytes.
+func readCapped(name string, limit int64) ([]byte, error) {
+	f, err := os.Open(name) //nolint:gosec // G304: the admin running the command names the file
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err == nil && int64(len(raw)) > limit {
+		err = fmt.Errorf("%s is over %d MiB", name, limit>>20)
+	}
+	return raw, err
 }
 
 // maxScanBytes bounds the report read from stdin; a Trivy report of a full
@@ -110,10 +148,10 @@ func importScan(ctx context.Context, args []string, getenv func(string) string, 
 		return 2
 	}
 	if id == "" || version == "" || flags.NArg() > 0 {
-		_, _ = fmt.Fprintln(stderr, "template import-scan needs --id and --version, and the Trivy JSON report on stdin")
+		_, _ = fmt.Fprintln(stderr, "template import-scan needs --id and --version, and the Trivy or Grype JSON report on stdin")
 		return 2
 	}
-	sum, err := igloos.SummariseTrivy(io.LimitReader(stdin, maxScanBytes))
+	sum, err := igloos.SummariseScan(io.LimitReader(stdin, maxScanBytes))
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "%v\n", err)
 		return 1
