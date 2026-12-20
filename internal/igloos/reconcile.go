@@ -3,8 +3,10 @@ package igloos
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -152,7 +154,14 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 		}
 		return err // the rest waits for the next pass, once it is running again
 	}
-	settings, err := r.reclamp(ctx, t)
+	ents, err := r.ents.For(ctx, t.OwnerID.String())
+	if err != nil {
+		return err
+	}
+	if err := r.policies(ctx, t, ents); err != nil {
+		return err
+	}
+	settings, err := r.reclamp(ctx, t, ents)
 	if err != nil {
 		return err
 	}
@@ -293,11 +302,7 @@ const noticeTime = "2 January 2006 at 15:04 UTC"
 // reclamp holds the igloo's settings to its owner's entitlements (spec §5.4:
 // when entitlements shrink, the settings are clamped, audited and the owner
 // told; when they grow, nothing changes). It returns the settings to apply.
-func (r *Reconciler) reclamp(ctx context.Context, t store.ReconcileTargetsRow) ([]byte, error) {
-	ents, err := r.ents.For(ctx, t.OwnerID.String())
-	if err != nil {
-		return nil, err
-	}
+func (r *Reconciler) reclamp(ctx context.Context, t store.ReconcileTargetsRow, ents map[string]entitlements.Field) ([]byte, error) {
 	var stored map[string]json.RawMessage
 	if err := json.Unmarshal(t.SettingsJson, &stored); err != nil {
 		return nil, fmt.Errorf("the igloo's settings cannot be read: %w", err)
@@ -327,6 +332,31 @@ func (r *Reconciler) reclamp(ctx context.Context, t store.ReconcileTargetsRow) (
 		Body:  fmt.Sprintf("Your access changed, so %d of this igloo's settings now follow the new limits.", len(violations)),
 	})
 	return after, err
+}
+
+// policies records which policy versions shape the igloo's entitlements
+// now, and keeps an event each time that changes (spec §13.2), so the
+// explanation can say "policy Dev-Standard v7" for this igloo.
+func (r *Reconciler) policies(ctx context.Context, t store.ReconcileTargetsRow, ents map[string]entitlements.Field) error {
+	now, err := json.Marshal(entitlements.Policies(ents))
+	if err != nil {
+		return err
+	}
+	var was, is []entitlements.PolicyVersion
+	if err := errors.Join(json.Unmarshal(t.PolicyVersionsJson, &was), json.Unmarshal(now, &is)); err != nil {
+		return err
+	}
+	if slices.Equal(was, is) {
+		return nil
+	}
+	if err := store.New(r.svc.pool).SetIglooPolicyVersions(ctx, store.SetIglooPolicyVersionsParams{ID: t.ID, PolicyVersionsJson: now}); err != nil {
+		return err
+	}
+	data, err := json.Marshal(map[string]any{"before": was, "after": is})
+	if err != nil {
+		return err
+	}
+	return store.New(r.svc.pool).InsertIglooEvent(ctx, store.InsertIglooEventParams{IglooID: t.ID, Kind: "reconcile.policies", DataJson: data})
 }
 
 // agentConfig pushes the configuration the settings call for, if the agent

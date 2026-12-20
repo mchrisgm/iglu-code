@@ -4402,6 +4402,427 @@ Slice 7b, on top of D-201.
 - **Browser tests start the server with `REQUIRE_FOUR_EYES=false`** until the screens
   arrive (7e), since they exercise direct editing.
 
+## D-203: Emergency changes, reviews and warnings (§13.1)
+
+Slice 7c, on top of D-202.
+
+- **"Emergency, apply now" is a header, `Iglu-Change-Emergency: true`,** beside the
+  reason header, on every governed operation. It needs the built-in `admin` role for
+  the whole organisation (the spec says "an `admin`"; no permission marks it, so the
+  role is checked by name) and a reason. With approval off or in bootstrap mode it
+  changes nothing: those apply at once already.
+- **Retrospective approval is a review, not a second apply.** An emergency or
+  bootstrap change has already applied, so a second person records that they looked
+  (`POST …/review`, `changes.approve`, never the author). Disagreeing means rolling it
+  back (7f), which is itself a change request. Bootstrap changes join the review
+  queue only once bootstrap mode is over, as the spec orders.
+- **Alerts** use one critical kind, `alert.change_approval`, sent at most once a day
+  per emergency (to approvers) and once a day while fewer than two can approve after
+  bootstrap (to `roles.assign` holders, who can fix it). A 15-minute worker
+  (`change-requests`) does this and the expiry.
+- **"Only emergency changes are possible"** with fewer than two approvers after
+  bootstrap: Iglu still accepts proposals, because a change by someone else can still
+  be approved by the one approver; the one approver's own changes can apply only as
+  emergencies. The warning `few_approvers` says so. This is the D-147 four-eyes
+  warning; `GET /api/admin/warnings` also gains `four_eyes_off`, `bootstrap` and
+  `unreviewed_changes`.
+- **`change_request_id`** on settings, ceilings and role assignments (D-009) becomes a
+  foreign key and is filled when a change request applies, in the same transaction; a
+  direct change clears it.
+
+## D-204: Impact analysis of a change (§13.1)
+
+Slice 7d, on top of D-203.
+
+- **The analysis is a comparison, not a model.** Iglu already tries every change in
+  a rolled-back transaction (D-202), so it reads everything a change could move
+  inside that transaction just before and just after the trial, and compares. Any
+  governed change is covered the same way, with no per-kind rules to drift.
+- **What is read:** each active person's entitlements and permissions, each group's
+  effective settings, and every igloo that still holds settings. Entitlements
+  inside a transaction bypass the cache, which would otherwise hide the trial or
+  keep it. Permissions are worked out as in a Microsoft session, since roles count
+  in no other.
+- **Gained or lost follows the field's ceiling rule** (§5.3 step 4): the less
+  permissive of two values is "lost", the more permissive "gained"; preferences,
+  rules and values that cap each other are "changed".
+- **Tightened igloos** are running igloos whose settings the new entitlements refuse
+  and the old ones allowed, as the reconcile loop would clamp them. If any such
+  setting needs a restart (`Restart: igloo`), the igloo counts as tightened on
+  restart; otherwise at once.
+- **Stored with the request** (`impact_json`) as it was when proposed; it is not
+  worked out again at approval. Lists show twenty names, counts are whole.
+- shortcut: people are worked out one at a time, fine for hundreds; past a few
+  thousand, read the shared inputs once and compute in memory.
+
+## D-205: The change requests page (§13.1, §28)
+
+Slice 7e1, on top of D-204.
+
+- **7e splits in two.** 7e1 is the page (`/admin/changes`, the link change
+  notifications already carry); 7e2 is the reason prompt on every save and the
+  browser tests with approval on, which touch every editor.
+- **Queues are tabs on one page**, chosen by `?queue=`. The spec names "Awaiting my
+  approval", "My requests" and "All"; "Needs review" is added for the retrospective
+  reviews of D-203. People without `changes.approve` see only theirs and All, and
+  start at theirs.
+- **The diff is generic:** the before and after objects the API stored are compared
+  field by field by dotted path, lists as a whole. Keys every save changes
+  (`version`, timestamps) and an `id` beside a `name` are left out, and an empty
+  string counts as nothing, so a new object lists only what it holds.
+- **Applied requests are not shown in the warm accent**, which means "running"
+  (§29); pending is informational, rejected red, emergency and bootstrap flagged red.
+
+## D-206: The reason prompt on every save (§13.1)
+
+Slice 7e2, on top of D-205.
+
+- **The API client asks, not each editor.** A governed save is sent as it always
+  was. When the server answers 422 `reason_required`, the client opens one dialog
+  (mounted in the page shell), then sends the same request again with
+  `Iglu-Change-Reason` and, if ticked, `Iglu-Change-Emergency`. A 202 that carries
+  a `change_request` opens that request with a "Sent for approval" notice and
+  rejects the editor's promise with `change_proposed`, so no editor ever takes a
+  proposal for the saved object. Other 202 answers (igloo actions) pass through.
+  Every editor, present and future, gets the flow with no code of its own.
+- **`GET /api/me` says `emergency_changes`** (the global `admin` role, the same check
+  the server makes), so only those who may tick "Emergency, apply now" see it.
+- **The browser suite keeps approval off** (a small deployment, spec §13.1), so
+  each flow still saves directly. `four-eyes.spec.ts` runs as its own project after
+  the others: it turns approval on, proposes, approves, makes and reviews an
+  emergency change, then turns approval off through a second approver. This
+  replaces the "until 7e" note of D-202.
+
+## D-207: Versions, history and roll back (§13.2)
+
+Slice 7f1. 7f is split: 7f1 the versions and their API, 7f2 the History tab, 7f3
+the policy versions igloos record, 7f4 a setting's history.
+
+- **What is versioned.** Policies, egress sets, package registries, CA bundles,
+  package profiles, roles, groups, user overrides and secrets catalogue entries: the governed kinds that are one
+  object with its own view. Settings get their history per key in 7f4. A group's
+  attached policies, group values, role assignments and members are versioned
+  through the policy, group or role they change, or not at all (a member list is
+  covered by access reviews, §13.3).
+- **Every applied change, not only approved ones.** A version is kept in the
+  transaction that applies the change: at approval, at once (approval off,
+  bootstrap, emergency), and for a change that needs no request at all (a group
+  renamed without touching its parents), which now runs through the same path
+  without a change request. A delete keeps a version with no content.
+- **The number is the object's own version** where its view carries one, else the
+  next: igloos and the explanation map can then say "policy Dev-Standard v7" and
+  mean the row the history shows. History kept from this release starts at the
+  version the object has reached.
+- **Immutable in the database.** A trigger refuses updates and deletes, apart from
+  `ON DELETE SET NULL` of the user. A version references its change request with
+  `ON DELETE RESTRICT`.
+- **Roll back is the same edit made again.** It takes the version's view, keeps only
+  the fields the change route accepts (references cut to ids), sets the version the
+  caller read, and sends it to that route as the caller, with their headers. The
+  route checks their permission and approval applies as for any edit; a change Iglu
+  now refuses is refused. A deleted object is not rolled back (409): recreating it
+  under its old id would need a route of its own, and creating it again is clear.
+- **Who sees history.** `policies.read` (the same as change requests), and the right
+  to see the object now, checked by reading its view as the caller. A deleted
+  object's versions stay visible to `policies.read`.
+
+## D-208: The History tab (§13.2)
+
+Slice 7f2, on top of D-207.
+
+- **A tab under the object's own page.** Each versioned object's page gets a
+  Details | History tab bar; History is its own route, `<object page>/history`, so
+  the admin section stays the object's and a link to a history can be shared.
+  Built-in groups and roles show the tab too: their history is simply empty.
+- **Compare any two versions.** Two pickers, From and To, default to the version
+  before the latest and the latest; From can also be "nothing", which shows the
+  whole first version. The diff reuses the change request screen's field diff.
+- **Roll back** is offered on every version but the latest and deletions, while the
+  object exists, to people whose permissions include the kind's edit permission.
+  It goes through the shared reason prompt (D-206): with approval on, the new
+  change request opens; with approval off, the page says it applied.
+
+## D-209: Igloos record the policy versions behind them (§13.2)
+
+Slice 7f3, on top of D-208.
+
+- **One column, one event per change.** `igloos.policy_versions_json` holds the
+  policies, at the versions read, that had a say on any of the owner's entitlements
+  at the last reconcile, sorted by name. The reconcile loop writes it only when the
+  list changes, and keeps an igloo event `reconcile.policies` with the list before
+  and after, so the igloo's own history says which versions shaped it when. It is
+  not audited: no setting of the igloo changed (a clamp that follows is, as before).
+- **Every policy with a say**, not only the one that decided each value: a
+  restrict that capped nothing still shaped the result.
+- **Shown where the igloo is.** The API returns `policy_versions` on every igloo,
+  and the dashboard card lists them ("Dev-Standard v7"). The explanation map
+  already names each step's policy and version, from the person's
+  current entitlements.
+
+## D-210: A setting's history from the same versions (§5.7, §13.2)
+
+Slice 7f4, on top of D-209.
+
+- **One version per setting.** A settings PATCH can change many keys; each key it
+  changed keeps its own `setting` version (`{value, ceiling}` as the save left it),
+  so a setting's history reads like any object's. The version number counts that
+  key's own saves.
+- **A group's value is a policy.** Saving a group's own value for a setting writes
+  the group's policy, so it keeps a `policy` version and shows on that policy's
+  History tab.
+- **Roll back is a settings PATCH.** Rolling a setting back sends
+  `PATCH /api/admin/settings` with the old value and, where it differs, the old
+  ceiling (a missing ceiling becomes a ceiling reset), as the caller with their
+  reason, so validation, `settings.manage` and approval apply as to a hand edit.
+- **Sensitive settings are not rolled back.** Their stored values are not shown,
+  so rolling back to one would restore a secret nobody can see; the API answers
+  409 `sensitive`. Unknown keys answer the same.
+- **The link sits on each setting.** The settings page shows a History link beside
+  every setting, for everyone who can read settings; the page is
+  `/admin/settings/history/<key>`.
+
+## D-211: Access reviews (§13.3)
+
+Slice 7g1, on top of D-210. The reviewer page (7g2) and reports (7g3) follow.
+
+- **A campaign is one run.** A recurring campaign inserts its next run, dates
+  moved by its cadence and pointing back at it (`previous_id`, unique), when it
+  starts, so a run is never made twice and each can be read on its own.
+- **What a review covers.** A review of groups lists their direct members, and
+  for information the members a linked Entra group or GitHub team makes. A
+  review of everything (no groups) adds user overrides, temporary grants and
+  role assignments, which belong to no group. Pending members, data access
+  grants, wall crossings, team templates and firm-wide hosted sites join the
+  item list when those features land (rows 4.2, 8, 5.9, 12.15 and 24).
+- **Reviewers are chosen at the start**, one per item: the group's owners in
+  turn, the person's manager, or the named reviewers in turn, never the person
+  themselves. Items with nobody left (no other owner, no manager) and role
+  assignments are left to a permission held for the whole organisation:
+  `access_requests.decide` (the helpdesk, which the spec names for these) and
+  `roles.assign` (admins other than the assignee). Holding a role, like owning
+  a group for access requests, counts only in a Microsoft session.
+- **Delegating** a group's item needs another owner of the group ("to another
+  owner"); an item outside a group can go to anyone but its subject.
+- **Removals are applied directly, not as change requests.** The review is the
+  second look; the removal is audited as `access_review.remove` with the
+  reviewer as actor. A membership row is deleted (the entitlements step that
+  ignores "removed" memberships then holds trivially), an override is deleted,
+  a grant ends now, and a role assignment goes through the roles service so the
+  admin minimum still holds; a refusal stays on the item as `apply_error`. A
+  removal nobody decided is made in the creator's name.
+- **Decisions can change until they apply**: until the close, or never after
+  a removal that took effect at once (`admins.review_remove_immediately`).
+- **Reminders** go out once each at 7, 3 and 1 day before the due date; a
+  review that starts closer than that sends only the reminders still ahead.
+  Kind `access_review.due`, mutable like other work notices.
+- **Creating a review is not governed**: it changes no access by itself.
+
+## D-212: The access review pages (§13.3)
+
+Slice 7g2, on top of D-211.
+
+- **A Reviews link for whoever has items.** `GET /api/me` gains `review_items`,
+  the items of open reviews the person may decide, so managers and named
+  reviewers without any role or group find the page. The top bar wraps on a
+  phone when a person has several page links.
+- **Context per item:** last sign-in, last igloo use (the latest `last_active_at`
+  of their igloos), and the policies the group carries, at their versions, as
+  "what this membership gives". Cost this quarter and training status are not
+  shown yet: usage and chargeback (§14) and tutorials (§29.2) do not exist; each
+  joins the item when it lands (§14 in a later tier, tutorials in P1 row 29).
+- **"Inactive 60+ days"** means neither a sign-in nor igloo use in 60 days; it
+  is computed in the page from those two dates.
+- **Bulk actions** send one decision per item and report any that failed, so a
+  partial failure never hides which items were saved.
+- **Delegate** is offered for group memberships and lists the group's other
+  owners, the only people the server accepts.
+
+## D-213: The access review report (§13.3)
+
+Slice 7g3, on top of D-212.
+
+- **Completion counts what a person answered.** Items that followed the review's
+  rule at the close are decided but not answered, so a review nobody touched reads
+  0%, not 100%. Members through a linked group are left out: nobody decides them.
+- **Overdue reviewers** are those with items unanswered once the due date has
+  passed (or the review closed). An item left to a pool is listed under the
+  pool's name (Helpdesk, Admins), since nobody in particular owned it.
+- **CSV is one row per item** with an `overdue` column, so it filters in a
+  spreadsheet; the summary is in the printable page. Cells starting with a
+  formula character are prefixed with `'`, as in the audit export.
+- **"PDF-ready HTML"** is a self-contained page with print CSS (`@page` A4) that
+  any browser prints or saves as PDF; no PDF library on the server. It is served
+  as an attachment, so it never renders on Iglu's origin, and `html/template`
+  escapes every name and reason.
+- **"Kept with the audit log"**: the close event `access_review.close` carries the
+  summary (counts, completion, overdue reviewers), so it lives as long as the
+  audit log and sits in its hash chain. The full report can be made again from
+  the items at any time. Downloading a report is audited as `access_review.report`.
+
+## D-214: Configuration export bundles (§13.4)
+
+Row 8 starts with slice 8a; the slices are in STATUS.md.
+
+- **The signing key comes from Key Vault when named.** `configio.signing_key_ref`
+  names a Key Vault secret holding the Ed25519 seed (32 bytes, base64). Left
+  empty, for a deployment without Key Vault and in mock mode, Iglu makes a key on
+  first export and seals its seed with the server's keyring (`IGLU_ENC_KEYS`) in
+  `config_signing_keys` (migration 00105). A named key that is missing or not 32
+  bytes fails the export rather than falling back, and the error never echoes the
+  value. The Key Vault client is now made once at start and shared with secret
+  delivery.
+- **The signature is a file beside the manifest**: `manifest.sig` holds the
+  base64 Ed25519 signature of the exact `manifest.yaml` bytes. The manifest
+  names the key (id and public key), so a reader can verify it and then decide
+  whether it trusts that key; trusting is the import's job (8e).
+- **Every file in the zip must be in the manifest** with a matching SHA-256, and
+  nothing else may be there; names that could leave the folder are refused. A
+  reader caps files at 8 MiB, the bundle at 256 MiB and 20,000 files.
+- **Slugs come from names** (lower case, words joined by dashes, `&` as `and`),
+  since groups, policies and roles have unique names but no slug column. Two
+  names that give the same slug get `-2`, `-3` in the order exported; import
+  matches objects by name.
+- **Settings are every global setting with the value in force**, one file per
+  category named by its dashboard order (`settings/04-igloos-and-resources.yaml`),
+  so a bundle restores defaults too. A sensitive setting, and a sensitive field
+  of a policy, is `<redacted>`; no setting is marked sensitive yet.
+- **Policy history** (`policy_versions=all`) adds each version from the history
+  (§13.2) with when, by whom and under which change request.
+- **JSON is the same bundle with `.json` files** and `manifest.json`.
+- **Same moment, same bytes**: files are sorted and every zip entry carries the
+  export time, so two exports of an unchanged configuration differ only in time.
+- **8a needs `config.export` everywhere**; scoped export comes with groups (8d),
+  where there are objects inside a scope.
+
+## D-215: Groups, roles and assignments in a bundle (§13.4)
+
+Slice 8b, on top of D-214.
+
+- **People are named by UPN**: the Microsoft sign-in name, or the address for
+  someone who never signed in with Microsoft. Entra group object IDs and GitHub
+  team references stay as they are; import maps them (8e).
+- **Only members added by hand are exported**, with their expiry, and only when
+  `group_members=true`. Members a link brings come back with the link.
+- **One assignments file per role** (`role-assignments/<role>.yaml`), listing
+  every stored assignment of that role, so roles and assignments can be chosen
+  apart. A scope of groups names them by slug.
+- **Built-in groups and roles are exported too**, marked `builtin`, so a bundle
+  shows the whole picture; import will leave their built-in parts alone.
+- **Lists are sorted** (owners, parents, policies, permissions, members,
+  assignments), so two exports of the same configuration compare line by line.
+
+## D-216: Catalogues and review definitions in a bundle (§13.4)
+
+Slice 8c, on top of D-215.
+
+- **What exists is exported now; each later row adds its own kinds.** Data
+  sources, AI providers, DLP patterns, anomaly rules, naming rules, repo
+  locations and templates, branch protection, usage rates and budgets,
+  tutorials, the runtime catalogue, code-quality profiles, status page
+  components, projects, pending users and igloo configurations arrive with the
+  rows that build them, each adding a kind to `configio.Kinds`.
+- **Catalogue files are named by id**, since egress sets, registries, profiles,
+  CA bundles and catalogue secrets already have slug ids.
+- **Templates carry metadata only**: name, flavour, and per version its status,
+  minimum role and build time. VM ids, enrolment key hashes, manifests, SBOMs and
+  scans belong to the Proxmox node, not to configuration.
+- **An access review definition is the head of its chain**: a recurring review
+  exports its next run, an open one-off exports itself, and closed one-offs stay
+  out as history. Items and decisions are never exported.
+
+## D-217: Export as YAML (§13.4)
+
+Slice 8d1, on top of D-216.
+
+- **One object's file is the file a bundle would hold, by itself.**
+  `GET /api/admin/config/objects/{kind}/{id}` reuses the bundle's builders with
+  an id filter, so a single export and a bundle never drift apart. It is not
+  signed: only bundles import, and a lone file has no manifest to sign.
+- **The same permission as a bundle**: `config.export` held for the whole
+  organisation. Scoped exports are slice 8d2.
+- **A group can carry its entitlements**, what membership of it gives (the
+  merge of its own and inherited policies, as the group page shows), sensitive
+  values redacted. Bundles leave them out, since they follow from the policies.
+- **A role page also offers its assignments**, the role's
+  `role-assignments/<role>` file; a role given to nobody exports an empty list.
+- **An access review asked for by id exports itself**, whatever its state;
+  bundles still export only each chain's head (D-216).
+- **Overrides have no Export as YAML** until a row adds overrides to bundles;
+  the spec's export list does not name them.
+- Each download is audited as `config.export_object`.
+
+## D-218: Scoped exports (§13.4)
+
+Slice 8d2, on top of D-217.
+
+- **Only groups, role assignments and access reviews sit inside a scope.**
+  A scope is groups or cost centres (§4.1). Settings, policies, roles,
+  templates and the catalogues belong to no part of the organisation, which
+  only a whole-organisation grant covers (the zero `roles.Resource`), so a
+  scoped exporter asking for them gets 403 with the reason.
+- **What is inside**: a group whose resource (itself, its cost centre and the
+  groups above it) the exporter's grant covers; a role assignment whose scope
+  lies wholly inside theirs, by the same test that decides whether someone may
+  give a role at that scope (`roles.Service.Within`); an access review whose
+  groups are all inside, so a review of everything is never inside.
+- **Outside objects are left out of a bundle, and are not found one at a
+  time** (404), so a scoped export does not reveal what lies beyond it.
+  Group files still name parents by slug, as the group page does.
+- **The manifest says `scoped: true`**, so an import (8e, 8f) knows the bundle
+  holds only part of the organisation; mirror mode must not delete what a
+  scoped bundle could never hold.
+- **The Export as YAML buttons show for anyone holding `config.export`**,
+  since the session's permission list does not say where it is held; the
+  server refuses what is outside, as it does for every screen.
+
+## D-219: Igloo configurations and personal exports (§13.4)
+
+Slice 8d3, on top of D-218.
+
+- **An igloo's file leads with `.iglu.yml` keys.** `.iglu.yml` is a P2 row
+  (§11.1) with no schema file yet, so the file follows the spec's example:
+  `version: 1`, `template`, `size`, `network.egress_sets`,
+  `packages.profiles`, `ai_providers` and `secrets`, taken from the igloo's
+  settings. Then `name`, `owner` (UPN), `workspace_kind` and `settings`, every
+  igloo setting with sensitive ones redacted, which `.iglu.yml` would warn
+  about and ignore and an import reads. Data attachments and runtimes stay in
+  `settings` only, since their `.iglu.yml` shapes (requests, versions) differ
+  from what an igloo holds. Hosted sites, jobs and projects join as their
+  rows land.
+- **One object type, `igloos`, holds igloos and presets**, as the spec lists
+  presets under igloo configurations; the manifest counts them apart
+  (`igloos`, `presets`). Paths are `igloos/<owner>/<name>` and
+  `presets/<owner>/<name>`, the owner as the slug of their UPN.
+- **An igloo's own export is open to whoever may see the igloo**, the same
+  test as its page, and is unsigned like Export as YAML. **A person's own
+  bundle is signed** with the same key, its selection naming the owner, so
+  an import can tell a personal bundle from an admin's.
+- **A scoped export holds the igloos of people its scope covers.**
+- The admin object endpoint refuses `igloos`; an igloo exports from its page.
+
+## D-220: Export routes as §28 names them (§13.4, §28)
+
+Slice 8d4. Slices 8a to 8d3 used `GET /api/admin/config/export` and
+`GET /api/admin/config/objects/{kind}/{id}`; §28 names the routes
+`POST /api/admin/export` and `GET /api/admin/{type}/{slug}/export`.
+
+- **`POST /api/admin/export` takes the selection as JSON.** It changes
+  nothing, so it is `ungoverned` and needs no step-up, like Check access.
+- **One route per object type.** A single `/api/admin/{type}/{slug}/export`
+  is ambiguous beside `/api/admin/history/{kind}/{object}` (§28 too) in Go's
+  router, which refuses both. Each type gets its own literal route
+  (`/api/admin/groups/{slug}/export`, …), every one an instance of the §28
+  pattern, sharing one handler. Types are named as their admin routes are
+  (`egress-sets`, `secrets-catalog`, `role-assignments`, …).
+- **The slug is the bundle's slug, or the object's id.** Groups, policies,
+  roles and access reviews have slugs only in bundles (computed from names,
+  D-214), which the pages do not know; accepting the id too lets the pages
+  link without computing slugs.
+- **Every bundle is kept in `config_exports`** (migration 00106, §27):
+  selection, scope (`global`, `scoped` with the exporter's reach, or
+  `personal`), SHA-256 and who. A single object's file is audited only;
+  it is not a bundle. `path` is for the nightly backup (8h).
+
 ## D-301: counters and histograms (§19.2)
 
 - **Counted where it happens, in process-wide collectors** (`internal/metrics/events.go`).
@@ -4987,4 +5408,3 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **Once per igloo and version** (`SendOnce` key `igloo:ID/update:VERSION`): a second
   newer version sends a second notice; nothing repeats.
 - **Info, and mutable.** It asks nothing urgent of the owner, unlike the blocked notice.
-

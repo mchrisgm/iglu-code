@@ -348,9 +348,25 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 			return nil, err
 		}
 		me.Permissions = held.Names()
+		me.EmergencyChanges = globalAdmin(held)
 	}
 	if me.OwnsGroups, err = s.owns(ctx, session, "ListGroups", ""); err != nil {
 		return nil, err
+	}
+	if s.reviews != nil {
+		r, err := s.reviewer(ctx, session)
+		if err != nil {
+			return nil, err
+		}
+		items, err := s.reviews.Mine(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		for _, i := range items {
+			if i.SubjectType != "external_member" {
+				me.ReviewItems++
+			}
+		}
 	}
 	return GetMe200JSONResponse(me), nil
 }

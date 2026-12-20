@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { getJSON, type ApiError } from '../api/client'
 import type { components } from '../api/schema'
-import { Button, Card, EmptyState, ErrorState, LineChart, Skeleton, StatusBadge } from '../components'
+import { Button, ButtonLink, Card, EmptyState, ErrorState, LineChart, Skeleton, StatusBadge } from '../components'
 import { bytesText, charts, cleanupHint, eventFailed, eventText, type DiskUsage, type Timeframe, type TimelineEvent } from './iglooPageView'
 import { sizeText, statusLabel, statusTone, type Igloo } from './iglooView'
 import { cpuText, diskText, durationText, memoryText, netText, type LiveIgloo } from './liveView'
@@ -66,6 +66,9 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
       <div className="igloo-page__head">
         <h1>{igloo.name}</h1>
         <StatusBadge tone={statusTone(status)}>{statusLabel(status)}</StatusBadge>
+        <ButtonLink href={`/api/igloos/${igloo.id}/export-settings`} download variant="ghost" className="igloo-page__export" data-tour="igloo-export-settings">
+          Export settings
+        </ButtonLink>
       </div>
       <p className="igloo-page__facts">
         {[igloo.description, `${igloo.template_id} ${igloo.template_version}`, size].filter(Boolean).join(' · ')}

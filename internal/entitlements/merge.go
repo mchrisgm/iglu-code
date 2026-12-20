@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/registry"
 )
@@ -431,4 +432,32 @@ func partDef(def registry.Definition, key string) (registry.Definition, bool) {
 		return registry.Definition{}, false
 	}
 	return def.Fields[i], true
+}
+
+// PolicyVersion names one version of a policy.
+type PolicyVersion struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Version int    `json:"version"`
+}
+
+// Policies lists the policies, at the versions read, that had a say on any
+// field: what shaped the entitlements (spec §13.2). Sorted by name.
+func Policies(fields map[string]Field) []PolicyVersion {
+	seen := map[string]PolicyVersion{}
+	for _, f := range fields {
+		for _, s := range f.Steps {
+			if s.PolicyID != "" {
+				seen[s.PolicyID] = PolicyVersion{ID: s.PolicyID, Name: s.Policy, Version: s.Version}
+			}
+		}
+	}
+	out := make([]PolicyVersion, 0, len(seen))
+	for _, p := range seen {
+		out = append(out, p)
+	}
+	slices.SortFunc(out, func(a, b PolicyVersion) int {
+		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.ID, b.ID))
+	})
+	return out
 }

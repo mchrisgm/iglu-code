@@ -20,8 +20,12 @@ export default defineConfig({
     url: 'http://localhost:8787/readyz',
     reuseExistingServer: !process.env.CI,
   },
+  // The suite runs with change approval off (a small deployment, spec §13.1), so
+  // each flow saves directly. four-eyes.spec.ts turns it on, so it runs alone
+  // once every other test is done, and turns it off again.
   projects: [
-    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },
-    { name: 'phone-360', use: { viewport: { width: 360, height: 740 } } },
+    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: 'four-eyes.spec.ts' },
+    { name: 'phone-360', use: { viewport: { width: 360, height: 740 } }, testIgnore: 'four-eyes.spec.ts' },
+    { name: 'four-eyes', use: { viewport: { width: 1280, height: 800 } }, testMatch: 'four-eyes.spec.ts', dependencies: ['desktop', 'phone-360'] },
   ],
 })

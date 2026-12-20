@@ -1,0 +1,251 @@
+package configio
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/accessreviews"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// The catalogues already have slug ids, so files are named by id.
+
+type egressSetFile struct {
+	ID          string   `json:"id" yaml:"id"`
+	Name        string   `json:"name" yaml:"name"`
+	Description string   `json:"description,omitempty" yaml:"description,omitempty"`
+	Domains     []string `json:"domains" yaml:"domains"`
+	Owner       string   `json:"owner,omitempty" yaml:"owner,omitempty"`
+	ReviewDue   string   `json:"review_due,omitempty" yaml:"review_due,omitempty"`
+}
+
+type registryFile struct {
+	ID          string `json:"id" yaml:"id"`
+	Name        string `json:"name" yaml:"name"`
+	Ecosystem   string `json:"ecosystem" yaml:"ecosystem"`
+	URL         string `json:"url" yaml:"url"`
+	Auth        string `json:"auth" yaml:"auth"`
+	SecretName  string `json:"keyvault_secret_name,omitempty" yaml:"keyvault_secret_name,omitempty"`
+	CABundle    string `json:"ca_bundle,omitempty" yaml:"ca_bundle,omitempty"`
+	TrustedHost bool   `json:"trusted_host,omitempty" yaml:"trusted_host,omitempty"`
+	Public      bool   `json:"public,omitempty" yaml:"public,omitempty"`
+	Enabled     bool   `json:"enabled" yaml:"enabled"`
+	Notes       string `json:"notes,omitempty" yaml:"notes,omitempty"`
+}
+
+type profileFile struct {
+	ID          string                    `json:"id" yaml:"id"`
+	Name        string                    `json:"name" yaml:"name"`
+	Description string                    `json:"description,omitempty" yaml:"description,omitempty"`
+	Entries     map[string][]string       `json:"entries" yaml:"entries"`
+	Options     map[string]map[string]any `json:"options,omitempty" yaml:"options,omitempty"`
+}
+
+type caBundleFile struct {
+	ID    string `json:"id" yaml:"id"`
+	Name  string `json:"name" yaml:"name"`
+	PEM   string `json:"pem" yaml:"pem"`
+	Notes string `json:"notes,omitempty" yaml:"notes,omitempty"`
+}
+
+// secretFile is a catalogue entry: the Key Vault secret's name, never its value.
+type secretFile struct {
+	ID             string `json:"id" yaml:"id"`
+	Name           string `json:"name" yaml:"name"`
+	Description    string `json:"description,omitempty" yaml:"description,omitempty"`
+	VaultName      string `json:"keyvault_secret_name" yaml:"keyvault_secret_name"`
+	EnvVar         string `json:"env_var" yaml:"env_var"`
+	Owner          string `json:"owner,omitempty" yaml:"owner,omitempty"`
+	Classification string `json:"classification" yaml:"classification"`
+}
+
+type templateFile struct {
+	ID          string            `json:"id" yaml:"id"`
+	Name        string            `json:"name" yaml:"name"`
+	Description string            `json:"description,omitempty" yaml:"description,omitempty"`
+	Flavour     string            `json:"flavour" yaml:"flavour"`
+	Versions    []templateVersion `json:"versions" yaml:"versions"`
+}
+
+type templateVersion struct {
+	Version string     `json:"version" yaml:"version"`
+	Status  string     `json:"status" yaml:"status"`
+	MinRole string     `json:"min_role,omitempty" yaml:"min_role,omitempty"`
+	BuiltAt *time.Time `json:"built_at,omitempty" yaml:"built_at,omitempty"`
+}
+
+// accessReviewFile is a campaign definition: what a scheduled or running
+// review covers and how, not its items.
+type accessReviewFile struct {
+	Slug         string    `json:"slug" yaml:"slug"`
+	Name         string    `json:"name" yaml:"name"`
+	Groups       []string  `json:"groups,omitempty" yaml:"groups,omitempty"` // absent: everything
+	ReviewerRule string    `json:"reviewer_rule" yaml:"reviewer_rule"`
+	Reviewers    []string  `json:"reviewers,omitempty" yaml:"reviewers,omitempty"`
+	Cadence      string    `json:"cadence" yaml:"cadence"`
+	StartAt      time.Time `json:"start_at" yaml:"start_at"`
+	DueAt        time.Time `json:"due_at" yaml:"due_at"`
+	AutoAction   string    `json:"auto_action_on_no_response" yaml:"auto_action_on_no_response"`
+}
+
+// catalogueFiles writes every object of kind, or only the one with id only.
+func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs, only string) ([]file, error) {
+	var out []file
+	add := func(folder, name string, v any) {
+		out = append(out, file{kind: kind, path: folder + "/" + name, object: v})
+	}
+	skip := func(id string) bool { return only != "" && id != only }
+	switch kind {
+	case "egress_sets":
+		list, err := e.EgressSets.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range list {
+			if skip(s.ID) {
+				continue
+			}
+			f := &egressSetFile{ID: s.ID, Name: s.Name, Description: s.Description, Domains: slices.Sorted(slices.Values(s.Domains)), Owner: r.people[s.Owner]}
+			if !s.ReviewDue.IsZero() {
+				f.ReviewDue = s.ReviewDue.Format(time.DateOnly)
+			}
+			add("egress-sets", s.ID, f)
+		}
+	case "package_registries":
+		list, err := e.Registries.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, g := range list {
+			if skip(g.ID) {
+				continue
+			}
+			add("package-registries", g.ID, &registryFile{ID: g.ID, Name: g.Name, Ecosystem: g.Ecosystem, URL: g.URL, Auth: g.Auth,
+				SecretName: g.SecretName, CABundle: g.CABundle, TrustedHost: g.TrustedHost, Public: g.Public, Enabled: g.Enabled, Notes: g.Notes})
+		}
+	case "package_profiles":
+		list, err := e.Profiles.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range list {
+			if skip(p.ID) {
+				continue
+			}
+			add("package-profiles", p.ID, &profileFile{ID: p.ID, Name: p.Name, Description: p.Description, Entries: p.Entries, Options: p.Options})
+		}
+	case "ca_bundles":
+		list, err := e.CABundles.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, b := range list {
+			if skip(b.ID) {
+				continue
+			}
+			add("ca-bundles", b.ID, &caBundleFile{ID: b.ID, Name: b.Name, PEM: b.PEM, Notes: b.Notes})
+		}
+	case "secrets":
+		list, err := e.Secrets.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range list {
+			if skip(s.ID) {
+				continue
+			}
+			add("secrets", s.ID, &secretFile{ID: s.ID, Name: s.Name, Description: s.Description, VaultName: s.VaultName, EnvVar: s.EnvVar,
+				Owner: r.people[s.Owner], Classification: s.Classification})
+		}
+	case "templates":
+		rows, err := store.New(e.Pool).TemplateMetadata(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("configio: templates: %w", err)
+		}
+		byID := map[string]*templateFile{}
+		for _, t := range rows {
+			if skip(t.ID) {
+				continue
+			}
+			f := byID[t.ID]
+			if f == nil {
+				f = &templateFile{ID: t.ID}
+				byID[t.ID] = f
+				add("templates", t.ID, f)
+			}
+			// The newest version names and describes the template.
+			f.Name, f.Description, f.Flavour = t.Name, t.Description, t.Flavour
+			v := templateVersion{Version: t.Version, Status: t.Status, MinRole: t.MinRole}
+			if t.BuiltAt.Valid {
+				at := t.BuiltAt.Time.UTC()
+				v.BuiltAt = &at
+			}
+			f.Versions = append(f.Versions, v)
+		}
+	case "access_reviews":
+		list, err := e.Reviews.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		followed := map[string]bool{}
+		for _, c := range list {
+			followed[c.PreviousID] = true
+		}
+		// A bundle holds each review's definition: a recurring review's next
+		// run, an open one-off; a closed one-off is history. Their slugs are
+		// the bundle's; one review asked for by id is exported whatever it is.
+		var heads []accessreviews.Campaign
+		var names []string
+		for _, c := range list {
+			if !followed[c.ID] && c.Status != "closed" {
+				heads, names = append(heads, c), append(names, c.Name)
+			}
+		}
+		slugs := Slugs(names)
+		if only != "" {
+			n := slices.IndexFunc(heads, func(c accessreviews.Campaign) bool { return c.ID == only })
+			if n < 0 {
+				n = slices.Index(slugs, only)
+			}
+			switch {
+			case n >= 0:
+				heads, slugs = heads[n:n+1], slugs[n:n+1]
+			default:
+				heads, slugs = nil, nil
+				if i := slices.IndexFunc(list, func(c accessreviews.Campaign) bool { return c.ID == only }); i >= 0 {
+					heads, slugs = list[i:i+1], []string{Slug(list[i].Name)}
+				}
+			}
+		}
+		for n, c := range heads {
+			// A scoped export holds a review only if each of its groups is in
+			// scope; one over everything is the whole organisation's.
+			in := r.within == nil || len(c.GroupIDs) > 0
+			for _, g := range c.GroupIDs {
+				if !in {
+					break
+				}
+				if in, err = r.covers(ctx, e, g, r.centres[g]); err != nil {
+					return nil, err
+				}
+			}
+			if !in {
+				continue
+			}
+			f := &accessReviewFile{Slug: slugs[n], Name: c.Name, ReviewerRule: c.ReviewerRule, Cadence: c.Cadence,
+				StartAt: c.StartAt.UTC(), DueAt: c.DueAt.UTC(), AutoAction: c.AutoAction}
+			for _, g := range c.GroupIDs {
+				f.Groups = append(f.Groups, r.groups[g])
+			}
+			for _, u := range c.ReviewerIDs {
+				f.Reviewers = append(f.Reviewers, r.people[u])
+			}
+			slices.Sort(f.Groups)
+			slices.Sort(f.Reviewers)
+			add("access-reviews", f.Slug, f)
+		}
+	}
+	return out, nil
+}
