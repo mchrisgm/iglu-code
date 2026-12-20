@@ -45,6 +45,9 @@ var adminOperations = map[string]roles.Permission{
 	"GetLiveSocket":     "ops.live.view",
 	"GetLiveStream":     "ops.live.view",
 	"SendIglooMessage":  "igloos.control",
+	"ListPlatformLogs":  "ops.logs.read",
+	"ListEgressLogs":    "ops.logs.read",
+	"ListAuditLogLines": "audit.read",
 	// Orphan containers are the cluster's business, not a person's.
 	"ListIglooOrphans": "cluster.manage",
 	// Signing someone out everywhere is part of what users.suspend allows.
