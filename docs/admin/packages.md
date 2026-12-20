@@ -7,7 +7,7 @@ covers registries and registry profiles.
 ## Registries
 
 A registry is one package source, such as the firm's Nexus proxy for PyPI. Manage
-them with `/api/admin/package-registries` (an admin page follows) with
+them in **Admin → Package registries**, or with `/api/admin/package-registries`, with
 `catalog.registries.manage`; anyone with `policies.read` can read them. Each change
 needs a recent sign-in and is audited as `package_registry.create`, `.change` or
 `.delete`.

@@ -4094,3 +4094,15 @@ with §18 (P2), which is what it serves.
 - **Maven, Gradle and cargo use the primary registry only** (one mirror, one source
   replacement), marked as a shortcut in the code.
 - **Credential files wait for Key Vault** (row 4); the preview never holds one.
+
+## D-166: admin pages for registries and profiles (§9.1, §9.2)
+
+- **3d splits in two**: 3d1 the registries pages; 3d2 the profiles pages with the
+  file preview.
+- **The registries pages follow the egress set pages**: a list, then one registry
+  read-only until Edit, the same save bar, step-up and delete dialog. The Key Vault
+  secret field shows only when credentials are used, and its value is cleared when
+  they are not, as the API requires.
+- **Badges** say what changes an igloo's reach: Disabled, Public upstream and Trusted
+  host (the last with the alert icon, because it turns off certificate checks).
+
