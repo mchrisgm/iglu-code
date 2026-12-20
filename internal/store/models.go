@@ -305,6 +305,16 @@ type NotificationReminder struct {
 	SentAt pgtype.Timestamptz
 }
 
+type ObjectVersion struct {
+	ObjectType      string
+	ObjectID        string
+	Version         int32
+	Json            []byte
+	ChangeRequestID pgtype.UUID
+	AppliedBy       pgtype.UUID
+	AppliedAt       pgtype.Timestamptz
+}
+
 type PackageProfile struct {
 	ID              string
 	Name            string

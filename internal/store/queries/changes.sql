@@ -109,3 +109,29 @@ SELECT i.id, i.name, i.owner_id, i.status, i.settings_json, u.display_name AS ow
 FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE i.status NOT IN ('archived', 'deleting')
 ORDER BY i.name, i.id;
+
+-- name: InsertObjectVersion :one
+-- Keeps a copy of an object after an applied change (spec §13.2). The number
+-- is the object's own version when it carries one, else the next.
+INSERT INTO object_versions (object_type, object_id, version, json, change_request_id, applied_by)
+SELECT @object_type::text, @object_id::text,
+       GREATEST(CASE WHEN jsonb_typeof(sqlc.narg(json)::jsonb -> 'version') = 'number'
+                     THEN (sqlc.narg(json)::jsonb ->> 'version')::numeric::integer ELSE 0 END,
+                coalesce(max(v.version), 0) + 1),
+       sqlc.narg(json)::jsonb, sqlc.narg(change_request_id)::uuid, sqlc.narg(applied_by)::uuid
+FROM object_versions v WHERE v.object_type = @object_type::text AND v.object_id = @object_id::text
+RETURNING version;
+
+-- name: ObjectVersions :many
+-- An object's history, newest first, with who applied each version.
+SELECT v.version, (v.json IS NULL)::boolean AS deleted, v.change_request_id, v.applied_at,
+       coalesce(u.display_name, '')::text AS applied_by_name
+FROM object_versions v LEFT JOIN users u ON u.id = v.applied_by
+WHERE v.object_type = @object_type AND v.object_id = @object_id
+ORDER BY v.version DESC;
+
+-- name: ObjectVersion :one
+SELECT v.version, v.json, v.change_request_id, v.applied_at,
+       coalesce(u.display_name, '')::text AS applied_by_name
+FROM object_versions v LEFT JOIN users u ON u.id = v.applied_by
+WHERE v.object_type = @object_type AND v.object_id = @object_id AND v.version = @version;

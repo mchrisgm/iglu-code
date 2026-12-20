@@ -52,6 +52,7 @@ var mergedColumns = map[string]string{
 	"change_requests.author_id":   "moved",
 	"change_requests.decided_by":  "kept",
 	"change_requests.reviewed_by": "kept",
+	"object_versions.applied_by":  "kept: versions are immutable",
 }
 
 // mergeMoves runs in order with $1 the merged-away user and $2 the one kept.

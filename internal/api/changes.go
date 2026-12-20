@@ -141,6 +141,7 @@ var ungoverned = map[string]string{
 	"RejectChangeRequest":   "the approval itself",
 	"WithdrawChangeRequest": "the author taking a request back",
 	"ReviewChangeRequest":   "the retrospective approval itself",
+	"RollBackObjectVersion": "sends the old content to the object's change route, which is governed",
 }
 
 // settingsNeedApproval reports whether a settings change touches a ceiling
@@ -319,21 +320,30 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return true
 	}
 	path, body := r.URL.Path, bodyOf(request)
+	// direct is a change that needs no request but still makes a version of
+	// a versioned object (spec §13.2: every applied change does).
+	direct := false
 	if g.when != nil {
 		needed, err := g.when(ctx, s, path, body)
 		if err != nil {
 			return fail("deciding whether it needs approval", err)
 		}
 		if !needed {
-			return false
+			if _, versioned := versionedKinds[g.kind]; !versioned {
+				return false
+			}
+			direct = true
 		}
 	}
 	mode, err := s.changes.Mode(ctx)
 	if err != nil {
 		return fail("reading the mode", err)
 	}
+	if direct {
+		mode = changes.Off
+	}
 	session, _ := currentSession(ctx) // admitted, so there is one
-	emergency := strings.EqualFold(r.Header.Get("Iglu-Change-Emergency"), "true")
+	emergency := !direct && strings.EqualFold(r.Header.Get("Iglu-Change-Emergency"), "true")
 	if emergency {
 		ok, err := s.isAdmin(ctx, session)
 		if err != nil {
@@ -389,9 +399,15 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	d.Impact = &impact
 
 	if mode != changes.FourEyes {
-		cr, err := s.changes.Create(in, d)
+		var cr changes.Request
+		if !direct {
+			cr, err = s.changes.Create(in, d)
+			if err == nil {
+				err = errors.Join(s.changes.Supersede(in, cr.Kind, cr.TargetID, cr.ID), s.changes.Stamp(in, cr))
+			}
+		}
 		if err == nil {
-			err = errors.Join(s.changes.Supersede(in, cr.Kind, cr.TargetID, cr.ID), s.changes.Stamp(in, cr))
+			err = s.keepVersion(in, g.kind, d.TargetID, d.After, cr.ID, session.UserID)
 		}
 		if err == nil {
 			err = tx.Commit(ctx)
@@ -799,7 +815,7 @@ func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChange
 			return err
 		}
 		cr.TargetID = target
-		if err := s.changes.Stamp(in, cr); err != nil {
+		if err := errors.Join(s.changes.Stamp(in, cr), s.keepVersion(in, cr.Kind, target, after, cr.ID, cr.AuthorID)); err != nil {
 			return err
 		}
 		s.record(in, changeEvent("change_request.approve", cr))

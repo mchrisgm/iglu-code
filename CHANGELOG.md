@@ -25,6 +25,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
   request's diff and impact, with approve, reject, review and withdraw. Every admin
   page asks for the reason when a save needs approval, with "Emergency, apply now"
   for admins.
+- Versioning (§13.2): every applied change to a policy, catalogue entry, role, group
+  or override keeps an immutable version, which the API lists and can roll back to
+  through change approval.
 - Licence, contribution guide, security policy and code of conduct.
 - The server connects to Postgres (`IGLU_DATABASE_URL`) and applies its schema
   migrations on startup. Set `system.auto_migrate` to `false` to apply them yourself.

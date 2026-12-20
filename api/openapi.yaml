@@ -4468,6 +4468,94 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/history/{kind}/{object}:
+    get:
+      operationId: listObjectVersions
+      summary: A versioned object's history, newest first (spec §13.2).
+      description: |
+        Every applied change to a versioned object keeps a copy of it. Needs
+        `policies.read`, and, while the object exists, the right to see it.
+        A deleted object's versions stay listed, ending with its deletion.
+        404 `not_found` for a kind Iglu keeps no history of.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/VersionedKind"
+        - $ref: "#/components/parameters/VersionedObject"
+      responses:
+        "200":
+          description: The versions, without their content.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ObjectHistory"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/history/{kind}/{object}/{version}:
+    get:
+      operationId: getObjectVersion
+      summary: One version of an object, with its content.
+      description: Who may see it as for the history. 404 `not_found` when there is no such version.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/VersionedKind"
+        - $ref: "#/components/parameters/VersionedObject"
+        - $ref: "#/components/parameters/VersionNumber"
+      responses:
+        "200":
+          description: The version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ObjectVersion"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/history/{kind}/{object}/{version}/rollback:
+    post:
+      operationId: rollBackObjectVersion
+      summary: Roll an object back to an old version (spec §13.2).
+      description: |
+        Sends the version's content to the object's own change route, as the
+        caller and with their reason and emergency headers. That route checks
+        their permission and answers as it would for the same edit made by
+        hand: the object after the change, or 202 with the change request
+        that now waits for a second person, or its own refusals (for example
+        422 `reason_required`). 409 `deleted` when the object no longer
+        exists or the version is its deletion.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/VersionedKind"
+        - $ref: "#/components/parameters/VersionedObject"
+        - $ref: "#/components/parameters/VersionNumber"
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      responses:
+        "200":
+          description: The object after the change, as its change route returns it.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/overrides/{user}:
     get:
       operationId: getOverride
@@ -4781,6 +4869,29 @@ components:
       schema:
         type: boolean
         default: false
+    VersionedKind:
+      name: kind
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [policy, egress_set, package_registry, ca_bundle, package_profile, role, group, override]
+    VersionedObject:
+      name: object
+      in: path
+      required: true
+      description: The object's id (for an override, the person's).
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 200
+    VersionNumber:
+      name: version
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
     ChangeRequestId:
       name: change
       in: path
@@ -6275,6 +6386,39 @@ components:
     ChangeRequestStatus:
       type: string
       enum: [pending, approved, rejected, applied, expired, withdrawn]
+    ObjectHistory:
+      type: object
+      required: [versions]
+      properties:
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ObjectVersion"
+    ObjectVersion:
+      type: object
+      description: An immutable copy of an object after an applied change.
+      required: [version, deleted, applied_at, applied_by]
+      properties:
+        version:
+          type: integer
+          description: The object's own version number where it has one.
+        deleted:
+          type: boolean
+          description: This version is the object's deletion, and has no content.
+        applied_at:
+          type: string
+          format: date-time
+        applied_by:
+          type: string
+          description: The name of whose change it was; empty once their account is gone.
+        change_request:
+          type: string
+          format: uuid
+          description: The change request that applied it; none for a change that needed no request.
+        content:
+          type: object
+          additionalProperties: true
+          description: The object as its view showed it. Only on one version, never in the list.
     ChangeRequest:
       type: object
       description: |

@@ -4421,3 +4421,37 @@ Slice 7e2, on top of D-205.
   the others: it turns approval on, proposes, approves, makes and reviews an
   emergency change, then turns approval off through a second approver. This
   replaces the "until 7e" note of D-202.
+
+## D-207: Versions, history and roll back (§13.2)
+
+Slice 7f1. 7f is split: 7f1 the versions and their API, 7f2 the History tab, 7f3
+the policy versions igloos record, 7f4 a setting's history.
+
+- **What is versioned.** Policies, egress sets, package registries, CA bundles,
+  package profiles, roles, groups and user overrides: the governed kinds that are one
+  object with its own view. Settings get their history per key in 7f4. A group's
+  attached policies, group values, role assignments and members are versioned
+  through the policy, group or role they change, or not at all (a member list is
+  covered by access reviews, §13.3).
+- **Every applied change, not only approved ones.** A version is kept in the
+  transaction that applies the change: at approval, at once (approval off,
+  bootstrap, emergency), and for a change that needs no request at all (a group
+  renamed without touching its parents), which now runs through the same path
+  without a change request. A delete keeps a version with no content.
+- **The number is the object's own version** where its view carries one, else the
+  next: igloos and the explanation map can then say "policy Dev-Standard v7" and
+  mean the row the history shows. History kept from this release starts at the
+  version the object has reached.
+- **Immutable in the database.** A trigger refuses updates and deletes, apart from
+  `ON DELETE SET NULL` of the user. A version references its change request with
+  `ON DELETE RESTRICT`.
+- **Roll back is the same edit made again.** It takes the version's view, keeps only
+  the fields the change route accepts (references cut to ids), sets the version the
+  caller read, and sends it to that route as the caller, with their headers. The
+  route checks their permission and approval applies as for any edit; a change Iglu
+  now refuses is refused. A deleted object is not rolled back (409): recreating it
+  under its old id would need a route of its own, and creating it again is clear.
+- **Who sees history.** `policies.read` (the same as change requests), and the right
+  to see the object now, checked by reading its view as the caller. A deleted
+  object's versions stay visible to `policies.read`.
+

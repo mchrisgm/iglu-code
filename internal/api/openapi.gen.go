@@ -747,6 +747,42 @@ func (e TemplateChoiceStatus) Valid() bool {
 	}
 }
 
+// Defines values for VersionedKind.
+const (
+	VersionedKindCaBundle        VersionedKind = "ca_bundle"
+	VersionedKindEgressSet       VersionedKind = "egress_set"
+	VersionedKindGroup           VersionedKind = "group"
+	VersionedKindOverride        VersionedKind = "override"
+	VersionedKindPackageProfile  VersionedKind = "package_profile"
+	VersionedKindPackageRegistry VersionedKind = "package_registry"
+	VersionedKindPolicy          VersionedKind = "policy"
+	VersionedKindRole            VersionedKind = "role"
+)
+
+// Valid indicates whether the value is a known member of the VersionedKind enum.
+func (e VersionedKind) Valid() bool {
+	switch e {
+	case VersionedKindCaBundle:
+		return true
+	case VersionedKindEgressSet:
+		return true
+	case VersionedKindGroup:
+		return true
+	case VersionedKindOverride:
+		return true
+	case VersionedKindPackageProfile:
+		return true
+	case VersionedKindPackageRegistry:
+		return true
+	case VersionedKindPolicy:
+		return true
+	case VersionedKindRole:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListAuditEventsParamsOutcome.
 const (
 	ListAuditEventsParamsOutcomeDenied  ListAuditEventsParamsOutcome = "denied"
@@ -843,6 +879,114 @@ func (e ImportGroupMembersJSONBodyFormat) Valid() bool {
 	case ImportGroupMembersJSONBodyFormatCsv:
 		return true
 	case ImportGroupMembersJSONBodyFormatList:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListObjectVersionsParamsKind.
+const (
+	ListObjectVersionsParamsKindCaBundle        ListObjectVersionsParamsKind = "ca_bundle"
+	ListObjectVersionsParamsKindEgressSet       ListObjectVersionsParamsKind = "egress_set"
+	ListObjectVersionsParamsKindGroup           ListObjectVersionsParamsKind = "group"
+	ListObjectVersionsParamsKindOverride        ListObjectVersionsParamsKind = "override"
+	ListObjectVersionsParamsKindPackageProfile  ListObjectVersionsParamsKind = "package_profile"
+	ListObjectVersionsParamsKindPackageRegistry ListObjectVersionsParamsKind = "package_registry"
+	ListObjectVersionsParamsKindPolicy          ListObjectVersionsParamsKind = "policy"
+	ListObjectVersionsParamsKindRole            ListObjectVersionsParamsKind = "role"
+)
+
+// Valid indicates whether the value is a known member of the ListObjectVersionsParamsKind enum.
+func (e ListObjectVersionsParamsKind) Valid() bool {
+	switch e {
+	case ListObjectVersionsParamsKindCaBundle:
+		return true
+	case ListObjectVersionsParamsKindEgressSet:
+		return true
+	case ListObjectVersionsParamsKindGroup:
+		return true
+	case ListObjectVersionsParamsKindOverride:
+		return true
+	case ListObjectVersionsParamsKindPackageProfile:
+		return true
+	case ListObjectVersionsParamsKindPackageRegistry:
+		return true
+	case ListObjectVersionsParamsKindPolicy:
+		return true
+	case ListObjectVersionsParamsKindRole:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetObjectVersionParamsKind.
+const (
+	GetObjectVersionParamsKindCaBundle        GetObjectVersionParamsKind = "ca_bundle"
+	GetObjectVersionParamsKindEgressSet       GetObjectVersionParamsKind = "egress_set"
+	GetObjectVersionParamsKindGroup           GetObjectVersionParamsKind = "group"
+	GetObjectVersionParamsKindOverride        GetObjectVersionParamsKind = "override"
+	GetObjectVersionParamsKindPackageProfile  GetObjectVersionParamsKind = "package_profile"
+	GetObjectVersionParamsKindPackageRegistry GetObjectVersionParamsKind = "package_registry"
+	GetObjectVersionParamsKindPolicy          GetObjectVersionParamsKind = "policy"
+	GetObjectVersionParamsKindRole            GetObjectVersionParamsKind = "role"
+)
+
+// Valid indicates whether the value is a known member of the GetObjectVersionParamsKind enum.
+func (e GetObjectVersionParamsKind) Valid() bool {
+	switch e {
+	case GetObjectVersionParamsKindCaBundle:
+		return true
+	case GetObjectVersionParamsKindEgressSet:
+		return true
+	case GetObjectVersionParamsKindGroup:
+		return true
+	case GetObjectVersionParamsKindOverride:
+		return true
+	case GetObjectVersionParamsKindPackageProfile:
+		return true
+	case GetObjectVersionParamsKindPackageRegistry:
+		return true
+	case GetObjectVersionParamsKindPolicy:
+		return true
+	case GetObjectVersionParamsKindRole:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RollBackObjectVersionParamsKind.
+const (
+	RollBackObjectVersionParamsKindCaBundle        RollBackObjectVersionParamsKind = "ca_bundle"
+	RollBackObjectVersionParamsKindEgressSet       RollBackObjectVersionParamsKind = "egress_set"
+	RollBackObjectVersionParamsKindGroup           RollBackObjectVersionParamsKind = "group"
+	RollBackObjectVersionParamsKindOverride        RollBackObjectVersionParamsKind = "override"
+	RollBackObjectVersionParamsKindPackageProfile  RollBackObjectVersionParamsKind = "package_profile"
+	RollBackObjectVersionParamsKindPackageRegistry RollBackObjectVersionParamsKind = "package_registry"
+	RollBackObjectVersionParamsKindPolicy          RollBackObjectVersionParamsKind = "policy"
+	RollBackObjectVersionParamsKindRole            RollBackObjectVersionParamsKind = "role"
+)
+
+// Valid indicates whether the value is a known member of the RollBackObjectVersionParamsKind enum.
+func (e RollBackObjectVersionParamsKind) Valid() bool {
+	switch e {
+	case RollBackObjectVersionParamsKindCaBundle:
+		return true
+	case RollBackObjectVersionParamsKindEgressSet:
+		return true
+	case RollBackObjectVersionParamsKindGroup:
+		return true
+	case RollBackObjectVersionParamsKindOverride:
+		return true
+	case RollBackObjectVersionParamsKindPackageProfile:
+		return true
+	case RollBackObjectVersionParamsKindPackageRegistry:
+		return true
+	case RollBackObjectVersionParamsKindPolicy:
+		return true
+	case RollBackObjectVersionParamsKindRole:
 		return true
 	default:
 		return false
@@ -1816,6 +1960,31 @@ type NotificationKind struct {
 	Muted    bool   `json:"muted"`
 }
 
+// ObjectHistory defines model for ObjectHistory.
+type ObjectHistory struct {
+	Versions []ObjectVersion `json:"versions"`
+}
+
+// ObjectVersion An immutable copy of an object after an applied change.
+type ObjectVersion struct {
+	AppliedAt time.Time `json:"applied_at"`
+
+	// AppliedBy The name of whose change it was; empty once their account is gone.
+	AppliedBy string `json:"applied_by"`
+
+	// ChangeRequest The change request that applied it; none for a change that needed no request.
+	ChangeRequest *openapi_types.UUID `json:"change_request,omitempty"`
+
+	// Content The object as its view showed it. Only on one version, never in the list.
+	Content *map[string]any `json:"content,omitempty"`
+
+	// Deleted This version is the object's deletion, and has no content.
+	Deleted bool `json:"deleted"`
+
+	// Version The object's own version number where it has one.
+	Version int `json:"version"`
+}
+
 // PackageEcosystem defines model for PackageEcosystem.
 type PackageEcosystem string
 
@@ -2524,6 +2693,15 @@ type SavePointName = string
 // SettingKey defines model for SettingKey.
 type SettingKey = string
 
+// VersionNumber defines model for VersionNumber.
+type VersionNumber = int
+
+// VersionedKind defines model for VersionedKind.
+type VersionedKind string
+
+// VersionedObject defines model for VersionedObject.
+type VersionedObject = string
+
 // ChangeProposed defines model for ChangeProposed.
 type ChangeProposed struct {
 	// ChangeRequest A change to the control plane that waits for a second person, or that
@@ -2975,6 +3153,31 @@ type DetachGroupPolicyParams struct {
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
 }
+
+// ListObjectVersionsParamsKind defines parameters for ListObjectVersions.
+type ListObjectVersionsParamsKind string
+
+// GetObjectVersionParamsKind defines parameters for GetObjectVersion.
+type GetObjectVersionParamsKind string
+
+// RollBackObjectVersionParams defines parameters for RollBackObjectVersion.
+type RollBackObjectVersionParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// RollBackObjectVersionParamsKind defines parameters for RollBackObjectVersion.
+type RollBackObjectVersionParamsKind string
 
 // DeleteOverrideParams defines parameters for DeleteOverride.
 type DeleteOverrideParams struct {
@@ -3884,6 +4087,15 @@ type ServerInterface interface {
 	// DetachGroupPolicy Take a policy off a group.
 	// (DELETE /api/admin/groups/{group}/policies/{policy})
 	DetachGroupPolicy(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, policy openapi_types.UUID, params DetachGroupPolicyParams)
+	// ListObjectVersions A versioned object's history, newest first (spec §13.2).
+	// (GET /api/admin/history/{kind}/{object})
+	ListObjectVersions(w http.ResponseWriter, r *http.Request, kind ListObjectVersionsParamsKind, object VersionedObject)
+	// GetObjectVersion One version of an object, with its content.
+	// (GET /api/admin/history/{kind}/{object}/{version})
+	GetObjectVersion(w http.ResponseWriter, r *http.Request, kind GetObjectVersionParamsKind, object VersionedObject, version VersionNumber)
+	// RollBackObjectVersion Roll an object back to an old version (spec §13.2).
+	// (POST /api/admin/history/{kind}/{object}/{version}/rollback)
+	RollBackObjectVersion(w http.ResponseWriter, r *http.Request, kind RollBackObjectVersionParamsKind, object VersionedObject, version VersionNumber, params RollBackObjectVersionParams)
 	// ListIglooOrphans Containers tagged iglu that no igloo owns.
 	// (GET /api/admin/igloos/orphans)
 	ListIglooOrphans(w http.ResponseWriter, r *http.Request)
@@ -6117,6 +6329,172 @@ func (siw *ServerInterfaceWrapper) DetachGroupPolicy(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DetachGroupPolicy(w, r, group, policy, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListObjectVersions operation middleware
+func (siw *ServerInterfaceWrapper) ListObjectVersions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "kind" -------------
+	var kind ListObjectVersionsParamsKind
+
+	err = runtime.BindStyledParameterWithOptions("simple", "kind", r.PathValue("kind"), &kind, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "object" -------------
+	var object VersionedObject
+
+	err = runtime.BindStyledParameterWithOptions("simple", "object", r.PathValue("object"), &object, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "object", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListObjectVersions(w, r, kind, object)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetObjectVersion operation middleware
+func (siw *ServerInterfaceWrapper) GetObjectVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "kind" -------------
+	var kind GetObjectVersionParamsKind
+
+	err = runtime.BindStyledParameterWithOptions("simple", "kind", r.PathValue("kind"), &kind, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "object" -------------
+	var object VersionedObject
+
+	err = runtime.BindStyledParameterWithOptions("simple", "object", r.PathValue("object"), &object, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "object", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "version" -------------
+	var version VersionNumber
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version", r.PathValue("version"), &version, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetObjectVersion(w, r, kind, object, version)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RollBackObjectVersion operation middleware
+func (siw *ServerInterfaceWrapper) RollBackObjectVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "kind" -------------
+	var kind RollBackObjectVersionParamsKind
+
+	err = runtime.BindStyledParameterWithOptions("simple", "kind", r.PathValue("kind"), &kind, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "object" -------------
+	var object VersionedObject
+
+	err = runtime.BindStyledParameterWithOptions("simple", "object", r.PathValue("object"), &object, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "object", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "version" -------------
+	var version VersionNumber
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version", r.PathValue("version"), &version, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RollBackObjectVersionParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RollBackObjectVersion(w, r, kind, object, version, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9656,6 +10034,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/change-requests/{change}/reject", wrapper.RejectChangeRequest)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/change-requests/{change}/review", wrapper.ReviewChangeRequest)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/change-requests/{change}/withdraw", wrapper.WithdrawChangeRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/history/{kind}/{object}", wrapper.ListObjectVersions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/history/{kind}/{object}/{version}", wrapper.GetObjectVersion)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/history/{kind}/{object}/{version}/rollback", wrapper.RollBackObjectVersion)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/overrides/{user}", wrapper.DeleteOverride)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/overrides/{user}", wrapper.GetOverride)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/overrides/{user}", wrapper.PutOverride)
@@ -12803,6 +13184,246 @@ func (response DetachGroupPolicy404JSONResponse) VisitDetachGroupPolicyResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListObjectVersionsRequestObject struct {
+	Kind   ListObjectVersionsParamsKind `json:"kind"`
+	Object VersionedObject              `json:"object"`
+}
+
+type ListObjectVersionsResponseObject interface {
+	VisitListObjectVersionsResponse(w http.ResponseWriter) error
+}
+
+type ListObjectVersions200JSONResponse ObjectHistory
+
+func (response ListObjectVersions200JSONResponse) VisitListObjectVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListObjectVersions401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListObjectVersions401JSONResponse) VisitListObjectVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListObjectVersions403JSONResponse Error
+
+func (response ListObjectVersions403JSONResponse) VisitListObjectVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListObjectVersions404JSONResponse Error
+
+func (response ListObjectVersions404JSONResponse) VisitListObjectVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetObjectVersionRequestObject struct {
+	Kind    GetObjectVersionParamsKind `json:"kind"`
+	Object  VersionedObject            `json:"object"`
+	Version VersionNumber              `json:"version"`
+}
+
+type GetObjectVersionResponseObject interface {
+	VisitGetObjectVersionResponse(w http.ResponseWriter) error
+}
+
+type GetObjectVersion200JSONResponse ObjectVersion
+
+func (response GetObjectVersion200JSONResponse) VisitGetObjectVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetObjectVersion401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetObjectVersion401JSONResponse) VisitGetObjectVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetObjectVersion403JSONResponse Error
+
+func (response GetObjectVersion403JSONResponse) VisitGetObjectVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetObjectVersion404JSONResponse Error
+
+func (response GetObjectVersion404JSONResponse) VisitGetObjectVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RollBackObjectVersionRequestObject struct {
+	Kind    RollBackObjectVersionParamsKind `json:"kind"`
+	Object  VersionedObject                 `json:"object"`
+	Version VersionNumber                   `json:"version"`
+	Params  RollBackObjectVersionParams
+}
+
+type RollBackObjectVersionResponseObject interface {
+	VisitRollBackObjectVersionResponse(w http.ResponseWriter) error
+}
+
+type RollBackObjectVersion200JSONResponse map[string]any
+
+func (response RollBackObjectVersion200JSONResponse) VisitRollBackObjectVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RollBackObjectVersion202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response RollBackObjectVersion202JSONResponse) VisitRollBackObjectVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RollBackObjectVersion401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RollBackObjectVersion401JSONResponse) VisitRollBackObjectVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RollBackObjectVersion403JSONResponse Error
+
+func (response RollBackObjectVersion403JSONResponse) VisitRollBackObjectVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RollBackObjectVersion404JSONResponse Error
+
+func (response RollBackObjectVersion404JSONResponse) VisitRollBackObjectVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RollBackObjectVersion409JSONResponse Error
+
+func (response RollBackObjectVersion409JSONResponse) VisitRollBackObjectVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RollBackObjectVersion422JSONResponse Error
+
+func (response RollBackObjectVersion422JSONResponse) VisitRollBackObjectVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -19541,6 +20162,15 @@ type StrictServerInterface interface {
 	// DetachGroupPolicy Take a policy off a group.
 	// (DELETE /api/admin/groups/{group}/policies/{policy})
 	DetachGroupPolicy(ctx context.Context, request DetachGroupPolicyRequestObject) (DetachGroupPolicyResponseObject, error)
+	// ListObjectVersions A versioned object's history, newest first (spec §13.2).
+	// (GET /api/admin/history/{kind}/{object})
+	ListObjectVersions(ctx context.Context, request ListObjectVersionsRequestObject) (ListObjectVersionsResponseObject, error)
+	// GetObjectVersion One version of an object, with its content.
+	// (GET /api/admin/history/{kind}/{object}/{version})
+	GetObjectVersion(ctx context.Context, request GetObjectVersionRequestObject) (GetObjectVersionResponseObject, error)
+	// RollBackObjectVersion Roll an object back to an old version (spec §13.2).
+	// (POST /api/admin/history/{kind}/{object}/{version}/rollback)
+	RollBackObjectVersion(ctx context.Context, request RollBackObjectVersionRequestObject) (RollBackObjectVersionResponseObject, error)
 	// ListIglooOrphans Containers tagged iglu that no igloo owns.
 	// (GET /api/admin/igloos/orphans)
 	ListIglooOrphans(ctx context.Context, request ListIglooOrphansRequestObject) (ListIglooOrphansResponseObject, error)
@@ -21036,6 +21666,90 @@ func (sh *strictHandler) DetachGroupPolicy(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DetachGroupPolicyResponseObject); ok {
 		if err := validResponse.VisitDetachGroupPolicyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListObjectVersions operation middleware
+func (sh *strictHandler) ListObjectVersions(w http.ResponseWriter, r *http.Request, kind ListObjectVersionsParamsKind, object VersionedObject) {
+	var request ListObjectVersionsRequestObject
+
+	request.Kind = kind
+	request.Object = object
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListObjectVersions(ctx, request.(ListObjectVersionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListObjectVersions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListObjectVersionsResponseObject); ok {
+		if err := validResponse.VisitListObjectVersionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetObjectVersion operation middleware
+func (sh *strictHandler) GetObjectVersion(w http.ResponseWriter, r *http.Request, kind GetObjectVersionParamsKind, object VersionedObject, version VersionNumber) {
+	var request GetObjectVersionRequestObject
+
+	request.Kind = kind
+	request.Object = object
+	request.Version = version
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetObjectVersion(ctx, request.(GetObjectVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetObjectVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetObjectVersionResponseObject); ok {
+		if err := validResponse.VisitGetObjectVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RollBackObjectVersion operation middleware
+func (sh *strictHandler) RollBackObjectVersion(w http.ResponseWriter, r *http.Request, kind RollBackObjectVersionParamsKind, object VersionedObject, version VersionNumber, params RollBackObjectVersionParams) {
+	var request RollBackObjectVersionRequestObject
+
+	request.Kind = kind
+	request.Object = object
+	request.Version = version
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RollBackObjectVersion(ctx, request.(RollBackObjectVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RollBackObjectVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RollBackObjectVersionResponseObject); ok {
+		if err := validResponse.VisitRollBackObjectVersionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

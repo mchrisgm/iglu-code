@@ -114,5 +114,20 @@ critical alert each day), and while emergency or bootstrap changes wait for revi
 A setting, a ceiling and a role assignment name the change request that last set
 them (`change_request_id`). A direct change, one that needed no approval, clears it.
 
-The impact analysis and the screens come in the next parts of this feature
-(STATUS.md, row 7).
+## History and roll back
+
+Every applied change to a policy, egress set, package registry, CA bundle, package
+profile, role, group or user override keeps an immutable version of the object as
+the change left it: with or without a change request, and a deletion too. A
+version number follows the object's own, so "policy Dev-Standard v7" means the same
+thing on the policy, its history and an igloo's explanation.
+
+`GET /api/admin/history/{kind}/{id}` lists the versions and
+`GET /api/admin/history/{kind}/{id}/{version}` returns one with its content. Seeing
+them needs `policies.read` and the right to see the object. Rolling back
+(`POST …/{version}/rollback`) sends the old content to the object's own change
+route, as you and with your reason, so it is checked and approved like the same
+edit made by hand. A deleted object cannot be rolled back: create it again.
+
+The History tab, settings' history and the policy versions igloos record come in
+the next parts of this feature (STATUS.md, row 7).

@@ -682,6 +682,20 @@ spec §13.1).
 | `one` | `boolean` | no | Primary key, always `true`. |
 | `bootstrap_ended_at` | `timestamptz` | no | When a second person could first approve. |
 
+### `object_versions`
+
+An immutable copy of a versioned object after each applied change (migration
+`00102`, spec §13.2, D-207). A trigger refuses every update and delete, except
+clearing `applied_by` when that user is deleted.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `object_type`, `object_id`, `version` | `text`, `text`, `integer` | no | Primary key. `version` is the object's own version number where it has one, otherwise the next. |
+| `json` | `jsonb` | yes | The object as its view showed it after the change; null for the version a delete made. |
+| `change_request_id` | `uuid` | yes | The change request that applied it; null for a change that needed none. References `change_requests`. |
+| `applied_by` | `uuid` | yes | Whose change it was. References `users`, set to null if the user is deleted. |
+| `applied_at` | `timestamptz` | no | When it applied. |
+
 ## Internal
 
 ### `first_start_imports`

@@ -99,6 +99,12 @@ var adminOperations = map[string]roles.Permission{
 	"ApproveChangeRequest":  "changes.approve",
 	"RejectChangeRequest":   "changes.approve",
 	"ReviewChangeRequest":   "changes.approve",
+	// History is shown only with the right to see the object as well, and a
+	// roll back is sent to the object's change route, which checks its own
+	// permission (D-207).
+	"ListObjectVersions":    "policies.read",
+	"GetObjectVersion":      "policies.read",
+	"RollBackObjectVersion": "policies.read",
 
 	// Policy editors choose egress sets, which hold only domain names.
 	"ListEgressSets":  "policies.read",
@@ -136,7 +142,8 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListPolicies": true, "GetPolicy": true, "ListEgressSets": true, "GetEgressSet": true,
 	"ListPackageRegistries": true, "GetPackageRegistry": true, "ListCABundles": true, "GetCABundle": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
-	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true}
+	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
+	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true}
 
 // ownerOperations are what owning a group opens without any role (spec
 // §5.1): seeing the group and the groups below it (false), and managing the

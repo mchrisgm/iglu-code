@@ -2518,6 +2518,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/history/{kind}/{object}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A versioned object's history, newest first (spec §13.2).
+         * @description Every applied change to a versioned object keeps a copy of it. Needs
+         *     `policies.read`, and, while the object exists, the right to see it.
+         *     A deleted object's versions stay listed, ending with its deletion.
+         *     404 `not_found` for a kind Iglu keeps no history of.
+         */
+        get: operations["listObjectVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/history/{kind}/{object}/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One version of an object, with its content.
+         * @description Who may see it as for the history. 404 `not_found` when there is no such version.
+         */
+        get: operations["getObjectVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/history/{kind}/{object}/{version}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Roll an object back to an old version (spec §13.2).
+         * @description Sends the version's content to the object's own change route, as the
+         *     caller and with their reason and emergency headers. That route checks
+         *     their permission and answers as it would for the same edit made by
+         *     hand: the object after the change, or 202 with the change request
+         *     that now waits for a second person, or its own refusals (for example
+         *     422 `reason_required`). 409 `deleted` when the object no longer
+         *     exists or the version is its deletion.
+         */
+        post: operations["rollBackObjectVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/overrides/{user}": {
         parameters: {
             query?: never;
@@ -3531,6 +3600,29 @@ export interface components {
         };
         /** @enum {string} */
         ChangeRequestStatus: "pending" | "approved" | "rejected" | "applied" | "expired" | "withdrawn";
+        ObjectHistory: {
+            versions: components["schemas"]["ObjectVersion"][];
+        };
+        /** @description An immutable copy of an object after an applied change. */
+        ObjectVersion: {
+            /** @description The object's own version number where it has one. */
+            version: number;
+            /** @description This version is the object's deletion, and has no content. */
+            deleted: boolean;
+            /** Format: date-time */
+            applied_at: string;
+            /** @description The name of whose change it was; empty once their account is gone. */
+            applied_by: string;
+            /**
+             * Format: uuid
+             * @description The change request that applied it; none for a change that needed no request.
+             */
+            change_request?: string;
+            /** @description The object as its view showed it. Only on one version, never in the list. */
+            content?: {
+                [key: string]: unknown;
+            };
+        };
         /**
          * @description A change to the control plane that waits for a second person, or that
          *     applied and is kept for the record (spec §13.1).
@@ -4038,6 +4130,10 @@ export interface components {
          *     organisation may (403 `forbidden`), and only with a reason.
          */
         ChangeEmergency: boolean;
+        VersionedKind: "policy" | "egress_set" | "package_registry" | "ca_bundle" | "package_profile" | "role" | "group" | "override";
+        /** @description The object's id (for an override, the person's). */
+        VersionedObject: string;
+        VersionNumber: number;
         ChangeRequestId: string;
         IglooId: string;
         SavePointName: string;
@@ -8270,6 +8366,110 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listObjectVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["parameters"]["VersionedKind"];
+                /** @description The object's id (for an override, the person's). */
+                object: components["parameters"]["VersionedObject"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions, without their content. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObjectHistory"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getObjectVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["parameters"]["VersionedKind"];
+                /** @description The object's id (for an override, the person's). */
+                object: components["parameters"]["VersionedObject"];
+                version: components["parameters"]["VersionNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObjectVersion"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    rollBackObjectVersion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                kind: components["parameters"]["VersionedKind"];
+                /** @description The object's id (for an override, the person's). */
+                object: components["parameters"]["VersionedObject"];
+                version: components["parameters"]["VersionNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The object after the change, as its change route returns it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     getOverride: {

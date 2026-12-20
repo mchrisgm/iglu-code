@@ -412,6 +412,40 @@ func (q *Queries) InsertChangeRequest(ctx context.Context, arg InsertChangeReque
 	return id, err
 }
 
+const insertObjectVersion = `-- name: InsertObjectVersion :one
+INSERT INTO object_versions (object_type, object_id, version, json, change_request_id, applied_by)
+SELECT $1::text, $2::text,
+       GREATEST(CASE WHEN jsonb_typeof($3::jsonb -> 'version') = 'number'
+                     THEN ($3::jsonb ->> 'version')::numeric::integer ELSE 0 END,
+                coalesce(max(v.version), 0) + 1),
+       $3::jsonb, $4::uuid, $5::uuid
+FROM object_versions v WHERE v.object_type = $1::text AND v.object_id = $2::text
+RETURNING version
+`
+
+type InsertObjectVersionParams struct {
+	ObjectType      string
+	ObjectID        string
+	Json            []byte
+	ChangeRequestID pgtype.UUID
+	AppliedBy       pgtype.UUID
+}
+
+// Keeps a copy of an object after an applied change (spec §13.2). The number
+// is the object's own version when it carries one, else the next.
+func (q *Queries) InsertObjectVersion(ctx context.Context, arg InsertObjectVersionParams) (int32, error) {
+	row := q.db.QueryRow(ctx, insertObjectVersion,
+		arg.ObjectType,
+		arg.ObjectID,
+		arg.Json,
+		arg.ChangeRequestID,
+		arg.AppliedBy,
+	)
+	var version int32
+	err := row.Scan(&version)
+	return version, err
+}
+
 const lockChangeRequest = `-- name: LockChangeRequest :one
 SELECT id, author_id, author_provider, kind, target_id, operation, method, path, body, before_json, after_json, reason, impact_json, status, mode, stale_reason, created_at, expires_at, decided_by, decided_at, decision_comment, applied_at, reviewed_by, reviewed_at, review_comment FROM change_requests WHERE id = $1 FOR UPDATE
 `
@@ -489,6 +523,88 @@ func (q *Queries) MarkOtherChangeRequestsStale(ctx context.Context, arg MarkOthe
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const objectVersion = `-- name: ObjectVersion :one
+SELECT v.version, v.json, v.change_request_id, v.applied_at,
+       coalesce(u.display_name, '')::text AS applied_by_name
+FROM object_versions v LEFT JOIN users u ON u.id = v.applied_by
+WHERE v.object_type = $1 AND v.object_id = $2 AND v.version = $3
+`
+
+type ObjectVersionParams struct {
+	ObjectType string
+	ObjectID   string
+	Version    int32
+}
+
+type ObjectVersionRow struct {
+	Version         int32
+	Json            []byte
+	ChangeRequestID pgtype.UUID
+	AppliedAt       pgtype.Timestamptz
+	AppliedByName   string
+}
+
+func (q *Queries) ObjectVersion(ctx context.Context, arg ObjectVersionParams) (ObjectVersionRow, error) {
+	row := q.db.QueryRow(ctx, objectVersion, arg.ObjectType, arg.ObjectID, arg.Version)
+	var i ObjectVersionRow
+	err := row.Scan(
+		&i.Version,
+		&i.Json,
+		&i.ChangeRequestID,
+		&i.AppliedAt,
+		&i.AppliedByName,
+	)
+	return i, err
+}
+
+const objectVersions = `-- name: ObjectVersions :many
+SELECT v.version, (v.json IS NULL)::boolean AS deleted, v.change_request_id, v.applied_at,
+       coalesce(u.display_name, '')::text AS applied_by_name
+FROM object_versions v LEFT JOIN users u ON u.id = v.applied_by
+WHERE v.object_type = $1 AND v.object_id = $2
+ORDER BY v.version DESC
+`
+
+type ObjectVersionsParams struct {
+	ObjectType string
+	ObjectID   string
+}
+
+type ObjectVersionsRow struct {
+	Version         int32
+	Deleted         bool
+	ChangeRequestID pgtype.UUID
+	AppliedAt       pgtype.Timestamptz
+	AppliedByName   string
+}
+
+// An object's history, newest first, with who applied each version.
+func (q *Queries) ObjectVersions(ctx context.Context, arg ObjectVersionsParams) ([]ObjectVersionsRow, error) {
+	rows, err := q.db.Query(ctx, objectVersions, arg.ObjectType, arg.ObjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ObjectVersionsRow
+	for rows.Next() {
+		var i ObjectVersionsRow
+		if err := rows.Scan(
+			&i.Version,
+			&i.Deleted,
+			&i.ChangeRequestID,
+			&i.AppliedAt,
+			&i.AppliedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const reviewChangeRequest = `-- name: ReviewChangeRequest :execrows
