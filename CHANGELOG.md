@@ -429,3 +429,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   templates with pinned, hash-checked downloads and writes their manifest and SBOM;
   `scripts/scan-template.sh` scans them with Trivy or Grype, and `--all` with
   `scripts/import-scan-ssh.sh` gives a nightly rescan into Iglu.
+- **Admin → Templates** lists template versions with their status and scan findings, and
+  lets catalogue admins make a version current, deprecate it or block it.
