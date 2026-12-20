@@ -79,6 +79,10 @@ In every mode:
   default); more are refused as `too_many_connections`. Its connections share
   `EGRESS_MBPS_PER_IGLOO` megabits per second (50 by default), both directions
   together.
+- Open connections are checked again every 30 seconds (the `egress-recheck` worker).
+  One the igloo may no longer make, because its settings or its owner's entitlements
+  changed or it stopped, was quarantined or was deleted, is closed and audited as
+  `egress.deny` with the reason.
 
 Every refusal is logged and written to the audit log as `egress.deny`, with the
 igloo, its owner, the host, the port and the reason (`blocklisted`,

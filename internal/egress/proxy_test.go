@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -26,6 +27,9 @@ type harness struct {
 	dialed []string
 	denied []string
 	usage  *Usage
+	p      *Proxy
+	// domains is what the igloo is allowed now; a test may change it.
+	domains []string
 }
 
 func newHarness(t *testing.T, upstream string, addrs ...string) *harness {
@@ -34,7 +38,7 @@ func newHarness(t *testing.T, upstream string, addrs ...string) *harness {
 
 func newLimitedHarness(t *testing.T, maxConns int, upstream string, addrs ...string) *harness {
 	t.Helper()
-	h := &harness{usage: &Usage{}}
+	h := &harness{usage: &Usage{}, domains: []string{"allowed.example", "allowed.example:80", "missing.example"}}
 	p := &Proxy{
 		MaxConns: maxConns,
 		Usage:    h.usage,
@@ -42,7 +46,9 @@ func newLimitedHarness(t *testing.T, maxConns int, upstream string, addrs ...str
 			if !src.IsLoopback() {
 				return Igloo{}, ErrUnknownIgloo
 			}
-			return Igloo{ID: "igloo-1", Owner: "user-1", Rules: Rules{Mode: "allowlist", Domains: []string{"allowed.example", "allowed.example:80", "missing.example"}}}, nil
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			return Igloo{ID: "igloo-1", Owner: "user-1", Rules: Rules{Mode: "allowlist", Domains: h.domains}}, nil
 		},
 		Resolve: func(_ context.Context, host string) ([]netip.Addr, error) {
 			if host == "missing.example" {
@@ -67,6 +73,7 @@ func newLimitedHarness(t *testing.T, maxConns int, upstream string, addrs ...str
 			h.mu.Unlock()
 		},
 	}
+	h.p = p
 	h.proxy = httptest.NewServer(p)
 	t.Cleanup(h.proxy.Close)
 	return h
@@ -283,5 +290,41 @@ func TestAnIglooHasAConnectionLimit(t *testing.T) {
 			t.Fatalf("after closing: %d", status)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestAnOpenTunnelEndsWhenItIsNoLongerAllowed(t *testing.T) {
+	h := newHarness(t, echoServer(t), "93.184.216.34")
+	kept, keptReader, status := h.connect(t, "allowed.example:443")
+	if status != http.StatusOK {
+		t.Fatalf("status %d", status)
+	}
+	// Still allowed: the recheck leaves it alone.
+	if err := h.p.Recheck(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fmt.Fprint(kept, "ping\n"); err != nil {
+		t.Fatal(err)
+	}
+	if line, err := keptReader.ReadString('\n'); err != nil || line != "ping\n" {
+		t.Fatalf("echo %q, %v", line, err)
+	}
+
+	// The settings change: the next recheck ends it, and says why.
+	h.mu.Lock()
+	h.domains = []string{"other.example"}
+	h.mu.Unlock()
+	if err := h.p.Recheck(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	_ = kept.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := keptReader.ReadString('\n'); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("the tunnel is still open: %v", err)
+	}
+	h.mu.Lock()
+	denied := strings.Join(h.denied, ";")
+	h.mu.Unlock()
+	if !strings.Contains(denied, "igloo-1 allowed.example:443 not_allowed") {
+		t.Errorf("denied %q, want the ended tunnel recorded", denied)
 	}
 }

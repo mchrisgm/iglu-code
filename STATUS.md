@@ -4,7 +4,7 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 2c3, ending open tunnels when the settings stop allowing them.
+**Next task:** P1 row 2d, the agent's proxy variables, README limits, host nftables and gateway docs, `scripts/verify-network.sh`.
 
 ## Open pull requests
 
@@ -368,7 +368,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 2c | Allow aggregation per igloo, host and minute with byte counts; connection and bandwidth limits | §7.5 | in progress (D-159) |
 | 2c1 | Allow aggregation per igloo, host and minute with bytes each way | §7.5 | done (#169) |
 | 2c2 | Per-igloo connection limit (200) and bandwidth limit (`EGRESS_MBPS_PER_IGLOO`) (D-160) | §7.5 | in review |
-| 2c3 | Open tunnels end when the igloo's settings, entitlements or state stop allowing them | §7.5 | next |
+| 2c3 | Open tunnels end when the igloo's settings, entitlements or state stop allowing them (D-161) | §7.5 | in review |
 | 2d | The agent's proxy variables, README limits, host nftables and gateway config, `scripts/verify-network.sh` | §7.2, §7.5, §7.7 | |
 | 3 | Package registries and mirrors through the proxy | §9 | |
 | 4 | Key Vault secrets and personal secrets | §12.10 | |
