@@ -1155,20 +1155,25 @@ func (q *Queries) ReconcileTargets(ctx context.Context) ([]ReconcileTargetsRow, 
 }
 
 const registerTemplate = `-- name: RegisterTemplate :exec
-INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version,
+    package_manifest_json, sbom_ref, sbom_json)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+    $10, $11, $12)
 `
 
 type RegisterTemplateParams struct {
-	ID           string
-	Version      string
-	Name         string
-	Description  string
-	Flavour      string
-	Vmid         int32
-	BuildID      string
-	EnrolKeyHash []byte
-	AgentVersion string
+	ID                  string
+	Version             string
+	Name                string
+	Description         string
+	Flavour             string
+	Vmid                int32
+	BuildID             string
+	EnrolKeyHash        []byte
+	AgentVersion        string
+	PackageManifestJson []byte
+	SbomRef             string
+	SbomJson            []byte
 }
 
 // Registers a built template version with its enrolment key (spec §12.7).
@@ -1183,6 +1188,9 @@ func (q *Queries) RegisterTemplate(ctx context.Context, arg RegisterTemplatePara
 		arg.BuildID,
 		arg.EnrolKeyHash,
 		arg.AgentVersion,
+		arg.PackageManifestJson,
+		arg.SbomRef,
+		arg.SbomJson,
 	)
 	return err
 }

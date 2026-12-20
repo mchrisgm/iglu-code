@@ -398,3 +398,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - `iglu-admin template import-scan` stores the summary of a Trivy scan of a template
   version. A fixable finding at `templates.vuln_block_severity` (default critical) or
   worse marks the version deprecated and tells the template admins.
+- `iglu-admin template register --manifest --sbom` imports a build's package manifest
+  and CycloneDX SBOM, deriving the SBOM from the manifest when there is none.
+  `import-scan` reads Grype reports as well as Trivy's.
+- `scripts/build-template.sh` builds the `base`, `python-data` and `data-plus` LXC
+  templates with pinned, hash-checked downloads and writes their manifest and SBOM;
+  `scripts/scan-template.sh` scans them with Trivy or Grype, and `--all` with
+  `scripts/import-scan-ssh.sh` gives a nightly rescan into Iglu.
