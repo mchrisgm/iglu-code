@@ -17,6 +17,13 @@ people inside them.
   node, or to igloos over 80% CPU or idle for more than 2 hours. Only the rows on screen
   are drawn, so a few thousand igloos scroll smoothly. On a phone the table scrolls
   sideways.
+- **Details**: each row's **Details** button opens the igloo in a panel: its owner and
+  group, template and node, CPU, memory, disk and network for the last hour, day or week
+  (from Proxmox, once a minute), disk usage by folder, and what happened to it. From
+  there you can **Start**, **Stop** or **Save and stop** it (`igloos.control` for the
+  owner, and a sign-in from the last few minutes), or **Message the owner**: they get a
+  notice with your name and the text, linked to the igloo, and you are told if they muted
+  these messages. Each action is in the audit log.
 - **Events**: status changes as they happen, newest first.
 - The line under the title says how the page is connected (live, streaming or polling)
   and when the numbers were sampled. When Proxmox cannot be read it says so and keeps

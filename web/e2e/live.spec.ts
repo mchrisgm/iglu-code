@@ -132,6 +132,64 @@ test('views keep filters, sort and columns, and the current view exports as CSV'
   await expect(table.getByRole('columnheader', { name: 'Kind' })).toHaveCount(1)
 })
 
+test('the detail drawer shows an igloo and acts on it', async ({ page }, testInfo) => {
+  // Played back like the table: the actions' own endpoints are covered by the server's tests.
+  await playBack(page)
+  const id = '3e0c1a52-0000-4000-8000-000000000001'
+  const sent: string[] = []
+  const minutes = Array.from({ length: 30 }, (_, i) => new Date(Date.parse('2026-12-20T10:00:00Z') + i * 60_000).toISOString())
+  await page.route(`**/api/igloos/${id}/graphs*`, (route) =>
+    route.fulfill({
+      json: {
+        timeframe: 'hour',
+        storageOnly: false,
+        points: minutes.map((time, i) => ({ time, cpu: 0.4 + 0.3 * Math.sin(i / 4), cores: 2, memory: 1.5 * 2 ** 30, memoryMax: 4 * 2 ** 30, disk: 6e9, diskMax: 2e10, netIn: 4e4, netOut: 8e3, diskRead: 1e5, diskWrite: 2e5 })),
+      },
+    }),
+  )
+  await page.route(`**/api/igloos/${id}/timeline*`, (route) => route.fulfill({ json: { events: [{ id: 2, at: minutes[20], kind: 'started' }, { at: minutes[0], kind: 'created' }] } }))
+  await page.route(`**/api/igloos/${id}/disk-usage`, (route) =>
+    route.fulfill({ json: { checked: true, path: '/home/dev/work', folders: [{ name: 'data', bytes: 3e9 }, { name: 'notebooks', bytes: 4e8 }], restBytes: 1e8, complete: true, measuredAt: minutes[29] } }),
+  )
+  await page.route(`**/api/admin/igloos/${id}/message`, (route) => {
+    sent.push(route.request().postData() ?? '')
+    return route.fulfill({ json: { delivered: true } })
+  })
+  await page.route(`**/api/igloos/${id}/stop`, (route) => {
+    sent.push(`stop ${route.request().headers()['idempotency-key'] ? 'keyed' : 'unkeyed'}`)
+    return route.fulfill({ status: 202, json: {} })
+  })
+  await openLive(page)
+
+  const row = page.getByRole('table', { name: 'Igloos' }).getByRole('row').filter({ has: page.getByRole('link', { name: 'pricing-model' }) })
+  await row.getByRole('button', { name: 'Details and actions for pricing-model' }).click()
+  const drawer = page.getByRole('dialog', { name: 'pricing-model' })
+  await expect(drawer).toContainText('Maya Moore (Rates)')
+  await expect(drawer.getByRole('heading', { name: 'CPU', exact: true })).toBeVisible()
+  await expect(drawer.getByRole('list', { name: 'Largest folders' })).toContainText('data')
+  await expect(drawer.getByRole('list', { name: 'Events, newest first' }).getByRole('listitem').last()).toContainText('Created')
+  await expect(drawer.getByRole('button', { name: 'Start' })).toHaveCount(0)
+
+  await drawer.getByRole('button', { name: 'Message the owner' }).click()
+  await drawer.getByRole('textbox', { name: 'Message' }).fill('This node restarts at 6 pm. Please save your work.')
+  await drawer.getByRole('button', { name: 'Send' }).click()
+  await expect(drawer.getByRole('status')).toContainText('Maya Moore has your message.')
+
+  await drawer.getByRole('group', { name: 'Actions' }).getByRole('button', { name: 'Stop', exact: true }).click()
+  const confirm = drawer.getByRole('region', { name: 'Stop pricing-model?' })
+  await expect(confirm).toContainText('Its disk is kept')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/live-drawer-${testInfo.project.name}.png` })
+  await confirm.getByRole('button', { name: 'Stop', exact: true }).click()
+  await expect(drawer.getByRole('status')).toContainText('Stopping pricing-model')
+  expect(sent).toEqual(['{"text":"This node restarts at 6 pm. Please save your work."}', 'stop keyed'])
+
+  await drawer.getByRole('button', { name: 'Close' }).click()
+  await expect(drawer).toBeHidden()
+})
+
 test('the live console is closed to people without ops.live.view', async ({ page }) => {
   await signInAs(page, 'Microsoft', 'Erin Evans') // viewer: admin pages, but not this one
   await page.goto('/admin/live')

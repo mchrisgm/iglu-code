@@ -1721,6 +1721,52 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /api/admin/igloos/{id}/message:
+    post:
+      operationId: sendIglooMessage
+      summary: Send an igloo's owner an in-app message.
+      description: |
+        A row action of the live console (spec §19.5). Needs `igloos.control`
+        for the owner's part of the organisation. The owner gets a notice
+        linking to the igloo, with the text as written and the sender's name;
+        `delivered` is false when they muted these messages or cannot sign
+        in. Audited as `igloo.message` with the text.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+      responses:
+        "200":
+          description: The message was sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [delivered]
+                properties:
+                  delivered:
+                    type: boolean
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/orphans:
     get:
       operationId: listIglooOrphans
