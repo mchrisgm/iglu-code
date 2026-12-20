@@ -11,6 +11,35 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addStatusMinute = `-- name: AddStatusMinute :exec
+INSERT INTO status_days (day, component, name, minutes, degraded, outage, maintenance)
+SELECT $1::date, c, n, 1, (s = 'degraded')::int, (s = 'outage')::int, (s = 'maintenance')::int
+FROM (SELECT unnest($2::text[]) AS c, unnest($3::text[]) AS n, unnest($4::text[]) AS s) AS t
+ON CONFLICT (day, component) DO UPDATE SET name = EXCLUDED.name,
+    minutes = status_days.minutes + 1,
+    degraded = status_days.degraded + EXCLUDED.degraded,
+    outage = status_days.outage + EXCLUDED.outage,
+    maintenance = status_days.maintenance + EXCLUDED.maintenance
+`
+
+type AddStatusMinuteParams struct {
+	Day        pgtype.Date
+	Components []string
+	Names      []string
+	States     []string
+}
+
+// One measured minute for each component (spec §19.6).
+func (q *Queries) AddStatusMinute(ctx context.Context, arg AddStatusMinuteParams) error {
+	_, err := q.db.Exec(ctx, addStatusMinute,
+		arg.Day,
+		arg.Components,
+		arg.Names,
+		arg.States,
+	)
+	return err
+}
+
 const clearStatusOverride = `-- name: ClearStatusOverride :execrows
 DELETE FROM status_overrides WHERE component = $1
 `
@@ -21,6 +50,77 @@ func (q *Queries) ClearStatusOverride(ctx context.Context, component string) (in
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteStatusDaysBefore = `-- name: DeleteStatusDaysBefore :execrows
+DELETE FROM status_days WHERE day < $1::date
+`
+
+func (q *Queries) DeleteStatusDaysBefore(ctx context.Context, before pgtype.Date) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteStatusDaysBefore, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const firstStatusDay = `-- name: FirstStatusDay :one
+SELECT coalesce(min(day), current_date)::date FROM status_days
+`
+
+func (q *Queries) FirstStatusDay(ctx context.Context) (pgtype.Date, error) {
+	row := q.db.QueryRow(ctx, firstStatusDay)
+	var column_1 pgtype.Date
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const insertStatusIncident = `-- name: InsertStatusIncident :one
+INSERT INTO status_incidents (kind, title, body, components, impact, starts_at, ends_at, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id
+`
+
+type InsertStatusIncidentParams struct {
+	Kind       string
+	Title      string
+	Body       string
+	Components []string
+	Impact     string
+	StartsAt   pgtype.Timestamptz
+	EndsAt     pgtype.Timestamptz
+	CreatedBy  pgtype.UUID
+}
+
+func (q *Queries) InsertStatusIncident(ctx context.Context, arg InsertStatusIncidentParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, insertStatusIncident,
+		arg.Kind,
+		arg.Title,
+		arg.Body,
+		arg.Components,
+		arg.Impact,
+		arg.StartsAt,
+		arg.EndsAt,
+		arg.CreatedBy,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertStatusIncidentUpdate = `-- name: InsertStatusIncidentUpdate :exec
+INSERT INTO status_incident_updates (incident_id, body, created_by) VALUES ($1, $2, $3)
+`
+
+type InsertStatusIncidentUpdateParams struct {
+	IncidentID pgtype.UUID
+	Body       string
+	CreatedBy  pgtype.UUID
+}
+
+func (q *Queries) InsertStatusIncidentUpdate(ctx context.Context, arg InsertStatusIncidentUpdateParams) error {
+	_, err := q.db.Exec(ctx, insertStatusIncidentUpdate, arg.IncidentID, arg.Body, arg.CreatedBy)
+	return err
 }
 
 const setStatusOverride = `-- name: SetStatusOverride :exec
@@ -47,6 +147,168 @@ func (q *Queries) SetStatusOverride(ctx context.Context, arg SetStatusOverridePa
 		arg.SetBy,
 	)
 	return err
+}
+
+const statusDaysSince = `-- name: StatusDaysSince :many
+SELECT day, component, name, minutes, degraded, outage, maintenance FROM status_days
+WHERE day >= $1::date ORDER BY component, day
+`
+
+func (q *Queries) StatusDaysSince(ctx context.Context, since pgtype.Date) ([]StatusDay, error) {
+	rows, err := q.db.Query(ctx, statusDaysSince, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []StatusDay
+	for rows.Next() {
+		var i StatusDay
+		if err := rows.Scan(
+			&i.Day,
+			&i.Component,
+			&i.Name,
+			&i.Minutes,
+			&i.Degraded,
+			&i.Outage,
+			&i.Maintenance,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const statusIncident = `-- name: StatusIncident :one
+SELECT id, kind, title, body, components, impact, starts_at, ends_at, resolved_at, created_at, updated_at, version
+FROM status_incidents WHERE id = $1
+`
+
+type StatusIncidentRow struct {
+	ID         pgtype.UUID
+	Kind       string
+	Title      string
+	Body       string
+	Components []string
+	Impact     string
+	StartsAt   pgtype.Timestamptz
+	EndsAt     pgtype.Timestamptz
+	ResolvedAt pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+}
+
+func (q *Queries) StatusIncident(ctx context.Context, id pgtype.UUID) (StatusIncidentRow, error) {
+	row := q.db.QueryRow(ctx, statusIncident, id)
+	var i StatusIncidentRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Title,
+		&i.Body,
+		&i.Components,
+		&i.Impact,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.ResolvedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Version,
+	)
+	return i, err
+}
+
+const statusIncidentUpdates = `-- name: StatusIncidentUpdates :many
+SELECT incident_id, body, created_at FROM status_incident_updates
+WHERE incident_id = ANY($1::uuid[])
+ORDER BY created_at, id
+`
+
+type StatusIncidentUpdatesRow struct {
+	IncidentID pgtype.UUID
+	Body       string
+	CreatedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) StatusIncidentUpdates(ctx context.Context, ids []pgtype.UUID) ([]StatusIncidentUpdatesRow, error) {
+	rows, err := q.db.Query(ctx, statusIncidentUpdates, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []StatusIncidentUpdatesRow
+	for rows.Next() {
+		var i StatusIncidentUpdatesRow
+		if err := rows.Scan(&i.IncidentID, &i.Body, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const statusIncidentsSince = `-- name: StatusIncidentsSince :many
+SELECT id, kind, title, body, components, impact, starts_at, ends_at, resolved_at, created_at, updated_at, version
+FROM status_incidents
+WHERE resolved_at IS NULL OR resolved_at >= $1::timestamptz
+ORDER BY starts_at DESC, id
+`
+
+type StatusIncidentsSinceRow struct {
+	ID         pgtype.UUID
+	Kind       string
+	Title      string
+	Body       string
+	Components []string
+	Impact     string
+	StartsAt   pgtype.Timestamptz
+	EndsAt     pgtype.Timestamptz
+	ResolvedAt pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+}
+
+// Incidents and maintenance that are open, upcoming, or ended after a time,
+// newest start first.
+func (q *Queries) StatusIncidentsSince(ctx context.Context, since pgtype.Timestamptz) ([]StatusIncidentsSinceRow, error) {
+	rows, err := q.db.Query(ctx, statusIncidentsSince, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []StatusIncidentsSinceRow
+	for rows.Next() {
+		var i StatusIncidentsSinceRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Title,
+			&i.Body,
+			&i.Components,
+			&i.Impact,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.ResolvedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const statusOverrides = `-- name: StatusOverrides :many
@@ -86,4 +348,42 @@ func (q *Queries) StatusOverrides(ctx context.Context) ([]StatusOverridesRow, er
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateStatusIncident = `-- name: UpdateStatusIncident :execrows
+UPDATE status_incidents SET title = $1, body = $2, components = $3, impact = $4,
+    starts_at = $5, ends_at = $6, resolved_at = $7,
+    updated_at = now(), version = version + 1
+WHERE id = $8 AND version = $9
+`
+
+type UpdateStatusIncidentParams struct {
+	Title       string
+	Body        string
+	Components  []string
+	Impact      string
+	StartsAt    pgtype.Timestamptz
+	EndsAt      pgtype.Timestamptz
+	ResolvedAt  pgtype.Timestamptz
+	ID          pgtype.UUID
+	ReadVersion int32
+}
+
+// Changes an incident if it is still at the version the caller read.
+func (q *Queries) UpdateStatusIncident(ctx context.Context, arg UpdateStatusIncidentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateStatusIncident,
+		arg.Title,
+		arg.Body,
+		arg.Components,
+		arg.Impact,
+		arg.StartsAt,
+		arg.EndsAt,
+		arg.ResolvedAt,
+		arg.ID,
+		arg.ReadVersion,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

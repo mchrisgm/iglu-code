@@ -80,3 +80,5 @@ changes nothing and records nothing, except a refused sign-in.
 | `igloo.message` | igloo | An admin sends an igloo's owner an in-app message from the live console. | `owner`, `text` (as sent), `delivered` (false when the owner muted these messages or cannot sign in) |
 | `status.override_set` | status_component | Someone with `status.manage` sets a component's state on the status page by hand. | `state`, `message`, `expires_at` when set |
 | `status.override_cleared` | status_component | They clear it, and the page goes back to the worked-out state. | |
+| `status.incident_create` | status_incident | Someone with `status.manage` posts an incident or schedules maintenance on the status page. | `kind`, `title`, `components`, `impact` |
+| `status.incident_change` | status_incident | They edit a post, add an update or resolve it. | `changed` (field names), `update` (whether one was added), `resolved` |

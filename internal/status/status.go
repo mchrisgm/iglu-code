@@ -44,6 +44,10 @@ type Component struct {
 	State State  `json:"state"`
 	// Message is an admin's note set with an override; empty otherwise.
 	Message string `json:"message,omitempty"`
+	// Uptime is the share of the last 90 days it was not out, in percent;
+	// nil before it was first measured. Days are those 90 days, oldest first.
+	Uptime *float64 `json:"uptime,omitempty"`
+	Days   []Day    `json:"-"`
 }
 
 // Status is the whole page.
@@ -51,6 +55,9 @@ type Status struct {
 	State      State       `json:"status"`
 	UpdatedAt  time.Time   `json:"updated_at"`
 	Components []Component `json:"components"`
+	// Active posts are in force; Upcoming is maintenance not yet started;
+	// Past ended within the last 90 days. Each is newest first.
+	Active, Upcoming, Past []Incident `json:"-"`
 }
 
 // Override is an admin's state for a component (permission status.manage).
@@ -83,7 +90,11 @@ type Sources struct {
 	// External returns, per external system, the errors and the requests
 	// counted since the process started.
 	External func() (errors, requests map[string]float64)
-	Now      func() time.Time
+	// Incidents returns posts open, upcoming or ended after since; Days the
+	// measured days since since, by component.
+	Incidents func(ctx context.Context, since time.Time) ([]Incident, error)
+	Days      func(ctx context.Context, since time.Time) (map[string][]Minutes, error)
+	Now       func() time.Time
 }
 
 // rule says what makes one component degraded or out.
@@ -244,6 +255,45 @@ func (p *Page) compute(ctx context.Context, now time.Time) (Status, error) {
 		out.Components = append(out.Components, Component{ID: fmt.Sprintf("node-%d", i+1), Name: fmt.Sprintf("Compute node %d", i+1), State: st})
 	}
 
+	var posts []Incident
+	if p.src.Incidents != nil {
+		var err error
+		if posts, err = p.src.Incidents(ctx, now.Add(-History)); err != nil && !failing["database"] {
+			return Status{}, err
+		}
+	}
+	for _, inc := range posts {
+		switch {
+		case inc.InForce(now):
+			out.Active = append(out.Active, inc)
+			for i := range out.Components {
+				c := &out.Components[i]
+				if !slices.Contains(inc.Components, c.ID) {
+					continue
+				}
+				if inc.Kind == KindMaintenance {
+					c.State = Maintenance // expected work, whatever the checks say
+				} else {
+					c.State = worse(c.State, inc.Impact)
+				}
+			}
+		case inc.Upcoming(now):
+			out.Upcoming = append(out.Upcoming, inc)
+		default:
+			out.Past = append(out.Past, inc)
+		}
+	}
+	if p.src.Days != nil {
+		first := now.UTC().Truncate(24*time.Hour).Add(-History + 24*time.Hour)
+		days, err := p.src.Days(ctx, first)
+		if err != nil && !failing["database"] {
+			return Status{}, err
+		}
+		for i := range out.Components {
+			out.Components[i].Days, out.Components[i].Uptime = history(days[out.Components[i].ID], first, now)
+		}
+	}
+
 	if p.src.Overrides != nil {
 		overrides, err := p.src.Overrides(ctx)
 		if err != nil && !failing["database"] {
@@ -264,6 +314,55 @@ func (p *Page) compute(ctx context.Context, now time.Time) (Status, error) {
 		out.State = worse(out.State, c.State)
 	}
 	return out, nil
+}
+
+// history lays measured days over the 90 days from first, and works out the
+// uptime: minutes not out over the minutes since the component was first
+// measured. A minute Iglu did not measure counts against it (Iglu was down),
+// except on the first day, which starts when measuring did.
+func history(measured []Minutes, first, now time.Time) ([]Day, *float64) {
+	today := now.UTC().Truncate(24 * time.Hour)
+	byDay := map[time.Time]Minutes{}
+	for _, m := range measured {
+		byDay[m.Day.UTC().Truncate(24*time.Hour)] = m
+	}
+	var days []Day
+	var expected, up float64
+	started := false
+	for d := first; !d.After(today); d = d.Add(24 * time.Hour) {
+		m, ok := byDay[d]
+		day := Day{Date: d}
+		if ok {
+			switch {
+			case m.Outage > 0:
+				day.State = Outage
+			case m.Degraded > 0:
+				day.State = Degraded
+			case m.Maintenance > 0:
+				day.State = Maintenance
+			default:
+				day.State = Operational
+			}
+		}
+		days = append(days, day)
+		switch {
+		case !started && !ok:
+			continue
+		case !started:
+			started = true
+			expected += float64(m.Minutes)
+		case d.Equal(today):
+			expected += max(now.Sub(today).Minutes(), float64(m.Minutes))
+		default:
+			expected += 24 * 60
+		}
+		up += float64(m.Minutes - m.Outage)
+	}
+	if expected == 0 {
+		return days, nil
+	}
+	pct := min(100, 100*up/expected)
+	return days, &pct
 }
 
 // erring records this working-out's external counters and returns the

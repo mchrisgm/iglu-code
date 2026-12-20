@@ -4829,6 +4829,30 @@ Slice 7b, on top of D-201.
   not change requests, because they change what the page says, not anyone's access.
   `DELETE` is added to the spec's `PUT` so clearing is explicit.
 
+## D-322: incidents, maintenance and history on the status page (§19.6)
+
+- **Precedence**: override, then a post in force, then the worked-out state. An open
+  incident makes its components at least as bad as its impact (degraded or outage).
+  Maintenance sets them to `maintenance` within its window whatever the checks say,
+  because failures during planned work are expected.
+- **Maintenance needs an end**, so it finishes by itself; an incident runs until resolved.
+  A resolved post is never reopened. Edits use a version (409 `stale`).
+- **Sanitised markdown is goldmark** (v1.8.8, pure Go, no dependencies) with its
+  defaults: no raw HTML, and `javascript:`, `vbscript:`, `file:` and non-image `data:`
+  links dropped (checked in its README and `html.IsDangerousURL`). An AST transformer
+  turns images into their alt text so neither the page nor its static copy loads
+  anything from elsewhere. Hand-writing a markdown subset was the alternative; a
+  well-used parser is safer than a new one.
+- **History is minutes per component per UTC day** (`status_days`), recorded by the
+  `status-history` worker each minute and kept 90 days. A day's colour is its worst
+  state with at least one minute. Uptime counts unmeasured minutes as down (Iglu was
+  not running to measure), except on a component's first day; degraded and maintenance
+  count as up. Every server records its own minute, which is right only while P1 runs
+  one server (shortcut comment).
+- **Admin → Status page** (`status.manage`) sets and clears overrides, posts, adds
+  updates and resolves. `GET /api/admin/status/overrides` was added so the screen can
+  show which states were set by hand without exposing that on the public page.
+
 ## D-400: template versions, slices and the status API (§12.7)
 
 Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1

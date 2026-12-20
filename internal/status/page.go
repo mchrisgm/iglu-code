@@ -2,11 +2,17 @@ package status
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
+	"fmt"
 	"html/template"
 	"io"
+	"math"
+	"strconv"
+	"strings"
+	"time"
 )
 
 var (
@@ -19,6 +25,20 @@ var (
 		"summary": func(s State) string { return summaries[s] },
 		"word":    func(s State) string { return words[s] },
 		"icon":    func(s State) string { return icons[s] },
+		"when":    when,
+		"date":    func(t time.Time) string { return t.UTC().Format("2 Jan 2006") },
+		"dayWord": func(s State) string { return cmp.Or(words[s], "Not measured") },
+		"uptime": func(u *float64) string {
+			if u == nil {
+				return "Not measured yet"
+			}
+			return strconv.FormatFloat(math.Floor(*u*100)/100, 'f', 2, 64) + "% up over 90 days"
+		},
+		"daysSummary": daysSummary,
+		"kindWord":    kindWord,
+		"span":        span,
+		"markdown":    Markdown,
+		"affects":     func([]string) string { return "" }, // replaced per page
 	}).Parse(pageHTML))
 
 	// StyleHash is the page's inline style for its Content-Security-Policy.
@@ -47,8 +67,26 @@ var (
 
 // Render writes the page. signedOut shows only a request to sign in.
 func Render(w io.Writer, s Status, signedOut bool) error {
+	names := map[string]string{}
+	for _, c := range s.Components {
+		names[c.ID] = c.Name
+	}
+	t, err := page.Clone()
+	if err != nil {
+		return err
+	}
+	t.Funcs(template.FuncMap{"affects": func(ids []string) string {
+		var out []string
+		for _, id := range ids {
+			out = append(out, cmp.Or(names[id], id))
+		}
+		if len(out) == 0 {
+			return "Iglu"
+		}
+		return strings.Join(out, ", ")
+	}})
 	var buf bytes.Buffer
-	err := page.Execute(&buf, struct {
+	err = t.Execute(&buf, struct {
 		CSS       template.CSS
 		Status    Status
 		SignedOut bool
@@ -58,4 +96,55 @@ func Render(w io.Writer, s Status, signedOut bool) error {
 	}
 	_, err = w.Write(buf.Bytes())
 	return err
+}
+
+func when(t time.Time) string { return t.UTC().Format("2 Jan 2006, 15:04 MST") }
+
+// daysSummary says in words what the day bars show.
+func daysSummary(days []Day) string {
+	count := map[State]int{}
+	for _, d := range days {
+		count[d.State]++
+	}
+	var parts []string
+	for _, st := range []State{Outage, Degraded, Maintenance} {
+		if n := count[st]; n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, plural(n, "day")+" "+strings.ToLower(dayWords[st])))
+		}
+	}
+	if len(parts) == 0 {
+		return "(no problems recorded)"
+	}
+	return "(" + strings.Join(parts, ", ") + ")"
+}
+
+var dayWords = map[State]string{Outage: "with an outage", Degraded: "degraded", Maintenance: "with maintenance"}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return word
+	}
+	return word + "s"
+}
+
+func kindWord(i Incident) string {
+	if i.Kind == KindMaintenance {
+		return "Maintenance"
+	}
+	if i.ResolvedAt != nil {
+		return "Resolved"
+	}
+	return words[i.Impact]
+}
+
+// span says when a post runs: start, then its end or resolution.
+func span(i Incident) string {
+	out := "From " + when(i.StartsAt)
+	switch {
+	case i.ResolvedAt != nil:
+		out += " to " + when(*i.ResolvedAt)
+	case i.EndsAt != nil:
+		out += " to " + when(*i.EndsAt)
+	}
+	return out
 }

@@ -123,3 +123,49 @@ func clone(m map[string]float64) map[string]float64 {
 	}
 	return out
 }
+
+func TestPostsSetStatesWhileInForce(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	later, earlier := now.Add(time.Hour), now.Add(-time.Hour)
+	p := New(Sources{
+		Now: func() time.Time { return now },
+		Incidents: func(context.Context, time.Time) ([]Incident, error) {
+			return []Incident{
+				{ID: "a", Kind: KindIncident, Components: []string{"git-access"}, Impact: Outage, StartsAt: earlier},
+				{ID: "b", Kind: KindMaintenance, Components: []string{"backups"}, Impact: Maintenance, StartsAt: earlier, EndsAt: &later},
+				{ID: "c", Kind: KindMaintenance, Components: []string{"egress"}, Impact: Maintenance, StartsAt: later},
+				{ID: "d", Kind: KindIncident, Components: []string{"egress"}, Impact: Outage, StartsAt: earlier.Add(-time.Hour), ResolvedAt: &earlier},
+			}, nil
+		},
+	})
+	s := must(p.Current(context.Background()))
+	got := states(s)
+	if got["git-access"] != Outage || got["backups"] != Maintenance || got["egress"] != Operational {
+		t.Fatalf("states = %v", got)
+	}
+	if len(s.Active) != 2 || len(s.Upcoming) != 1 || s.Upcoming[0].ID != "c" || len(s.Past) != 1 || s.Past[0].ID != "d" {
+		t.Fatalf("active %d upcoming %v past %v", len(s.Active), s.Upcoming, s.Past)
+	}
+}
+
+func TestHistoryCountsUnmeasuredMinutesAgainstUptime(t *testing.T) {
+	now := time.Date(2026, 12, 20, 6, 0, 0, 0, time.UTC) // 360 minutes into today
+	day := func(n int) time.Time { return time.Date(2026, 12, 20-n, 0, 0, 0, 0, time.UTC) }
+	measured := []Minutes{
+		{Day: day(3), Minutes: 600},               // first day: starts when measuring did
+		{Day: day(2), Minutes: 1440, Outage: 144}, // 10% out
+		{Day: day(0), Minutes: 300, Degraded: 10}, // an hour unmeasured today
+	} // day(1) unmeasured: Iglu was down
+	first := now.Truncate(24 * time.Hour).Add(-History + 24*time.Hour)
+	days, uptime := history(measured, first, now)
+	if len(days) != 90 || days[89].State != Degraded || days[88].State != "" || days[87].State != Outage || days[86].State != Operational {
+		t.Fatalf("days = %v", days[85:])
+	}
+	want := 100 * float64(600+1296+0+300) / float64(600+1440+1440+360)
+	if uptime == nil || *uptime != want {
+		t.Fatalf("uptime = %v, want %v", uptime, want)
+	}
+	if _, none := history(nil, first, now); none != nil {
+		t.Fatal("no uptime before anything was measured")
+	}
+}

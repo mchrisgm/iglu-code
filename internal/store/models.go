@@ -436,6 +436,40 @@ type SettingCeiling struct {
 	ChangeRequestID pgtype.UUID
 }
 
+type StatusDay struct {
+	Day         pgtype.Date
+	Component   string
+	Name        string
+	Minutes     int32
+	Degraded    int32
+	Outage      int32
+	Maintenance int32
+}
+
+type StatusIncident struct {
+	ID         pgtype.UUID
+	Kind       string
+	Title      string
+	Body       string
+	Components []string
+	Impact     string
+	StartsAt   pgtype.Timestamptz
+	EndsAt     pgtype.Timestamptz
+	ResolvedAt pgtype.Timestamptz
+	CreatedBy  pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+}
+
+type StatusIncidentUpdate struct {
+	ID         int64
+	IncidentID pgtype.UUID
+	Body       string
+	CreatedBy  pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
+}
+
 type StatusOverride struct {
 	Component string
 	State     string

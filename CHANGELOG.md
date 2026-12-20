@@ -15,7 +15,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
   working, worked out from the readiness checks, background workers, error rates and
   compute nodes, without names or addresses. Open to the LAN unless
   `status.public_on_lan` is off. People with `status.manage` can set a component's state
-  by hand with a short message.
+  by hand, post incidents and scheduled maintenance with updates, and the page keeps 90
+  days of history with uptime per component.
 - An igloo's page shows its owner live figures (processor, memory, network, disk, time
   running) every 2 seconds, and its status as it changes.
 

@@ -17,19 +17,56 @@
   <p class="status__summary" data-tour="status-summary">The status page is for signed-in people. <a href="/">Sign in to Iglu</a>, then come back.</p>
 {{- else}}
   <p class="status__summary status__summary--{{.Status.State}}" data-tour="status-summary" role="status">{{summary .Status.State}}</p>
-  <ul class="status__list" aria-label="Components" data-tour="status-components">
+{{- with .Status.Active}}
+  <section aria-labelledby="now" data-tour="status-active">
+    <h2 id="now">Happening now</h2>
+{{- range .}}{{template "post" .}}{{end}}
+  </section>
+{{- end}}
+  <section aria-labelledby="components">
+    <h2 id="components">Components</h2>
+    <ul class="status__list" aria-label="Components" data-tour="status-components">
 {{- range .Status.Components}}
-    <li class="status__row">
-      <span class="status__name">{{.Name}}</span>
-      <span class="badge badge--{{.State}}"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="{{icon .State}}"/></svg>{{word .State}}</span>
+      <li class="status__row">
+        <span class="status__name">{{.Name}}</span>
+        <span class="badge badge--{{.State}}"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="{{icon .State}}"/></svg>{{word .State}}</span>
 {{- if .Message}}
-      <p class="status__message">{{.Message}}</p>
+        <p class="status__message">{{.Message}}</p>
 {{- end}}
-    </li>
+{{- if .Days}}
+        <div class="status__history">
+          <span class="status__days" aria-hidden="true">{{range .Days}}<span class="status__day status__day--{{or .State "none"}}" title="{{date .Date}}: {{dayWord .State}}"></span>{{end}}</span>
+          <span class="status__uptime">{{uptime .Uptime}} <span class="status__aside">{{daysSummary .Days}}</span></span>
+        </div>
 {{- end}}
-  </ul>
-  <p class="status__foot">Checked <time datetime="{{.Status.UpdatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.Status.UpdatedAt.Format "2 Jan 2006, 15:04 MST"}}</time>. For monitoring, read <a href="/status.json">status.json</a>.</p>
+      </li>
+{{- end}}
+    </ul>
+  </section>
+{{- with .Status.Upcoming}}
+  <section aria-labelledby="upcoming" data-tour="status-upcoming">
+    <h2 id="upcoming">Planned maintenance</h2>
+{{- range .}}{{template "post" .}}{{end}}
+  </section>
+{{- end}}
+  <section aria-labelledby="past" data-tour="status-past">
+    <h2 id="past">Past 90 days</h2>
+{{- range .Status.Past}}{{template "post" .}}{{else}}
+    <p class="status__aside">No incidents or maintenance in the last 90 days.</p>
+{{- end}}
+  </section>
+  <p class="status__foot">Checked <time datetime="{{.Status.UpdatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{when .Status.UpdatedAt}}</time>. For monitoring, read <a href="/status.json">status.json</a>.</p>
 {{- end}}
 </main>
 </body>
 </html>
+{{- define "post"}}
+    <article class="status__post">
+      <h3>{{.Title}} <span class="badge badge--{{if .ResolvedAt}}operational{{else}}{{.Impact}}{{end}}">{{kindWord .}}</span></h3>
+      <p class="status__aside">{{affects .Components}} · {{span .}}</p>
+      <div class="status__body">{{markdown .Body}}</div>
+{{- range .Updates}}
+      <div class="status__update"><p class="status__aside"><time datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}">{{when .At}}</time></p>{{markdown .Body}}</div>
+{{- end}}
+    </article>
+{{- end}}

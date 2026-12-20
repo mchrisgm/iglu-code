@@ -3095,6 +3095,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/status/overrides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The status page's overrides in force.
+         * @description Needs `status.manage`.
+         */
+        get: operations["listStatusOverrides"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/status/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Incidents and scheduled maintenance, open, upcoming or from the last 90 days.
+         * @description Needs `status.manage`. Newest start first.
+         */
+        get: operations["listStatusIncidents"];
+        put?: never;
+        /**
+         * Post an incident or schedule maintenance on the status page.
+         * @description Needs `status.manage` and a sign-in from the last few minutes. The
+         *     title and body are public: no names, igloos or addresses. An open
+         *     incident sets its components to its impact; maintenance sets them to
+         *     `maintenance` between its start and end. 400 `invalid` names the
+         *     field. Audited as `status.incident_create`.
+         */
+        post: operations["createStatusIncident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/status/incidents/{incident}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a post, add an update to it, or resolve it.
+         * @description Needs `status.manage` and a sign-in from the last few minutes. Fields
+         *     left out keep their value. `update` adds a note shown under the post;
+         *     `resolve` ends it now (a resolved post cannot be reopened). 409
+         *     `stale` when it changed since `version` was read. Audited as
+         *     `status.incident_change`.
+         */
+        patch: operations["changeStatusIncident"];
+        trace?: never;
+    };
     "/api/admin/status/components/{component}/override": {
         parameters: {
             query?: never;
@@ -4731,17 +4803,98 @@ export interface components {
         };
         /** @enum {string} */
         StatusState: "operational" | "degraded" | "outage" | "maintenance";
+        StatusComponent: {
+            id: string;
+            name: string;
+            state: components["schemas"]["StatusState"];
+            /** @description An admin's note, set with an override. */
+            message?: string;
+            /**
+             * Format: double
+             * @description Percent of the last 90 days it was not out; missing before it was first measured.
+             */
+            uptime?: number;
+            /** @description The last 90 days, oldest first, each with its worst state; no state when not measured. */
+            history?: components["schemas"]["StatusDay"][];
+        };
+        StatusDay: {
+            /** Format: date */
+            date: string;
+            state?: components["schemas"]["StatusState"];
+        };
         StatusPage: {
             status: components["schemas"]["StatusState"];
             /** Format: date-time */
             updated_at: string;
-            components: {
-                id: string;
-                name: string;
-                state: components["schemas"]["StatusState"];
-                /** @description An admin's note, set with an override. */
-                message?: string;
+            components: components["schemas"]["StatusComponent"][];
+            incidents: {
+                active: components["schemas"]["StatusIncident"][];
+                upcoming: components["schemas"]["StatusIncident"][];
+                past: components["schemas"]["StatusIncident"][];
+            };
+        };
+        StatusIncident: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "incident" | "maintenance";
+            title: string;
+            /** @description Markdown, shown sanitised on the page. */
+            body: string;
+            components: string[];
+            impact: components["schemas"]["StatusState"];
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at?: string;
+            /** Format: date-time */
+            resolved_at?: string;
+            updates: {
+                body: string;
+                /** Format: date-time */
+                at: string;
             }[];
+            version: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        StatusIncidentDraft: {
+            /** @enum {string} */
+            kind: "incident" | "maintenance";
+            title: string;
+            body?: string;
+            components?: string[];
+            /**
+             * @description For an incident; defaults to degraded. Maintenance is always `maintenance`.
+             * @enum {string}
+             */
+            impact?: "degraded" | "outage";
+            /**
+             * Format: date-time
+             * @description Defaults to now for an incident; needed for maintenance.
+             */
+            starts_at?: string;
+            /**
+             * Format: date-time
+             * @description Needed for maintenance, after `starts_at`.
+             */
+            ends_at?: string;
+        };
+        StatusIncidentChange: {
+            version: number;
+            title?: string;
+            body?: string;
+            components?: string[];
+            /** @enum {string} */
+            impact?: "degraded" | "outage";
+            /** Format: date-time */
+            starts_at?: string;
+            /** Format: date-time */
+            ends_at?: string;
+            update?: string;
+            resolve?: boolean;
         };
         StatusOverride: {
             state: components["schemas"]["StatusState"];
@@ -4793,7 +4946,7 @@ export interface components {
     };
     parameters: {
         /** @description A component's id, such as `egress` or `node-2`. */
-        StatusComponent: string;
+        StatusComponentId: string;
         /**
          * @description Why the change is made, shown to whoever approves it (spec §13.1).
          *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
@@ -9689,13 +9842,125 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    listStatusOverrides: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Each override, by component. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        overrides: {
+                            component: string;
+                            state: components["schemas"]["StatusState"];
+                            message: string;
+                            /** Format: date-time */
+                            expires_at?: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listStatusIncidents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The posts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        incidents: components["schemas"]["StatusIncident"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createStatusIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusIncidentDraft"];
+            };
+        };
+        responses: {
+            /** @description The post. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusIncident"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    changeStatusIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusIncidentChange"];
+            };
+        };
+        responses: {
+            /** @description The post after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusIncident"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
     setStatusOverride: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 /** @description A component's id, such as `egress` or `node-2`. */
-                component: components["parameters"]["StatusComponent"];
+                component: components["parameters"]["StatusComponentId"];
             };
             cookie?: never;
         };
@@ -9724,7 +9989,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description A component's id, such as `egress` or `node-2`. */
-                component: components["parameters"]["StatusComponent"];
+                component: components["parameters"]["StatusComponentId"];
             };
             cookie?: never;
         };

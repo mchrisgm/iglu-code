@@ -41,6 +41,33 @@ The page is worked out at most every 15 seconds, however often it is asked for. 
 not reload itself, because a page that changes on a timer fails WCAG 2.2.1; reload it to
 see the latest.
 
+## History and uptime
+
+Every minute, Iglu records each component's state. The page draws the last 90 days as a
+bar per day, coloured by the worst state seen that day and grey where nothing was
+measured, with the day counts written out for screen readers. Uptime is the minutes
+not out over the minutes since the component was first measured; a minute Iglu did not
+measure (because it was down) counts against it, except on the first day, which starts
+when measuring did. Degraded and maintenance minutes count as up.
+
+## Incidents and scheduled maintenance
+
+Admin → Status page (permission `status.manage`) posts both. A post has a title, a
+markdown body, the affected components, and a start; maintenance also needs an end. An
+open incident sets its components to its impact (degraded or down) until someone
+resolves it. Maintenance sets its components to maintenance between its start and end,
+whatever the checks say, and ends by itself. Updates added to a post show under it, with
+their time. A resolved post cannot be reopened; post a new one.
+
+The page shows what is happening now, planned maintenance, and posts from the last 90
+days. The body is rendered as markdown without raw HTML, `javascript:` or other unsafe
+links, or images (an image becomes its alt text, so the page loads nothing from
+elsewhere). Posts are audited (`status.incident_create`, `status.incident_change`).
+
+The API is `GET` and `POST /api/admin/status/incidents` and `PATCH
+/api/admin/status/incidents/{id}` (with `version`, any fields to change, `update` and
+`resolve`).
+
 ## Setting a state by hand
 
 Someone with `status.manage` (helpdesk and admin hold it) can set a component's state,
@@ -55,12 +82,13 @@ curl -X PUT https://iglu.example.internal/api/admin/status/components/egress/ove
 
 `DELETE` on the same address clears it. Both are audited (`status.override_set`,
 `status.override_cleared`) and need a sign-in from the last few minutes. The message is
-public: never put a name, an igloo or an address in it. The screen for this comes with
-incidents and maintenance posts.
+public: never put a name, an igloo or an address in it. Admin → Status page does the
+same from a form, and lists the overrides in force (`GET /api/admin/status/overrides`).
+
+An override wins over everything else; a post in force wins over the worked-out state.
 
 ## Coming next
 
-Incidents and scheduled maintenance with 90 days of history, the Atom feed, the static
-copy written every minute to `status.static_export_path`, `iglu-admin status post`, and
-the header dot and incident banner in the app. The freeze, kill switch and scheduled
-maintenance will set states by themselves when they exist.
+The Atom feed, the static copy written every minute to `status.static_export_path`,
+`iglu-admin status post`, and the header dot and incident banner in the app. The freeze
+and kill switch will set states by themselves when they exist.

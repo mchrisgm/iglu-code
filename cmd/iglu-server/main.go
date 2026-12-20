@@ -360,7 +360,7 @@ func metricsState(records *igloos.Service, monitor *workers.Monitor, checks map[
 // statusPage reads what the status page shows (spec §19.6): the readiness
 // checks, the workers, the compute nodes, external error rates and admins'
 // overrides.
-func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api.Check, overrides *status.Store) *status.Page {
+func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api.Check, store *status.Store) *status.Page {
 	src := status.Sources{
 		Checks: func(ctx context.Context) map[string]error { return api.RunChecks(ctx, checks) },
 		Workers: func() []status.Worker {
@@ -371,7 +371,9 @@ func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api
 			}
 			return out
 		},
-		Overrides: overrides.Overrides,
+		Overrides: store.Overrides,
+		Incidents: store.Incidents,
+		Days:      store.Days,
 		External:  metrics.External,
 	}
 	if pve != nil {
@@ -812,8 +814,17 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		workspaces.Upstream = workspace.Mock
 	}
 	statusStore := status.NewStore(pool)
+	statusNow := statusPage(pve, monitor, checks, statusStore)
+	// Each minute counts towards the page's 90 days of history (spec §19.6).
+	go monitor.Every(ctx, "status-history", time.Minute, nil, func(ctx context.Context) error {
+		st, err := statusNow.Current(ctx)
+		if err != nil {
+			return err
+		}
+		return statusStore.Record(ctx, st)
+	})
 	app := api.New(api.Config{
-		Status:         statusPage(pve, monitor, checks, statusStore),
+		Status:         statusNow,
 		StatusStore:    statusStore,
 		Checks:         checks,
 		Workers:        monitor,

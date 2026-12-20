@@ -105,3 +105,96 @@ func TestTheStatusPageShowsChecksAndOverrides(t *testing.T) {
 	}
 	statusOf(t, s, dave)
 }
+
+func TestAdminsPostIncidentsAndMaintenance(t *testing.T) {
+	s, pool := authServer(t)
+	s.statusStore = status.NewStore(pool)
+	s.status = status.New(status.Sources{
+		Checks:    func(context.Context) map[string]error { return map[string]error{"database": nil} },
+		Overrides: s.statusStore.Overrides,
+		Incidents: s.statusStore.Incidents,
+		Days:      s.statusStore.Days,
+	})
+	jane := signIn(t, s, "microsoft", "jane")
+	const posts = "/api/admin/status/incidents"
+	for body, field := range map[string]string{
+		`{"kind":"incident","title":"  "}`:                                      "title",
+		`{"kind":"incident","title":"x","components":["pve-a"]}`:                "components",
+		`{"kind":"incident","title":"x","impact":"maintenance"}`:                "impact",
+		`{"kind":"maintenance","title":"x","starts_at":"2030-01-01T00:00:00Z"}`: "ends_at",
+		`{"kind":"maintenance","title":"x","ends_at":"2030-01-01T00:00:00Z"}`:   "starts_at",
+		`{"kind":"rumour","title":"x"}`:                                         "kind",
+	} {
+		rec := send(s, http.MethodPost, posts, body, jane)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"field":"`+field+`"`) {
+			t.Errorf("POST %s = %d %s", body, rec.Code, rec.Body)
+		}
+	}
+
+	rec := send(s, http.MethodPost, posts, `{"kind":"incident","title":"Git pushes fail","body":"We are **looking**.","components":["git-access"],"impact":"outage"}`, jane)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST incident = %d %s", rec.Code, rec.Body)
+	}
+	inc := decode[StatusIncident](t, rec)
+	rec = send(s, http.MethodPost, posts, `{"kind":"maintenance","title":"Firewall upgrade","components":["egress"],"starts_at":"2030-01-01T20:00:00Z","ends_at":"2030-01-01T22:00:00Z"}`, jane)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST maintenance = %d %s", rec.Code, rec.Body)
+	}
+
+	page := decode[StatusPage](t, call(s, http.MethodGet, "/status.json"))
+	if len(page.Incidents.Active) != 1 || len(page.Incidents.Upcoming) != 1 || page.Incidents.Upcoming[0].Impact != "maintenance" {
+		t.Fatalf("incidents = %+v", page.Incidents)
+	}
+	if got := statusOf(t, s); got["git-access"] != "outage" || got["egress"] != "operational" {
+		t.Fatalf("states = %v", got)
+	}
+	html := call(s, http.MethodGet, "/status").Body.String()
+	for _, want := range []string{"Happening now", "Git pushes fail", "<strong>looking</strong>", "Planned maintenance", "Firewall upgrade"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+
+	at := "/api/admin/status/incidents/" + inc.Id.String()
+	if rec := send(s, http.MethodPatch, at, `{"version":7,"update":"x"}`, jane); rec.Code != http.StatusConflict {
+		t.Fatalf("stale PATCH = %d", rec.Code)
+	}
+	rec = send(s, http.MethodPatch, at, `{"version":1,"update":"Fixed by restarting the broker.","resolve":true}`, jane)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("resolve = %d %s", rec.Code, rec.Body)
+	}
+	if done := decode[StatusIncident](t, rec); done.ResolvedAt == nil || len(done.Updates) != 1 || done.Version != 2 {
+		t.Fatalf("resolved = %+v", done)
+	}
+	if rec := send(s, http.MethodPatch, at, `{"version":2,"resolve":false}`, jane); rec.Code != http.StatusBadRequest {
+		t.Fatalf("reopen = %d", rec.Code)
+	}
+	if got := statusOf(t, s); got["git-access"] != "operational" {
+		t.Fatalf("after resolving: %v", got)
+	}
+	if list := decode[ListStatusIncidents200JSONResponse](t, call(s, http.MethodGet, posts, jane)); len(list.Incidents) != 2 {
+		t.Fatalf("admin list = %d", len(list.Incidents))
+	}
+	audited := events(t, pool)
+	if !slices.ContainsFunc(audited, func(e string) bool { return strings.HasPrefix(e, "status.incident_create success") }) ||
+		!slices.ContainsFunc(audited, func(e string) bool {
+			return strings.HasPrefix(e, "status.incident_change success") && strings.Contains(e, `"resolved": true`)
+		}) {
+		t.Fatalf("audit = %v", audited)
+	}
+
+	// A measured minute shows as history with uptime.
+	st, err := s.status.Current(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.statusStore.Record(context.Background(), st); err != nil {
+		t.Fatal(err)
+	}
+	s.status.Forget()
+	page = decode[StatusPage](t, call(s, http.MethodGet, "/status.json"))
+	c := page.Components[0]
+	if c.Uptime == nil || *c.Uptime != 100 || c.History == nil || len(*c.History) != 90 || (*c.History)[89].State == nil {
+		t.Fatalf("component = %+v", c)
+	}
+}

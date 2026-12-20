@@ -780,24 +780,96 @@ func (e SourceProvider) Valid() bool {
 	}
 }
 
+// Defines values for StatusIncidentKind.
+const (
+	StatusIncidentKindIncident    StatusIncidentKind = "incident"
+	StatusIncidentKindMaintenance StatusIncidentKind = "maintenance"
+)
+
+// Valid indicates whether the value is a known member of the StatusIncidentKind enum.
+func (e StatusIncidentKind) Valid() bool {
+	switch e {
+	case StatusIncidentKindIncident:
+		return true
+	case StatusIncidentKindMaintenance:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StatusIncidentChangeImpact.
+const (
+	StatusIncidentChangeImpactDegraded StatusIncidentChangeImpact = "degraded"
+	StatusIncidentChangeImpactOutage   StatusIncidentChangeImpact = "outage"
+)
+
+// Valid indicates whether the value is a known member of the StatusIncidentChangeImpact enum.
+func (e StatusIncidentChangeImpact) Valid() bool {
+	switch e {
+	case StatusIncidentChangeImpactDegraded:
+		return true
+	case StatusIncidentChangeImpactOutage:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StatusIncidentDraftImpact.
+const (
+	StatusIncidentDraftImpactDegraded StatusIncidentDraftImpact = "degraded"
+	StatusIncidentDraftImpactOutage   StatusIncidentDraftImpact = "outage"
+)
+
+// Valid indicates whether the value is a known member of the StatusIncidentDraftImpact enum.
+func (e StatusIncidentDraftImpact) Valid() bool {
+	switch e {
+	case StatusIncidentDraftImpactDegraded:
+		return true
+	case StatusIncidentDraftImpactOutage:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StatusIncidentDraftKind.
+const (
+	StatusIncidentDraftKindIncident    StatusIncidentDraftKind = "incident"
+	StatusIncidentDraftKindMaintenance StatusIncidentDraftKind = "maintenance"
+)
+
+// Valid indicates whether the value is a known member of the StatusIncidentDraftKind enum.
+func (e StatusIncidentDraftKind) Valid() bool {
+	switch e {
+	case StatusIncidentDraftKindIncident:
+		return true
+	case StatusIncidentDraftKindMaintenance:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StatusState.
 const (
-	Degraded    StatusState = "degraded"
-	Maintenance StatusState = "maintenance"
-	Operational StatusState = "operational"
-	Outage      StatusState = "outage"
+	StatusStateDegraded    StatusState = "degraded"
+	StatusStateMaintenance StatusState = "maintenance"
+	StatusStateOperational StatusState = "operational"
+	StatusStateOutage      StatusState = "outage"
 )
 
 // Valid indicates whether the value is a known member of the StatusState enum.
 func (e StatusState) Valid() bool {
 	switch e {
-	case Degraded:
+	case StatusStateDegraded:
 		return true
-	case Maintenance:
+	case StatusStateMaintenance:
 		return true
-	case Operational:
+	case StatusStateOperational:
 		return true
-	case Outage:
+	case StatusStateOutage:
 		return true
 	default:
 		return false
@@ -2821,6 +2893,90 @@ type SeverityCounts struct {
 // SourceProvider defines model for SourceProvider.
 type SourceProvider string
 
+// StatusComponent defines model for StatusComponent.
+type StatusComponent struct {
+	// History The last 90 days, oldest first, each with its worst state; no state when not measured.
+	History *[]StatusDay `json:"history,omitempty"`
+	Id      string       `json:"id"`
+
+	// Message An admin's note, set with an override.
+	Message *string     `json:"message,omitempty"`
+	Name    string      `json:"name"`
+	State   StatusState `json:"state"`
+
+	// Uptime Percent of the last 90 days it was not out; missing before it was first measured.
+	Uptime *float64 `json:"uptime,omitempty"`
+}
+
+// StatusDay defines model for StatusDay.
+type StatusDay struct {
+	Date  openapi_types.Date `json:"date"`
+	State *StatusState       `json:"state,omitempty"`
+}
+
+// StatusIncident defines model for StatusIncident.
+type StatusIncident struct {
+	// Body Markdown, shown sanitised on the page.
+	Body       string             `json:"body"`
+	Components []string           `json:"components"`
+	CreatedAt  time.Time          `json:"created_at"`
+	EndsAt     *time.Time         `json:"ends_at,omitempty"`
+	Id         openapi_types.UUID `json:"id"`
+	Impact     StatusState        `json:"impact"`
+	Kind       StatusIncidentKind `json:"kind"`
+	ResolvedAt *time.Time         `json:"resolved_at,omitempty"`
+	StartsAt   time.Time          `json:"starts_at"`
+	Title      string             `json:"title"`
+	UpdatedAt  time.Time          `json:"updated_at"`
+	Updates    []struct {
+		At   time.Time `json:"at"`
+		Body string    `json:"body"`
+	} `json:"updates"`
+	Version int `json:"version"`
+}
+
+// StatusIncidentKind defines model for StatusIncident.Kind.
+type StatusIncidentKind string
+
+// StatusIncidentChange defines model for StatusIncidentChange.
+type StatusIncidentChange struct {
+	Body       *string                     `json:"body,omitempty"`
+	Components *[]string                   `json:"components,omitempty"`
+	EndsAt     *time.Time                  `json:"ends_at,omitempty"`
+	Impact     *StatusIncidentChangeImpact `json:"impact,omitempty"`
+	Resolve    *bool                       `json:"resolve,omitempty"`
+	StartsAt   *time.Time                  `json:"starts_at,omitempty"`
+	Title      *string                     `json:"title,omitempty"`
+	Update     *string                     `json:"update,omitempty"`
+	Version    int                         `json:"version"`
+}
+
+// StatusIncidentChangeImpact defines model for StatusIncidentChange.Impact.
+type StatusIncidentChangeImpact string
+
+// StatusIncidentDraft defines model for StatusIncidentDraft.
+type StatusIncidentDraft struct {
+	Body       *string   `json:"body,omitempty"`
+	Components *[]string `json:"components,omitempty"`
+
+	// EndsAt Needed for maintenance, after `starts_at`.
+	EndsAt *time.Time `json:"ends_at,omitempty"`
+
+	// Impact For an incident; defaults to degraded. Maintenance is always `maintenance`.
+	Impact *StatusIncidentDraftImpact `json:"impact,omitempty"`
+	Kind   StatusIncidentDraftKind    `json:"kind"`
+
+	// StartsAt Defaults to now for an incident; needed for maintenance.
+	StartsAt *time.Time `json:"starts_at,omitempty"`
+	Title    string     `json:"title"`
+}
+
+// StatusIncidentDraftImpact For an incident; defaults to degraded. Maintenance is always `maintenance`.
+type StatusIncidentDraftImpact string
+
+// StatusIncidentDraftKind defines model for StatusIncidentDraft.Kind.
+type StatusIncidentDraftKind string
+
 // StatusOverride defines model for StatusOverride.
 type StatusOverride struct {
 	// ExpiresAt When the override ends by itself. Must be in the future.
@@ -2833,14 +2989,12 @@ type StatusOverride struct {
 
 // StatusPage defines model for StatusPage.
 type StatusPage struct {
-	Components []struct {
-		Id string `json:"id"`
-
-		// Message An admin's note, set with an override.
-		Message *string     `json:"message,omitempty"`
-		Name    string      `json:"name"`
-		State   StatusState `json:"state"`
-	} `json:"components"`
+	Components []StatusComponent `json:"components"`
+	Incidents  struct {
+		Active   []StatusIncident `json:"active"`
+		Past     []StatusIncident `json:"past"`
+		Upcoming []StatusIncident `json:"upcoming"`
+	} `json:"incidents"`
 	Status    StatusState `json:"status"`
 	UpdatedAt time.Time   `json:"updated_at"`
 }
@@ -3057,8 +3211,8 @@ type SavePointName = string
 // SettingKey defines model for SettingKey.
 type SettingKey = string
 
-// StatusComponent defines model for StatusComponent.
-type StatusComponent = string
+// StatusComponentId defines model for StatusComponentId.
+type StatusComponentId = string
 
 // ChangeProposed defines model for ChangeProposed.
 type ChangeProposed struct {
@@ -4228,6 +4382,12 @@ type SetGroupValueJSONRequestBody SetGroupValueJSONBody
 // SetStatusOverrideJSONRequestBody defines body for SetStatusOverride for application/json ContentType.
 type SetStatusOverrideJSONRequestBody = StatusOverride
 
+// CreateStatusIncidentJSONRequestBody defines body for CreateStatusIncident for application/json ContentType.
+type CreateStatusIncidentJSONRequestBody = StatusIncidentDraft
+
+// ChangeStatusIncidentJSONRequestBody defines body for ChangeStatusIncident for application/json ContentType.
+type ChangeStatusIncidentJSONRequestBody = StatusIncidentChange
+
 // SetTemplateStatusJSONRequestBody defines body for SetTemplateStatus for application/json ContentType.
 type SetTemplateStatusJSONRequestBody SetTemplateStatusJSONBody
 
@@ -4559,10 +4719,22 @@ type ServerInterface interface {
 	GetSettingUsage(w http.ResponseWriter, r *http.Request, key SettingKey)
 	// ClearStatusOverride Go back to the worked-out state for a component.
 	// (DELETE /api/admin/status/components/{component}/override)
-	ClearStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponent)
+	ClearStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId)
 	// SetStatusOverride Set a component's state on the status page by hand.
 	// (PUT /api/admin/status/components/{component}/override)
-	SetStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponent)
+	SetStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId)
+	// ListStatusIncidents Incidents and scheduled maintenance, open, upcoming or from the last 90 days.
+	// (GET /api/admin/status/incidents)
+	ListStatusIncidents(w http.ResponseWriter, r *http.Request)
+	// CreateStatusIncident Post an incident or schedule maintenance on the status page.
+	// (POST /api/admin/status/incidents)
+	CreateStatusIncident(w http.ResponseWriter, r *http.Request)
+	// ChangeStatusIncident Change a post, add an update to it, or resolve it.
+	// (PATCH /api/admin/status/incidents/{incident})
+	ChangeStatusIncident(w http.ResponseWriter, r *http.Request, incident openapi_types.UUID)
+	// ListStatusOverrides The status page's overrides in force.
+	// (GET /api/admin/status/overrides)
+	ListStatusOverrides(w http.ResponseWriter, r *http.Request)
 	// GetSystemStatus The platform's health, versions and background workers.
 	// (GET /api/admin/system-status)
 	GetSystemStatus(w http.ResponseWriter, r *http.Request)
@@ -8275,7 +8447,7 @@ func (siw *ServerInterfaceWrapper) ClearStatusOverride(w http.ResponseWriter, r 
 	_ = err
 
 	// ------------- Path parameter "component" -------------
-	var component StatusComponent
+	var component StatusComponentId
 
 	err = runtime.BindStyledParameterWithOptions("simple", "component", r.PathValue("component"), &component, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
@@ -8301,7 +8473,7 @@ func (siw *ServerInterfaceWrapper) SetStatusOverride(w http.ResponseWriter, r *h
 	_ = err
 
 	// ------------- Path parameter "component" -------------
-	var component StatusComponent
+	var component StatusComponentId
 
 	err = runtime.BindStyledParameterWithOptions("simple", "component", r.PathValue("component"), &component, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
@@ -8311,6 +8483,74 @@ func (siw *ServerInterfaceWrapper) SetStatusOverride(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetStatusOverride(w, r, component)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListStatusIncidents operation middleware
+func (siw *ServerInterfaceWrapper) ListStatusIncidents(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListStatusIncidents(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateStatusIncident operation middleware
+func (siw *ServerInterfaceWrapper) CreateStatusIncident(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateStatusIncident(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeStatusIncident operation middleware
+func (siw *ServerInterfaceWrapper) ChangeStatusIncident(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "incident" -------------
+	var incident openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "incident", r.PathValue("incident"), &incident, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "incident", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeStatusIncident(w, r, incident)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListStatusOverrides operation middleware
+func (siw *ServerInterfaceWrapper) ListStatusOverrides(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListStatusOverrides(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10431,6 +10671,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/registry", wrapper.GetSettingsRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/system", wrapper.GetSystemSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/people", wrapper.ListMockPeople)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/status/overrides", wrapper.ListStatusOverrides)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/status/incidents", wrapper.ListStatusIncidents)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/status/incidents", wrapper.CreateStatusIncident)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/status/incidents/{incident}", wrapper.ChangeStatusIncident)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/status/components/{component}/override", wrapper.ClearStatusOverride)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/status/components/{component}/override", wrapper.SetStatusOverride)
 
@@ -17567,7 +17811,7 @@ func (response GetSettingUsage404JSONResponse) VisitGetSettingUsageResponse(w ht
 }
 
 type ClearStatusOverrideRequestObject struct {
-	Component StatusComponent `json:"component"`
+	Component StatusComponentId `json:"component"`
 }
 
 type ClearStatusOverrideResponseObject interface {
@@ -17625,7 +17869,7 @@ func (response ClearStatusOverride404JSONResponse) VisitClearStatusOverrideRespo
 }
 
 type SetStatusOverrideRequestObject struct {
-	Component StatusComponent `json:"component"`
+	Component StatusComponentId `json:"component"`
 	Body      *SetStatusOverrideJSONRequestBody
 }
 
@@ -17693,6 +17937,270 @@ func (response SetStatusOverride404JSONResponse) VisitSetStatusOverrideResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListStatusIncidentsRequestObject struct {
+}
+
+type ListStatusIncidentsResponseObject interface {
+	VisitListStatusIncidentsResponse(w http.ResponseWriter) error
+}
+
+type ListStatusIncidents200JSONResponse struct {
+	Incidents []StatusIncident `json:"incidents"`
+}
+
+func (response ListStatusIncidents200JSONResponse) VisitListStatusIncidentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListStatusIncidents401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListStatusIncidents401JSONResponse) VisitListStatusIncidentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListStatusIncidents403JSONResponse Error
+
+func (response ListStatusIncidents403JSONResponse) VisitListStatusIncidentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateStatusIncidentRequestObject struct {
+	Body *CreateStatusIncidentJSONRequestBody
+}
+
+type CreateStatusIncidentResponseObject interface {
+	VisitCreateStatusIncidentResponse(w http.ResponseWriter) error
+}
+
+type CreateStatusIncident201JSONResponse StatusIncident
+
+func (response CreateStatusIncident201JSONResponse) VisitCreateStatusIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateStatusIncident400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateStatusIncident400JSONResponse) VisitCreateStatusIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateStatusIncident401JSONResponse Error
+
+func (response CreateStatusIncident401JSONResponse) VisitCreateStatusIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateStatusIncident403JSONResponse Error
+
+func (response CreateStatusIncident403JSONResponse) VisitCreateStatusIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeStatusIncidentRequestObject struct {
+	Incident openapi_types.UUID `json:"incident"`
+	Body     *ChangeStatusIncidentJSONRequestBody
+}
+
+type ChangeStatusIncidentResponseObject interface {
+	VisitChangeStatusIncidentResponse(w http.ResponseWriter) error
+}
+
+type ChangeStatusIncident200JSONResponse StatusIncident
+
+func (response ChangeStatusIncident200JSONResponse) VisitChangeStatusIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeStatusIncident400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeStatusIncident400JSONResponse) VisitChangeStatusIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeStatusIncident401JSONResponse Error
+
+func (response ChangeStatusIncident401JSONResponse) VisitChangeStatusIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeStatusIncident403JSONResponse Error
+
+func (response ChangeStatusIncident403JSONResponse) VisitChangeStatusIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeStatusIncident404JSONResponse Error
+
+func (response ChangeStatusIncident404JSONResponse) VisitChangeStatusIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeStatusIncident409JSONResponse Error
+
+func (response ChangeStatusIncident409JSONResponse) VisitChangeStatusIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListStatusOverridesRequestObject struct {
+}
+
+type ListStatusOverridesResponseObject interface {
+	VisitListStatusOverridesResponse(w http.ResponseWriter) error
+}
+
+type ListStatusOverrides200JSONResponse struct {
+	Overrides []struct {
+		Component string      `json:"component"`
+		ExpiresAt *time.Time  `json:"expires_at,omitempty"`
+		Message   string      `json:"message"`
+		State     StatusState `json:"state"`
+	} `json:"overrides"`
+}
+
+func (response ListStatusOverrides200JSONResponse) VisitListStatusOverridesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListStatusOverrides401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListStatusOverrides401JSONResponse) VisitListStatusOverridesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListStatusOverrides403JSONResponse Error
+
+func (response ListStatusOverrides403JSONResponse) VisitListStatusOverridesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -22054,6 +22562,18 @@ type StrictServerInterface interface {
 	// SetStatusOverride Set a component's state on the status page by hand.
 	// (PUT /api/admin/status/components/{component}/override)
 	SetStatusOverride(ctx context.Context, request SetStatusOverrideRequestObject) (SetStatusOverrideResponseObject, error)
+	// ListStatusIncidents Incidents and scheduled maintenance, open, upcoming or from the last 90 days.
+	// (GET /api/admin/status/incidents)
+	ListStatusIncidents(ctx context.Context, request ListStatusIncidentsRequestObject) (ListStatusIncidentsResponseObject, error)
+	// CreateStatusIncident Post an incident or schedule maintenance on the status page.
+	// (POST /api/admin/status/incidents)
+	CreateStatusIncident(ctx context.Context, request CreateStatusIncidentRequestObject) (CreateStatusIncidentResponseObject, error)
+	// ChangeStatusIncident Change a post, add an update to it, or resolve it.
+	// (PATCH /api/admin/status/incidents/{incident})
+	ChangeStatusIncident(ctx context.Context, request ChangeStatusIncidentRequestObject) (ChangeStatusIncidentResponseObject, error)
+	// ListStatusOverrides The status page's overrides in force.
+	// (GET /api/admin/status/overrides)
+	ListStatusOverrides(ctx context.Context, request ListStatusOverridesRequestObject) (ListStatusOverridesResponseObject, error)
 	// GetSystemStatus The platform's health, versions and background workers.
 	// (GET /api/admin/system-status)
 	GetSystemStatus(ctx context.Context, request GetSystemStatusRequestObject) (GetSystemStatusResponseObject, error)
@@ -24923,7 +25443,7 @@ func (sh *strictHandler) GetSettingUsage(w http.ResponseWriter, r *http.Request,
 }
 
 // ClearStatusOverride operation middleware
-func (sh *strictHandler) ClearStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponent) {
+func (sh *strictHandler) ClearStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId) {
 	var request ClearStatusOverrideRequestObject
 
 	request.Component = component
@@ -24949,7 +25469,7 @@ func (sh *strictHandler) ClearStatusOverride(w http.ResponseWriter, r *http.Requ
 }
 
 // SetStatusOverride operation middleware
-func (sh *strictHandler) SetStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponent) {
+func (sh *strictHandler) SetStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId) {
 	var request SetStatusOverrideRequestObject
 
 	request.Component = component
@@ -24974,6 +25494,118 @@ func (sh *strictHandler) SetStatusOverride(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetStatusOverrideResponseObject); ok {
 		if err := validResponse.VisitSetStatusOverrideResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListStatusIncidents operation middleware
+func (sh *strictHandler) ListStatusIncidents(w http.ResponseWriter, r *http.Request) {
+	var request ListStatusIncidentsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListStatusIncidents(ctx, request.(ListStatusIncidentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListStatusIncidents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListStatusIncidentsResponseObject); ok {
+		if err := validResponse.VisitListStatusIncidentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateStatusIncident operation middleware
+func (sh *strictHandler) CreateStatusIncident(w http.ResponseWriter, r *http.Request) {
+	var request CreateStatusIncidentRequestObject
+
+	var body CreateStatusIncidentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateStatusIncident(ctx, request.(CreateStatusIncidentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateStatusIncident")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateStatusIncidentResponseObject); ok {
+		if err := validResponse.VisitCreateStatusIncidentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeStatusIncident operation middleware
+func (sh *strictHandler) ChangeStatusIncident(w http.ResponseWriter, r *http.Request, incident openapi_types.UUID) {
+	var request ChangeStatusIncidentRequestObject
+
+	request.Incident = incident
+
+	var body ChangeStatusIncidentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeStatusIncident(ctx, request.(ChangeStatusIncidentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeStatusIncident")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeStatusIncidentResponseObject); ok {
+		if err := validResponse.VisitChangeStatusIncidentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListStatusOverrides operation middleware
+func (sh *strictHandler) ListStatusOverrides(w http.ResponseWriter, r *http.Request) {
+	var request ListStatusOverridesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListStatusOverrides(ctx, request.(ListStatusOverridesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListStatusOverrides")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListStatusOverridesResponseObject); ok {
+		if err := validResponse.VisitListStatusOverridesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
