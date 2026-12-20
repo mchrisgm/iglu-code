@@ -1271,6 +1271,35 @@ func (q *Queries) SetTemplateStatus(ctx context.Context, arg SetTemplateStatusPa
 	return was, err
 }
 
+const storeTemplateScan = `-- name: StoreTemplateScan :one
+UPDATE templates t SET vuln_summary_json = $1, scanned_at = now(),
+    status = CASE WHEN $2::boolean AND t.status = 'current' THEN 'deprecated' ELSE t.status END
+FROM (SELECT status FROM templates WHERE id = $3 AND version = $4 FOR UPDATE) was
+WHERE t.id = $3 AND t.version = $4
+RETURNING was.status AS was
+`
+
+type StoreTemplateScanParams struct {
+	Summary   []byte
+	Deprecate bool
+	ID        string
+	Version   string
+}
+
+// Keeps a version's newest vulnerability summary; a current version is
+// deprecated when the caller found it over the threshold (spec §12.7).
+func (q *Queries) StoreTemplateScan(ctx context.Context, arg StoreTemplateScanParams) (string, error) {
+	row := q.db.QueryRow(ctx, storeTemplateScan,
+		arg.Summary,
+		arg.Deprecate,
+		arg.ID,
+		arg.Version,
+	)
+	var was string
+	err := row.Scan(&was)
+	return was, err
+}
+
 const stuckIgloos = `-- name: StuckIgloos :many
 SELECT id, status, owner_id FROM igloos
 WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'stopping', 'saving', 'restoring', 'deleting')
@@ -1354,22 +1383,25 @@ func (q *Queries) TemplateCodeServers(ctx context.Context) ([]TemplateCodeServer
 
 const templateVersions = `-- name: TemplateVersions :many
 SELECT t.id, t.version, t.name, t.description, t.flavour, t.status, t.vmid, t.built_at, t.agent_version, t.blocked_at,
+       t.scanned_at, t.vuln_summary_json,
        (SELECT count(*) FROM igloos i WHERE i.template_id = t.id AND i.template_version = t.version) AS igloos
 FROM templates t ORDER BY t.id, t.built_at DESC, t.version DESC
 `
 
 type TemplateVersionsRow struct {
-	ID           string
-	Version      string
-	Name         string
-	Description  string
-	Flavour      string
-	Status       string
-	Vmid         int32
-	BuiltAt      pgtype.Timestamptz
-	AgentVersion string
-	BlockedAt    pgtype.Timestamptz
-	Igloos       int64
+	ID              string
+	Version         string
+	Name            string
+	Description     string
+	Flavour         string
+	Status          string
+	Vmid            int32
+	BuiltAt         pgtype.Timestamptz
+	AgentVersion    string
+	BlockedAt       pgtype.Timestamptz
+	ScannedAt       pgtype.Timestamptz
+	VulnSummaryJson []byte
+	Igloos          int64
 }
 
 // Every template version, newest build first within a template, with the
@@ -1394,6 +1426,8 @@ func (q *Queries) TemplateVersions(ctx context.Context) ([]TemplateVersionsRow, 
 			&i.BuiltAt,
 			&i.AgentVersion,
 			&i.BlockedAt,
+			&i.ScannedAt,
+			&i.VulnSummaryJson,
 			&i.Igloos,
 		); err != nil {
 			return nil, err
