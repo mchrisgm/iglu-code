@@ -19,6 +19,9 @@ func (s *Server) record(ctx context.Context, e audit.Event) {
 	if s.audit == nil {
 		return
 	}
+	if rp, ok := ctx.Value(replayKey{}).(replay); ok && rp.trial {
+		return // a change being tried, then undone: nothing happened
+	}
 	if e.Actor.UserID == "" {
 		if session, ok := currentSession(ctx); ok {
 			e.Actor = s.auditActor(ctx, session)

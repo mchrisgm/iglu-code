@@ -60,6 +60,16 @@ func New(pool *pgxpool.Pool, bootstrapAdmins ...string) *Service {
 	return s
 }
 
+type asActivatedKey struct{}
+
+// AsActivated returns a context under which Effective counts a person's
+// eligible roles as switched on. An approved change runs under one in its
+// author's name (spec §13.1): they proposed it with the role active, and
+// the hours it stays active are shorter than an approval may take.
+func AsActivated(ctx context.Context) context.Context {
+	return context.WithValue(ctx, asActivatedKey{}, true)
+}
+
 // The scope types of spec §4.1.
 const (
 	ScopeGlobal      = "global"
@@ -172,6 +182,9 @@ func (p Permissions) Names() []string {
 // shortcut: this reads the roles and the user's assignments on every call,
 // so a change counts at once and there is no cache to invalidate; add the
 // per-session cache of spec §4.1 when a measurement asks for it.
+//
+// Under a context from AsActivated an eligible role counts whether or not
+// it is switched on.
 func (s *Service) Effective(ctx context.Context, userID string, microsoft bool) (Permissions, error) {
 	held := Permissions{microsoft: microsoft}
 	if !microsoft {
@@ -182,7 +195,8 @@ func (s *Service) Effective(ctx context.Context, userID string, microsoft bool) 
 		return held, fmt.Errorf("roles: effective permissions: user id: %w", err)
 	}
 	q := store.New(s.pool)
-	assignments, err := q.AssignmentsForUser(ctx, store.AssignmentsForUserParams{UserID: id, At: pgtype.Timestamptz{Time: s.now(), Valid: true}})
+	assignments, err := q.AssignmentsForUser(ctx, store.AssignmentsForUserParams{UserID: id, At: pgtype.Timestamptz{Time: s.now(), Valid: true},
+		AsActivated: ctx.Value(asActivatedKey{}) != nil})
 	if err != nil {
 		return held, fmt.Errorf("roles: effective permissions: %w", err)
 	}

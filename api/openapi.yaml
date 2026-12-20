@@ -1256,6 +1256,8 @@ paths:
         only permissions, its own or inherited, that the caller holds
         globally.
       tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
       requestBody:
         required: true
         content:
@@ -1269,6 +1271,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Role"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -1315,6 +1319,7 @@ paths:
         `builtin_role`.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: id
           in: path
           required: true
@@ -1334,6 +1339,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Role"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -1353,6 +1360,7 @@ paths:
         `builtin_role`.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: id
           in: path
           required: true
@@ -1362,6 +1370,8 @@ paths:
       responses:
         "204":
           description: The role is gone.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -1455,6 +1465,8 @@ paths:
         account rule is refused. With `eligible` the role waits for its
         holder to activate it (`POST /api/me/role-activations`).
       tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
       requestBody:
         required: true
         content:
@@ -1468,6 +1480,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RoleAssignment"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -1543,6 +1557,7 @@ paths:
         `admins.min_admins`.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: id
           in: path
           required: true
@@ -1552,6 +1567,8 @@ paths:
       responses:
         "204":
           description: The assignment is gone.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2027,6 +2044,8 @@ paths:
         owner. 409 `name_taken` when another group has the name, whatever the
         case.
       tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
       requestBody:
         required: true
         content:
@@ -2040,6 +2059,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Group"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2087,6 +2108,7 @@ paths:
         409 `builtin_group` for a built-in group.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: group
           in: path
           required: true
@@ -2106,6 +2128,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Group"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2126,6 +2150,7 @@ paths:
         is given to it, 409 `builtin_group` for a built-in group.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: group
           in: path
           required: true
@@ -2135,6 +2160,8 @@ paths:
       responses:
         "204":
           description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2204,6 +2231,7 @@ paths:
         replaces its name.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: group
           in: path
           required: true
@@ -2219,6 +2247,8 @@ paths:
       responses:
         "204":
           description: Linked.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2239,6 +2269,7 @@ paths:
         being members at once.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: group
           in: path
           required: true
@@ -2259,6 +2290,8 @@ paths:
       responses:
         "204":
           description: Removed.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2314,6 +2347,7 @@ paths:
         `builtin_group` for a built-in group.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: group
           in: path
           required: true
@@ -2340,6 +2374,8 @@ paths:
       responses:
         "204":
           description: Added.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2365,6 +2401,7 @@ paths:
         are added and the rest are skipped. At most 1,000 entries.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: group
           in: path
           required: true
@@ -2398,6 +2435,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/GroupImport"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2419,6 +2458,7 @@ paths:
         link is removed.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: group
           in: path
           required: true
@@ -2434,6 +2474,8 @@ paths:
       responses:
         "204":
           description: Removed.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2515,6 +2557,7 @@ paths:
         every group below it. Attaching it again changes nothing.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: group
           in: path
           required: true
@@ -2535,6 +2578,8 @@ paths:
       responses:
         "204":
           description: Attached.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2550,6 +2595,7 @@ paths:
         minutes. 404 `not_attached` when the policy is not on the group.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: group
           in: path
           required: true
@@ -2565,6 +2611,8 @@ paths:
       responses:
         "204":
           description: Taken off.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2604,6 +2652,8 @@ paths:
         minutes. 422 `invalid` names the field in `details.field`; 409
         `id_taken` or `name_taken` when another registry profile has the id or the name.
       tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
       requestBody:
         required: true
         content:
@@ -2624,6 +2674,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PackageProfile"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2666,6 +2718,7 @@ paths:
         422 `invalid` as for create.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: profile
           in: path
           required: true
@@ -2691,6 +2744,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PackageProfile"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2709,6 +2764,7 @@ paths:
         minutes. 409 `in_use` while a policy or an igloo names it.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: profile
           in: path
           required: true
@@ -2717,6 +2773,8 @@ paths:
       responses:
         "204":
           description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2787,6 +2845,8 @@ paths:
         minutes. 422 `invalid` names the field in `details.field`; 409
         `id_taken` or `name_taken` when another registry has the id or the name.
       tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
       requestBody:
         required: true
         content:
@@ -2807,6 +2867,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PackageRegistry"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2849,6 +2911,7 @@ paths:
         read; 422 `invalid` as for create.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: registry
           in: path
           required: true
@@ -2874,6 +2937,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PackageRegistry"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2892,6 +2957,7 @@ paths:
         minutes. 409 `in_use` while a registry profile uses it.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: registry
           in: path
           required: true
@@ -2900,6 +2966,8 @@ paths:
       responses:
         "204":
           description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2941,6 +3009,8 @@ paths:
         422 `invalid` names the field in `details.field`; 409 `id_taken` or
         `name_taken` when another set has the id or the name.
       tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
       requestBody:
         required: true
         content:
@@ -2961,6 +3031,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EgressSet"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -3003,6 +3075,7 @@ paths:
         the set changed since `version` was read; 422 `invalid` as for create.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: set
           in: path
           required: true
@@ -3028,6 +3101,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EgressSet"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -3046,6 +3121,7 @@ paths:
         409 `in_use` while a policy or an igloo names the set.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: set
           in: path
           required: true
@@ -3054,6 +3130,8 @@ paths:
       responses:
         "204":
           description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -3098,6 +3176,8 @@ paths:
         `invalid_field` or `wrong_kind` name the field in `details.field`.
         409 `name_taken` when another policy has the name, whatever the case.
       tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
       requestBody:
         required: true
         content:
@@ -3111,6 +3191,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Policy"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -3175,6 +3257,7 @@ paths:
         since `version` was read, 409 `builtin_policy` for a built-in one.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: policy
           in: path
           required: true
@@ -3201,6 +3284,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Policy"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -3220,6 +3305,7 @@ paths:
         `builtin_policy` for a built-in one.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: policy
           in: path
           required: true
@@ -3229,6 +3315,8 @@ paths:
       responses:
         "204":
           description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -3468,6 +3556,8 @@ paths:
         is: when any is refused the answer is 422 `invalid`, with `details`
         giving the reason by setting key. A stored change is in force at once.
       tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
       requestBody:
         required: true
         content:
@@ -3495,6 +3585,8 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/SettingValue"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -3909,6 +4001,177 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/admin/change-requests:
+    get:
+      operationId: listChangeRequests
+      summary: Change requests, newest first (spec §13.1).
+      description: |
+        Needs `policies.read`. `awaiting` lists the pending requests of other
+        people, which the caller can decide if they hold `changes.approve`;
+        `mine` the caller's own, whatever their status; `all` every request.
+        Someone whose role covers only part of the organisation sees their
+        own requests in every queue.
+      tags: [admin]
+      parameters:
+        - name: queue
+          in: query
+          schema:
+            type: string
+            enum: [awaiting, mine, all]
+            default: awaiting
+        - name: status
+          in: query
+          description: Only requests with this status. `awaiting` is always pending.
+          schema:
+            $ref: "#/components/schemas/ChangeRequestStatus"
+      responses:
+        "200":
+          description: Up to 200 requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [change_requests]
+                properties:
+                  change_requests:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ChangeRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/change-requests/{change}:
+    get:
+      operationId: getChangeRequest
+      summary: One change request, with the object before and after.
+      description: Needs `policies.read`, as the list does.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeRequestId"
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/change-requests/{change}/approve:
+    post:
+      operationId: approveChangeRequest
+      summary: Approve a pending change, which applies it.
+      description: |
+        Needs `changes.approve` and a sign-in from the last few minutes. The
+        change runs in its author's name, in the transaction that marks the
+        request applied, so both happen or neither does.
+
+        403 `own_change`: never the author, and never the person a role
+        assignment is for. 409 `decided`: it is no longer pending, or its
+        seven days have passed. 409 `stale`: what it changes has changed
+        since, or Iglu now refuses the change; `details.refusal` holds that
+        answer. The author withdraws a stale request and proposes again.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeRequestId"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                comment:
+                  type: string
+                  maxLength: 1000
+      responses:
+        "200":
+          description: The request, applied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/change-requests/{change}/reject:
+    post:
+      operationId: rejectChangeRequest
+      summary: Reject a pending change, with a comment for its author.
+      description: |
+        Needs `changes.approve` and a sign-in from the last few minutes.
+        Nothing is applied. 403 `own_change`, 409 `decided` as for approving;
+        a stale request can be rejected. 422 `reason_required` without a
+        comment.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeRequestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [comment]
+              properties:
+                comment:
+                  type: string
+                  maxLength: 1000
+      responses:
+        "200":
+          description: The request, rejected.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/change-requests/{change}/withdraw:
+    post:
+      operationId: withdrawChangeRequest
+      summary: Take back one's own pending change.
+      description: |
+        Only the author. 403 `forbidden` for anyone else, 409 `decided` when
+        it is no longer pending.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeRequestId"
+      responses:
+        "200":
+          description: The request, withdrawn.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/overrides/{user}:
     get:
       operationId: getOverride
@@ -3951,6 +4214,7 @@ paths:
         part in `details.field`.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: user
           in: path
           required: true
@@ -3985,6 +4249,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserOverride"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -4003,6 +4269,7 @@ paths:
         and a recent sign-in. 404 `not_found` when they have none.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - name: user
           in: path
           required: true
@@ -4012,6 +4279,8 @@ paths:
       responses:
         "204":
           description: Removed.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -4064,6 +4333,7 @@ paths:
         the group; 409 `name_taken` when a policy has the name already.
       tags: [admin]
       parameters:
+        - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/SettingKey"
       requestBody:
         required: true
@@ -4092,6 +4362,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Policy"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -4187,6 +4459,25 @@ components:
         The server-side session (spec §4). Requests that change something must
         also carry an `Origin` header naming this server, and JSON bodies.
   parameters:
+    ChangeReason:
+      name: Iglu-Change-Reason
+      in: header
+      description: |
+        Why the change is made, shown to whoever approves it (spec §13.1).
+        Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+        when the change will wait for approval: without it the answer is 422
+        `reason_required` and nothing is stored. Kept with the record of a
+        change that applies at once.
+      schema:
+        type: string
+        maxLength: 9000
+    ChangeRequestId:
+      name: change
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     IglooId:
       name: id
       in: path
@@ -4241,6 +4532,22 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    ChangeProposed:
+      description: |
+        The change needs a second person (spec §13.1), so nothing was applied:
+        it waits as a change request for someone with `changes.approve`. Sent
+        by every operation that documents this answer, while four-eyes
+        approval is on and bootstrap mode is over. The request was checked as
+        if it were applied, so a change Iglu would refuse is refused now, with
+        the operation's usual answer.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [change_request]
+            properties:
+              change_request:
+                $ref: "#/components/schemas/ChangeRequest"
   schemas:
     CloneRequest:
       type: object
@@ -5649,6 +5956,82 @@ components:
             role, or roles it inherits from.
           items:
             type: string
+    ChangeRequestStatus:
+      type: string
+      enum: [pending, approved, rejected, applied, expired, withdrawn]
+    ChangeRequest:
+      type: object
+      description: |
+        A change to the control plane that waits for a second person, or that
+        applied and is kept for the record (spec §13.1).
+      required: [id, kind, target_id, operation, method, path, reason, status, mode, stale, stale_reason, created_at, expires_at,
+                 decision_comment, can_decide, can_withdraw]
+      properties:
+        id:
+          type: string
+          format: uuid
+        author:
+          description: Who proposed it. Missing once their account is gone.
+          allOf:
+            - $ref: "#/components/schemas/NamedRef"
+        kind:
+          type: string
+          description: The kind of object it changes, such as `policy`.
+        target_id:
+          type: string
+          description: Which object. Empty for one that does not exist until the request applies.
+        operation:
+          type: string
+          description: The API operation it runs, such as `changePolicy`.
+        method:
+          type: string
+        path:
+          type: string
+        body:
+          description: The JSON body of the request it runs.
+        before:
+          description: The object before the change, as the API shows it. Missing for a new object.
+        after:
+          description: The object with the change. Missing when the change deletes it.
+        reason:
+          type: string
+        status:
+          $ref: "#/components/schemas/ChangeRequestStatus"
+        mode:
+          type: string
+          enum: [four_eyes, "off", bootstrap, emergency]
+          description: |
+            How it came to apply: `four_eyes` through a second person; at once
+            because approval was `off`, in `bootstrap` mode, or as an
+            `emergency`.
+        stale:
+          type: boolean
+          description: True when it can no longer apply as written and has to be proposed again.
+        stale_reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          description: A pending request expires then, undecided.
+        decided_by:
+          $ref: "#/components/schemas/NamedRef"
+        decided_at:
+          type: string
+          format: date-time
+        decision_comment:
+          type: string
+        applied_at:
+          type: string
+          format: date-time
+        can_decide:
+          type: boolean
+          description: Whether the caller can approve or reject it now.
+        can_withdraw:
+          type: boolean
+          description: Whether the caller can withdraw it now.
     NamedRef:
       type: object
       description: A group or a person, by id and name.

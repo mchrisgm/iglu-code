@@ -26,6 +26,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/entra"
@@ -423,6 +424,30 @@ func run(ctx context.Context) error {
 	// Timed notices: roles and grants about to end, requests owners left (spec §22).
 	go monitor.Every(ctx, "reminders", 15*time.Minute, nil, reminders.New(pool, notices, access).Once)
 	go monitor.Every(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx, cfg.auditRetention) })
+	// Change approval (spec §13.1): four-eyes unless switched off, bootstrap
+	// mode until two people can approve, and requests that expire unanswered.
+	changeRequests := changes.New(pool)
+	changeRequests.RequireFourEyes = func() bool {
+		on := true // fail closed: unreadable means a second person is needed
+		if err := config.Decode("admins.require_four_eyes", &on); err != nil {
+			slog.Error("cannot read a setting; requiring approval", "key", "admins.require_four_eyes", "error", err.Error())
+			return true
+		}
+		return on
+	}
+	changeRequests.ExpiryDays = func() int {
+		days := 7
+		if err := config.Decode("admins.change_request_expiry_days", &days); err != nil {
+			slog.Error("cannot read a setting; using the default", "key", "admins.change_request_expiry_days", "error", err.Error())
+			return 7
+		}
+		return days
+	}
+	changeRequests.Approvers = func(ctx context.Context) (int, error) {
+		holders, err := access.Holders(ctx, "changes.approve")
+		return len(holders), err
+	}
+	go monitor.Every(ctx, "change-expiry", 15*time.Minute, nil, expireChanges(changeRequests, notices))
 	var iglooRecords *igloos.Service
 	// startIgloos starts the igloo workers once the service is complete
 	// (its repository source is made below, with sign-in).
@@ -658,6 +683,7 @@ func run(ctx context.Context) error {
 		Registries:     packages.NewRegistries(pool),
 		Profiles:       packages.NewProfiles(pool),
 		Overrides:      overrides.New(pool),
+		Changes:        changeRequests,
 		AccessRequests: requests,
 		Audit:          auditLog,
 		Igloos:         iglooRecords,
@@ -800,4 +826,26 @@ func serve(ctx context.Context, ln net.Listener, handler http.Handler) error {
 		return err
 	}
 	return nil
+}
+
+// expireChanges marks the change requests nobody decided in time as expired
+// and tells their authors (spec §13.1).
+func expireChanges(c *changes.Service, notices *notify.Service) func(context.Context) error {
+	return func(ctx context.Context) error {
+		expired, err := c.Expire(ctx)
+		if err != nil {
+			return err
+		}
+		for _, r := range expired {
+			if r.AuthorID == "" {
+				continue
+			}
+			if _, err := notices.Send(ctx, []string{r.AuthorID}, notify.Notice{Kind: notify.ChangeRequestDecided,
+				Title: "Your change request expired", Body: "Nobody approved it in time, so nothing was applied. Propose it again if it is still needed.",
+				Link: "/admin/changes", Severity: "warning"}); err != nil {
+				slog.ErrorContext(ctx, "notice not sent", "kind", notify.ChangeRequestDecided, "error", err.Error())
+			}
+		}
+		return nil
+	}
 }

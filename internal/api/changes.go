@@ -1,0 +1,794 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"reflect"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/registry"
+	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// governedOp says how an operation goes through change approval (spec
+// §13.1, D-202).
+type governedOp struct {
+	// kind is the kind of object it changes.
+	kind string
+	// target is the path segment that names the object, counted from 1; 0
+	// for an operation that makes a new one.
+	target int
+	// view gives the GET path that shows the object before and after, from
+	// the operation's own path. Nil for a new object: the operation's
+	// answer is the object.
+	view func(path string) string
+	// pick, if set, takes the object out of the view's list.
+	pick func(view []byte, path string) json.RawMessage
+	// when, if set, says whether this request is one that needs approval.
+	when func(ctx context.Context, s *Server, path string, body []byte) (bool, error)
+}
+
+func own(path string) string { return path }
+
+// first returns the view made of the path's first n segments.
+func first(n int) func(string) string {
+	return func(path string) string {
+		parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
+		return "/" + strings.Join(parts[:min(n, len(parts))], "/")
+	}
+}
+
+func segment(path string, n int) string {
+	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	if n < 1 || n > len(parts) {
+		return ""
+	}
+	if s, err := url.PathUnescape(parts[n-1]); err == nil {
+		return s
+	}
+	return parts[n-1]
+}
+
+// governedOperations lists the operations in the spec's scope. Every other
+// operation that changes something is named in ungoverned, with the reason
+// (a test holds the two lists against the routes).
+var governedOperations = map[string]governedOp{
+	"CreatePolicy": {kind: "policy"},
+	"ChangePolicy": {kind: "policy", target: 4, view: own},
+	"DeletePolicy": {kind: "policy", target: 4, view: own},
+	// What a group gets is the list of its policies, so that list is the object.
+	"AttachGroupPolicy": {kind: "group_policies", target: 4, view: first(5)},
+	"DetachGroupPolicy": {kind: "group_policies", target: 4, view: first(5)},
+	"PutOverride":       {kind: "override", target: 4, view: own},
+	"DeleteOverride":    {kind: "override", target: 4, view: own},
+	"SetGroupValue": {kind: "group_value", target: 4, view: func(path string) string {
+		return strings.TrimSuffix(path, "/group-values") + "/usage"
+	}},
+	"ChangeSettings": {kind: "settings", when: settingsNeedApproval, view: own},
+
+	"CreateRole":           {kind: "role"},
+	"ChangeRole":           {kind: "role", target: 4, view: own},
+	"DeleteRole":           {kind: "role", target: 4, view: own},
+	"CreateRoleAssignment": {kind: "role_assignment"},
+	"DeleteRoleAssignment": {kind: "role_assignment", target: 4, view: first(3), pick: func(view []byte, path string) json.RawMessage {
+		var list struct {
+			Assignments []json.RawMessage `json:"assignments"`
+		}
+		_ = json.Unmarshal(view, &list) // not a list: nothing picked
+		for _, a := range list.Assignments {
+			var one struct {
+				ID string `json:"id"`
+			}
+			if json.Unmarshal(a, &one) == nil && one.ID == segment(path, 4) {
+				return a
+			}
+		}
+		return nil
+	}},
+
+	// A group's parents and external links decide who gets its policies.
+	// Making a group under a parent, and deleting one, change the same.
+	"CreateGroup":     {kind: "group", when: namesParents},
+	"ChangeGroup":     {kind: "group", target: 4, view: own, when: namesParents},
+	"DeleteGroup":     {kind: "group", target: 4, view: own},
+	"AddGroupLink":    {kind: "group", target: 4, view: first(4)},
+	"RemoveGroupLink": {kind: "group", target: 4, view: first(4)},
+	// Members are in scope only with admins.membership_changes_need_approval.
+	"AddGroupMembers":    {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
+	"ImportGroupMembers": {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
+	"RemoveGroupMember":  {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
+
+	"CreateEgressSet": {kind: "egress_set"},
+	"ChangeEgressSet": {kind: "egress_set", target: 4, view: own},
+	"DeleteEgressSet": {kind: "egress_set", target: 4, view: own},
+
+	"CreatePackageRegistry": {kind: "package_registry"},
+	"ChangePackageRegistry": {kind: "package_registry", target: 4, view: own},
+	"DeletePackageRegistry": {kind: "package_registry", target: 4, view: own},
+	"CreatePackageProfile":  {kind: "package_profile"},
+	"ChangePackageProfile":  {kind: "package_profile", target: 4, view: own},
+	"DeletePackageProfile":  {kind: "package_profile", target: 4, view: own},
+}
+
+// ungoverned names the admin operations that change something without a
+// change request, and why the spec leaves each out of four-eyes approval.
+var ungoverned = map[string]string{
+	"RevokeAdminSessions": "ends sessions; it gives nobody anything",
+	"SignOutUser":         "ends sessions; it gives nobody anything",
+	"SuspendUser":         "an urgent helpdesk action on one account (§4.2)",
+	"ReinstateUser":       "the undo of suspending",
+	"MergeUser":           "joins two accounts of one person; minimum-admin rules still apply",
+	"CheckAccess":         "a question asked with POST; it changes nothing",
+	"SetGroupOwners":      "owners manage members, which access reviews cover (§13.1)",
+
+	"ApproveChangeRequest":  "the approval itself",
+	"RejectChangeRequest":   "the approval itself",
+	"WithdrawChangeRequest": "the author taking a request back",
+}
+
+// settingsNeedApproval reports whether a settings change touches a ceiling
+// or a setting marked four-eyes (spec §5.7). One that does is held whole,
+// so a reviewed set is never half in force (D-067).
+func settingsNeedApproval(_ context.Context, _ *Server, _ string, body []byte) (bool, error) {
+	var in ChangeSettingsJSONBody
+	if err := json.Unmarshal(body, &in); err != nil {
+		return false, nil //nolint:nilerr // not a settings change: the operation refuses it
+	}
+	for _, c := range in.Changes {
+		def, ok := registry.Lookup(c.Key)
+		if ok && (def.RequiresFourEyes() || c.Ceiling != nil && *c.Ceiling) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// namesParents reports whether a group is made under parents, or its
+// parents are being changed.
+func namesParents(ctx context.Context, s *Server, path string, body []byte) (bool, error) {
+	var in struct {
+		Parents *[]string `json:"parents"`
+	}
+	if err := json.Unmarshal(body, &in); err != nil || in.Parents == nil {
+		return false, nil //nolint:nilerr // not a group: the operation refuses it
+	}
+	id := segment(path, 4)
+	if id == "" {
+		return len(*in.Parents) > 0, nil
+	}
+	g, err := s.groups.Get(ctx, id)
+	if err != nil {
+		return false, nil //nolint:nilerr // no such group: the operation says so
+	}
+	now := make([]string, 0, len(g.Parents))
+	for _, p := range g.Parents {
+		now = append(now, p.ID)
+	}
+	want := slices.Clone(*in.Parents)
+	slices.Sort(now)
+	slices.Sort(want)
+	return !slices.Equal(now, want), nil
+}
+
+func membershipNeedsApproval(_ context.Context, s *Server, _ string, _ []byte) (bool, error) {
+	var on bool
+	err := s.settings.Decode("admins.membership_changes_need_approval", &on)
+	return on, err
+}
+
+// replay marks a request the server sends through its own routes: a change
+// being tried or applied, and the views of it.
+type replay struct {
+	session identity.Session
+	// trial is true when the transaction will be rolled back, so nothing
+	// may be written outside it.
+	trial bool
+}
+
+type replayKey struct{}
+
+// recorded is the answer to a replayed request.
+type recorded struct {
+	header http.Header
+	status int
+	body   bytes.Buffer
+}
+
+func (r *recorded) Header() http.Header { return r.header }
+func (r *recorded) WriteHeader(status int) {
+	if r.status == 0 {
+		r.status = status
+	}
+}
+
+func (r *recorded) Write(b []byte) (int, error) {
+	r.WriteHeader(http.StatusOK)
+	return r.body.Write(b)
+}
+
+func (r *recorded) ok() bool { return r.status/100 == 2 }
+
+// copyTo sends the recorded answer as the answer to the real request.
+func (r *recorded) copyTo(w http.ResponseWriter) {
+	for name, values := range r.header {
+		w.Header()[name] = values
+	}
+	w.WriteHeader(r.status)
+	_, _ = w.Write(r.body.Bytes()) // the client went away: nothing to do
+}
+
+// run sends one request through the API's own routes as rp.session, in the
+// context's transaction if it has one (store.WithTx).
+func (s *Server) run(ctx context.Context, rp replay, method, target string, body []byte) *recorded {
+	rec := &recorded{header: http.Header{}}
+	//nolint:gosec // G704: served by this server's own mux, never sent over the network
+	req, err := http.NewRequestWithContext(context.WithValue(ctx, replayKey{}, rp), method, target, bytes.NewReader(body))
+	if err != nil {
+		rec.status = http.StatusInternalServerError
+		return rec
+	}
+	if len(body) > 0 {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	s.mux.ServeHTTP(rec, req)
+	return rec
+}
+
+// viewOf returns the governed object as rp.session sees it at path now, or
+// nil when there is none.
+func (s *Server) viewOf(ctx context.Context, rp replay, g governedOp, path string, body []byte) json.RawMessage {
+	if g.view == nil {
+		return nil
+	}
+	rec := s.run(ctx, rp, http.MethodGet, g.view(path), nil)
+	if !rec.ok() {
+		return nil
+	}
+	out := json.RawMessage(rec.body.Bytes())
+	switch {
+	case g.kind == "settings":
+		out = settingsView(out, body)
+	case g.pick != nil:
+		out = g.pick(out, path)
+	}
+	return out
+}
+
+// settingsView narrows the list of every setting's value to the ones a
+// change names, by key.
+func settingsView(view, body []byte) json.RawMessage {
+	var in ChangeSettingsJSONBody
+	var all struct {
+		Settings []map[string]any `json:"settings"`
+	}
+	if json.Unmarshal(body, &in) != nil || json.Unmarshal(view, &all) != nil {
+		return nil
+	}
+	out := map[string]any{}
+	for _, v := range all.Settings {
+		key, _ := v["key"].(string)
+		if slices.ContainsFunc(in.Changes, func(c SettingChange) bool { return c.Key == key }) {
+			out[key] = map[string]any{"value": v["value"], "ceiling": v["ceiling"]}
+		}
+	}
+	raw, _ := json.Marshal(out) // maps of JSON values always marshal
+	return raw
+}
+
+// bodyOf returns the JSON body of a decoded request, as the operation got it.
+func bodyOf(request any) []byte {
+	v := reflect.ValueOf(request)
+	if v.Kind() != reflect.Struct {
+		return nil
+	}
+	body := v.FieldByName("Body")
+	if !body.IsValid() || body.Kind() == reflect.Pointer && body.IsNil() {
+		return nil
+	}
+	raw, err := json.Marshal(body.Interface())
+	if err != nil {
+		return nil
+	}
+	return raw
+}
+
+// govern takes an admitted request for a governed operation through change
+// approval. It reports false when the request needs none and should run as
+// usual; otherwise it has answered.
+func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Request, operation string, g governedOp, request any) bool {
+	fail := func(doing string, err error) bool {
+		slog.ErrorContext(ctx, "change approval failed", "doing", doing, "operation", operation, "error", err.Error())
+		WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
+		return true
+	}
+	path, body := r.URL.Path, bodyOf(request)
+	if g.when != nil {
+		needed, err := g.when(ctx, s, path, body)
+		if err != nil {
+			return fail("deciding whether it needs approval", err)
+		}
+		if !needed {
+			return false
+		}
+	}
+	mode, err := s.changes.Mode(ctx)
+	if err != nil {
+		return fail("reading the mode", err)
+	}
+	reason, err := url.PathUnescape(r.Header.Get("Iglu-Change-Reason"))
+	if err == nil {
+		reason, err = changes.CheckText("a reason for this change", reason, mode == changes.FourEyes)
+	}
+	if p, ok := errors.AsType[*changes.Problem](err); ok {
+		WriteError(w, http.StatusUnprocessableEntity, p.Code, p.Message+" It waits for a second person, who reads it.", nil)
+		return true
+	} else if err != nil {
+		WriteError(w, http.StatusUnprocessableEntity, "invalid", "The reason is not percent-encoded text.", nil)
+		return true
+	}
+
+	session, _ := currentSession(ctx) // admitted, so there is one
+	rp := replay{session: session, trial: mode == changes.FourEyes}
+	tx, err := s.changes.Begin(ctx)
+	if err != nil {
+		return fail("starting the transaction", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // a no-op after Commit
+	in := store.WithTx(ctx, tx)
+
+	target := r.URL.RequestURI()
+	before := s.viewOf(in, rp, g, path, body)
+	rec := s.run(in, rp, r.Method, target, body)
+	if !rec.ok() {
+		rec.copyTo(w) // the refusal the author would have got without approval
+		return true
+	}
+	d := changes.Draft{AuthorID: session.UserID, AuthorProvider: string(session.AuthProvider), Kind: g.kind, TargetID: segment(path, g.target),
+		Operation: operation, Method: r.Method, Path: target, Body: body, Before: before, Reason: reason, Mode: mode}
+	d.After, d.TargetID = s.afterOf(in, rp, g, path, body, rec, d.TargetID)
+
+	if mode != changes.FourEyes {
+		cr, err := s.changes.Create(in, d)
+		if err == nil {
+			err = s.changes.Supersede(in, cr.Kind, cr.TargetID, cr.ID)
+		}
+		if err == nil {
+			err = tx.Commit(ctx)
+		}
+		if err != nil {
+			return fail("applying", err)
+		}
+		s.committed(ctx)
+		rec.copyTo(w)
+		return true
+	}
+
+	// Tried and found good: undo it, and keep the request for a second person.
+	if err := tx.Rollback(ctx); err != nil {
+		return fail("undoing the trial", err)
+	}
+	d.TargetID = segment(path, g.target) // a new object's id from the trial names nothing
+	cr, err := s.changes.Create(ctx, d)
+	if err != nil {
+		return fail("storing the request", err)
+	}
+	s.record(ctx, changeEvent("change_request.propose", cr))
+	s.tell(ctx, s.holders(ctx, "changes.approve", session.UserID), notify.Notice{
+		Kind:  notify.ChangeRequestPending,
+		Title: session.DisplayName + " proposed a change",
+		Body:  changeSummary(cr) + " " + cr.Reason,
+		Link:  "/admin/changes",
+	})
+	writeJSON(w, http.StatusAccepted, map[string]any{"change_request": s.changeRow(ctx, cr)})
+	return true
+}
+
+// afterOf returns the object with the change in place, and its id: for a
+// new object both come from the operation's answer.
+func (s *Server) afterOf(ctx context.Context, rp replay, g governedOp, path string, body []byte, rec *recorded, target string) (json.RawMessage, string) {
+	if g.view != nil {
+		return s.viewOf(ctx, rp, g, path, body), target
+	}
+	var made struct {
+		ID string `json:"id"`
+	}
+	if rec.body.Len() == 0 || json.Unmarshal(rec.body.Bytes(), &made) != nil {
+		return nil, target
+	}
+	return json.RawMessage(rec.body.Bytes()), made.ID
+}
+
+// committed brings what the server keeps in memory up to date after a
+// change applied inside a transaction (D-201).
+func (s *Server) committed(ctx context.Context) {
+	if err := s.settings.Load(ctx); err != nil {
+		// The timed reload picks it up within seconds.
+		slog.ErrorContext(ctx, "settings not reloaded after a change", "error", err.Error())
+	}
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v) // the client went away: nothing to do
+}
+
+func changeEvent(action string, cr changes.Request) audit.Event {
+	return audit.Event{Action: action, TargetType: "change_request", TargetID: cr.ID, Outcome: audit.Success,
+		Details: map[string]any{"kind": cr.Kind, "target": cr.TargetID, "operation": cr.Operation, "mode": string(cr.Mode)}}
+}
+
+// kindNames are the kinds of governed object in words, for notices.
+var kindNames = map[string]string{
+	"policy": "a policy", "group_policies": "a group's policies", "override": "a person's override",
+	"group_value": "a setting's value for a group", "settings": "settings", "role": "a role",
+	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members",
+	"egress_set": "an egress set", "package_registry": "a package registry", "package_profile": "a package profile",
+}
+
+// changeSummary says what a request changes in words: "A change to a policy."
+func changeSummary(cr changes.Request) string {
+	name, ok := kindNames[cr.Kind]
+	if !ok {
+		name = cr.Kind
+	}
+	switch {
+	case cr.Method == http.MethodDelete:
+		return "It removes " + name + "."
+	case cr.TargetID == "" && cr.Kind != "settings":
+		return "It adds " + name + "."
+	}
+	return "It changes " + name + "."
+}
+
+// changeRow is a request as the API shows it to the caller.
+func (s *Server) changeRow(ctx context.Context, cr changes.Request) ChangeRequest {
+	me, _ := currentSession(ctx)
+	out := ChangeRequest{
+		Kind: cr.Kind, TargetId: cr.TargetID, Operation: strings.ToLower(cr.Operation[:1]) + cr.Operation[1:],
+		Method: cr.Method, Path: cr.Path, Reason: cr.Reason, Status: ChangeRequestStatus(cr.Status), Mode: ChangeRequestMode(cr.Mode),
+		Stale: cr.StaleReason != "", StaleReason: cr.StaleReason, CreatedAt: cr.CreatedAt, ExpiresAt: cr.ExpiresAt,
+		DecidedAt: cr.DecidedAt, DecisionComment: cr.DecisionComment, AppliedAt: cr.AppliedAt,
+		CanWithdraw: cr.Status == changes.Pending && cr.AuthorID == me.UserID,
+	}
+	_ = out.Id.Scan(cr.ID) // ids come from the database
+	if cr.AuthorID != "" {
+		out.Author = &NamedRef{Name: cr.Author}
+		_ = out.Author.Id.Scan(cr.AuthorID)
+	}
+	if cr.DecidedByID != "" {
+		out.DecidedBy = &NamedRef{Name: cr.DecidedBy}
+		_ = out.DecidedBy.Id.Scan(cr.DecidedByID)
+	}
+	body := cr.Body
+	if cr.Kind == "settings" {
+		body = maskSensitive(body)
+	}
+	for raw, into := range map[*json.RawMessage]*any{&body: &out.Body, &cr.Before: &out.Before, &cr.After: &out.After} {
+		if len(*raw) > 0 {
+			_ = json.Unmarshal(*raw, into) // stored as JSON
+		}
+	}
+	if cr.Status == changes.Pending && cr.AuthorID != me.UserID && cr.ExpiresAt.After(time.Now()) && s.roles != nil {
+		if held, err := s.roles.Effective(ctx, me.UserID, me.Admin()); err == nil {
+			out.CanDecide = held.Authorize("changes.approve", roles.Resource{}).Allowed
+		}
+	}
+	return out
+}
+
+// maskSensitive hides the values of sensitive settings in a stored settings
+// change, as every other view of them does (spec §5.7).
+func maskSensitive(body []byte) []byte {
+	var in struct {
+		Changes []map[string]any `json:"changes"`
+	}
+	if json.Unmarshal(body, &in) != nil {
+		return nil
+	}
+	for _, c := range in.Changes {
+		key, _ := c["key"].(string)
+		if def, ok := registry.Lookup(key); !ok || def.Sensitive {
+			if _, has := c["value"]; has {
+				c["value"] = "masked"
+			}
+		}
+	}
+	out, _ := json.Marshal(in) // maps of JSON values always marshal
+	return out
+}
+
+func changeRefusal(err error) (refused, bool) {
+	p, ok := errors.AsType[*changes.Problem](err)
+	if !ok {
+		return refused{}, false
+	}
+	status := map[string]int{"not_found": http.StatusNotFound, "decided": http.StatusConflict, "stale": http.StatusConflict,
+		"own_change": http.StatusForbidden, "forbidden": http.StatusForbidden, "reason_required": http.StatusUnprocessableEntity,
+		"invalid": http.StatusUnprocessableEntity}[p.Code]
+	if status == 0 {
+		return refused{}, false
+	}
+	return refused{status: status, body: Error{Error: p.Code, Message: p.Message}}, true
+}
+
+func (r refused) VisitListChangeRequestsResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r refused) VisitGetChangeRequestResponse(w http.ResponseWriter) error      { return r.write(w) }
+func (r refused) VisitApproveChangeRequestResponse(w http.ResponseWriter) error  { return r.write(w) }
+func (r refused) VisitRejectChangeRequestResponse(w http.ResponseWriter) error   { return r.write(w) }
+func (r refused) VisitWithdrawChangeRequestResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// readsEveryChange reports whether the caller reads policies everywhere,
+// and so every change request; anyone else sees their own.
+func (s *Server) readsEveryChange(ctx context.Context) (identity.Session, bool, error) {
+	me, held, err := s.actor(ctx)
+	return me, err == nil && held.Authorize("policies.read", roles.Resource{}).Allowed, err
+}
+
+// ListChangeRequests lists a queue of change requests.
+func (s *Server) ListChangeRequests(ctx context.Context, request ListChangeRequestsRequestObject) (ListChangeRequestsResponseObject, error) {
+	me, everywhere, err := s.readsEveryChange(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var f changes.Filter
+	if request.Params.Status != nil {
+		f.Status = string(*request.Params.Status)
+	}
+	queue := Awaiting
+	if request.Params.Queue != nil {
+		queue = *request.Params.Queue
+	}
+	switch {
+	case queue == Mine || !everywhere:
+		f.Author = me.UserID
+	case queue == Awaiting:
+		f.NotAuthor, f.Status = me.UserID, changes.Pending
+	}
+	list, err := s.changes.List(ctx, f, 200)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ChangeRequest, 0, len(list))
+	for _, cr := range list {
+		out = append(out, s.changeRow(ctx, cr))
+	}
+	return ListChangeRequests200JSONResponse{ChangeRequests: out}, nil
+}
+
+// GetChangeRequest shows one change request.
+func (s *Server) GetChangeRequest(ctx context.Context, request GetChangeRequestRequestObject) (GetChangeRequestResponseObject, error) {
+	me, everywhere, err := s.readsEveryChange(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cr, err := s.changes.Get(ctx, request.Change.String())
+	if err == nil && !everywhere && cr.AuthorID != me.UserID {
+		err = changes.ErrNotFound // not theirs to know of
+	}
+	if r, ok := changeRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return GetChangeRequest200JSONResponse(s.changeRow(ctx, cr)), nil
+}
+
+// WithdrawChangeRequest takes back the caller's own pending request.
+func (s *Server) WithdrawChangeRequest(ctx context.Context, request WithdrawChangeRequestRequestObject) (WithdrawChangeRequestResponseObject, error) {
+	me, _ := currentSession(ctx)
+	id := request.Change.String()
+	err := s.changes.Withdraw(ctx, id, me.UserID)
+	if r, ok := changeRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	cr, err := s.changes.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	s.record(ctx, changeEvent("change_request.withdraw", cr))
+	return WithdrawChangeRequest200JSONResponse(s.changeRow(ctx, cr)), nil
+}
+
+// RejectChangeRequest turns a pending request down.
+func (s *Server) RejectChangeRequest(ctx context.Context, request RejectChangeRequestRequestObject) (RejectChangeRequestResponseObject, error) {
+	me, _ := currentSession(ctx)
+	id := request.Change.String()
+	comment, err := changes.CheckText("a comment for the author", request.Body.Comment, true)
+	var cr changes.Request
+	if err == nil {
+		err = s.changes.InTx(ctx, func(ctx context.Context) error {
+			open, err := s.changes.Open(ctx, id, me.UserID)
+			if p, ok := errors.AsType[*changes.Problem](err); err != nil && (!ok || p.Code != "stale") {
+				return err // a stale request can still be turned down
+			}
+			return s.changes.Decide(ctx, open, changes.Rejected, me.UserID, comment, "", nil)
+		})
+	}
+	if r, ok := changeRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if cr, err = s.changes.Get(ctx, id); err != nil {
+		return nil, err
+	}
+	s.record(ctx, changeEvent("change_request.reject", cr))
+	s.tellAuthor(ctx, cr, "Your change was rejected", "warning")
+	return RejectChangeRequest200JSONResponse(s.changeRow(ctx, cr)), nil
+}
+
+// ApproveChangeRequest applies a pending request in its author's name.
+func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChangeRequestRequestObject) (ApproveChangeRequestResponseObject, error) {
+	me, _ := currentSession(ctx)
+	id := request.Change.String()
+	comment := ""
+	if request.Body != nil && request.Body.Comment != nil {
+		comment = *request.Body.Comment
+	}
+	comment, err := changes.CheckText("a comment", comment, false)
+	if r, ok := changeRefusal(err); ok {
+		return r, nil
+	}
+	// stale is set when the request can no longer apply as written. That is
+	// stored after the transaction is undone, and answered with 409.
+	var stale string
+	var refusal json.RawMessage
+	err = s.changes.InTx(ctx, func(in context.Context) error {
+		cr, err := s.changes.Open(in, id, me.UserID)
+		if err != nil {
+			return err
+		}
+		g, known := governedOperations[cr.Operation]
+		name, status, login, err := s.changes.Author(in, cr.AuthorID)
+		switch {
+		case errors.Is(err, changes.ErrNotFound) || err == nil && status != "active":
+			stale = "Its author's account is no longer active."
+		case err != nil:
+			return err
+		case !known:
+			stale = "This version of Iglu no longer has the operation it runs."
+		case forSelf(cr, me.UserID):
+			return &changes.Problem{Code: "own_change", Message: "You cannot approve a role for yourself. Another approver has to."}
+		}
+		if stale != "" {
+			return errStale
+		}
+		// In the author's name, with the roles they could switch on: they
+		// proposed it with the role active, and an approval may take
+		// longer than an activation lasts (D-202).
+		rp := replay{session: identity.Session{UserID: cr.AuthorID, DisplayName: name, Email: login,
+			AuthProvider: identity.Provider(cr.AuthorProvider), AuthenticatedAt: time.Now()}}
+		as := roles.AsActivated(in)
+		path := cr.Path
+		if u, err := url.ParseRequestURI(cr.Path); err == nil {
+			path = u.Path
+		}
+		if now := s.viewOf(as, rp, g, path, cr.Body); changedSince(cr.Before, cr.After, now) {
+			stale = "What it changes has changed since it was proposed."
+			return errStale
+		}
+		rec := s.run(as, rp, cr.Method, cr.Path, cr.Body)
+		if !rec.ok() {
+			stale, refusal = "Iglu now refuses this change.", json.RawMessage(rec.body.Bytes())
+			var e Error
+			if json.Unmarshal(refusal, &e) == nil && e.Message != "" {
+				stale += " " + e.Message
+			}
+			return errStale
+		}
+		after, target := s.afterOf(as, rp, g, path, cr.Body, rec, cr.TargetID)
+		if err := s.changes.Decide(in, cr, changes.Applied, me.UserID, comment, target, after); err != nil {
+			return err
+		}
+		cr.TargetID = target
+		s.record(in, changeEvent("change_request.approve", cr))
+		return nil
+	})
+	if errors.Is(err, errStale) {
+		if err := s.changes.MarkStale(ctx, id, stale); err != nil {
+			return nil, err
+		}
+		r := refused{status: http.StatusConflict, body: Error{Error: "stale", Message: "This change request is stale. " + stale + " Its author has to withdraw it and propose the change again."}}
+		if len(refusal) > 0 {
+			var detail any
+			_ = json.Unmarshal(refusal, &detail) // our own error body
+			r.details = map[string]any{"refusal": detail}
+		}
+		if cr, err := s.changes.Get(ctx, id); err == nil {
+			s.tellAuthor(ctx, cr, "Your change can no longer be applied", "warning")
+		}
+		return r, nil
+	}
+	if r, ok := changeRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.committed(ctx)
+	cr, err := s.changes.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	s.tellAuthor(ctx, cr, "Your change was approved and applied", "")
+	return ApproveChangeRequest200JSONResponse(s.changeRow(ctx, cr)), nil
+}
+
+// errStale leaves ApproveChangeRequest's transaction when the request
+// cannot apply as written.
+var errStale = errors.New("api: the change request is stale")
+
+// forSelf reports whether a request gives a role to the person userID
+// (spec §4.1: "The approver must not be the beneficiary").
+func forSelf(cr changes.Request, userID string) bool {
+	if cr.Operation != "CreateRoleAssignment" {
+		return false
+	}
+	var in struct {
+		PrincipalType string `json:"principal_type"`
+		PrincipalID   string `json:"principal_id"`
+	}
+	return json.Unmarshal(cr.Body, &in) == nil && in.PrincipalType == "user" && strings.EqualFold(in.PrincipalID, userID)
+}
+
+// changedSince reports whether someone else changed what a request changes:
+// the parts of the object that differ between before and after no longer
+// hold their before value. The rest of the object may have moved on.
+func changedSince(before, after, now json.RawMessage) bool {
+	var b, a, n any
+	_ = json.Unmarshal(before, &b) // empty: no object, which is nil
+	_ = json.Unmarshal(after, &a)
+	_ = json.Unmarshal(now, &n)
+	bm, bok := b.(map[string]any)
+	am, aok := a.(map[string]any)
+	nm, nok := n.(map[string]any)
+	if !bok || !aok || !nok {
+		return !reflect.DeepEqual(b, n)
+	}
+	for key, was := range bm {
+		if !reflect.DeepEqual(was, am[key]) && !reflect.DeepEqual(was, nm[key]) {
+			return true
+		}
+	}
+	for key := range am {
+		if _, had := bm[key]; !had {
+			if _, has := nm[key]; has {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// tellAuthor tells a request's author what became of it.
+func (s *Server) tellAuthor(ctx context.Context, cr changes.Request, title, severity string) {
+	if cr.AuthorID == "" {
+		return
+	}
+	n := notify.Notice{Kind: notify.ChangeRequestDecided, Title: title, Body: changeSummary(cr), Link: "/admin/changes", Severity: severity}
+	switch {
+	case cr.StaleReason != "" && cr.Status == changes.Pending:
+		n.Body += " " + cr.StaleReason + " Withdraw it and propose the change again."
+	case cr.DecisionComment != "":
+		n.Body += " " + cr.DecidedBy + " wrote: " + cr.DecisionComment
+	}
+	s.tell(ctx, []string{cr.AuthorID}, n)
+}

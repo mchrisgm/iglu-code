@@ -15,6 +15,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
@@ -72,6 +73,9 @@ type Config struct {
 	Profiles *packages.Profiles
 	// Overrides reads and changes user overrides (spec §5.1).
 	Overrides *overrides.Service
+	// Changes keeps change requests (spec §13.1). Nil means governed
+	// operations apply at once and leave no request, as before P1.
+	Changes *changes.Service
 	// AccessRequests keeps access requests and temporary grants (spec §5.5).
 	AccessRequests *accessrequests.Service
 	// Entitlements works out what a person may do (spec §5.3).
@@ -122,6 +126,7 @@ type Server struct {
 	registries     *packages.Registries
 	profiles       *packages.Profiles
 	overrides      *overrides.Service
+	changes        *changes.Service
 	accessRequests *accessrequests.Service
 	entitlements   *entitlements.Service
 	audit          *audit.Log
@@ -158,6 +163,7 @@ func New(cfg Config) *Server {
 		registries:     cfg.Registries,
 		profiles:       cfg.Profiles,
 		overrides:      cfg.Overrides,
+		changes:        cfg.Changes,
 		accessRequests: cfg.AccessRequests,
 		entitlements:   cfg.Entitlements,
 		audit:          cfg.Audit,

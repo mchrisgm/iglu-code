@@ -284,6 +284,55 @@ Minimum number of admins. How many people must hold the admin role at all times.
 | Since | 0.1.0 |
 | First-start value from | the `MIN_ADMINS` environment variable |
 
+### `admins.require_four_eyes`
+
+Changes need a second approver. When on, a change to policies, roles, settings marked for it and the catalogues waits as a change request until someone else with the approver role approves it. Turn it off only in a small deployment that cannot spare a second person: every change then applies at once, and the admin pages say so. Until two people can approve, Iglu is in bootstrap mode and changes apply at once whatever this says.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `true` |
+| Subcategory | Change approval |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `REQUIRE_FOUR_EYES` environment variable |
+
+### `admins.change_request_expiry_days`
+
+Days until a change request expires. How long a change request waits for approval. After that it expires without being applied, and its author is told. Changing this affects requests made from then on.
+
+| | |
+|---|---|
+| Type | int, min 1, max 90 |
+| Default | `7` |
+| Subcategory | Change approval |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `admins.membership_changes_need_approval`
+
+Group membership changes need a second approver. When on, adding people to a group and removing them waits for a second approver, like a policy change. It is off by default because group owners manage their members and access reviews check them.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Change approval |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `admins.activation_max_hours`
 
 Longest activation of an eligible role. How many hours an eligible role can stay switched on after its holder activates it. An admin who gives an eligible role can choose fewer hours for it, never more. Lowering this also shortens what existing eligible roles allow; an activation that is already running keeps its end time.
