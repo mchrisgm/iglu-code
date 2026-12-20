@@ -834,6 +834,45 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/export-settings:
+    get:
+      operationId: exportIglooSettings
+      summary: Export an igloo's configuration as YAML.
+      description: |
+        Open to whoever may see the igloo (spec §13.4). Its template, size,
+        egress sets, package profiles, AI providers and secret names under the
+        keys `.iglu.yml` uses (§11.1), so the file works as a starting one,
+        then its name, owner and every igloo setting. Never its disk, agent or
+        address; sensitive values are `<redacted>`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [yaml, json]
+            default: yaml
+      responses:
+        "200":
+          description: The igloo's file, to save.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/yaml:
+              schema:
+                type: string
+                format: binary
+            application/json:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/finish:
     post:
       operationId: finishIgloo
@@ -1164,6 +1203,37 @@ paths:
           $ref: "#/components/responses/Error"
         "401":
           $ref: "#/components/responses/Error"
+  /api/me/export:
+    get:
+      operationId: exportMyConfiguration
+      summary: Export my igloo configurations and presets as a signed bundle.
+      description: |
+        Spec §13.4: a zip like an admin's configuration bundle, holding only
+        the caller's igloo configurations (`igloos/<owner>/<name>.yaml`) and
+        new-igloo presets (`presets/<owner>/<name>.yaml`), with a signed
+        manifest whose selection names the owner.
+      tags: [me]
+      parameters:
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [yaml, json]
+            default: yaml
+      responses:
+        "200":
+          description: The bundle, as a file to save.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
   /api/me/link/{provider}:
     post:
       operationId: startLink
@@ -1434,6 +1504,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
       requestBody:
         required: true
         content:
@@ -1496,6 +1567,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: id
           in: path
           required: true
@@ -1537,6 +1609,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: id
           in: path
           required: true
@@ -1643,6 +1716,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
       requestBody:
         required: true
         content:
@@ -1734,6 +1808,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: id
           in: path
           required: true
@@ -2270,9 +2345,16 @@ paths:
       operationId: listAdminWarnings
       summary: What the admin area should warn about.
       description: |
-        Needs `roles.read`. For now one warning, `few_admins`, when fewer
-        active people hold the admin role than `admins.min_admins`, and never
-        fewer than two (spec §4.1). An empty list when all is well.
+        Needs `roles.read`. An empty list when all is well.
+        - `few_admins`: fewer active people hold the admin role than
+          `admins.min_admins`, and never fewer than two (spec §4.1).
+        - `four_eyes_off`: change approval is switched off (§13.1).
+        - `bootstrap`: Iglu is in bootstrap mode, so changes are not
+          second-approved (§13.1).
+        - `few_approvers`: after bootstrap mode, fewer than two people can
+          approve changes (§4.1, §13.1).
+        - `unreviewed_changes`: emergency or bootstrap changes wait for a
+          retrospective review.
       tags: [admin]
       responses:
         "200":
@@ -2526,6 +2608,342 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/admin/export:
+    post:
+      operationId: exportConfig
+      summary: Export configuration as a signed bundle.
+      description: |
+        Needs `config.export` (spec §13.4). Held for only part of the
+        organisation, it exports only groups, role assignments and access
+        reviews inside that part, marked `scoped` in the manifest, and answers
+        403 for anything else. A zip of
+        one YAML (or JSON) file per object in folders by type, with
+        `manifest.yaml` (Iglu version, schema version, time, exporter,
+        selection, counts and every file's SHA-256) and `manifest.sig`, its
+        Ed25519 signature. Objects refer to each other by slug, people by
+        UPN; Entra and GitHub references are kept as they are. Sensitive
+        settings are `<redacted>`; secrets are never exported (the secrets
+        catalogue carries Key Vault names only), and templates carry their
+        metadata, never disks, keys or scans. 422 `invalid`
+        for an unknown category or type, or nothing chosen. Each export is
+        kept in `config_exports` and audited.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportSelection"
+      responses:
+        "200":
+          description: The bundle, as a file to save.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/settings/{slug}/export:
+    get:
+      operationId: exportSettingsCategory
+      summary: Export a settings category, by its id as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/policies/{slug}/export:
+    get:
+      operationId: exportPolicy
+      summary: Export a policy as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - name: policy_versions
+          in: query
+          description: The current version only, or the whole history.
+          schema:
+            type: string
+            enum: [current, all]
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/groups/{slug}/export:
+    get:
+      operationId: exportGroup
+      summary: Export a group as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - name: group_members
+          in: query
+          description: Add the group's members added by hand.
+          schema:
+            type: boolean
+        - name: entitlements
+          in: query
+          description: Add everything the group's members are entitled to.
+          schema:
+            type: boolean
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/roles/{slug}/export:
+    get:
+      operationId: exportRole
+      summary: Export a role as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/role-assignments/{slug}/export:
+    get:
+      operationId: exportRoleAssignments
+      summary: Export everyone a role is given to, by the role's slug or id as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/egress-sets/{slug}/export:
+    get:
+      operationId: exportEgressSet
+      summary: Export an egress set as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/package-registries/{slug}/export:
+    get:
+      operationId: exportPackageRegistry
+      summary: Export a package registry as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/package-profiles/{slug}/export:
+    get:
+      operationId: exportPackageProfile
+      summary: Export a registry profile as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/ca-bundles/{slug}/export:
+    get:
+      operationId: exportCABundle
+      summary: Export a CA bundle as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/secrets-catalog/{slug}/export:
+    get:
+      operationId: exportCatalogSecret
+      summary: Export a secrets catalogue entry (its Key Vault name, never a value) as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/templates/{slug}/export:
+    get:
+      operationId: exportTemplate
+      summary: Export a template's metadata as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/access-reviews/{slug}/export:
+    get:
+      operationId: exportAccessReview
+      summary: Export an access review definition as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/audit/verify:
     get:
       operationId: verifyAuditChain
@@ -2639,6 +3057,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
       requestBody:
         required: true
         content:
@@ -2702,6 +3121,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: group
           in: path
           required: true
@@ -2744,6 +3164,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: group
           in: path
           required: true
@@ -2825,6 +3246,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: group
           in: path
           required: true
@@ -2863,6 +3285,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: group
           in: path
           required: true
@@ -2941,6 +3364,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: group
           in: path
           required: true
@@ -2995,6 +3419,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: group
           in: path
           required: true
@@ -3052,6 +3477,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: group
           in: path
           required: true
@@ -3151,6 +3577,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: group
           in: path
           required: true
@@ -3189,6 +3616,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: group
           in: path
           required: true
@@ -3247,6 +3675,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
       requestBody:
         required: true
         content:
@@ -3312,6 +3741,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: profile
           in: path
           required: true
@@ -3358,6 +3788,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: profile
           in: path
           required: true
@@ -3439,6 +3870,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
       requestBody:
         required: true
         content:
@@ -3504,6 +3936,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: bundle
           in: path
           required: true
@@ -3550,6 +3983,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: bundle
           in: path
           required: true
@@ -3605,6 +4039,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
       requestBody:
         required: true
         content:
@@ -3670,6 +4105,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: secret
           in: path
           required: true
@@ -3717,6 +4153,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: secret
           in: path
           required: true
@@ -3771,6 +4208,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
       requestBody:
         required: true
         content:
@@ -3866,6 +4304,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: registry
           in: path
           required: true
@@ -3912,6 +4351,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: registry
           in: path
           required: true
@@ -3965,6 +4405,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
       requestBody:
         required: true
         content:
@@ -4030,6 +4471,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: set
           in: path
           required: true
@@ -4076,6 +4518,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: set
           in: path
           required: true
@@ -4132,6 +4575,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
       requestBody:
         required: true
         content:
@@ -4212,6 +4656,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: policy
           in: path
           required: true
@@ -4260,6 +4705,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: policy
           in: path
           required: true
@@ -4512,6 +4958,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
       requestBody:
         required: true
         content:
@@ -4930,6 +5377,209 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/reviews/mine:
+    get:
+      operationId: listMyReviews
+      summary: The access review items the signed-in person may decide.
+      description: |
+        Items of open reviews: those assigned to the caller, and those left
+        to a permission they hold everywhere (`access_requests.decide` for
+        items with no other reviewer, `roles.assign` for role assignments),
+        never the caller's own access. Members through a linked Entra group
+        or GitHub team come with the groups they review, for information
+        (`subject_type` `external_member`). Owning groups and roles count
+        only in a session signed in with Microsoft.
+      tags: [access-reviews]
+      responses:
+        "200":
+          description: The items, by due date and group.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AccessReviewItem"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/reviews/items/{id}/decide:
+    post:
+      operationId: decideReviewItem
+      summary: Keep, remove or delegate one access review item.
+      description: |
+        A removal takes effect when the review closes, or at once when
+        `admins.review_remove_immediately` is on. A decision can change
+        until then.
+
+        403 `own_access`: nobody reviews their own access. 403 `not_yours`:
+        the item is someone else's. 404: no such item. 409 `closed`: the
+        review is not open. 409 `applied`: the removal took effect.
+        409 `informational`: a member through a linked group cannot be
+        removed in Iglu. 422 `reason_required`: a removal needs a reason.
+        422 `not_owner`: a group's items go to another owner of the group.
+      tags: [access-reviews]
+      parameters:
+        - $ref: "#/components/parameters/ReviewItemId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [keep, remove, delegate]
+                reason:
+                  type: string
+                  maxLength: 1000
+                delegate_to:
+                  type: string
+                  format: uuid
+                  description: The new reviewer, for `delegate`.
+      responses:
+        "200":
+          description: The item as decided.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessReviewItem"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/access-reviews:
+    get:
+      operationId: listAccessReviews
+      summary: Every access review, newest first.
+      tags: [access-reviews]
+      responses:
+        "200":
+          description: The reviews.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reviews]
+                properties:
+                  reviews:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AccessReview"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createAccessReview
+      summary: Schedule an access review.
+      description: |
+        A review whose start has come starts at once: it lists the direct
+        members of the groups it covers (all groups when `group_ids` is
+        left out), and for a review of everything also user overrides,
+        temporary grants and role assignments. A recurring review schedules
+        its next run when it starts. 422 `invalid` names what is wrong.
+      tags: [access-reviews]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccessReviewDraft"
+      responses:
+        "201":
+          description: The review.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessReview"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/access-reviews/{id}:
+    get:
+      operationId: getAccessReview
+      summary: One access review with all its items.
+      tags: [access-reviews]
+      parameters:
+        - $ref: "#/components/parameters/AccessReviewId"
+      responses:
+        "200":
+          description: The review.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [review, items]
+                properties:
+                  review:
+                    $ref: "#/components/schemas/AccessReview"
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AccessReviewItem"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/access-reviews/{id}/report:
+    get:
+      operationId: getAccessReviewReport
+      summary: An access review's report, as a file.
+      description: |
+        Needs `reviews.manage`. Completion (items a person answered out of
+        those to decide), removals and reviewers with items still unanswered
+        past the due date, then every item. `csv` has one row per item for a
+        spreadsheet; `html` is a page to print or save as PDF. The same
+        summary goes into the audit log when the review closes.
+      tags: [access-reviews]
+      parameters:
+        - $ref: "#/components/parameters/AccessReviewId"
+        - name: format
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [csv, html]
+      responses:
+        "200":
+          description: The report, as a file to save.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+            text/html:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/templates:
     get:
       operationId: listTemplates
@@ -4971,6 +5621,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: template
           in: path
           required: true
@@ -5041,7 +5692,10 @@ paths:
       description: |
         Needs `policies.read`. `awaiting` lists the pending requests of other
         people, which the caller can decide if they hold `changes.approve`;
-        `mine` the caller's own, whatever their status; `all` every request.
+        `mine` the caller's own, whatever their status; `review` the changes
+        that applied without a second person (emergency, and bootstrap once
+        bootstrap mode is over) and wait for a retrospective review; `all`
+        every request.
         Someone whose role covers only part of the organisation sees their
         own requests in every queue.
       tags: [admin]
@@ -5050,7 +5704,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [awaiting, mine, all]
+            enum: [awaiting, mine, review, all]
             default: awaiting
         - name: status
           in: query
@@ -5180,6 +5834,46 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/change-requests/{change}/review:
+    post:
+      operationId: reviewChangeRequest
+      summary: Review a change that applied without a second person.
+      description: |
+        Needs `changes.approve` and a sign-in from the last few minutes. For
+        an emergency change, or a bootstrap change once bootstrap mode is
+        over (spec §13.1). It records the second person's look; to undo the
+        change, roll it back. 403 `own_change` for its author, 409 `decided`
+        when it does not wait for a review.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeRequestId"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                comment:
+                  type: string
+                  maxLength: 1000
+      responses:
+        "200":
+          description: The change, reviewed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/change-requests/{change}/withdraw:
     post:
       operationId: withdrawChangeRequest
@@ -5204,6 +5898,95 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/history/{kind}/{object}:
+    get:
+      operationId: listObjectVersions
+      summary: A versioned object's history, newest first (spec §13.2).
+      description: |
+        Every applied change to a versioned object keeps a copy of it. Needs
+        `policies.read`, and, while the object exists, the right to see it.
+        A deleted object's versions stay listed, ending with its deletion.
+        404 `not_found` for a kind Iglu keeps no history of.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/VersionedKind"
+        - $ref: "#/components/parameters/VersionedObject"
+      responses:
+        "200":
+          description: The versions, without their content.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ObjectHistory"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/history/{kind}/{object}/{version}:
+    get:
+      operationId: getObjectVersion
+      summary: One version of an object, with its content.
+      description: Who may see it as for the history. 404 `not_found` when there is no such version.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/VersionedKind"
+        - $ref: "#/components/parameters/VersionedObject"
+        - $ref: "#/components/parameters/VersionNumber"
+      responses:
+        "200":
+          description: The version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ObjectVersion"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/history/{kind}/{object}/{version}/rollback:
+    post:
+      operationId: rollBackObjectVersion
+      summary: Roll an object back to an old version (spec §13.2).
+      description: |
+        Sends the version's content to the object's own change route, as the
+        caller and with their reason and emergency headers. That route checks
+        their permission and answers as it would for the same edit made by
+        hand: the object after the change, or 202 with the change request
+        that now waits for a second person, or its own refusals (for example
+        422 `reason_required`). 409 `deleted` when the object no longer
+        exists or the version is its deletion, and 409 `sensitive` for a
+        setting whose value Iglu never shows.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/VersionedKind"
+        - $ref: "#/components/parameters/VersionedObject"
+        - $ref: "#/components/parameters/VersionNumber"
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      responses:
+        "200":
+          description: The object after the change, as its change route returns it.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/admin/overrides/{user}:
     get:
@@ -5248,6 +6031,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: user
           in: path
           required: true
@@ -5303,6 +6087,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: user
           in: path
           required: true
@@ -5367,6 +6152,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - $ref: "#/components/parameters/SettingKey"
       requestBody:
         required: true
@@ -5675,6 +6461,25 @@ components:
       schema:
         type: string
         pattern: "^[a-z0-9-]{1,40}$"
+    ExportSlug:
+      name: slug
+      in: path
+      required: true
+      description: |
+        The object's slug as a bundle names it, or its id (spec §13.4). Needs
+        `config.export`; held for only part of the organisation, only groups,
+        role assignments and access reviews inside it export (404 outside it,
+        403 for other types). Sensitive values are `<redacted>`.
+      schema:
+        type: string
+        maxLength: 100
+    ExportFormat:
+      name: format
+      in: query
+      schema:
+        type: string
+        enum: [yaml, json]
+        default: yaml
     ChangeReason:
       name: Iglu-Change-Reason
       in: header
@@ -5687,6 +6492,40 @@ components:
       schema:
         type: string
         maxLength: 9000
+    ChangeEmergency:
+      name: Iglu-Change-Emergency
+      in: header
+      description: |
+        `true` makes the change an emergency (spec §13.1): it applies at once,
+        is flagged, and needs a second person's retrospective review within
+        24 hours. Only someone holding the `admin` role for the whole
+        organisation may (403 `forbidden`), and only with a reason.
+      schema:
+        type: boolean
+        default: false
+    VersionedKind:
+      name: kind
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [policy, egress_set, package_registry, ca_bundle, package_profile, role, group, override, secret, setting]
+    VersionedObject:
+      name: object
+      in: path
+      required: true
+      description: The object's id (for an override, the person's; for a setting, its key).
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 200
+    VersionNumber:
+      name: version
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
     ChangeRequestId:
       name: change
       in: path
@@ -5720,6 +6559,20 @@ components:
         type: string
         minLength: 1
         maxLength: 255
+    AccessReviewId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ReviewItemId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     AccessRequestId:
       name: id
       in: path
@@ -5742,6 +6595,21 @@ components:
         type: string
         maxLength: 128
   responses:
+    ExportedObject:
+      description: The object's file, to save.
+      headers:
+        Content-Disposition:
+          schema:
+            type: string
+      content:
+        application/yaml:
+          schema:
+            type: string
+            format: binary
+        application/json:
+          schema:
+            type: string
+            format: binary
     Error:
       description: The request was refused. The body says why.
       content:
@@ -5765,6 +6633,150 @@ components:
               change_request:
                 $ref: "#/components/schemas/ChangeRequest"
   schemas:
+    AccessReviewDraft:
+      type: object
+      required: [name, reviewer_rule, cadence, start_at, due_at, auto_action_on_no_response]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        group_ids:
+          type: array
+          description: The groups whose direct members are reviewed. Left out, the review covers everything.
+          items:
+            type: string
+            format: uuid
+        reviewer_rule:
+          type: string
+          enum: [group_owners, managers, named_users]
+        reviewer_ids:
+          type: array
+          description: The reviewers, for `named_users` only.
+          items:
+            type: string
+            format: uuid
+        cadence:
+          type: string
+          enum: [one_off, quarterly, semiannual, annual]
+        start_at:
+          type: string
+          format: date-time
+        due_at:
+          type: string
+          format: date-time
+        auto_action_on_no_response:
+          type: string
+          enum: [keep, remove]
+    AccessReview:
+      allOf:
+        - $ref: "#/components/schemas/AccessReviewDraft"
+        - type: object
+          required: [id, status, reviewer_ids, created_at, items, decided, removed]
+          properties:
+            id:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum: [scheduled, open, closed]
+            created_by:
+              type: string
+              format: uuid
+            created_at:
+              type: string
+              format: date-time
+            started_at:
+              type: string
+              format: date-time
+            closed_at:
+              type: string
+              format: date-time
+            previous_id:
+              type: string
+              format: uuid
+              description: The review this one repeats.
+            items:
+              type: integer
+              description: Items to decide (members through a linked group are not counted).
+            decided:
+              type: integer
+            removed:
+              type: integer
+    AccessReviewItem:
+      type: object
+      required: [id, review_id, review_name, due_at, subject_type, subject_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        review_id:
+          type: string
+          format: uuid
+        review_name:
+          type: string
+        due_at:
+          type: string
+          format: date-time
+        subject_type:
+          type: string
+          enum: [membership, external_member, override, grant, role_assignment]
+          description: How the person has the access. `external_member` is for information only.
+        subject_id:
+          type: string
+          description: The group of a membership, the person of an override, or the grant or role assignment.
+        group_id:
+          type: string
+          format: uuid
+        group_name:
+          type: string
+        user_id:
+          type: string
+          format: uuid
+          description: Whose access it is; left out for a role given to a group.
+        user_name:
+          type: string
+        last_login_at:
+          type: string
+          format: date-time
+        last_igloo_activity_at:
+          type: string
+          format: date-time
+          description: The last time any of the person's igloos was in use.
+        group_policies:
+          type: array
+          description: The policies the item's group carries, at their current versions; what this membership gives.
+          items:
+            $ref: "#/components/schemas/PolicyVersionRef"
+        reviewer_id:
+          type: string
+          format: uuid
+        reviewer_name:
+          type: string
+        reviewer_pool:
+          type: string
+          description: The permission an item with no reviewer of its own is left to.
+        decision:
+          type: string
+          enum: [keep, remove]
+        reason:
+          type: string
+        decided_by:
+          type: string
+          format: uuid
+          description: Left out for a decision the review's rule made when nobody answered.
+        decider_name:
+          type: string
+        decided_at:
+          type: string
+          format: date-time
+        applied_at:
+          type: string
+          format: date-time
+          description: When a removal took effect, or was tried.
+        apply_error:
+          type: string
+          description: Why a removal could not take effect.
     IglooTimeline:
       type: object
       additionalProperties: false
@@ -6468,8 +7480,16 @@ components:
           description: Absent when Proxmox does not say.
     Igloo:
       type: object
-      required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings]
+      required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings, policy_versions]
       properties:
+        policy_versions:
+          type: array
+          description: |
+            The policy versions that shaped its owner's entitlements at the
+            igloo's last reconcile (spec §13.2), sorted by name. Empty until a
+            running igloo is first reconciled.
+          items:
+            $ref: "#/components/schemas/PolicyVersionRef"
         id:
           type: string
           format: uuid
@@ -6553,9 +7573,39 @@ components:
         mock:
           type: boolean
           description: True when every external system is simulated (spec §30).
+    ExportSelection:
+      type: object
+      additionalProperties: false
+      description: What a configuration bundle holds (spec §13.4).
+      properties:
+        settings:
+          type: array
+          maxItems: 40
+          description: Settings categories to include, by id, or `all`.
+          items:
+            type: string
+            maxLength: 50
+        kinds:
+          type: array
+          maxItems: 20
+          description: Object types to include.
+          items:
+            type: string
+            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, templates, access_reviews, igloos]
+        group_members:
+          type: boolean
+          description: With `groups`, add each group's members added by hand.
+        policy_versions:
+          type: string
+          enum: [current, all]
+          description: Each policy's current version only, or its whole history.
+        format:
+          type: string
+          enum: [yaml, json]
+          default: yaml
     Me:
       type: object
-      required: [id, display_name, auth_provider, identities, permissions, owns_groups]
+      required: [id, display_name, auth_provider, identities, permissions, owns_groups, emergency_changes, review_items]
       properties:
         id:
           type: string
@@ -6586,6 +7636,17 @@ components:
             Whether this session owns an Iglu group, which opens the Groups
             screens without an admin role (counted in Microsoft sessions only,
             like roles). For showing screens only: every route checks again.
+        emergency_changes:
+          type: boolean
+          description: |
+            Whether this session may make an emergency change (spec §13.1):
+            the built-in `admin` role for the whole organisation. For showing
+            the choice only: the server checks again.
+        review_items:
+          type: integer
+          description: |
+            How many items of open access reviews (spec §13.3) this person may
+            decide, decided or not, which opens the Reviews page.
     Identity:
       type: object
       required: [provider, login, linked_at, active]
@@ -7182,7 +8243,7 @@ components:
       properties:
         code:
           type: string
-          enum: [few_admins]
+          enum: [few_admins, four_eyes_off, bootstrap, few_approvers, unreviewed_changes]
         message:
           type: string
           description: What is wrong and what to do, in a sentence or two.
@@ -7649,13 +8710,57 @@ components:
     ChangeRequestStatus:
       type: string
       enum: [pending, approved, rejected, applied, expired, withdrawn]
+    PolicyVersionRef:
+      type: object
+      required: [id, name, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        version:
+          type: integer
+    ObjectHistory:
+      type: object
+      required: [versions]
+      properties:
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ObjectVersion"
+    ObjectVersion:
+      type: object
+      description: An immutable copy of an object after an applied change.
+      required: [version, deleted, applied_at, applied_by]
+      properties:
+        version:
+          type: integer
+          description: The object's own version number where it has one.
+        deleted:
+          type: boolean
+          description: This version is the object's deletion, and has no content.
+        applied_at:
+          type: string
+          format: date-time
+        applied_by:
+          type: string
+          description: The name of whose change it was; empty once their account is gone.
+        change_request:
+          type: string
+          format: uuid
+          description: The change request that applied it; none for a change that needed no request.
+        content:
+          type: object
+          additionalProperties: true
+          description: The object as its view showed it. Only on one version, never in the list.
     ChangeRequest:
       type: object
       description: |
         A change to the control plane that waits for a second person, or that
         applied and is kept for the record (spec §13.1).
       required: [id, kind, target_id, operation, method, path, reason, status, mode, stale, stale_reason, created_at, expires_at,
-                 decision_comment, can_decide, can_withdraw]
+                 decision_comment, can_decide, can_withdraw, needs_review, can_review, review_comment]
       properties:
         id:
           type: string
@@ -7722,6 +8827,90 @@ components:
         can_withdraw:
           type: boolean
           description: Whether the caller can withdraw it now.
+        needs_review:
+          type: boolean
+          description: It applied without a second person and waits for a retrospective review.
+        can_review:
+          type: boolean
+          description: Whether the caller can review it now.
+        reviewed_by:
+          $ref: "#/components/schemas/NamedRef"
+        reviewed_at:
+          type: string
+          format: date-time
+        review_comment:
+          type: string
+        impact:
+          $ref: "#/components/schemas/ChangeImpact"
+    ChangeImpact:
+      type: object
+      description: |
+        What a change does, worked out by trying it when it was made (spec
+        §13.1): the people, groups and igloos it reaches, the entitlements and
+        permissions it moves, and the running igloos it tightens. Missing on a
+        request made before impacts were kept.
+      required: [people, groups, igloos, fields, permissions, tightened_now, tightened_on_restart]
+      properties:
+        people:
+          description: People whose entitlements or permissions change.
+          allOf:
+            - $ref: "#/components/schemas/ImpactNames"
+        groups:
+          description: Groups whose effective settings change.
+          allOf:
+            - $ref: "#/components/schemas/ImpactNames"
+        igloos:
+          description: Igloos of the people it reaches, as "name (owner)".
+          allOf:
+            - $ref: "#/components/schemas/ImpactNames"
+        fields:
+          type: array
+          description: Each entitlement that moves, with how many people gain, lose or see it change sideways.
+          items:
+            type: object
+            required: [key, gained, lost, changed]
+            properties:
+              key:
+                type: string
+              gained:
+                type: integer
+              lost:
+                type: integer
+              changed:
+                type: integer
+                description: People for whom it moves in a way that is neither more nor less (a preference, or swapped values).
+        permissions:
+          type: array
+          description: Each permission that people gain or lose.
+          items:
+            type: object
+            required: [permission, gained, lost]
+            properties:
+              permission:
+                type: string
+              gained:
+                type: integer
+              lost:
+                type: integer
+        tightened_now:
+          description: Running igloos brought within the new limits as soon as it applies.
+          allOf:
+            - $ref: "#/components/schemas/ImpactNames"
+        tightened_on_restart:
+          description: Running igloos whose tightened settings take effect at their next restart.
+          allOf:
+            - $ref: "#/components/schemas/ImpactNames"
+    ImpactNames:
+      type: object
+      description: How many, and the names of the first twenty.
+      required: [count, names]
+      properties:
+        count:
+          type: integer
+        names:
+          type: array
+          items:
+            type: string
     NamedRef:
       type: object
       description: A group or a person, by id and name.

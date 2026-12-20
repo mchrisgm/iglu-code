@@ -23,18 +23,21 @@ const (
 	AccessRequestDecided = "access_request.decided"
 	ChangeRequestPending = "change_request.pending"
 	ChangeRequestDecided = "change_request.decided"
+	AccessReviewDue      = "access_review.due"
 	RoleActivated        = "role.activated"
 	RoleExpiring         = "role.expiring"
 	GrantExpiring        = "grant.expiring"
 	AuditChainBroken     = "alert.audit_chain"
 	BreakGlassUsed       = "alert.break_glass"
 	TemplateVulnerable   = "alert.template_vulnerable"
+	ChangeApprovalAlert  = "alert.change_approval"
 	IglooReady           = "igloo.ready"
 	IglooError           = "igloo.error"
 	IglooTightened       = "igloo.settings_tightened"
 	IglooRestartNeeded   = "igloo.restart_needed"
 	IglooExpiring        = "igloo.expiring"
 	IglooTemplateBlocked = "igloo.template_blocked"
+	IglooUpdateAvailable = "igloo.update_available"
 	IglooCloneFailed     = "igloo.clone_failed"
 	IglooIdleSoon        = "igloo.idle_soon"
 	IglooIdleStopped     = "igloo.idle_stopped"
@@ -56,6 +59,7 @@ var Kinds = []Kind{
 	{AccessRequestDecided, "Decisions on your access requests", false},
 	{ChangeRequestPending, "Changes waiting for your approval", false},
 	{ChangeRequestDecided, "Decisions on the changes you proposed", false},
+	{AccessReviewDue, "Access reviews waiting for your decisions", false},
 	{RoleActivated, "Admin roles activated", false},
 	{RoleExpiring, "Roles about to end", false},
 	{GrantExpiring, "Temporary access about to end", false},
@@ -65,6 +69,7 @@ var Kinds = []Kind{
 	{IglooRestartNeeded, "An igloo needs a restart to take new limits", false},
 	{IglooExpiring, "An igloo about to reach its lifetime", false},
 	{IglooTemplateBlocked, "An igloo built from a blocked template", false},
+	{IglooUpdateAvailable, "A newer template version for an igloo", false},
 	{IglooCloneFailed, "A repository that could not be cloned", false},
 	{IglooIdleSoon, "An idle igloo about to be stopped", false},
 	{IglooIdleStopped, "An igloo stopped for being idle", false},
@@ -73,6 +78,7 @@ var Kinds = []Kind{
 	{TemplateVulnerable, "A template version deprecated after a vulnerability scan", false},
 	{AuditChainBroken, "A broken audit chain", true},
 	{BreakGlassUsed, "The break-glass account switched on or used", true},
+	{ChangeApprovalAlert, "Unreviewed emergency changes, or too few approvers", true},
 }
 
 func kind(id string) (Kind, bool) {

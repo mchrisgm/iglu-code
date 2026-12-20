@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest'
+import { byGroup, decisionWords, draftFrom, draftProblems, dueWords, filtered, howWords, inactive, noFilter, progress, type ReviewItem } from './reviewView'
+
+const now = Date.parse('2026-12-21T09:00:00Z')
+const day = 24 * 60 * 60 * 1000
+const item = (over: Partial<ReviewItem>): ReviewItem => ({
+  id: 'i1',
+  review_id: 'r1',
+  review_name: 'Q1',
+  due_at: new Date(now + 3 * day).toISOString(),
+  subject_type: 'membership',
+  subject_id: 'g1',
+  group_id: 'g1',
+  group_name: 'Quants',
+  user_id: 'u1',
+  user_name: 'Mia',
+  ...over,
+})
+
+describe('reviewView', () => {
+  it('says how the access was given', () => {
+    expect(howWords(item({}))).toBe('Added to Quants by hand')
+    expect(howWords(item({ subject_type: 'external_member' }))).toContain('linked Entra group')
+    expect(howWords(item({ subject_type: 'role_assignment', user_id: undefined }))).toBe('An admin role given to Quants')
+  })
+
+  it('flags people with no sign-in or igloo use for 60 days', () => {
+    expect(inactive(item({}), now)).toBe(true)
+    expect(inactive(item({ last_login_at: new Date(now - 61 * day).toISOString() }), now)).toBe(true)
+    expect(inactive(item({ last_login_at: new Date(now - 61 * day).toISOString(), last_igloo_activity_at: new Date(now - day).toISOString() }), now)).toBe(false)
+    expect(inactive(item({ user_id: undefined }), now)).toBe(false)
+  })
+
+  it('counts progress without the informational items', () => {
+    const items = [item({ id: 'a', decision: 'keep' }), item({ id: 'b' }), item({ id: 'c', subject_type: 'external_member' })]
+    expect(progress(items)).toEqual([{ id: 'r1', name: 'Q1', due: items[0].due_at, decided: 1, total: 2 }])
+  })
+
+  it('says when a review is due', () => {
+    expect(dueWords(new Date(now + 3 * day).toISOString(), now)).toBe('Due in 3 days')
+    expect(dueWords(new Date(now + day).toISOString(), now)).toBe('Due tomorrow')
+    expect(dueWords(new Date(now - day).toISOString(), now)).toBe('Overdue')
+  })
+
+  it('filters and groups', () => {
+    const items = [
+      item({ id: 'a', decision: 'keep', last_login_at: new Date(now).toISOString() }),
+      item({ id: 'b', group_id: 'g2', group_name: 'Analysts' }),
+      item({ id: 'c', subject_type: 'override', group_id: undefined, group_name: undefined }),
+    ]
+    expect(filtered(items, { ...noFilter, undecidedOnly: true }, now).map((i) => i.id)).toEqual(['b', 'c'])
+    expect(filtered(items, { ...noFilter, inactiveOnly: true }, now).map((i) => i.id)).toEqual(['b', 'c'])
+    expect(byGroup(items).map((g) => g.title)).toEqual(['Analysts', 'Quants', 'Other access'])
+  })
+
+  it('describes decisions', () => {
+    expect(decisionWords(item({}))).toBe('Not decided')
+    expect(decisionWords(item({ decision: 'remove', decided_by: 'u2' }))).toBe('To be removed')
+    expect(decisionWords(item({ decision: 'remove', applied_at: 'x' }))).toBe('Removed (no response)')
+    expect(decisionWords(item({ decision: 'remove', decided_by: 'u2', applied_at: 'x', apply_error: 'Not removed: last admin' }))).toBe('Not removed: last admin')
+  })
+
+  it('builds a draft and checks it', () => {
+    const form = { name: ' Q1 ', scope: 'groups' as const, groups: [], rule: 'named_users' as const, reviewers: [], cadence: 'quarterly' as const, start: '2027-01-05', due: '2027-01-01', auto: 'keep' as const }
+    expect(draftProblems(form)).toEqual({ groups: expect.any(String), reviewers: expect.any(String), due: 'The due date must come after the start.' })
+    const draft = draftFrom({ ...form, groups: ['g1'], reviewers: ['u1'], due: '2027-01-19' })
+    expect(draft).toMatchObject({ name: 'Q1', group_ids: ['g1'], reviewer_ids: ['u1'], cadence: 'quarterly' })
+    expect(draftFrom({ ...form, scope: 'all', rule: 'managers' })).not.toHaveProperty('group_ids')
+  })
+})

@@ -3,8 +3,10 @@ package igloos
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -96,8 +98,30 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		}
 		close(work)
 		wg.Wait()
+		r.updateNotices(ctx)
 		return nil
 	})
+}
+
+// updateNotices tells each owner, once per version, that a newer current
+// version of their igloo's template exists (spec §12.7, §22). Failures are
+// logged; the next pass tries again.
+func (r *Reconciler) updateNotices(ctx context.Context) {
+	rows, err := store.New(r.svc.pool).IgloosWithUpdate(ctx)
+	if err != nil {
+		slog.ErrorContext(ctx, "igloos with a template update could not be listed", "event", "igloo.update_list_failed", "error", err.Error())
+		return
+	}
+	for _, u := range rows {
+		_, err := r.notices.SendOnce(ctx, "igloo:"+u.ID.String()+"/update:"+u.UpdateVersion, []string{u.OwnerID.String()}, notify.Notice{
+			Kind: notify.IglooUpdateAvailable, Severity: "info", Link: "/?igloo=" + u.ID.String(),
+			Title: "A newer template for " + u.Name,
+			Body:  "Version " + u.UpdateVersion + " of its template is out, with the latest fixes. Make a new igloo from it when it suits you.",
+		})
+		if err != nil {
+			slog.ErrorContext(ctx, "an update notice could not be sent", "event", "igloo.update_notice_failed", "igloo_id", u.ID.String(), "error", err.Error())
+		}
+	}
 }
 
 // deleteLongSuspended deletes the igloos of people suspended longer than
@@ -130,7 +154,14 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 		}
 		return err // the rest waits for the next pass, once it is running again
 	}
-	settings, err := r.reclamp(ctx, t)
+	ents, err := r.ents.For(ctx, t.OwnerID.String())
+	if err != nil {
+		return err
+	}
+	if err := r.policies(ctx, t, ents); err != nil {
+		return err
+	}
+	settings, err := r.reclamp(ctx, t, ents)
 	if err != nil {
 		return err
 	}
@@ -271,11 +302,7 @@ const noticeTime = "2 January 2006 at 15:04 UTC"
 // reclamp holds the igloo's settings to its owner's entitlements (spec §5.4:
 // when entitlements shrink, the settings are clamped, audited and the owner
 // told; when they grow, nothing changes). It returns the settings to apply.
-func (r *Reconciler) reclamp(ctx context.Context, t store.ReconcileTargetsRow) ([]byte, error) {
-	ents, err := r.ents.For(ctx, t.OwnerID.String())
-	if err != nil {
-		return nil, err
-	}
+func (r *Reconciler) reclamp(ctx context.Context, t store.ReconcileTargetsRow, ents map[string]entitlements.Field) ([]byte, error) {
 	var stored map[string]json.RawMessage
 	if err := json.Unmarshal(t.SettingsJson, &stored); err != nil {
 		return nil, fmt.Errorf("the igloo's settings cannot be read: %w", err)
@@ -305,6 +332,31 @@ func (r *Reconciler) reclamp(ctx context.Context, t store.ReconcileTargetsRow) (
 		Body:  fmt.Sprintf("Your access changed, so %d of this igloo's settings now follow the new limits.", len(violations)),
 	})
 	return after, err
+}
+
+// policies records which policy versions shape the igloo's entitlements
+// now, and keeps an event each time that changes (spec §13.2), so the
+// explanation can say "policy Dev-Standard v7" for this igloo.
+func (r *Reconciler) policies(ctx context.Context, t store.ReconcileTargetsRow, ents map[string]entitlements.Field) error {
+	now, err := json.Marshal(entitlements.Policies(ents))
+	if err != nil {
+		return err
+	}
+	var was, is []entitlements.PolicyVersion
+	if err := errors.Join(json.Unmarshal(t.PolicyVersionsJson, &was), json.Unmarshal(now, &is)); err != nil {
+		return err
+	}
+	if slices.Equal(was, is) {
+		return nil
+	}
+	if err := store.New(r.svc.pool).SetIglooPolicyVersions(ctx, store.SetIglooPolicyVersionsParams{ID: t.ID, PolicyVersionsJson: now}); err != nil {
+		return err
+	}
+	data, err := json.Marshal(map[string]any{"before": was, "after": is})
+	if err != nil {
+		return err
+	}
+	return store.New(r.svc.pool).InsertIglooEvent(ctx, store.InsertIglooEventParams{IglooID: t.ID, Kind: "reconcile.policies", DataJson: data})
 }
 
 // agentConfig pushes the configuration the settings call for, if the agent

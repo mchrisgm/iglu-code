@@ -1,6 +1,8 @@
 /* The frame every signed-in page sits in: top bar and page column. */
 .topbar {
   display: flex;
+  /* With several page links on a phone, the person's part takes a line of its own. */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
@@ -513,6 +515,19 @@
   gap: var(--space-3);
 }
 
+/* A category's name, with its Export as YAML beside it (spec §13.4). */
+.settings__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.settings__heading h2 {
+  margin: 0;
+}
+
 .settings__help {
   max-width: 44rem;
   margin: 0;
@@ -837,6 +852,46 @@
   border: 0;
 }
 
+/* History (spec §13.2): the two versions compared, side by side where there is room. */
+.history__compare {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  max-width: 36rem;
+}
+
+/* An inline link in a row's meta line still needs a 24 px target (WCAG 2.5.8). */
+.history__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+/* Access reviews: progress beside each open review, the bar of bulk actions, and the groups items are listed under. */
+.reviews__bar {
+  inline-size: 8rem;
+  max-inline-size: 100%;
+  accent-color: var(--color-accent-solid);
+}
+
+.reviews__filters {
+  align-items: center;
+}
+
+.reviews__bulk {
+  position: sticky;
+  inset-block-end: var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+.reviews__group {
+}
+
 /* Admin → Templates (spec §12.7): one section per template, its versions as rows. */
 .templates__group + .templates__group {
   margin-top: var(--space-6);
@@ -845,6 +900,17 @@
 .templates__version {
   display: grid;
   gap: var(--space-2);
+}
+
+.reviews__group h2 {
+  margin: 0;
+}
+
+.reviews__report {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-end: var(--space-4);
 }
 
 .templates__findings {
@@ -882,4 +948,25 @@
 
 .templates__package {
   color: var(--color-text-secondary);
+}
+
+/* A versioned object's tabs, with its Export as YAML at the end of the row (spec §13.4). */
+.object-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.object-tabs .tabs {
+  border-bottom: 0;
+}
+
+.object-tabs__export {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-bottom: var(--space-1);
 }

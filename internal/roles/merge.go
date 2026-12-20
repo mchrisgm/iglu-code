@@ -53,8 +53,17 @@ var mergedColumns = map[string]string{
 	"status_incident_updates.created_by": "kept",
 	// The same person's changes, so they stay theirs: approving one of them
 	// is still refused to the kept account.
-	"change_requests.author_id":  "moved",
-	"change_requests.decided_by": "kept",
+	"change_requests.author_id":   "moved",
+	"change_requests.decided_by":  "kept",
+	"change_requests.reviewed_by": "kept",
+	"object_versions.applied_by":  "kept: versions are immutable",
+	// Access reviews follow the access to the user kept; one they would now
+	// review themselves goes to the helpdesk.
+	"access_review_items.user_id":        "moved; dropped where the kept user has the same item",
+	"access_review_items.reviewer_id":    "moved; the helpdesk's where it would be the user's own",
+	"access_review_items.decided_by":     "kept",
+	"access_review_campaigns.created_by": "kept",
+	"config_exports.created_by":          "kept: who made a bundle stays in the record",
 }
 
 // mergeMoves runs in order with $1 the merged-away user and $2 the one kept.
@@ -69,6 +78,13 @@ var mergeMoves = []string{
 	"UPDATE role_assignments SET principal_id = $2::text WHERE principal_type = 'user' AND principal_id = $1::text",
 	"UPDATE role_activations SET user_id = $2 WHERE user_id = $1",
 	"UPDATE change_requests SET author_id = $2 WHERE author_id = $1",
+	"UPDATE access_review_items SET subject_id = $2::text WHERE subject_type = 'override' AND subject_id = $1::text",
+	`DELETE FROM access_review_items i WHERE i.user_id = $1 AND EXISTS (SELECT 1 FROM access_review_items k
+	 WHERE k.user_id = $2 AND k.campaign_id = i.campaign_id AND k.subject_type = i.subject_type AND k.subject_id = i.subject_id)`,
+	"UPDATE access_review_items SET user_id = $2 WHERE user_id = $1",
+	`UPDATE access_review_items SET reviewer_id = CASE WHEN user_id = $2 THEN NULL ELSE $2 END,
+	     reviewer_pool = CASE WHEN user_id = $2 THEN 'access_requests.decide' ELSE reviewer_pool END
+	 WHERE reviewer_id = $1 OR reviewer_id = $2 AND user_id = $2`,
 	`INSERT INTO group_members (group_id, user_id, expires_at, added_by, added_at)
 	 SELECT group_id, $2, expires_at, added_by, added_at FROM group_members WHERE user_id = $1
 	 ON CONFLICT (group_id, user_id) DO UPDATE SET expires_at = CASE
