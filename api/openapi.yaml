@@ -5626,6 +5626,15 @@ components:
         last_login_at:
           type: string
           format: date-time
+        last_igloo_activity_at:
+          type: string
+          format: date-time
+          description: The last time any of the person's igloos was in use.
+        group_policies:
+          type: array
+          description: The policies the item's group carries, at their current versions; what this membership gives.
+          items:
+            $ref: "#/components/schemas/PolicyVersionRef"
         reviewer_id:
           type: string
           format: uuid
@@ -6398,7 +6407,7 @@ components:
           description: True when every external system is simulated (spec §30).
     Me:
       type: object
-      required: [id, display_name, auth_provider, identities, permissions, owns_groups, emergency_changes]
+      required: [id, display_name, auth_provider, identities, permissions, owns_groups, emergency_changes, review_items]
       properties:
         id:
           type: string
@@ -6435,6 +6444,11 @@ components:
             Whether this session may make an emergency change (spec §13.1):
             the built-in `admin` role for the whole organisation. For showing
             the choice only: the server checks again.
+        review_items:
+          type: integer
+          description: |
+            How many items of open access reviews (spec §13.3) this person may
+            decide, decided or not, which opens the Reviews page.
     Identity:
       type: object
       required: [provider, login, linked_at, active]

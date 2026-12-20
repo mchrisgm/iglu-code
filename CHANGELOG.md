@@ -34,6 +34,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
   reviews of group members, overrides, temporary grants and role assignments.
   Reviewers keep, remove or delegate each item; removals take effect at the close,
   unanswered items follow the review's rule, and reminders go out before the due date.
+  Reviewers work through a Reviews page with filters and bulk actions; admins follow
+  each review's progress under Admin → Access reviews.
 - Licence, contribution guide, security policy and code of conduct.
 - The server connects to Postgres (`IGLU_DATABASE_URL`) and applies its schema
   migrations on startup. Set `system.auto_migrate` to `false` to apply them yourself.

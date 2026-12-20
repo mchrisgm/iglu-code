@@ -91,7 +91,10 @@ ON CONFLICT DO NOTHING;
 SELECT sqlc.embed(i), c.name AS campaign_name, c.due_at, c.status AS campaign_status,
        coalesce(g.name, '')::text AS group_name, coalesce(u.display_name, '')::text AS user_name,
        coalesce(r.display_name, '')::text AS reviewer_name, coalesce(d.display_name, '')::text AS decider_name,
-       u.last_login_at
+       u.last_login_at,
+       (SELECT max(gi.last_active_at) FROM igloos gi WHERE gi.owner_id = i.user_id)::timestamptz AS last_igloo_activity_at,
+       coalesce((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'version', p.version) ORDER BY p.name)
+                 FROM group_policies gp JOIN policies p ON p.id = gp.policy_id WHERE gp.group_id = i.group_id), '[]')::jsonb AS group_policies
 FROM access_review_items i
 JOIN access_review_campaigns c ON c.id = i.campaign_id
 LEFT JOIN groups g ON g.id = i.group_id

@@ -209,7 +209,14 @@ func reviewItem(i accessreviews.Item) AccessReviewItem {
 		GroupName: optional(i.GroupName), UserId: optionalUUID(i.UserID), UserName: optional(i.UserName), LastLoginAt: i.LastLoginAt,
 		ReviewerId: optionalUUID(i.ReviewerID), ReviewerName: optional(i.ReviewerName), ReviewerPool: optional(i.ReviewerPool),
 		Reason: optional(i.Reason), DecidedBy: optionalUUID(i.DecidedBy), DeciderName: optional(i.DeciderName),
-		DecidedAt: i.DecidedAt, AppliedAt: i.AppliedAt, ApplyError: optional(i.ApplyError)}
+		DecidedAt: i.DecidedAt, AppliedAt: i.AppliedAt, ApplyError: optional(i.ApplyError), LastIglooActivityAt: i.LastIglooActivityAt}
+	if len(i.GroupPolicies) > 0 {
+		policies := make([]PolicyVersionRef, len(i.GroupPolicies))
+		for n, p := range i.GroupPolicies {
+			policies[n] = PolicyVersionRef{Id: mustUUID(p.ID), Name: p.Name, Version: p.Version}
+		}
+		out.GroupPolicies = &policies
+	}
 	if i.Decision != "" {
 		d := AccessReviewItemDecision(i.Decision)
 		out.Decision = &d

@@ -1559,19 +1559,25 @@ type AccessReviewItem struct {
 	DecidedAt  *time.Time `json:"decided_at,omitempty"`
 
 	// DecidedBy Left out for a decision the review's rule made when nobody answered.
-	DecidedBy    *openapi_types.UUID       `json:"decided_by,omitempty"`
-	DeciderName  *string                   `json:"decider_name,omitempty"`
-	Decision     *AccessReviewItemDecision `json:"decision,omitempty"`
-	DueAt        time.Time                 `json:"due_at"`
-	GroupId      *openapi_types.UUID       `json:"group_id,omitempty"`
-	GroupName    *string                   `json:"group_name,omitempty"`
-	Id           openapi_types.UUID        `json:"id"`
-	LastLoginAt  *time.Time                `json:"last_login_at,omitempty"`
-	Reason       *string                   `json:"reason,omitempty"`
-	ReviewId     openapi_types.UUID        `json:"review_id"`
-	ReviewName   string                    `json:"review_name"`
-	ReviewerId   *openapi_types.UUID       `json:"reviewer_id,omitempty"`
-	ReviewerName *string                   `json:"reviewer_name,omitempty"`
+	DecidedBy   *openapi_types.UUID       `json:"decided_by,omitempty"`
+	DeciderName *string                   `json:"decider_name,omitempty"`
+	Decision    *AccessReviewItemDecision `json:"decision,omitempty"`
+	DueAt       time.Time                 `json:"due_at"`
+	GroupId     *openapi_types.UUID       `json:"group_id,omitempty"`
+	GroupName   *string                   `json:"group_name,omitempty"`
+
+	// GroupPolicies The policies the item's group carries, at their current versions; what this membership gives.
+	GroupPolicies *[]PolicyVersionRef `json:"group_policies,omitempty"`
+	Id            openapi_types.UUID  `json:"id"`
+
+	// LastIglooActivityAt The last time any of the person's igloos was in use.
+	LastIglooActivityAt *time.Time          `json:"last_igloo_activity_at,omitempty"`
+	LastLoginAt         *time.Time          `json:"last_login_at,omitempty"`
+	Reason              *string             `json:"reason,omitempty"`
+	ReviewId            openapi_types.UUID  `json:"review_id"`
+	ReviewName          string              `json:"review_name"`
+	ReviewerId          *openapi_types.UUID `json:"reviewer_id,omitempty"`
+	ReviewerName        *string             `json:"reviewer_name,omitempty"`
 
 	// ReviewerPool The permission an item with no reviewer of its own is left to.
 	ReviewerPool *string `json:"reviewer_pool,omitempty"`
@@ -2593,6 +2599,10 @@ type Me struct {
 	// for every session not signed in with Microsoft. For showing and
 	// hiding screens only: every route checks again.
 	Permissions []string `json:"permissions"`
+
+	// ReviewItems How many items of open access reviews (spec §13.3) this person may
+	// decide, decided or not, which opens the Reviews page.
+	ReviewItems int `json:"review_items"`
 }
 
 // MergeResult defines model for MergeResult.

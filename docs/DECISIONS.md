@@ -4811,3 +4811,23 @@ Slice 7g1, on top of D-210. The reviewer page (7g2) and reports (7g3) follow.
   review that starts closer than that sends only the reminders still ahead.
   Kind `access_review.due`, mutable like other work notices.
 - **Creating a review is not governed**: it changes no access by itself.
+
+## D-212: The access review pages (§13.3)
+
+Slice 7g2, on top of D-211.
+
+- **A Reviews link for whoever has items.** `GET /api/me` gains `review_items`,
+  the items of open reviews the person may decide, so managers and named
+  reviewers without any role or group find the page. The top bar wraps on a
+  phone when a person has several page links.
+- **Context per item:** last sign-in, last igloo use (the latest `last_active_at`
+  of their igloos), and the policies the group carries, at their versions, as
+  "what this membership gives". Cost this quarter and training status are not
+  shown yet: usage and chargeback (§14) and tutorials (§29.2) do not exist; each
+  joins the item when it lands (§14 in a later tier, tutorials in P1 row 29).
+- **"Inactive 60+ days"** means neither a sign-in nor igloo use in 60 days; it
+  is computed in the page from those two dates.
+- **Bulk actions** send one decision per item and report any that failed, so a
+  partial failure never hides which items were saved.
+- **Delegate** is offered for group memberships and lists the group's other
+  owners, the only people the server accepts.

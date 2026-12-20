@@ -5,6 +5,7 @@ package accessreviews
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -67,11 +68,20 @@ type Item struct {
 	SubjectType, SubjectID                       string
 	GroupID, GroupName                           string
 	UserID, UserName                             string
-	LastLoginAt                                  *time.Time
-	ReviewerID, ReviewerName, ReviewerPool       string
-	Decision, Reason, DecidedBy, DeciderName     string
-	DecidedAt, AppliedAt                         *time.Time
-	ApplyError                                   string
+	LastLoginAt, LastIglooActivityAt             *time.Time
+	// GroupPolicies are the policies the item's group carries now.
+	GroupPolicies                            []PolicyRef
+	ReviewerID, ReviewerName, ReviewerPool   string
+	Decision, Reason, DecidedBy, DeciderName string
+	DecidedAt, AppliedAt                     *time.Time
+	ApplyError                               string
+}
+
+// PolicyRef names a policy at a version.
+type PolicyRef struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Version int    `json:"version"`
 }
 
 // Action is what a reviewer does with an item.
@@ -286,7 +296,11 @@ func (s *Service) items(ctx context.Context, p store.ReviewItemsParams) ([]Item,
 	out := make([]Item, 0, len(rows))
 	for _, r := range rows {
 		i := r.AccessReviewItem
-		out = append(out, Item{ID: i.ID.String(), CampaignID: i.CampaignID.String(), CampaignName: r.CampaignName,
+		var policies []PolicyRef
+		if err := json.Unmarshal(r.GroupPolicies, &policies); err != nil {
+			return nil, fmt.Errorf("accessreviews: items: %w", err)
+		}
+		out = append(out, Item{GroupPolicies: policies, LastIglooActivityAt: when(r.LastIglooActivityAt), ID: i.ID.String(), CampaignID: i.CampaignID.String(), CampaignName: r.CampaignName,
 			CampaignStatus: r.CampaignStatus, DueAt: r.DueAt.Time, SubjectType: i.SubjectType, SubjectID: i.SubjectID,
 			GroupID: idOf(i.GroupID), GroupName: r.GroupName, UserID: idOf(i.UserID), UserName: r.UserName,
 			LastLoginAt: when(r.LastLoginAt), ReviewerID: idOf(i.ReviewerID), ReviewerName: r.ReviewerName,

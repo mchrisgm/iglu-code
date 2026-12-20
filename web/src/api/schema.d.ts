@@ -3114,6 +3114,13 @@ export interface components {
             user_name?: string;
             /** Format: date-time */
             last_login_at?: string;
+            /**
+             * Format: date-time
+             * @description The last time any of the person's igloos was in use.
+             */
+            last_igloo_activity_at?: string;
+            /** @description The policies the item's group carries, at their current versions; what this membership gives. */
+            group_policies?: components["schemas"]["PolicyVersionRef"][];
             /** Format: uuid */
             reviewer_id?: string;
             reviewer_name?: string;
@@ -3615,6 +3622,11 @@ export interface components {
              *     the choice only: the server checks again.
              */
             emergency_changes: boolean;
+            /**
+             * @description How many items of open access reviews (spec §13.3) this person may
+             *     decide, decided or not, which opens the Reviews page.
+             */
+            review_items: number;
         };
         Identity: {
             provider: components["schemas"]["ProviderID"];

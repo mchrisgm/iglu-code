@@ -1,6 +1,8 @@
 /* The frame every signed-in page sits in: top bar and page column. */
 .topbar {
   display: flex;
+  /* With several page links on a phone, the person's part takes a line of its own. */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
@@ -794,4 +796,37 @@
   display: inline-flex;
   align-items: center;
   min-height: 24px;
+}
+
+/* Access reviews: progress beside each open review, the bar of bulk actions, and the groups items are listed under. */
+.reviews__bar {
+  inline-size: 8rem;
+  max-inline-size: 100%;
+  accent-color: var(--color-accent-solid);
+}
+
+.reviews__filters {
+  align-items: center;
+}
+
+.reviews__bulk {
+  position: sticky;
+  inset-block-end: var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+.reviews__group {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.reviews__group h2 {
+  margin: 0;
 }

@@ -15,6 +15,8 @@ import { BreakGlass } from './pages/BreakGlass'
 import { NotFound } from './pages/NotFound'
 import { Notifications } from './pages/Notifications'
 import { Decide } from './pages/Decide'
+import { Reviews } from './pages/Reviews'
+import { AccessReviewPage, AccessReviews } from './pages/AccessReviews'
 import { Profile } from './pages/Profile'
 import { RoleEditorPage } from './pages/RoleEditor'
 import { RolePage, Roles } from './pages/Roles'
@@ -48,6 +50,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="igloos/:id" element={<IglooPage />} />
           <Route path="profile" element={<Profile />} />
           <Route path="requests" element={<Decide />} />
+          <Route path="reviews" element={<Reviews />} />
           <Route path="notifications" element={<Notifications />} />
           <Route path="admin/roles" element={<Roles />} />
           <Route path="admin/roles/new" element={<RoleEditorPage />} />
@@ -65,6 +68,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/policies/:id" element={<PolicyPage />} />
           <Route path="admin/policies/:id/history" element={<HistoryPage kind="policy" />} />
           <Route path="admin/changes" element={<ChangeRequests />} />
+          <Route path="admin/access-reviews" element={<AccessReviews />} />
+          <Route path="admin/access-reviews/:id" element={<AccessReviewPage />} />
           <Route path="admin/changes/:id" element={<ChangeRequestPage />} />
           <Route path="admin/egress-sets" element={<EgressSets />} />
           <Route path="admin/egress-sets/:id" element={<EgressSetPage />} />

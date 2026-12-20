@@ -51,6 +51,9 @@ func TestAnOwnerReviewsTheirGroupThroughTheAPI(t *testing.T) {
 	if own := decode[ListMyReviews200JSONResponse](t, call(s, http.MethodGet, "/api/reviews/mine", nina)); len(own.Items) != 0 {
 		t.Fatalf("Nina sees her own access: %+v", own.Items)
 	}
+	if me := decode[Me](t, call(s, http.MethodGet, "/api/me", dave)); me.ReviewItems != 1 {
+		t.Fatalf("Dave's /api/me says %d review items", me.ReviewItems)
+	}
 	item := mine.Items[0].Id.String()
 	decide := func(who *http.Cookie, b string) int {
 		return send(s, http.MethodPost, "/api/reviews/items/"+item+"/decide", b, who).Code

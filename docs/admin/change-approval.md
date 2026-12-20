@@ -161,6 +161,13 @@ them with `POST /api/admin/access-reviews`:
 - **Cadence:** once, quarterly, every six months or yearly. A recurring review
   schedules its next run when it starts.
 
+Admin → **Access reviews** lists every review with its progress, starts a new
+one, and shows each review's items with their reviewer and decision. Reviewers
+get a **Reviews** link in the top bar while they have items, which opens their
+list grouped by group: each person's last sign-in and last igloo use, what the
+group gives them, a filter for people inactive for 60 days or more, and Keep all
+or Remove all for the items they tick.
+
 Each reviewer finds their items with `GET /api/reviews/mine` and keeps, removes
 (with a reason) or delegates each one: a group's items to another owner of the
 group. Removals take effect when the review closes on its due date, or at once
