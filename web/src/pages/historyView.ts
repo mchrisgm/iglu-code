@@ -1,4 +1,4 @@
-import type { components, operations } from '../api/schema'
+import type { components } from '../api/schema'
 
 export type ObjectVersion = components['schemas']['ObjectVersion']
 export type VersionedKind = 'policy' | 'egress_set' | 'package_registry' | 'ca_bundle' | 'package_profile' | 'role' | 'group' | 'override' | 'setting'
@@ -8,10 +8,10 @@ type KindInfo = { noun: string; page: (id: string) => string; edit: string; hist
 /** Each versioned kind (spec §13.2): what it is called, its page, and the permission that edits it. */
 export const kinds: Record<VersionedKind, KindInfo> = {
   policy: { noun: 'policy', page: (id) => `/admin/policies/${id}`, edit: 'policies.propose', exports: 'policies' },
-  egress_set: { noun: 'egress set', page: (id) => `/admin/egress-sets/${id}`, edit: 'catalog.egress.manage', exports: 'egress_sets' },
-  package_registry: { noun: 'registry', page: (id) => `/admin/package-registries/${id}`, edit: 'catalog.registries.manage', exports: 'package_registries' },
-  ca_bundle: { noun: 'CA bundle', page: (id) => `/admin/ca-bundles/${id}`, edit: 'catalog.registries.manage', exports: 'ca_bundles' },
-  package_profile: { noun: 'registry profile', page: (id) => `/admin/package-profiles/${id}`, edit: 'catalog.registries.manage', exports: 'package_profiles' },
+  egress_set: { noun: 'egress set', page: (id) => `/admin/egress-sets/${id}`, edit: 'catalog.egress.manage', exports: 'egress-sets' },
+  package_registry: { noun: 'registry', page: (id) => `/admin/package-registries/${id}`, edit: 'catalog.registries.manage', exports: 'package-registries' },
+  ca_bundle: { noun: 'CA bundle', page: (id) => `/admin/ca-bundles/${id}`, edit: 'catalog.registries.manage', exports: 'ca-bundles' },
+  package_profile: { noun: 'registry profile', page: (id) => `/admin/package-profiles/${id}`, edit: 'catalog.registries.manage', exports: 'package-profiles' },
   role: { noun: 'role', page: (id) => `/admin/roles/${id}`, edit: 'roles.manage', exports: 'roles' },
   group: { noun: 'group', page: (id) => `/admin/groups/${id}`, edit: 'groups.manage', exports: 'groups' },
   override: { noun: 'override', page: (id) => `/admin/overrides/${id}`, edit: 'policies.propose' },
@@ -19,11 +19,23 @@ export const kinds: Record<VersionedKind, KindInfo> = {
 }
 
 /** What "Export as YAML" can export (spec §13.4): a settings category or one object. */
-export type ExportKind = operations['exportConfigObject']['parameters']['path']['kind']
+export type ExportKind =
+  | 'settings'
+  | 'policies'
+  | 'groups'
+  | 'roles'
+  | 'role-assignments'
+  | 'egress-sets'
+  | 'package-registries'
+  | 'package-profiles'
+  | 'ca-bundles'
+  | 'secrets-catalog'
+  | 'templates'
+  | 'access-reviews'
 
-/** The address that downloads one object, or one settings category, as the YAML file a bundle would hold. */
+/** The address that downloads one object, or one settings category, as the YAML file a bundle would hold (`GET /api/admin/{type}/{slug}/export`). */
 export function exportPath(kind: ExportKind, id: string, options: { entitlements?: boolean } = {}): string {
-  const path = `/api/admin/config/objects/${kind}/${encodeURIComponent(id)}`
+  const path = `/api/admin/${kind}/${encodeURIComponent(id)}/export`
   return options.entitlements ? `${path}?entitlements=true` : path
 }
 

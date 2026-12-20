@@ -30,14 +30,15 @@ Iglu has no release yet. Progress towards the first one is tracked in
   compares any two versions and rolls back to one through change approval. Each
   igloo records the policy versions behind its owner's entitlements, shown on its card.
   Each setting keeps its history too, with a History link and roll back.
-- Configuration export (§13.4): `GET /api/admin/config/export` downloads a signed
+- Configuration export (§13.4): `POST /api/admin/export` downloads a signed
   bundle, a zip of one YAML or JSON file per setting category and policy with a
   manifest of checksums signed with Iglu's Ed25519 key. Sensitive values are
   redacted. Groups (optionally with members), roles and role assignments export
   too, people named by UPN, and so do egress sets, package registries and
   profiles, CA bundles, the secrets catalogue (names only), template metadata
   and access review definitions. **Export as YAML** on object pages, settings
-  categories, templates and access reviews downloads one object's file; a group
+  categories, templates and access reviews downloads one object's file
+  (`GET /api/admin/{type}/{slug}/export`); a group
   can include what its members are entitled to. An admin whose `config.export`
   covers only some groups or cost centres exports only the groups, role
   assignments and access reviews inside them. Igloo configurations and presets

@@ -74,6 +74,30 @@ func (q *Queries) IglooConfigurations(ctx context.Context, ownerID pgtype.UUID) 
 	return items, nil
 }
 
+const insertConfigExport = `-- name: InsertConfigExport :exec
+INSERT INTO config_exports (selection_json, scope_json, sha256, created_by, path)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertConfigExportParams struct {
+	SelectionJson []byte
+	ScopeJson     []byte
+	Sha256        string
+	CreatedBy     pgtype.UUID
+	Path          string
+}
+
+func (q *Queries) InsertConfigExport(ctx context.Context, arg InsertConfigExportParams) error {
+	_, err := q.db.Exec(ctx, insertConfigExport,
+		arg.SelectionJson,
+		arg.ScopeJson,
+		arg.Sha256,
+		arg.CreatedBy,
+		arg.Path,
+	)
+	return err
+}
+
 const insertSigningKey = `-- name: InsertSigningKey :exec
 INSERT INTO config_signing_keys (id, public_key, private_key_sealed) VALUES ($1, $2, $3)
 ON CONFLICT DO NOTHING

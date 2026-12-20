@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
@@ -23,6 +24,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
+	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 // Kinds are the object types a bundle can hold, besides settings.
@@ -369,4 +371,29 @@ func next(used map[string]bool, name string) string {
 	}
 	used[s] = true
 	return s
+}
+
+// Record keeps a bundle made in config_exports (spec §13.4): its selection,
+// the scope it was cut to, its SHA-256, who made it and, for a backup, where
+// it went. by is empty for one Iglu made itself.
+func (e *Exporter) Record(ctx context.Context, m Manifest, scope any, sha256, by, path string) error {
+	sel, err := json.Marshal(m.Selection)
+	if err != nil {
+		return err
+	}
+	sc, err := json.Marshal(scope)
+	if err != nil {
+		return err
+	}
+	var who pgtype.UUID
+	if by != "" {
+		if err := who.Scan(by); err != nil {
+			return fmt.Errorf("configio: record: %w", err)
+		}
+	}
+	if err := store.New(e.Pool).InsertConfigExport(ctx, store.InsertConfigExportParams{SelectionJson: sel, ScopeJson: sc, Sha256: sha256,
+		CreatedBy: who, Path: path}); err != nil {
+		return fmt.Errorf("configio: record: %w", err)
+	}
+	return nil
 }

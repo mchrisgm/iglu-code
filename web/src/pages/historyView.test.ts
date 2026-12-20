@@ -32,8 +32,8 @@ describe('history', () => {
 
 describe('exportPath', () => {
   it('downloads one object, a group with its entitlements when asked', () => {
-    expect(exportPath('egress_sets', 'market data')).toBe('/api/admin/config/objects/egress_sets/market%20data')
-    expect(exportPath('groups', 'g1', { entitlements: true })).toBe('/api/admin/config/objects/groups/g1?entitlements=true')
+    expect(exportPath('egress-sets', 'market data')).toBe('/api/admin/egress-sets/market%20data/export')
+    expect(exportPath('groups', 'g1', { entitlements: true })).toBe('/api/admin/groups/g1/export?entitlements=true')
     expect(kinds.override.exports).toBeUndefined()
   })
 })

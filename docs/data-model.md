@@ -711,6 +711,20 @@ bundles they signed still verify.
 | `created_at` | `timestamptz` | no | |
 | `retired_at` | `timestamptz` | yes | Null for the key in use; a unique index allows one. |
 
+### `config_exports`
+
+Every configuration bundle made (migration `00106`, spec §13.4, D-220).
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key. |
+| `selection_json` | `jsonb` | no | The manifest's selection. |
+| `scope_json` | `jsonb` | no | `global`, `scoped` (with the cost centres and groups the exporter's `config.export` covers) or `personal` (with the owner). |
+| `sha256` | `text` | no | Of the bundle. |
+| `created_by` | `uuid` | yes | Who made it; null for a scheduled backup, or once the person is deleted. |
+| `created_at` | `timestamptz` | no | |
+| `path` | `text` | no | Where a scheduled backup wrote it; empty for a download. |
+
 ### `access_review_campaigns`
 
 An access review (migration `00104`, spec §13.3, D-211). A recurring review

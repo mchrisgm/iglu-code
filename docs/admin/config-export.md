@@ -6,18 +6,20 @@ later release.
 
 ## Export
 
-`GET /api/admin/config/export` needs `config.export` for the whole
-organisation (admins and auditors hold it). Choose what goes in:
+`POST /api/admin/export` needs `config.export` (admins and auditors hold it
+for the whole organisation). Its JSON body chooses what goes in:
 
-| Parameter | Values |
+| Field | Values |
 |---|---|
-| `settings` | Settings category ids, or `all`. Repeat it for several. |
-| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `templates`, `access_reviews`. Repeat it for several. |
+| `settings` | Settings category ids, or `all` |
+| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `templates`, `access_reviews`, `igloos` |
 | `group_members` | `true` adds each group's members added by hand |
 | `policy_versions` | `current` (default) or `all`, which adds every policy's history |
 | `format` | `yaml` (default) or `json` |
 
-For example `/api/admin/config/export?settings=all&kinds=policies`.
+For example `{"settings": ["all"], "kinds": ["policies"]}`. Every bundle made
+is kept in `config_exports` (selection, scope, SHA-256, who) as well as in the
+audit log.
 
 ## What is in a bundle
 
@@ -85,8 +87,12 @@ A group also offers **Export with entitlements**, which adds what its members
 get from it; a role also offers **Assignments as YAML**, everyone the role is
 given to.
 
-The address is `GET /api/admin/config/objects/{kind}/{id}`, with `kind` one of
-the object types above or `settings` with a category id, and optional
+The address is `GET /api/admin/{type}/{slug}/export`, with `type` one of
+`settings` (the slug is a category id), `policies`, `groups`, `roles`,
+`role-assignments` (the role's slug), `egress-sets`, `package-registries`,
+`package-profiles`, `ca-bundles`, `secrets-catalog`, `templates` or
+`access-reviews`. The slug is the one a bundle uses; the object's id works
+too. Optional
 `format=json`, `group_members=true`, `entitlements=true` and
 `policy_versions=all`. Each download is in the audit log as
 `config.export_object`.

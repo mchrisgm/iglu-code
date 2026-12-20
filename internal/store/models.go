@@ -133,6 +133,16 @@ type ChangeRequest struct {
 	ReviewComment   string
 }
 
+type ConfigExport struct {
+	ID            pgtype.UUID
+	SelectionJson []byte
+	ScopeJson     []byte
+	Sha256        string
+	CreatedBy     pgtype.UUID
+	CreatedAt     pgtype.Timestamptz
+	Path          string
+}
+
 type ConfigSigningKey struct {
 	ID               string
 	PublicKey        []byte

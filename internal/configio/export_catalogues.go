@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -192,15 +193,33 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs, only
 		for _, c := range list {
 			followed[c.PreviousID] = true
 		}
-		var keep []int
+		// A bundle holds each review's definition: a recurring review's next
+		// run, an open one-off; a closed one-off is history. Their slugs are
+		// the bundle's; one review asked for by id is exported whatever it is.
+		var heads []accessreviews.Campaign
 		var names []string
-		for i, c := range list {
-			// A recurring review's definition is its next run; a closed one-off is
-			// history. One review asked for by id is exported whatever it is.
-			definition := !followed[c.ID] && c.Status != "closed"
-			if only == "" && !definition || only != "" && c.ID != only {
-				continue
+		for _, c := range list {
+			if !followed[c.ID] && c.Status != "closed" {
+				heads, names = append(heads, c), append(names, c.Name)
 			}
+		}
+		slugs := Slugs(names)
+		if only != "" {
+			n := slices.IndexFunc(heads, func(c accessreviews.Campaign) bool { return c.ID == only })
+			if n < 0 {
+				n = slices.Index(slugs, only)
+			}
+			switch {
+			case n >= 0:
+				heads, slugs = heads[n:n+1], slugs[n:n+1]
+			default:
+				heads, slugs = nil, nil
+				if i := slices.IndexFunc(list, func(c accessreviews.Campaign) bool { return c.ID == only }); i >= 0 {
+					heads, slugs = list[i:i+1], []string{Slug(list[i].Name)}
+				}
+			}
+		}
+		for n, c := range heads {
 			// A scoped export holds a review only if each of its groups is in
 			// scope; one over everything is the whole organisation's.
 			in := r.within == nil || len(c.GroupIDs) > 0
@@ -208,19 +227,14 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs, only
 				if !in {
 					break
 				}
-				var err error
 				if in, err = r.covers(ctx, e, g, r.centres[g]); err != nil {
 					return nil, err
 				}
 			}
-			if in {
-				keep = append(keep, i)
-				names = append(names, c.Name)
+			if !in {
+				continue
 			}
-		}
-		for n, s := range Slugs(names) {
-			c := list[keep[n]]
-			f := &accessReviewFile{Slug: s, Name: c.Name, ReviewerRule: c.ReviewerRule, Cadence: c.Cadence,
+			f := &accessReviewFile{Slug: slugs[n], Name: c.Name, ReviewerRule: c.ReviewerRule, Cadence: c.Cadence,
 				StartAt: c.StartAt.UTC(), DueAt: c.DueAt.UTC(), AutoAction: c.AutoAction}
 			for _, g := range c.GroupIDs {
 				f.Groups = append(f.Groups, r.groups[g])
@@ -230,7 +244,7 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs, only
 			}
 			slices.Sort(f.Groups)
 			slices.Sort(f.Reviewers)
-			add("access-reviews", s, f)
+			add("access-reviews", f.Slug, f)
 		}
 	}
 	return out, nil

@@ -5317,3 +5317,26 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **Notifications.** The blocked-template notice (§22) already exists
   (`igloo.template_blocked`, from the reconcile loop). The "update available" notice is
   slice 13e3: owners are told when a newer version becomes current.
+
+## D-220: Export routes as §28 names them (§13.4, §28)
+
+Slice 8d4. Slices 8a to 8d3 used `GET /api/admin/config/export` and
+`GET /api/admin/config/objects/{kind}/{id}`; §28 names the routes
+`POST /api/admin/export` and `GET /api/admin/{type}/{slug}/export`.
+
+- **`POST /api/admin/export` takes the selection as JSON.** It changes
+  nothing, so it is `ungoverned` and needs no step-up, like Check access.
+- **One route per object type.** A single `/api/admin/{type}/{slug}/export`
+  is ambiguous beside `/api/admin/history/{kind}/{object}` (§28 too) in Go's
+  router, which refuses both. Each type gets its own literal route
+  (`/api/admin/groups/{slug}/export`, …), every one an instance of the §28
+  pattern, sharing one handler. Types are named as their admin routes are
+  (`egress-sets`, `secrets-catalog`, `role-assignments`, …).
+- **The slug is the bundle's slug, or the object's id.** Groups, policies,
+  roles and access reviews have slugs only in bundles (computed from names,
+  D-214), which the pages do not know; accepting the id too lets the pages
+  link without computing slugs.
+- **Every bundle is kept in `config_exports`** (migration 00106, §27):
+  selection, scope (`global`, `scoped` with the exporter's reach, or
+  `personal`), SHA-256 and who. A single object's file is audited only;
+  it is not a bundle. `path` is for the nightly backup (8h).

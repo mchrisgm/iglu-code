@@ -48,7 +48,7 @@ export function ExportLinks({ kind, id, entitlements, assignments }: { kind: Exp
         </ButtonLink>
       )}
       {assignments && (
-        <ButtonLink href={exportPath('role_assignments', id)} download variant="ghost">
+        <ButtonLink href={exportPath('role-assignments', id)} download variant="ghost">
           Assignments as YAML
         </ButtonLink>
       )}

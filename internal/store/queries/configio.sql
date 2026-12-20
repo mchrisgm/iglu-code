@@ -29,3 +29,7 @@ ORDER BY owner_id, name, id;
 SELECT id, user_id, name, template_id, settings FROM igloo_presets
 WHERE sqlc.narg(owner_id)::uuid IS NULL OR user_id = sqlc.narg(owner_id)
 ORDER BY user_id, name;
+
+-- name: InsertConfigExport :exec
+INSERT INTO config_exports (selection_json, scope_json, sha256, created_by, path)
+VALUES (@selection_json, @scope_json, @sha256, sqlc.narg(created_by), @path);

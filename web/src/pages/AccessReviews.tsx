@@ -266,7 +266,7 @@ function ReviewDetail({ review: r, items }: { review: AccessReview; items: Revie
   return (
     <>
       <h1>{r.name}</h1>
-      {me.permissions.includes('config.export') && <ExportLinks kind="access_reviews" id={r.id} />}
+      {me.permissions.includes('config.export') && <ExportLinks kind="access-reviews" id={r.id} />}
       <div className="rows__meta" data-tour="access-review-summary">
         <StatusBadge tone={tone(r)}>{statusWords[r.status]}</StatusBadge>
         <span>

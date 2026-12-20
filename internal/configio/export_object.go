@@ -27,7 +27,8 @@ type ObjectOptions struct {
 // Object is one object, or one settings category, as the file it would be
 // in a bundle, for "Export as YAML" (spec §13.4). It is not signed: a bundle
 // is what imports. kind is "settings" (id a category id) or one of Kinds;
-// for role_assignments id is the role's.
+// id is the object's slug, as a bundle names it, or its id; for
+// role_assignments it is the role's.
 func (e *Exporter) Object(ctx context.Context, kind, id string, o ObjectOptions) (name string, body []byte, err error) {
 	if o.Format != "yaml" && o.Format != "json" {
 		return "", nil, &Problem{"Choose yaml or json."}
@@ -42,8 +43,6 @@ func (e *Exporter) Object(ctx context.Context, kind, id string, o ObjectOptions)
 			return "", nil, ErrNoObject
 		}
 		files, err = e.settingFiles(ctx, []string{id})
-	case kind == "policies":
-		files, err = e.policyFiles(ctx, o.PolicyVersions, id)
 	case slices.Contains(Kinds, kind) && kind != "igloos": // an igloo exports from its own page (IglooSettings)
 		var r refs
 		if r, err = e.refs(ctx); err != nil {
@@ -51,6 +50,16 @@ func (e *Exporter) Object(ctx context.Context, kind, id string, o ObjectOptions)
 		}
 		r.within = o.Within
 		switch kind {
+		case "policies":
+			id = idOf(r.policies, id)
+		case "groups":
+			id = idOf(r.groups, id)
+		case "roles", "role_assignments":
+			id = idOf(r.roles, id)
+		}
+		switch kind {
+		case "policies":
+			files, err = e.policyFiles(ctx, o.PolicyVersions, id)
 		case "groups":
 			files, err = e.groupFiles(ctx, r, o.GroupMembers, id)
 			if err == nil && len(files) == 1 && o.Entitlements {
@@ -80,6 +89,19 @@ func (e *Exporter) Object(ctx context.Context, kind, id string, o ObjectOptions)
 	}
 	body, err = encode(o.Format, files[0].object)
 	return path.Base(files[0].path) + "." + o.Format, body, err
+}
+
+// idOf is the id an object goes by, given its id or its slug.
+func idOf(slugs map[string]string, slugOrID string) string {
+	if _, ok := slugs[slugOrID]; ok {
+		return slugOrID
+	}
+	for id, slug := range slugs {
+		if slug == slugOrID {
+			return id
+		}
+	}
+	return slugOrID
 }
 
 // addEntitlements fills in what membership of the group gives, sensitive

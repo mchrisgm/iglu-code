@@ -2467,8 +2467,8 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
-  /api/admin/config/export:
-    get:
+  /api/admin/export:
+    post:
       operationId: exportConfig
       summary: Export configuration as a signed bundle.
       description: |
@@ -2484,44 +2484,15 @@ paths:
         settings are `<redacted>`; secrets are never exported (the secrets
         catalogue carries Key Vault names only), and templates carry their
         metadata, never disks, keys or scans. 422 `invalid`
-        for an unknown category or type, or nothing chosen.
+        for an unknown category or type, or nothing chosen. Each export is
+        kept in `config_exports` and audited.
       tags: [admin]
-      parameters:
-        - name: settings
-          in: query
-          description: Settings categories to include, by id, or `all`.
-          schema:
-            type: array
-            maxItems: 40
-            items:
-              type: string
-              maxLength: 50
-        - name: kinds
-          in: query
-          description: Object types to include.
-          schema:
-            type: array
-            maxItems: 20
-            items:
-              type: string
-              enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, templates, access_reviews, igloos]
-        - name: group_members
-          in: query
-          description: With `groups`, add each group's members added by hand.
-          schema:
-            type: boolean
-        - name: policy_versions
-          in: query
-          description: Each policy's current version only, or its whole history.
-          schema:
-            type: string
-            enum: [current, all]
-        - name: format
-          in: query
-          schema:
-            type: string
-            enum: [yaml, json]
-            default: yaml
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportSelection"
       responses:
         "200":
           description: The bundle, as a file to save.
@@ -2540,72 +2511,290 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
-  /api/admin/config/objects/{kind}/{id}:
+  /api/admin/settings/{slug}/export:
     get:
-      operationId: exportConfigObject
-      summary: Export one object as YAML.
+      operationId: exportSettingsCategory
+      summary: Export a settings category, by its id as YAML.
       description: |
-        Needs `config.export` (spec §13.4, "Export as YAML"). Held for only
-        part of the organisation, it exports groups, role assignments and
-        access reviews inside that part (404 outside it) and answers 403 for
-        other types. The object's file exactly as a bundle would hold it, by
-        itself and unsigned (a bundle is what imports). `kind` is `settings`
-        with a category id, or an object type with the object's id; for
-        `role_assignments` the id is the role's. Sensitive values are
-        `<redacted>`. 404 `not_found` for an object that does not exist;
-        422 `invalid` for an unknown type or format.
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
       tags: [admin]
       parameters:
-        - name: kind
-          in: path
-          required: true
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/policies/{slug}/export:
+    get:
+      operationId: exportPolicy
+      summary: Export a policy as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - name: policy_versions
+          in: query
+          description: The current version only, or the whole history.
           schema:
             type: string
-            enum: [settings, policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, templates, access_reviews]
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-            maxLength: 100
+            enum: [current, all]
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/groups/{slug}/export:
+    get:
+      operationId: exportGroup
+      summary: Export a group as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
         - name: group_members
           in: query
-          description: For a group, add its members added by hand.
+          description: Add the group's members added by hand.
           schema:
             type: boolean
         - name: entitlements
           in: query
-          description: For a group, add everything its members are entitled to.
+          description: Add everything the group's members are entitled to.
           schema:
             type: boolean
-        - name: policy_versions
-          in: query
-          description: For a policy, its current version only or its whole history.
-          schema:
-            type: string
-            enum: [current, all]
-        - name: format
-          in: query
-          schema:
-            type: string
-            enum: [yaml, json]
-            default: yaml
+        - $ref: "#/components/parameters/ExportFormat"
       responses:
         "200":
-          description: The object's file, to save.
-          headers:
-            Content-Disposition:
-              schema:
-                type: string
-          content:
-            application/yaml:
-              schema:
-                type: string
-                format: binary
-            application/json:
-              schema:
-                type: string
-                format: binary
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/roles/{slug}/export:
+    get:
+      operationId: exportRole
+      summary: Export a role as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/role-assignments/{slug}/export:
+    get:
+      operationId: exportRoleAssignments
+      summary: Export everyone a role is given to, by the role's slug or id as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/egress-sets/{slug}/export:
+    get:
+      operationId: exportEgressSet
+      summary: Export an egress set as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/package-registries/{slug}/export:
+    get:
+      operationId: exportPackageRegistry
+      summary: Export a package registry as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/package-profiles/{slug}/export:
+    get:
+      operationId: exportPackageProfile
+      summary: Export a registry profile as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/ca-bundles/{slug}/export:
+    get:
+      operationId: exportCABundle
+      summary: Export a CA bundle as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/secrets-catalog/{slug}/export:
+    get:
+      operationId: exportCatalogSecret
+      summary: Export a secrets catalogue entry (its Key Vault name, never a value) as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/templates/{slug}/export:
+    get:
+      operationId: exportTemplate
+      summary: Export a template's metadata as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/access-reviews/{slug}/export:
+    get:
+      operationId: exportAccessReview
+      summary: Export an access review definition as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Who may, and
+        what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -5948,6 +6137,25 @@ components:
         The server-side session (spec §4). Requests that change something must
         also carry an `Origin` header naming this server, and JSON bodies.
   parameters:
+    ExportSlug:
+      name: slug
+      in: path
+      required: true
+      description: |
+        The object's slug as a bundle names it, or its id (spec §13.4). Needs
+        `config.export`; held for only part of the organisation, only groups,
+        role assignments and access reviews inside it export (404 outside it,
+        403 for other types). Sensitive values are `<redacted>`.
+      schema:
+        type: string
+        maxLength: 100
+    ExportFormat:
+      name: format
+      in: query
+      schema:
+        type: string
+        enum: [yaml, json]
+        default: yaml
     ChangeReason:
       name: Iglu-Change-Reason
       in: header
@@ -6063,6 +6271,21 @@ components:
         type: string
         maxLength: 128
   responses:
+    ExportedObject:
+      description: The object's file, to save.
+      headers:
+        Content-Disposition:
+          schema:
+            type: string
+      content:
+        application/yaml:
+          schema:
+            type: string
+            format: binary
+        application/json:
+          schema:
+            type: string
+            format: binary
     Error:
       description: The request was refused. The body says why.
       content:
@@ -7026,6 +7249,36 @@ components:
         mock:
           type: boolean
           description: True when every external system is simulated (spec §30).
+    ExportSelection:
+      type: object
+      additionalProperties: false
+      description: What a configuration bundle holds (spec §13.4).
+      properties:
+        settings:
+          type: array
+          maxItems: 40
+          description: Settings categories to include, by id, or `all`.
+          items:
+            type: string
+            maxLength: 50
+        kinds:
+          type: array
+          maxItems: 20
+          description: Object types to include.
+          items:
+            type: string
+            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, templates, access_reviews, igloos]
+        group_members:
+          type: boolean
+          description: With `groups`, add each group's members added by hand.
+        policy_versions:
+          type: string
+          enum: [current, all]
+          description: Each policy's current version only, or its whole history.
+        format:
+          type: string
+          enum: [yaml, json]
+          default: yaml
     Me:
       type: object
       required: [id, display_name, auth_provider, identities, permissions, owns_groups, emergency_changes, review_items]

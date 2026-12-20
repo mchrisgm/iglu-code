@@ -18,7 +18,10 @@ import (
 // ExportConfig answers with a signed configuration bundle (spec §13.4).
 func (s *Server) ExportConfig(ctx context.Context, request ExportConfigRequestObject) (ExportConfigResponseObject, error) {
 	session, _ := currentSession(ctx)
-	p := request.Params
+	p := request.Body
+	if p == nil {
+		p = &ExportSelection{}
+	}
 	sel := configio.Selection{}
 	if p.Settings != nil {
 		sel.Settings = *p.Settings
@@ -38,7 +41,7 @@ func (s *Server) ExportConfig(ctx context.Context, request ExportConfigRequestOb
 	if p.Format != nil {
 		format = string(*p.Format)
 	}
-	within, err := s.exportScope(ctx, session)
+	within, scope, err := s.exportScope(ctx, session)
 	if err != nil {
 		return nil, err
 	}
@@ -50,8 +53,11 @@ func (s *Server) ExportConfig(ctx context.Context, request ExportConfigRequestOb
 		return nil, err
 	}
 	sum := sha256.Sum256(bundle)
+	if err := s.export.Record(ctx, m, scope, hex.EncodeToString(sum[:]), session.UserID, ""); err != nil {
+		return nil, err
+	}
 	s.record(ctx, audit.Event{Action: "config.export", Outcome: audit.Success, Details: map[string]any{
-		"selection": m.Selection, "format": format, "counts": m.Counts, "sha256": hex.EncodeToString(sum[:]), "key_id": m.Signature.KeyID}})
+		"selection": m.Selection, "scope": scope, "format": format, "counts": m.Counts, "sha256": hex.EncodeToString(sum[:]), "key_id": m.Signature.KeyID}})
 	name := `attachment; filename="iglu-config-` + m.ExportedAt.Format("20060102-150405") + `.zip"`
 	return ExportConfig200ApplicationzipResponse{Body: bytes.NewReader(bundle), ContentLength: int64(len(bundle)),
 		Headers: ExportConfig200ResponseHeaders{ContentDisposition: &name}}, nil
@@ -59,40 +65,13 @@ func (s *Server) ExportConfig(ctx context.Context, request ExportConfigRequestOb
 
 func (r refused) VisitExportConfigResponse(w http.ResponseWriter) error { return r.write(w) }
 
-// ExportConfigObject answers with one object's file, for "Export as YAML"
-// (spec §13.4).
-func (s *Server) ExportConfigObject(ctx context.Context, request ExportConfigObjectRequestObject) (ExportConfigObjectResponseObject, error) {
-	p := request.Params
-	var err error
-	o := configio.ObjectOptions{Format: "yaml", GroupMembers: deref(p.GroupMembers), Entitlements: deref(p.Entitlements),
-		PolicyVersions: p.PolicyVersions != nil && *p.PolicyVersions == ExportConfigObjectParamsPolicyVersionsAll}
-	if p.Format != nil {
-		o.Format = string(*p.Format)
-	}
-	session, _ := currentSession(ctx)
-	if o.Within, err = s.exportScope(ctx, session); err != nil {
-		return nil, err
-	}
-	name, body, err := s.export.Object(ctx, string(request.Kind), request.Id, o)
-	if r, ok := exportRefusal(err); ok {
-		return r, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	s.record(ctx, audit.Event{Action: "config.export_object", Outcome: audit.Success, Details: map[string]any{
-		"kind": request.Kind, "id": request.Id, "format": o.Format, "group_members": o.GroupMembers, "entitlements": o.Entitlements,
-		"scoped": o.Within != nil}})
-	return objectFile{format: o.Format, name: name, body: body}, nil
-}
-
 // objectFile is one exported object, as a file to save.
 type objectFile struct {
 	format, name string
 	body         []byte
 }
 
-func (f objectFile) VisitExportConfigObjectResponse(w http.ResponseWriter) error {
+func (f objectFile) write(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/"+f.format)
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.name}))
 	w.WriteHeader(http.StatusOK)
@@ -100,20 +79,21 @@ func (f objectFile) VisitExportConfigObjectResponse(w http.ResponseWriter) error
 	return err
 }
 
-func (r refused) VisitExportConfigObjectResponse(w http.ResponseWriter) error { return r.write(w) }
-
 // exportScope is nil for someone holding config.export for the whole
 // organisation, else whether their scope covers a part of it (spec §13.4:
-// scoped admins export only objects inside their scope).
-func (s *Server) exportScope(ctx context.Context, session identity.Session) (configio.Within, error) {
+// scoped admins export only objects inside their scope); and that scope, as
+// config_exports keeps it.
+func (s *Server) exportScope(ctx context.Context, session identity.Session) (configio.Within, any, error) {
 	held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if everywhere, _, _ := held.Reach("config.export"); everywhere {
-		return nil, nil
+	everywhere, centres, groups := held.Reach("config.export")
+	if everywhere {
+		return nil, map[string]string{"type": "global"}, nil
 	}
-	return func(on roles.Resource) bool { return held.Authorize("config.export", on).Allowed }, nil
+	within := func(on roles.Resource) bool { return held.Authorize("config.export", on).Allowed }
+	return within, map[string]any{"type": "scoped", "cost_centres": centres, "groups": groups}, nil
 }
 
 func exportRefusal(err error) (refused, bool) {
@@ -176,6 +156,9 @@ func (s *Server) ExportMyConfiguration(ctx context.Context, request ExportMyConf
 		return nil, err
 	}
 	sum := sha256.Sum256(bundle)
+	if err := s.export.Record(ctx, m, map[string]string{"type": "personal", "owner": session.Email}, hex.EncodeToString(sum[:]), session.UserID, ""); err != nil {
+		return nil, err
+	}
 	s.record(ctx, audit.Event{Action: "config.export_personal", Outcome: audit.Success, Details: map[string]any{
 		"format": format, "counts": m.Counts, "sha256": hex.EncodeToString(sum[:]), "key_id": m.Signature.KeyID}})
 	name := `attachment; filename="iglu-my-config-` + m.ExportedAt.Format("20060102-150405") + `.zip"`
@@ -183,8 +166,6 @@ func (s *Server) ExportMyConfiguration(ctx context.Context, request ExportMyConf
 		Headers: ExportMyConfiguration200ResponseHeaders{ContentDisposition: &name}}, nil
 }
 
-func (f objectFile) VisitExportIglooSettingsResponse(w http.ResponseWriter) error {
-	return f.VisitExportConfigObjectResponse(w)
-}
+func (f objectFile) VisitExportIglooSettingsResponse(w http.ResponseWriter) error { return f.write(w) }
 
 func (r refused) VisitExportIglooSettingsResponse(w http.ResponseWriter) error { return r.write(w) }

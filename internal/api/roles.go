@@ -19,7 +19,7 @@ import (
 // guard checks it before the handler runs, and refuses an admin operation
 // that is not listed here, so a new admin route is closed until someone
 // decides who may use it (spec §4.1: routes never check roles by name).
-var adminOperations = map[string]roles.Permission{
+var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: operation names such as ExportCatalogSecret, not credentials
 	"ListAuditEvents":   "audit.read",
 	"ExportAuditEvents": "audit.export",
 	"VerifyAuditChain":  "audit.read",
@@ -113,12 +113,23 @@ var adminOperations = map[string]roles.Permission{
 	"GetObjectVersion":      "policies.read",
 	"RollBackObjectVersion": "policies.read",
 
-	"ListAccessReviews":     "reviews.manage",
-	"CreateAccessReview":    "reviews.manage",
-	"GetAccessReview":       "reviews.manage",
-	"GetAccessReviewReport": "reviews.manage",
-	"ExportConfig":          "config.export",
-	"ExportConfigObject":    "config.export",
+	"ListAccessReviews":      "reviews.manage",
+	"CreateAccessReview":     "reviews.manage",
+	"GetAccessReview":        "reviews.manage",
+	"GetAccessReviewReport":  "reviews.manage",
+	"ExportConfig":           "config.export",
+	"ExportSettingsCategory": "config.export",
+	"ExportPolicy":           "config.export",
+	"ExportGroup":            "config.export",
+	"ExportRole":             "config.export",
+	"ExportRoleAssignments":  "config.export",
+	"ExportEgressSet":        "config.export",
+	"ExportPackageRegistry":  "config.export",
+	"ExportPackageProfile":   "config.export",
+	"ExportCABundle":         "config.export",
+	"ExportCatalogSecret":    "config.export",
+	"ExportTemplate":         "config.export",
+	"ExportAccessReview":     "config.export",
 
 	// Policy editors choose egress sets, which hold only domain names.
 	"ListEgressSets":  "policies.read",
@@ -170,7 +181,8 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
 	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true,
-	"ExportConfig": true, "ExportConfigObject": true}
+	"ExportConfig":           true,
+	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
 
 // ownerOperations are what owning a group opens without any role (spec
 // §5.1): seeing the group and the groups below it (false), and managing the
@@ -270,9 +282,10 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// checked after the permission, so only someone who may make the change
 	// is sent to sign in again. A session with no sign-in time counts as
 	// older than any window (time.Since of the zero time is the maximum).
-	// Check access is a question asked with POST, and test connection a
-	// request Iglu makes; neither changes anything.
-	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "TestPackageRegistry"
+	// Check access is a question asked with POST, test connection a request
+	// Iglu makes, and an export a read with a selection; none changes anything.
+	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "TestPackageRegistry" &&
+		operation != "ExportConfig"
 	if changes && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		_ = stepUpRequired.write(w)
 		return false
