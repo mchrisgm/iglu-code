@@ -47,6 +47,9 @@ changes nothing and records nothing, except a refused sign-in.
 | `barrier.create`, `barrier.change` | barrier | An information barrier is made or changed, switched off included (spec §5.9). | `name`, `mode`, `enabled`, `owner`, `side_a`, `side_b` (group IDs), `version` |
 | `barrier.blocked` | barrier | An information barrier stopped someone reaching a person or their igloo (spec §5.9); outcome `denied`. Hiding people from a search or list is not recorded. | `other` (user ID), `purpose` (`inspect` or `membership`), `mode`; `group` for a membership |
 | `barrier.override` | group | A `barriers.manage` holder adds people to a group although it puts them on both sides of a barrier (spec §5.9). | `conflicts` (each `user`, `barrier`, `barrier_id`), `reason` |
+| `barrier.crossing_request` | barrier_crossing | Someone asks to cross a barrier, for themselves or, with `barriers.manage`, for someone else (spec §5.9). | `barrier`, `user`, `counterpart` (IDs), `reason`, `days`, `status` |
+| `barrier.crossing_approve`, `barrier.crossing_reject`, `barrier.crossing_revoke` | barrier_crossing | A `barriers.cross_approve` holder decides or ends a crossing. | as `barrier.crossing_request`, plus `note` |
+| `barrier.crossings_export` | barrier | Someone downloads the crossings register as CSV. | `rows` |
 | `policy.attach`, `policy.detach` | group | A policy is put on, or taken off, a group. | `policy` |
 | `policy.group_value.set` | policy | A per-group value is set from Settings. | as `policy.change`, plus `group`, `key` |
 | `override.set`, `override.delete` | user | A person's override is set or removed. | `fields`, `reason`, `expires_at`, `version` |

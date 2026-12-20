@@ -50,3 +50,45 @@ SELECT EXISTS (
 
 -- name: InsertBarrierEvent :exec
 INSERT INTO barrier_events (barrier_id, actor_id, other_id, purpose) VALUES (@barrier_id, @actor_id, @other_id, @purpose);
+
+-- name: BarrierCrossings :many
+-- Crossings, newest first: all of them, or those one person is in.
+SELECT c.id, c.barrier_id, b.name AS barrier_name, c.user_id, u.display_name AS user_name,
+    c.counterpart_json, coalesce(o.display_name, '')::text AS counterpart_name,
+    c.reason, c.status, c.days, c.created_at, c.approved_by, coalesce(a.display_name, '')::text AS approved_by_name,
+    c.decided_at, c.decision_note, c.expires_at
+FROM barrier_crossings c
+JOIN barriers b ON b.id = c.barrier_id
+JOIN users u ON u.id = c.user_id
+LEFT JOIN users o ON o.id::text = c.counterpart_json->>'id'
+LEFT JOIN users a ON a.id = c.approved_by
+WHERE (sqlc.narg(person)::uuid IS NULL OR c.user_id = sqlc.narg(person)::uuid OR c.counterpart_json->>'id' = sqlc.narg(person)::uuid::text)
+  AND (sqlc.narg(id)::uuid IS NULL OR c.id = sqlc.narg(id)::uuid)
+ORDER BY c.created_at DESC
+LIMIT 500;
+
+-- name: OpenCrossing :one
+-- Whether the two already have a crossing of the barrier waiting or in force.
+SELECT EXISTS (
+  SELECT 1 FROM barrier_crossings c
+  WHERE c.barrier_id = @barrier_id AND (c.status = 'pending' OR (c.status = 'approved' AND c.expires_at > now()))
+    AND c.counterpart_json->>'type' = 'user'
+    AND ((c.user_id::text = @a::text AND c.counterpart_json->>'id' = @b::text)
+      OR (c.user_id::text = @b::text AND c.counterpart_json->>'id' = @a::text))
+);
+
+-- name: InsertBarrierCrossing :one
+INSERT INTO barrier_crossings (barrier_id, user_id, counterpart_json, reason, days)
+VALUES (@barrier_id, @user_id, @counterpart_json, @reason, @days)
+RETURNING id;
+
+-- name: DecideBarrierCrossing :execrows
+-- Approves or rejects a crossing still waiting; an approval runs for its days from now.
+UPDATE barrier_crossings SET status = @status, approved_by = @decided_by, decided_at = now(), decision_note = @note,
+    expires_at = CASE WHEN @status::text = 'approved' THEN now() + make_interval(days => days) END
+WHERE id = @id AND status = 'pending';
+
+-- name: RevokeBarrierCrossing :execrows
+-- Ends a crossing waiting or in force.
+UPDATE barrier_crossings SET status = 'revoked', decision_note = @note, expires_at = least(coalesce(expires_at, now()), now())
+WHERE id = @id AND (status = 'pending' OR (status = 'approved' AND expires_at > now()));

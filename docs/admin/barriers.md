@@ -38,3 +38,22 @@ Iglu checks a barrier wherever one person reaches another or their igloo:
   override is audited, and the person can then share with neither side.
 
 People with `barriers.exempt`, such as the compliance team, are never stopped.
+
+## Wall crossings
+
+In a crossing-required barrier, two people on opposite sides can work together
+through a time-boxed crossing:
+
+1. Someone asks for one with `POST /api/me/barrier-crossings`, naming the other
+   person by email address or sign-in name, a reason and 1 to 30 days. Someone with
+   `barriers.manage` can ask on another person's behalf with
+   `POST /api/admin/barrier-crossings`.
+2. People with `barriers.cross_approve` are told, and approve or reject it
+   (`POST /api/admin/barrier-crossings/{id}/approve` or `/reject`). Neither person in
+   the crossing may decide it.
+3. An approved crossing lets the two meet for its days, then ends by itself. It can
+   be ended early with `/revoke`.
+
+The crossings register (`GET /api/admin/barrier-crossings`) lists every crossing,
+and `GET /api/admin/barrier-crossings/export` downloads it as CSV. A barrier in
+block mode cannot be crossed.

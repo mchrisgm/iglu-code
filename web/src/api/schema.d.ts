@@ -2736,6 +2736,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/barrier-crossings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The crossings register.
+         * @description Needs `barriers.cross_approve` (spec §5.9). Every crossing, newest
+         *     first, at most 500: waiting, approved (until `expires_at`), expired,
+         *     rejected and revoked.
+         */
+        get: operations["listBarrierCrossings"];
+        put?: never;
+        /**
+         * Ask for a crossing on someone's behalf.
+         * @description Needs `barriers.manage` and a recent sign-in. The crossing waits for a
+         *     `barriers.cross_approve` holder who is neither of the two people.
+         *     409 `not_needed` when no barrier stands between them,
+         *     `not_crossable` when the barrier blocks outright, `duplicate` when a
+         *     crossing between them is already waiting or in force; 422 `invalid`
+         *     names the field.
+         */
+        post: operations["createBarrierCrossing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/barrier-crossings/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the crossings register as CSV.
+         * @description Needs `barriers.cross_approve`. The register as `GET /api/admin/barrier-crossings` lists it.
+         */
+        get: operations["exportBarrierCrossings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/barrier-crossings/{id}/{decision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve, reject or revoke a crossing.
+         * @description Needs `barriers.cross_approve` and a recent sign-in. `approve` and
+         *     `reject` decide a waiting crossing; an approved one runs for its days
+         *     from now and ends by itself. `revoke` ends one waiting or in force.
+         *     Neither person in the crossing may decide it (403 `own_crossing`).
+         *     409 `decided` when it is no longer open.
+         */
+        post: operations["decideBarrierCrossing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/barriers": {
         parameters: {
             query?: never;
@@ -3300,6 +3375,34 @@ export interface paths {
          * @description 404 `no_preset` when the person has no preset with that id.
          */
         delete: operations["deleteIglooPreset"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/barrier-crossings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The crossings the signed-in person is part of.
+         * @description Spec §5.9. Newest first, whoever asked for them.
+         */
+        get: operations["listMyBarrierCrossings"];
+        put?: never;
+        /**
+         * Ask to cross an information barrier to work with someone.
+         * @description Spec §5.9. `counterpart` is the other person's email address, UPN or
+         *     sign-in name, since people across a barrier are hidden from pickers.
+         *     The crossing waits for a `barriers.cross_approve` holder. 409
+         *     `not_needed`, `not_crossable` or `duplicate` as for the admin route;
+         *     422 `invalid` names the field.
+         */
+        post: operations["requestBarrierCrossing"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -6121,6 +6224,26 @@ export interface components {
         PackageEcosystem: "pip" | "npm" | "apt" | "conda" | "maven" | "gradle" | "nuget" | "go" | "cargo" | "cran" | "openvsx";
         /** @enum {string} */
         PackageRegistryAuth: "none" | "basic" | "bearer" | "netrc";
+        /** @description A time-boxed crossing of an information barrier between two people (spec §5.9). */
+        BarrierCrossing: {
+            /** Format: uuid */
+            id: string;
+            barrier: components["schemas"]["NamedRef"];
+            user: components["schemas"]["NamedRef"];
+            counterpart: components["schemas"]["NamedRef"];
+            reason: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "expired" | "rejected" | "revoked";
+            days: number;
+            /** Format: date-time */
+            created_at: string;
+            decided_by?: components["schemas"]["NamedRef"];
+            /** Format: date-time */
+            decided_at?: string;
+            note: string;
+            /** Format: date-time */
+            expires_at?: string;
+        };
         /** @description An information barrier (spec §5.9) keeping two sides of groups apart. */
         Barrier: {
             /** Format: uuid */
@@ -10719,6 +10842,122 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
+    listBarrierCrossings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The crossings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        crossings: components["schemas"]["BarrierCrossing"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createBarrierCrossing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    user: string;
+                    /** Format: uuid */
+                    counterpart: string;
+                    reason: string;
+                    days: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The crossing, waiting. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BarrierCrossing"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportBarrierCrossings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The register. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    decideBarrierCrossing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                decision: "approve" | "reject" | "revoke";
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The crossing after the decision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BarrierCrossing"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     listBarriers: {
         parameters: {
             query?: never;
@@ -11775,6 +12014,60 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listMyBarrierCrossings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The crossings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        crossings: components["schemas"]["BarrierCrossing"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    requestBarrierCrossing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    counterpart: string;
+                    reason: string;
+                    days: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The crossing, waiting. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BarrierCrossing"];
+                };
+            };
+            401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listPersonalSecrets: {

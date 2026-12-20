@@ -167,3 +167,73 @@ func TestJoiningBothSidesOfABarrierIsRefusedUnlessComplianceOverrides(t *testing
 		t.Errorf("a person already on both sides = %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestAWallCrossingIsAskedForApprovedAndEnds(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	bob := signIn(t, s, "microsoft", "bob")
+	pete := signIn(t, s, "microsoft", "pete")
+	quinn := signIn(t, s, "microsoft", "quinn") // compliance: approves crossings
+	carol := signIn(t, s, "microsoft", "carol") // admin: may not approve them
+	research, trading := twoGroups(t, pool)
+	bobID, peteID, quinnID := userID(t, pool, "Bob Brown"), userID(t, pool, "Pete Park"), userID(t, pool, "Quinn Quist")
+	if _, err := pool.Exec(ctx, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2), ($3, $4)`, research, bobID, trading, peteID); err != nil {
+		t.Fatal(err)
+	}
+	mine := "/api/me/barrier-crossings"
+	ask := `{"counterpart":"PETE@firm.example","reason":"Joint review of the model","days":7}`
+	if rec := send(s, http.MethodPost, mine, ask, bob); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "not_needed" {
+		t.Errorf("no barrier yet = %d %s", rec.Code, rec.Body)
+	}
+	barrier := decode[Barrier](t, send(s, http.MethodPost, "/api/admin/barriers", `{"name":"Research and Trading","mode":"crossing_required","owner":"`+quinnID+
+		`","enabled":true,"side_a":["`+research+`"],"side_b":["`+trading+`"]}`, quinn))
+	if rec := send(s, http.MethodPost, mine, `{"counterpart":"nobody@firm.example","reason":"Joint review of the model","days":7}`, bob); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("an unknown person = %d", rec.Code)
+	}
+	if rec := send(s, http.MethodPost, mine, `{"counterpart":"pete@firm.example","reason":"Joint review","days":31}`, bob); rec.Code != http.StatusBadRequest && rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("31 days = %d", rec.Code)
+	}
+	rec := send(s, http.MethodPost, mine, ask, bob)
+	c := decode[BarrierCrossing](t, rec)
+	if rec.Code != http.StatusCreated || c.Status != BarrierCrossingStatusPending || c.Barrier.Id != barrier.Id || c.Counterpart.Name != "Pete Park" {
+		t.Fatalf("asking = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, mine, ask, bob); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "duplicate" {
+		t.Errorf("asking twice = %d %s", rec.Code, rec.Body)
+	}
+	if stop, err := s.barriers.Check(ctx, bobID, peteID); err != nil || stop == nil {
+		t.Fatalf("a waiting crossing already opens the barrier: %v %v", stop, err)
+	}
+	decide := "/api/admin/barrier-crossings/" + c.Id.String() + "/"
+	if rec := send(s, http.MethodPost, decide+"approve", `{}`, carol); rec.Code != http.StatusForbidden {
+		t.Errorf("an admin approving = %d", rec.Code)
+	}
+	rec = send(s, http.MethodPost, decide+"approve", `{"note":"Two weeks at most"}`, quinn)
+	if got := decode[BarrierCrossing](t, rec); rec.Code != http.StatusOK || got.Status != BarrierCrossingStatusApproved || got.ExpiresAt == nil || got.DecidedBy == nil || got.DecidedBy.Name != "Quinn Quist" {
+		t.Fatalf("approving = %d %s", rec.Code, rec.Body)
+	}
+	if stop, err := s.barriers.Check(ctx, peteID, bobID); err != nil || stop != nil {
+		t.Errorf("the crossing does not open the barrier both ways: %v %v", stop, err)
+	}
+	if rec := send(s, http.MethodPost, decide+"reject", `{}`, quinn); rec.Code != http.StatusConflict {
+		t.Errorf("deciding twice = %d", rec.Code)
+	}
+	if got := decode[ListMyBarrierCrossings200JSONResponse](t, call(s, http.MethodGet, mine, pete)); len(got.Crossings) != 1 {
+		t.Errorf("Pete's crossings = %+v", got)
+	}
+	rec = call(s, http.MethodGet, "/api/admin/barrier-crossings/export", quinn)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Joint review of the model") || !strings.Contains(rec.Body.String(), ",approved,") {
+		t.Errorf("export = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, decide+"revoke", `{"note":"Review done"}`, quinn); rec.Code != http.StatusOK || decode[BarrierCrossing](t, rec).Status != BarrierCrossingStatusRevoked {
+		t.Errorf("revoking = %d", rec.Code)
+	}
+	if stop, err := s.barriers.Check(ctx, bobID, peteID); err != nil || stop == nil {
+		t.Errorf("a revoked crossing still opens the barrier: %v", err)
+	}
+	var actions string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(action, ',' ORDER BY id) FROM audit_events WHERE target_type = 'barrier_crossing'`).Scan(&actions); err != nil ||
+		actions != "barrier.crossing_request,barrier.crossing_approve,barrier.crossing_revoke" {
+		t.Errorf("audit = %q, %v", actions, err)
+	}
+}

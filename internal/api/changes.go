@@ -194,6 +194,8 @@ var ungoverned = map[string]string{
 	"WithdrawChangeRequest": "the author taking a request back",
 	"ReviewChangeRequest":   "the retrospective approval itself",
 	"RollBackObjectVersion": "sends the old content to the object's change route, which is governed",
+	"CreateBarrierCrossing": "a crossing request, which waits for its own approval (§5.9)",
+	"DecideBarrierCrossing": "the crossing's own approval by barriers.cross_approve (§5.9)",
 	"CreateAccessReview":    "a review checks access; its removals are the reviewers' decisions (§13.3)",
 }
 

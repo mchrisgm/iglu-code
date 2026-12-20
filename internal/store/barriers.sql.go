@@ -72,6 +72,84 @@ func (q *Queries) Barrier(ctx context.Context, id pgtype.UUID) (BarrierRow, erro
 	return i, err
 }
 
+const barrierCrossings = `-- name: BarrierCrossings :many
+SELECT c.id, c.barrier_id, b.name AS barrier_name, c.user_id, u.display_name AS user_name,
+    c.counterpart_json, coalesce(o.display_name, '')::text AS counterpart_name,
+    c.reason, c.status, c.days, c.created_at, c.approved_by, coalesce(a.display_name, '')::text AS approved_by_name,
+    c.decided_at, c.decision_note, c.expires_at
+FROM barrier_crossings c
+JOIN barriers b ON b.id = c.barrier_id
+JOIN users u ON u.id = c.user_id
+LEFT JOIN users o ON o.id::text = c.counterpart_json->>'id'
+LEFT JOIN users a ON a.id = c.approved_by
+WHERE ($1::uuid IS NULL OR c.user_id = $1::uuid OR c.counterpart_json->>'id' = $1::uuid::text)
+  AND ($2::uuid IS NULL OR c.id = $2::uuid)
+ORDER BY c.created_at DESC
+LIMIT 500
+`
+
+type BarrierCrossingsParams struct {
+	Person pgtype.UUID
+	ID     pgtype.UUID
+}
+
+type BarrierCrossingsRow struct {
+	ID              pgtype.UUID
+	BarrierID       pgtype.UUID
+	BarrierName     string
+	UserID          pgtype.UUID
+	UserName        string
+	CounterpartJson []byte
+	CounterpartName string
+	Reason          string
+	Status          string
+	Days            int32
+	CreatedAt       pgtype.Timestamptz
+	ApprovedBy      pgtype.UUID
+	ApprovedByName  string
+	DecidedAt       pgtype.Timestamptz
+	DecisionNote    string
+	ExpiresAt       pgtype.Timestamptz
+}
+
+// Crossings, newest first: all of them, or those one person is in.
+func (q *Queries) BarrierCrossings(ctx context.Context, arg BarrierCrossingsParams) ([]BarrierCrossingsRow, error) {
+	rows, err := q.db.Query(ctx, barrierCrossings, arg.Person, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BarrierCrossingsRow
+	for rows.Next() {
+		var i BarrierCrossingsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BarrierID,
+			&i.BarrierName,
+			&i.UserID,
+			&i.UserName,
+			&i.CounterpartJson,
+			&i.CounterpartName,
+			&i.Reason,
+			&i.Status,
+			&i.Days,
+			&i.CreatedAt,
+			&i.ApprovedBy,
+			&i.ApprovedByName,
+			&i.DecidedAt,
+			&i.DecisionNote,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const barrierSides = `-- name: BarrierSides :many
 SELECT s.barrier_id, s.side, s.group_id, g.name AS group_name
 FROM barrier_sides s JOIN groups g ON g.id = s.group_id
@@ -160,6 +238,33 @@ func (q *Queries) Barriers(ctx context.Context) ([]BarriersRow, error) {
 	return items, nil
 }
 
+const decideBarrierCrossing = `-- name: DecideBarrierCrossing :execrows
+UPDATE barrier_crossings SET status = $1, approved_by = $2, decided_at = now(), decision_note = $3,
+    expires_at = CASE WHEN $1::text = 'approved' THEN now() + make_interval(days => days) END
+WHERE id = $4 AND status = 'pending'
+`
+
+type DecideBarrierCrossingParams struct {
+	Status    string
+	DecidedBy pgtype.UUID
+	Note      string
+	ID        pgtype.UUID
+}
+
+// Approves or rejects a crossing still waiting; an approval runs for its days from now.
+func (q *Queries) DecideBarrierCrossing(ctx context.Context, arg DecideBarrierCrossingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, decideBarrierCrossing,
+		arg.Status,
+		arg.DecidedBy,
+		arg.Note,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteBarrierSides = `-- name: DeleteBarrierSides :exec
 DELETE FROM barrier_sides WHERE barrier_id = $1
 `
@@ -237,6 +342,33 @@ func (q *Queries) InsertBarrier(ctx context.Context, arg InsertBarrierParams) (p
 	return id, err
 }
 
+const insertBarrierCrossing = `-- name: InsertBarrierCrossing :one
+INSERT INTO barrier_crossings (barrier_id, user_id, counterpart_json, reason, days)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id
+`
+
+type InsertBarrierCrossingParams struct {
+	BarrierID       pgtype.UUID
+	UserID          pgtype.UUID
+	CounterpartJson []byte
+	Reason          string
+	Days            int32
+}
+
+func (q *Queries) InsertBarrierCrossing(ctx context.Context, arg InsertBarrierCrossingParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, insertBarrierCrossing,
+		arg.BarrierID,
+		arg.UserID,
+		arg.CounterpartJson,
+		arg.Reason,
+		arg.Days,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertBarrierEvent = `-- name: InsertBarrierEvent :exec
 INSERT INTO barrier_events (barrier_id, actor_id, other_id, purpose) VALUES ($1, $2, $3, $4)
 `
@@ -272,6 +404,49 @@ type InsertBarrierSidesParams struct {
 func (q *Queries) InsertBarrierSides(ctx context.Context, arg InsertBarrierSidesParams) error {
 	_, err := q.db.Exec(ctx, insertBarrierSides, arg.BarrierID, arg.Side, arg.Groups)
 	return err
+}
+
+const openCrossing = `-- name: OpenCrossing :one
+SELECT EXISTS (
+  SELECT 1 FROM barrier_crossings c
+  WHERE c.barrier_id = $1 AND (c.status = 'pending' OR (c.status = 'approved' AND c.expires_at > now()))
+    AND c.counterpart_json->>'type' = 'user'
+    AND ((c.user_id::text = $2::text AND c.counterpart_json->>'id' = $3::text)
+      OR (c.user_id::text = $3::text AND c.counterpart_json->>'id' = $2::text))
+)
+`
+
+type OpenCrossingParams struct {
+	BarrierID pgtype.UUID
+	A         string
+	B         string
+}
+
+// Whether the two already have a crossing of the barrier waiting or in force.
+func (q *Queries) OpenCrossing(ctx context.Context, arg OpenCrossingParams) (bool, error) {
+	row := q.db.QueryRow(ctx, openCrossing, arg.BarrierID, arg.A, arg.B)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const revokeBarrierCrossing = `-- name: RevokeBarrierCrossing :execrows
+UPDATE barrier_crossings SET status = 'revoked', decision_note = $1, expires_at = least(coalesce(expires_at, now()), now())
+WHERE id = $2 AND (status = 'pending' OR (status = 'approved' AND expires_at > now()))
+`
+
+type RevokeBarrierCrossingParams struct {
+	Note string
+	ID   pgtype.UUID
+}
+
+// Ends a crossing waiting or in force.
+func (q *Queries) RevokeBarrierCrossing(ctx context.Context, arg RevokeBarrierCrossingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeBarrierCrossing, arg.Note, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateBarrier = `-- name: UpdateBarrier :one

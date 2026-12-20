@@ -64,6 +64,12 @@ func across(a, b map[string]bool) bool {
 // queries per person); add the LISTEN/NOTIFY-invalidated cache of spec
 // §18 if pickers or lists show it in profiles.
 func (s *Service) Check(ctx context.Context, actor, other string) (*Stop, error) {
+	return s.between(ctx, actor, other, true)
+}
+
+// between is Check; crossings counts approved crossings, or not, to find
+// the barrier a crossing would be for.
+func (s *Service) between(ctx context.Context, actor, other string, crossings bool) (*Stop, error) {
 	if actor == other {
 		return nil, nil
 	}
@@ -87,7 +93,7 @@ func (s *Service) Check(ctx context.Context, actor, other string) (*Stop, error)
 			continue
 		}
 		seen[b] = true
-		if r.Mode == CrossingRequired {
+		if crossings && r.Mode == CrossingRequired {
 			ok, err := q.ActiveCrossing(ctx, store.ActiveCrossingParams{BarrierID: r.BarrierID, A: actor, B: other})
 			if err != nil {
 				return nil, fmt.Errorf("barriers: crossing: %w", err)

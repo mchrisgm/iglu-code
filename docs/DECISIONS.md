@@ -4493,6 +4493,36 @@ Slice 9c.
   on both sides. Those are changes to groups, not to one person, and they are found
   by the barrier reconcile of slice 9e, which reports them to compliance.
 
+## D-230: wall crossings (§5.9)
+
+Slice 9d.
+
+- **Between two people, for now.** A crossing names the person asking and the person
+  on the other side (`counterpart_json` `{"type":"user"}`); the barrier is the one
+  that stands between them, found when it is asked for. Crossings to a resource
+  (`{"type":"resource"}`) arrive with the shared resources of §8, §12.14 and §24,
+  whose checks map to a person today (an igloo to its owner).
+- **Routes.** §28's `GET/POST /api/admin/barrier-crossings` and
+  `POST .../{id}/approve|reject|revoke` (one route with the decision as a path
+  segment), plus `GET .../export` for the register as CSV, `GET /api/me/barrier-crossings`
+  and `POST /api/me/barrier-crossings` for people asking themselves. The admin POST
+  asks on someone's behalf and needs `barriers.manage`; the register and decisions
+  need `barriers.cross_approve`.
+- **The other person is named by email, UPN or sign-in name,** since people across a
+  barrier are hidden from pickers (D-228). Asking says whether a barrier stands
+  between them, which the person asking already believes.
+- **Separation of duties.** Neither person in a crossing may decide it. A
+  crossing waiting does not open the barrier; an approved one runs for its 1 to 30
+  days from the approval and then ends by itself (`expired` is worked out, not
+  stored). `block` barriers cannot be crossed. One crossing between two people may
+  be waiting or in force at a time.
+- **Its own approval, not a change request.** A crossing is decided by a
+  `barriers.cross_approve` holder, which is the approval the spec gives it, so the
+  routes are named in `ungoverned`.
+- **Left for later slices:** the badge on objects a crossing touches (the page,
+  9f) and active crossings as access review items reviewed by compliance (§13.3,
+  slice 9g).
+
 ## D-300: metrics endpoint and how row 25 is sliced (§19.2–19.4)
 
 - **Row 25 in five slices**: 25a `/metrics`, its protection and the gauges read from

@@ -4616,6 +4616,150 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/barrier-crossings:
+    get:
+      operationId: listBarrierCrossings
+      summary: The crossings register.
+      description: |
+        Needs `barriers.cross_approve` (spec §5.9). Every crossing, newest
+        first, at most 500: waiting, approved (until `expires_at`), expired,
+        rejected and revoked.
+      tags: [admin]
+      responses:
+        "200":
+          description: The crossings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [crossings]
+                properties:
+                  crossings:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BarrierCrossing"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createBarrierCrossing
+      summary: Ask for a crossing on someone's behalf.
+      description: |
+        Needs `barriers.manage` and a recent sign-in. The crossing waits for a
+        `barriers.cross_approve` holder who is neither of the two people.
+        409 `not_needed` when no barrier stands between them,
+        `not_crossable` when the barrier blocks outright, `duplicate` when a
+        crossing between them is already waiting or in force; 422 `invalid`
+        names the field.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user, counterpart, reason, days]
+              properties:
+                user:
+                  type: string
+                  format: uuid
+                counterpart:
+                  type: string
+                  format: uuid
+                reason:
+                  type: string
+                  maxLength: 1000
+                days:
+                  type: integer
+                  minimum: 1
+                  maximum: 30
+      responses:
+        "201":
+          description: The crossing, waiting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BarrierCrossing"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/barrier-crossings/export:
+    get:
+      operationId: exportBarrierCrossings
+      summary: Download the crossings register as CSV.
+      description: Needs `barriers.cross_approve`. The register as `GET /api/admin/barrier-crossings` lists it.
+      tags: [admin]
+      responses:
+        "200":
+          description: The register.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/barrier-crossings/{id}/{decision}:
+    post:
+      operationId: decideBarrierCrossing
+      summary: Approve, reject or revoke a crossing.
+      description: |
+        Needs `barriers.cross_approve` and a recent sign-in. `approve` and
+        `reject` decide a waiting crossing; an approved one runs for its days
+        from now and ends by itself. `revoke` ends one waiting or in force.
+        Neither person in the crossing may decide it (403 `own_crossing`).
+        409 `decided` when it is no longer open.
+      tags: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: decision
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [approve, reject, revoke]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 1000
+      responses:
+        "200":
+          description: The crossing after the decision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BarrierCrossing"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/barriers:
     get:
       operationId: listBarriers
@@ -5685,6 +5829,68 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+  /api/me/barrier-crossings:
+    get:
+      operationId: listMyBarrierCrossings
+      summary: The crossings the signed-in person is part of.
+      description: Spec §5.9. Newest first, whoever asked for them.
+      tags: [me]
+      responses:
+        "200":
+          description: The crossings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [crossings]
+                properties:
+                  crossings:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BarrierCrossing"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: requestBarrierCrossing
+      summary: Ask to cross an information barrier to work with someone.
+      description: |
+        Spec §5.9. `counterpart` is the other person's email address, UPN or
+        sign-in name, since people across a barrier are hidden from pickers.
+        The crossing waits for a `barriers.cross_approve` holder. 409
+        `not_needed`, `not_crossable` or `duplicate` as for the admin route;
+        422 `invalid` names the field.
+      tags: [me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [counterpart, reason, days]
+              properties:
+                counterpart:
+                  type: string
+                  maxLength: 320
+                reason:
+                  type: string
+                  maxLength: 1000
+                days:
+                  type: integer
+                  minimum: 1
+                  maximum: 30
+      responses:
+        "201":
+          description: The crossing, waiting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BarrierCrossing"
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/me/secrets:
     get:
@@ -10457,6 +10663,40 @@ components:
     PackageRegistryAuth:
       type: string
       enum: [none, basic, bearer, netrc]
+    BarrierCrossing:
+      type: object
+      description: A time-boxed crossing of an information barrier between two people (spec §5.9).
+      required: [id, barrier, user, counterpart, reason, status, days, created_at, note]
+      properties:
+        id:
+          type: string
+          format: uuid
+        barrier:
+          $ref: "#/components/schemas/NamedRef"
+        user:
+          $ref: "#/components/schemas/NamedRef"
+        counterpart:
+          $ref: "#/components/schemas/NamedRef"
+        reason:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, expired, rejected, revoked]
+        days:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        decided_by:
+          $ref: "#/components/schemas/NamedRef"
+        decided_at:
+          type: string
+          format: date-time
+        note:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
     Barrier:
       type: object
       description: An information barrier (spec §5.9) keeping two sides of groups apart.
