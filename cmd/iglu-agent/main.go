@@ -196,7 +196,7 @@ func listenGitSocket(path string) (net.Listener, error) {
 		}
 	}
 	if err == nil {
-		err = os.Chmod(path, 0o660)
+		err = os.Chmod(path, 0o660) //nolint:gosec // G302: the dev group must reach the socket; nobody else can
 	}
 	if err != nil {
 		_ = ln.Close()
