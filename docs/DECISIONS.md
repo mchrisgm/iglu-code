@@ -4432,3 +4432,20 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   newer version sends a second notice; nothing repeats.
 - **Info, and mutable.** It asks nothing urgent of the owner, unlike the blocked notice.
 
+## D-408: Patch now (§12.7)
+
+- **`unattended-upgrade`, not `apt-get upgrade`.** The spec says "the security
+  upgrade"; the template installs `unattended-upgrades`, whose default Debian origins
+  are the security ones, so the agent runs it after `apt-get update`. Both are fixed
+  commands: Iglu sends no arguments.
+- **Changes come from `dpkg-query` before and after**, not from parsing apt's output,
+  which changes between releases.
+- **The igloo shows `configuring`, "Installing security updates".** A new status would
+  need a schema change and every status list touched; `configuring` already keeps the
+  egress proxy open for the igloo and is recovered if Iglu stops part way. The upgrade
+  is bounded at 10 minutes, under `StuckAfter`.
+- **A failed upgrade is the owner's to see, not an igloo error**, as for a failed
+  clone: the igloo is running again, the event `patch.failed` and a warning notice say
+  why.
+- **Who may:** as for start and stop (the owner, or `igloos.control` with step-up).
+

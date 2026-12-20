@@ -427,7 +427,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 13e1 | Dialog template cards with vulnerability counts and the analyst tag; newest unblocked version | §6, §12.7 | in review |
 | 13e2 | "Update available" and the blocked warning on the Dashboard (D-406) | §12.7 | in review |
 | 13e3 | The "update available" notification to owners when a newer version becomes current (D-407) | §12.7, §22 | in review |
-| 13f | "Patch now" | §12.7 | |
+| 13f | "Patch now" (D-408) | §12.7 | in review |
 | 13g | "Move to new template" | §12.7 | |
 | 13h | Packer VM templates and `iglu-admin template build` | §12.7 | |
 | 14 | Kill switch and quarantine; agent token rotation and revocation (D-122) | §15 | |

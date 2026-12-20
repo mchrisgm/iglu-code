@@ -142,8 +142,8 @@ Iglu presents to it. All three files are readable by root alone.
 It then serves HTTPS on port 8081 and accepts a call only when it comes from
 `network.iglu_internal_ip`, carries Iglu's token and is stamped within 60 seconds of
 the igloo's clock. Iglu, for its part, trusts only the certificate the agent named at
-enrolment. Today the agent answers `GET /status`, `POST /heartbeat`, `POST /sync` and
-`POST /apply-config`; it never runs a command Iglu names. It logs to the journal.
+enrolment. Today the agent answers `GET /status`, `POST /heartbeat`, `POST /sync`,
+`POST /apply-config`, `POST /clone` and `POST /patch`; it never runs a command Iglu names. It logs to the journal.
 
 `POST /apply-config` writes code-server's configuration to
 `/etc/iglu/code-server.yaml`, so the template's `code-server.service` must run as `dev`
@@ -187,6 +187,12 @@ alone, never on the command line or on disk). Only https addresses are cloned (s
 §7: SSH to git hosts is blocked). A clone may take up to 10 minutes; use the shallow
 option for very large repositories. `GET /status` reports each repository there with
 its branch, changed files (counted, and the first 20 named) and unpushed commits.
+
+`POST /patch` ("Patch now", spec §12.7) runs `apt-get update` and `unattended-upgrade`
+as root, which installs the updates from the security origins the template's
+`unattended-upgrades` is set up for, through the egress proxy or the firm's apt mirror
+(the files `apply-config` wrote). It compares `dpkg-query` before and after and answers
+with the packages that changed. It may take up to 10 minutes.
 
 Every minute, and at once when groups, policies, overrides, grants or settings change,
 Iglu reconciles each running igloo, eight at a time and from one Iglu instance at a

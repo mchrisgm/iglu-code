@@ -95,7 +95,7 @@ export function Dashboard() {
 }
 
 function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) => void }) {
-  const [doing, setDoing] = useState<'start' | 'stop' | 'restart'>()
+  const [doing, setDoing] = useState<'start' | 'stop' | 'restart' | 'patch'>()
   const [problem, setProblem] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [finishing, setFinishing] = useState(false)
@@ -105,7 +105,7 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
   const can = actions(igloo.status)
   const size = sizeText(igloo.settings)
 
-  const act = (what: 'start' | 'stop' | 'restart') => {
+  const act = (what: 'start' | 'stop' | 'restart' | 'patch') => {
     setDoing(what)
     setProblem('')
     setWaiting([])
@@ -194,6 +194,11 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
         {can.stop && (
           <Button icon="stop" loading={doing === 'stop'} onClick={() => act('stop')} data-tour="igloo-stop">
             Stop
+          </Button>
+        )}
+        {igloo.status === 'running' && (
+          <Button variant="ghost" loading={doing === 'patch'} onClick={() => act('patch')} data-tour="igloo-patch">
+            Patch now
           </Button>
         )}
         {can.edit && (

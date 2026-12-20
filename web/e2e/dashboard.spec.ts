@@ -60,6 +60,13 @@ test('an igloo shows as a card that can be stopped, started and deleted', async 
   await card.getByRole('button', { name: 'Start' }).click()
   await expect(card).toContainText('Running', { timeout: 20_000 })
 
+  // Patch now installs the security updates and tells the owner what changed (spec §12.7).
+  await card.getByRole('button', { name: 'Patch now' }).click()
+  await expect(card).toContainText('Running', { timeout: 20_000 })
+  await expect
+    .poll(async () => page.evaluate(async () => JSON.stringify(await (await fetch('/api/notifications')).json())), { timeout: 20_000 })
+    .toContain('2 packages updated: libexample1 1.2.3-1')
+
   // Finish work warns about work on no remote (the mock agent always holds some), saves and stops.
   await card.getByRole('button', { name: 'Finish work' }).click()
   const finish = page.getByRole('dialog', { name: 'Finish work on risk-model?' })

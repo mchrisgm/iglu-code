@@ -78,6 +78,14 @@ blocked, the card warns that it will be saved and stopped at the end of
 stopped. `GET /api/igloos` carries both as `template_update` and
 `template_blocked_until`.
 
+## Patch now
+
+A running igloo's card has **Patch now**. The igloo shows "Installing security updates"
+while its agent runs the Debian security upgrade through the egress proxy or the
+firm's apt mirror, then is running again, and the owner gets a notice naming the
+packages that changed (or why the upgrade failed). It patches that igloo only; the
+template's next build carries the updates for new igloos.
+
 ## Current, deprecated and blocked
 
 | Status | New igloos | Igloos already on it |

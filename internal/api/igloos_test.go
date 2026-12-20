@@ -138,6 +138,13 @@ func TestIglooActionsAreForTheOwnerAndWhoeverControlsIgloos(t *testing.T) {
 	if rec := call(s, http.MethodPost, "/api/igloos/"+id+"/restart", alice); rec.Code != http.StatusConflict {
 		t.Errorf("restarting a stopped igloo = %d %s", rec.Code, rec.Body)
 	}
+	// Patch now (spec §12.7) needs a running igloo, and is the owner's or a controller's.
+	if rec := call(s, http.MethodPost, "/api/igloos/"+id+"/patch", alice); rec.Code != http.StatusConflict {
+		t.Errorf("patching a stopped igloo = %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(s, http.MethodPost, "/api/igloos/"+id+"/patch", dave); rec.Code != http.StatusNotFound {
+		t.Errorf("Dave patching = %d %s", rec.Code, rec.Body)
+	}
 	again := sendKeyed(s, stop, "stop-1", alice)
 	if again.Code != http.StatusAccepted || again.Body.String() != first.Body.String() {
 		t.Errorf("the repeat = %d %s, want the first answer", again.Code, again.Body)

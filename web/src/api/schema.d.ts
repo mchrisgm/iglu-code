@@ -643,6 +643,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/patch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Install a running igloo's security updates.
+         * @description "Patch now" (spec §12.7): moves the igloo to `configuring` ("Installing
+         *     security updates") at once and answers 202. In the background the
+         *     agent refreshes the package lists and runs the security upgrade
+         *     through the egress proxy or the firm's apt mirror, then the igloo is
+         *     `running` again. The owner gets an `igloo.patched` notice naming the
+         *     packages that changed, or saying why the upgrade failed; a failed
+         *     upgrade leaves the igloo running. Only a running igloo is patched;
+         *     any other status is 409. Who may, and `Idempotency-Key`, as for start.
+         */
+        post: operations["patchIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/clone": {
         parameters: {
             query?: never;
@@ -4659,6 +4686,41 @@ export interface operations {
         };
     };
     restartIgloo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    patchIgloo: {
         parameters: {
             query?: never;
             header?: {

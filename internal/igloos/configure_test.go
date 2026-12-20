@@ -28,6 +28,9 @@ type dialled struct {
 	cloned        []agentapi.CloneRequest
 	cloneErr      error
 	repos         []agentapi.RepoStatus
+	patched       int
+	patch         agentapi.Patched
+	patchErr      error
 }
 
 func (d *dialled) Sync(context.Context) error {

@@ -934,6 +934,42 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/patch:
+    post:
+      operationId: patchIgloo
+      summary: Install a running igloo's security updates.
+      description: |
+        "Patch now" (spec §12.7): moves the igloo to `configuring` ("Installing
+        security updates") at once and answers 202. In the background the
+        agent refreshes the package lists and runs the security upgrade
+        through the egress proxy or the firm's apt mirror, then the igloo is
+        `running` again. The owner gets an `igloo.patched` notice naming the
+        packages that changed, or saying why the upgrade failed; a failed
+        upgrade leaves the igloo running. Only a running igloo is patched;
+        any other status is 409. Who may, and `Idempotency-Key`, as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/clone:
     post:
       operationId: cloneIntoIgloo

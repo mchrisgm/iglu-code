@@ -106,6 +106,13 @@ func (s *Server) RestartIgloo(ctx context.Context, request RestartIglooRequestOb
 	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "restart", s.igloos.Restart)
 }
 
+// PatchIgloo installs a running igloo's security updates (spec §12.7).
+func (s *Server) PatchIgloo(ctx context.Context, request PatchIglooRequestObject) (PatchIglooResponseObject, error) {
+	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "patch", func(ctx context.Context, id string, by audit.Event) (igloos.Igloo, error) {
+		return s.igloos.Patch(ctx, id, by)
+	})
+}
+
 // CloneIntoIgloo clones a repository into the owner's running igloo with
 // the owner's own provider access (spec §10).
 func (s *Server) CloneIntoIgloo(ctx context.Context, request CloneIntoIglooRequestObject) (CloneIntoIglooResponseObject, error) {
@@ -552,6 +559,7 @@ func (a answer) VisitStartIglooResponse(w http.ResponseWriter) error      { retu
 func (a answer) VisitCloneIntoIglooResponse(w http.ResponseWriter) error  { return a.write(w) }
 func (a answer) VisitStopIglooResponse(w http.ResponseWriter) error       { return a.write(w) }
 func (a answer) VisitRestartIglooResponse(w http.ResponseWriter) error    { return a.write(w) }
+func (a answer) VisitPatchIglooResponse(w http.ResponseWriter) error      { return a.write(w) }
 func (a answer) VisitSnapshotIglooResponse(w http.ResponseWriter) error   { return a.write(w) }
 func (a answer) VisitFinishIglooResponse(w http.ResponseWriter) error     { return a.write(w) }
 func (a answer) VisitDeleteSavePointResponse(w http.ResponseWriter) error { return a.write(w) }

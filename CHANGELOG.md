@@ -380,3 +380,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   warn when their version is blocked and when they will be stopped.
 - Owners get an `igloo.update_available` notice, once per version, when a newer current
   version of their igloo's template exists.
+- **Patch now** on a running igloo installs its Debian security updates through the
+  proxy or mirror and tells the owner which packages changed.
