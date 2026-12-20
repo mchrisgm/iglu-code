@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 3e2, CA bundles installed in igloos (§9.1, §9.3).
+**Next task:** P1 row 3e6, locked settings and their drift check (§9.3).
 
 ## Open pull requests
 
-- Row 3e1: the CA bundle catalogue and a registry's bundle (§9.1).
+- Row 3e5: the apt signing key (§9.2, §9.3).
 
 ## Merged pull requests
 
@@ -174,6 +174,10 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#177](https://github.com/mchrisgm/iglu-code/pull/177) The agent writes the package files and keeps them current (§9.3).
 - [#179](https://github.com/mchrisgm/iglu-code/pull/179) The package registries pages (§9.1).
 - [#183](https://github.com/mchrisgm/iglu-code/pull/183) The registry profiles pages, with the file preview (§9.2).
+- [#186](https://github.com/mchrisgm/iglu-code/pull/186) The CA bundle catalogue and a registry's bundle (§9.1).
+- [#190](https://github.com/mchrisgm/iglu-code/pull/190) CA bundles installed in igloos (§9.1, §9.3).
+- [#191](https://github.com/mchrisgm/iglu-code/pull/191) The CA bundles pages (§9.1).
+- [#194](https://github.com/mchrisgm/iglu-code/pull/194) Test connection (§9.1).
 
 ## P0 order of work
 
@@ -392,11 +396,11 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 3d | Admin pages for registries and profiles, with the file preview (D-166) | §9.1, §9.2 | in progress |
 | 3d1 | The package registries pages | §9.1 | done (#179) |
 | 3d2 | The registry profiles pages, with the file preview | §9.2 | done (#183) |
-| 3e1 | The CA bundle catalogue and a registry's bundle | §9.1 | in review |
-| 3e2 | CA bundles installed in igloos, and each tool pointed at them | §9.1, §9.3 | |
-| 3e3 | The CA bundles pages, and the bundle on a registry's page | §9.1 | |
-| 3e4 | Test connection | §9.1 | |
-| 3e5 | The apt signing key | §9.2, §9.3 | |
+| 3e1 | The CA bundle catalogue and a registry's bundle | §9.1 | done (#186) |
+| 3e2 | CA bundles installed in igloos, and each tool pointed at them | §9.1, §9.3 | done (#190) |
+| 3e3 | The CA bundles pages, and the bundle on a registry's page | §9.1 | done (#191) |
+| 3e4 | Test connection | §9.1 | done (#194) |
+| 3e5 | The apt signing key | §9.2, §9.3 | in review |
 | 3e6 | Locked settings: user-level overrides and their drift check | §9.3 | |
 | 4 | Key Vault secrets and personal secrets | §12.10 | |
 | 5 | The credential broker | §10 | |
@@ -415,8 +419,8 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 11 | Capacity and admission control | §12.9 | |
 | 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | |
 | 13 | Template versioning, patching and vulnerability scanning | §12.7 | in progress (D-400) |
-| 13a | Every version listed with its igloos; marking a version current, deprecated or blocked | §12.7 | in review (#181) |
-| 13b | Vulnerability scan import (Trivy), `VULN_BLOCK_SEVERITY` deprecating a version, the admin alert (D-401) | §12.7 | in review |
+| 13a | Every version listed with its igloos; marking a version current, deprecated or blocked | §12.7 | done (#181) |
+| 13b | Vulnerability scan import (Trivy), `VULN_BLOCK_SEVERITY` deprecating a version, the admin alert (D-401) | §12.7 | in review (#184) |
 | 13c | `scripts/build-template.sh` and `scripts/scan-template.sh`, manifest and SBOM import, Grype reports | §12.7 | |
 | 13d | The admin Templates page | §12.7 | |
 | 13e | Version badges, vulnerability counts and version choice in the dialog; "Update available" and the blocked banner | §12.7 | |

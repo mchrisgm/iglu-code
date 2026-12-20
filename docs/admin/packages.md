@@ -27,10 +27,34 @@ needs a recent sign-in and is audited as `package_registry.create`, `.change` or
 
 A registry that a profile uses, as an entry or an npm scope, cannot be deleted.
 
+### Test connection
+
+**Test connection** on a registry's page (or
+`POST /api/admin/package-registries/{id}/test`, with `catalog.registries.manage`) has
+Iglu, the igloos' gateway, ask the registry's index for a known address, without
+credentials and without following a redirect, within 10 seconds:
+
+| Package manager | Address asked |
+|---|---|
+| pip | `<url>/pip/` |
+| npm | `<url>/-/ping` |
+| conda | `<url>/noarch/repodata.json` |
+| cargo | `<url>/config.json` |
+| cran | `<url>/src/contrib/PACKAGES` |
+| openvsx | `<url>/api/-/search?size=1` |
+| others | `<url>/` |
+
+The answer gives the HTTP status, the time taken and, over https, the certificate,
+the TLS version and whether Iglu trusts it (the system CAs plus the registry's CA
+bundle). An untrusted certificate stops the test unless the host is marked trusted.
+It needs no recent sign-in, because it changes nothing, and is audited as
+`package_registry.test`.
+
 ## CA bundles
 
 A CA bundle holds the certificates of the firm's private CAs, so igloos can trust an
-internal registry. Manage bundles with `/api/admin/ca-bundles`, with the same
+internal registry. Manage bundles in **Admin → CA bundles**, or with
+`/api/admin/ca-bundles`, with the same
 permissions as registries; changes are audited as `ca_bundle.create`, `.change` or
 `.delete`, with the certificates' SHA-256 fingerprints.
 
@@ -43,9 +67,12 @@ permissions as registries; changes are audited as `ca_bundle.create`, `.change` 
 
 The answer lists each certificate's subject, issuer, dates, fingerprint and whether it
 says it is a CA. Iglu accepts an expired certificate, and one that is not a CA, so
-check those. A bundle a registry points at cannot be deleted.
+check those: the pages mark them **Expired**, **Expires soon** (within 30 days) and
+**Not a CA**. A registry's page has a **CA bundle** choice. A bundle a registry
+points at cannot be deleted.
 
-Igloos do not install bundles yet; that is the next step of this work.
+An igloo trusts the bundles of the enabled registries its profiles use: see
+[the files a profile writes](#the-files-a-profile-writes).
 
 ## Registry profiles
 
@@ -65,7 +92,7 @@ the same permissions as registries. Changes are audited as `package_profile.crea
 |---|---|
 | pip | `timeout`, `retries` (whole numbers up to 3600), `require_hashes`, `no_binary`, `only_binary` |
 | npm | `strict_ssl`, `always_auth`, `audit`, `fund`, `ignore_scripts`, and `scopes`: `{"@firm": "<npm registry id>"}` |
-| apt | `suite`, `components` |
+| apt | `suite`, `components`, `signing_key` (the repository's ASCII-armored public key, `gpg --armor --export`) |
 | conda | `channel_alias`, `default_channels` (a list), `custom_channels`: `{"name": "https://…"}` |
 | maven, gradle | `mirror_of` |
 | go | `gonosumdb`, `goprivate`, `goflags` |
@@ -89,7 +116,7 @@ profile order and an option from the first profile that sets it.
 | pip | `/etc/pip.conf` | `index-url` (the primary), `extra-index-url`, `trusted-host` for registries marked trusted, the options |
 | uv | `/etc/uv/uv.toml` | an `[[index]]` per registry, the primary as the default, `allow-insecure-host` |
 | npm, yarn, pnpm | `/etc/npmrc` | `registry`, scoped registries, the options |
-| apt | `/etc/apt/sources.list.d/iglu.sources` | a deb822 stanza per registry (suite `bookworm`, component `main` unless set) |
+| apt | `/etc/apt/sources.list.d/iglu.sources`, `/etc/apt/keyrings/iglu-<profile>.asc` | a deb822 stanza per registry (suite `bookworm`, component `main` unless set); with signing keys, each stanza's `Signed-By` names every profile's key, so apt trusts only those for Iglu's registries |
 | conda | `/etc/conda/.condarc` | `channels`, `channel_alias`, `default_channels`, `custom_channels` |
 | maven | `/etc/maven/settings.xml` | the primary as the mirror of `mirror_of` (default `*`) |
 | gradle | `/etc/gradle/init.d/iglu.gradle` | the primary replacing the repositories `mirror_of` names (default all) |
@@ -98,10 +125,20 @@ profile order and an option from the first profile that sets it.
 | cargo | `/etc/cargo/config.toml` | crates.io replaced by the primary as a sparse index |
 | cran | `/usr/lib/R/etc/Rprofile.site` | `repos`, the primary as `CRAN` |
 | openvsx | `/etc/iglu/packages.env` | `EXTENSIONS_GALLERY` for code-server |
+| CA bundles | `/usr/local/share/ca-certificates/iglu/<bundle>-<n>.crt` | one certificate per file, for each bundle a used registry points at |
 
 `/etc/iglu/packages.env` also holds `NPM_CONFIG_GLOBALCONFIG` and Go's variables,
 for code-server's terminals and login shells. Maven, Gradle and cargo use only the
 primary registry. Credentials are never in these files: they come with Key Vault.
+
+When any bundle is written, the agent runs `update-ca-certificates --fresh`, which adds
+the certificates to the system trust store, and `packages.env` points the tools that
+keep their own list at that store, `/etc/ssl/certs/ca-certificates.crt`:
+`SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `PIP_CERT`, `CURL_CA_BUNDLE`,
+`NODE_EXTRA_CA_CERTS` and `CARGO_HTTP_CAINFO`. apt, Go, .NET and R use the store
+directly, and Java (Maven, Gradle) through `ca-certificates-java`. The certificate
+files carry no header, because some readers take only certificates. The agent owns
+`/usr/local/share/ca-certificates/iglu/`: anything there it was not sent is removed.
 
 The agent writes these files when the igloo is first configured. A change to a
 profile or a registry reaches running igloos at the next reconcile pass, without a

@@ -2,12 +2,15 @@ package agent
 
 import (
 	"bytes"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -34,6 +37,8 @@ type Files struct {
 	Root string
 	// Restart restarts a systemd unit.
 	Restart func(unit string) error
+	// UpdateCAs rebuilds the system trust store after agentapi.CADir changed.
+	UpdateCAs func() error
 }
 
 // DefaultFiles are the paths in an Iglu template (docs/admin/proxmox.md).
@@ -43,6 +48,13 @@ func DefaultFiles(restart func(string) error) Files {
 		Sudoers: "/etc/sudoers.d/iglu-dev", Restart: restart,
 		ProxyEnv: "/etc/iglu/proxy.env", AptProxy: "/etc/apt/apt.conf.d/80iglu-proxy",
 		Root: "/",
+		UpdateCAs: func() error {
+			out, err := exec.Command("update-ca-certificates", "--fresh").CombinedOutput()
+			if err != nil {
+				return fmt.Errorf("update-ca-certificates: %w: %s", err, out)
+			}
+			return nil
+		},
 	}
 }
 
@@ -68,7 +80,7 @@ func codeServerConfig(cfg agentapi.Config) []byte {
 
 func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 	var cfg agentapi.Config
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)) // CA bundles are up to 64 KB each
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&cfg); err != nil {
 		http.Error(w, "the configuration cannot be read", http.StatusBadRequest)
@@ -93,7 +105,15 @@ func (f Files) apply(cfg agentapi.Config) (agentapi.Applied, error) {
 		return applied, errors.New("the proxy settings are not a plain http URL and host list")
 	}
 	for _, p := range cfg.Packages {
-		if !slices.Contains(agentapi.PackagePaths, p.Path) {
+		if agentapi.CAPath.MatchString(p.Path) {
+			if !onlyCertificates(p.Content) {
+				return applied, fmt.Errorf("%s is not a certificate", p.Path)
+			}
+		} else if agentapi.AptKeyPath.MatchString(p.Path) {
+			if !agentapi.AptKey(p.Content) {
+				return applied, fmt.Errorf("%s is not an apt signing key", p.Path)
+			}
+		} else if !slices.Contains(agentapi.PackagePaths, p.Path) {
 			return applied, fmt.Errorf("%q is not a package manager's file", p.Path)
 		}
 	}
@@ -151,6 +171,14 @@ func (f Files) packages(cfg agentapi.Config) (bool, error) {
 		}
 		envChanged = envChanged || (changed && path == packageEnv)
 	}
+	caChanged, err := f.certificates(cfg)
+	if err != nil {
+		return false, err
+	}
+	if err := f.aptKeys(cfg); err != nil {
+		return false, err
+	}
+	envChanged = envChanged || caChanged
 	for _, path := range aptDefaults {
 		on, off := filepath.Join(f.Root, path), filepath.Join(f.Root, aptDefaultsOff, filepath.Base(path))
 		from, to := off, on
@@ -168,6 +196,90 @@ func (f Files) packages(cfg agentapi.Config) (bool, error) {
 		}
 	}
 	return envChanged, nil
+}
+
+// certificates writes the CA certificates sent into agentapi.CADir, removes
+// everything else there, and rebuilds the trust store if that changed
+// anything. Tools read the store when they start, so a change counts as a
+// change of code-server's environment.
+func (f Files) certificates(cfg agentapi.Config) (bool, error) {
+	dir := filepath.Join(f.Root, agentapi.CADir)
+	sent := map[string]bool{}
+	changed := false
+	for _, p := range cfg.Packages {
+		if !agentapi.CAPath.MatchString(p.Path) {
+			continue
+		}
+		sent[filepath.Base(p.Path)] = true
+		wrote, err := replace(filepath.Join(dir, filepath.Base(p.Path)), []byte(p.Content), 0o644)
+		if err != nil {
+			return false, err
+		}
+		changed = changed || wrote
+	}
+	there, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	for _, e := range there {
+		if !sent[e.Name()] {
+			if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+				return false, err
+			}
+			changed = true
+		}
+	}
+	if changed {
+		if err := f.UpdateCAs(); err != nil {
+			return false, err
+		}
+	}
+	return changed, nil
+}
+
+// aptKeys writes the apt signing keys sent and removes Iglu's other keys,
+// leaving keys that packages installed alone. apt reads them when it runs,
+// so nothing restarts.
+func (f Files) aptKeys(cfg agentapi.Config) error {
+	dir := filepath.Join(f.Root, agentapi.AptKeyDir)
+	sent := map[string]bool{}
+	for _, p := range cfg.Packages {
+		if agentapi.AptKeyPath.MatchString(p.Path) {
+			sent[filepath.Base(p.Path)] = true
+			if _, err := replace(filepath.Join(dir, filepath.Base(p.Path)), []byte(p.Content), 0o644); err != nil {
+				return err
+			}
+		}
+	}
+	there, err := filepath.Glob(filepath.Join(dir, "iglu-*.asc"))
+	for _, path := range there {
+		if !sent[filepath.Base(path)] {
+			if _, err := remove(path); err != nil {
+				return err
+			}
+		}
+	}
+	return err
+}
+
+// onlyCertificates says whether s is one or more PEM certificates and
+// nothing else, so nothing but a certificate reaches the trust store.
+func onlyCertificates(s string) bool {
+	rest := []byte(s)
+	n := 0
+	for {
+		var block *pem.Block
+		if block, rest = pem.Decode(rest); block == nil {
+			return n > 0 && len(bytes.TrimSpace(rest)) == 0
+		}
+		if block.Type != "CERTIFICATE" {
+			return false
+		}
+		if _, err := x509.ParseCertificate(block.Bytes); err != nil {
+			return false
+		}
+		n++
+	}
 }
 
 // proxyURL and noProxyList keep the values to characters that cannot end a

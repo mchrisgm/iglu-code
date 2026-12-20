@@ -107,6 +107,7 @@ var adminOperations = map[string]roles.Permission{
 	"CreatePackageRegistry":  "catalog.registries.manage",
 	"ChangePackageRegistry":  "catalog.registries.manage",
 	"DeletePackageRegistry":  "catalog.registries.manage",
+	"TestPackageRegistry":    "catalog.registries.manage",
 	"ListCABundles":          "policies.read",
 	"GetCABundle":            "policies.read",
 	"CreateCABundle":         "catalog.registries.manage",
@@ -229,8 +230,9 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// checked after the permission, so only someone who may make the change
 	// is sent to sign in again. A session with no sign-in time counts as
 	// older than any window (time.Since of the zero time is the maximum).
-	// Check access is a question asked with POST; it changes nothing.
-	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess"
+	// Check access is a question asked with POST, and test connection a
+	// request Iglu makes; neither changes anything.
+	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "TestPackageRegistry"
 	if changes && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		_ = stepUpRequired.write(w)
 		return false

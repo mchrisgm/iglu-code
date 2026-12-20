@@ -3,11 +3,14 @@ package packages
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/pem"
 	"encoding/xml"
 	"fmt"
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
 
 // File is one configuration file the agent writes into an igloo (§9.3):
@@ -21,6 +24,7 @@ type File struct {
 // first profile to set an option winning.
 type plan struct {
 	header  string
+	aptKeys []File // a profile's apt signing key each
 	entries map[string][]Registry
 	options map[string]map[string]any
 	byID    map[string]Registry
@@ -30,8 +34,10 @@ type plan struct {
 // profiles give an enabled registry, plus /etc/iglu/packages.env with the
 // variables some tools need (code-server's unit and login shells read it).
 // It is pure, so the admin preview shows exactly what the agent writes.
-// Credential files come with Key Vault (§12.10).
-func Generate(profiles []Profile, registries []Registry) []File {
+// The CA bundles of the registries used go into the system trust store,
+// one certificate per file, and the tools that keep their own trust are
+// pointed at it (§9.1). Credential files come with Key Vault (§12.10).
+func Generate(profiles []Profile, registries []Registry, bundles []CABundle) []File {
 	p := plan{entries: map[string][]Registry{}, options: map[string]map[string]any{}, byID: map[string]Registry{}}
 	for _, r := range registries {
 		p.byID[r.ID] = r
@@ -39,6 +45,9 @@ func Generate(profiles []Profile, registries []Registry) []File {
 	var names []string
 	for _, pr := range profiles {
 		names = append(names, fmt.Sprintf("%s v%d", strings.Join(strings.FieldsFunc(pr.Name, isControl), " "), pr.Version))
+		if key, ok := pr.Options["apt"]["signing_key"].(string); ok {
+			p.aptKeys = append(p.aptKeys, File{Path: agentapi.AptKeyDir + "iglu-" + pr.ID + ".asc", Content: key})
+		}
 		for _, eco := range Ecosystems {
 			for _, id := range pr.Entries[eco] {
 				if r, ok := p.byID[id]; ok && r.Enabled && !slices.ContainsFunc(p.entries[eco], func(e Registry) bool { return e.ID == id }) {
@@ -80,6 +89,7 @@ func Generate(profiles []Profile, registries []Registry) []File {
 	}
 	if rs := p.entries["apt"]; len(rs) > 0 {
 		add("/etc/apt/sources.list.d/iglu.sources", hash, p.aptSources(rs))
+		files = append(files, p.aptKeys...)
 	}
 	if rs := p.entries["conda"]; len(rs) > 0 {
 		add("/etc/conda/.condarc", hash, p.condarc(rs))
@@ -119,8 +129,54 @@ func Generate(profiles []Profile, registries []Registry) []File {
 		}{base + "/vscode/gallery", base + "/vscode/item", base + "/vscode/gallery/{publisher}/{name}/latest"})
 		env = append(env, "EXTENSIONS_GALLERY="+single(string(gallery)))
 	}
+	if certs := p.certificates(bundles); len(certs) > 0 {
+		files = append(files, certs...)
+		// update-ca-certificates rebuilds this file; the variables reach tools
+		// that would otherwise trust only their own list (Python, Node, cargo).
+		for _, v := range []string{"SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "PIP_CERT", "CURL_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "CARGO_HTTP_CAINFO"} {
+			env = append(env, v+"='"+systemTrust+"'")
+		}
+	}
 	if len(env) > 0 {
 		add("/etc/iglu/packages.env", hash, strings.Join(env, "\n")+"\n")
+	}
+	return files
+}
+
+// systemTrust is the trust store's bundle on Debian and Ubuntu.
+const systemTrust = "/etc/ssl/certs/ca-certificates.crt"
+
+// certificates are the files for the CA bundles of the registries the plan
+// uses, entries and npm scopes alike: one certificate per file, because
+// openssl rehash reads only the first certificate of a file.
+func (p plan) certificates(bundles []CABundle) []File {
+	used := map[string]bool{}
+	for _, rs := range p.entries {
+		for _, r := range rs {
+			used[r.CABundle] = true
+		}
+	}
+	if scopes, ok := p.options["npm"]["scopes"].(map[string]any); ok {
+		for _, id := range scopes {
+			if r, ok := p.byID[fmt.Sprint(id)]; ok && r.Enabled {
+				used[r.CABundle] = true
+			}
+		}
+	}
+	var files []File
+	for _, b := range bundles {
+		if !used[b.ID] {
+			continue
+		}
+		n := 0
+		for rest := []byte(b.PEM); ; {
+			var block *pem.Block
+			if block, rest = pem.Decode(rest); block == nil {
+				break
+			}
+			n++
+			files = append(files, File{Path: fmt.Sprintf("%s%s-%d.crt", agentapi.CADir, b.ID, n), Content: string(pem.EncodeToMemory(block))})
+		}
 	}
 	return files
 }
@@ -217,11 +273,21 @@ func (p plan) npmrc(rs []Registry) string {
 }
 
 // aptSources is a deb822 stanza per registry. The default suite is the
-// base template's Debian 12 (§29).
+// base template's Debian 12 (§29). With signing keys, each stanza trusts
+// all of them: apt takes several keyrings in Signed-By, and every key came
+// from an admin.
 func (p plan) aptSources(rs []Registry) string {
+	signedBy := ""
+	if len(p.aptKeys) > 0 {
+		paths := make([]string, len(p.aptKeys))
+		for i, k := range p.aptKeys {
+			paths[i] = k.Path
+		}
+		signedBy = "Signed-By: " + strings.Join(paths, " ") + "\n"
+	}
 	stanzas := make([]string, len(rs))
 	for i, r := range rs {
-		stanzas[i] = "Types: deb\nURIs: " + r.URL + "\nSuites: " + p.text("apt", "suite", "bookworm") + "\nComponents: " + p.text("apt", "components", "main") + "\n"
+		stanzas[i] = "Types: deb\nURIs: " + r.URL + "\nSuites: " + p.text("apt", "suite", "bookworm") + "\nComponents: " + p.text("apt", "components", "main") + "\n" + signedBy
 	}
 	return strings.Join(stanzas, "\n")
 }

@@ -2,11 +2,19 @@ package agent
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
@@ -19,8 +27,9 @@ func testFiles(t *testing.T) (Files, *[]string) {
 		CodeServerConfig: filepath.Join(dir, "etc/iglu/code-server.yaml"), CodeServerUnit: "code-server.service",
 		Sudoers:  filepath.Join(dir, "sudoers.d/iglu-dev"),
 		ProxyEnv: filepath.Join(dir, "etc/iglu/proxy.env"), AptProxy: filepath.Join(dir, "apt.conf.d/80iglu-proxy"),
-		Root:    dir,
-		Restart: func(unit string) error { restarted = append(restarted, unit); return nil },
+		Root:      dir,
+		Restart:   func(unit string) error { restarted = append(restarted, unit); return nil },
+		UpdateCAs: func() error { restarted = append(restarted, "update-ca-certificates"); return nil },
 	}, &restarted
 }
 
@@ -173,3 +182,123 @@ func TestApplyConfigWritesThePackageFilesItMayAndRemovesTheRest(t *testing.T) {
 		t.Errorf("%d restarts after the variables went", n)
 	}
 }
+
+func certPEM(t *testing.T) string {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Firm Root CA"}, IsCA: true, BasicConstraintsValid: true,
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+}
+
+func TestApplyConfigInstallsCACertificatesAndRemovesTheRest(t *testing.T) {
+	f, ran := testFiles(t)
+	at := func(p string) string { return filepath.Join(f.Root, p) }
+	cert := agentapi.PackageFile{Path: agentapi.CADir + "firm-root-1.crt", Content: certPEM(t)}
+	cfg := agentapi.Config{Packages: []agentapi.PackageFile{cert}}
+	if _, err := f.apply(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := os.ReadFile(at(cert.Path)); err != nil || string(raw) != cert.Content {
+		t.Errorf("the certificate = %q, %v", raw, err)
+	}
+	// The trust store is rebuilt, and code-server restarts to read it.
+	if !slices.Equal(*ran, []string{"update-ca-certificates", "code-server.service"}) {
+		t.Errorf("ran %v", *ran)
+	}
+	if _, err := f.apply(cfg); err != nil || len(*ran) != 2 {
+		t.Errorf("an unchanged certificate ran %v, %v", *ran, err)
+	}
+
+	// Only certificates, only at a certificate's path.
+	for what, p := range map[string]agentapi.PackageFile{
+		"a key":          {Path: agentapi.CADir + "firm-root-1.crt", Content: "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"},
+		"no certificate": {Path: agentapi.CADir + "firm-root-1.crt", Content: "hello"},
+		"a path outside": {Path: agentapi.CADir + "../evil.crt", Content: cert.Content},
+		"another dir":    {Path: "/usr/local/share/ca-certificates/evil-1.crt", Content: cert.Content},
+	} {
+		if _, err := f.apply(agentapi.Config{Packages: []agentapi.PackageFile{p}}); err == nil {
+			t.Errorf("%s was accepted", what)
+		}
+	}
+	if raw, _ := os.ReadFile(at(cert.Path)); string(raw) != cert.Content {
+		t.Error("a refused configuration changed the certificate")
+	}
+
+	// The bundle is gone: its certificate goes, with anything else left there.
+	if err := os.WriteFile(at(agentapi.CADir+"stray.crt"), []byte(cert.Content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.apply(agentapi.Config{}); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := filepath.Glob(at(agentapi.CADir + "*")); len(left) != 0 {
+		t.Errorf("left %v", left)
+	}
+	if !slices.Equal((*ran)[2:], []string{"update-ca-certificates", "code-server.service"}) {
+		t.Errorf("after removal ran %v", *ran)
+	}
+}
+
+func TestApplyConfigWritesAptKeysAndLeavesOtherKeys(t *testing.T) {
+	f, ran := testFiles(t)
+	at := func(p string) string { return filepath.Join(f.Root, p) }
+	key := agentapi.PackageFile{Path: agentapi.AptKeyDir + "iglu-firm.asc", Content: testAptKey}
+	if _, err := f.apply(agentapi.Config{}); err != nil { // code-server's first configuration
+		t.Fatal(err)
+	}
+	*ran = (*ran)[:0]
+	if err := os.MkdirAll(at(agentapi.AptKeyDir), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"docker.asc", "iglu-old.asc"} {
+		if err := os.WriteFile(at(agentapi.AptKeyDir+name), []byte(testAptKey), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.apply(agentapi.Config{Packages: []agentapi.PackageFile{key}}); err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := os.ReadFile(at(key.Path)); err != nil || string(raw) != key.Content {
+		t.Errorf("the key = %q, %v", raw, err)
+	}
+	if _, err := os.Stat(at(agentapi.AptKeyDir + "iglu-old.asc")); !os.IsNotExist(err) {
+		t.Errorf("a key no profile sends is still there: %v", err)
+	}
+	if _, err := os.Stat(at(agentapi.AptKeyDir + "docker.asc")); err != nil {
+		t.Errorf("a key that is not Iglu's was touched: %v", err)
+	}
+	if len(*ran) != 0 {
+		t.Errorf("apt reads keys when it runs, yet ran %v", *ran)
+	}
+
+	for what, p := range map[string]agentapi.PackageFile{
+		"a private key":  {Path: key.Path, Content: strings.ReplaceAll(testAptKey, "PUBLIC", "PRIVATE")},
+		"not a key":      {Path: key.Path, Content: "hello"},
+		"another name":   {Path: agentapi.AptKeyDir + "docker.asc", Content: testAptKey},
+		"a path outside": {Path: agentapi.AptKeyDir + "iglu-../evil.asc", Content: testAptKey},
+	} {
+		if _, err := f.apply(agentapi.Config{Packages: []agentapi.PackageFile{p}}); err == nil {
+			t.Errorf("%s was accepted", what)
+		}
+	}
+}
+
+// testAptKey is a throwaway ed25519 public key made with gpg for these tests.
+const testAptKey = `-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mDMEayfE0xYJKwYBBAHaRw8BAQdAFwgS7SySod6ppUk8UMOO2VNCDNyujO0ttMKG
+ZwNwQuq0G0Zpcm0gYXB0IDxhcHRAZmlybS5leGFtcGxlPoiTBBMWCgA7FiEEpmKo
+GH1PJgQfHX/dZl8uMpYgf/UFAmsnxNMCGwMFCwkIBwICIgIGFQoJCAsCBBYCAwEC
+HgcCF4AACgkQZl8uMpYgf/VqsQEAvmofmehvCrsa62RsapA8WD0+ebzbXrObtqGZ
+z7QwyMgBAP9bDCt2Y93U9Y8HP8w3gmHq63Rs+XeG7hKxSOzKQuYJ
+=qbvD
+-----END PGP PUBLIC KEY BLOCK-----
+`

@@ -135,3 +135,36 @@ func (r refused) VisitGetPackageRegistryResponse(w http.ResponseWriter) error   
 func (r refused) VisitCreatePackageRegistryResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitChangePackageRegistryResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitDeletePackageRegistryResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// TestPackageRegistry asks the registry's index for a known address (§9.1).
+func (s *Server) TestPackageRegistry(ctx context.Context, request TestPackageRegistryRequestObject) (TestPackageRegistryResponseObject, error) {
+	r, err := s.registries.Get(ctx, request.Registry)
+	if ref, ok := packageRefusal(err); ok {
+		return ref, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var bundle string
+	if r.CABundle != "" {
+		b, err := s.caBundles.Get(ctx, r.CABundle)
+		if err != nil {
+			return nil, err
+		}
+		bundle = b.PEM
+	}
+	got := packages.Probe(ctx, r, bundle)
+	outcome := audit.Success
+	if !got.Reachable {
+		outcome = audit.Failure
+	}
+	s.record(ctx, audit.Event{Action: "package_registry.test", TargetType: "package_registry", TargetID: r.ID, Outcome: outcome,
+		Details: map[string]any{"url": got.URL, "status": got.Status, "error": got.Error}})
+	out := RegistryTest{Url: got.URL, Reachable: got.Reachable, Status: got.Status, LatencyMs: int(got.Latency.Milliseconds()), Error: got.Error}
+	if t := got.TLS; t != nil {
+		out.Tls = &RegistryTLS{Version: t.Version, Cipher: t.Cipher, Subject: t.Subject, Issuer: t.Issuer, NotAfter: t.NotAfter, Verified: t.Verified, Problem: t.Problem}
+	}
+	return TestPackageRegistry200JSONResponse(out), nil
+}
+
+func (r refused) VisitTestPackageRegistryResponse(w http.ResponseWriter) error { return r.write(w) }
