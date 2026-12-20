@@ -102,7 +102,26 @@ The server keeps its last 50,000 log lines in memory, and copies them to the
 - `GET /api/admin/logs/audit?before=&until=&q=&limit=`: the audit log as lines, with
   `next_before`.
 
-Egress and provisioning logs, and the viewer on the page, come in later slices.
+### The Logs section
+
+Below the igloos, **Logs** shows the sources your role may read; pick one or both and
+their lines are merged in time order. The section starts with each source's newest 200
+lines, then follows new ones.
+
+- **Pause** holds new lines (the count shows how many wait); **Follow** adds them and
+  scrolls to the newest.
+- **Level** shows that level and above; **Search** keeps lines whose message contains
+  the text, in any case, and marks each match.
+- **Jump to** reads the lines before a time, from the 7-day table, and pauses; **Follow**
+  returns to now. **Load older** reads the page before the oldest line shown.
+- **Wrap lines** wraps long lines instead of scrolling sideways.
+- **Copy** and **Download** give the lines shown as JSON lines (one object per line, as
+  Iglu wrote it, with its source). They appear only with `audit.export`.
+
+The viewer keeps the newest 2,000 lines. When the page has fallen back to polling, it
+reads the newest lines every 5 seconds instead of following them.
+
+Egress and provisioning logs come in a later slice.
 
 ## Audit
 

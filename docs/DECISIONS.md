@@ -4601,6 +4601,27 @@ has some forty admin operations in scope, each with its own validation and refus
   case-insensitive substring of the message, escaped for `LIKE`.
 - Egress (≤200 lines/s), provisioning and the viewer's controls come in 26d2 and 26d3.
 
+## D-314: the live console's log viewer (§19.5)
+
+- **Logs is a section of the Live page**, below the igloos, rather than a tab: the
+  console has one view, and a section keeps the igloos and logs on screen together. The
+  drawer's Logs tab comes with workspace logs (26e).
+- **Sources are offered from the session's organisation-wide permissions** (`/api/me`),
+  matching the server's global-only rule (D-313); the server still refuses a topic the
+  role does not grant, and the viewer says so.
+- **The viewer keeps 2,000 lines** in the browser. Older lines are read on request
+  (Load older, Jump to), so the page stays light while following all day.
+- **Pause holds lines instead of dropping them**, and Follow after a jump reloads the
+  newest page, since lines between the jump and now are not in the buffer.
+- **Copy and download give JSON lines of what is shown** (filters applied), each object
+  as Iglu wrote it plus its source. Only `audit.export` holders see the buttons; the
+  lines were already readable on screen, so there is no server-side export to audit.
+- **When the page polls** (no WebSocket or stream), the viewer reads the newest page
+  every 5 seconds instead of following.
+- **The e2e test plays back lines and permissions**: no mock person holds
+  `ops.live.view`, `audit.read` and `audit.export` together. A second test follows the
+  real server's platform log as Harry.
+
 ## D-400: template versions, slices and the status API (§12.7)
 
 Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1

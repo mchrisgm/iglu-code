@@ -195,3 +195,97 @@ test('the live console is closed to people without ops.live.view', async ({ page
   await page.goto('/admin/live')
   await expect(page.getByRole('heading', { name: 'You don’t have access to the live console' })).toBeVisible()
 })
+
+// The log viewer's lines are played back so its controls can be checked exactly;
+// the next test follows the real platform log.
+const logLine = (seq: number, ts: string, level: string, msg: string) => ({ seq, ts, level, msg, line: { ts, level, msg } })
+
+test('the log viewer follows, pauses, filters, searches, jumps and exports', async ({ page, context }, testInfo) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  let socket: { send: (m: string) => void } | undefined
+  const batch = (topic: string, lines: unknown[]) => socket?.send(JSON.stringify({ type: 'log', data: { topic, lines, skipped: 0 } }))
+  await page.routeWebSocket('**/api/admin/live', (ws) => {
+    socket = ws
+    ws.onMessage((m) => {
+      const msg = JSON.parse(String(m)) as { type: string; topics?: string[] }
+      if (msg.type === 'subscribe' && msg.topics?.includes('logs:platform')) batch('logs:platform', [logLine(41, '2026-12-20T10:05:00Z', 'WARN', 'Disk nearly full on pve-mock')])
+    })
+  })
+  const asked: string[] = []
+  await page.route('**/api/admin/logs/platform?*', (route) => {
+    const q = new URL(route.request().url()).searchParams
+    asked.push(q.get('until') ?? 'newest')
+    return route.fulfill({
+      json: q.get('until')
+        ? { lines: [logLine(0, '2026-12-19T08:59:58Z', 'INFO', 'nightly reconcile finished')] }
+        : { lines: [logLine(40, '2026-12-20T10:04:00Z', 'INFO', 'provisioning step done'), logLine(39, '2026-12-20T10:03:00Z', 'DEBUG', 'sampler tick')], next_until: '2026-12-20T10:03:00Z' },
+    })
+  })
+  await page.route('**/api/admin/logs/audit?*', (route) =>
+    route.fulfill({ json: { lines: [{ ...logLine(7, '2026-12-20T10:04:30Z', 'INFO', 'Carol Clark: auth.login user (success)'), line: { action: 'auth.login' } }] } }),
+  )
+  // Carol is an admin, with ops.logs.read. No mock person also holds audit.read and
+  // audit.export, so the page is told she does; the server's tests check the real rule.
+  await page.route('**/api/me', async (route) => {
+    const me = await (await route.fetch()).json()
+    me.permissions = [...me.permissions, 'audit.read', 'audit.export']
+    await route.fulfill({ json: me })
+  })
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/live')
+  const logs = page.getByRole('region', { name: 'Logs' })
+  const box = logs.getByRole('log', { name: 'Log lines' })
+  await expect(box.getByRole('listitem')).toHaveCount(3)
+  await expect(box.getByRole('listitem').last()).toContainText('WARN')
+  await expect(logs.getByRole('status')).toHaveText('Following · 3 lines')
+
+  // Paused, new lines wait until following again.
+  await logs.getByRole('button', { name: 'Pause' }).click()
+  batch('logs:platform', [logLine(42, '2026-12-20T10:06:00Z', 'ERROR', 'Proxmox did not answer')])
+  await expect(logs.getByRole('status')).toHaveText('Paused · 1 new line · 3 lines')
+  await logs.getByRole('button', { name: 'Follow' }).click()
+  await expect(box.getByRole('listitem').last()).toContainText('Proxmox did not answer')
+
+  await logs.getByRole('combobox', { name: 'Level' }).selectOption('WARN')
+  await expect(box.getByRole('listitem')).toHaveCount(2)
+  await logs.getByRole('searchbox', { name: 'Search' }).fill('disk')
+  await expect(box.locator('mark')).toHaveText(['Disk'])
+  await logs.getByRole('searchbox', { name: 'Search' }).fill('')
+  await logs.getByRole('combobox', { name: 'Level' }).selectOption('DEBUG')
+
+  // Sources combine, each line naming its own.
+  await logs.getByRole('checkbox', { name: 'Audit' }).check()
+  await expect(box.getByRole('listitem').filter({ hasText: 'auth.login' })).toContainText('Audit')
+  await logs.getByRole('button', { name: 'Wrap lines' }).click()
+  await expect(logs.getByRole('button', { name: 'Wrap lines' })).toHaveAttribute('aria-pressed', 'true')
+
+  await logs.getByRole('button', { name: 'Copy' }).click()
+  await expect(logs.getByRole('button', { name: 'Copied' })).toBeVisible()
+  const [file] = await Promise.all([page.waitForEvent('download'), logs.getByRole('button', { name: 'Download' }).click()])
+  expect(file.suggestedFilename()).toMatch(/^iglu-logs-.+\.jsonl$/)
+
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  if (process.env.IGLU_SCREENSHOTS === '1') await logs.screenshot({ path: `../docs/screenshots/live-logs-${testInfo.project.name}.png` })
+
+  // Jumping to a time reads the table, paused; following again returns to now.
+  await logs.getByLabel('Jump to').fill('2026-12-19T09:00')
+  await logs.getByRole('button', { name: 'Go' }).click()
+  await expect(logs.getByRole('status')).toContainText('Showing lines before')
+  await expect(box.getByRole('listitem').filter({ hasText: 'nightly reconcile finished' })).toBeVisible()
+  await logs.getByRole('button', { name: 'Follow' }).click()
+  await expect(box.getByRole('listitem').filter({ hasText: 'provisioning step done' })).toBeVisible()
+  expect(asked.filter((a) => a !== 'newest')).toHaveLength(1)
+})
+
+test('the platform log follows the real server, without export for those who lack audit.export', async ({ page }) => {
+  // Harry is security: ops.logs.read, but neither audit.read nor audit.export.
+  await signInAs(page, 'Microsoft', 'Harry Hill')
+  await page.goto('/admin/live')
+  const logs = page.getByRole('region', { name: 'Logs' })
+  await expect(logs.getByRole('checkbox', { name: 'Platform' })).toBeChecked()
+  await expect(logs.getByRole('checkbox', { name: 'Audit' })).toHaveCount(0)
+  await expect(logs.getByRole('log', { name: 'Log lines' }).getByRole('listitem').first()).toBeVisible()
+  await expect(logs.getByRole('button', { name: 'Download' })).toHaveCount(0)
+})
