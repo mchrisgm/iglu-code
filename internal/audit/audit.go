@@ -63,7 +63,7 @@ type Event struct {
 
 // Log writes and verifies the audit chain.
 type Log struct {
-	pool *pgxpool.Pool
+	pool *store.DB
 	keys *keyring.Keyring
 	Now  func() time.Time
 	// Broken, when set, raises the alert after the nightly check finds the
@@ -73,7 +73,7 @@ type Log struct {
 
 // New returns a Log that seals personal fields under keys.
 func New(pool *pgxpool.Pool, keys *keyring.Keyring) *Log {
-	return &Log{pool: pool, keys: keys, Now: time.Now}
+	return &Log{pool: store.Route(pool), keys: keys, Now: time.Now}
 }
 
 // Write records events in a transaction of their own.
