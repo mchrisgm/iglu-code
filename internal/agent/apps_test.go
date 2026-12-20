@@ -47,7 +47,7 @@ func TestAppsRunAsUnitsAndChangeLive(t *testing.T) {
 	sd := &systemd{running: map[string]bool{"code-server.service": true}}
 	a := Apps{Root: root, Systemctl: sd.run}
 	read := func(p string) string {
-		b, err := os.ReadFile(filepath.Join(root, p))
+		b, err := os.ReadFile(filepath.Join(root, p)) //nolint:gosec // a file under the test's own temp folder
 		if err != nil {
 			t.Fatal(err)
 		}
