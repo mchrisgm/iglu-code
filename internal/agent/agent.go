@@ -44,6 +44,8 @@ type Server struct {
 	Files Files
 	// Git is how clone runs.
 	Git Git
+	// Journal reads the journal for GET /logs/stream.
+	Journal Journal
 
 	locks lockState
 }
@@ -62,6 +64,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /apply-secrets", s.applySecrets)
 	mux.HandleFunc("POST /clone", s.clone)
 	mux.HandleFunc("GET /disk-usage", s.diskUsage)
+	mux.HandleFunc("GET /logs/stream", s.logStream)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if reason := agentapi.Authorize(r, s.Iglu, s.ControlHash, s.Now()); reason != "" {
 			slog.Warn("a call to the agent was refused", "from", r.RemoteAddr, "path", r.URL.Path, "reason", reason)

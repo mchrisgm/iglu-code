@@ -1845,6 +1845,198 @@ paths:
           $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
+  /api/admin/logs/platform:
+    get:
+      operationId: listPlatformLogs
+      summary: Iglu's own log lines, newest first.
+      description: |
+        The live console's Platform log source (spec §19.5). Needs
+        `ops.logs.read` for the whole organisation, as lines name anyone.
+        Without `until` the newest lines come from memory (the last 50,000);
+        with it, lines older than that time from `platform_logs` (7 days).
+        `next_until` asks for the page before. New lines arrive on the
+        console's `logs:platform` topic. `event` keeps lines whose event
+        starts with it: `provision.` is the Provisioning source, whose new
+        lines arrive on `logs:provisioning`.
+      tags: [admin]
+      parameters:
+        - name: until
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: event
+          in: query
+          description: The start of the lines' event, such as `provision.`.
+          schema:
+            type: string
+            maxLength: 64
+            pattern: '^[a-z0-9_.]*$'
+        - name: level
+          in: query
+          description: The lowest level shown.
+          schema:
+            type: string
+            enum: [DEBUG, INFO, WARN, ERROR]
+        - name: q
+          in: query
+          description: Text found anywhere in the line, any case.
+          schema:
+            type: string
+            maxLength: 200
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 200
+      responses:
+        "200":
+          description: A page of lines.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [lines]
+                properties:
+                  lines:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/LogLine"
+                  next_until:
+                    type: string
+                    format: date-time
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/logs/egress:
+    get:
+      operationId: listEgressLogs
+      summary: Egress proxy decisions, newest first.
+      description: |
+        The live console's Egress log source (spec §19.5): allow and deny
+        decisions, sampled at no more than 200 lines a second and kept in
+        memory (the last 10,000 lines). Needs `ops.logs.read` for the whole
+        organisation. `before` is a line number from `next_before`; `until`
+        a time to jump to. New lines arrive on the console's `logs:egress`
+        topic.
+      tags: [admin]
+      parameters:
+        - name: before
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: until
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: level
+          in: query
+          description: The lowest level shown (refusals are WARN).
+          schema:
+            type: string
+            enum: [DEBUG, INFO, WARN, ERROR]
+        - name: q
+          in: query
+          description: Text found anywhere in the line, any case.
+          schema:
+            type: string
+            maxLength: 200
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 200
+      responses:
+        "200":
+          description: A page of lines.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [lines]
+                properties:
+                  lines:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/LogLine"
+                  next_before:
+                    type: integer
+                    format: int64
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/logs/audit:
+    get:
+      operationId: listAuditLogLines
+      summary: Audit events as log lines, newest first.
+      description: |
+        The live console's Audit log source (spec §19.5). Needs `audit.read`.
+        `before` is an event number from `next_before`; `until` a time to
+        jump to. New events arrive on the console's `logs:audit` topic.
+      tags: [admin]
+      parameters:
+        - name: before
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: until
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: q
+          in: query
+          description: Text found in the details, any case.
+          schema:
+            type: string
+            maxLength: 200
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 200
+      responses:
+        "200":
+          description: A page of lines.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [lines]
+                properties:
+                  lines:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/LogLine"
+                  next_before:
+                    type: integer
+                    format: int64
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/admin/live/stream:
     get:
       operationId: getLiveStream
@@ -5448,6 +5640,30 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/GraphPoint"
+    LogLine:
+      type: object
+      additionalProperties: false
+      description: One log line of the live console (spec §19.5).
+      required: [seq, ts, level, msg, line]
+      properties:
+        seq:
+          type: integer
+          format: int64
+          description: Its number in the source, for following; 0 for a platform line read from the table.
+        ts:
+          type: string
+          format: date-time
+        level:
+          type: string
+          description: DEBUG, INFO, WARN or ERROR.
+        event:
+          type: string
+        msg:
+          type: string
+        line:
+          type: object
+          additionalProperties: true
+          description: The whole line as Iglu wrote it.
     LiveSnapshot:
       type: object
       additionalProperties: false
