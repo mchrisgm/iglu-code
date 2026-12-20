@@ -451,14 +451,14 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 8d2 | Scoped admins export only objects inside their scope: groups, role assignments and access reviews (D-218) | §13.4 | done (#270) |
 | 8d3 | Igloo configurations and presets: kind `igloos` in bundles, an igloo's settings as a starting `.iglu.yml` (`GET /api/igloos/{id}/export-settings`), a person's own bundle (`GET /api/me/export`); projects join when row 21's projects land (D-219) | §13.4 | done (#270) |
 | 8d4 | Export routes as §28 names them (`POST /api/admin/export`, `GET /api/admin/{type}/{slug}/export`, by slug or id); every bundle kept in `config_exports` (D-220) | §13.4, §27, §28 | done (#270) |
-| 8e | Import validate: signature, schema, references, mapping of external references, diff per object (`POST /api/admin/import/validate`); bundles kept in `config_imports` (D-221) | §13.4, §27 | in progress (row-8 branch) |
-| 8f | Import as one change request, applied in one transaction; conflict strategies, mirror mode | §13.4 | in progress (D-222) |
-| 8f1 | `POST /api/admin/import`: one change request (always four-eyes), applied through the admin routes in one transaction; skip, overwrite, keep both; mirror mode; mappings; settings, policies, roles, groups, role assignments (D-222) | §13.4 | in progress (row-8 branch) |
-| 8f2 | Import of the catalogues, template version statuses and access review definitions; CA bundles and template statuses join the request's transaction (D-223) | §13.4 | in progress (row-8 branch) |
-| 8f3 | Igloo configurations and presets as saved definitions; `POST /api/igloos/import-settings`; provision or delete a definition (D-224) | §13.4 | in progress (row-8 branch) |
-| 8g | Admin → Settings → Configuration export & import page: export picker, upload, dry-run review, mappings, strategy, mirror mode, propose (D-225) | §13.4 | in progress (row-8 branch) |
-| 8g2 | Saved definitions on the Dashboard (provision, delete) and "Import an igloo file" on Profile (D-224) | §13.4 | done (row-8 branch) |
-| 8h | Nightly signed backup bundle to `configio.backup_path`, pruned after `configio.backup_retention_days` (D-226) | §13.4 | done (row-8 branch) |
+| 8e | Import validate: signature, schema, references, mapping of external references, diff per object (`POST /api/admin/import/validate`); bundles kept in `config_imports` (D-221) | §13.4, §27 | in review (#277) |
+| 8f | Import as one change request, applied in one transaction; conflict strategies, mirror mode | §13.4 | in review (#277) |
+| 8f1 | `POST /api/admin/import`: one change request (always four-eyes), applied through the admin routes in one transaction; skip, overwrite, keep both; mirror mode; mappings; settings, policies, roles, groups, role assignments (D-222) | §13.4 | in review (#277) |
+| 8f2 | Import of the catalogues, template version statuses and access review definitions; CA bundles and template statuses join the request's transaction (D-223) | §13.4 | in review (#277) |
+| 8f3 | Igloo configurations and presets as saved definitions; `POST /api/igloos/import-settings`; provision or delete a definition (D-224) | §13.4 | in review (#277) |
+| 8g | Admin → Settings → Configuration export & import page: export picker, upload, dry-run review, mappings, strategy, mirror mode, propose (D-225) | §13.4 | in review (#277) |
+| 8g2 | Saved definitions on the Dashboard (provision, delete) and "Import an igloo file" on Profile (D-224) | §13.4 | in review (#277) |
+| 8h | Nightly signed backup bundle to `configio.backup_path`, pruned after `configio.backup_retention_days` (D-226) | §13.4 | in review (#277) |
 | 9 | Information barriers | §5.9 | |
 | 10 | Pooled team quotas | §5.8 | |
 | 11 | Capacity and admission control | §12.9 | |
