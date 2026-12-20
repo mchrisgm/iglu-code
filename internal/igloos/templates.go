@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -39,4 +40,35 @@ func (s *Service) SetTemplateStatus(ctx context.Context, id, version, status str
 		return "", fmt.Errorf("igloos: set template status: %w", err)
 	}
 	return was, nil
+}
+
+// TemplateNote is what the Dashboard says about the template version an
+// igloo was built from (spec §12.7): the newer current version it could
+// move to, and, when its version is blocked, when it will be stopped.
+type TemplateNote struct {
+	Update       string
+	BlockedUntil time.Time
+}
+
+// TemplateNotes reads every template version once and answers for any
+// igloo's template and version.
+func (s *Service) TemplateNotes(ctx context.Context) (func(template, version string) TemplateNote, error) {
+	versions, err := s.TemplateVersions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	notes := map[[2]string]TemplateNote{}
+	newest := map[string]string{} // the newest current version of each template seen so far
+	// Newest build first, so a current version seen before v was built after it.
+	for _, v := range versions {
+		n := TemplateNote{Update: newest[v.ID]}
+		if v.Status == "blocked" && v.BlockedAt.Valid {
+			n.BlockedUntil = s.graceEnd(v.BlockedAt.Time)
+		}
+		notes[[2]string{v.ID, v.Version}] = n
+		if v.Status == "current" && newest[v.ID] == "" {
+			newest[v.ID] = v.Version
+		}
+	}
+	return func(template, version string) TemplateNote { return notes[[2]string{template, version}] }, nil
 }
