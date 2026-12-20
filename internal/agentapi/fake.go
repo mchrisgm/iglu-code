@@ -22,6 +22,14 @@ func (f Fake) Clone(_ context.Context, req CloneRequest) (Cloned, error) {
 	return Cloned{Dir: req.Dir}, nil
 }
 
+// DiskUsage implements the agent's GET /disk-usage with a made-up work
+// folder (spec §30).
+func (f Fake) DiskUsage(context.Context) (DiskUsage, error) {
+	return DiskUsage{Path: "/home/dev/work", Complete: true, Rest: 48 << 20, Folders: []FolderUsage{
+		{Name: "notes", Bytes: 1200 << 20}, {Name: "risk-model", Bytes: 640 << 20}, {Name: ".cache", Bytes: 310 << 20},
+	}}, nil
+}
+
 // Sync implements the agent's POST /sync.
 func (f Fake) Sync(context.Context) error { return nil }
 
