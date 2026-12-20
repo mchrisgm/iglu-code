@@ -4185,6 +4185,16 @@ with §18 (P2), which is what it serves.
 - **TLS is checked by hand** after the handshake, so an untrusted certificate is
   still described; the request then goes ahead only for a trusted host, as its tools
   would. No step-up, like Check access: nothing changes.
+- **3e5, the apt signing key** is the apt option `signing_key`: one ASCII-armored
+  OpenPGP public key, at most 64 KB. The server and the agent both check it (armor,
+  CRC-24 checksum when present, a public-key packet first; a private key is refused).
+- **It is written as `/etc/apt/keyrings/iglu-<profile>.asc`, not `.gpg`** as the spec
+  shows: apt reads armored keys from `.asc` files, and the agent's JSON carries text,
+  not the binary `.gpg` form. The `iglu-*` name is kept.
+- **One key per profile, and each stanza trusts all of them** (`Signed-By` takes several
+  keyrings). Every key came from an admin, and this needs no mapping of keys to
+  registries when profiles merge. The agent removes an `iglu-*.asc` that was not sent
+  and leaves other packages' keys alone; nothing restarts, apt reads keys when it runs.
 
 ## D-200: Migrations may land out of number order (§15.4, §27)
 
@@ -4300,3 +4310,28 @@ has some forty admin operations in scope, each with its own validation and refus
   alerts, change requests (row 7), data and drive mounts (row 6), sites and tunnels
   (row 24), live consoles (row 26), node state and backups (row 12), GPUs, search
   (row 29) and tickets. Each row adds its metrics and its line in `docs/admin/metrics.md`.
+
+## D-400: template versions, slices and the status API (§12.7)
+
+Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1
+rows 13, 20 and 21 in parallel with the other P1 rows.
+
+- **Slices.** 13a the version list and status API; 13b vulnerability scan import,
+  `VULN_BLOCK_SEVERITY` and the admin alert; 13c `scripts/build-template.sh` and
+  `scripts/scan-template.sh` with manifest and SBOM import; 13d the admin Templates
+  page; 13e version badges, vulnerability counts and the version choice in the
+  dialog, "Update available" and the blocked banner on the Dashboard; 13f "Patch
+  now"; 13g "Move to new template"; 13h Packer VM templates and
+  `iglu-admin template build`.
+- **Reading needs `policies.read`**, like the other catalogues: a version's row holds
+  no key (only the key's hash is stored, and it is not returned), and policy editors
+  choose templates. Changing a status needs `catalog.templates.manage` and step-up.
+- **A status change applies at once.** §12.7 puts template changes under change
+  approval, which is row 7 (§13.1); when that lands the status change becomes a
+  change request, as settings do (D-067). It is audited as `template.status`.
+- **The grace period restarts on a second block.** `blocked_at` is kept while a
+  version stays blocked and cleared when it is not, so unblocking and blocking again
+  gives owners the full `igloos.blocked_template_grace_days` again.
+- **`min_role` is stored but not yet read.** The spec lists the column and says
+  nothing else about it; `igloos.allowed_templates` already decides who may use a
+  template. It gets its meaning with the dialog slice (13e).

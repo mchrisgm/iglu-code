@@ -361,3 +361,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - `/metrics` also counts provisioning steps and queue waits, egress decisions and
   bytes, reconcile corrections, sign-ins, and requests to Microsoft, GitHub, Azure
   DevOps and Proxmox with their failures.
+- Admins can list every template version with the igloos on it and mark a version
+  current, deprecated or blocked (`/api/admin/templates`). See
+  [Template versions](docs/admin/templates.md).
