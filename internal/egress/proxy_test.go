@@ -16,6 +16,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/metrics"
+	"github.com/mchrisgm/iglu-code/internal/metrics/metricstest"
 )
 
 // harness runs the proxy in front of one upstream server. Every name
@@ -142,6 +145,7 @@ func settled(t *testing.T, u *Usage) {
 
 func TestConnectTunnelsToTheCheckedAddress(t *testing.T) {
 	h := newHarness(t, echoServer(t), "93.184.216.34")
+	allowed, out, in := metricstest.Total(metrics.EgressRequests, "decision", "allow"), metricstest.Total(metrics.EgressBytesOut), metricstest.Total(metrics.EgressBytesIn)
 	c, br, status := h.connect(t, "allowed.example:443")
 	if status != http.StatusOK {
 		t.Fatalf("status %d", status)
@@ -166,6 +170,9 @@ func TestConnectTunnelsToTheCheckedAddress(t *testing.T) {
 	if len(rows) != 1 || rows[0] != want {
 		t.Errorf("usage = %+v, want %+v", rows, want)
 	}
+	if metricstest.Total(metrics.EgressRequests, "decision", "allow") < allowed+1 || metricstest.Total(metrics.EgressBytesOut) < out+5 || metricstest.Total(metrics.EgressBytesIn) < in+5 {
+		t.Error("the allow and its bytes were not counted for /metrics")
+	}
 }
 
 func TestConnectRefusals(t *testing.T) {
@@ -185,8 +192,13 @@ func TestConnectRefusals(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := newHarness(t, echoServer(t), c.addrs...)
+			reason := c.want[strings.LastIndex(c.want, " ")+1:]
+			denied := metricstest.Total(metrics.EgressRequests, "decision", "deny", "reason", reason)
 			if _, _, status := h.connect(t, c.target); status != http.StatusForbidden {
 				t.Errorf("status %d, want 403", status)
+			}
+			if metricstest.Total(metrics.EgressRequests, "decision", "deny", "reason", reason) < denied+1 {
+				t.Errorf("the %s denial was not counted for /metrics", reason)
 			}
 			if len(h.dialed) != 0 {
 				t.Errorf("dialed %v", h.dialed)

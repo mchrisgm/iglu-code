@@ -679,6 +679,105 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/graphs:
+    get:
+      operationId: getIglooGraphs
+      summary: An igloo's CPU, memory, disk and network over the last hour, day or week.
+      description: |
+        Read from Proxmox and reused for a minute (spec §19.3). A saved igloo
+        shows storage only (`storageOnly`); an igloo with no container (queued,
+        being created, archived) has no points. A value is null where Proxmox
+        recorded nothing. Open to whoever may see the igloo.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - name: timeframe
+          in: query
+          required: false
+          description: How far back to look. The default is the last hour.
+          schema:
+            type: string
+            enum: [hour, day, week]
+            default: hour
+      responses:
+        "200":
+          description: The samples, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooGraphs"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/timeline:
+    get:
+      operationId: getIglooTimeline
+      summary: What happened to an igloo, newest first.
+      description: |
+        The igloo's events (spec §19.3): actions and who asked for them, how
+        they ended, settings edits, changes the reconcile loop applied,
+        repositories cloned, and failures. The last page ends with a
+        `created` entry. Pass `nextBefore` from one page as `before` to get
+        the next. Open to whoever may see the igloo.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - name: before
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: A page of the timeline.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooTimeline"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/disk-usage:
+    get:
+      operationId: getIglooDiskUsage
+      summary: How much of a running igloo's disk its work folder's largest folders take.
+      description: |
+        The agent adds up each folder directly inside `/home/dev/work`
+        (spec §19.3), and Iglu reuses the answer for ten minutes;
+        `measuredAt` says when it was taken. `checked` is false when the
+        igloo is not running or its agent did not answer. `complete` is
+        false when the walk ran out of time, so the sizes are too low. Open
+        to whoever may see the igloo.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: What the agent measured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiskUsage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/finish:
     post:
       operationId: finishIgloo
@@ -1670,6 +1769,32 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/live/snapshot:
+    get:
+      operationId: getLiveSnapshot
+      summary: Everything the live operations console shows, now.
+      description: |
+        Needs `ops.live.view` (spec §19.5). A role limited to some cost
+        centres or groups sees only the igloos of people inside them; the
+        header has no people in it and is whole. The snapshot is at most
+        5 seconds old: one Proxmox call for every container serves every
+        console, and nothing is sampled while no console asks. This is the
+        polling fallback of the console's WebSocket; opening the console is
+        audited once per session (`live.open`).
+      tags: [admin]
+      responses:
+        "200":
+          description: The snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveSnapshot"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "503":
           $ref: "#/components/responses/Error"
   /api/admin/admins:
     get:
@@ -5109,6 +5234,335 @@ components:
               change_request:
                 $ref: "#/components/schemas/ChangeRequest"
   schemas:
+    IglooTimeline:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/TimelineEvent"
+        nextBefore:
+          type: integer
+          format: int64
+          description: Present when there may be older events.
+    TimelineEvent:
+      type: object
+      additionalProperties: false
+      required: [at, kind]
+      description: One event. Only the fields its kind carries are present.
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Absent on the `created` entry.
+        at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          enum: [created, action.start, action.stop, action.restart, action.finish, action.park, action.autosave,
+            action.snapshot, action.save_point.delete, action.restore, action.reset, action.clone, action.delete,
+            action.done, action.failed, provision.failed, agent.enrolled, settings.edited, reconcile.fixed,
+            clone.done, clone.failed, recovery.error]
+        by:
+          type: string
+          description: Who asked, for an action or a settings edit.
+        action:
+          type: string
+          description: The action that a done or failed event ends.
+        error:
+          type: string
+        repo:
+          type: string
+        keys:
+          type: array
+          items:
+            type: string
+          description: The settings an edit changed.
+        what:
+          type: string
+          description: What the reconcile loop put right.
+    DiskUsage:
+      type: object
+      additionalProperties: false
+      required: [checked, path, folders, restBytes, complete]
+      properties:
+        checked:
+          type: boolean
+        path:
+          type: string
+          description: The folder measured.
+        folders:
+          type: array
+          maxItems: 10
+          description: Its largest folders, largest first.
+          items:
+            $ref: "#/components/schemas/FolderUsage"
+        restBytes:
+          type: integer
+          format: int64
+          description: Files directly inside it and the smaller folders.
+        complete:
+          type: boolean
+        measuredAt:
+          type: string
+          format: date-time
+    FolderUsage:
+      type: object
+      additionalProperties: false
+      required: [name, bytes]
+      properties:
+        name:
+          type: string
+        bytes:
+          type: integer
+          format: int64
+    IglooGraphs:
+      type: object
+      additionalProperties: false
+      required: [timeframe, storageOnly, points]
+      properties:
+        timeframe:
+          type: string
+          enum: [hour, day, week]
+        storageOnly:
+          type: boolean
+          description: Set for a saved igloo, whose container is stopped. Only the disk values are given.
+        points:
+          type: array
+          items:
+            $ref: "#/components/schemas/GraphPoint"
+    LiveSnapshot:
+      type: object
+      additionalProperties: false
+      required: [sampledAt, header, igloos, history]
+      properties:
+        sampledAt:
+          type: string
+          format: date-time
+          description: When Proxmox was last asked.
+        header:
+          $ref: "#/components/schemas/LiveHeader"
+        igloos:
+          type: array
+          items:
+            $ref: "#/components/schemas/LiveIgloo"
+        history:
+          type: object
+          description: Each igloo's last ten minutes of samples, by igloo id.
+          additionalProperties:
+            $ref: "#/components/schemas/LiveHistory"
+    LiveHeader:
+      type: object
+      additionalProperties: false
+      required: [nodes, queue, workers, egressDeniesPerMinute, loginsLastHour]
+      properties:
+        nodes:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/LiveNode"
+        queue:
+          type: integer
+          description: Igloos waiting in the provisioning queue.
+        workers:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/LiveWorker"
+        egressDeniesPerMinute:
+          type: number
+          format: double
+        loginsLastHour:
+          type: integer
+    LiveNode:
+      type: object
+      additionalProperties: false
+      required: [name, status, cpu, cores, memory, memoryMax, disk, diskMax, running]
+      properties:
+        name:
+          type: string
+        status:
+          type: string
+          description: Proxmox's node status, such as online or offline.
+        cpu:
+          type: number
+          format: double
+          description: Share of the node's cores in use, 0 to 1.
+        cores:
+          type: number
+          format: double
+        memory:
+          type: integer
+          format: int64
+        memoryMax:
+          type: integer
+          format: int64
+        disk:
+          type: integer
+          format: int64
+        diskMax:
+          type: integer
+          format: int64
+        running:
+          type: integer
+          description: Igloos running on the node.
+    LiveWorker:
+      type: object
+      additionalProperties: false
+      required: [name, state]
+      properties:
+        name:
+          type: string
+        state:
+          type: string
+          enum: [ok, failing, silent]
+    LiveHistory:
+      type: object
+      additionalProperties: false
+      required: [cpu, memory]
+      properties:
+        cpu:
+          type: array
+          nullable: true
+          items:
+            type: number
+            format: double
+        memory:
+          type: array
+          nullable: true
+          items:
+            type: integer
+            format: int64
+    LiveIgloo:
+      type: object
+      additionalProperties: false
+      description: One row of the console's igloos table. Usage is null while the container is not running.
+      required: [id, name, status, kind, owner, ownerId, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, quarantined, legalHold]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+        kind:
+          type: string
+        owner:
+          type: string
+        ownerId:
+          type: string
+          format: uuid
+        template:
+          type: string
+        version:
+          type: string
+        node:
+          type: string
+        ip:
+          type: string
+        uptime:
+          type: integer
+          format: int64
+          description: Seconds since the container started.
+        idle:
+          type: integer
+          format: int64
+          description: Seconds since the owner last used a workspace app.
+        cpu:
+          type: number
+          format: double
+          nullable: true
+          description: Share of the igloo's cores in use, 0 to 1.
+        memory:
+          type: integer
+          format: int64
+          nullable: true
+        memoryMax:
+          type: integer
+          format: int64
+          nullable: true
+        netIn:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes a second received, since the last sample.
+        netOut:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes a second sent, since the last sample.
+        disk:
+          type: number
+          format: double
+          nullable: true
+          description: Share of the disk in use, 0 to 1.
+        quarantined:
+          type: boolean
+        legalHold:
+          type: boolean
+    GraphPoint:
+      type: object
+      additionalProperties: false
+      description: One sample, averaged over its period. Null where nothing was recorded.
+      required: [time, cpu, cores, memory, memoryMax, disk, diskMax, netIn, netOut, diskRead, diskWrite]
+      properties:
+        time:
+          type: string
+          format: date-time
+          description: The start of the sample's period.
+        cpu:
+          type: number
+          format: double
+          nullable: true
+          description: Share of the igloo's cores in use, 0 to 1.
+        cores:
+          type: number
+          format: double
+          nullable: true
+        memory:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes in use.
+        memoryMax:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes the igloo may use.
+        disk:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes used on the igloo's disk.
+        diskMax:
+          type: number
+          format: double
+          nullable: true
+          description: The disk's size in bytes.
+        netIn:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes per second received.
+        netOut:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes per second sent.
+        diskRead:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes per second read from disk.
+        diskWrite:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes per second written to disk.
     CloneRequest:
       type: object
       additionalProperties: false

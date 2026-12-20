@@ -23,6 +23,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 )
 
 // API is what Iglu asks of Proxmox. Calls that start a Proxmox task return its
@@ -61,6 +63,34 @@ type API interface {
 	FirewallRules(ctx context.Context, node string, vmid int) ([]Rule, error)
 	AddFirewallRule(ctx context.Context, node string, vmid int, rule Rule) error
 	DeleteFirewallRule(ctx context.Context, node string, vmid int, pos int) error
+
+	// RRDData reads a container's statistics over a timeframe (hour, day or
+	// week), averaged over each sample's period, oldest first.
+	RRDData(ctx context.Context, node string, vmid int, timeframe string) ([]RRDPoint, error)
+}
+
+// Timeframes are the RRDData timeframes Iglu asks for (spec §19.3).
+var Timeframes = []string{"hour", "day", "week"}
+
+// RRDPoint is one sample of a container's statistics. A nil value is a gap:
+// Proxmox leaves out what it did not record.
+type RRDPoint struct {
+	// Time is the start of the sample, in Unix seconds.
+	Time int64 `json:"time"`
+	// CPU is the share of the container's cores in use, 0 to 1; MaxCPU is
+	// how many cores it has.
+	CPU    *float64 `json:"cpu"`
+	MaxCPU *float64 `json:"maxcpu"`
+	// Mem, MaxMem, Disk and MaxDisk are bytes.
+	Mem     *float64 `json:"mem"`
+	MaxMem  *float64 `json:"maxmem"`
+	Disk    *float64 `json:"disk"`
+	MaxDisk *float64 `json:"maxdisk"`
+	// NetIn, NetOut, DiskRead and DiskWrite are bytes per second.
+	NetIn     *float64 `json:"netin"`
+	NetOut    *float64 `json:"netout"`
+	DiskRead  *float64 `json:"diskread"`
+	DiskWrite *float64 `json:"diskwrite"`
 }
 
 // Snapshot is one snapshot of a container.
@@ -109,6 +139,22 @@ type Resource struct {
 	// Storage and PluginType describe a storage: its id and its kind.
 	Storage    string `json:"storage,omitempty"`
 	PluginType string `json:"plugintype,omitempty"`
+	// The usage of a node or guest. CPU is the share of MaxCPU in use; Disk
+	// and MaxDisk are a guest's root disk (a storage's own size for a
+	// storage). NetIn, NetOut, DiskRead and DiskWrite count bytes since the
+	// guest started, so a rate needs two samples. Verified against
+	// pve-manager PVE/API2/Cluster.pm, the resources method's returns.
+	CPU       float64 `json:"cpu,omitempty"`
+	MaxCPU    float64 `json:"maxcpu,omitempty"`
+	Mem       int64   `json:"mem,omitempty"`
+	MaxMem    int64   `json:"maxmem,omitempty"`
+	Disk      int64   `json:"disk,omitempty"`
+	MaxDisk   int64   `json:"maxdisk,omitempty"`
+	NetIn     int64   `json:"netin,omitempty"`
+	NetOut    int64   `json:"netout,omitempty"`
+	DiskRead  int64   `json:"diskread,omitempty"`
+	DiskWrite int64   `json:"diskwrite,omitempty"`
+	Uptime    int64   `json:"uptime,omitempty"`
 }
 
 // CloneRequest is a full clone of a template into a pool.
@@ -230,7 +276,7 @@ func New(cfg Config) (*Client, error) {
 	return &Client{
 		base:    strings.TrimRight(u.String(), "/") + "/api2/json",
 		auth:    "PVEAPIToken=" + cfg.TokenID + "=" + cfg.Secret,
-		http:    &http.Client{Timeout: callTimeout, Transport: transport},
+		http:    &http.Client{Timeout: callTimeout, Transport: metrics.Transport{Next: transport, System: metrics.To(metrics.Proxmox)}},
 		backoff: 500 * time.Millisecond,
 		poll:    time.Second,
 	}, nil
@@ -406,6 +452,13 @@ func (c *Client) AddFirewallRule(ctx context.Context, node string, vmid int, rul
 // DeleteFirewallRule implements API.
 func (c *Client) DeleteFirewallRule(ctx context.Context, node string, vmid int, pos int) error {
 	return c.call(ctx, http.MethodDelete, lxc(node, vmid)+"/firewall/rules/"+strconv.Itoa(pos), nil, nil)
+}
+
+// RRDData implements API.
+func (c *Client) RRDData(ctx context.Context, node string, vmid int, timeframe string) ([]RRDPoint, error) {
+	var out []RRDPoint
+	err := c.call(ctx, http.MethodGet, lxc(node, vmid)+"/rrddata", url.Values{"timeframe": {timeframe}, "cf": {"AVERAGE"}}, &out)
+	return out, err
 }
 
 // nodeOf reads the node from a UPID (UPID:<node>:<pid>:...).
