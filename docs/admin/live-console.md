@@ -5,8 +5,23 @@ Admin → **Live** shows every igloo as it runs (spec §19.5). It needs the
 it) holds. A role limited to some cost centres or groups shows only the igloos of the
 people inside them.
 
-The page itself arrives in a later release; this describes the data behind it, which is
-available now.
+## The page
+
+- **Header**: one card per Proxmox node with CPU, memory and disk bars and the igloos
+  running there, and a platform card with the provisioning queue, egress requests refused
+  in the last minute, sign-ins in the last hour and a dot per background worker (a hollow
+  dot for silent, a square for failing, so state is not told by colour alone).
+- **Igloos**: a table of every igloo you can reach. Sort by any column (click its
+  header), search by name, owner or address, and filter by status, owner, template and
+  node, or to igloos over 80% CPU or idle for more than 2 hours. Only the rows on screen
+  are drawn, so a few thousand igloos scroll smoothly. On a phone the table scrolls
+  sideways.
+- **Events**: status changes as they happen, newest first.
+- The line under the title says how the page is connected (live, streaming or polling)
+  and when the numbers were sampled. When Proxmox cannot be read it says so and keeps
+  the last numbers.
+
+Saved views, the column chooser, CSV export and the group filter come next.
 
 ## What it shows
 
@@ -28,10 +43,23 @@ in the last minute, and sign-ins in the last hour.
 - If Proxmox does not answer, the console says the statistics cannot be read and tries
   again.
 
-## API
+## Connections
 
-`GET /api/admin/live/snapshot` returns the snapshot (see `api/openapi.yaml`,
-`LiveSnapshot`). It is the polling fallback of the console's live connection.
+The console keeps one live connection per tab:
+
+- **WebSocket** `wss://<IGLU_BASE_URL>/api/admin/live`. On connect Iglu sends the
+  snapshot, then only what changed every 2 seconds (every 15 seconds while the tab is
+  hidden), and an event when an igloo changes status. The page subscribes to the topics
+  `igloos`, `host` and `events`; alerts and logs arrive with their features.
+- **Server-Sent Events** `/api/admin/live/stream`, when a proxy blocks WebSockets.
+- **Polling** `GET /api/admin/live/snapshot` every 5 seconds, when neither works.
+
+A person may have 10 consoles open and everyone together 100; more are refused until
+one closes. Each connection checks every minute that its session and permission still
+hold, and closes when they do not.
+
+If a reverse proxy sits in front of Iglu, let it upgrade WebSockets on `/api/admin/live`
+and not buffer `/api/admin/live/stream` (Iglu sends `X-Accel-Buffering: no` for nginx).
 
 ## Audit
 
