@@ -4338,7 +4338,7 @@ export interface components {
          *     organisation may (403 `forbidden`), and only with a reason.
          */
         ChangeEmergency: boolean;
-        VersionedKind: "policy" | "egress_set" | "package_registry" | "ca_bundle" | "package_profile" | "role" | "group" | "override";
+        VersionedKind: "policy" | "egress_set" | "package_registry" | "ca_bundle" | "package_profile" | "role" | "group" | "override" | "secret";
         /** @description The object's id (for an override, the person's). */
         VersionedObject: string;
         VersionNumber: number;
