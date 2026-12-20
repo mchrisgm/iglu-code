@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 3b, registry profiles (§9.2, §9.4).
+**Next task:** P1 row 3b2, profile choice in the dialog and profile hosts in the egress allowlist (§9.2, §9.4).
 
 ## Open pull requests
 
-- Row 3a: the package registry catalogue and its admin API (§9.1).
+- Row 3b1: registry profiles and their admin API (§9.2).
 
 ## Merged pull requests
 
@@ -167,6 +167,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#170](https://github.com/mchrisgm/iglu-code/pull/170) Per-igloo egress connection and bandwidth limits (§7.5).
 - [#171](https://github.com/mchrisgm/iglu-code/pull/171) Open egress connections end once they are no longer allowed (§7.5).
 - [#172](https://github.com/mchrisgm/iglu-code/pull/172) Proxy variables in igloos, the gateway config, network limits and `scripts/verify-network.sh` (§7.2, §7.5, §7.7).
+- [#173](https://github.com/mchrisgm/iglu-code/pull/173) The package registry catalogue and its admin API (§9.1).
 
 ## P0 order of work
 
@@ -375,8 +376,10 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 2c3 | Open tunnels end when the igloo's settings, entitlements or state stop allowing them (D-161) | §7.5 | done (#171) |
 | 2d | The agent's proxy variables, README limits, host nftables and gateway config, `scripts/verify-network.sh` (D-162) | §7.2, §7.5, §7.7 | done (#172) |
 | 3 | Package registries and mirrors through the proxy | §9 | in progress (D-163) |
-| 3a | The registry catalogue and its admin API | §9.1 | in review |
-| 3b | Registry profiles, the policy and dialog choice, profile hosts in the egress allowlist | §9.2, §9.4 | |
+| 3a | The registry catalogue and its admin API | §9.1 | done (#173) |
+| 3b | Registry profiles, the policy and dialog choice, profile hosts in the egress allowlist (D-164) | §9.2, §9.4 | in progress |
+| 3b1 | The profile catalogue, its options and its admin API | §9.2 | in review |
+| 3b2 | Profile names in the new-igloo dialog, profile hosts in the egress allowlist | §9.2, §9.4 | |
 | 3c | The agent writes each package manager's files, credentials on tmpfs once Key Vault lands (row 4) | §9.3 | |
 | 3d | Admin pages for registries and profiles, with the file preview | §9.1, §9.2 | |
 | 3e | CA bundles, test connection, locked settings and their drift check | §9.1, §9.3 | |

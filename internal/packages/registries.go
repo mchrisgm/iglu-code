@@ -125,13 +125,18 @@ func (r *Registries) Change(ctx context.Context, id string, version int, d Regis
 	return r.Get(ctx, id)
 }
 
-// Delete removes a registry.
+// Delete removes a registry no profile uses.
 func (r *Registries) Delete(ctx context.Context, id string) error {
-	if _, err := r.Get(ctx, id); err != nil {
+	reg, err := r.Get(ctx, id)
+	if err != nil {
 		return err
 	}
-	if _, err := store.New(r.pool).DeletePackageRegistry(ctx, id); err != nil {
+	n, err := store.New(r.pool).DeletePackageRegistry(ctx, id)
+	if err != nil {
 		return fmt.Errorf("packages: delete registry: %w", err)
+	}
+	if n == 0 {
+		return &Problem{Code: "in_use", Message: fmt.Sprintf("%s is used by registry profiles. Take it out of them first.", reg.Name)}
 	}
 	return nil
 }

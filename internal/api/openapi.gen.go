@@ -1562,6 +1562,56 @@ type NotificationKind struct {
 // PackageEcosystem defines model for PackageEcosystem.
 type PackageEcosystem string
 
+// PackageProfile The registries each package manager uses, primary first, and its options (spec §9.2).
+type PackageProfile struct {
+	Description string `json:"description"`
+
+	// Entries Registry ids per package manager (`pip`, `npm`, ...), primary first; each registry serves that package manager.
+	Entries PackageProfileEntries `json:"entries"`
+	Id      string                `json:"id"`
+	Name    string                `json:"name"`
+
+	// Options Options per package manager that has entries. pip: timeout, retries,
+	// require_hashes, no_binary, only_binary. npm: strict_ssl, always_auth,
+	// audit, fund, ignore_scripts, scopes ({"@scope": npm registry id}). apt:
+	// suite, components. conda: channel_alias, default_channels,
+	// custom_channels ({"name": https address}). maven and gradle: mirror_of.
+	// go: gonosumdb, goprivate, goflags. Text is one line.
+	Options   PackageProfileOptions `json:"options"`
+	UpdatedAt time.Time             `json:"updated_at"`
+	Version   int                   `json:"version"`
+}
+
+// PackageProfileDraft defines model for PackageProfileDraft.
+type PackageProfileDraft struct {
+	Description *string `json:"description,omitempty"`
+
+	// Entries Registry ids per package manager (`pip`, `npm`, ...), primary first; each registry serves that package manager.
+	Entries PackageProfileEntries `json:"entries"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// Options Options per package manager that has entries. pip: timeout, retries,
+	// require_hashes, no_binary, only_binary. npm: strict_ssl, always_auth,
+	// audit, fund, ignore_scripts, scopes ({"@scope": npm registry id}). apt:
+	// suite, components. conda: channel_alias, default_channels,
+	// custom_channels ({"name": https address}). maven and gradle: mirror_of.
+	// go: gonosumdb, goprivate, goflags. Text is one line.
+	Options *PackageProfileOptions `json:"options,omitempty"`
+}
+
+// PackageProfileEntries Registry ids per package manager (`pip`, `npm`, ...), primary first; each registry serves that package manager.
+type PackageProfileEntries map[string][]string
+
+// PackageProfileOptions Options per package manager that has entries. pip: timeout, retries,
+// require_hashes, no_binary, only_binary. npm: strict_ssl, always_auth,
+// audit, fund, ignore_scripts, scopes ({"@scope": npm registry id}). apt:
+// suite, components. conda: channel_alias, default_channels,
+// custom_channels ({"name": https address}). maven and gradle: mirror_of.
+// go: gonosumdb, goprivate, goflags. Text is one line.
+type PackageProfileOptions map[string]map[string]any
+
 // PackageRegistry A package source igloos use through registry profiles (spec §9.1).
 type PackageRegistry struct {
 	Auth      PackageRegistryAuth `json:"auth"`
@@ -2295,6 +2345,50 @@ type PutOverrideJSONBody struct {
 	Version int            `json:"version"`
 }
 
+// CreatePackageProfileJSONBody defines body for CreatePackageProfile for application/json ContentType.
+type CreatePackageProfileJSONBody struct {
+	Description *string `json:"description,omitempty"`
+
+	// Entries Registry ids per package manager (`pip`, `npm`, ...), primary first; each registry serves that package manager.
+	Entries PackageProfileEntries `json:"entries"`
+
+	// Id 2 to 64 lower-case letters, digits and dashes; policies and igloos name the profile by it.
+	Id string `json:"id"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// Options Options per package manager that has entries. pip: timeout, retries,
+	// require_hashes, no_binary, only_binary. npm: strict_ssl, always_auth,
+	// audit, fund, ignore_scripts, scopes ({"@scope": npm registry id}). apt:
+	// suite, components. conda: channel_alias, default_channels,
+	// custom_channels ({"name": https address}). maven and gradle: mirror_of.
+	// go: gonosumdb, goprivate, goflags. Text is one line.
+	Options *PackageProfileOptions `json:"options,omitempty"`
+}
+
+// ChangePackageProfileJSONBody defines body for ChangePackageProfile for application/json ContentType.
+type ChangePackageProfileJSONBody struct {
+	Description *string `json:"description,omitempty"`
+
+	// Entries Registry ids per package manager (`pip`, `npm`, ...), primary first; each registry serves that package manager.
+	Entries PackageProfileEntries `json:"entries"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// Options Options per package manager that has entries. pip: timeout, retries,
+	// require_hashes, no_binary, only_binary. npm: strict_ssl, always_auth,
+	// audit, fund, ignore_scripts, scopes ({"@scope": npm registry id}). apt:
+	// suite, components. conda: channel_alias, default_channels,
+	// custom_channels ({"name": https address}). maven and gradle: mirror_of.
+	// go: gonosumdb, goprivate, goflags. Text is one line.
+	Options *PackageProfileOptions `json:"options,omitempty"`
+
+	// Version The version when it was read.
+	Version int `json:"version"`
+}
+
 // CreatePackageRegistryJSONBody defines body for CreatePackageRegistry for application/json ContentType.
 type CreatePackageRegistryJSONBody struct {
 	Auth      *PackageRegistryAuth `json:"auth,omitempty"`
@@ -2640,6 +2734,12 @@ type AttachGroupPolicyJSONRequestBody AttachGroupPolicyJSONBody
 // PutOverrideJSONRequestBody defines body for PutOverride for application/json ContentType.
 type PutOverrideJSONRequestBody PutOverrideJSONBody
 
+// CreatePackageProfileJSONRequestBody defines body for CreatePackageProfile for application/json ContentType.
+type CreatePackageProfileJSONRequestBody CreatePackageProfileJSONBody
+
+// ChangePackageProfileJSONRequestBody defines body for ChangePackageProfile for application/json ContentType.
+type ChangePackageProfileJSONRequestBody ChangePackageProfileJSONBody
+
 // CreatePackageRegistryJSONRequestBody defines body for CreatePackageRegistry for application/json ContentType.
 type CreatePackageRegistryJSONRequestBody CreatePackageRegistryJSONBody
 
@@ -2816,6 +2916,21 @@ type ServerInterface interface {
 	// PutOverride Give a person a user override, or replace theirs.
 	// (PUT /api/admin/overrides/{user})
 	PutOverride(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
+	// ListPackageProfiles List registry profiles.
+	// (GET /api/admin/package-profiles)
+	ListPackageProfiles(w http.ResponseWriter, r *http.Request)
+	// CreatePackageProfile Create a registry profile.
+	// (POST /api/admin/package-profiles)
+	CreatePackageProfile(w http.ResponseWriter, r *http.Request)
+	// DeletePackageProfile Delete a registry profile.
+	// (DELETE /api/admin/package-profiles/{profile})
+	DeletePackageProfile(w http.ResponseWriter, r *http.Request, profile string)
+	// GetPackageProfile One registry profile.
+	// (GET /api/admin/package-profiles/{profile})
+	GetPackageProfile(w http.ResponseWriter, r *http.Request, profile string)
+	// ChangePackageProfile Replace a registry profile.
+	// (PUT /api/admin/package-profiles/{profile})
+	ChangePackageProfile(w http.ResponseWriter, r *http.Request, profile string)
 	// ListPackageRegistries List package registries.
 	// (GET /api/admin/package-registries)
 	ListPackageRegistries(w http.ResponseWriter, r *http.Request)
@@ -4137,6 +4252,112 @@ func (siw *ServerInterfaceWrapper) PutOverride(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutOverride(w, r, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPackageProfiles operation middleware
+func (siw *ServerInterfaceWrapper) ListPackageProfiles(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPackageProfiles(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreatePackageProfile operation middleware
+func (siw *ServerInterfaceWrapper) CreatePackageProfile(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreatePackageProfile(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeletePackageProfile operation middleware
+func (siw *ServerInterfaceWrapper) DeletePackageProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profile" -------------
+	var profile string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profile", r.PathValue("profile"), &profile, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profile", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeletePackageProfile(w, r, profile)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPackageProfile operation middleware
+func (siw *ServerInterfaceWrapper) GetPackageProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profile" -------------
+	var profile string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profile", r.PathValue("profile"), &profile, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profile", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPackageProfile(w, r, profile)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangePackageProfile operation middleware
+func (siw *ServerInterfaceWrapper) ChangePackageProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profile" -------------
+	var profile string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profile", r.PathValue("profile"), &profile, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profile", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangePackageProfile(w, r, profile)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6549,6 +6770,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}/policies", wrapper.ListGroupPolicies)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups/{group}/policies", wrapper.AttachGroupPolicy)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/groups/{group}/policies/{policy}", wrapper.DetachGroupPolicy)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles", wrapper.ListPackageProfiles)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/package-profiles", wrapper.CreatePackageProfile)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/package-profiles/{profile}", wrapper.DeletePackageProfile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{profile}", wrapper.GetPackageProfile)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/package-profiles/{profile}", wrapper.ChangePackageProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries", wrapper.ListPackageRegistries)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/package-registries", wrapper.CreatePackageRegistry)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.DeletePackageRegistry)
@@ -8978,6 +9204,364 @@ func (response PutOverride422JSONResponse) VisitPutOverrideResponse(w http.Respo
 	return err
 }
 
+type ListPackageProfilesRequestObject struct {
+}
+
+type ListPackageProfilesResponseObject interface {
+	VisitListPackageProfilesResponse(w http.ResponseWriter) error
+}
+
+type ListPackageProfiles200JSONResponse struct {
+	Profiles []PackageProfile `json:"profiles"`
+}
+
+func (response ListPackageProfiles200JSONResponse) VisitListPackageProfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPackageProfiles401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListPackageProfiles401JSONResponse) VisitListPackageProfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPackageProfiles403JSONResponse Error
+
+func (response ListPackageProfiles403JSONResponse) VisitListPackageProfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePackageProfileRequestObject struct {
+	Body *CreatePackageProfileJSONRequestBody
+}
+
+type CreatePackageProfileResponseObject interface {
+	VisitCreatePackageProfileResponse(w http.ResponseWriter) error
+}
+
+type CreatePackageProfile201JSONResponse PackageProfile
+
+func (response CreatePackageProfile201JSONResponse) VisitCreatePackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePackageProfile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreatePackageProfile401JSONResponse) VisitCreatePackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePackageProfile403JSONResponse Error
+
+func (response CreatePackageProfile403JSONResponse) VisitCreatePackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePackageProfile409JSONResponse Error
+
+func (response CreatePackageProfile409JSONResponse) VisitCreatePackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePackageProfile422JSONResponse Error
+
+func (response CreatePackageProfile422JSONResponse) VisitCreatePackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePackageProfileRequestObject struct {
+	Profile string `json:"profile"`
+}
+
+type DeletePackageProfileResponseObject interface {
+	VisitDeletePackageProfileResponse(w http.ResponseWriter) error
+}
+
+type DeletePackageProfile204Response struct {
+}
+
+func (response DeletePackageProfile204Response) VisitDeletePackageProfileResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeletePackageProfile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeletePackageProfile401JSONResponse) VisitDeletePackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePackageProfile403JSONResponse Error
+
+func (response DeletePackageProfile403JSONResponse) VisitDeletePackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePackageProfile404JSONResponse Error
+
+func (response DeletePackageProfile404JSONResponse) VisitDeletePackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePackageProfile409JSONResponse Error
+
+func (response DeletePackageProfile409JSONResponse) VisitDeletePackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPackageProfileRequestObject struct {
+	Profile string `json:"profile"`
+}
+
+type GetPackageProfileResponseObject interface {
+	VisitGetPackageProfileResponse(w http.ResponseWriter) error
+}
+
+type GetPackageProfile200JSONResponse PackageProfile
+
+func (response GetPackageProfile200JSONResponse) VisitGetPackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPackageProfile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetPackageProfile401JSONResponse) VisitGetPackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPackageProfile403JSONResponse Error
+
+func (response GetPackageProfile403JSONResponse) VisitGetPackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPackageProfile404JSONResponse Error
+
+func (response GetPackageProfile404JSONResponse) VisitGetPackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePackageProfileRequestObject struct {
+	Profile string `json:"profile"`
+	Body    *ChangePackageProfileJSONRequestBody
+}
+
+type ChangePackageProfileResponseObject interface {
+	VisitChangePackageProfileResponse(w http.ResponseWriter) error
+}
+
+type ChangePackageProfile200JSONResponse PackageProfile
+
+func (response ChangePackageProfile200JSONResponse) VisitChangePackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePackageProfile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangePackageProfile401JSONResponse) VisitChangePackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePackageProfile403JSONResponse Error
+
+func (response ChangePackageProfile403JSONResponse) VisitChangePackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePackageProfile404JSONResponse Error
+
+func (response ChangePackageProfile404JSONResponse) VisitChangePackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePackageProfile409JSONResponse Error
+
+func (response ChangePackageProfile409JSONResponse) VisitChangePackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePackageProfile422JSONResponse Error
+
+func (response ChangePackageProfile422JSONResponse) VisitChangePackageProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListPackageRegistriesRequestObject struct {
 }
 
@@ -9161,6 +9745,20 @@ func (response DeletePackageRegistry404JSONResponse) VisitDeletePackageRegistryR
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePackageRegistry409JSONResponse Error
+
+func (response DeletePackageRegistry409JSONResponse) VisitDeletePackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -14561,6 +15159,21 @@ type StrictServerInterface interface {
 	// PutOverride Give a person a user override, or replace theirs.
 	// (PUT /api/admin/overrides/{user})
 	PutOverride(ctx context.Context, request PutOverrideRequestObject) (PutOverrideResponseObject, error)
+	// ListPackageProfiles List registry profiles.
+	// (GET /api/admin/package-profiles)
+	ListPackageProfiles(ctx context.Context, request ListPackageProfilesRequestObject) (ListPackageProfilesResponseObject, error)
+	// CreatePackageProfile Create a registry profile.
+	// (POST /api/admin/package-profiles)
+	CreatePackageProfile(ctx context.Context, request CreatePackageProfileRequestObject) (CreatePackageProfileResponseObject, error)
+	// DeletePackageProfile Delete a registry profile.
+	// (DELETE /api/admin/package-profiles/{profile})
+	DeletePackageProfile(ctx context.Context, request DeletePackageProfileRequestObject) (DeletePackageProfileResponseObject, error)
+	// GetPackageProfile One registry profile.
+	// (GET /api/admin/package-profiles/{profile})
+	GetPackageProfile(ctx context.Context, request GetPackageProfileRequestObject) (GetPackageProfileResponseObject, error)
+	// ChangePackageProfile Replace a registry profile.
+	// (PUT /api/admin/package-profiles/{profile})
+	ChangePackageProfile(ctx context.Context, request ChangePackageProfileRequestObject) (ChangePackageProfileResponseObject, error)
 	// ListPackageRegistries List package registries.
 	// (GET /api/admin/package-registries)
 	ListPackageRegistries(ctx context.Context, request ListPackageRegistriesRequestObject) (ListPackageRegistriesResponseObject, error)
@@ -15808,6 +16421,146 @@ func (sh *strictHandler) PutOverride(w http.ResponseWriter, r *http.Request, use
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutOverrideResponseObject); ok {
 		if err := validResponse.VisitPutOverrideResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPackageProfiles operation middleware
+func (sh *strictHandler) ListPackageProfiles(w http.ResponseWriter, r *http.Request) {
+	var request ListPackageProfilesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListPackageProfiles(ctx, request.(ListPackageProfilesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPackageProfiles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPackageProfilesResponseObject); ok {
+		if err := validResponse.VisitListPackageProfilesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreatePackageProfile operation middleware
+func (sh *strictHandler) CreatePackageProfile(w http.ResponseWriter, r *http.Request) {
+	var request CreatePackageProfileRequestObject
+
+	var body CreatePackageProfileJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreatePackageProfile(ctx, request.(CreatePackageProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreatePackageProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreatePackageProfileResponseObject); ok {
+		if err := validResponse.VisitCreatePackageProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeletePackageProfile operation middleware
+func (sh *strictHandler) DeletePackageProfile(w http.ResponseWriter, r *http.Request, profile string) {
+	var request DeletePackageProfileRequestObject
+
+	request.Profile = profile
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeletePackageProfile(ctx, request.(DeletePackageProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeletePackageProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeletePackageProfileResponseObject); ok {
+		if err := validResponse.VisitDeletePackageProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPackageProfile operation middleware
+func (sh *strictHandler) GetPackageProfile(w http.ResponseWriter, r *http.Request, profile string) {
+	var request GetPackageProfileRequestObject
+
+	request.Profile = profile
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPackageProfile(ctx, request.(GetPackageProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPackageProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPackageProfileResponseObject); ok {
+		if err := validResponse.VisitGetPackageProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangePackageProfile operation middleware
+func (sh *strictHandler) ChangePackageProfile(w http.ResponseWriter, r *http.Request, profile string) {
+	var request ChangePackageProfileRequestObject
+
+	request.Profile = profile
+
+	var body ChangePackageProfileJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangePackageProfile(ctx, request.(ChangePackageProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangePackageProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangePackageProfileResponseObject); ok {
+		if err := validResponse.VisitChangePackageProfileResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

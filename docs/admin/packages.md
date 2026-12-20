@@ -2,7 +2,7 @@
 
 IT defines the package sources igloos use, and Iglu writes each package manager's
 settings into every igloo (spec §9). This page grows as that work lands; today it
-covers the registry catalogue.
+covers registries and registry profiles.
 
 ## Registries
 
@@ -23,3 +23,29 @@ needs a recent sign-in and is audited as `package_registry.create`, `.change` or
 | `trusted_host` | Allows plain `http://` and tells tools to trust the host. |
 | `public_upstream` | Marks a public registry, such as pypi.org itself. |
 | `notes`, `enabled` | Free text, and whether profiles may use it. |
+
+A registry that a profile uses, as an entry or an npm scope, cannot be deleted.
+
+## Registry profiles
+
+A profile says which registries each package manager uses, in order, and with which
+options. Policies give profiles through **Package profiles**
+(`packages.package_profiles`). Manage them with `/api/admin/package-profiles`, with
+the same permissions as registries. Changes are audited as `package_profile.create`,
+`.change` or `.delete`. A profile that a policy or an igloo names cannot be deleted.
+
+- **Entries**: registry ids for each package manager, primary first. Later ones are
+  extra indexes (pip's `extra-index-url`, for example). Each registry must serve that
+  package manager, and none may be listed twice.
+- **Options**: only for a package manager the profile gives a registry, and only these:
+
+| Package manager | Options |
+|---|---|
+| pip | `timeout`, `retries` (whole numbers up to 3600), `require_hashes`, `no_binary`, `only_binary` |
+| npm | `strict_ssl`, `always_auth`, `audit`, `fund`, `ignore_scripts`, and `scopes`: `{"@firm": "<npm registry id>"}` |
+| apt | `suite`, `components` |
+| conda | `channel_alias`, `default_channels` (a list), `custom_channels`: `{"name": "https://…"}` |
+| maven, gradle | `mirror_of` |
+| go | `gonosumdb`, `goprivate`, `goflags` |
+
+Text values are one line, because they are written into configuration files.
