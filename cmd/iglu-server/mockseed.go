@@ -56,7 +56,8 @@ var mockPolicies = []struct {
 		"igloos.max_igloos": 2, "igloos.max_running_igloos": 1, "igloos.cores": 4, "igloos.memory_mb": 8192, "igloos.disk_gb": 50,
 		"igloos.allowed_templates": []string{"base"}, "network.network_mode": "allowlist",
 		"features.terminal": true, "features.snapshots": true, "features.reset": true, "features.file_upload": "on",
-		"features.file_download": "approval", "saving.save_points_max": 3, "source.providers": []string{"azure_devops"}}},
+		"features.file_download": "approval", "saving.save_points_max": 3, "source.providers": []string{"azure_devops"},
+		"secrets.secret_names": []string{"market-*"}}},
 	{"Contractor-Basic", "A small igloo for contractors.", policies.Grant, map[string]any{
 		"igloos.max_igloos": 1, "igloos.max_running_igloos": 1, "igloos.cores": 2, "igloos.memory_mb": 4096, "igloos.disk_gb": 20,
 		"igloos.allowed_templates": []string{"base"}, "features.terminal": true, "source.providers": []string{"github"}}},

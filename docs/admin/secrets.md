@@ -55,8 +55,11 @@ gets nothing.
 An igloo gets only the secrets chosen for it, by catalogue id: an igloo created
 without a choice gets none, even when the owner's policy grants some. A choice must
 match one of the policy's patterns, or the settings are refused.
+The new-igloo dialog and Edit settings list, under **Secrets**, the catalogue entries
+the owner's patterns match, by name and description, all unticked.
 
-**Refresh secrets** (`POST /api/igloos/{id}/refresh-secrets`, owner or an admin with
+**Refresh secrets** (the button on a running igloo's card that has secrets, or
+`POST /api/igloos/{id}/refresh-secrets`; owner or an admin with
 `igloos.control`) fetches a running igloo's secrets again at once, for a value rotated
 in the vault; it is audited as `igloo.refresh_secrets` plus one `secret.fetch` per
 secret.

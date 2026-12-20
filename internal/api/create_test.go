@@ -9,6 +9,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 )
 
 func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
@@ -46,6 +47,14 @@ func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
 		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`); err != nil {
 		t.Fatal(err)
 	}
+	s.secretsCatalog = secrets.NewCatalog(pool)
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO secrets_catalog (id, name, description, keyvault_secret_name, env_var_name) VALUES
+			('market-data', 'Market data', 'Vendor feed key', 'market-data', 'MARKET_DATA_KEY'), ('trades-prod', 'Trades', '', 'trades-prod', 'TRADES_KEY');
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Sec', 'grant', '{"secrets.secret_names": ["market-*"]}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`); err != nil {
+		t.Fatal(err)
+	}
 
 	rec := send(s, http.MethodGet, "/api/igloos/choices", "", dave)
 	choices := decode[IglooChoices](t, rec)
@@ -65,6 +74,10 @@ func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
 	}
 	if len(choices.PackageProfiles) != 1 || choices.PackageProfiles[0] != (PackageProfileChoice{Id: "ds", Name: "Data science", Description: "Python through Nexus"}) {
 		t.Errorf("package profiles = %+v, want ds only", choices.PackageProfiles)
+	}
+	// Catalogue entries the patterns match, by name.
+	if len(choices.Secrets) != 1 || choices.Secrets[0] != (SecretChoice{Id: "market-data", Name: "Market data", Description: "Vendor feed key"}) {
+		t.Errorf("secrets = %+v, want market-data only", choices.Secrets)
 	}
 	for _, f := range choices.Fields {
 		if f.Key == "igloos.max_igloos" {

@@ -146,12 +146,15 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
   const { choices, ents, defaults, requestable } = loaded
   const formId = useId()
   const entValues = useMemo(() => Object.fromEntries([...ents].map(([k, e]) => [k, e.value])), [ents])
-  const drawn = useMemo(() => sections(choices.categories, choices.fields, entValues), [choices, entValues])
+  // The policy grants secret patterns; the dialog offers the catalogue entries they match (spec §12.10).
+  const pickable = useMemo(() => ({ ...entValues, 'secrets.secret_names': choices.secrets.map((s) => s.id) }), [choices, entValues])
+  const drawn = useMemo(() => sections(choices.categories, choices.fields, pickable), [choices, pickable])
   // Fields whose values are catalogue ids, shown by name and description.
   const namedBy: Record<string, Named> = useMemo(
     () => ({
       'network.egress_sets': new Map(choices.egress_sets.map((s) => [s.id, s])),
       'packages.package_profiles': new Map(choices.package_profiles.map((p) => [p.id, p])),
+      'secrets.secret_names': new Map(choices.secrets.map((s) => [s.id, s])),
     }),
     [choices],
   )

@@ -13,6 +13,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/registry"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 )
 
 // GetIglooChoices gives the new-igloo dialog what it draws (spec §6).
@@ -22,7 +23,7 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 		return GetIglooChoices401JSONResponse{unauthenticated}, nil
 	}
 	defs := definitions(func(d registry.Definition) bool { return slices.Contains(d.Scopes, registry.ScopeIgloo) })
-	out := GetIglooChoices200JSONResponse{Categories: defs.Categories, Fields: defs.Settings, Templates: []TemplateChoice{}, EgressSets: []EgressSetChoice{}, PackageProfiles: []PackageProfileChoice{}}
+	out := GetIglooChoices200JSONResponse{Categories: defs.Categories, Fields: defs.Settings, Templates: []TemplateChoice{}, EgressSets: []EgressSetChoice{}, PackageProfiles: []PackageProfileChoice{}, Secrets: []SecretChoice{}}
 	if s.igloos == nil {
 		return out, nil
 	}
@@ -60,6 +61,18 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 		for _, p := range profiles {
 			if slices.Contains(mine, p.ID) {
 				out.PackageProfiles = append(out.PackageProfiles, PackageProfileChoice{Id: p.ID, Name: p.Name, Description: p.Description})
+			}
+		}
+	}
+	if s.secretsCatalog != nil {
+		all, err := s.secretsCatalog.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		mine := entitled[[]string](ents, "secrets.secret_names")
+		for _, c := range all {
+			if secrets.Matches(mine, c.ID) {
+				out.Secrets = append(out.Secrets, SecretChoice{Id: c.ID, Name: c.Name, Description: c.Description})
 			}
 		}
 	}
