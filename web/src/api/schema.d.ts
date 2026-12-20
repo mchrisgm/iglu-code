@@ -1641,6 +1641,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/ca-bundles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List CA bundles.
+         * @description Needs `policies.read` for any part of the organisation. A bundle holds
+         *     certificates, which are public, and never a key. By name.
+         */
+        get: operations["listCABundles"];
+        put?: never;
+        /**
+         * Create a CA bundle.
+         * @description Needs `catalog.registries.manage` and a sign-in from the last few
+         *     minutes. 422 `invalid` names the field in `details.field`; 409
+         *     `id_taken` or `name_taken` when another bundle has the id or the name.
+         */
+        post: operations["createCABundle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/ca-bundles/{bundle}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One CA bundle.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getCABundle"];
+        /**
+         * Replace a CA bundle.
+         * @description Needs `catalog.registries.manage` and a sign-in from the last few
+         *     minutes. 409 `stale` when the bundle changed since `version` was read;
+         *     422 `invalid` as for create.
+         */
+        put: operations["changeCABundle"];
+        post?: never;
+        /**
+         * Delete a CA bundle.
+         * @description Needs `catalog.registries.manage` and a sign-in from the last few
+         *     minutes. 409 `in_use` while a registry points at it.
+         */
+        delete: operations["deleteCABundle"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/package-registries": {
         parameters: {
             query?: never;
@@ -3442,6 +3500,38 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** @description Certificates of private CAs that igloos trust for internal registries (spec §9.1). */
+        CABundle: {
+            id: string;
+            name: string;
+            /** @description The certificates, PEM-encoded, as Iglu keeps them. */
+            pem: string;
+            certificates: components["schemas"]["CACertificate"][];
+            notes: string;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description What one certificate in a bundle says about itself. */
+        CACertificate: {
+            subject: string;
+            issuer: string;
+            /** Format: date-time */
+            not_before: string;
+            /** Format: date-time */
+            not_after: string;
+            /** @description SHA-256 of the certificate, in hex. */
+            fingerprint: string;
+            /** @description The certificate says it may sign others. */
+            ca: boolean;
+        };
+        CABundleDraft: {
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            /** @description One or more PEM certificates, at most 64 KB; nothing else, and never a key. */
+            pem: string;
+            notes?: string;
+        };
         /** @description A package source igloos use through registry profiles (spec §9.1). */
         PackageRegistry: {
             id: string;
@@ -3453,6 +3543,8 @@ export interface components {
             auth: components["schemas"]["PackageRegistryAuth"];
             /** @description The Key Vault secret holding the credentials; empty with auth `none`. */
             secret_name: string;
+            /** @description The id of the CA bundle igloos trust for this registry; empty for none. */
+            ca_bundle: string;
             trusted_host: boolean;
             public_upstream: boolean;
             notes: string;
@@ -3470,6 +3562,8 @@ export interface components {
             auth?: components["schemas"]["PackageRegistryAuth"];
             /** @description Required unless auth is `none`; letters, digits and dashes. */
             secret_name?: string;
+            /** @description The id of a CA bundle, for a registry whose certificate a private CA signed. */
+            ca_bundle?: string;
             /** @description Allows plain http and tells tools to trust the host. */
             trusted_host?: boolean;
             /** @description The registry is a public one, such as pypi.org. */
@@ -5953,6 +6047,144 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listCABundles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bundles. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        bundles: components["schemas"]["CABundle"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createCABundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CABundleDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes; registries name the bundle by it. */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The bundle. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CABundle"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getCABundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bundle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bundle. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CABundle"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeCABundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bundle: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CABundleDraft"] & {
+                    /** @description The bundle's version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The bundle after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CABundle"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteCABundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bundle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listPackageRegistries: {
