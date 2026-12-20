@@ -4399,6 +4399,60 @@ components:
         igloos:
           type: integer
           description: How many igloos were built from this version.
+        scanned_at:
+          type: string
+          format: date-time
+          description: When the newest vulnerability scan was imported; absent until one is.
+        vulnerabilities:
+          $ref: "#/components/schemas/TemplateVulnerabilities"
+    SeverityCounts:
+      type: object
+      required: [critical, high, medium, low, unknown]
+      properties:
+        critical:
+          type: integer
+        high:
+          type: integer
+        medium:
+          type: integer
+        low:
+          type: integer
+        unknown:
+          type: integer
+    TemplateCVE:
+      type: object
+      required: [id, package, installed, fixed, severity]
+      properties:
+        id:
+          type: string
+        package:
+          type: string
+        installed:
+          type: string
+        fixed:
+          type: string
+          description: The version that fixes it; empty when there is none yet.
+        severity:
+          type: string
+          description: One of `critical`, `high`, `medium`, `low` and `unknown`.
+    TemplateVulnerabilities:
+      type: object
+      description: |
+        The newest vulnerability scan of a template version (spec §12.7):
+        findings by severity, how many of those have a fix available, and the
+        worst twenty. Absent until a scan is imported.
+      required: [scanner, counts, fixable, top]
+      properties:
+        scanner:
+          type: string
+        counts:
+          $ref: "#/components/schemas/SeverityCounts"
+        fixable:
+          $ref: "#/components/schemas/SeverityCounts"
+        top:
+          type: array
+          items:
+            $ref: "#/components/schemas/TemplateCVE"
     IglooPreset:
       type: object
       required: [id, name, template_id, settings, updated_at]

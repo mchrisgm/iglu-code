@@ -4148,3 +4148,28 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **`min_role` is stored but not yet read.** The spec lists the column and says
   nothing else about it; `igloos.allowed_templates` already decides who may use a
   template. It gets its meaning with the dialog slice (13e).
+
+## D-401: vulnerability scan import (§12.7)
+
+- **Trivy's JSON report is what `import-scan` reads** (`Results[].Vulnerabilities[]`
+  with `VulnerabilityID`, `PkgName`, `InstalledVersion`, `FixedVersion`, `Severity`,
+  checked against Trivy's reporting docs and `pkg/types`). A report without
+  `SchemaVersion` is refused, so another tool's JSON is not stored as "no findings".
+  Grype's report, which §12.7 allows as the alternative, is read from slice 13c on,
+  with `scripts/scan-template.sh`, once its format is verified the same way.
+- **A summary is kept, not the report**: counts by severity, how many of each have a
+  fix, and the worst twenty (severity, then fixable first, then id). The same CVE in
+  the same package counts once.
+- **`VULN_BLOCK_SEVERITY` is the setting `templates.vuln_block_severity`** (`none`,
+  `low`, `medium`, `high`, `critical`; default `critical`), seeded from that variable.
+  Only findings with a fixed version count, as §12.7 says ("with a fix available").
+- **Only a `current` version is deprecated**, once: a rescan of a deprecated or blocked
+  version stores the summary and changes nothing, so admins get one alert per
+  version. Iglu never undoes a deprecation after a clean scan, because an admin may
+  have deprecated the version for another reason.
+- **The alert** is the notice `alert.template_vulnerable` to everyone holding
+  `catalog.templates.manage` globally. It can be muted, unlike the break-glass and
+  audit-chain alerts: the version stays usable and the Templates page shows it.
+- **`import-scan` needs `IGLU_ENC_KEYS`** because it writes an audit event
+  (`template.scan`), like the break-glass commands.
+

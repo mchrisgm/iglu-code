@@ -398,9 +398,9 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 11 | Capacity and admission control | §12.9 | |
 | 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | |
 | 13 | Template versioning, patching and vulnerability scanning | §12.7 | in progress (D-400) |
-| 13a | Every version listed with its igloos; marking a version current, deprecated or blocked | §12.7 | in review |
-| 13b | Vulnerability scan import, `VULN_BLOCK_SEVERITY` deprecating a version, the admin alert | §12.7 | |
-| 13c | `scripts/build-template.sh` and `scripts/scan-template.sh`, manifest and SBOM import | §12.7 | |
+| 13a | Every version listed with its igloos; marking a version current, deprecated or blocked | §12.7 | in review (#181) |
+| 13b | Vulnerability scan import (Trivy), `VULN_BLOCK_SEVERITY` deprecating a version, the admin alert (D-401) | §12.7 | in review |
+| 13c | `scripts/build-template.sh` and `scripts/scan-template.sh`, manifest and SBOM import, Grype reports | §12.7 | |
 | 13d | The admin Templates page | §12.7 | |
 | 13e | Version badges, vulnerability counts and version choice in the dialog; "Update available" and the blocked banner | §12.7 | |
 | 13f | "Patch now" | §12.7 | |
