@@ -37,6 +37,6 @@ func (s *Service) tell(ctx context.Context, id pgtype.UUID, notice func(name str
 		_, err = s.Notices.Send(ctx, []string{ig.OwnerID.String()}, n)
 	}
 	if err != nil {
-		slog.Error("the owner was not told about their igloo", "igloo", id.String(), "error", err.Error())
+		slog.Error("the owner was not told about their igloo", "event", "notify.owner_failed", "igloo_id", id.String(), "error", err.Error())
 	}
 }

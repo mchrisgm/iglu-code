@@ -46,6 +46,8 @@ type FakeContainer struct {
 	// Firewall holds the firewall options and Rules its rules, in order.
 	Firewall url.Values
 	Rules    []Rule
+	// started is when it last started, for its uptime and traffic.
+	started time.Time
 }
 
 type fakeTask struct {
@@ -113,11 +115,30 @@ func (f *Fake) Resources(_ context.Context, kind string) ([]Resource, error) {
 	case "storage":
 		return append([]Resource(nil), f.storages...), nil
 	case "node":
-		return []Resource{{ID: "node/" + f.node, Type: "node", Node: f.node, Status: "online"}}, nil
+		return []Resource{{ID: "node/" + f.node, Type: "node", Node: f.node, Status: "online",
+			CPU: 0.2 + 0.1*fakeWave(time.Now().Unix(), 300, 0), MaxCPU: 32, Mem: 40 << 30, MaxMem: 128 << 30,
+			Disk: 300 << 30, MaxDisk: 2 << 40, Uptime: 864000}}, nil
 	case "vm":
 		out := make([]Resource, 0, len(f.containers))
+		now := time.Now()
 		for _, c := range f.containers {
-			out = append(out, Resource{ID: "lxc/" + strconv.Itoa(c.VMID), Type: "lxc", Node: f.node, VMID: c.VMID, Name: c.Name, Status: c.Status, Tags: c.Config.Get("tags"), Pool: c.Pool})
+			r := Resource{ID: "lxc/" + strconv.Itoa(c.VMID), Type: "lxc", Node: f.node, VMID: c.VMID, Name: c.Name, Status: c.Status, Tags: c.Config.Get("tags"), Pool: c.Pool}
+			r.MaxCPU, _ = strconv.ParseFloat(c.Config.Get("cores"), 64)
+			memMiB, _ := strconv.ParseInt(c.Config.Get("memory"), 10, 64)
+			diskGiB, _ := strconv.ParseInt(strings.TrimSuffix(c.Disks["rootfs"], "G"), 10, 64)
+			r.MaxMem, r.MaxDisk = memMiB<<20, diskGiB<<30
+			r.Disk = r.MaxDisk / 4
+			if c.Status == "running" {
+				// Live values move every few seconds, as a busy container's would; the
+				// byte counters grow with the time since it started.
+				t, up := now.Unix(), int64(now.Sub(c.started).Seconds())
+				r.Uptime = up
+				r.CPU = 0.05 + 0.5*fakeWave(t+int64(c.VMID), 40, 0)
+				r.Mem = int64(float64(r.MaxMem) * (0.3 + 0.3*fakeWave(t+int64(c.VMID), 120, 1)))
+				r.NetIn, r.NetOut = up*40_000, up*8_000
+				r.DiskRead, r.DiskWrite = up*20_000, up*60_000
+			}
+			out = append(out, r)
 		}
 		sort.Slice(out, func(i, j int) bool { return out[i].VMID < out[j].VMID })
 		return out, nil
@@ -244,6 +265,9 @@ func (f *Fake) setStatus(op, kind, node string, vmid int, status string) (string
 	}
 	if c.Template {
 		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: "you can't start a CT if it's a template"}
+	}
+	if status == "running" && c.Status != "running" {
+		c.started = time.Now()
 	}
 	c.Status = status
 	return f.startTask(kind, vmid, ""), nil
@@ -464,6 +488,11 @@ func (f *Fake) RRDData(_ context.Context, node string, vmid int, timeframe strin
 		})
 	}
 	return out, nil
+}
+
+// fakeWave is a smooth value between 0 and 1 that repeats every 2π×every seconds.
+func fakeWave(t int64, every, phase float64) float64 {
+	return (1 + math.Sin(float64(t)/every+phase)) / 2
 }
 
 var _ API = (*Fake)(nil)

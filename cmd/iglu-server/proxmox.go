@@ -80,7 +80,7 @@ func bootMockAgents(ctx context.Context, pool *pgxpool.Pool, svc *igloos.Service
 func runMockAgents(ctx context.Context, pool *pgxpool.Pool, svc *igloos.Service) {
 	for {
 		if err := bootMockAgents(ctx, pool, svc); err != nil && ctx.Err() == nil {
-			slog.Error("the mock agents cannot enrol", "error", err.Error())
+			slog.Error("the mock agents cannot enrol", "event", "agent.mock_enrol_failed", "error", err.Error())
 		}
 		select {
 		case <-ctx.Done():
@@ -109,7 +109,7 @@ func listenInternal(ctx context.Context, pool *pgxpool.Pool, keys *keyring.Keyri
 	if err != nil {
 		return nil, fmt.Errorf("the internal listener cannot open %s (network.iglu_internal_ip must be an address of this host): %w", addr, err)
 	}
-	slog.Info("internal listener", "addr", addr)
+	slog.Info("internal listener", "event", "server.internal_listening", "addr", addr)
 	return tls.NewListener(ln, ca.ServerTLS(ip)), nil
 }
 
@@ -128,7 +128,7 @@ func listenEgress(mock bool, ip netip.Addr) (net.Listener, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the egress proxy cannot open %s (network.iglu_internal_ip must be an address of this host): %w", addr, err)
 	}
-	slog.Info("egress proxy", "addr", addr)
+	slog.Info("egress proxy", "event", "egress.listening", "addr", addr)
 	return ln, nil
 }
 
@@ -158,7 +158,7 @@ func connectProxmox(ctx context.Context, mock bool, secret string, read func(key
 		return fake, nil
 	}
 	if cfg.URL == "" {
-		slog.Warn("Proxmox is not connected (cluster.pve_url is empty), so no igloo can be created yet.")
+		slog.Warn("Proxmox is not connected (cluster.pve_url is empty), so no igloo can be created yet.", "event", "proxmox.not_connected")
 		return nil, nil
 	}
 	cfg.Secret = secret
@@ -175,7 +175,7 @@ func connectProxmox(ctx context.Context, mock bool, secret string, read func(key
 	if err := proxmox.CheckStorage(ctx, client, storage); err != nil {
 		var pe *proxmox.Error
 		if errors.As(err, &pe) {
-			slog.Error("cannot check the igloo storage now; Iglu will report Proxmox as not ready", "error", err.Error())
+			slog.Error("cannot check the igloo storage now; Iglu will report Proxmox as not ready", "event", "proxmox.storage_check_failed", "error", err.Error())
 			return client, nil
 		}
 		return nil, fmt.Errorf("cluster.pve_storage: %w", err)
@@ -216,10 +216,10 @@ func recoverIgloos(ctx context.Context, svc *igloos.Service) {
 	for {
 		r, err := svc.Recover(ctx)
 		if err == nil {
-			slog.Info("igloo recovery done", "orphans", len(r.Orphans), "missing", len(r.Missing), "stuck", len(r.Stuck))
+			slog.Info("igloo recovery done", "event", "recovery.done", "orphans", len(r.Orphans), "missing", len(r.Missing), "stuck", len(r.Stuck))
 			return
 		}
-		slog.Error("igloo recovery failed; trying again in a minute", "error", err.Error())
+		slog.Error("igloo recovery failed; trying again in a minute", "event", "recovery.failed", "error", err.Error())
 		select {
 		case <-ctx.Done():
 			return

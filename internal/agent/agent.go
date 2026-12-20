@@ -58,6 +58,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("POST /apply-config", s.applyConfig)
 	mux.HandleFunc("POST /clone", s.clone)
+	mux.HandleFunc("GET /disk-usage", s.diskUsage)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if reason := agentapi.Authorize(r, s.Iglu, s.ControlHash, s.Now()); reason != "" {
 			slog.Warn("a call to the agent was refused", "from", r.RemoteAddr, "path", r.URL.Path, "reason", reason)

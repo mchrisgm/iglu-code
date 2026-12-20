@@ -753,6 +753,31 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/disk-usage:
+    get:
+      operationId: getIglooDiskUsage
+      summary: How much of a running igloo's disk its work folder's largest folders take.
+      description: |
+        The agent adds up each folder directly inside `/home/dev/work`
+        (spec §19.3), and Iglu reuses the answer for ten minutes;
+        `measuredAt` says when it was taken. `checked` is false when the
+        igloo is not running or its agent did not answer. `complete` is
+        false when the walk ran out of time, so the sizes are too low. Open
+        to whoever may see the igloo.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: What the agent measured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiskUsage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/finish:
     post:
       operationId: finishIgloo
@@ -1722,6 +1747,32 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/live/snapshot:
+    get:
+      operationId: getLiveSnapshot
+      summary: Everything the live operations console shows, now.
+      description: |
+        Needs `ops.live.view` (spec §19.5). A role limited to some cost
+        centres or groups sees only the igloos of people inside them; the
+        header has no people in it and is whole. The snapshot is at most
+        5 seconds old: one Proxmox call for every container serves every
+        console, and nothing is sampled while no console asks. This is the
+        polling fallback of the console's WebSocket; opening the console is
+        audited once per session (`live.open`).
+      tags: [admin]
+      responses:
+        "200":
+          description: The snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveSnapshot"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "503":
           $ref: "#/components/responses/Error"
   /api/admin/admins:
     get:
@@ -4802,6 +4853,41 @@ components:
         what:
           type: string
           description: What the reconcile loop put right.
+    DiskUsage:
+      type: object
+      additionalProperties: false
+      required: [checked, path, folders, restBytes, complete]
+      properties:
+        checked:
+          type: boolean
+        path:
+          type: string
+          description: The folder measured.
+        folders:
+          type: array
+          maxItems: 10
+          description: Its largest folders, largest first.
+          items:
+            $ref: "#/components/schemas/FolderUsage"
+        restBytes:
+          type: integer
+          format: int64
+          description: Files directly inside it and the smaller folders.
+        complete:
+          type: boolean
+        measuredAt:
+          type: string
+          format: date-time
+    FolderUsage:
+      type: object
+      additionalProperties: false
+      required: [name, bytes]
+      properties:
+        name:
+          type: string
+        bytes:
+          type: integer
+          format: int64
     IglooGraphs:
       type: object
       additionalProperties: false
@@ -4817,6 +4903,176 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/GraphPoint"
+    LiveSnapshot:
+      type: object
+      additionalProperties: false
+      required: [sampledAt, header, igloos, history]
+      properties:
+        sampledAt:
+          type: string
+          format: date-time
+          description: When Proxmox was last asked.
+        header:
+          $ref: "#/components/schemas/LiveHeader"
+        igloos:
+          type: array
+          items:
+            $ref: "#/components/schemas/LiveIgloo"
+        history:
+          type: object
+          description: Each igloo's last ten minutes of samples, by igloo id.
+          additionalProperties:
+            $ref: "#/components/schemas/LiveHistory"
+    LiveHeader:
+      type: object
+      additionalProperties: false
+      required: [nodes, queue, workers, egressDeniesPerMinute, loginsLastHour]
+      properties:
+        nodes:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/LiveNode"
+        queue:
+          type: integer
+          description: Igloos waiting in the provisioning queue.
+        workers:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/LiveWorker"
+        egressDeniesPerMinute:
+          type: number
+          format: double
+        loginsLastHour:
+          type: integer
+    LiveNode:
+      type: object
+      additionalProperties: false
+      required: [name, status, cpu, cores, memory, memoryMax, disk, diskMax, running]
+      properties:
+        name:
+          type: string
+        status:
+          type: string
+          description: Proxmox's node status, such as online or offline.
+        cpu:
+          type: number
+          format: double
+          description: Share of the node's cores in use, 0 to 1.
+        cores:
+          type: number
+          format: double
+        memory:
+          type: integer
+          format: int64
+        memoryMax:
+          type: integer
+          format: int64
+        disk:
+          type: integer
+          format: int64
+        diskMax:
+          type: integer
+          format: int64
+        running:
+          type: integer
+          description: Igloos running on the node.
+    LiveWorker:
+      type: object
+      additionalProperties: false
+      required: [name, state]
+      properties:
+        name:
+          type: string
+        state:
+          type: string
+          enum: [ok, failing, silent]
+    LiveHistory:
+      type: object
+      additionalProperties: false
+      required: [cpu, memory]
+      properties:
+        cpu:
+          type: array
+          nullable: true
+          items:
+            type: number
+            format: double
+        memory:
+          type: array
+          nullable: true
+          items:
+            type: integer
+            format: int64
+    LiveIgloo:
+      type: object
+      additionalProperties: false
+      description: One row of the console's igloos table. Usage is null while the container is not running.
+      required: [id, name, status, kind, owner, ownerId, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, quarantined, legalHold]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+        kind:
+          type: string
+        owner:
+          type: string
+        ownerId:
+          type: string
+          format: uuid
+        template:
+          type: string
+        version:
+          type: string
+        node:
+          type: string
+        ip:
+          type: string
+        uptime:
+          type: integer
+          format: int64
+          description: Seconds since the container started.
+        idle:
+          type: integer
+          format: int64
+          description: Seconds since the owner last used a workspace app.
+        cpu:
+          type: number
+          format: double
+          nullable: true
+          description: Share of the igloo's cores in use, 0 to 1.
+        memory:
+          type: integer
+          format: int64
+          nullable: true
+        memoryMax:
+          type: integer
+          format: int64
+          nullable: true
+        netIn:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes a second received, since the last sample.
+        netOut:
+          type: number
+          format: double
+          nullable: true
+          description: Bytes a second sent, since the last sample.
+        disk:
+          type: number
+          format: double
+          nullable: true
+          description: Share of the disk in use, 0 to 1.
+        quarantined:
+          type: boolean
+        legalHold:
+          type: boolean
     GraphPoint:
       type: object
       additionalProperties: false

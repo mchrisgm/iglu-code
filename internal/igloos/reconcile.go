@@ -85,7 +85,7 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 			wg.Go(func() {
 				for t := range work {
 					if err := r.one(ctx, t); err != nil {
-						slog.Error("an igloo could not be reconciled", "igloo", t.ID.String(), "error", err.Error())
+						slog.Error("an igloo could not be reconciled", "event", "reconcile.failed", "igloo_id", t.ID.String(), "error", err.Error())
 					}
 				}
 			})
@@ -106,12 +106,12 @@ func (r *Reconciler) deleteLongSuspended(ctx context.Context) {
 	before := r.svc.Now().AddDate(0, 0, -r.svc.days("identity.suspended_delete_days"))
 	ids, err := store.New(r.svc.pool).IgloosOfLongSuspended(ctx, pgtype.Timestamptz{Time: before, Valid: true})
 	if err != nil {
-		slog.Error("igloos of suspended people could not be listed", "error", err.Error())
+		slog.Error("igloos of suspended people could not be listed", "event", "reconcile.suspended_list_failed", "error", err.Error())
 		return
 	}
 	for _, id := range ids {
 		if _, err := r.svc.Delete(ctx, id.String(), audit.Event{Details: map[string]any{"reason": "the owner has been suspended too long"}}); err != nil {
-			slog.Error("a suspended person's igloo could not be deleted", "igloo", id.String(), "error", err.Error())
+			slog.Error("a suspended person's igloo could not be deleted", "event", "reconcile.suspended_delete_failed", "igloo_id", id.String(), "error", err.Error())
 		}
 	}
 }

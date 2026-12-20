@@ -27,6 +27,10 @@ func TestTheFakeRunsAContainerThroughItsLife(t *testing.T) {
 	}
 	must(f.Resize(ctx, FakeNode, 20001, "rootfs", "20G"))
 	must(f.Start(ctx, FakeNode, 20001))
+	vms, _ := f.Resources(ctx, "vm")
+	if r := vms[1]; r.MaxMem != 4096<<20 || r.MaxDisk != 20<<30 || r.Mem <= 0 || r.Mem > r.MaxMem || r.CPU <= 0 || r.CPU > 1 {
+		t.Errorf("a running container's usage = %+v", r)
+	}
 	must(f.Snapshot(ctx, FakeNode, 20001, "base", ""))
 	if _, err := f.Delete(ctx, FakeNode, 20001); err == nil {
 		t.Error("a running container was deleted")
@@ -38,8 +42,8 @@ func TestTheFakeRunsAContainerThroughItsLife(t *testing.T) {
 	if !ok || c.Config.Get("memory") != "4096" || c.Disks["rootfs"] != "20G" || len(c.Snapshots) != 1 || c.Pool != "iglu" {
 		t.Fatalf("container = %+v", c)
 	}
-	vms, _ := f.Resources(ctx, "vm")
-	if len(vms) != 2 || vms[1].Tags != "iglu;iglu-1234abcd" || vms[1].Status != "stopped" {
+	vms, _ = f.Resources(ctx, "vm")
+	if len(vms) != 2 || vms[1].Tags != "iglu;iglu-1234abcd" || vms[1].Status != "stopped" || vms[1].CPU != 0 || vms[1].Uptime != 0 {
 		t.Errorf("resources = %+v", vms)
 	}
 	must(f.Delete(ctx, FakeNode, 20001))
