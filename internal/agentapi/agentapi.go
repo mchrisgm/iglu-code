@@ -60,6 +60,9 @@ type Status struct {
 	DiskUsed      uint64 `json:"disk_used_bytes"`
 	// Repos are the git repositories under the work folder.
 	Repos []RepoStatus `json:"repos"`
+	// PackageDrift are the locked user-level package files ("~/.npmrc") the
+	// agent found changed and put back since Iglu last asked (spec §9.3).
+	PackageDrift []string `json:"package_drift,omitempty"`
 }
 
 // DiskUsage is GET /disk-usage (spec §19.3): how much of the disk the work
@@ -108,6 +111,10 @@ type Config struct {
 	// A PackageFile may also be a CA certificate at a CAPath.
 	Packages       []PackageFile `json:"packages"`
 	AptDefaultsOff bool          `json:"apt_defaults_off"`
+	// PackagesLocked keeps the dev user's own package manager files empty
+	// and root-owned, rechecked every five minutes (spec §9.3,
+	// packages.package_config_locked).
+	PackagesLocked bool `json:"packages_locked"`
 }
 
 // PackageFile is one file the agent writes, root-owned, mode 0644.
@@ -132,6 +139,27 @@ const CADir = "/usr/local/share/ca-certificates/iglu/"
 // CAPath is what a PackageFile in CADir must look like: a bundle's id and
 // the certificate's place in it.
 var CAPath = regexp.MustCompile(`^/usr/local/share/ca-certificates/iglu/[a-z0-9][a-z0-9-]{0,62}[a-z0-9]-[0-9]{1,4}\.crt$`)
+
+// SecretsFile is where the agent keeps the igloo's secrets, as shell
+// assignments, owned by the dev user with mode 0600 (spec §12.10). /run is
+// tmpfs, so the file is in no snapshot, backup, duplicate or export, and the
+// agent refuses to write it anywhere else.
+const SecretsFile = "/run/iglu/secrets.env" //nolint:gosec // G101: a path, not a credential
+
+// SecretName is what a secret's variable may be called (spec §12.10).
+var SecretName = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
+
+// Secrets is POST /apply-secrets: every secret the igloo should have now.
+// A secret not sent is gone, and none at all removes the file.
+type Secrets struct {
+	Secrets []Secret `json:"secrets"`
+}
+
+// Secret is one variable and its value.
+type Secret struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
 
 // Applied is the answer to POST /apply-config: the services the agent
 // restarted because their configuration changed.
@@ -230,6 +258,11 @@ func (c *Client) Heartbeat(ctx context.Context) error {
 func (c *Client) ApplyConfig(ctx context.Context, cfg Config) (Applied, error) {
 	var a Applied
 	return a, c.do(ctx, http.MethodPost, "/apply-config", cfg, &a)
+}
+
+// ApplySecrets implements POST /apply-secrets.
+func (c *Client) ApplySecrets(ctx context.Context, s Secrets) error {
+	return c.do(ctx, http.MethodPost, "/apply-secrets", s, nil)
 }
 
 // Sync implements POST /sync: the agent flushes the igloo's disks.
