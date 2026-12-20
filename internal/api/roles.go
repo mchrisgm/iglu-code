@@ -119,6 +119,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"GetAccessReview":        "reviews.manage",
 	"GetAccessReviewReport":  "reviews.manage",
 	"ExportConfig":           "config.export",
+	"ValidateConfigImport":   "config.import",
 	"ExportSettingsCategory": "config.export",
 	"ExportPolicy":           "config.export",
 	"ExportGroup":            "config.export",
@@ -284,9 +285,10 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// is sent to sign in again. A session with no sign-in time counts as
 	// older than any window (time.Since of the zero time is the maximum).
 	// Check access is a question asked with POST, test connection a request
-	// Iglu makes, and an export a read with a selection; none changes anything.
+	// Iglu makes, an export a read with a selection, and an import's
+	// validation a dry run; none changes anything.
 	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "TestPackageRegistry" &&
-		operation != "ExportConfig"
+		operation != "ExportConfig" && operation != "ValidateConfigImport"
 	if changes && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		_ = stepUpRequired.write(w)
 		return false

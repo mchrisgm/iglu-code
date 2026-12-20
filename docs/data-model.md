@@ -725,6 +725,22 @@ Every configuration bundle made (migration `00106`, spec §13.4, D-220).
 | `created_at` | `timestamptz` | no | |
 | `path` | `text` | no | Where a scheduled backup wrote it; empty for a download. |
 
+### `config_imports`
+
+Configuration bundles uploaded for import (migration `00107`, spec §13.4, D-221).
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key; the import names it. |
+| `bundle` | `bytea` | no | The uploaded zip, at most 64 MB. |
+| `manifest_json` | `jsonb` | no | Its manifest. |
+| `diff_json` | `jsonb` | no | The dry run's findings: signature, problems, warnings, objects with their actions, mappings, redacted settings. |
+| `mapping_json` | `jsonb` | no | The admin's choices on import; `{}` until then. |
+| `change_request_id` | `uuid` | yes | The change request that applies it. |
+| `status` | `text` | no | `validated`, `proposed`, `applied`, `rejected` or `failed`. |
+| `created_by` | `uuid` | yes | Who uploaded it; null once the person is deleted. |
+| `created_at` | `timestamptz` | no | |
+
 ### `access_review_campaigns`
 
 An access review (migration `00104`, spec §13.3, D-211). A recurring review

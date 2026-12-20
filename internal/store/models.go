@@ -143,6 +143,18 @@ type ConfigExport struct {
 	Path          string
 }
 
+type ConfigImport struct {
+	ID              pgtype.UUID
+	Bundle          []byte
+	ManifestJson    []byte
+	DiffJson        []byte
+	MappingJson     []byte
+	ChangeRequestID pgtype.UUID
+	Status          string
+	CreatedBy       pgtype.UUID
+	CreatedAt       pgtype.Timestamptz
+}
+
 type ConfigSigningKey struct {
 	ID               string
 	PublicKey        []byte

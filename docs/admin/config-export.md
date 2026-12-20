@@ -121,3 +121,37 @@ Anyone can export their own: **Export settings** on an igloo's page
 (`GET /api/igloos/{id}/export-settings`) gives that igloo's file, and
 **Export my configuration** on Profile (`GET /api/me/export`) a signed bundle
 of their igloos and presets, its manifest naming them as `owner`.
+
+## Import: the dry run
+
+`POST /api/admin/import/validate` takes a bundle (a zip of at most 64 MB, sent
+as `application/zip`) and changes no configuration. It needs `config.import`,
+which only a global admin holds. It reports:
+
+- **The signature.** `trusted` when one of this Iglu's own keys signed it, in
+  use or retired; `foreign` when another key did; `unsigned` when there is no
+  signature or it does not match the manifest. The last two come with a
+  warning, and the import asks for an extra confirmation.
+- **Problems**, which stop the import: a bundle that cannot be read or whose
+  files do not match their checksums, a schema version this Iglu does not
+  read, a file outside the known folders or with fields Iglu does not know, a
+  file of a kind the manifest does not list, a setting or permission this Iglu
+  does not have, or an object naming another (a policy, group, role, egress
+  set, profile, CA bundle, secret or template) that is neither in the bundle
+  nor here.
+- **Mappings**: people (by UPN), Entra groups and GitHub teams this Iglu cannot
+  find, with the files that name them. The import asks for a replacement for
+  each. An Entra group or GitHub team counts as found once someone holding it
+  has signed in, or a group already links it.
+- **Objects**: each file against this Iglu's configuration now, as `create`,
+  `update` or `unchanged`. A policy's version number and history do not count
+  as a change. Objects here but not in the bundle are listed as `delete`;
+  only mirror mode applies those, and never for settings, templates, igloo
+  configurations or presets, nor for a scoped or personal bundle, which holds
+  only part of each kind.
+- **Redacted**: sensitive settings the bundle could not carry, to fill in.
+
+A bundle that can be read is kept in `config_imports` with these findings;
+its `id` names it for the import. Each dry run is audited as
+`config.import_validate`.
+

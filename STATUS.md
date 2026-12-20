@@ -439,7 +439,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 8d2 | Scoped admins export only objects inside their scope: groups, role assignments and access reviews (D-218) | §13.4 | in review (#270) |
 | 8d3 | Igloo configurations and presets: kind `igloos` in bundles, an igloo's settings as a starting `.iglu.yml` (`GET /api/igloos/{id}/export-settings`), a person's own bundle (`GET /api/me/export`); projects join when row 21's projects land (D-219) | §13.4 | in review (#270) |
 | 8d4 | Export routes as §28 names them (`POST /api/admin/export`, `GET /api/admin/{type}/{slug}/export`, by slug or id); every bundle kept in `config_exports` (D-220) | §13.4, §27, §28 | in review (#270) |
-| 8e | Import validate: signature, schema, references, mapping of external references, diff per object (`POST /api/admin/import/validate`) | §13.4 | |
+| 8e | Import validate: signature, schema, references, mapping of external references, diff per object (`POST /api/admin/import/validate`); bundles kept in `config_imports` (D-221) | §13.4, §27 | in progress (row-8 branch) |
 | 8f | Import as one change request, applied in one transaction; conflict strategies, mirror mode | §13.4 | |
 | 8g | Admin → Settings → Configuration export & import page | §13.4 | |
 | 8h | Nightly signed backup bundle to `configio.backup_path` | §13.4 | |

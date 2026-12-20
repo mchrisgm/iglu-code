@@ -2596,6 +2596,46 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/import/validate:
+    post:
+      operationId: validateConfigImport
+      summary: Check a configuration bundle before importing it.
+      description: |
+        Needs `config.import`, which is global-only (spec §13.4). A dry run
+        that changes no configuration: it reads the uploaded bundle (a zip of
+        at most 64 MB), checks its signature (`trusted` for one of Iglu's own
+        keys, `foreign` for another, `unsigned` when there is none or it does
+        not match; the last two warn and need an extra confirmation to
+        import), its schema version, every file and the references between
+        objects. People, Entra groups and GitHub teams Iglu cannot find are
+        listed under `mappings`, for the admin to replace. Each object gets an
+        action against Iglu's configuration now: `create`, `update`,
+        `unchanged`, or `delete` for objects the bundle lacks, which only
+        mirror mode applies (never for a scoped or personal bundle, settings,
+        templates or igloos). `problems` stop the import. A bundle that can be
+        read is kept in `config_imports`; `id` names it for the import. The
+        validation is audited.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/zip:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: What the dry run found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportValidation"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
   /api/admin/settings/{slug}/export:
     get:
       operationId: exportSettingsCategory
@@ -7334,6 +7374,114 @@ components:
         mock:
           type: boolean
           description: True when every external system is simulated (spec §30).
+    ImportValidation:
+      type: object
+      required: [signature, manifest, problems, warnings, objects, mappings, redacted]
+      description: What a dry run of a configuration import found (spec §13.4).
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The kept bundle, for the import; absent when it could not be read.
+        signature:
+          type: object
+          required: [status]
+          properties:
+            status:
+              type: string
+              enum: [trusted, foreign, unsigned]
+            key_id:
+              type: string
+        manifest:
+          $ref: "#/components/schemas/BundleManifest"
+        problems:
+          type: array
+          description: What stops the import.
+          items:
+            type: string
+        warnings:
+          type: array
+          items:
+            type: string
+        objects:
+          type: array
+          items:
+            type: object
+            required: [path, kind, name, action]
+            properties:
+              path:
+                type: string
+              kind:
+                type: string
+              name:
+                type: string
+              action:
+                type: string
+                enum: [create, update, unchanged, delete]
+        mappings:
+          type: array
+          description: People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find.
+          items:
+            type: object
+            required: [type, ref, used_by]
+            properties:
+              type:
+                type: string
+                enum: [user, microsoft, github]
+              ref:
+                type: string
+              used_by:
+                type: array
+                items:
+                  type: string
+        redacted:
+          type: array
+          description: Sensitive settings the bundle could not carry, to fill in on import.
+          items:
+            type: string
+    BundleManifest:
+      type: object
+      description: A bundle's manifest, as it was signed.
+      properties:
+        iglu_version:
+          type: string
+        schema_version:
+          type: integer
+        exported_at:
+          type: string
+          format: date-time
+        exporter:
+          type: object
+          properties:
+            name:
+              type: string
+            upn:
+              type: string
+        format:
+          type: string
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+        selection:
+          type: object
+          properties:
+            settings:
+              type: array
+              items:
+                type: string
+            kinds:
+              type: array
+              items:
+                type: string
+            policy_versions:
+              type: string
+            group_members:
+              type: boolean
+            scoped:
+              type: boolean
+            owner:
+              type: string
     ExportSelection:
       type: object
       additionalProperties: false

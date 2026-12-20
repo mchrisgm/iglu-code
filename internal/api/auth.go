@@ -56,6 +56,10 @@ type exchangeKey struct{}
 
 type sessionKey struct{}
 
+// uploads are the operations whose body is a file rather than JSON, with its
+// media type. Like JSON, neither is a type a cross-site form can send.
+var uploads = map[string]string{"ValidateConfigImport": "application/zip"}
+
 // guard runs for every route in api/openapi.yaml before its handler. It keeps
 // API answers out of caches, enforces the rules for requests that change
 // something (spec §4), and loads the session.
@@ -71,8 +75,12 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 				return nil, nil
 			}
 			if r.ContentLength != 0 {
-				if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != "application/json" {
-					WriteError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Send the request body as application/json.", nil)
+				want := "application/json"
+				if t, ok := uploads[operation]; ok {
+					want = t
+				}
+				if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != want {
+					WriteError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Send the request body as "+want+".", nil)
 					return nil, nil
 				}
 			}

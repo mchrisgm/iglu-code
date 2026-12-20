@@ -4823,6 +4823,39 @@ Slice 8d4. Slices 8a to 8d3 used `GET /api/admin/config/export` and
   `personal`), SHA-256 and who. A single object's file is audited only;
   it is not a bundle. `path` is for the nightly backup (8h).
 
+## D-221: The import's dry run (§13.4)
+
+Slice 8e.
+
+- **The diff is against a fresh export.** Iglu exports its own configuration
+  with the bundle's selection and compares file by file, as plain values, so
+  YAML against JSON, key order and number types do not count. Both sides come
+  from the same code, so the comparison cannot drift from what export writes.
+  A policy's `version` and `versions` are left out: they number this Iglu's
+  history, not the policy.
+- **The bundle is kept** in `config_imports.bundle` (a column beyond §27's
+  list), so the import names a validation by id and its change request
+  stores a small JSON body rather than a zip of up to 64 MB.
+- **Uploads are `application/zip`.** The guard's JSON-only rule exists so a
+  cross-site form cannot post; `application/zip` is not a type a form can
+  send either, so only this operation accepts it. Its body limit is 64 MB
+  (`largeBodies`); unzipped, `Read` keeps its 256 MB cap.
+- **Signature status.** `trusted` means a key in `config_signing_keys`,
+  current or retired; any other valid signature is `foreign`. The import's
+  extra confirmation for both untrusted kinds comes with 8f.
+- **What counts as found.** People by UPN as export writes them. An Entra
+  group or GitHub team is found once Iglu has seen it, in `external_groups`
+  or an existing link, since Iglu cannot list a tenant's groups. Key Vault
+  names are kept as they are, and checked when they are used.
+- **Deletes.** Mirror mode never deletes settings (they always have a
+  value), templates (built images), igloo configurations or presets (they
+  carry disks; §13.4 says imports never touch them). A scoped or personal
+  bundle lists no deletes, since it holds only part of each kind.
+- **The dry run is ungoverned and needs no step-up**, like export: it keeps
+  the upload and changes no configuration.
+- A bundle that cannot be read, or has another schema version, is not kept:
+  it cannot be imported.
+
 ## D-301: counters and histograms (§19.2)
 
 - **Counted where it happens, in process-wide collectors** (`internal/metrics/events.go`).

@@ -98,6 +98,31 @@ func (q *Queries) InsertConfigExport(ctx context.Context, arg InsertConfigExport
 	return err
 }
 
+const insertConfigImport = `-- name: InsertConfigImport :one
+INSERT INTO config_imports (bundle, manifest_json, diff_json, created_by)
+VALUES ($1, $2, $3, $4)
+RETURNING id
+`
+
+type InsertConfigImportParams struct {
+	Bundle       []byte
+	ManifestJson []byte
+	DiffJson     []byte
+	CreatedBy    pgtype.UUID
+}
+
+func (q *Queries) InsertConfigImport(ctx context.Context, arg InsertConfigImportParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, insertConfigImport,
+		arg.Bundle,
+		arg.ManifestJson,
+		arg.DiffJson,
+		arg.CreatedBy,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertSigningKey = `-- name: InsertSigningKey :exec
 INSERT INTO config_signing_keys (id, public_key, private_key_sealed) VALUES ($1, $2, $3)
 ON CONFLICT DO NOTHING
@@ -114,6 +139,39 @@ type InsertSigningKeyParams struct {
 func (q *Queries) InsertSigningKey(ctx context.Context, arg InsertSigningKeyParams) error {
 	_, err := q.db.Exec(ctx, insertSigningKey, arg.ID, arg.PublicKey, arg.PrivateKeySealed)
 	return err
+}
+
+const knownExternalGroups = `-- name: KnownExternalGroups :many
+SELECT provider, group_id AS ref FROM external_groups
+UNION
+SELECT provider, group_ref FROM group_external_links
+`
+
+type KnownExternalGroupsRow struct {
+	Provider string
+	Ref      string
+}
+
+// Entra groups and GitHub teams Iglu has seen: held by someone who signed
+// in, or already linked to a group.
+func (q *Queries) KnownExternalGroups(ctx context.Context) ([]KnownExternalGroupsRow, error) {
+	rows, err := q.db.Query(ctx, knownExternalGroups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []KnownExternalGroupsRow
+	for rows.Next() {
+		var i KnownExternalGroupsRow
+		if err := rows.Scan(&i.Provider, &i.Ref); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const presetConfigurations = `-- name: PresetConfigurations :many
@@ -155,6 +213,18 @@ func (q *Queries) PresetConfigurations(ctx context.Context, ownerID pgtype.UUID)
 		return nil, err
 	}
 	return items, nil
+}
+
+const signingKeyKnown = `-- name: SigningKeyKnown :one
+SELECT EXISTS (SELECT 1 FROM config_signing_keys WHERE id = $1)
+`
+
+// Whether a bundle's key is one of Iglu's own, in use or retired.
+func (q *Queries) SigningKeyKnown(ctx context.Context, id string) (bool, error) {
+	row := q.db.QueryRow(ctx, signingKeyKnown, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const templateMetadata = `-- name: TemplateMetadata :many

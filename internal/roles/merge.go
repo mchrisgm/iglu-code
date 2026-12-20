@@ -61,6 +61,7 @@ var mergedColumns = map[string]string{
 	"access_review_items.decided_by":     "kept",
 	"access_review_campaigns.created_by": "kept",
 	"config_exports.created_by":          "kept: who made a bundle stays in the record",
+	"config_imports.created_by":          "kept: who uploaded a bundle stays in the record",
 }
 
 // mergeMoves runs in order with $1 the merged-away user and $2 the one kept.

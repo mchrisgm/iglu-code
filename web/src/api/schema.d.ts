@@ -1622,6 +1622,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/import/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a configuration bundle before importing it.
+         * @description Needs `config.import`, which is global-only (spec §13.4). A dry run
+         *     that changes no configuration: it reads the uploaded bundle (a zip of
+         *     at most 64 MB), checks its signature (`trusted` for one of Iglu's own
+         *     keys, `foreign` for another, `unsigned` when there is none or it does
+         *     not match; the last two warn and need an extra confirmation to
+         *     import), its schema version, every file and the references between
+         *     objects. People, Entra groups and GitHub teams Iglu cannot find are
+         *     listed under `mappings`, for the admin to replace. Each object gets an
+         *     action against Iglu's configuration now: `create`, `update`,
+         *     `unchanged`, or `delete` for objects the bundle lacks, which only
+         *     mirror mode applies (never for a scoped or personal bundle, settings,
+         *     templates or igloos). `problems` stop the import. A bundle that can be
+         *     read is kept in `config_imports`; `id` names it for the import. The
+         *     validation is audited.
+         */
+        post: operations["validateConfigImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/settings/{slug}/export": {
         parameters: {
             query?: never;
@@ -4211,6 +4244,62 @@ export interface components {
             }[];
             /** @description True when every external system is simulated (spec §30). */
             mock: boolean;
+        };
+        /** @description What a dry run of a configuration import found (spec §13.4). */
+        ImportValidation: {
+            /**
+             * Format: uuid
+             * @description The kept bundle, for the import; absent when it could not be read.
+             */
+            id?: string;
+            signature: {
+                /** @enum {string} */
+                status: "trusted" | "foreign" | "unsigned";
+                key_id?: string;
+            };
+            manifest: components["schemas"]["BundleManifest"];
+            /** @description What stops the import. */
+            problems: string[];
+            warnings: string[];
+            objects: {
+                path: string;
+                kind: string;
+                name: string;
+                /** @enum {string} */
+                action: "create" | "update" | "unchanged" | "delete";
+            }[];
+            /** @description People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find. */
+            mappings: {
+                /** @enum {string} */
+                type: "user" | "microsoft" | "github";
+                ref: string;
+                used_by: string[];
+            }[];
+            /** @description Sensitive settings the bundle could not carry, to fill in on import. */
+            redacted: string[];
+        };
+        /** @description A bundle's manifest, as it was signed. */
+        BundleManifest: {
+            iglu_version?: string;
+            schema_version?: number;
+            /** Format: date-time */
+            exported_at?: string;
+            exporter?: {
+                name?: string;
+                upn?: string;
+            };
+            format?: string;
+            counts?: {
+                [key: string]: number;
+            };
+            selection?: {
+                settings?: string[];
+                kinds?: string[];
+                policy_versions?: string;
+                group_members?: boolean;
+                scoped?: boolean;
+                owner?: string;
+            };
         };
         /** @description What a configuration bundle holds (spec §13.4). */
         ExportSelection: {
@@ -7704,6 +7793,33 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    validateConfigImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/zip": string;
+            };
+        };
+        responses: {
+            /** @description What the dry run found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportValidation"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            413: components["responses"]["Error"];
         };
     };
     exportSettingsCategory: {

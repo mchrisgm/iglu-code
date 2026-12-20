@@ -636,6 +636,72 @@ func (e IglooGraphsTimeframe) Valid() bool {
 	}
 }
 
+// Defines values for ImportValidationMappingsType.
+const (
+	ImportValidationMappingsTypeGithub    ImportValidationMappingsType = "github"
+	ImportValidationMappingsTypeMicrosoft ImportValidationMappingsType = "microsoft"
+	ImportValidationMappingsTypeUser      ImportValidationMappingsType = "user"
+)
+
+// Valid indicates whether the value is a known member of the ImportValidationMappingsType enum.
+func (e ImportValidationMappingsType) Valid() bool {
+	switch e {
+	case ImportValidationMappingsTypeGithub:
+		return true
+	case ImportValidationMappingsTypeMicrosoft:
+		return true
+	case ImportValidationMappingsTypeUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImportValidationObjectsAction.
+const (
+	Create    ImportValidationObjectsAction = "create"
+	Delete    ImportValidationObjectsAction = "delete"
+	Unchanged ImportValidationObjectsAction = "unchanged"
+	Update    ImportValidationObjectsAction = "update"
+)
+
+// Valid indicates whether the value is a known member of the ImportValidationObjectsAction enum.
+func (e ImportValidationObjectsAction) Valid() bool {
+	switch e {
+	case Create:
+		return true
+	case Delete:
+		return true
+	case Unchanged:
+		return true
+	case Update:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImportValidationSignatureStatus.
+const (
+	Foreign  ImportValidationSignatureStatus = "foreign"
+	Trusted  ImportValidationSignatureStatus = "trusted"
+	Unsigned ImportValidationSignatureStatus = "unsigned"
+)
+
+// Valid indicates whether the value is a known member of the ImportValidationSignatureStatus enum.
+func (e ImportValidationSignatureStatus) Valid() bool {
+	switch e {
+	case Foreign:
+		return true
+	case Trusted:
+		return true
+	case Unsigned:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LiveWorkerState.
 const (
 	LiveWorkerStateFailing LiveWorkerState = "failing"
@@ -2203,6 +2269,27 @@ type BreakGlassSignIn struct {
 	Password string `json:"password"`
 }
 
+// BundleManifest A bundle's manifest, as it was signed.
+type BundleManifest struct {
+	Counts     *map[string]int `json:"counts,omitempty"`
+	ExportedAt *time.Time      `json:"exported_at,omitempty"`
+	Exporter   *struct {
+		Name *string `json:"name,omitempty"`
+		Upn  *string `json:"upn,omitempty"`
+	} `json:"exporter,omitempty"`
+	Format        *string `json:"format,omitempty"`
+	IgluVersion   *string `json:"iglu_version,omitempty"`
+	SchemaVersion *int    `json:"schema_version,omitempty"`
+	Selection     *struct {
+		GroupMembers   *bool     `json:"group_members,omitempty"`
+		Kinds          *[]string `json:"kinds,omitempty"`
+		Owner          *string   `json:"owner,omitempty"`
+		PolicyVersions *string   `json:"policy_versions,omitempty"`
+		Scoped         *bool     `json:"scoped,omitempty"`
+		Settings       *[]string `json:"settings,omitempty"`
+	} `json:"selection,omitempty"`
+}
+
 // CABundle Certificates of private CAs that igloos trust for internal registries (spec §9.1).
 type CABundle struct {
 	Certificates []CACertificate `json:"certificates"`
@@ -2950,6 +3037,48 @@ type ImpactNames struct {
 	Count int      `json:"count"`
 	Names []string `json:"names"`
 }
+
+// ImportValidation What a dry run of a configuration import found (spec §13.4).
+type ImportValidation struct {
+	// Id The kept bundle, for the import; absent when it could not be read.
+	Id *openapi_types.UUID `json:"id,omitempty"`
+
+	// Manifest A bundle's manifest, as it was signed.
+	Manifest BundleManifest `json:"manifest"`
+
+	// Mappings People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find.
+	Mappings []struct {
+		Ref    string                       `json:"ref"`
+		Type   ImportValidationMappingsType `json:"type"`
+		UsedBy []string                     `json:"used_by"`
+	} `json:"mappings"`
+	Objects []struct {
+		Action ImportValidationObjectsAction `json:"action"`
+		Kind   string                        `json:"kind"`
+		Name   string                        `json:"name"`
+		Path   string                        `json:"path"`
+	} `json:"objects"`
+
+	// Problems What stops the import.
+	Problems []string `json:"problems"`
+
+	// Redacted Sensitive settings the bundle could not carry, to fill in on import.
+	Redacted  []string `json:"redacted"`
+	Signature struct {
+		KeyId  *string                         `json:"key_id,omitempty"`
+		Status ImportValidationSignatureStatus `json:"status"`
+	} `json:"signature"`
+	Warnings []string `json:"warnings"`
+}
+
+// ImportValidationMappingsType defines model for ImportValidation.Mappings.Type.
+type ImportValidationMappingsType string
+
+// ImportValidationObjectsAction defines model for ImportValidation.Objects.Action.
+type ImportValidationObjectsAction string
+
+// ImportValidationSignatureStatus defines model for ImportValidation.Signature.Status.
+type ImportValidationSignatureStatus string
 
 // LiveHeader defines model for LiveHeader.
 type LiveHeader struct {
@@ -5860,6 +5989,9 @@ type ServerInterface interface {
 	// StreamWorkspaceLogs Read a running igloo's own logs, as a session with a reason.
 	// (POST /api/admin/igloos/{id}/workspace-logs)
 	StreamWorkspaceLogs(w http.ResponseWriter, r *http.Request, id IglooId)
+	// ValidateConfigImport Check a configuration bundle before importing it.
+	// (POST /api/admin/import/validate)
+	ValidateConfigImport(w http.ResponseWriter, r *http.Request)
 	// GetLiveSocket The live operations console's WebSocket.
 	// (GET /api/admin/live)
 	GetLiveSocket(w http.ResponseWriter, r *http.Request)
@@ -8713,6 +8845,20 @@ func (siw *ServerInterfaceWrapper) StreamWorkspaceLogs(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StreamWorkspaceLogs(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ValidateConfigImport operation middleware
+func (siw *ServerInterfaceWrapper) ValidateConfigImport(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ValidateConfigImport(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13426,6 +13572,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit", wrapper.ListAuditEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit/export", wrapper.ExportAuditEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/export", wrapper.ExportConfig)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/import/validate", wrapper.ValidateConfigImport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/{slug}/export", wrapper.ExportSettingsCategory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies/{slug}/export", wrapper.ExportPolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{slug}/export", wrapper.ExportGroup)
@@ -18043,6 +18190,70 @@ func (response StreamWorkspaceLogs409JSONResponse) VisitStreamWorkspaceLogsRespo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateConfigImportRequestObject struct {
+	Body io.Reader
+}
+
+type ValidateConfigImportResponseObject interface {
+	VisitValidateConfigImportResponse(w http.ResponseWriter) error
+}
+
+type ValidateConfigImport200JSONResponse ImportValidation
+
+func (response ValidateConfigImport200JSONResponse) VisitValidateConfigImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateConfigImport401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ValidateConfigImport401JSONResponse) VisitValidateConfigImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateConfigImport403JSONResponse Error
+
+func (response ValidateConfigImport403JSONResponse) VisitValidateConfigImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateConfigImport413JSONResponse Error
+
+func (response ValidateConfigImport413JSONResponse) VisitValidateConfigImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -27242,6 +27453,9 @@ type StrictServerInterface interface {
 	// StreamWorkspaceLogs Read a running igloo's own logs, as a session with a reason.
 	// (POST /api/admin/igloos/{id}/workspace-logs)
 	StreamWorkspaceLogs(ctx context.Context, request StreamWorkspaceLogsRequestObject) (StreamWorkspaceLogsResponseObject, error)
+	// ValidateConfigImport Check a configuration bundle before importing it.
+	// (POST /api/admin/import/validate)
+	ValidateConfigImport(ctx context.Context, request ValidateConfigImportRequestObject) (ValidateConfigImportResponseObject, error)
 	// GetLiveSocket The live operations console's WebSocket.
 	// (GET /api/admin/live)
 	GetLiveSocket(ctx context.Context, request GetLiveSocketRequestObject) (GetLiveSocketResponseObject, error)
@@ -29242,6 +29456,32 @@ func (sh *strictHandler) StreamWorkspaceLogs(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StreamWorkspaceLogsResponseObject); ok {
 		if err := validResponse.VisitStreamWorkspaceLogsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ValidateConfigImport operation middleware
+func (sh *strictHandler) ValidateConfigImport(w http.ResponseWriter, r *http.Request) {
+	var request ValidateConfigImportRequestObject
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ValidateConfigImport(ctx, request.(ValidateConfigImportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ValidateConfigImport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ValidateConfigImportResponseObject); ok {
+		if err := validResponse.VisitValidateConfigImportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

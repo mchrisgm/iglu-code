@@ -1,0 +1,509 @@
+package configio
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"path"
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"go.yaml.in/yaml/v3"
+
+	"github.com/mchrisgm/iglu-code/internal/registry"
+	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// folders maps a bundle's folders to the kind of object each file holds.
+var folders = map[string]string{"settings": "settings", "policies": "policies", "groups": "groups", "roles": "roles",
+	"role-assignments": "role_assignments", "egress-sets": "egress_sets", "package-registries": "package_registries",
+	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "templates": "templates",
+	"access-reviews": "access_reviews", "igloos": "igloos", "presets": "presets"}
+
+// kept are the kinds mirror mode never deletes: settings always have a
+// value, templates are built images, and igloos carry disks (spec §13.4:
+// imports never touch igloo disks).
+var kept = []string{"settings", "templates", "igloos", "presets"}
+
+// Signature says whether a bundle can be trusted: "trusted" is signed by one
+// of Iglu's own keys, "foreign" by a key Iglu does not hold, and "unsigned"
+// has no signature that matches its manifest.
+type Signature struct {
+	Status string `json:"status"`
+	KeyID  string `json:"key_id,omitempty"`
+}
+
+// ObjectDiff is one object of a bundle against what Iglu holds now. Action
+// is create, update, unchanged, or delete (only with mirror mode).
+type ObjectDiff struct {
+	Path   string `json:"path"`
+	Kind   string `json:"kind"`
+	Name   string `json:"name"`
+	Action string `json:"action"`
+}
+
+// Mapping is an external reference Iglu cannot find: a person by UPN, an
+// Entra group ("microsoft") or a GitHub team ("github"). The admin chooses a
+// replacement on import.
+type Mapping struct {
+	Type   string   `json:"type"`
+	Ref    string   `json:"ref"`
+	UsedBy []string `json:"used_by"`
+}
+
+// Validation is what a dry run found in a bundle (spec §13.4 steps 2 to 4).
+// Problems stop the import; warnings need the admin to read them.
+type Validation struct {
+	ID        string       `json:"id,omitempty"`
+	Signature Signature    `json:"signature"`
+	Manifest  Manifest     `json:"manifest"`
+	Problems  []string     `json:"problems"`
+	Warnings  []string     `json:"warnings"`
+	Objects   []ObjectDiff `json:"objects"`
+	Mappings  []Mapping    `json:"mappings"`
+	// Redacted are sensitive settings the bundle could not carry; the admin
+	// fills them in or they keep their value here.
+	Redacted []string `json:"redacted"`
+}
+
+// object is one file of a bundle, read into its type.
+type object struct {
+	kind, path string // path without its extension
+	value      any
+	generic    any // the same file as plain maps, for the diff
+}
+
+// Validate reads a bundle without changing anything: its signature, schema
+// version and files, the references between objects and to people and
+// provider groups, and a diff per object against Iglu's configuration now.
+// It keeps the bundle and its findings in config_imports, so the import that
+// follows names them by ID.
+func (e *Exporter) Validate(ctx context.Context, bundle []byte, by string) (Validation, error) {
+	v := Validation{Problems: []string{}, Warnings: []string{}, Objects: []ObjectDiff{}, Mappings: []Mapping{}, Redacted: []string{}}
+	m, files, signed, err := Read(bundle)
+	if err != nil {
+		v.Problems = append(v.Problems, strings.TrimPrefix(err.Error(), "configio: "))
+		return v, nil // nothing to keep: an unreadable bundle cannot be imported
+	}
+	v.Manifest = m
+	q := store.New(e.Pool)
+	v.Signature = Signature{Status: "unsigned"}
+	if signed {
+		v.Signature = Signature{Status: "foreign", KeyID: m.Signature.KeyID}
+		known, err := q.SigningKeyKnown(ctx, m.Signature.KeyID)
+		if err != nil {
+			return v, fmt.Errorf("configio: signing key: %w", err)
+		}
+		if known {
+			v.Signature.Status = "trusted"
+		}
+	}
+	switch v.Signature.Status {
+	case "foreign":
+		v.Warnings = append(v.Warnings, "This bundle is signed by a key this Iglu does not hold. Import it only if you know where it came from.")
+	case "unsigned":
+		v.Warnings = append(v.Warnings, "This bundle is not signed, or its signature does not match. Import it only if you know where it came from.")
+	}
+	if m.SchemaVersion != SchemaVersion {
+		v.Problems = append(v.Problems, fmt.Sprintf("The bundle uses schema version %d; this Iglu reads version %d.", m.SchemaVersion, SchemaVersion))
+		return v, nil
+	}
+	objects, problems := decode(m, files)
+	v.Problems = append(v.Problems, problems...)
+	if len(problems) == 0 {
+		if err := e.check(ctx, &v, objects); err != nil {
+			return v, err
+		}
+		if err := e.diff(ctx, &v, m, objects); err != nil {
+			return v, err
+		}
+	}
+	manifest, err := json.Marshal(m)
+	if err != nil {
+		return v, err
+	}
+	found, err := json.Marshal(v)
+	if err != nil {
+		return v, err
+	}
+	var who pgtype.UUID
+	if by != "" {
+		if err := who.Scan(by); err != nil {
+			return v, fmt.Errorf("configio: validate: %w", err)
+		}
+	}
+	id, err := q.InsertConfigImport(ctx, store.InsertConfigImportParams{Bundle: bundle, ManifestJson: manifest, DiffJson: found, CreatedBy: who})
+	if err != nil {
+		return v, fmt.Errorf("configio: validate: %w", err)
+	}
+	v.ID = id.String()
+	return v, nil
+}
+
+// newObject gives a fresh value of the type a kind's files hold.
+func newObject(kind string) any {
+	switch kind {
+	case "settings":
+		return &settingsFile{}
+	case "policies":
+		return &policyFile{}
+	case "groups":
+		return &groupFile{}
+	case "roles":
+		return &roleFile{}
+	case "role_assignments":
+		return &assignmentsFile{}
+	case "egress_sets":
+		return &egressSetFile{}
+	case "package_registries":
+		return &registryFile{}
+	case "package_profiles":
+		return &profileFile{}
+	case "ca_bundles":
+		return &caBundleFile{}
+	case "secrets":
+		return &secretFile{}
+	case "templates":
+		return &templateFile{}
+	case "access_reviews":
+		return &accessReviewFile{}
+	case "igloos":
+		return &iglooFile{}
+	case "presets":
+		return &presetFile{}
+	}
+	return nil
+}
+
+// decode reads every file of a bundle into its type, refusing unknown
+// folders and fields, so nothing in a bundle is silently ignored.
+func decode(m Manifest, files map[string][]byte) ([]object, []string) {
+	var out []object
+	var problems []string
+	ext := "." + m.Format
+	for _, f := range m.Files {
+		name := strings.TrimSuffix(f.Path, ext)
+		kind := folders[strings.SplitN(name, "/", 2)[0]]
+		if kind == "" || name == f.Path || !strings.Contains(name, "/") {
+			problems = append(problems, fmt.Sprintf("%s is not a file this Iglu knows how to import.", f.Path))
+			continue
+		}
+		if !selected(m.Selection, kind) {
+			problems = append(problems, fmt.Sprintf("%s is not part of what the manifest says the bundle holds.", f.Path))
+			continue
+		}
+		o := object{kind: kind, path: name, value: newObject(kind)}
+		body := files[f.Path]
+		var err error
+		if m.Format == "json" {
+			d := json.NewDecoder(bytes.NewReader(body))
+			d.DisallowUnknownFields()
+			if err = d.Decode(o.value); err == nil {
+				err = json.Unmarshal(body, &o.generic)
+			}
+		} else {
+			d := yaml.NewDecoder(bytes.NewReader(body))
+			d.KnownFields(true)
+			if err = d.Decode(o.value); err == nil {
+				err = yaml.Unmarshal(body, &o.generic)
+			}
+		}
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("%s could not be read: %v", f.Path, err))
+			continue
+		}
+		out = append(out, o)
+	}
+	return out, problems
+}
+
+// selected says whether a selection holds a kind of file.
+func selected(sel Selection, kind string) bool {
+	switch kind {
+	case "settings":
+		return len(sel.Settings) > 0
+	case "presets":
+		kind = "igloos"
+	}
+	return slices.Contains(sel.Kinds, kind)
+}
+
+// reference is one object naming another, by slug or by an external name.
+type reference struct{ kind, ref string }
+
+// references lists what an object names: other objects by slug or id, and
+// people ("user") and provider groups ("microsoft", "github") as they are.
+func references(o object) []reference {
+	var out []reference
+	add := func(kind string, refs ...string) {
+		for _, r := range refs {
+			if r != "" {
+				out = append(out, reference{kind, r})
+			}
+		}
+	}
+	switch f := o.value.(type) {
+	case *groupFile:
+		add("user", f.Owners...)
+		add("groups", f.Parents...)
+		add("policies", f.Policies...)
+		for _, l := range f.ExternalLinks {
+			add(l.Provider, l.Ref)
+		}
+		for _, m := range f.Members {
+			add("user", m.UPN)
+		}
+	case *roleFile:
+		add("roles", f.Parents...)
+	case *assignmentsFile:
+		add("roles", f.Role)
+		for _, a := range f.Assignments {
+			add("user", a.User)
+			add("groups", a.Group)
+			add("microsoft", a.EntraGroup)
+			add("groups", a.Scope.Groups...)
+		}
+	case *egressSetFile:
+		add("user", f.Owner)
+	case *registryFile:
+		add("ca_bundles", f.CABundle)
+	case *secretFile:
+		add("user", f.Owner)
+	case *accessReviewFile:
+		add("groups", f.Groups...)
+		add("user", f.Reviewers...)
+	case *iglooFile:
+		add("user", f.Owner)
+		add("templates", f.Template)
+		if f.Network != nil {
+			add("egress_sets", f.Network.EgressSets...)
+		}
+		if f.Packages != nil {
+			add("package_profiles", f.Packages.Profiles...)
+		}
+		add("secrets", f.Secrets...)
+	case *presetFile:
+		add("user", f.Owner)
+		add("templates", f.Template)
+	}
+	return out
+}
+
+// slugOf is the slug or id a file names its object by: the last part of its path.
+func slugOf(p string) string { return path.Base(p) }
+
+// check finds broken references, unknown settings and permissions, and
+// external references to map.
+func (e *Exporter) check(ctx context.Context, v *Validation, objects []object) error {
+	have, err := e.current(ctx)
+	if err != nil {
+		return err
+	}
+	for _, o := range objects {
+		if have[o.kind] == nil {
+			have[o.kind] = map[string]bool{}
+		}
+		have[o.kind][slugOf(o.path)] = true
+	}
+	r, err := e.refs(ctx)
+	if err != nil {
+		return err
+	}
+	people := map[string]bool{}
+	for _, upn := range r.people {
+		people[strings.ToLower(upn)] = true
+	}
+	seen, err := store.New(e.Pool).KnownExternalGroups(ctx)
+	if err != nil {
+		return fmt.Errorf("configio: external groups: %w", err)
+	}
+	external := map[reference]bool{}
+	for _, g := range seen {
+		external[reference{g.Provider, g.Ref}] = true
+	}
+	mappings := map[reference]*Mapping{}
+	var order []reference
+	for _, o := range objects {
+		for _, ref := range references(o) {
+			switch ref.kind {
+			case "user", "microsoft", "github":
+				key := ref
+				if ref.kind == "user" {
+					key.ref = strings.ToLower(ref.ref)
+					if people[key.ref] {
+						continue
+					}
+				} else if external[ref] {
+					continue
+				}
+				mp := mappings[key]
+				if mp == nil {
+					mp = &Mapping{Type: ref.kind, Ref: ref.ref}
+					mappings[key] = mp
+					order = append(order, key)
+				}
+				if !slices.Contains(mp.UsedBy, o.path) {
+					mp.UsedBy = append(mp.UsedBy, o.path)
+				}
+			default:
+				if !have[ref.kind][ref.ref] {
+					v.Problems = append(v.Problems, fmt.Sprintf("%s refers to %s %q, which is neither in the bundle nor in this Iglu.",
+						o.path, strings.ReplaceAll(ref.kind, "_", " "), ref.ref))
+				}
+			}
+		}
+		switch f := o.value.(type) {
+		case *settingsFile:
+			for _, key := range slices.Sorted(maps.Keys(f.Settings)) {
+				def, ok := registry.Lookup(key)
+				switch {
+				case !ok:
+					v.Problems = append(v.Problems, fmt.Sprintf("%s holds the setting %s, which this Iglu does not have.", o.path, key))
+				case f.Settings[key] == Redacted:
+					if def.Sensitive {
+						v.Redacted = append(v.Redacted, key)
+					}
+				}
+			}
+		case *roleFile:
+			for _, p := range f.Permissions {
+				if _, ok := roles.Lookup(roles.Permission(p)); !ok {
+					v.Problems = append(v.Problems, fmt.Sprintf("%s grants the permission %s, which this Iglu does not have.", o.path, p))
+				}
+			}
+		}
+	}
+	for _, k := range order {
+		v.Mappings = append(v.Mappings, *mappings[k])
+	}
+	return nil
+}
+
+// current is the slug or id of every object Iglu holds now, by kind.
+func (e *Exporter) current(ctx context.Context) (map[string]map[string]bool, error) {
+	files, err := e.files(ctx, Selection{Kinds: slices.DeleteFunc(slices.Clone(Kinds), func(k string) bool { return k == "igloos" })}, "", nil)
+	if err != nil {
+		return nil, err
+	}
+	have := map[string]map[string]bool{}
+	for _, f := range files {
+		if have[f.kind] == nil {
+			have[f.kind] = map[string]bool{}
+		}
+		have[f.kind][slugOf(f.path)] = true
+	}
+	return have, nil
+}
+
+// volatile are fields that differ between environments without being a
+// change: a policy's version number and history are this Iglu's own.
+var volatile = map[string][]string{"policies": {"version", "versions"}}
+
+// diff compares each object with Iglu's configuration now. Objects Iglu has
+// but the bundle lacks are listed as deletes, which only mirror mode
+// applies; a scoped or personal bundle holds only part of a kind, so it
+// lists none.
+func (e *Exporter) diff(ctx context.Context, v *Validation, m Manifest, objects []object) error {
+	sel, err := check(m.Selection)
+	if err != nil {
+		v.Problems = append(v.Problems, "The manifest's selection: "+strings.TrimPrefix(err.Error(), "configio: "))
+		return nil
+	}
+	now, err := e.files(ctx, sel, sel.Owner, nil)
+	if err != nil {
+		return err
+	}
+	here := map[string]object{}
+	for _, f := range now {
+		var generic any
+		b, err := encode("json", f.object)
+		if err == nil {
+			err = json.Unmarshal(b, &generic)
+		}
+		if err != nil {
+			return fmt.Errorf("configio: %s: %w", f.path, err)
+		}
+		here[f.path] = object{kind: f.kind, path: f.path, generic: generic}
+	}
+	inBundle := map[string]bool{}
+	for _, o := range objects {
+		inBundle[o.path] = true
+		d := ObjectDiff{Path: o.path, Kind: o.kind, Name: nameOf(o), Action: "create"}
+		if h, ok := here[o.path]; ok {
+			d.Action = "update"
+			if same(o.kind, o.generic, h.generic) {
+				d.Action = "unchanged"
+			}
+		}
+		v.Objects = append(v.Objects, d)
+	}
+	if m.Selection.Scoped || m.Selection.Owner != "" {
+		return nil
+	}
+	for _, f := range now {
+		if !inBundle[f.path] && !slices.Contains(kept, f.kind) {
+			v.Objects = append(v.Objects, ObjectDiff{Path: f.path, Kind: f.kind, Name: nameOf(here[f.path]), Action: "delete"})
+		}
+	}
+	return nil
+}
+
+// same compares two files as plain values, so YAML and JSON, key order and
+// number types do not count, nor a kind's volatile fields.
+func same(kind string, a, b any) bool {
+	return reflect.DeepEqual(plain(kind, a), plain(kind, b))
+}
+
+func plain(kind string, v any) any {
+	b, err := json.Marshal(normal(v))
+	if err != nil {
+		return v
+	}
+	var out any
+	_ = json.Unmarshal(b, &out)
+	if m, ok := out.(map[string]any); ok {
+		for _, k := range volatile[kind] {
+			delete(m, k)
+		}
+	}
+	return out
+}
+
+// normal turns YAML's map[any]any, if any, into JSON's map[string]any.
+func normal(v any) any {
+	switch t := v.(type) {
+	case map[any]any:
+		m := make(map[string]any, len(t))
+		for k, x := range t {
+			m[fmt.Sprint(k)] = normal(x)
+		}
+		return m
+	case map[string]any:
+		for k, x := range t {
+			t[k] = normal(x)
+		}
+	case []any:
+		for i, x := range t {
+			t[i] = normal(x)
+		}
+	}
+	return v
+}
+
+// nameOf is how the diff names an object: its name, a role's assignments
+// by the role, else its slug.
+func nameOf(o object) string {
+	if m, ok := o.generic.(map[string]any); ok {
+		for _, k := range []string{"name", "role"} {
+			if s, ok := m[k].(string); ok && s != "" {
+				return s
+			}
+		}
+	}
+	return slugOf(o.path)
+}
