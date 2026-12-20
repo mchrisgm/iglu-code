@@ -56,10 +56,10 @@ type Problem struct{ Code, Message string }
 func (p *Problem) Error() string { return "groups: " + p.Code + ": " + p.Message }
 
 // Service reads and changes groups.
-type Service struct{ pool *pgxpool.Pool }
+type Service struct{ pool *store.DB }
 
 // New returns a Service on pool.
-func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+func New(pool *pgxpool.Pool) *Service { return &Service{pool: store.Route(pool)} }
 
 // Everyone is the built-in group that holds every person (spec §5.1).
 const Everyone = "Everyone"
