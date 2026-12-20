@@ -189,22 +189,48 @@ type Object struct {
 }
 
 // The types of a bundle's files, for the import that applies them.
-type (
-	SettingsFile     = settingsFile
-	PolicyFile       = policyFile
-	GroupFile        = groupFile
-	GroupLink        = groupLink
-	RoleFile         = roleFile
-	AssignmentsFile  = assignmentsFile
-	AssignmentEntry  = assignment
-	EgressSetFile    = egressSetFile
-	RegistryFile     = registryFile
-	ProfileFile      = profileFile
-	CABundleFile     = caBundleFile
-	SecretFile       = secretFile
-	TemplateFile     = templateFile
-	AccessReviewFile = accessReviewFile
-)
+
+// SettingsFile is a bundle's settingsFile.
+type SettingsFile = settingsFile
+
+// PolicyFile is a bundle's policyFile.
+type PolicyFile = policyFile
+
+// GroupFile is a bundle's groupFile.
+type GroupFile = groupFile
+
+// GroupLink is a bundle's groupLink.
+type GroupLink = groupLink
+
+// RoleFile is a bundle's roleFile.
+type RoleFile = roleFile
+
+// AssignmentsFile is a bundle's assignmentsFile.
+type AssignmentsFile = assignmentsFile
+
+// AssignmentEntry is a bundle's assignment.
+type AssignmentEntry = assignment
+
+// EgressSetFile is a bundle's egressSetFile.
+type EgressSetFile = egressSetFile
+
+// RegistryFile is a bundle's registryFile.
+type RegistryFile = registryFile
+
+// ProfileFile is a bundle's profileFile.
+type ProfileFile = profileFile
+
+// CABundleFile is a bundle's caBundleFile.
+type CABundleFile = caBundleFile
+
+// SecretFile is a bundle's secretFile.
+type SecretFile = secretFile
+
+// TemplateFile is a bundle's templateFile.
+type TemplateFile = templateFile
+
+// AccessReviewFile is a bundle's accessReviewFile.
+type AccessReviewFile = accessReviewFile
 
 // IDs are the ids of the objects a bundle names by slug, by kind and slug
 // (policies, groups, roles), and people's ids by UPN in lower case.

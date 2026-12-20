@@ -252,7 +252,9 @@ func TestAnImportMapsPeopleAndMirrorsTheBundle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.ContainsFunc(all, func(a roles.Assignment) bool { return a.RoleID == lead.Id.String() && a.PrincipalID == idOf("Pete Park") }) {
+	if !slices.ContainsFunc(all, func(a roles.Assignment) bool {
+		return a.RoleID == lead.Id.String() && a.PrincipalID == idOf("Pete Park")
+	}) {
 		t.Fatalf("Pete holds the role in Nina's place: %+v", all)
 	}
 	names := map[string]bool{}
