@@ -30,7 +30,8 @@ A registry that a profile uses, as an entry or an npm scope, cannot be deleted.
 ## CA bundles
 
 A CA bundle holds the certificates of the firm's private CAs, so igloos can trust an
-internal registry. Manage bundles with `/api/admin/ca-bundles`, with the same
+internal registry. Manage bundles in **Admin → CA bundles**, or with
+`/api/admin/ca-bundles`, with the same
 permissions as registries; changes are audited as `ca_bundle.create`, `.change` or
 `.delete`, with the certificates' SHA-256 fingerprints.
 
@@ -43,7 +44,9 @@ permissions as registries; changes are audited as `ca_bundle.create`, `.change` 
 
 The answer lists each certificate's subject, issuer, dates, fingerprint and whether it
 says it is a CA. Iglu accepts an expired certificate, and one that is not a CA, so
-check those. A bundle a registry points at cannot be deleted.
+check those: the pages mark them **Expired**, **Expires soon** (within 30 days) and
+**Not a CA**. A registry's page has a **CA bundle** choice. A bundle a registry
+points at cannot be deleted.
 
 An igloo trusts the bundles of the enabled registries its profiles use: see
 [the files a profile writes](#the-files-a-profile-writes).
