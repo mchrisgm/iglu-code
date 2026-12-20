@@ -317,3 +317,8 @@ UPDATE templates t SET vuln_summary_json = @summary, scanned_at = now(),
 FROM (SELECT status FROM templates WHERE id = @id AND version = @version FOR UPDATE) was
 WHERE t.id = @id AND t.version = @version
 RETURNING was.status AS was;
+
+-- name: IglooOfAgent :one
+-- The igloo whose agent calls from @ip with the token whose hash is
+-- @token_hash (spec §12.3: the agent's bearer token on every call to Iglu).
+SELECT id FROM igloos WHERE ip = @ip AND agent_token_hash = @token_hash;

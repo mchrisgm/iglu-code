@@ -4705,3 +4705,21 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **Mock**: no igloo has runtimes installed until 20e, so the usage sections show their
   empty states; a Go test covers the queries with installed runtimes.
 
+## D-420: Serving the runtime store to igloos (§12.22)
+
+- **Pull over the internal listener**, as the spec says: the agent fetches
+  `GET /internal/runtimes/{sha256}` rather than Iglu pushing the file to the agent.
+- **Who may download**: the agent's own token (the one enrolment returns for calls to
+  Iglu, kept only as `igloos.agent_token_hash`), from the address of the igloo that
+  holds it. This is the first agent-to-Iglu call after enrolment; the control token,
+  which Iglu presents to the agent, does not work here.
+- **What is served**: artifacts of published versions that are not blocked, looked up
+  by SHA-256, and only where the stored ref is itself a bare SHA-256, so no path from
+  the database is ever joined unchecked. Whether this igloo's policy allows the version
+  is decided by Iglu when it tells the agent what to install (20e3), not here: the
+  artifacts are not secret, and an agent that asks for another version gains nothing
+  it could not get from upstream.
+- **Logs, not audit**: each download is logged with `event=runtime.download` and the
+  igloo; the install itself is audited at apply time (spec: rollouts and per-igloo
+  upgrades are audited).
+

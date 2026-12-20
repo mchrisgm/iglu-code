@@ -494,7 +494,15 @@ func run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		_, internalHandler := internalapi.New(iglooRecords)
+		internalSrv, internalHandler := internalapi.New(iglooRecords)
+		runtimeStore := runtimes.New(pool)
+		internalSrv.Artifact = func(ctx context.Context, sha256 string) (string, error) {
+			var dir string
+			if err := config.Decode("runtimes.store_dir", &dir); err != nil {
+				return "", err
+			}
+			return runtimeStore.Artifact(ctx, dir, sha256)
+		}
 		go func() {
 			if err := serve(ctx, internal, internalHandler); err != nil {
 				slog.Error("the internal listener stopped", "error", err.Error())

@@ -231,6 +231,21 @@ func (q *Queries) Runtimes(ctx context.Context) ([]RuntimesRow, error) {
 	return items, nil
 }
 
+const servableRuntime = `-- name: ServableRuntime :one
+SELECT artifact_ref FROM runtimes
+WHERE sha256 = $1 AND published_at IS NOT NULL AND status <> 'blocked'
+LIMIT 1
+`
+
+// The stored artifact with this SHA-256 that igloos may install: published
+// and not blocked (spec §12.22).
+func (q *Queries) ServableRuntime(ctx context.Context, sha256 string) (string, error) {
+	row := q.db.QueryRow(ctx, servableRuntime, sha256)
+	var artifact_ref string
+	err := row.Scan(&artifact_ref)
+	return artifact_ref, err
+}
+
 const setRuntimeStatus = `-- name: SetRuntimeStatus :one
 UPDATE runtimes r SET status = $1,
     published_at = CASE WHEN r.published_at IS NULL AND $1 IN ('current', 'supported') THEN now() ELSE r.published_at END,

@@ -1717,6 +1717,42 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /internal/runtimes/{sha256}:
+    get:
+      operationId: getRuntimeArtifact
+      summary: An igloo's agent downloads a runtime artifact from the runtime store.
+      description: |
+        Served only on the internal listener, like enrolment (spec §12.22:
+        the runtime store is served to igloos on the internal listener). The
+        agent sends its token as a bearer token, from its igloo's address;
+        anything else is a bare 403. Only artifacts of published versions
+        that are not blocked are served, by their SHA-256, which the agent
+        checks again after downloading.
+      tags: [internal]
+      security: []
+      parameters:
+        - name: sha256
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9a-f]{64}$"
+      responses:
+        "200":
+          description: The artifact.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/orphans:
     get:
       operationId: listIglooOrphans

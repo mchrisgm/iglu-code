@@ -241,3 +241,21 @@ func RegisterTemplate(ctx context.Context, pool *pgxpool.Pool, t Template, enrol
 		PackageManifestJson: manifest, SbomRef: sbomRef, SbomJson: t.SBOM,
 	})
 }
+
+// AgentAt returns the igloo whose agent calls from source with token, or ""
+// when none does. Every call an agent makes to Iglu after enrolling carries
+// its token (spec §12.3), and the address must be its igloo's.
+func (s *Service) AgentAt(ctx context.Context, source netip.Addr, token string) (string, error) {
+	if token == "" || !source.IsValid() {
+		return "", nil
+	}
+	src := source.Unmap()
+	id, err := store.New(s.pool).IglooOfAgent(ctx, store.IglooOfAgentParams{Ip: &src, TokenHash: keyHash(token)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("igloos: agent at %s: %w", src, err)
+	}
+	return id.String(), nil
+}

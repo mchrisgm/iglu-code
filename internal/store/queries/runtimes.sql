@@ -63,3 +63,10 @@ WHERE r.status IN ('deprecated', 'blocked')
   AND (@everywhere::bool OR u.cost_centre = ANY(@cost_centres::text[])
        OR EXISTS (SELECT 1 FROM member_groups_of(u.id) AS m WHERE m = ANY(@groups::uuid[])))
 ORDER BY r.status = 'blocked' DESC, ir.lang, ir.version, u.display_name, i.name;
+
+-- name: ServableRuntime :one
+-- The stored artifact with this SHA-256 that igloos may install: published
+-- and not blocked (spec §12.22).
+SELECT artifact_ref FROM runtimes
+WHERE sha256 = @sha256 AND published_at IS NOT NULL AND status <> 'blocked'
+LIMIT 1;

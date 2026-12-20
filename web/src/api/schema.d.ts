@@ -1132,6 +1132,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/runtimes/{sha256}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An igloo's agent downloads a runtime artifact from the runtime store.
+         * @description Served only on the internal listener, like enrolment (spec §12.22:
+         *     the runtime store is served to igloos on the internal listener). The
+         *     agent sends its token as a bearer token, from its igloo's address;
+         *     anything else is a bare 403. Only artifacts of published versions
+         *     that are not blocked are served, by their SHA-256, which the agent
+         *     checks again after downloading.
+         */
+        get: operations["getRuntimeArtifact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/igloos/orphans": {
         parameters: {
             query?: never;
@@ -5656,6 +5681,32 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getRuntimeArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sha256: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The artifact. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };

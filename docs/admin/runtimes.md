@@ -144,6 +144,17 @@ timeout long enough for large artifacts.
 | `runtimes.store_dir` (`RUNTIME_STORE_DIR`) | empty | The folder that holds the runtime store. Put it on encrypted storage. Nothing can be imported while it is empty. |
 | `runtimes.download_hosts` | the upstream hosts of the seven languages and the tools | The only hosts imports download from, redirects included. Add the firm's Artifactory to import through it. Changing the list is a four-eyes change. |
 
+## Serving igloos
+
+Igloos download runtimes from the store over the internal listener (`:8788` on the
+igloo subnet, HTTPS with Iglu's internal CA), never from the internet:
+`GET /internal/runtimes/<sha256>`. The igloo's agent sends the token it got at
+enrolment, from its igloo's own address; any other caller gets a bare 403. Only the
+artifacts of **published** versions that are not **blocked** are served, so an imported
+version reaches no igloo until someone publishes it, and blocking stops new installs at
+once. The agent checks the SHA-256 again after downloading. Downloads are logged
+(`runtime.download`) with the igloo.
+
 ## Checking for updates
 
 `POST /api/admin/runtimes/updates` (`settings.manage`) reads the upstream release

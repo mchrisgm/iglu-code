@@ -451,7 +451,11 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 20d | Admin Runtimes page and report | §12.22 | in progress (D-418) |
 | 20d1 | Admin → Runtimes: catalogue, check for updates, import, publish and block | §12.22 | in review |
 | 20d2 | Admin → Runtimes → Report: versions in use by group, deprecated and blocked use, 90-day end-of-life warning (D-419) | §12.22 | in review |
-| 20e | Install in igloos (`POST /runtimes/apply`, mise), Languages picker, Jupyter kernels | §12.22 | |
+| 20e | Install in igloos (`POST /runtimes/apply`, mise), Languages picker, Jupyter kernels | §12.22 | in progress (D-420) |
+| 20e1 | The runtime store served to enrolled agents on the internal listener | §12.22 | in review |
+| 20e2 | Agent `POST /runtimes/apply`: download, verify, unpack side by side, mise | §12.22 | |
+| 20e3 | Install at configure from policy defaults; the Languages picker in the dialog | §12.22 | |
+| 20e4 | Jupyter kernels for each Python and R version | §12.22 | |
 | 20f | Repo pins | §12.22 | |
 | 20g | Upgrades: staged patch rollout, opt-in minor upgrades, blocked grace | §12.22 | |
 | 21 | Workspace apps (JupyterLab, RStudio) | §12.15 | |

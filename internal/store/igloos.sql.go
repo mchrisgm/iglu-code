@@ -548,6 +548,24 @@ func (q *Queries) IglooByID(ctx context.Context, id pgtype.UUID) (Igloo, error) 
 	return i, err
 }
 
+const iglooOfAgent = `-- name: IglooOfAgent :one
+SELECT id FROM igloos WHERE ip = $1 AND agent_token_hash = $2
+`
+
+type IglooOfAgentParams struct {
+	Ip        *netip.Addr
+	TokenHash []byte
+}
+
+// The igloo whose agent calls from @ip with the token whose hash is
+// @token_hash (spec §12.3: the agent's bearer token on every call to Iglu).
+func (q *Queries) IglooOfAgent(ctx context.Context, arg IglooOfAgentParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, iglooOfAgent, arg.Ip, arg.TokenHash)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const iglooOrphans = `-- name: IglooOrphans :many
 SELECT vmid, node, name, tags, first_seen, last_seen FROM igloo_orphans ORDER BY vmid
 `
