@@ -4148,6 +4148,82 @@ with §18 (P2), which is what it serves.
   the API returns each certificate's subject, issuer, dates, fingerprint and CA flag
   so the page can show both.
 - **The audit record holds fingerprints**, not the PEM.
+- **3e2, installing bundles**: the bundles of the enabled registries a profile uses
+  (entries and npm scopes) become package files at
+  `/usr/local/share/ca-certificates/iglu/<bundle>-<n>.crt`, one certificate per file,
+  because `openssl rehash` reads only a file's first certificate (checked in Ubuntu
+  24.04's `update-ca-certificates`, which finds `.crt` files in subdirectories and
+  appends whole files to the bundle). They show in the profile preview like any file.
+- **The agent runs `update-ca-certificates --fresh`** when that directory changed, so a
+  removed certificate leaves no link behind, and restarts code-server so Node reads the
+  store again. It owns the directory and removes what it was not sent. It checks each
+  file is only parseable certificates before writing anything.
+- **Tools are pointed at the system store**, not at the bundle alone, so public
+  registries keep working where allowed: `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`,
+  `PIP_CERT`, `CURL_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, `CARGO_HTTP_CAINFO` in
+  `packages.env`, only when a bundle is written. apt, Go, .NET and R read the store
+  already; Java needs `ca-certificates-java` in the template.
+- **apply-config takes up to 4 MB** (was 64 KB), since one bundle may be 64 KB.
+- **3e3, the pages** follow the registries pages: a list, one bundle read-only until
+  Edit, the same save bar, step-up and delete dialog. The PEM is a monospace text area;
+  the server's refusal shows beside it. Each certificate shows its subject, issuer
+  ("itself" when self-signed), end date and fingerprint, with **Expired**, **Expires
+  soon** (30 days, a choice of ours) and **Not a CA** badges, because the server
+  accepts those (above). The registry form offers the bundles in a list with "None".
+- **The browser test's certificate is a committed `.crt` fixture**, self-signed with a
+  key that was thrown away; `.pem` stays ignored so no key is committed by mistake.
+- **3e4, test connection**: Iglu is the igloos' gateway (their traffic leaves through
+  its egress proxy), so "from the gateway path" means the server asks. One GET of a
+  known index address per package manager (table in `docs/admin/packages.md`); the
+  spec names pip's and npm's, the others are the cheapest address each protocol
+  defines, and the URL itself where none is cheap and standard.
+- **Guards**: `catalog.registries.manage` only (it makes Iglu send a request), no
+  credentials, no redirects followed (the status is reported), 10 s, the body never
+  read or returned, audited with the address and status. Registry addresses are
+  internal by design, so private addresses are not refused; the admin who may set the
+  address is the only one who may test it.
+- **TLS is checked by hand** after the handshake, so an untrusted certificate is
+  still described; the request then goes ahead only for a trusted host, as its tools
+  would. No step-up, like Check access: nothing changes.
+- **3e5, the apt signing key** is the apt option `signing_key`: one ASCII-armored
+  OpenPGP public key, at most 64 KB. The server and the agent both check it (armor,
+  CRC-24 checksum when present, a public-key packet first; a private key is refused).
+- **It is written as `/etc/apt/keyrings/iglu-<profile>.asc`, not `.gpg`** as the spec
+  shows: apt reads armored keys from `.asc` files, and the agent's JSON carries text,
+  not the binary `.gpg` form. The `iglu-*` name is kept.
+- **One key per profile, and each stanza trusts all of them** (`Signed-By` takes several
+  keyrings). Every key came from an admin, and this needs no mapping of keys to
+  registries when profiles merge. The agent removes an `iglu-*.asc` that was not sent
+  and leaves other packages' keys alone; nothing restarts, apt reads keys when it runs.
+
+## D-168: Key Vault secrets and personal secrets (§12.10)
+
+- **Row 4 splits in six**: 4a the secrets catalogue and its admin API; 4b the Key Vault
+  client and a fake vault for mock mode; 4c delivery to igloos (the dialog's choice,
+  `POST /apply-secrets`, the tmpfs file, refresh and the reconcile loop); 4d personal
+  secrets; 4e registry credentials on tmpfs; 4f the catalogue pages.
+- **The catalogue keeps names, never values.** `secrets_catalog` has the columns §12.10
+  lists plus `version` and timestamps. The API has no field for a value and the audit
+  record holds the name, vault name and variable only.
+- **The spec gives no classification scale for secrets.** They take the data sources'
+  scale (public, internal, confidential, restricted), default confidential, so one
+  word means the same everywhere.
+- **The variable must be safe to export.** `[A-Z][A-Z0-9_]{1,63}` as for personal
+  secrets, unique across the catalogue (two secrets under one variable would hide one
+  of them), and never a variable the igloo sets itself: the shell's own (`HOME`,
+  `PATH`...), the proxy and CA variables, the Go package variables, or anything under
+  `LD_`, `IGLU_`, `BASH_` or `XDG_`. A secret under one of those would break the igloo
+  or let a secret steer the loader.
+- **The vault name** follows Key Vault's rule for secret names: 1 to 127 letters,
+  digits and dashes.
+- **Permissions**: `catalog.secrets.manage` changes the catalogue, with the usual
+  step-up; `policies.read` reads it, as for the other catalogues. Deleting an entry is
+  not refused while a policy names it, because `secrets.secret_names` holds names and
+  globs: a name left behind matches nothing.
+- **Change approval**: §12.10 puts the catalogue under change approval. That is row 7's
+  work (D-201 on); these operations join its list of governed operations when both are
+  on main.
+- **A merged user's ownership moves** to the user kept, like egress sets.
 
 ## D-200: Migrations may land out of number order (§15.4, §27)
 

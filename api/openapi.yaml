@@ -2928,6 +2928,161 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/secrets:
+    get:
+      operationId: listCatalogSecrets
+      summary: List the secrets catalogue.
+      description: |
+        Needs `policies.read` for any part of the organisation. Each entry
+        names a Key Vault secret and the variable igloos get it under; Iglu
+        never stores or returns a value (spec §12.10). By name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The catalogue.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [secrets]
+                properties:
+                  secrets:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CatalogSecret"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createCatalogSecret
+      summary: Add a secret to the catalogue.
+      description: |
+        Needs `catalog.secrets.manage` and a sign-in from the last few
+        minutes. 422 `invalid` names the field in `details.field`; 409
+        `id_taken`, `name_taken` or `env_var_taken` when another entry has the
+        id, the name or the variable.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/CatalogSecretDraft"
+                - type: object
+                  required: [id]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes.
+      responses:
+        "201":
+          description: The entry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogSecret"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/secrets/{secret}:
+    get:
+      operationId: getCatalogSecret
+      summary: One catalogue entry.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: secret
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The entry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogSecret"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: changeCatalogSecret
+      summary: Replace a catalogue entry.
+      description: |
+        Needs `catalog.secrets.manage` and a sign-in from the last few
+        minutes. 409 `stale` when the entry changed since `version` was read;
+        422 and 409 as for create.
+      tags: [admin]
+      parameters:
+        - name: secret
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/CatalogSecretDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The entry's version when it was read.
+      responses:
+        "200":
+          description: The entry after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogSecret"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteCatalogSecret
+      summary: Remove a catalogue entry.
+      description: |
+        Needs `catalog.secrets.manage` and a sign-in from the last few
+        minutes. Policies name secrets by name or pattern, so a name left in a
+        policy matches nothing.
+      tags: [admin]
+      parameters:
+        - name: secret
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/package-registries:
     get:
       operationId: listPackageRegistries
@@ -2989,6 +3144,36 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/package-registries/{registry}/test:
+    post:
+      operationId: testPackageRegistry
+      summary: Test a registry's connection.
+      description: |
+        Needs `catalog.registries.manage`; no recent sign-in, because it changes
+        nothing. Iglu, the igloos' gateway, asks the registry's index for a known
+        address (pip `pip/`, npm `-/ping`, cargo `config.json`, …), without
+        credentials and without following redirects, trusting the system CAs
+        and the registry's CA bundle. Audited as `package_registry.test`.
+      tags: [admin]
+      parameters:
+        - name: registry
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: What the test found; a failed test is still a 200.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistryTest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/admin/package-registries/{registry}:
     get:
@@ -6308,6 +6493,102 @@ components:
         notes:
           type: string
           maxLength: 2000
+    CatalogSecret:
+      type: object
+      description: A Key Vault secret Iglu may hand to igloos, by name only (spec §12.10).
+      required: [id, name, description, keyvault_secret_name, env_var, owner, owner_name, classification, version, updated_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        keyvault_secret_name:
+          type: string
+        env_var:
+          type: string
+          description: The environment variable igloos get the value under.
+        owner:
+          type: string
+          description: The user id of the person answerable for the secret; empty for none.
+        owner_name:
+          type: string
+        classification:
+          $ref: "#/components/schemas/SecretClassification"
+        version:
+          type: integer
+        updated_at:
+          type: string
+          format: date-time
+    SecretClassification:
+      type: string
+      enum: [public, internal, confidential, restricted]
+      x-enum-varnames: [SecretPublic, SecretInternal, SecretConfidential, SecretRestricted]
+    CatalogSecretDraft:
+      type: object
+      required: [name, keyvault_secret_name, env_var]
+      properties:
+        name:
+          type: string
+          description: 1 to 100 characters, unique whatever the case.
+        description:
+          type: string
+          maxLength: 2000
+        keyvault_secret_name:
+          type: string
+          description: 1 to 127 letters, digits and dashes, as Key Vault names secrets.
+        env_var:
+          type: string
+          description: 2 to 64 capital letters, digits and underscores; not one the igloo sets itself.
+        owner:
+          type: string
+          description: A user id; empty or absent for none.
+        classification:
+          $ref: "#/components/schemas/SecretClassification"
+    RegistryTest:
+      type: object
+      description: What test connection found (spec §9.1).
+      required: [url, reachable, status, latency_ms, error]
+      properties:
+        url:
+          type: string
+          description: The address asked for.
+        reachable:
+          type: boolean
+          description: The registry answered over HTTP.
+        status:
+          type: integer
+          description: The HTTP status, 0 when there was no answer.
+        latency_ms:
+          type: integer
+        error:
+          type: string
+          description: Why there was no answer; empty when there was one.
+        tls:
+          $ref: "#/components/schemas/RegistryTLS"
+    RegistryTLS:
+      type: object
+      description: The registry's certificate, absent over plain http.
+      required: [version, cipher, subject, issuer, not_after, verified, problem]
+      properties:
+        version:
+          type: string
+        cipher:
+          type: string
+        subject:
+          type: string
+        issuer:
+          type: string
+        not_after:
+          type: string
+          format: date-time
+        verified:
+          type: boolean
+          description: The certificate chains to a system CA or the registry's CA bundle, for its host.
+        problem:
+          type: string
+          description: Why it is not trusted; empty when it is.
     PackageRegistry:
       type: object
       description: A package source igloos use through registry profiles (spec §9.1).
