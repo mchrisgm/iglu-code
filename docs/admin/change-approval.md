@@ -18,6 +18,45 @@ the change request, and the approvers are notified.
 You can withdraw your own pending request. A request nobody decides expires after
 `admins.change_request_expiry_days` (7 by default), and you are told.
 
+## Impact analysis
+
+Every change request carries an impact analysis, worked out when the change is
+made: Iglu tries the change, compares everyone's entitlements and permissions
+before and after, and undoes the trial. It shows:
+
+- the **people** whose entitlements or permissions change, the **groups** whose
+  effective settings change, and the **igloos** of those people;
+- each **entitlement** that moves, with how many people gain it, lose it, or see it
+  change sideways (a preference, or one list swapped for another), judged by the
+  field's own ceiling rule;
+- each **permission** people gain or lose (roles are counted as in a Microsoft
+  sign-in, the only kind in which they count);
+- the **running igloos it tightens**: those whose settings the new limits refuse.
+  Settings that need a restart (cores, memory, disk and the like) take effect at the
+  igloo's next restart; the rest are clamped by the reconcile loop as soon as the
+  change applies.
+
+The analysis is of the moment it was proposed. Lists name the first twenty; the
+counts are whole.
+
+## Saving a change in the admin pages
+
+When a save needs a second person, Iglu asks **Why this change?** before sending it.
+The reason is required. An admin (the built-in `admin` role for the whole
+organisation) also sees **Emergency, apply now**. Sending opens the new request,
+marked "Waiting for approval"; nothing has changed yet. Cancelling sends nothing
+and keeps what you typed.
+
+## The Change requests page
+
+**Admin → Change requests** lists requests in queues. Approvers start at **Awaiting
+my approval** and also have **Needs review** (emergency and bootstrap changes that
+applied without a second person); everyone with `policies.read` has **My requests**
+and **All**. A request shows what it does, its flags (stale, emergency, bootstrap),
+who proposed it and why, the fields it changes with From and To, and its impact.
+Approve, Reject (with a comment for the author), Review and Withdraw appear only to
+those who may use them. Approving and reviewing ask for a recent sign-in.
+
 ## Approving
 
 Approvers see the requests waiting for them, with the object before and after the
@@ -49,10 +88,101 @@ the whole set waits together.
 - **Bootstrap mode.** On a fresh install there is only one admin, so nobody could
   approve. While fewer than two people can approve, changes apply at once and are
   kept as change requests marked `bootstrap`. Bootstrap mode ends for good as soon
-  as a second approver exists.
+  as a second approver exists. Every change made in bootstrap mode then waits in the
+  review queue for a second person to look at it.
 - **Switching approval off.** `REQUIRE_FOUR_EYES=false` (the setting
   `admins.require_four_eyes`) makes every change apply at once, kept as a request
   marked `off`. Switching it off is itself a change that needs approval.
 
-Emergency changes, the review of bootstrap changes, the impact analysis and the
-screens come in the next parts of this feature (STATUS.md, row 7).
+## Emergency changes
+
+Someone with the `admin` role for the whole organisation can tick "Emergency, apply
+now" (the `Iglu-Change-Emergency: true` header) and give a reason. The change applies
+at once, is flagged as an emergency, and the approvers are told. Another approver
+must review it within 24 hours; until someone does, every admin and approver gets a
+critical alert each day. Reviewing records that a second person looked; to undo the
+change, roll it back.
+
+## Warnings
+
+The admin pages warn while change approval is switched off, while Iglu is in
+bootstrap mode, when fewer than two people can approve after bootstrap mode (a
+change by the only approver can then apply only as an emergency, and admins get a
+critical alert each day), and while emergency or bootstrap changes wait for review.
+
+## Where changes are recorded
+
+A setting, a ceiling and a role assignment name the change request that last set
+them (`change_request_id`). A direct change, one that needed no approval, clears it.
+
+## History and roll back
+
+Every applied change to a policy, egress set, package registry, CA bundle, package
+profile, role, group, user override or secrets catalogue entry keeps an immutable
+version of the object as the change left it: with or without a change request, and
+a deletion too. A
+version number follows the object's own, so "policy Dev-Standard v7" means the same
+thing on the policy, its history and an igloo's explanation.
+
+`GET /api/admin/history/{kind}/{id}` lists the versions and
+`GET /api/admin/history/{kind}/{id}/{version}` returns one with its content. Seeing
+them needs `policies.read` and the right to see the object. Rolling back
+(`POST …/{version}/rollback`) sends the old content to the object's own change
+route, as you and with your reason, so it is checked and approved like the same
+edit made by hand. A deleted object cannot be rolled back: create it again.
+
+On the page each of these objects has, the **History** tab lists its versions with
+who applied each and the change request behind it, compares any two versions field
+by field, and offers **Roll back to this version**, which asks for a reason when the
+change needs approval.
+
+Each setting keeps its own history too (kind `setting`, the setting's key as its
+id): every save that changes it keeps its value and ceiling. The **History** link
+beside each setting on the Settings page opens it, and rolling back sends the old
+value and ceiling as a settings change. Sensitive settings show their history but
+cannot be rolled back. A group's own value for a setting is kept on that group's
+policy.
+
+## Access reviews
+
+Access reviews (recertification, spec §13.3) ask people to confirm that each
+access is still needed. Admins and policy admins (`reviews.manage`) schedule
+them with `POST /api/admin/access-reviews`:
+
+- **Scope:** some groups, or everything. A review of groups lists their direct
+  members; members through a linked Entra group or GitHub team are listed for
+  information, since only Entra or GitHub can remove them. A review of
+  everything also lists user overrides, temporary grants and role assignments.
+- **Reviewers:** the group's owners (who take turns), each person's manager, or
+  named people. Nobody reviews their own access: such an item goes to another
+  owner, or to the helpdesk (everyone holding `access_requests.decide`) when
+  there is none. Role assignments go to admins (`roles.assign`) other than the
+  assignee.
+- **Cadence:** once, quarterly, every six months or yearly. A recurring review
+  schedules its next run when it starts.
+
+Admin → **Access reviews** lists every review with its progress, starts a new
+one, and shows each review's items with their reviewer and decision. Reviewers
+get a **Reviews** link in the top bar while they have items, which opens their
+list grouped by group: each person's last sign-in and last igloo use, what the
+group gives them, a filter for people inactive for 60 days or more, and Keep all
+or Remove all for the items they tick.
+
+Each reviewer finds their items with `GET /api/reviews/mine` and keeps, removes
+(with a reason) or delegates each one: a group's items to another owner of the
+group. Removals take effect when the review closes on its due date, or at once
+when **Access review removals take effect at once**
+(`admins.review_remove_immediately`) is on. Items nobody answered follow the
+review's rule: keep or remove. Reminders go out 7, 3 and 1 day before the due
+date. Every decision, removal and close is in the audit log.
+
+Each review's page has a report: **Report (CSV)**, one row per item for a
+spreadsheet, and **Report to print**, a page to print or save as PDF with the
+completion rate (items a person answered out of those to decide), the
+removals, and reviewers with items still unanswered past the due date
+(`GET /api/admin/access-reviews/{id}/report?format=csv|html`). The same
+summary goes into the audit log when the review closes.
+
+A removal that cannot take effect, such as a role assignment the admin minimum
+protects, stays on the item with the reason. Reviews are not themselves change
+requests: the reviewers' decisions are the second look.

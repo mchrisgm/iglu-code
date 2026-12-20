@@ -8,6 +8,7 @@ import { stepUp } from './roleDraft'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { ObjectTabs } from './History'
 
 const kindName = { grant: 'Grant', restrict: 'Restrict' } as const
 const back = (
@@ -174,6 +175,7 @@ function PolicyEditor({ registry, policy, onSaved }: Loaded & { onSaved: () => v
           </div>
         )}
       </div>
+      {policy && <ObjectTabs kind="policy" id={policy.id} current="details" />}
       {policy && (
         <p className="rows__meta">
           <StatusBadge tone={policy.kind === 'grant' ? 'info' : 'neutral'}>{kindName[policy.kind]}</StatusBadge>

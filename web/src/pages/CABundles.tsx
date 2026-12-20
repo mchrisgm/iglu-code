@@ -8,6 +8,7 @@ import { stepUp } from './roleDraft'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { ObjectTabs } from './History'
 
 const manage = 'catalog.registries.manage'
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
@@ -199,6 +200,7 @@ function BundleEditor({ bundle, onSaved }: { bundle?: CABundle; onSaved: () => v
           </div>
         )}
       </div>
+      {bundle && <ObjectTabs kind="ca_bundle" id={bundle.id} current="details" />}
       {kept && <p className="notice" role="status">You’re signed in again. Your changes are back: check them and save.</p>}
       {draft ? (
         <div className="page__form" data-tour="bundle-form">

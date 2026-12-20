@@ -22,10 +22,47 @@ export class ApiError extends Error {
   }
 }
 
-async function call(path: string, init?: RequestInit): Promise<Response> {
-  const res = await fetch(path, init).catch(() => {
+/** What a governed change carries when it is saved (spec §13.1): the author's reason, and for an admin whether it applies now as an emergency. */
+export type ChangeReason = { reason: string; emergency: boolean }
+
+let askReason: (() => Promise<ChangeReason | undefined>) | undefined
+let proposed: ((changeRequestID: string) => void) | undefined
+
+/**
+ * Lets the page ask for a reason when the server needs one, and hear when a
+ * change was sent for approval instead of applied. Returns the undo.
+ */
+export function handleChangeApproval(ask: () => Promise<ChangeReason | undefined>, sent: (changeRequestID: string) => void): () => void {
+  askReason = ask
+  proposed = sent
+  return () => {
+    askReason = undefined
+    proposed = undefined
+  }
+}
+
+const fetched = (path: string, init?: RequestInit) =>
+  fetch(path, init).catch(() => {
     throw new ApiError(0)
   })
+
+async function call(path: string, init?: RequestInit): Promise<Response> {
+  let res = await fetched(path, init)
+  // A change that needs a second person needs a reason: ask, then send it again with one.
+  if (res.status === 422 && askReason && (await res.clone().json().catch(() => undefined))?.error === 'reason_required') {
+    const given = await askReason()
+    if (given) {
+      const headers: Record<string, string> = { ...(init?.headers as Record<string, string> | undefined), 'Iglu-Change-Reason': encodeURIComponent(given.reason) }
+      if (given.emergency) headers['Iglu-Change-Emergency'] = 'true'
+      res = await fetched(path, { ...init, headers })
+    }
+  }
+  // Sent for approval, not applied (202 with a change request; other 202s, such as an igloo starting, are answers as usual).
+  const sent = res.status === 202 ? ((await res.clone().json().catch(() => undefined)) as { change_request?: { id?: string } } | undefined)?.change_request : undefined
+  if (sent) {
+    proposed?.(sent.id ?? '')
+    throw new ApiError(202, 'Sent for approval. It applies when a second person approves it.', 'change_proposed', { change_request: sent.id ?? '' })
+  }
   if (!res.ok) {
     // Errors carry a code and text a person can read (api/openapi.yaml, Error); a proxy's error page does not.
     const body = ((await res.json().catch(() => undefined)) ?? {}) as { error?: unknown; message?: unknown; details?: unknown }

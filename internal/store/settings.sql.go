@@ -172,7 +172,7 @@ const upsertCeiling = `-- name: UpsertCeiling :exec
 INSERT INTO setting_ceilings (key, value_json, updated_by)
 VALUES ($1, $2, $3)
 ON CONFLICT (key) DO UPDATE
-SET value_json = EXCLUDED.value_json, updated_by = EXCLUDED.updated_by, updated_at = now()
+SET value_json = EXCLUDED.value_json, updated_by = EXCLUDED.updated_by, updated_at = now(), change_request_id = NULL
 `
 
 type UpsertCeilingParams struct {
@@ -190,7 +190,7 @@ const upsertSetting = `-- name: UpsertSetting :exec
 INSERT INTO settings (key, value_json, updated_by)
 VALUES ($1, $2, $3)
 ON CONFLICT (key) DO UPDATE
-SET value_json = EXCLUDED.value_json, updated_by = EXCLUDED.updated_by, updated_at = now()
+SET value_json = EXCLUDED.value_json, updated_by = EXCLUDED.updated_by, updated_at = now(), change_request_id = NULL
 `
 
 type UpsertSettingParams struct {
@@ -199,7 +199,8 @@ type UpsertSettingParams struct {
 	UpdatedBy pgtype.UUID
 }
 
-// updated_by is null for a change no person made.
+// updated_by is null for a change no person made. The change request that
+// made it, if any, is stamped afterwards in the same transaction.
 func (q *Queries) UpsertSetting(ctx context.Context, arg UpsertSettingParams) error {
 	_, err := q.db.Exec(ctx, upsertSetting, arg.Key, arg.ValueJson, arg.UpdatedBy)
 	return err

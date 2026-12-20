@@ -7,6 +7,7 @@ import { GroupPolicies } from './GroupPolicies'
 import { groupMatches, linkName, memberSources } from './groupView'
 import './shell.css'
 import { useLoad } from './useLoad'
+import { ObjectTabs } from './History'
 
 const back = (
   <Link to="/admin/groups" className="page__back">
@@ -139,6 +140,7 @@ function GroupView({ id }: { id: string }) {
       <div className="page__section-header">
         <h1>{group.name}</h1>
       </div>
+      <ObjectTabs kind="group" id={group.id} current="details" />
       {group.description && <p>{group.description}</p>}
       <dl className="facts" data-tour="group-facts">
         <dt>Kind</dt>

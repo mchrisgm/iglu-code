@@ -25,6 +25,41 @@ type AccessRequest struct {
 	CreatedAt     pgtype.Timestamptz
 }
 
+type AccessReviewCampaign struct {
+	ID                     pgtype.UUID
+	Name                   string
+	ScopeGroupIds          []pgtype.UUID
+	ReviewerRule           string
+	ReviewerIds            []pgtype.UUID
+	Cadence                string
+	StartAt                pgtype.Timestamptz
+	DueAt                  pgtype.Timestamptz
+	AutoActionOnNoResponse string
+	Status                 string
+	PreviousID             pgtype.UUID
+	CreatedBy              pgtype.UUID
+	CreatedAt              pgtype.Timestamptz
+	StartedAt              pgtype.Timestamptz
+	ClosedAt               pgtype.Timestamptz
+}
+
+type AccessReviewItem struct {
+	ID           pgtype.UUID
+	CampaignID   pgtype.UUID
+	SubjectType  string
+	SubjectID    string
+	GroupID      pgtype.UUID
+	UserID       pgtype.UUID
+	ReviewerID   pgtype.UUID
+	ReviewerPool string
+	Decision     pgtype.Text
+	Reason       string
+	DecidedBy    pgtype.UUID
+	DecidedAt    pgtype.Timestamptz
+	AppliedAt    pgtype.Timestamptz
+	ApplyError   string
+}
+
 type AuditEvent struct {
 	ID              int64
 	Ts              pgtype.Timestamptz
@@ -93,6 +128,27 @@ type ChangeRequest struct {
 	DecidedAt       pgtype.Timestamptz
 	DecisionComment string
 	AppliedAt       pgtype.Timestamptz
+	ReviewedBy      pgtype.UUID
+	ReviewedAt      pgtype.Timestamptz
+	ReviewComment   string
+}
+
+type ConfigExport struct {
+	ID            pgtype.UUID
+	SelectionJson []byte
+	ScopeJson     []byte
+	Sha256        string
+	CreatedBy     pgtype.UUID
+	CreatedAt     pgtype.Timestamptz
+	Path          string
+}
+
+type ConfigSigningKey struct {
+	ID               string
+	PublicKey        []byte
+	PrivateKeySealed []byte
+	CreatedAt        pgtype.Timestamptz
+	RetiredAt        pgtype.Timestamptz
 }
 
 type EgressSet struct {
@@ -237,6 +293,7 @@ type Igloo struct {
 	ExpiresAt            pgtype.Timestamptz
 	AgentControlSealed   []byte
 	ShortID              pgtype.Text
+	PolicyVersionsJson   []byte
 }
 
 type IglooEvent struct {
@@ -300,6 +357,16 @@ type NotificationMute struct {
 type NotificationReminder struct {
 	Key    string
 	SentAt pgtype.Timestamptz
+}
+
+type ObjectVersion struct {
+	ObjectType      string
+	ObjectID        string
+	Version         int32
+	Json            []byte
+	ChangeRequestID pgtype.UUID
+	AppliedBy       pgtype.UUID
+	AppliedAt       pgtype.Timestamptz
 }
 
 type PackageProfile struct {
