@@ -179,3 +179,50 @@ func TestGradleAndCargoReadTheirCredentialsFromTheirOwnFiles(t *testing.T) {
 		t.Errorf("an open cargo registry got a credential provider")
 	}
 }
+
+func TestMavenAndNuGetSettingsWithCredentialsMoveToTmpfs(t *testing.T) {
+	regs := []Registry{
+		authed(reg("mvn", "maven", "https://nexus.firm.example/repository/maven/"), "basic", "nexus-maven"),
+		authed(reg("1nuget", "nuget", "https://nexus.firm.example/repository/nuget/index.json"), "basic", "nexus-nuget"),
+		reg("nuget-open", "nuget", "https://api.nuget.org/v3/index.json"),
+	}
+	p := Profile{Name: "Dotnet", Version: 1, Entries: map[string][]string{"maven": {"mvn"}, "nuget": {"1nuget", "nuget-open"}}}
+	byPath := map[string]File{}
+	for _, f := range Generate([]Profile{p}, regs, nil) {
+		byPath[f.Path] = f
+	}
+	// Both files would hold the secret, so the system path links to the copy on tmpfs.
+	if f := byPath["/etc/maven/settings.xml"]; f.Link != agentapi.CredsDir+"/maven" || f.Content != "" {
+		t.Errorf("maven settings = %+v", f)
+	}
+	if f := byPath["/etc/opt/NuGet/Config/NuGet.Config"]; f.Link != agentapi.CredsDir+"/nuget" || f.Content != "" {
+		t.Errorf("nuget config = %+v", f)
+	}
+
+	creds, problems := Credentials([]Profile{p}, regs, map[string]string{"mvn": "svc:p<&>w", "1nuget": "ann:tok"})
+	got := credsByName(creds)
+	if len(problems) != 0 {
+		t.Errorf("problems %v", problems)
+	}
+	for _, want := range []string{"<!-- Managed by Iglu, profile Dotnet v1.", "<mirrorOf>*</mirrorOf>", "<servers>\n    <server>\n      <id>iglu-mvn</id>\n      <username>svc</username>\n      <password>p&lt;&amp;&gt;w</password>"} {
+		if !strings.Contains(got["maven"], want) {
+			t.Errorf("maven lacks %q:\n%s", want, got["maven"])
+		}
+	}
+	// An element name may not start with a digit; NuGet decodes _x0031_ back to 1.
+	for _, want := range []string{`<add key="nuget-open" value="https://api.nuget.org/v3/index.json" />`,
+		"<packageSourceCredentials>\n    <_x0031_nuget>\n      <add key=\"Username\" value=\"ann\" />\n      <add key=\"ClearTextPassword\" value=\"tok\" />\n    </_x0031_nuget>"} {
+		if !strings.Contains(got["nuget"], want) {
+			t.Errorf("nuget lacks %q:\n%s", want, got["nuget"])
+		}
+	}
+	// Without a value the files still hold the mirror and sources, just no credentials.
+	creds, problems = Credentials([]Profile{p}, regs, nil)
+	got = credsByName(creds)
+	if !strings.Contains(got["maven"], "<mirrorOf>") || strings.Contains(got["maven"], "<servers>") || !strings.Contains(got["nuget"], "nuget-open") || problems["mvn"] == nil {
+		t.Errorf("no values: %q, %v", got, problems)
+	}
+	if masked := credsByName(MaskedCredentials([]Profile{p}, regs)); !strings.Contains(masked["maven"], "<password>********</password>") {
+		t.Errorf("masked maven:\n%s", masked["maven"])
+	}
+}

@@ -54,11 +54,22 @@ func (p plan) npmNeeds() []Registry {
 
 // CredentialNeeds are the registries the profiles use whose credentials
 // reach an igloo, so the caller knows which Key Vault secrets to read.
-// shortcut: maven, nuget and apt credentials are not written yet (STATUS
-// row 4e3b); those registries work only without auth.
+// shortcut: apt credentials are not written yet (STATUS row 4e3c); apt
+// registries work only without auth.
 func CredentialNeeds(profiles []Profile, registries []Registry) []Registry {
 	p := newPlan(profiles, registries)
-	return append(append(p.netrcNeeds(), p.npmNeeds()...), p.primaryNeeds("gradle", "cargo")...)
+	return append(append(append(p.netrcNeeds(), p.npmNeeds()...), p.primaryNeeds("gradle", "cargo", "maven")...), p.nugetNeeds()...)
+}
+
+// nugetNeeds are the NuGet sources with credentials; NuGet uses them all.
+func (p plan) nugetNeeds() []Registry {
+	var out []Registry
+	for _, r := range p.entries["nuget"] {
+		if r.Auth != "none" && r.Auth != "" {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // primaryNeeds are the primary registries with credentials of package
@@ -109,6 +120,32 @@ func Credentials(profiles []Profile, registries []Registry, values map[string]st
 		}
 		out = append(out, agentapi.Cred{Name: "npmrc", Content: b.String()})
 	}
+	if rs := p.primaryNeeds("maven"); len(rs) > 0 {
+		servers := ""
+		if user, pass, err := basicPair(rs[0], values, "maven"); err != nil {
+			problems[rs[0].ID] = err
+		} else {
+			servers = "  <servers>\n    <server>\n      <id>iglu-" + esc(rs[0].ID) + "</id>\n      <username>" + esc(user) + "</username>\n      <password>" + esc(pass) + "</password>\n    </server>\n  </servers>\n"
+		}
+		out = append(out, agentapi.Cred{Name: "maven", Content: "<!-- " + p.header + " -->\n" + mavenSettings(rs[0], p.text("maven", "mirror_of", "*"), servers)})
+	}
+	if rs := p.nugetNeeds(); len(rs) > 0 {
+		var b strings.Builder
+		for _, r := range rs {
+			user, pass, err := basicPair(r, values, "nuget")
+			if err != nil {
+				problems[r.ID] = err
+				continue
+			}
+			name := xmlName(r.ID)
+			b.WriteString("    <" + name + ">\n      <add key=\"Username\" value=\"" + esc(user) + "\" />\n      <add key=\"ClearTextPassword\" value=\"" + esc(pass) + "\" />\n    </" + name + ">\n")
+		}
+		creds := ""
+		if b.Len() > 0 {
+			creds = "  <packageSourceCredentials>\n" + b.String() + "  </packageSourceCredentials>\n"
+		}
+		out = append(out, agentapi.Cred{Name: "nuget", Content: "<!-- " + p.header + " -->\n" + nugetConfig(p.entries["nuget"], creds)})
+	}
 	for _, r := range p.primaryNeeds("gradle", "cargo") {
 		var content string
 		var err error
@@ -129,18 +166,34 @@ func Credentials(profiles []Profile, registries []Registry, values map[string]st
 // gradleProps is a Java properties file with the user and password, read
 // by the init script; Gradle's Maven repositories take no token.
 func gradleProps(r Registry, values map[string]string) (string, error) {
-	v, ok := values[r.ID]
-	if !ok {
-		return "", errNoValue
-	}
-	if r.Auth != "basic" {
-		return "", errors.New("gradle takes a basic secret, user:password")
-	}
-	user, pass, err := userPass(v)
+	user, pass, err := basicPair(r, values, "gradle")
 	if err != nil {
 		return "", err
 	}
 	return "username=" + propEscape(user) + "\npassword=" + propEscape(pass) + "\n", nil
+}
+
+// basicPair is a basic secret's user and password, for tools that take no
+// token.
+func basicPair(r Registry, values map[string]string, tool string) (string, string, error) {
+	v, ok := values[r.ID]
+	if !ok {
+		return "", "", errNoValue
+	}
+	if r.Auth != "basic" {
+		return "", "", fmt.Errorf("%s takes a basic secret, user:password", tool)
+	}
+	return userPass(v)
+}
+
+// xmlName is a registry id as an element name, as NuGet encodes a source's
+// key (XmlConvert.EncodeLocalName): ids are lower-case letters, digits and
+// dashes, so only a leading digit needs encoding.
+func xmlName(id string) string {
+	if id != "" && id[0] >= '0' && id[0] <= '9' {
+		return fmt.Sprintf("_x%04X_", id[0]) + id[1:]
+	}
+	return id
 }
 
 // propEscape escapes a properties value: backslashes, and anything beyond

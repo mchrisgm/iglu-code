@@ -123,6 +123,15 @@ type Config struct {
 type PackageFile struct {
 	Path    string `json:"path"`
 	Content string `json:"content"`
+	// Link makes Path a symbolic link instead, only as PackageLinks allows.
+	Link string `json:"link,omitempty"`
+}
+
+// PackageLinks are the package files that may instead link to a credential
+// file on tmpfs, for settings that hold credentials inline (spec §9.3).
+var PackageLinks = map[string]string{
+	"/etc/maven/settings.xml":            CredsDir + "/maven",
+	"/etc/opt/NuGet/Config/NuGet.Config": CredsDir + "/nuget",
 }
 
 // GradleInit is the Gradle init script. Gradle reads init scripts only from
@@ -169,8 +178,9 @@ const CredsDir = "/run/iglu/creds" //nolint:gosec // G101: a path, not a credent
 
 // CredNames are the credential files the agent writes in CredsDir: netrc
 // for pip, uv, conda and go, npmrc as npm's user config, gradle read by the
-// Gradle init script and cargo printed by cargo's credential provider.
-var CredNames = []string{"netrc", "npmrc", "gradle", "cargo"}
+// Gradle init script, cargo printed by cargo's credential provider, and
+// maven and nuget, the whole settings PackageLinks point at.
+var CredNames = []string{"netrc", "npmrc", "gradle", "cargo", "maven", "nuget"}
 
 // SecretName is what a secret's variable may be called (spec §12.10).
 var SecretName = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)

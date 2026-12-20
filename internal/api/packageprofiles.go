@@ -123,6 +123,10 @@ func (s *Server) GetPackageProfileFiles(ctx context.Context, request GetPackageP
 	}
 	out := GetPackageProfileFiles200JSONResponse{Files: []PackageFile{}}
 	for _, f := range packages.Generate([]packages.Profile{p}, regs, bundles) {
+		if f.Link != "" {
+			// shortcut: the link shows as a sentence in the content, not a field, while one UI reads it.
+			f.Content = "A link to " + f.Link + ", which holds these settings with their credentials (below).\n"
+		}
 		out.Files = append(out.Files, PackageFile{Path: f.Path, Content: f.Content})
 	}
 	for _, c := range packages.MaskedCredentials([]packages.Profile{p}, regs) {

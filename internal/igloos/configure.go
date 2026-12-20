@@ -159,7 +159,7 @@ func (s *Service) agentConfig(ctx context.Context, owner pgtype.UUID, settings [
 			return cfg, err
 		}
 		for _, f := range files {
-			cfg.Packages = append(cfg.Packages, agentapi.PackageFile{Path: f.Path, Content: f.Content})
+			cfg.Packages = append(cfg.Packages, agentapi.PackageFile{Path: f.Path, Content: f.Content, Link: f.Link})
 			cfg.AptDefaultsOff = cfg.AptDefaultsOff || (f.Path == "/etc/apt/sources.list.d/iglu.sources" && !public)
 		}
 	}
