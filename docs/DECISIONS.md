@@ -4196,6 +4196,35 @@ with §18 (P2), which is what it serves.
   registries when profiles merge. The agent removes an `iglu-*.asc` that was not sent
   and leaves other packages' keys alone; nothing restarts, apt reads keys when it runs.
 
+## D-168: Key Vault secrets and personal secrets (§12.10)
+
+- **Row 4 splits in six**: 4a the secrets catalogue and its admin API; 4b the Key Vault
+  client and a fake vault for mock mode; 4c delivery to igloos (the dialog's choice,
+  `POST /apply-secrets`, the tmpfs file, refresh and the reconcile loop); 4d personal
+  secrets; 4e registry credentials on tmpfs; 4f the catalogue pages.
+- **The catalogue keeps names, never values.** `secrets_catalog` has the columns §12.10
+  lists plus `version` and timestamps. The API has no field for a value and the audit
+  record holds the name, vault name and variable only.
+- **The spec gives no classification scale for secrets.** They take the data sources'
+  scale (public, internal, confidential, restricted), default confidential, so one
+  word means the same everywhere.
+- **The variable must be safe to export.** `[A-Z][A-Z0-9_]{1,63}` as for personal
+  secrets, unique across the catalogue (two secrets under one variable would hide one
+  of them), and never a variable the igloo sets itself: the shell's own (`HOME`,
+  `PATH`...), the proxy and CA variables, the Go package variables, or anything under
+  `LD_`, `IGLU_`, `BASH_` or `XDG_`. A secret under one of those would break the igloo
+  or let a secret steer the loader.
+- **The vault name** follows Key Vault's rule for secret names: 1 to 127 letters,
+  digits and dashes.
+- **Permissions**: `catalog.secrets.manage` changes the catalogue, with the usual
+  step-up; `policies.read` reads it, as for the other catalogues. Deleting an entry is
+  not refused while a policy names it, because `secrets.secret_names` holds names and
+  globs: a name left behind matches nothing.
+- **Change approval**: §12.10 puts the catalogue under change approval. That is row 7's
+  work (D-201 on); these operations join its list of governed operations when both are
+  on main.
+- **A merged user's ownership moves** to the user kept, like egress sets.
+
 ## D-200: Migrations may land out of number order (§15.4, §27)
 
 P1 rows are now built side by side in separate threads. Each takes its migration
@@ -4279,6 +4308,55 @@ has some forty admin operations in scope, each with its own validation and refus
   kinds today and as many again by the end of P1, each needing both kept in step with
   the direct path. **Rejected: validating only at approval.** The author would learn
   of a mistake from the approver, days later.
+
+## D-400: template versions, slices and the status API (§12.7)
+
+Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1
+rows 13, 20 and 21 in parallel with the other P1 rows.
+
+- **Slices.** 13a the version list and status API; 13b vulnerability scan import,
+  `VULN_BLOCK_SEVERITY` and the admin alert; 13c `scripts/build-template.sh` and
+  `scripts/scan-template.sh` with manifest and SBOM import; 13d the admin Templates
+  page; 13e version badges, vulnerability counts and the version choice in the
+  dialog, "Update available" and the blocked banner on the Dashboard; 13f "Patch
+  now"; 13g "Move to new template"; 13h Packer VM templates and
+  `iglu-admin template build`.
+- **Reading needs `policies.read`**, like the other catalogues: a version's row holds
+  no key (only the key's hash is stored, and it is not returned), and policy editors
+  choose templates. Changing a status needs `catalog.templates.manage` and step-up.
+- **A status change applies at once.** §12.7 puts template changes under change
+  approval, which is row 7 (§13.1); when that lands the status change becomes a
+  change request, as settings do (D-067). It is audited as `template.status`.
+- **The grace period restarts on a second block.** `blocked_at` is kept while a
+  version stays blocked and cleared when it is not, so unblocking and blocking again
+  gives owners the full `igloos.blocked_template_grace_days` again.
+- **`min_role` is stored but not yet read.** The spec lists the column and says
+  nothing else about it; `igloos.allowed_templates` already decides who may use a
+  template. It gets its meaning with the dialog slice (13e).
+
+## D-401: vulnerability scan import (§12.7)
+
+- **Trivy's JSON report is what `import-scan` reads** (`Results[].Vulnerabilities[]`
+  with `VulnerabilityID`, `PkgName`, `InstalledVersion`, `FixedVersion`, `Severity`,
+  checked against Trivy's reporting docs and `pkg/types`). A report without
+  `SchemaVersion` is refused, so another tool's JSON is not stored as "no findings".
+  Grype's report, which §12.7 allows as the alternative, is read from slice 13c on,
+  with `scripts/scan-template.sh`, once its format is verified the same way.
+- **A summary is kept, not the report**: counts by severity, how many of each have a
+  fix, and the worst twenty (severity, then fixable first, then id). The same CVE in
+  the same package counts once.
+- **`VULN_BLOCK_SEVERITY` is the setting `templates.vuln_block_severity`** (`none`,
+  `low`, `medium`, `high`, `critical`; default `critical`), seeded from that variable.
+  Only findings with a fixed version count, as §12.7 says ("with a fix available").
+- **Only a `current` version is deprecated**, once: a rescan of a deprecated or blocked
+  version stores the summary and changes nothing, so admins get one alert per
+  version. Iglu never undoes a deprecation after a clean scan, because an admin may
+  have deprecated the version for another reason.
+- **The alert** is the notice `alert.template_vulnerable` to everyone holding
+  `catalog.templates.manage` globally. It can be muted, unlike the break-glass and
+  audit-chain alerts: the version stays usable and the Templates page shows it.
+- **`import-scan` needs `IGLU_ENC_KEYS`** because it writes an audit event
+  (`template.scan`), like the break-glass commands.
 
 
 

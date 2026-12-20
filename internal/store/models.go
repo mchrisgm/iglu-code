@@ -393,6 +393,19 @@ type RoleParent struct {
 	ParentRoleID pgtype.UUID
 }
 
+type SecretsCatalog struct {
+	ID                 string
+	Name               string
+	Description        string
+	KeyvaultSecretName string
+	EnvVarName         string
+	OwnerUserID        pgtype.UUID
+	Classification     string
+	Version            int32
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+}
+
 type ServerKey struct {
 	Name      string
 	KeyEnc    []byte
