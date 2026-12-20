@@ -5232,3 +5232,27 @@ Slice 8d1, on top of D-216.
 - **Overrides have no Export as YAML** until a row adds overrides to bundles;
   the spec's export list does not name them.
 - Each download is audited as `config.export_object`.
+
+## D-218: Scoped exports (§13.4)
+
+Slice 8d2, on top of D-217.
+
+- **Only groups, role assignments and access reviews sit inside a scope.**
+  A scope is groups or cost centres (§4.1). Settings, policies, roles,
+  templates and the catalogues belong to no part of the organisation, which
+  only a whole-organisation grant covers (the zero `roles.Resource`), so a
+  scoped exporter asking for them gets 403 with the reason.
+- **What is inside**: a group whose resource (itself, its cost centre and the
+  groups above it) the exporter's grant covers; a role assignment whose scope
+  lies wholly inside theirs, by the same test that decides whether someone may
+  give a role at that scope (`roles.Service.Within`); an access review whose
+  groups are all inside, so a review of everything is never inside.
+- **Outside objects are left out of a bundle, and are not found one at a
+  time** (404), so a scoped export does not reveal what lies beyond it.
+  Group files still name parents by slug, as the group page does.
+- **The manifest says `scoped: true`**, so an import (8e, 8f) knows the bundle
+  holds only part of the organisation; mirror mode must not delete what a
+  scoped bundle could never hold.
+- **The Export as YAML buttons show for anyone holding `config.export`**,
+  since the session's permission list does not say where it is held; the
+  server refuses what is outside, as it does for every screen.

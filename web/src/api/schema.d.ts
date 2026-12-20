@@ -1494,7 +1494,10 @@ export interface paths {
         };
         /**
          * Export configuration as a signed bundle.
-         * @description Needs `config.export` for the whole organisation (spec §13.4). A zip of
+         * @description Needs `config.export` (spec §13.4). Held for only part of the
+         *     organisation, it exports only groups, role assignments and access
+         *     reviews inside that part, marked `scoped` in the manifest, and answers
+         *     403 for anything else. A zip of
          *     one YAML (or JSON) file per object in folders by type, with
          *     `manifest.yaml` (Iglu version, schema version, time, exporter,
          *     selection, counts and every file's SHA-256) and `manifest.sig`, its
@@ -1523,8 +1526,10 @@ export interface paths {
         };
         /**
          * Export one object as YAML.
-         * @description Needs `config.export` for the whole organisation (spec §13.4, "Export
-         *     as YAML"). The object's file exactly as a bundle would hold it, by
+         * @description Needs `config.export` (spec §13.4, "Export as YAML"). Held for only
+         *     part of the organisation, it exports groups, role assignments and
+         *     access reviews inside that part (404 outside it) and answers 403 for
+         *     other types. The object's file exactly as a bundle would hold it, by
          *     itself and unsigned (a bundle is what imports). `kind` is `settings`
          *     with a category id, or an object type with the object's id; for
          *     `role_assignments` the id is the role's. Sensitive values are

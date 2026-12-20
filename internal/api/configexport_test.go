@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/configio"
+	"github.com/mchrisgm/iglu-code/internal/groups"
 )
 
 func TestAnAuditorExportsTheConfigurationAsASignedBundle(t *testing.T) {
@@ -73,5 +74,46 @@ func TestAnAuditorExportsOneObjectAsYAML(t *testing.T) {
 	var n int
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'config.export_object'`).Scan(&n); err != nil || n != 2 {
 		t.Fatalf("audited exports = %d, %v", n, err)
+	}
+}
+
+func TestAScopedAdminExportsOnlyTheirGroups(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	carol := signIn(t, s, "microsoft", "carol")
+	dave := signIn(t, s, "microsoft", "dave")
+	owner := userID(t, pool, "Carol Clark")
+	desk, err := s.groups.Create(ctx, groups.Draft{Name: "Export desk", Owners: []string{owner}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := s.groups.Create(ctx, groups.Draft{Name: "Not their desk", Owners: []string{owner}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	made(t, s, carol, `{"name":"desk_exporter","permissions":["config.export"]}`)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO role_assignments (role_id, principal_type, principal_id, scope_json)
+		SELECT r.id, 'user', $2, jsonb_build_object('type', 'groups', 'group_ids', jsonb_build_array($1::text))
+		FROM roles r WHERE r.name = 'desk_exporter'`, desk.ID, userID(t, pool, "Dave Diaz")); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := call(s, http.MethodGet, "/api/admin/config/export?kinds=groups", dave)
+	m, files, _, err := configio.Read(rec.Body.Bytes())
+	if rec.Code != http.StatusOK || err != nil || !m.Selection.Scoped || m.Counts["groups"] != 1 || files["groups/export-desk.yaml"] == nil {
+		t.Fatalf("scoped bundle = %d %v, manifest %+v", rec.Code, err, m)
+	}
+	if rec := call(s, http.MethodGet, "/api/admin/config/export?settings=all", dave); rec.Code != http.StatusForbidden {
+		t.Fatalf("settings from a scoped admin = %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(s, http.MethodGet, "/api/admin/config/objects/groups/"+desk.ID, dave); rec.Code != http.StatusOK {
+		t.Fatalf("their group = %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(s, http.MethodGet, "/api/admin/config/objects/groups/"+other.ID, dave); rec.Code != http.StatusNotFound {
+		t.Fatalf("a group outside their scope = %d", rec.Code)
+	}
+	if rec := call(s, http.MethodGet, "/api/admin/config/objects/policies/x", dave); rec.Code != http.StatusForbidden {
+		t.Fatalf("a policy from a scoped admin = %d", rec.Code)
 	}
 }

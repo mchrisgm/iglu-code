@@ -197,7 +197,23 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs, only
 		for i, c := range list {
 			// A recurring review's definition is its next run; a closed one-off is
 			// history. One review asked for by id is exported whatever it is.
-			if only == "" && !followed[c.ID] && c.Status != "closed" || only != "" && c.ID == only {
+			definition := !followed[c.ID] && c.Status != "closed"
+			if only == "" && !definition || only != "" && c.ID != only {
+				continue
+			}
+			// A scoped export holds a review only if each of its groups is in
+			// scope; one over everything is the whole organisation's.
+			in := r.within == nil || len(c.GroupIDs) > 0
+			for _, g := range c.GroupIDs {
+				if !in {
+					break
+				}
+				var err error
+				if in, err = r.covers(ctx, e, g, r.centres[g]); err != nil {
+					return nil, err
+				}
+			}
+			if in {
 				keep = append(keep, i)
 				names = append(names, c.Name)
 			}

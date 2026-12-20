@@ -11,6 +11,8 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/configio"
+	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
 // ExportConfig answers with a signed configuration bundle (spec §13.4).
@@ -36,10 +38,13 @@ func (s *Server) ExportConfig(ctx context.Context, request ExportConfigRequestOb
 	if p.Format != nil {
 		format = string(*p.Format)
 	}
-	bundle, m, err := s.export.Export(ctx, sel, format, configio.Person{Name: session.DisplayName, UPN: session.Email})
-	var problem *configio.Problem
-	if errors.As(err, &problem) {
-		return refused{status: http.StatusUnprocessableEntity, body: Error{Error: "invalid", Message: problem.Message}}, nil
+	within, err := s.exportScope(ctx, session)
+	if err != nil {
+		return nil, err
+	}
+	bundle, m, err := s.export.Export(ctx, sel, format, configio.Person{Name: session.DisplayName, UPN: session.Email}, within)
+	if r, ok := exportRefusal(err); ok {
+		return r, nil
 	}
 	if err != nil {
 		return nil, err
@@ -58,23 +63,26 @@ func (r refused) VisitExportConfigResponse(w http.ResponseWriter) error { return
 // (spec §13.4).
 func (s *Server) ExportConfigObject(ctx context.Context, request ExportConfigObjectRequestObject) (ExportConfigObjectResponseObject, error) {
 	p := request.Params
+	var err error
 	o := configio.ObjectOptions{Format: "yaml", GroupMembers: deref(p.GroupMembers), Entitlements: deref(p.Entitlements),
 		PolicyVersions: p.PolicyVersions != nil && *p.PolicyVersions == ExportConfigObjectParamsPolicyVersionsAll}
 	if p.Format != nil {
 		o.Format = string(*p.Format)
 	}
+	session, _ := currentSession(ctx)
+	if o.Within, err = s.exportScope(ctx, session); err != nil {
+		return nil, err
+	}
 	name, body, err := s.export.Object(ctx, string(request.Kind), request.Id, o)
-	var problem *configio.Problem
-	switch {
-	case errors.Is(err, configio.ErrNoObject):
-		return refused{status: http.StatusNotFound, body: Error{Error: "not_found", Message: "There is no such object to export."}}, nil
-	case errors.As(err, &problem):
-		return refused{status: http.StatusUnprocessableEntity, body: Error{Error: "invalid", Message: problem.Message}}, nil
-	case err != nil:
+	if r, ok := exportRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
 		return nil, err
 	}
 	s.record(ctx, audit.Event{Action: "config.export_object", Outcome: audit.Success, Details: map[string]any{
-		"kind": request.Kind, "id": request.Id, "format": o.Format, "group_members": o.GroupMembers, "entitlements": o.Entitlements}})
+		"kind": request.Kind, "id": request.Id, "format": o.Format, "group_members": o.GroupMembers, "entitlements": o.Entitlements,
+		"scoped": o.Within != nil}})
 	return objectFile{format: o.Format, name: name, body: body}, nil
 }
 
@@ -93,3 +101,31 @@ func (f objectFile) VisitExportConfigObjectResponse(w http.ResponseWriter) error
 }
 
 func (r refused) VisitExportConfigObjectResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// exportScope is nil for someone holding config.export for the whole
+// organisation, else whether their scope covers a part of it (spec §13.4:
+// scoped admins export only objects inside their scope).
+func (s *Server) exportScope(ctx context.Context, session identity.Session) (configio.Within, error) {
+	held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
+	if err != nil {
+		return nil, err
+	}
+	if everywhere, _, _ := held.Reach("config.export"); everywhere {
+		return nil, nil
+	}
+	return func(on roles.Resource) bool { return held.Authorize("config.export", on).Allowed }, nil
+}
+
+func exportRefusal(err error) (refused, bool) {
+	var problem *configio.Problem
+	var outside *configio.Outside
+	switch {
+	case errors.Is(err, configio.ErrNoObject):
+		return refused{status: http.StatusNotFound, body: Error{Error: "not_found", Message: "There is no such object to export."}}, true
+	case errors.As(err, &problem):
+		return refused{status: http.StatusUnprocessableEntity, body: Error{Error: "invalid", Message: problem.Message}}, true
+	case errors.As(err, &outside):
+		return refused{status: http.StatusForbidden, body: Error{Error: "forbidden", Message: outside.Message}}, true
+	}
+	return refused{}, false
+}

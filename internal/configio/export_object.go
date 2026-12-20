@@ -20,6 +20,8 @@ type ObjectOptions struct {
 	Entitlements bool
 	// PolicyVersions adds a policy's history.
 	PolicyVersions bool
+	// Within limits it to the exporter's scope (see Exporter.Export).
+	Within Within
 }
 
 // Object is one object, or one settings category, as the file it would be
@@ -29,6 +31,9 @@ type ObjectOptions struct {
 func (e *Exporter) Object(ctx context.Context, kind, id string, o ObjectOptions) (name string, body []byte, err error) {
 	if o.Format != "yaml" && o.Format != "json" {
 		return "", nil, &Problem{"Choose yaml or json."}
+	}
+	if o.Within != nil && !slices.Contains(ScopedKinds, kind) {
+		return "", nil, &Outside{outsideScope}
 	}
 	var files []file
 	switch {
@@ -44,6 +49,7 @@ func (e *Exporter) Object(ctx context.Context, kind, id string, o ObjectOptions)
 		if r, err = e.refs(ctx); err != nil {
 			return "", nil, err
 		}
+		r.within = o.Within
 		switch kind {
 		case "groups":
 			files, err = e.groupFiles(ctx, r, o.GroupMembers, id)

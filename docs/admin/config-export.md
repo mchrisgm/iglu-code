@@ -90,3 +90,13 @@ the object types above or `settings` with a category id, and optional
 `format=json`, `group_members=true`, `entitlements=true` and
 `policy_versions=all`. Each download is in the audit log as
 `config.export_object`.
+
+## Scoped exports
+
+Someone who holds `config.export` for only some groups or cost centres
+exports only what sits inside them: the groups their scope covers, the role
+assignments whose scope lies wholly inside theirs, and access reviews whose
+groups are all inside it. The bundle's manifest says `scoped: true`.
+Settings, policies, roles and the catalogues belong to the whole
+organisation, so asking for them is refused, and a group outside the scope
+is not found.

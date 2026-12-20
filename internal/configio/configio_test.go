@@ -68,7 +68,7 @@ func TestAnExportIsASignedBundleOfOneFilePerObject(t *testing.T) {
 	}
 	me := Person{Name: "Carol Clark", UPN: "carol@example.com"}
 
-	bundle, m, err := e.Export(ctx, Selection{Settings: []string{"all"}, Kinds: []string{"policies"}}, "yaml", me)
+	bundle, m, err := e.Export(ctx, Selection{Settings: []string{"all"}, Kinds: []string{"policies"}}, "yaml", me, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestAnExportIsASignedBundleOfOneFilePerObject(t *testing.T) {
 		t.Fatalf("general settings = %+v, %v", general, err)
 	}
 
-	again, _, err := e.Export(ctx, Selection{Settings: []string{"all"}, Kinds: []string{"policies"}}, "yaml", me)
+	again, _, err := e.Export(ctx, Selection{Settings: []string{"all"}, Kinds: []string{"policies"}}, "yaml", me, nil)
 	if err != nil || !bytes.Equal(again, bundle) {
 		t.Fatal("the same configuration at the same moment exports to different bytes, or the key changed")
 	}
@@ -116,7 +116,7 @@ func TestAnExportIsASignedBundleOfOneFilePerObject(t *testing.T) {
 		t.Fatal("a file outside the bundle was accepted")
 	}
 
-	history, m, err := e.Export(ctx, Selection{Kinds: []string{"policies"}, PolicyVersions: "all"}, "json", me)
+	history, m, err := e.Export(ctx, Selection{Kinds: []string{"policies"}, PolicyVersions: "all"}, "json", me, nil)
 	if err != nil || m.Format != "json" || m.Counts["settings"] != 0 {
 		t.Fatalf("json export: %+v, %v", m, err)
 	}
@@ -125,7 +125,7 @@ func TestAnExportIsASignedBundleOfOneFilePerObject(t *testing.T) {
 	}
 
 	for _, bad := range []Selection{{}, {Settings: []string{"nope"}}, {Kinds: []string{"users"}}, {Kinds: []string{"policies"}, PolicyVersions: "some"}} {
-		if _, _, err := e.Export(ctx, bad, "yaml", me); err == nil {
+		if _, _, err := e.Export(ctx, bad, "yaml", me, nil); err == nil {
 			t.Errorf("%+v was exported", bad)
 		}
 	}
@@ -202,7 +202,7 @@ func TestTheSigningKeyComesFromKeyVaultWhenNamed(t *testing.T) {
 		t.Fatal("a named key with no vault was used")
 	}
 	e.Keys.Vault = secrets.Fake{ref: base64.StdEncoding.EncodeToString(seed), "short": "c2hvcnQ="}
-	bundle, m, err := e.Export(ctx, Selection{Kinds: []string{"policies"}}, "yaml", Person{Name: "Carol"})
+	bundle, m, err := e.Export(ctx, Selection{Kinds: []string{"policies"}}, "yaml", Person{Name: "Carol"}, nil)
 	if err != nil || m.Signature.KeyID != want {
 		t.Fatalf("signed with %q, %v; want the vault's key %q", m.Signature.KeyID, err, want)
 	}
@@ -271,7 +271,7 @@ func TestGroupsAndRolesReferToEachOtherBySlugAndPeopleByUPN(t *testing.T) {
 		}
 	}
 
-	bundle, m, err := e.Export(ctx, Selection{Kinds: []string{"groups", "roles", "role_assignments"}, GroupMembers: true}, "yaml", Person{Name: "Carol"})
+	bundle, m, err := e.Export(ctx, Selection{Kinds: []string{"groups", "roles", "role_assignments"}, GroupMembers: true}, "yaml", Person{Name: "Carol"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +305,7 @@ func TestGroupsAndRolesReferToEachOtherBySlugAndPeopleByUPN(t *testing.T) {
 		t.Fatalf("assignments = %+v", a.Assignments)
 	}
 
-	_, files, _, err = Read(must(e.Export(ctx, Selection{Kinds: []string{"groups"}}, "yaml", Person{Name: "Carol"})))
+	_, files, _, err = Read(must(e.Export(ctx, Selection{Kinds: []string{"groups"}}, "yaml", Person{Name: "Carol"}, nil)))
 	if err != nil || bytes.Contains(files["groups/quant-research.yaml"], []byte("mia@")) {
 		t.Fatalf("members are left out unless asked for: %s, %v", files["groups/quant-research.yaml"], err)
 	}
@@ -349,7 +349,7 @@ func TestCataloguesExportByIDWithoutSecretsOrDisks(t *testing.T) {
 	}
 
 	bundle, m, err := e.Export(ctx, Selection{Kinds: []string{"egress_sets", "package_registries", "package_profiles", "ca_bundles", "secrets", "templates", "access_reviews"}},
-		"yaml", Person{Name: "Carol"})
+		"yaml", Person{Name: "Carol"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -448,5 +448,77 @@ func TestOneObjectExportsAsItsBundleFile(t *testing.T) {
 	var problem *Problem
 	if _, _, err := e.Object(ctx, "igloos", "x", ObjectOptions{Format: "yaml"}); !errors.As(err, &problem) {
 		t.Errorf("unknown kind: err = %v", err)
+	}
+}
+
+func TestAScopedExportHoldsOnlyWhatTheScopeCovers(t *testing.T) {
+	e, _ := newExporter(t)
+	ctx := t.Context()
+	var olga string
+	if err := e.Pool.QueryRow(ctx, `INSERT INTO users (display_name, email) VALUES ('Olga', 'olga@firm.example') RETURNING id::text`).Scan(&olga); err != nil {
+		t.Fatal(err)
+	}
+	quants, err := e.Groups.Create(ctx, groups.Draft{Name: "Quant Research", Owners: []string{olga}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Groups.Create(ctx, groups.Draft{Name: "Other desk", Owners: []string{olga}}); err != nil {
+		t.Fatal(err)
+	}
+	var role string
+	if err := e.Pool.QueryRow(ctx, `INSERT INTO roles (name, permissions_json) VALUES ('desk-lead', '["groups.read"]') RETURNING id::text`).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Pool.Exec(ctx, `INSERT INTO role_assignments (role_id, principal_type, principal_id, scope_json) VALUES
+		($1, 'user', $2, jsonb_build_object('type', 'groups', 'group_ids', jsonb_build_array($3::text))),
+		($1, 'user', $2, '{"type":"global"}')`, role, olga, quants.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range []string{`ARRAY[$2::uuid]`, `NULL`} {
+		args := []any{olga, quants.ID}
+		if g == `NULL` {
+			args = args[:1]
+		}
+		if _, err := e.Pool.Exec(ctx, `INSERT INTO access_review_campaigns (name, scope_group_ids, reviewer_rule, reviewer_ids, cadence, start_at, due_at, auto_action_on_no_response, status, created_by)
+			VALUES ('Review `+g[:4]+`', `+g+`, 'named_users', ARRAY[$1::uuid], 'one_off', now(), now() + interval '14 days', 'keep', 'open', $1)`, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	within := Within(func(on roles.Resource) bool { return slices.Contains(on.GroupIDs, quants.ID) })
+
+	bundle, m, err := e.Export(ctx, Selection{Kinds: ScopedKinds}, "yaml", Person{Name: "Gail"}, within)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, files, _, err := Read(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.Selection.Scoped || m.Counts["groups"] != 1 || files["groups/quant-research.yaml"] == nil || m.Counts["access_reviews"] != 1 {
+		t.Fatalf("manifest %+v, files %v", m, keys(files))
+	}
+	var a assignmentsFile
+	if err := yaml.Unmarshal(files["role-assignments/desk-lead.yaml"], &a); err != nil || len(a.Assignments) != 1 || a.Assignments[0].Scope.Type != "groups" {
+		t.Fatalf("assignments = %+v, %v", a, err)
+	}
+	var outside *Outside
+	for _, sel := range []Selection{{Kinds: []string{"policies"}}, {Settings: []string{"all"}}, {Kinds: []string{"groups", "egress_sets"}}} {
+		if _, _, err := e.Export(ctx, sel, "yaml", Person{Name: "Gail"}, within); !errors.As(err, &outside) {
+			t.Errorf("%+v: err = %v; want Outside", sel, err)
+		}
+	}
+	if _, _, err := e.Object(ctx, "settings", "config_export_import", ObjectOptions{Format: "yaml", Within: within}); !errors.As(err, &outside) {
+		t.Errorf("a settings category: err = %v; want Outside", err)
+	}
+	if _, _, err := e.Object(ctx, "groups", quants.ID, ObjectOptions{Format: "yaml", Within: within}); err != nil {
+		t.Errorf("a group in scope: %v", err)
+	}
+	all, _ := e.Groups.List(ctx)
+	for _, g := range all {
+		if g.ID != quants.ID {
+			if _, _, err := e.Object(ctx, "groups", g.ID, ObjectOptions{Format: "yaml", Within: within}); !errors.Is(err, ErrNoObject) {
+				t.Errorf("group %s outside the scope: err = %v", g.Name, err)
+			}
+		}
 	}
 }

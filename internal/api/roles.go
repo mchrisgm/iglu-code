@@ -169,7 +169,8 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
-	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true}
+	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true,
+	"ExportConfig": true, "ExportConfigObject": true}
 
 // ownerOperations are what owning a group opens without any role (spec
 // §5.1): seeing the group and the groups below it (false), and managing the

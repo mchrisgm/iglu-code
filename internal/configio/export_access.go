@@ -16,10 +16,13 @@ import (
 type refs struct {
 	policies, groups, roles map[string]string // id → slug
 	people                  map[string]string // user id → UPN
+	centres                 map[string]string // group id → cost centre
+	within                  Within            // nil: the whole organisation
 }
 
 func (e *Exporter) refs(ctx context.Context) (refs, error) {
-	r := refs{policies: map[string]string{}, groups: map[string]string{}, roles: map[string]string{}, people: map[string]string{}}
+	r := refs{policies: map[string]string{}, groups: map[string]string{}, roles: map[string]string{}, people: map[string]string{},
+		centres: map[string]string{}}
 	ps, err := e.Policies.List(ctx)
 	if err != nil {
 		return r, err
@@ -41,6 +44,7 @@ func (e *Exporter) refs(ctx context.Context) (refs, error) {
 	}
 	for i, s := range Slugs(names) {
 		r.groups[gs[i].ID] = s
+		r.centres[gs[i].ID] = gs[i].CostCentre
 	}
 	rs, err := e.Roles.Roles(ctx)
 	if err != nil {
@@ -102,6 +106,12 @@ func (e *Exporter) groupFiles(ctx context.Context, r refs, members bool, only st
 	out := make([]file, 0, len(gs))
 	for _, g := range gs {
 		if only != "" && g.ID != only {
+			continue
+		}
+		if in, err := r.covers(ctx, e, g.ID, g.CostCentre); err != nil || !in {
+			if err != nil {
+				return nil, err
+			}
 			continue
 		}
 		f := &groupFile{Slug: r.groups[g.ID], Name: g.Name, Description: g.Description, CostCentre: g.CostCentre, Builtin: g.Builtin,
@@ -218,6 +228,15 @@ func (e *Exporter) assignmentFiles(ctx context.Context, r refs, only string) ([]
 		if only != "" && a.RoleID != only {
 			continue
 		}
+		if r.within != nil {
+			reach, err := e.Roles.Within(ctx, a.Scope)
+			if err != nil {
+				return nil, err
+			}
+			if !all(reach, r.within) {
+				continue // it reaches beyond the exporter's scope
+			}
+		}
 		slug := r.roles[a.RoleID]
 		f := byRole[slug]
 		if f == nil {
@@ -256,4 +275,23 @@ func utc(t *time.Time) *time.Time {
 	}
 	u := t.UTC()
 	return &u
+}
+
+// covers says whether the export may hold the group: always for the whole
+// organisation, else when the exporter's scope covers it.
+func (r refs) covers(ctx context.Context, e *Exporter, id, costCentre string) (bool, error) {
+	if r.within == nil {
+		return true, nil
+	}
+	on, err := e.Roles.GroupResource(ctx, id, costCentre)
+	return err == nil && r.within(on), err
+}
+
+func all(reach []roles.Resource, within Within) bool {
+	for _, on := range reach {
+		if !within(on) {
+			return false
+		}
+	}
+	return true
 }

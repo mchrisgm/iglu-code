@@ -38,7 +38,26 @@ type Selection struct {
 	PolicyVersions string `json:"policy_versions,omitempty" yaml:"policy_versions,omitempty"`
 	// GroupMembers adds each group's members added by hand.
 	GroupMembers bool `json:"group_members,omitempty" yaml:"group_members,omitempty"`
+	// Scoped marks a bundle that holds only the exporter's part of the
+	// organisation (spec §13.4, scoped admins).
+	Scoped bool `json:"scoped,omitempty" yaml:"scoped,omitempty"`
 }
+
+// Within says whether the exporter's scope covers a part of the
+// organisation; nil is the whole organisation.
+type Within func(roles.Resource) bool
+
+// ScopedKinds are what an export limited to part of the organisation can
+// hold; everything else (settings, policies, roles, the catalogues) belongs
+// to the whole organisation.
+var ScopedKinds = []string{"groups", "role_assignments", "access_reviews"}
+
+// Outside is an export that reaches beyond the exporter's scope.
+type Outside struct{ Message string }
+
+func (o *Outside) Error() string { return "configio: " + o.Message }
+
+const outsideScope = "Your config.export covers only part of the organisation, so you can export only groups, role assignments and access reviews inside it."
 
 // Redacted stands for a sensitive value, which is never exported; it must
 // be filled in on import.
@@ -72,10 +91,15 @@ type Problem struct{ Message string }
 func (p *Problem) Error() string { return "configio: " + p.Message }
 
 // Export builds a signed bundle of the selection in format "yaml" or "json".
-func (e *Exporter) Export(ctx context.Context, sel Selection, format string, by Person) ([]byte, Manifest, error) {
+// within limits it to the exporter's scope: objects outside it are left
+// out, and a selection that needs the whole organisation is refused.
+func (e *Exporter) Export(ctx context.Context, sel Selection, format string, by Person, within Within) ([]byte, Manifest, error) {
 	sel, err := check(sel)
 	if err != nil {
 		return nil, Manifest{}, err
+	}
+	if sel.Scoped = within != nil; sel.Scoped && (len(sel.Settings) > 0 || slices.ContainsFunc(sel.Kinds, func(k string) bool { return !slices.Contains(ScopedKinds, k) })) {
+		return nil, Manifest{}, &Outside{outsideScope}
 	}
 	if format != "yaml" && format != "json" {
 		return nil, Manifest{}, &Problem{"Choose yaml or json."}
@@ -100,6 +124,7 @@ func (e *Exporter) Export(ctx context.Context, sel Selection, format string, by 
 		if err != nil {
 			return nil, Manifest{}, err
 		}
+		r.within = within
 		for _, k := range sel.Kinds {
 			var f []file
 			switch k {
