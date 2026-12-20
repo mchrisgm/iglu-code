@@ -6362,3 +6362,95 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   checked against keys pinned in Iglu, so a mirror cannot substitute an artifact
   without failing verification, except R (no published checksum; the admin supplies one).
 
+## D-432: Which workspace apps an igloo runs (§12.15)
+
+- **Templates record their apps** in `templates.apps`, taken from the build manifest's
+  `apps` list. Versions registered before that, and manifests without the list, get
+  `{vscode}`, because code-server is the only app every template has shipped so far.
+- **The igloo's apps** are its `workspace.apps` setting, already limited to the policy by
+  the usual entitlement check. They are then cut to what the template ships and, with
+  `features.terminal` off, the terminal is dropped. `workspace.default_app` is moved to
+  the front when it is one of them. The spec says "the first is the default", and a
+  checkbox list has no order, so the existing Default app setting supplies it.
+- **No app chosen means code-server.** `workspace.apps` defaults to an empty list, and
+  every igloo made before this change runs code-server. Running nothing would leave those
+  igloos unreachable. An admin who wants no code-server allows other apps and people pick
+  those.
+- **Creating an igloo with an app the template lacks is refused** (`app_not_shipped`),
+  not silently trimmed, so the person learns why. The dialog only offers shipped apps.
+
+## D-433: How the agent runs workspace apps (§12.15)
+
+- **The agent writes the units.** JupyterLab, RStudio and ttyd units are written by the
+  agent, not the template, so the flags that carry policy (downloads, uploads) and the
+  port live in one place that tests cover. code-server keeps its template unit.
+- **Health** comes from `systemctl is-active`. It is returned by `POST /apps/apply`, and
+  by `GET /status` for the last request, which the agent keeps in `/etc/iglu/apps.json`.
+  The reconciler now reads the status once per pass, because locked-package drift is
+  reported only once per read.
+- **Verified** (2026-12-20):
+  - JupyterLab: `IdentityProvider.token` replaces the deprecated `ServerApp.token` in
+    jupyter_server 2.x (jupyter-server.readthedocs.io full-config).
+  - ttyd 1.7.7: `-W` is needed since 1.7.4 made terminals read-only, and the default bind
+    moved to 127.0.0.1, so the unit names `eth0`. The ttyd man page.
+  - RStudio: `www-port`, `www-address`, `auth-none` and `server-user` in `rserver.conf`,
+    and `allow-file-downloads`/`allow-file-uploads` in `rsession.conf`. These come from
+    Posit's 2026.12 admin reference, which covers Workbench. The options carry no
+    Workbench-only mark.
+- **RStudio runs in single-user mode as `dev`.** With `auth-none`, rserver signs people
+  in as the `$USER` of its own process (RStudio source, `ServerPAMAuth.cpp`). The
+  packaged root unit would make sessions run as root. Posit documents single-user mode
+  (systemd `User=`, `auth-none=1`). Not yet tested in a real igloo.
+
+
+## D-434: Each workspace app has its own address (§12.15, §20)
+
+- **One host per app**: `<short>--<label>` under the workspace domain, where the label is
+  `jupyter`, `rstudio` or `terminal`. code-server keeps the plain `<short>` host, so links
+  people already have keep working. `--` cannot occur in a short id, so the split is
+  unambiguous. A separate origin per app keeps each app's cookies, storage and service
+  workers apart, which a path prefix would not.
+- **Tickets and sessions carry the app.** A ticket minted for one app is refused on
+  another app's host, and so is a session cookie; each cookie name includes the host
+  label. An unknown label, or an app the igloo does not run, answers 404.
+- **Session audit**: `igloo.app.session_start` when the ticket is exchanged,
+  `igloo.app.session_end` when the expiry sweep removes the session. Sessions removed by
+  sign-out are not logged one by one; the sign-out event covers them.
+- The download and session-tail refusals that read code-server URLs stay code-server
+  only. Per-app download controls come in 21d.
+
+## D-435: JupyterLab download and upload controls (§12.15)
+
+- **Downloads**: Iglu's proxy refuses `/files/`, `/nbconvert/` and any request with a
+  `download` query on the JupyterLab host, unless downloads are fully on. In the igloo,
+  `ContentsManager.files_handler_class` is set to null, which drops the `/files/` route
+  (jupyter_server `get_extra_handlers` adds it only when set), and the plugins
+  `@jupyterlab/docmanager-extension:download` and
+  `@jupyterlab/filebrowser-extension:download` are disabled in
+  `/etc/jupyter/labconfig/page_config.json`, which jupyterlab_server reads from the
+  system config path. `/api/contents` reads stay, because the editor needs them.
+- **Uploads**: `ContentsManager.pre_save_hook` names a hook that raises tornado's
+  `HTTPError(403)` for a model of type `file` in `base64`. jupyter_server re-raises a
+  hook's `HTTPError` and refuses the save. JupyterLab's uploader sends every file, notebooks
+  included, that way (filebrowser `model.ts`), and editors save text or JSON.
+  `AsyncLargeFileManager` runs hooks on the first chunk only, so with uploads off the
+  server uses `AsyncFileContentsManager`, which runs them on every save.
+- Verified 2026-12-20 against jupyter_server and jupyterlab `main` sources. Not yet run
+  in a real igloo.
+
+## D-436: Workspace apps in the template images (§12.15)
+
+- **What a template ships is what the build installed.** `provision.sh` writes `apps` to
+  the manifest from the programs present, so a flavour cannot claim an app it lacks.
+- **ttyd 1.7.7** is the release's static `ttyd.x86_64`, checked against the release's
+  `SHA256SUMS`, because Debian 12 has no package.
+- **RStudio Server 2026.12.0+298** is Posit's jammy (Ubuntu 22.04) amd64 package, which
+  Posit offers for Debian 12 too. The SHA-256 is from Posit's `downloads.json`. The
+  package's `rstudio-server.service` runs as root on port 8787, so it is masked. The
+  agent's unit runs `rserver` as `dev` (D-433).
+- **R for RStudio**: `rsession-which-r` (an rserver option in RStudio's
+  `ServerOptions.gen.hpp`) points at the runtime wrapper, so RStudio uses the igloo's R
+  version and repository pins (D-430). This is not yet tested with a real rsession.
+- **jupyter-collaboration** is installed next to JupyterLab for real-time collaboration
+  (§12.19). It enables `jupyter_server_ydoc` when installed, so the agent's config needs
+  nothing more.

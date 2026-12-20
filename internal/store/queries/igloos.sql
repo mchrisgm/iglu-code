@@ -85,8 +85,9 @@ UPDATE igloos SET status = @status, status_detail = @detail, status_at = now()
 WHERE id = @id AND status = @expected_status;
 
 -- name: UpsertTemplate :exec
-INSERT INTO templates (id, version, name, description, flavour, status, vmid, built_at)
-VALUES (@id, @version, @name, @description, @flavour, @status, @vmid, coalesce(sqlc.narg(built_at)::timestamptz, now()))
+INSERT INTO templates (id, version, name, description, flavour, status, vmid, built_at, apps)
+VALUES (@id, @version, @name, @description, @flavour, @status, @vmid, coalesce(sqlc.narg(built_at)::timestamptz, now()),
+    coalesce(sqlc.narg(apps)::text[], '{vscode}'))
 ON CONFLICT (id, version) DO NOTHING;
 
 -- name: EnrolCandidate :one
@@ -142,9 +143,9 @@ WHERE i.status = 'starting' AND i.agent_token_hash IS NULL AND i.ip IS NOT NULL 
 -- name: RegisterTemplate :exec
 -- Registers a built template version with its enrolment key (spec §12.7).
 INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version,
-    package_manifest_json, sbom_ref, sbom_json)
+    package_manifest_json, sbom_ref, sbom_json, apps)
 VALUES (@id, @version, @name, @description, @flavour, @vmid, @build_id, @enrol_key_hash, @agent_version,
-    @package_manifest_json, @sbom_ref, @sbom_json);
+    @package_manifest_json, @sbom_ref, @sbom_json, @apps::text[]);
 
 -- name: SetTemplateEnrolKey :exec
 -- Gives the mock template a build id and enrolment key (spec §30).
@@ -252,7 +253,7 @@ FROM igloos WHERE owner_id = @owner_id;
 -- name: LatestTemplates :many
 -- The version new igloos get of each template (spec §12.7): the newest one
 -- that is not blocked, or the newest when every version is blocked.
-SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json
+SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json, apps
 FROM templates ORDER BY id, status = 'blocked', built_at DESC, version DESC;
 
 -- name: PresetsOf :many
@@ -343,3 +344,13 @@ SELECT id FROM igloos WHERE ip = @ip AND agent_token_hash = @token_hash;
 -- name: SetIglooRuntimes :exec
 -- The language versions an igloo was given, after a forced switch.
 UPDATE igloos SET runtimes_json = @runtimes_json WHERE id = @id;
+
+-- name: IglooApps :one
+-- The apps an igloo's template ships and what its agent last applied
+-- (spec §12.15).
+SELECT coalesce(t.apps, '{vscode}')::text[] AS template_apps, i.apps_json, i.owner_id
+FROM igloos i LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
+WHERE i.id = @id;
+
+-- name: SetIglooApps :exec
+UPDATE igloos SET apps_json = @apps_json WHERE id = @id;

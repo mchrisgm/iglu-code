@@ -336,7 +336,9 @@ export interface paths {
          *     queued at once and answered with 202; provisioning, enrolment and the
          *     first clones follow in the background. 409 `name_taken` when the
          *     person already has an igloo of that name, `igloo_limit` or
-         *     `running_limit` at their count limits, `template_blocked`. The
+         *     `running_limit` at their count limits, `template_blocked`, and
+         *     `app_not_shipped` when `workspace.apps` names an app the template
+         *     does not ship (spec §12.15). The
          *     chosen `runtimes` must be among the choices' `languages`; the first
          *     configure installs them.
          *     Repeating a request with the same `Idempotency-Key` returns the
@@ -511,6 +513,12 @@ export interface paths {
          *     cookie. Anyone else, or an igloo that is not running, gets 404. 409
          *     `no_workspace_origin` when Iglu has neither a workspace domain nor
          *     path workspaces. Audited as `igloo.open`.
+         *
+         *     `app` opens one of the igloo's workspace apps (spec §12.15) on its
+         *     own host, `https://<short id>--<app>.<IGLU_WORKSPACE_DOMAIN>/`
+         *     (`jupyter`, `rstudio` or `terminal`; code-server keeps the igloo's
+         *     own host), with its own ticket and cookie. Without it, the igloo's
+         *     default app opens. 409 `no_app` when the igloo does not run it.
          */
         get: operations["openIgloo"];
         put?: never;
@@ -5187,6 +5195,8 @@ export interface components {
             description: string;
             /** @enum {string} */
             status: "current" | "deprecated" | "blocked";
+            /** @description The workspace apps the version ships (spec §12.15); an igloo made from it may run only these. */
+            apps: ("vscode" | "jupyterlab" | "rstudio" | "terminal" | "desktop")[];
             /** @description In the person's `igloos.allowed_templates`; a blocked template is never offered. */
             allowed: boolean;
             flavour: string;
@@ -5239,7 +5249,22 @@ export interface components {
              */
             taken_at?: string;
         };
+        IglooApp: {
+            /** @enum {string} */
+            app: "vscode" | "jupyterlab" | "rstudio" | "terminal";
+            /** @enum {string} */
+            state: "running" | "down" | "not_reported";
+            /** @description Why it is down, in the agent's words. */
+            error?: string;
+        };
         Igloo: {
+            /**
+             * @description The workspace apps the igloo runs, its default first (spec
+             *     §12.15), as its agent was last asked: code-server before the
+             *     first push. `state` is what systemd last reported in the igloo:
+             *     `not_reported` until the agent answers.
+             */
+            apps: components["schemas"]["IglooApp"][];
             /**
              * @description The policy versions that shaped its owner's entitlements at the
              *     igloo's last reconcile (spec §13.2), sorted by name. Empty until a
@@ -7489,7 +7514,9 @@ export interface operations {
     };
     openIgloo: {
         parameters: {
-            query?: never;
+            query?: {
+                app?: "vscode" | "jupyterlab" | "rstudio" | "terminal";
+            };
             header?: never;
             path: {
                 id: components["parameters"]["IglooId"];

@@ -43,7 +43,10 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 	for _, t := range templates {
 		choice := TemplateChoice{Id: t.ID, Version: t.Version, Name: t.Name, Description: t.Description, Flavour: t.Flavour,
 			ForAnalysts: t.Flavour == "python-data" || t.Flavour == "data-plus",
-			Status:      TemplateChoiceStatus(t.Status), Allowed: t.Status != "blocked" && slices.Contains(allowed, t.ID)}
+			Status:      TemplateChoiceStatus(t.Status), Allowed: t.Status != "blocked" && slices.Contains(allowed, t.ID), Apps: []TemplateChoiceApps{}}
+		for _, a := range t.Apps {
+			choice.Apps = append(choice.Apps, TemplateChoiceApps(a))
+		}
 		var scan igloos.ScanSummary
 		if t.ScannedAt.Valid && json.Unmarshal(t.VulnSummaryJson, &scan) == nil {
 			counts := severityCounts(scan.Counts)

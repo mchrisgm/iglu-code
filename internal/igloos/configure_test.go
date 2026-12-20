@@ -45,6 +45,19 @@ type dialled struct {
 	restored      []agentapi.Restored
 	runtimes      []agentapi.RuntimesRequest
 	pins          map[string]string
+	apps          []agentapi.AppsRequest
+	appsDown      string // an app that will not start
+}
+
+func (d *dialled) ApplyApps(ctx context.Context, req agentapi.AppsRequest) (agentapi.AppsApplied, error) {
+	d.apps = append(d.apps, req)
+	out, err := agentapi.Fake{}.ApplyApps(ctx, req)
+	for i := range out.Apps {
+		if out.Apps[i].App == d.appsDown {
+			out.Apps[i] = agentapi.AppState{App: d.appsDown, Error: "exited with status 1"}
+		}
+	}
+	return out, err
 }
 
 func (d *dialled) ApplyRuntimes(ctx context.Context, req agentapi.RuntimesRequest) (agentapi.RuntimesApplied, error) {
@@ -137,7 +150,7 @@ func TestAnEnrolledIglooIsConfiguredSnapshottedAndRunning(t *testing.T) {
 	for _, e := range f.events(t, id, "provision.step") {
 		steps = append(steps, e["step"])
 	}
-	if !slices.Equal(steps[len(steps)-4:], []any{"agent", "settings", "secrets", "snapshot"}) {
+	if !slices.Equal(steps[len(steps)-5:], []any{"agent", "settings", "apps", "secrets", "snapshot"}) {
 		t.Errorf("steps %v", steps)
 	}
 	if took, err := p.Next(ctx); err != nil || took {

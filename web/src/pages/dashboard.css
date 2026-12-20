@@ -100,3 +100,44 @@
   align-items: center;
   gap: var(--space-2);
 }
+
+/* Open's other apps (spec §12.15): a disclosure, so it works without script. */
+.igloo__apps {
+  position: relative;
+}
+
+.igloo__apps summary {
+  list-style: none;
+}
+
+.igloo__apps summary::-webkit-details-marker {
+  display: none;
+}
+
+.igloo__apps ul {
+  position: absolute;
+  z-index: 2;
+  min-width: 12rem;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1);
+  list-style: none;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-overlay);
+}
+
+.igloo__apps a {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text);
+  border-radius: var(--radius-control);
+}
+
+.igloo__apps a:hover {
+  background: var(--color-bg-subtle);
+}
+
+.igloo__app-down {
+  color: var(--color-text-secondary);
+}

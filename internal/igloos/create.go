@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -72,6 +73,14 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 	template, err := s.template(ctx, n.Template)
 	if err != nil {
 		return Igloo{}, err
+	}
+	var apps []string
+	if raw, ok := n.Settings["workspace.apps"]; ok && json.Unmarshal(raw, &apps) == nil {
+		for _, a := range apps {
+			if !slices.Contains(template.Apps, a) {
+				return Igloo{}, &Refusal{Code: "app_not_shipped", Message: template.Name + " does not ship " + a + ". Choose another template or leave the app out."}
+			}
+		}
 	}
 	for _, ref := range n.Repos {
 		if n.MovedFrom != "" {
