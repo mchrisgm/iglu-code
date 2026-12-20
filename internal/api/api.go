@@ -15,16 +15,20 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
+	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/workers"
@@ -74,10 +78,15 @@ type Config struct {
 	Registries *packages.Registries
 	// CABundles reads and changes the CA bundle catalogue (§9.1).
 	CABundles *packages.CABundles
+	// SecretsCatalog reads and changes the secrets catalogue (§12.10).
+	SecretsCatalog *secrets.Catalog
 	// Profiles reads and changes registry profiles (§9.2).
 	Profiles *packages.Profiles
 	// Overrides reads and changes user overrides (spec §5.1).
 	Overrides *overrides.Service
+	// Changes keeps change requests (spec §13.1). Nil means governed
+	// operations apply at once and leave no request, as before P1.
+	Changes *changes.Service
 	// AccessRequests keeps access requests and temporary grants (spec §5.5).
 	AccessRequests *accessrequests.Service
 	// Entitlements works out what a person may do (spec §5.3).
@@ -86,6 +95,11 @@ type Config struct {
 	Audit *audit.Log
 	// Notify keeps in-app notifications (spec §22).
 	Notify *notify.Service
+	// PlatformLogs is Iglu's own recent log lines for the live console
+	// (spec §19.5). Nil leaves the Platform source empty.
+	PlatformLogs *platformlog.Archive
+	// EgressLogs is the egress proxy's recent decisions, sampled (spec §19.5).
+	EgressLogs *platformlog.Ring
 	// Igloos keeps igloo records in step with Proxmox (spec §12). Nil while
 	// Proxmox is not connected.
 	Igloos *igloos.Service
@@ -106,6 +120,11 @@ type Config struct {
 	// Workspace opens igloos' workspaces (spec §20). Nil means none can be
 	// opened.
 	Workspace *workspace.Service
+	// Live samples what the live operations console shows (spec §19.5). Nil
+	// while Proxmox is not connected.
+	Live *live.Sampler
+	// Done closes when the server stops, ending open live consoles.
+	Done <-chan struct{}
 	// Mock is true when every external system is simulated (spec §30).
 	Mock bool
 }
@@ -129,15 +148,25 @@ type Server struct {
 	egressSets     *egress.Sets
 	registries     *packages.Registries
 	caBundles      *packages.CABundles
+	secretsCatalog *secrets.Catalog
 	profiles       *packages.Profiles
 	overrides      *overrides.Service
+	changes        *changes.Service
 	accessRequests *accessrequests.Service
 	entitlements   *entitlements.Service
 	audit          *audit.Log
 	notify         *notify.Service
+	platformLogs   *platformlog.Archive
+	egressLogs     *platformlog.Ring
 	igloos         *igloos.Service
 	source         *source.Service
 	workspace      *workspace.Service
+	live           *live.Sampler
+	liveOpened     openedConsoles
+	liveSeats      live.Seats
+	liveDone       <-chan struct{}
+	liveEvery      time.Duration // zero is live.DeltaEvery; tests shorten it
+	liveRecheck    time.Duration // zero is a minute; tests shorten it
 	providers      map[identity.Provider]identity.Authenticator
 	allowed        func() []identity.Provider
 	mock           bool
@@ -168,15 +197,21 @@ func New(cfg Config) *Server {
 		egressSets:     cfg.EgressSets,
 		registries:     cfg.Registries,
 		caBundles:      cfg.CABundles,
+		secretsCatalog: cfg.SecretsCatalog,
 		profiles:       cfg.Profiles,
 		overrides:      cfg.Overrides,
+		changes:        cfg.Changes,
 		accessRequests: cfg.AccessRequests,
 		entitlements:   cfg.Entitlements,
 		audit:          cfg.Audit,
 		notify:         cfg.Notify,
+		platformLogs:   cfg.PlatformLogs,
+		egressLogs:     cfg.EgressLogs,
 		igloos:         cfg.Igloos,
 		source:         cfg.Source,
 		workspace:      cfg.Workspace,
+		live:           cfg.Live,
+		liveDone:       cfg.Done,
 		environment:    cfg.Environment,
 		stepUpWindow:   cfg.StepUpWindow,
 		providers:      cfg.Providers,
@@ -190,7 +225,7 @@ func New(cfg Config) *Server {
 			WriteError(w, http.StatusBadRequest, "bad_request", "The request could not be read.", nil)
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			slog.ErrorContext(r.Context(), "handler failed", "path", r.URL.Path, "error", err.Error())
+			slog.ErrorContext(r.Context(), "handler failed", "event", "http.handler_failed", "path", r.URL.Path, "error", err.Error())
 			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
 		},
 	})
@@ -268,7 +303,7 @@ func (s *Server) GetReadyz(ctx context.Context, _ GetReadyzRequestObject) (GetRe
 	result := Readiness{Status: ReadinessStatusOk, Checks: make(map[string]ReadinessChecks, len(s.checks))}
 	for name, err := range s.runChecks(ctx) {
 		if err != nil {
-			slog.WarnContext(ctx, "readiness check failing", "check", name, "error", err.Error())
+			slog.WarnContext(ctx, "readiness check failing", "event", "health.check_failing", "check", name, "error", err.Error())
 			result.Checks[name] = ReadinessChecksFailing
 			result.Status = ReadinessStatusFailing
 			continue
@@ -281,19 +316,22 @@ func (s *Server) GetReadyz(ctx context.Context, _ GetReadyzRequestObject) (GetRe
 	return GetReadyz200JSONResponse(result), nil
 }
 
-// runChecks runs every readiness check together, so the answer takes one
-// timeout at worst, not one per failing dependency.
-func (s *Server) runChecks(ctx context.Context) map[string]error {
+func (s *Server) runChecks(ctx context.Context) map[string]error { return RunChecks(ctx, s.checks) }
+
+// RunChecks runs every readiness check together, so the answer takes one
+// timeout at worst, not one per failing dependency. /metrics shows the same
+// outcomes (spec §19.4 alerts on them).
+func RunChecks(ctx context.Context, checks map[string]Check) map[string]error {
 	type outcome struct {
 		name string
 		err  error
 	}
-	outcomes := make(chan outcome, len(s.checks))
-	for name, check := range s.checks {
+	outcomes := make(chan outcome, len(checks))
+	for name, check := range checks {
 		go func() { outcomes <- outcome{name, runCheck(ctx, check)} }()
 	}
-	out := make(map[string]error, len(s.checks))
-	for range s.checks {
+	out := make(map[string]error, len(checks))
+	for range checks {
 		o := <-outcomes
 		out[o.name] = o.err
 	}

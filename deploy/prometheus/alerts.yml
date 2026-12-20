@@ -1,0 +1,63 @@
+# Alert rules for Iglu (spec §19.4). Load with `rule_files:` in prometheus.yml.
+# They assume the scrape job is named "iglu" (docs/admin/metrics.md); change
+# the `job` matcher in IgluDown if yours differs.
+groups:
+  - name: iglu
+    rules:
+      - alert: IgluDown
+        expr: up{job="iglu"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Iglu is not answering on {{ $labels.instance }}
+          description: Prometheus has not been able to scrape /metrics for 2 minutes. Check the service and its logs.
+
+      - alert: IgluNotReady
+        expr: iglu_ready == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Iglu's readiness check "{{ $labels.check }}" is failing
+          description: GET /readyz has reported "{{ $labels.check }}" failing for 5 minutes. The server log names the cause ("readiness check failing").
+
+      - alert: IgluQueueStuck
+        # Igloos are waiting and none has left the queue for 15 minutes.
+        expr: iglu_queue_length > 0 and on (instance) increase(iglu_queue_wait_seconds_count[15m]) == 0
+        labels:
+          severity: warning
+        annotations:
+          summary: The provisioning queue has not moved for 15 minutes
+          description: "{{ $value }} igloos are queued and none was taken in 15 minutes. Check cluster capacity and the provisioning workers."
+
+      - alert: IgluProxmoxErrors
+        expr: |
+          sum by (instance) (rate(iglu_external_errors_total{system="proxmox"}[5m]))
+            / sum by (instance) (rate(iglu_external_request_duration_seconds_count{system="proxmox"}[5m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than 5% of requests to Proxmox are failing
+          description: Requests to the Proxmox API got no answer or a 5xx answer for 10 minutes. Igloos may fail to start, stop or report statistics.
+
+      - alert: IgluWorkerStale
+        # The slowest worker runs every 15 minutes; an hour without a clean pass is stuck.
+        expr: time() - iglu_worker_last_run_timestamp > 3600
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Iglu's "{{ $labels.worker }}" worker has not finished a pass in over an hour
+          description: Admin, System status shows the worker's last successful run; the server log has its errors.
+
+      - alert: IgluDiskCeiling
+        # iglu_host_usage_ratio arrives with capacity and admission control (STATUS.md row 11).
+        expr: iglu_host_usage_ratio{resource="disk"} > 0.85
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Cluster storage for igloos is {{ $value | humanizePercentage }} full
+          description: New igloos and save points may soon fail. Free space or add storage.

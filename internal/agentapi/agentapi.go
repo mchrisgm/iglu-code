@@ -5,6 +5,7 @@
 package agentapi
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -17,6 +18,7 @@ import (
 	"io"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -60,7 +62,34 @@ type Status struct {
 	DiskUsed      uint64 `json:"disk_used_bytes"`
 	// Repos are the git repositories under the work folder.
 	Repos []RepoStatus `json:"repos"`
+	// PackageDrift are the locked user-level package files ("~/.npmrc") the
+	// agent found changed and put back since Iglu last asked (spec §9.3).
+	PackageDrift []string `json:"package_drift,omitempty"`
 }
+
+// DiskUsage is GET /disk-usage (spec §19.3): how much of the disk the work
+// folder's largest folders take.
+type DiskUsage struct {
+	// Path is the folder measured, such as /home/dev/work.
+	Path string `json:"path"`
+	// Folders are its largest folders, largest first, at most TopFolders.
+	Folders []FolderUsage `json:"folders"`
+	// Rest is what everything else in it takes: files directly inside it
+	// and the smaller folders.
+	Rest uint64 `json:"rest_bytes"`
+	// Complete is false when the walk ran out of time, so the numbers are
+	// lower than the truth.
+	Complete bool `json:"complete"`
+}
+
+// FolderUsage is one folder directly inside the work folder.
+type FolderUsage struct {
+	Name  string `json:"name"`
+	Bytes uint64 `json:"bytes"`
+}
+
+// TopFolders is how many folders DiskUsage names.
+const TopFolders = 10
 
 // Config is POST /apply-config (spec §12.4): what the igloo's settings say
 // about code-server and the dev user. The agent decides which files that
@@ -84,6 +113,10 @@ type Config struct {
 	// A PackageFile may also be a CA certificate at a CAPath.
 	Packages       []PackageFile `json:"packages"`
 	AptDefaultsOff bool          `json:"apt_defaults_off"`
+	// PackagesLocked keeps the dev user's own package manager files empty
+	// and root-owned, rechecked every five minutes (spec §9.3,
+	// packages.package_config_locked).
+	PackagesLocked bool `json:"packages_locked"`
 }
 
 // PackageFile is one file the agent writes, root-owned, mode 0644.
@@ -108,6 +141,27 @@ const CADir = "/usr/local/share/ca-certificates/iglu/"
 // CAPath is what a PackageFile in CADir must look like: a bundle's id and
 // the certificate's place in it.
 var CAPath = regexp.MustCompile(`^/usr/local/share/ca-certificates/iglu/[a-z0-9][a-z0-9-]{0,62}[a-z0-9]-[0-9]{1,4}\.crt$`)
+
+// SecretsFile is where the agent keeps the igloo's secrets, as shell
+// assignments, owned by the dev user with mode 0600 (spec §12.10). /run is
+// tmpfs, so the file is in no snapshot, backup, duplicate or export, and the
+// agent refuses to write it anywhere else.
+const SecretsFile = "/run/iglu/secrets.env" //nolint:gosec // G101: a path, not a credential
+
+// SecretName is what a secret's variable may be called (spec §12.10).
+var SecretName = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
+
+// Secrets is POST /apply-secrets: every secret the igloo should have now.
+// A secret not sent is gone, and none at all removes the file.
+type Secrets struct {
+	Secrets []Secret `json:"secrets"`
+}
+
+// Secret is one variable and its value.
+type Secret struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
 
 // Applied is the answer to POST /apply-config: the services the agent
 // restarted because their configuration changed.
@@ -191,6 +245,12 @@ func (c *Client) Status(ctx context.Context) (Status, error) {
 	return s, c.do(ctx, http.MethodGet, "/status", nil, &s)
 }
 
+// DiskUsage implements GET /disk-usage.
+func (c *Client) DiskUsage(ctx context.Context) (DiskUsage, error) {
+	var d DiskUsage
+	return d, c.do(ctx, http.MethodGet, "/disk-usage", nil, &d)
+}
+
 // Heartbeat implements POST /heartbeat: the agent is up and answering.
 func (c *Client) Heartbeat(ctx context.Context) error {
 	return c.do(ctx, http.MethodPost, "/heartbeat", nil, nil)
@@ -200,6 +260,11 @@ func (c *Client) Heartbeat(ctx context.Context) error {
 func (c *Client) ApplyConfig(ctx context.Context, cfg Config) (Applied, error) {
 	var a Applied
 	return a, c.do(ctx, http.MethodPost, "/apply-config", cfg, &a)
+}
+
+// ApplySecrets implements POST /apply-secrets.
+func (c *Client) ApplySecrets(ctx context.Context, s Secrets) error {
+	return c.do(ctx, http.MethodPost, "/apply-secrets", s, nil)
 }
 
 // Sync implements POST /sync: the agent flushes the igloo's disks.
@@ -246,3 +311,72 @@ func (c *Client) call(ctx context.Context, hc *http.Client, method, path string,
 	}
 	return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out)
 }
+
+// LogUnit is a unit whose journal GET /logs/stream reads (spec §19.5): the
+// agent, code-server, the static server, managed site processes and jobs.
+var LogUnit = regexp.MustCompile(`^(iglu-agent|code-server|iglu-static|iglu-site-[a-z0-9][a-z0-9-]{0,62}|iglu-job-[a-z0-9][a-z0-9-]{0,62})$`)
+
+// LogBacklog is how many recent lines GET /logs/stream sends when no since
+// is given.
+const LogBacklog = 200
+
+// LogLine is one line of GET /logs/stream, sent as JSON lines. Secret values
+// the agent injected and common token patterns are masked before it leaves
+// the igloo.
+type LogLine struct {
+	TS    time.Time `json:"ts"`
+	Level string    `json:"level"` // DEBUG, INFO, WARN or ERROR
+	Unit  string    `json:"unit"`
+	Msg   string    `json:"msg"`
+}
+
+// LogStream implements GET /logs/stream?unit=&since=&follow=1, calling fn for
+// each line until the stream ends, ctx ends or fn fails. A zero since means
+// the last LogBacklog lines.
+func (c *Client) LogStream(ctx context.Context, unit string, since time.Time, follow bool, fn func(LogLine) error) error {
+	q := url.Values{"unit": {unit}}
+	if !since.IsZero() {
+		q.Set("since", since.UTC().Format(time.RFC3339))
+	}
+	if follow {
+		q.Set("follow", "1")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/logs/stream?"+q.Encode(), nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.control)
+	req.Header.Set(TimeHeader, strconv.FormatInt(c.Now().Unix(), 10))
+	stream := *c.hc
+	stream.Timeout = 0 // a followed stream lasts as long as ctx
+	resp, err := stream.Do(req)
+	if err != nil {
+		return fmt.Errorf("the agent cannot be reached: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 == 4 && resp.StatusCode != http.StatusUnauthorized {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return &Refused{Status: resp.StatusCode, Message: strings.TrimSpace(string(msg))}
+	}
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("the agent answered %s to GET /logs/stream", resp.Status)
+	}
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 0, 64<<10), MaxLogLine*2)
+	for sc.Scan() {
+		var l LogLine
+		if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
+			return fmt.Errorf("the agent sent a log line that is not JSON: %w", err)
+		}
+		if err := fn(l); err != nil {
+			return err
+		}
+	}
+	if ctx.Err() != nil {
+		return nil
+	}
+	return sc.Err()
+}
+
+// MaxLogLine is the longest message GET /logs/stream sends; longer ones are cut.
+const MaxLogLine = 16 << 10

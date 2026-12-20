@@ -259,7 +259,7 @@ function ProfileEditor({ profile, registries, onSaved }: { profile?: PackageProf
                       .map((d) => (
                         <Fragment key={d.key}>
                           <dt>{d.label}</dt>
-                          <dd>{shown(profile.options[e.id][d.key])}</dd>
+                          <dd>{d.kind === 'key' ? 'Set. The key is among the files below.' : shown(profile.options[e.id][d.key])}</dd>
                         </Fragment>
                       ))}
                   </dl>
@@ -371,13 +371,22 @@ function Option({ def, value, onChange }: { def: OptionDef; value: string; onCha
         <option value="false">No</option>
       </Select>
     )
-  if (def.kind === 'list' || def.kind === 'map')
+  if (def.kind === 'list' || def.kind === 'map' || def.kind === 'key')
     return (
       <div className="field">
         <label className="field__label" htmlFor={areaId}>
           {label}
         </label>
-        <textarea id={areaId} className="field__input field__input--area" rows={3} value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={`${areaId}-note`} spellCheck={false} maxLength={5000} />
+        <textarea
+          id={areaId}
+          className={def.kind === 'key' ? 'field__input field__input--area field__input--pem' : 'field__input field__input--area'}
+          rows={def.kind === 'key' ? 8 : 3}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          aria-describedby={`${areaId}-note`}
+          spellCheck={false}
+          maxLength={def.kind === 'key' ? 65536 : 5000}
+        />
         <p id={`${areaId}-note`} className="field__help">
           {def.help}
         </p>

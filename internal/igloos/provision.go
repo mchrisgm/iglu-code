@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -67,7 +68,7 @@ func (p *Provisioner) Run(ctx context.Context) {
 			for ctx.Err() == nil {
 				took, err := p.Next(ctx)
 				if err != nil {
-					slog.Error("the provision queue cannot be read", "error", err.Error())
+					slog.Error("the provision queue cannot be read", "event", "provision.queue_failed", "error", err.Error())
 				}
 				if p.Beat != nil {
 					p.Beat(err)
@@ -92,10 +93,11 @@ func (p *Provisioner) Run(ctx context.Context) {
 // reason, not an error here.
 func (p *Provisioner) Next(ctx context.Context) (bool, error) {
 	q := store.New(p.svc.pool)
-	id, err := q.ClaimQueuedIgloo(ctx)
+	claimed, err := q.ClaimQueuedIgloo(ctx)
 	switch {
 	case err == nil:
-		b := &build{p: p, id: id, status: "creating", step: "plan"}
+		metrics.QueueWait.Observe(claimed.WaitedSeconds)
+		b := &build{p: p, id: claimed.ID, status: "creating", step: "plan"}
 		if err := b.run(ctx); err != nil {
 			b.fail(ctx, err)
 		}
@@ -139,11 +141,16 @@ func (b *build) do(ctx context.Context, step, detail string, f func() error) err
 	if err := q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: b.id, Status: b.status, Detail: detail}); err != nil {
 		return err
 	}
+	// The step logs are the live console's Provisioning source (spec §19.5).
+	slog.Info(detail, "event", "provision.step_started", "igloo_id", b.id.String(), "status", b.status, "step", step)
 	start := time.Now()
 	if err := f(); err != nil {
 		return err
 	}
-	return b.event(ctx, "provision.step", map[string]any{"step": step, "ms": time.Since(start).Milliseconds()})
+	took := time.Since(start)
+	metrics.ProvisionDuration.WithLabelValues(step).Observe(took.Seconds())
+	slog.Info("step "+step+" done", "event", "provision.step_done", "igloo_id", b.id.String(), "status", b.status, "step", step, "ms", took.Milliseconds())
+	return b.event(ctx, "provision.step", map[string]any{"step": step, "ms": took.Milliseconds()})
 }
 
 func (b *build) event(ctx context.Context, kind string, data map[string]any) error {
@@ -172,7 +179,7 @@ func (b *build) fail(ctx context.Context, err error) {
 		return
 	}
 	reason := err.Error()
-	slog.Error("an igloo could not be built", "igloo", b.id.String(), "step", b.step, "error", reason)
+	slog.Error("an igloo could not be built", "event", "provision.failed", "igloo_id", b.id.String(), "step", b.step, "error", reason)
 	q := store.New(b.p.svc.pool)
 	n, dbErr := q.MarkIglooError(ctx, store.MarkIglooErrorParams{ID: b.id, Error: reason, ExpectedStatus: b.status})
 	if dbErr == nil && n > 0 {
@@ -180,7 +187,7 @@ func (b *build) fail(ctx context.Context, err error) {
 		b.p.svc.broke(ctx, b.id, reason)
 	}
 	if dbErr != nil {
-		slog.Error("the igloo's failure was not recorded; recovery will catch it", "igloo", b.id.String(), "error", dbErr.Error())
+		slog.Error("the igloo's failure was not recorded; recovery will catch it", "event", "provision.record_failed", "igloo_id", b.id.String(), "error", dbErr.Error())
 	}
 }
 

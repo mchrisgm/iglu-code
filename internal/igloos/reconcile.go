@@ -11,8 +11,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/registry"
@@ -72,6 +74,7 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock($1)", reconcileKey).Scan(&mine); err != nil || !mine {
 			return err
 		}
+		defer func(start time.Time) { metrics.ReconcileDuration.Observe(time.Since(start).Seconds()) }(time.Now())
 		r.deleteLongSuspended(ctx)
 		targets, err := store.New(r.svc.pool).ReconcileTargets(ctx)
 		if err != nil {
@@ -83,7 +86,7 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 			wg.Go(func() {
 				for t := range work {
 					if err := r.one(ctx, t); err != nil {
-						slog.Error("an igloo could not be reconciled", "igloo", t.ID.String(), "error", err.Error())
+						slog.Error("an igloo could not be reconciled", "event", "reconcile.failed", "igloo_id", t.ID.String(), "error", err.Error())
 					}
 				}
 			})
@@ -104,12 +107,12 @@ func (r *Reconciler) deleteLongSuspended(ctx context.Context) {
 	before := r.svc.Now().AddDate(0, 0, -r.svc.days("identity.suspended_delete_days"))
 	ids, err := store.New(r.svc.pool).IgloosOfLongSuspended(ctx, pgtype.Timestamptz{Time: before, Valid: true})
 	if err != nil {
-		slog.Error("igloos of suspended people could not be listed", "error", err.Error())
+		slog.Error("igloos of suspended people could not be listed", "event", "reconcile.suspended_list_failed", "error", err.Error())
 		return
 	}
 	for _, id := range ids {
 		if _, err := r.svc.Delete(ctx, id.String(), audit.Event{Details: map[string]any{"reason": "the owner has been suspended too long"}}); err != nil {
-			slog.Error("a suspended person's igloo could not be deleted", "igloo", id.String(), "error", err.Error())
+			slog.Error("a suspended person's igloo could not be deleted", "event", "reconcile.suspended_delete_failed", "igloo_id", id.String(), "error", err.Error())
 		}
 	}
 }
@@ -131,8 +134,14 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	if err != nil {
 		return err
 	}
-	if err := r.agentConfig(ctx, t, settings); err != nil {
+	cfg, err := r.agentConfig(ctx, t, settings)
+	if err != nil {
 		return err
+	}
+	if cfg.PackagesLocked {
+		if err := r.packageDrift(ctx, t); err != nil {
+			return err
+		}
 	}
 	changed, err := network.Apply(ctx, r.svc.pve, t.Node, int(t.Vmid.Int32), network.Baseline(r.network, t.ID))
 	if err != nil {
@@ -300,30 +309,49 @@ func (r *Reconciler) reclamp(ctx context.Context, t store.ReconcileTargetsRow) (
 
 // agentConfig pushes the configuration the settings call for, if the agent
 // last applied something else.
-func (r *Reconciler) agentConfig(ctx context.Context, t store.ReconcileTargetsRow, settings []byte) error {
-	cfg, err := r.svc.agentConfig(ctx, settings)
+func (r *Reconciler) agentConfig(ctx context.Context, t store.ReconcileTargetsRow, settings []byte) (agentapi.Config, error) {
+	cfg, err := r.svc.agentConfig(ctx, t.OwnerID, settings)
 	if err != nil {
-		return err
+		return cfg, err
 	}
 	hash := ConfigHash(cfg)
 	if hash == t.SettingsHash {
-		return nil
+		return cfg, nil
 	}
+	agent, err := r.svc.agent(t.ID, t.Ip, t.AgentCertFingerprint, t.AgentControlSealed)
+	if err != nil {
+		return cfg, err
+	}
+	if _, err := agent.ApplyConfig(ctx, cfg); err != nil {
+		return cfg, fmt.Errorf("agent: %w", err)
+	}
+	if err := store.New(r.svc.pool).SetIglooSettingsHash(ctx, store.SetIglooSettingsHashParams{ID: t.ID, SettingsHash: hash}); err != nil {
+		return cfg, err
+	}
+	return cfg, r.fixed(ctx, t, "agent_config", map[string]any{"before": t.SettingsHash, "after": hash})
+}
+
+// packageDrift records the locked package files the agent found changed
+// and put back since the last pass (spec §9.3: the agent rechecks every
+// five minutes).
+func (r *Reconciler) packageDrift(ctx context.Context, t store.ReconcileTargetsRow) error {
 	agent, err := r.svc.agent(t.ID, t.Ip, t.AgentCertFingerprint, t.AgentControlSealed)
 	if err != nil {
 		return err
 	}
-	if _, err := agent.ApplyConfig(ctx, cfg); err != nil {
+	st, err := agent.Status(ctx)
+	if err != nil {
 		return fmt.Errorf("agent: %w", err)
 	}
-	if err := store.New(r.svc.pool).SetIglooSettingsHash(ctx, store.SetIglooSettingsHashParams{ID: t.ID, SettingsHash: hash}); err != nil {
-		return err
+	if len(st.PackageDrift) == 0 {
+		return nil
 	}
-	return r.fixed(ctx, t, "agent_config", map[string]any{"before": t.SettingsHash, "after": hash})
+	return r.fixed(ctx, t, "package_config", map[string]any{"paths": st.PackageDrift})
 }
 
 // fixed records one correction as an igloo event and in the audit log.
 func (r *Reconciler) fixed(ctx context.Context, t store.ReconcileTargetsRow, what string, changes map[string]any) error {
+	metrics.ReconcileCorrections.WithLabelValues(what).Inc()
 	data, err := json.Marshal(map[string]any{"what": what, "changes": changes})
 	if err != nil {
 		return err

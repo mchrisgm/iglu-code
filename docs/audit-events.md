@@ -47,6 +47,10 @@ changes nothing and records nothing, except a refused sign-in.
 | `policy.attach`, `policy.detach` | group | A policy is put on, or taken off, a group. | `policy` |
 | `policy.group_value.set` | policy | A per-group value is set from Settings. | as `policy.change`, plus `group`, `key` |
 | `override.set`, `override.delete` | user | A person's override is set or removed. | `fields`, `reason`, `expires_at`, `version` |
+| `change_request.propose` | change_request | A governed change waits for a second person (spec §13.1). The change itself is recorded under its own action when it applies. | `kind`, `target`, `operation`, `mode` |
+| `change_request.approve` | change_request | An approver approves it; it applies in the same transaction, recorded under its own action with its author as the actor. | `kind`, `target`, `operation`, `mode` |
+| `change_request.reject` | change_request | An approver rejects it. | `kind`, `target`, `operation`, `mode` |
+| `change_request.withdraw` | change_request | Its author takes it back. | `kind`, `target`, `operation`, `mode` |
 | `access_request.create` | access_request | Someone asks for access. | `field`, `value`, `days`, `justification` |
 | `access_request.withdraw` | access_request | They withdraw it. | |
 | `access_request.decide` | access_request | An owner or helpdesk approves or denies it; an approval is the grant. | `status`, `field`, `value`, `days`, `note`, `grant_expires_at` |
@@ -71,3 +75,5 @@ changes nothing and records nothing, except a refused sign-in.
 | `igloo.park` | igloo | Iglu saves and stops a running igloo because a rule says so: its owner is suspended, it reached its maximum lifetime, its blocked template's grace period ended, or nobody used it for `igloos.idle_stop_minutes`. No actor. | `owner`, `from`, `reason`, `save_point` (the autosave) |
 | `igloo.save_point.prune` | igloo | Iglu deletes an autosave beyond the newest three. No actor. | `owner`, `save_point` |
 | `igloo.delete` | igloo | Someone deletes an igloo, having typed its name: the owner, or an admin with `igloos.delete_any`. Iglu also deletes, with no actor and a `reason`, the igloos of people suspended longer than `identity.suspended_delete_days`. Recorded when the delete begins; the igloo's record and events go once the container is gone. | `owner`, `from` |
+| `live.open` | live_console | Someone opens the live operations console. Once per session; watching it is not logged. | `everywhere`, or `cost_centres` and `groups` (what their role reaches) |
+| `igloo.message` | igloo | An admin sends an igloo's owner an in-app message from the live console. | `owner`, `text` (as sent), `delivered` (false when the owner muted these messages or cannot sign in) |

@@ -195,6 +195,12 @@
 }
 
 /* A generated file as it will be written: its path, then its content, scrolling sideways inside its own box. */
+.probe {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-6);
+}
+
 .field__input--pem {
   font-family: var(--font-mono);
   font-size: var(--text-sm);

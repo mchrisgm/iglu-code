@@ -39,6 +39,15 @@ type Files struct {
 	Restart func(unit string) error
 	// UpdateCAs rebuilds the system trust store after agentapi.CADir changed.
 	UpdateCAs func() error
+	// Home is the dev user's home folder, where locked package settings put
+	// their empty user-level files.
+	Home string
+	// Immutable sets or clears a file's immutable flag; nil, or failing
+	// where the file system or the container does not allow it, is fine.
+	Immutable func(f *os.File, on bool) error
+	// Tmpfs refuses a folder that is not in memory; the secrets file is
+	// written only where it passes.
+	Tmpfs func(dir string) error
 }
 
 // DefaultFiles are the paths in an Iglu template (docs/admin/proxmox.md).
@@ -47,7 +56,7 @@ func DefaultFiles(restart func(string) error) Files {
 		CodeServerConfig: "/etc/iglu/code-server.yaml", CodeServerUnit: "code-server.service",
 		Sudoers: "/etc/sudoers.d/iglu-dev", Restart: restart,
 		ProxyEnv: "/etc/iglu/proxy.env", AptProxy: "/etc/apt/apt.conf.d/80iglu-proxy",
-		Root: "/",
+		Root: "/", Home: "/home/dev", Immutable: immutable, Tmpfs: onTmpfs,
 		UpdateCAs: func() error {
 			out, err := exec.Command("update-ca-certificates", "--fresh").CombinedOutput()
 			if err != nil {
@@ -87,6 +96,9 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	applied, err := s.Files.apply(cfg)
+	if err == nil {
+		err = s.setLock(cfg.PackagesLocked)
+	}
 	if err != nil {
 		slog.Error("the configuration was not applied", "error", err.Error())
 		http.Error(w, "the configuration was not applied", http.StatusInternalServerError)
@@ -108,6 +120,10 @@ func (f Files) apply(cfg agentapi.Config) (agentapi.Applied, error) {
 		if agentapi.CAPath.MatchString(p.Path) {
 			if !onlyCertificates(p.Content) {
 				return applied, fmt.Errorf("%s is not a certificate", p.Path)
+			}
+		} else if agentapi.AptKeyPath.MatchString(p.Path) {
+			if !agentapi.AptKey(p.Content) {
+				return applied, fmt.Errorf("%s is not an apt signing key", p.Path)
 			}
 		} else if !slices.Contains(agentapi.PackagePaths, p.Path) {
 			return applied, fmt.Errorf("%q is not a package manager's file", p.Path)
@@ -171,6 +187,9 @@ func (f Files) packages(cfg agentapi.Config) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	if err := f.aptKeys(cfg); err != nil {
+		return false, err
+	}
 	envChanged = envChanged || caChanged
 	for _, path := range aptDefaults {
 		on, off := filepath.Join(f.Root, path), filepath.Join(f.Root, aptDefaultsOff, filepath.Base(path))
@@ -228,6 +247,31 @@ func (f Files) certificates(cfg agentapi.Config) (bool, error) {
 		}
 	}
 	return changed, nil
+}
+
+// aptKeys writes the apt signing keys sent and removes Iglu's other keys,
+// leaving keys that packages installed alone. apt reads them when it runs,
+// so nothing restarts.
+func (f Files) aptKeys(cfg agentapi.Config) error {
+	dir := filepath.Join(f.Root, agentapi.AptKeyDir)
+	sent := map[string]bool{}
+	for _, p := range cfg.Packages {
+		if agentapi.AptKeyPath.MatchString(p.Path) {
+			sent[filepath.Base(p.Path)] = true
+			if _, err := replace(filepath.Join(dir, filepath.Base(p.Path)), []byte(p.Content), 0o644); err != nil {
+				return err
+			}
+		}
+	}
+	there, err := filepath.Glob(filepath.Join(dir, "iglu-*.asc"))
+	for _, path := range there {
+		if !sent[filepath.Base(path)] {
+			if _, err := remove(path); err != nil {
+				return err
+			}
+		}
+	}
+	return err
 }
 
 // onlyCertificates says whether s is one or more PEM certificates and

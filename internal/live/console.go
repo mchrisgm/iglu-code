@@ -1,0 +1,348 @@
+package live
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/platformlog"
+)
+
+const (
+	// DeltaEvery is how often an open console is sent what changed.
+	DeltaEvery = 2 * time.Second
+	// HiddenEvery is the same for a hidden tab (spec §19.5).
+	HiddenEvery = 15 * time.Second
+	// MaxPerUser caps the consoles one person has open at once.
+	MaxPerUser = 10
+	// MaxTotal caps everyone's consoles together.
+	MaxTotal = 100
+	// recheckEvery is how often a console checks its viewer may still watch.
+	recheckEvery = time.Minute
+	// heartbeatEvery keeps proxies from closing a quiet connection.
+	heartbeatEvery = 30 * time.Second
+	// MaxLogLines caps the lines of one log source sent at a tick: 200 a
+	// second at DeltaEvery (spec §19.5). Beyond it the newest are sent and
+	// the rest counted as skipped.
+	MaxLogLines = 400
+)
+
+// Topics a console may subscribe to now. Alerts and the other log sources
+// arrive with their features; until then subscribing to them is refused,
+// not silently empty.
+var topics = []string{"igloos", "host", "events", "logs:platform", "logs:audit", "logs:egress", "logs:provisioning"}
+
+// DefaultTopics are what a console gets before it asks for any.
+var DefaultTopics = []string{"igloos", "host", "events"}
+
+// ParseTopics checks a console's topics.
+func ParseTopics(asked []string) ([]string, error) {
+	out := make([]string, 0, len(asked))
+	for _, t := range asked {
+		if !slices.Contains(topics, t) {
+			return nil, fmt.Errorf("unknown or unavailable topic %q; topics are %s", t, strings.Join(topics, ", "))
+		}
+		if !slices.Contains(out, t) {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
+// Event is something that happened between two samples, for the events
+// feed: for now an igloo changing status.
+type Event struct {
+	At    time.Time `json:"at"`
+	Igloo string    `json:"igloo"`
+	Name  string    `json:"name"`
+	Kind  string    `json:"kind"`
+	From  string    `json:"from,omitempty"`
+	To    string    `json:"to,omitempty"`
+}
+
+// Events are the status changes from prev to next.
+func Events(prev, next Snapshot) []Event {
+	was := make(map[string]string, len(prev.Igloos))
+	for _, ig := range prev.Igloos {
+		was[ig.ID] = ig.Status
+	}
+	var out []Event
+	for _, ig := range next.Igloos {
+		if from, ok := was[ig.ID]; ok && from != ig.Status {
+			out = append(out, Event{At: next.SampledAt, Igloo: ig.ID, Name: ig.Name, Kind: "status", From: from, To: ig.Status})
+		}
+	}
+	return out
+}
+
+// LogSource is one live log source.
+type LogSource interface {
+	// Last is the number of the newest line; a console starts after it.
+	Last(ctx context.Context) (int64, error)
+	// Since returns up to max lines after the line numbered after, the
+	// number to ask after next, and how many lines it left out.
+	Since(ctx context.Context, after int64, max int) ([]platformlog.Line, int64, int, error)
+}
+
+// LogBatch is the lines of one log source sent at a tick.
+type LogBatch struct {
+	Topic   string             `json:"topic"`
+	Lines   []platformlog.Line `json:"lines"`
+	Skipped int                `json:"skipped,omitempty"`
+}
+
+// Control is what a console asks for while open.
+type Control struct {
+	Topics []string // nil leaves them as they are
+	Hidden *bool    // nil leaves it as it is
+}
+
+// ErrLost is returned when the viewer may no longer watch: signed out, or
+// their role no longer gives them ops.live.view.
+var ErrLost = errors.New("live: the viewer may no longer watch")
+
+// Console streams one open console: a snapshot, then what changed every
+// DeltaEvery (HiddenEvery while hidden), plus events.
+type Console struct {
+	Sampler *Sampler
+	// Reach is whose igloos the viewer sees, asked at the start and every
+	// minute; ErrLost ends the console.
+	Reach func(ctx context.Context) (Reach, error)
+	// Logs are the log sources the viewer may read, by topic, asked with
+	// Reach. Nil means none.
+	Logs func(ctx context.Context) (map[string]LogSource, error)
+	// Send writes one message: its type and its data.
+	Send   func(ctx context.Context, kind string, data any) error
+	Topics []string
+	Hidden bool
+	// Every, HiddenOften and Recheck override DeltaEvery, HiddenEvery and
+	// the minute between checks of the viewer (tests).
+	Every, HiddenOften, Recheck time.Duration
+	// Done ends the console when the server stops.
+	Done <-chan struct{}
+}
+
+// Run streams until ctx ends, the viewer is lost, Done closes or a send
+// fails.
+func (c Console) Run(ctx context.Context, control <-chan Control) error {
+	c.Every, c.HiddenOften = cmp.Or(c.Every, DeltaEvery), cmp.Or(c.HiddenOften, HiddenEvery)
+	if c.Topics == nil {
+		c.Topics = DefaultTopics
+	}
+	reach, err := c.Reach(ctx)
+	if err != nil {
+		return err
+	}
+	logs := &logTail{cursors: map[string]int64{}, refused: map[string]bool{}}
+	if logs.sources, err = c.logSources(ctx); err != nil {
+		return err
+	}
+	prev, err := c.Sampler.For(ctx, reach)
+	if err != nil {
+		if err := c.unavailable(ctx); err != nil {
+			return err
+		}
+	} else if err := c.Send(ctx, "snapshot", prev); err != nil {
+		return err
+	}
+	sent := time.Now()
+	interval := func() time.Duration {
+		if c.Hidden {
+			return c.HiddenOften
+		}
+		return c.Every
+	}
+	tick := time.NewTicker(interval())
+	defer tick.Stop()
+	recheck := time.NewTicker(cmp.Or(c.Recheck, recheckEvery))
+	defer recheck.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-c.Done:
+			return nil
+		case ctl, ok := <-control:
+			if !ok {
+				return nil
+			}
+			if ctl.Topics != nil {
+				c.Topics = ctl.Topics
+			}
+			if ctl.Hidden != nil && *ctl.Hidden != c.Hidden {
+				c.Hidden = *ctl.Hidden
+				tick.Reset(interval())
+			}
+		case <-recheck.C:
+			if reach, err = c.Reach(ctx); err != nil {
+				return err
+			}
+			if logs.sources, err = c.logSources(ctx); err != nil {
+				return err
+			}
+		case <-tick.C:
+			if sentLogs, err := logs.send(ctx, c); err != nil {
+				return err
+			} else if sentLogs {
+				sent = time.Now()
+			}
+			next, err := c.Sampler.For(ctx, reach)
+			if err != nil {
+				if err := c.unavailable(ctx); err != nil {
+					return err
+				}
+				continue
+			}
+			if prev.SampledAt.IsZero() { // the first sample failed: start again
+				if err := c.Send(ctx, "snapshot", next); err != nil {
+					return err
+				}
+				prev, sent = next, time.Now()
+				continue
+			}
+			if d := c.filter(Diff(prev, next)); !d.Empty() {
+				if err := c.Send(ctx, "delta", d); err != nil {
+					return err
+				}
+				sent = time.Now()
+			}
+			if slices.Contains(c.Topics, "events") {
+				for _, e := range Events(prev, next) {
+					if err := c.Send(ctx, "event", e); err != nil {
+						return err
+					}
+					sent = time.Now()
+				}
+			}
+			prev = next
+			if time.Since(sent) >= heartbeatEvery {
+				if err := c.Send(ctx, "heartbeat", map[string]time.Time{"sampledAt": prev.SampledAt}); err != nil {
+					return err
+				}
+				sent = time.Now()
+			}
+		}
+	}
+}
+
+func (c Console) logSources(ctx context.Context) (map[string]LogSource, error) {
+	if c.Logs == nil {
+		return nil, nil
+	}
+	return c.Logs(ctx)
+}
+
+// logTail follows a console's log topics from where each was subscribed.
+type logTail struct {
+	sources map[string]LogSource
+	cursors map[string]int64
+	refused map[string]bool
+}
+
+// send sends each subscribed source's new lines, and says whether it sent
+// anything. A topic the viewer may not read is refused once, by message.
+func (t *logTail) send(ctx context.Context, c Console) (bool, error) {
+	sent := false
+	for topic := range t.cursors {
+		if !slices.Contains(c.Topics, topic) {
+			delete(t.cursors, topic) // unsubscribed: start afresh if asked again
+		}
+	}
+	for _, topic := range c.Topics {
+		if !strings.HasPrefix(topic, "logs:") {
+			continue
+		}
+		src, ok := t.sources[topic]
+		if !ok {
+			if !t.refused[topic] {
+				t.refused[topic] = true
+				sent = true
+				if err := c.Send(ctx, "error", map[string]string{"error": "forbidden", "topic": topic, "message": "Your role does not let you read these logs."}); err != nil {
+					return sent, err
+				}
+			}
+			continue
+		}
+		delete(t.refused, topic)
+		cursor, ok := t.cursors[topic]
+		if !ok {
+			last, err := src.Last(ctx)
+			if err != nil {
+				continue // ask again at the next tick
+			}
+			t.cursors[topic] = last
+			continue
+		}
+		lines, last, skipped, err := src.Since(ctx, cursor, MaxLogLines)
+		if err != nil {
+			continue // read again at the next tick
+		}
+		t.cursors[topic] = last
+		if len(lines) > 0 || skipped > 0 {
+			sent = true
+			if err := c.Send(ctx, "log", LogBatch{Topic: topic, Lines: lines, Skipped: skipped}); err != nil {
+				return sent, err
+			}
+		}
+	}
+	return sent, nil
+}
+
+func (c Console) unavailable(ctx context.Context) error {
+	return c.Send(ctx, "error", map[string]string{"error": "statistics_unavailable", "message": "The live statistics cannot be read right now. Trying again in a few seconds."})
+}
+
+// filter keeps the parts of a delta the console subscribed to.
+func (c Console) filter(d Delta) Delta {
+	if !slices.Contains(c.Topics, "igloos") {
+		d.Igloos, d.Added, d.Removed = nil, nil, nil
+	}
+	if !slices.Contains(c.Topics, "host") {
+		d.Header = nil
+	}
+	return d
+}
+
+// ErrTooMany is returned when the viewer, or everyone, has too many
+// consoles open.
+var ErrTooMany = errors.New("live: too many consoles open")
+
+// Seats counts open consoles against MaxPerUser and MaxTotal.
+type Seats struct {
+	mu      sync.Mutex
+	total   int
+	perUser map[string]int
+	// PerUser and Total override the limits (tests).
+	PerUser, Total int
+}
+
+// Take holds a seat for user until the returned func is called.
+func (s *Seats) Take(user string) (func(), error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	perUser, total := cmp.Or(s.PerUser, MaxPerUser), cmp.Or(s.Total, MaxTotal)
+	if s.total >= total || s.perUser[user] >= perUser {
+		return nil, ErrTooMany
+	}
+	if s.perUser == nil {
+		s.perUser = map[string]int{}
+	}
+	s.total++
+	s.perUser[user]++
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			s.total--
+			if s.perUser[user]--; s.perUser[user] == 0 {
+				delete(s.perUser, user)
+			}
+		})
+	}, nil
+}

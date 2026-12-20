@@ -11,6 +11,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Change approval (§13.1): changes to policies, roles, role assignments, group
+  parents and links, overrides, settings marked for it and the catalogues now wait
+  as change requests until another approver approves them, with a reason, and
+  expire after `admins.change_request_expiry_days`. `REQUIRE_FOUR_EYES=false` turns
+  this off; until two people can approve, Iglu is in bootstrap mode and changes
+  apply at once. The screens for it follow.
 - Licence, contribution guide, security policy and code of conduct.
 - The server connects to Postgres (`IGLU_DATABASE_URL`) and applies its schema
   migrations on startup. Set `system.auto_migrate` to `false` to apply them yourself.
@@ -358,7 +364,55 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - `GET /metrics` publishes Prometheus metrics (igloos by status and template, agent
   versions, the provisioning queue, background workers) to callers holding
   `METRICS_TOKEN` or inside `METRICS_ALLOW_CIDRS`. See `docs/admin/metrics.md`.
-
+- `/metrics` also counts provisioning steps and queue waits, egress decisions and
+  bytes, reconcile corrections, sign-ins, and requests to Microsoft, GitHub, Azure
+  DevOps and Proxmox with their failures.
+- `GET /api/igloos/{id}/graphs?timeframe=hour|day|week` gives an igloo's CPU, memory,
+  disk and network from Proxmox, reused for a minute. Saved igloos show storage only.
+- `GET /api/igloos/{id}/timeline` lists what happened to an igloo, newest first: actions
+  and who asked, how they ended, settings edits, changes the reconcile loop applied,
+  clones and failures.
+- `GET /api/igloos/{id}/disk-usage` says how much of a running igloo's disk its work
+  folder's ten largest folders take, measured by the agent at most every ten minutes.
+- Each igloo has its own page (`/igloos/{id}`, opened from the name on its dashboard
+  card) showing CPU, memory, disk and network for the last hour, day or week, the work
+  folder's largest folders with a clean-up hint, and the igloo's events. Each chart
+  shows the sample under the pointer or arrow keys and lists its numbers as a table.
+- A Grafana dashboard (`deploy/grafana/iglu-dashboard.json`) and Prometheus alert rules
+  (`deploy/prometheus/alerts.yml`: Iglu down, a readiness check failing, the queue stuck
+  for 15 minutes, Proxmox errors, a stale worker, cluster storage nearly full).
+  `/metrics` now includes `iglu_ready{check}`, the outcome of each readiness check.
+- Every server log line is JSON with `ts`, `level`, `msg` and a stable `event` name, plus
+  `request_id`, `user_id` and `igloo_id` when it belongs to a request, a person or an
+  igloo ([Logs](docs/admin/logs.md)).
+- `GET /api/admin/live/snapshot` (`ops.live.view`): every igloo with live CPU, memory,
+  network and disk, ten-minute history, and a header of nodes, queue, workers, egress
+  denies a minute and sign-ins in the last hour. One Proxmox call serves every console,
+  and nothing is sampled while no console asks
+  ([Live console](docs/admin/live-console.md)).
+- The live console's WebSocket (`/api/admin/live`) and its Server-Sent Events fallback
+  (`/api/admin/live/stream`): a snapshot, then only what changed every 2 seconds (15 in a
+  hidden tab), and igloos' status changes as events. At most 10 consoles per person and
+  100 in all; signing out or losing the permission closes them within a minute.
+- Admin → **Live**: the live console page, with node and platform health, a sortable,
+  searchable table of every igloo with live CPU, memory, network and disk, and status
+  changes as they happen. It falls back from WebSocket to Server-Sent Events to polling
+  on its own ([Live console](docs/admin/live-console.md)).
+- The live console shows each owner's primary group, filters by group, and has saved
+  views, a column chooser and CSV export of the current view.
+- The live console's **Details** panel: an igloo's charts, disk usage and events, with
+  start, stop, save and stop, and a message to its owner
+  (`POST /api/admin/igloos/{id}/message`, audited as `igloo.message`).
+- The live console follows Iglu's own log and the audit log (`logs:platform`,
+  `logs:audit`), and older lines are paged from `/api/admin/logs/platform` (kept 7 days
+  in `platform_logs`) and `/api/admin/logs/audit`.
+- The live console's **Logs** section: combine sources, follow or pause, filter by
+  level, search with highlighting, jump to a time, wrap lines, and copy or download the
+  lines shown (with `audit.export`).
+- The live console also follows the egress proxy's decisions and each igloo's
+  provisioning steps (`logs:egress`, `logs:provisioning`, `/api/admin/logs/egress`).
+- The igloo agent streams allowlisted units' logs (`GET /logs/stream`), masking the
+  secrets it injected and common token patterns before they leave the igloo.
 - Admins can list every template version with the igloos on it and mark a version
   current, deprecated or blocked (`/api/admin/templates`). See
   [Template versions](docs/admin/templates.md).
