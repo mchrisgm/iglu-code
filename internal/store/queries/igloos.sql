@@ -272,3 +272,14 @@ SELECT status, count(*)::int AS igloos FROM igloos GROUP BY status;
 -- How many igloos were made from each template version, for /metrics.
 SELECT template_id, template_version, count(*)::int AS igloos FROM igloos
 WHERE template_id <> '' GROUP BY template_id, template_version;
+
+-- name: IglooTimeline :many
+-- An igloo's events of the given kinds, newest first, before the event id
+-- @before (0 for the newest), with the display name of whoever caused each
+-- (spec §19.3).
+SELECT e.id, e.ts, e.kind, e.data_json, coalesce(u.display_name, '')::text AS by_name
+FROM igloo_events e
+LEFT JOIN users u ON u.id::text = e.data_json->>'by'
+WHERE e.igloo_id = @igloo_id AND e.kind = ANY(@kinds::text[]) AND (@before::bigint = 0 OR e.id < @before::bigint)
+ORDER BY e.id DESC
+LIMIT @lim;

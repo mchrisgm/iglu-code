@@ -363,3 +363,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   DevOps and Proxmox with their failures.
 - `GET /api/igloos/{id}/graphs?timeframe=hour|day|week` gives an igloo's CPU, memory,
   disk and network from Proxmox, reused for a minute. Saved igloos show storage only.
+- `GET /api/igloos/{id}/timeline` lists what happened to an igloo, newest first: actions
+  and who asked, how they ended, settings edits, changes the reconcile loop applied,
+  clones and failures.

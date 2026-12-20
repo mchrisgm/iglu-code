@@ -4240,3 +4240,21 @@ from 00300. Decision ids follow the same split (D-200 to D-299 here).
   uses no CPU, memory or network.
 - **Numbers are `double`** in the API, so byte counts keep their precision.
 
+## D-303: the igloo's event timeline (§19.3)
+
+- **Read from `igloo_events`**, which Iglu already writes for every action, its end,
+  settings edits, reconcile fixes, clones and failures. No new table.
+- **An allowlist of kinds** (`igloos.TimelineKinds`), kept equal to the API's enum by a
+  test. Provisioning's step timings (`provision.step`) stay out: they are for metrics,
+  not for the owner. A kind added later is hidden until it is listed, so a new event
+  that carries something private is not shown by accident.
+- **Typed fields, never the raw event data**: who asked (display name, for actions and
+  edits), the action a done or failed event ends, the error the igloo showed, the
+  repository, the setting keys an edit changed, and what reconcile put right. The
+  reconcile event's before and after values are not sent.
+- **`created` comes from the igloo itself**, as the last entry of the last page, with no
+  id. Policy changes applied show as `reconcile.fixed` (`settings`, `restart_needed`).
+  Jobs and alerts join when they exist (rows of later tiers and §22 rules).
+- **Paging by event id** (`before`, `limit` up to 200, default 50, `nextBefore` when the
+  page was full), like notifications. Visibility is the igloo's own.
+
