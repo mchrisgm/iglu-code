@@ -86,7 +86,10 @@ func newProvider(pool *pgxpool.Pool, fsys fs.FS) (*goose.Provider, func(), error
 	}
 	db := stdlib.OpenDBFromPool(pool)
 	closeDB := func() { _ = db.Close() }
-	provider, err := goose.NewProvider(goose.DialectPostgres, db, fsys, goose.WithSessionLocker(locker))
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, fsys, goose.WithSessionLocker(locker),
+		// Slices built side by side number their migrations from separate ranges, so
+		// one may land below a number already applied (D-200).
+		goose.WithAllowOutofOrder(true))
 	if err != nil {
 		closeDB()
 		return nil, nil, fmt.Errorf("store: load migrations: %w", err)
