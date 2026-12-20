@@ -379,3 +379,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Every server log line is JSON with `ts`, `level`, `msg` and a stable `event` name, plus
   `request_id`, `user_id` and `igloo_id` when it belongs to a request, a person or an
   igloo ([Logs](docs/admin/logs.md)).
+- Admins can list every template version with the igloos on it and mark a version
+  current, deprecated or blocked (`/api/admin/templates`). See
+  [Template versions](docs/admin/templates.md).

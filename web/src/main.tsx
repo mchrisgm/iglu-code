@@ -20,6 +20,7 @@ import { RoleEditorPage } from './pages/RoleEditor'
 import { RolePage, Roles } from './pages/Roles'
 import { Policies, PolicyPage } from './pages/Policies'
 import { EgressSetPage, EgressSets } from './pages/EgressSets'
+import { CABundlePage, CABundles } from './pages/CABundles'
 import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
 import { PackageRegistries, PackageRegistryPage } from './pages/PackageRegistries'
 import { OverridePage, Overrides } from './pages/Overrides'
@@ -62,6 +63,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/egress-sets/:id" element={<EgressSetPage />} />
           <Route path="admin/package-registries" element={<PackageRegistries />} />
           <Route path="admin/package-registries/:id" element={<PackageRegistryPage />} />
+          <Route path="admin/ca-bundles" element={<CABundles />} />
+          <Route path="admin/ca-bundles/:id" element={<CABundlePage />} />
           <Route path="admin/package-profiles" element={<PackageProfiles />} />
           <Route path="admin/package-profiles/:id" element={<PackageProfilePage />} />
           <Route path="admin/overrides" element={<Overrides />} />
