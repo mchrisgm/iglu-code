@@ -19,6 +19,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -266,6 +267,35 @@ func (s *Service) Orphans(ctx context.Context) ([]Orphan, error) {
 	out := make([]Orphan, len(rows))
 	for i, r := range rows {
 		out[i] = Orphan{VMID: int(r.Vmid), Node: r.Node, Name: r.Name, Tags: r.Tags, FirstSeen: r.FirstSeen.Time, LastSeen: r.LastSeen.Time}
+	}
+	return out, nil
+}
+
+// Counts is how many igloos are in each status, made from each template
+// version and running each agent version, for /metrics (spec §19.2).
+func (s *Service) Counts(ctx context.Context) (metrics.State, error) {
+	q := store.New(s.pool)
+	out := metrics.State{Igloos: map[string]int{}, Agents: map[string]int{}}
+	statuses, err := q.IglooStatusCounts(ctx)
+	if err != nil {
+		return out, err
+	}
+	for _, r := range statuses {
+		out.Igloos[r.Status] = int(r.Igloos)
+	}
+	templates, err := q.IglooTemplateCounts(ctx)
+	if err != nil {
+		return out, err
+	}
+	for _, r := range templates {
+		out.Templates = append(out.Templates, metrics.TemplateCount{Template: r.TemplateID, Version: r.TemplateVersion, Igloos: int(r.Igloos)})
+	}
+	agents, err := q.AgentVersions(ctx)
+	if err != nil {
+		return out, err
+	}
+	for _, r := range agents {
+		out.Agents[r.AgentVersion] = int(r.Igloos)
 	}
 	return out, nil
 }

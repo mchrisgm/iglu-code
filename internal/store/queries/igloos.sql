@@ -262,6 +262,15 @@ SELECT agent_version, count(*)::int AS igloos FROM igloos WHERE agent_version <>
 -- Each template version's code-server, from its package manifest.
 SELECT id, version, coalesce(package_manifest_json->>'code-server', '')::text AS code_server FROM templates ORDER BY id, version;
 
+-- name: IglooStatusCounts :many
+-- How many igloos are in each status, for /metrics (spec §19.2).
+SELECT status, count(*)::int AS igloos FROM igloos GROUP BY status;
+
+-- name: IglooTemplateCounts :many
+-- How many igloos were made from each template version, for /metrics.
+SELECT template_id, template_version, count(*)::int AS igloos FROM igloos
+WHERE template_id <> '' GROUP BY template_id, template_version;
+
 -- name: TemplateVersions :many
 -- Every template version, newest build first within a template, with the
 -- igloos built from it (spec §12.7).

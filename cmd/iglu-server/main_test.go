@@ -346,3 +346,36 @@ func TestLoadConfigReadsTheEgressLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadConfigReadsMetricsAccess(t *testing.T) {
+	token := strings.Repeat("a", 32)
+	for _, tc := range []struct {
+		mock, token, cidrs string
+		wantAllow          []string
+		problem            bool
+	}{
+		{"", "", "", nil, false},
+		{"", token, "10.0.5.0/24, fd00::/8", []string{"10.0.5.0/24", "fd00::/8"}, false},
+		{"", "short", "", nil, true},
+		{"", "", "10.0.5.7", nil, true},
+		// Host bits are dropped, so the range is what it reads as.
+		{"", "", "10.0.5.7/24", []string{"10.0.5.0/24"}, false},
+		// Mock mode opens it to this machine, unless something is set.
+		{"1", "", "", []string{"127.0.0.0/8", "::1/128"}, false},
+		{"1", token, "", nil, false},
+	} {
+		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_MOCK": "1", "METRICS_TOKEN": tc.token, "METRICS_ALLOW_CIDRS": tc.cidrs}
+		if tc.mock == "" {
+			env["IGLU_MOCK"] = ""
+		}
+		cfg, problems := loadConfig(func(k string) string { return env[k] })
+		var allow []string
+		for _, p := range cfg.metrics.Allow {
+			allow = append(allow, p.String())
+		}
+		metricsProblem := slices.ContainsFunc(problems, func(p string) bool { return strings.HasPrefix(p, "METRICS_") })
+		if !slices.Equal(allow, tc.wantAllow) || metricsProblem != tc.problem {
+			t.Errorf("mock %q token %q cidrs %q: allow %v, problems %q", tc.mock, tc.token, tc.cidrs, allow, problems)
+		}
+	}
+}

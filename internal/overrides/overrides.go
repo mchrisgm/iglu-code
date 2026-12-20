@@ -55,10 +55,10 @@ var (
 )
 
 // Service reads and changes overrides.
-type Service struct{ pool *pgxpool.Pool }
+type Service struct{ pool *store.DB }
 
 // New returns a Service on pool.
-func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+func New(pool *pgxpool.Pool) *Service { return &Service{pool: store.Route(pool)} }
 
 // List returns every override, by the person's name, ended ones included
 // until someone removes them.

@@ -69,10 +69,10 @@ var (
 )
 
 // Profiles reads and changes registry profiles.
-type Profiles struct{ pool *pgxpool.Pool }
+type Profiles struct{ pool *store.DB }
 
 // NewProfiles returns Profiles on pool.
-func NewProfiles(pool *pgxpool.Pool) *Profiles { return &Profiles{pool: pool} }
+func NewProfiles(pool *pgxpool.Pool) *Profiles { return &Profiles{pool: store.Route(pool)} }
 
 // List returns every profile by name.
 func (p *Profiles) List(ctx context.Context) ([]Profile, error) {
@@ -163,7 +163,7 @@ func (p *Profiles) check(ctx context.Context, d ProfileDraft) (store.InsertPacka
 	if len(params.Description) > 500 {
 		return params, invalid("description", "Keep the description to 500 characters.")
 	}
-	regs, err := NewRegistries(p.pool).List(ctx)
+	regs, err := (&Registries{pool: p.pool}).List(ctx)
 	if err != nil {
 		return params, err
 	}

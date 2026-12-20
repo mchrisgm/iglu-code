@@ -51,6 +51,27 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Readiness"
+  /metrics:
+    get:
+      operationId: getMetrics
+      summary: Iglu's metrics in the Prometheus text format, for the firm's monitoring.
+      description: |
+        Open to a caller that sends `Authorization: Bearer <METRICS_TOKEN>` or
+        calls from an address in `METRICS_ALLOW_CIDRS`. With neither set there
+        is nothing here (404). No metric names a person or an igloo.
+      tags: [health]
+      security: []
+      responses:
+        "200":
+          description: Every metric, one sample per line.
+          content:
+            text/plain:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /auth/providers:
     get:
       operationId: getAuthProviders
