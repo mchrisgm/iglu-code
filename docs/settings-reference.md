@@ -399,6 +399,23 @@ Grace period for blocked templates. How many days igloos built from a blocked te
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `igloos.migrate_max_gb`
+
+Largest work folder a move carries. "Move to new template" copies the igloo's work folder to the new igloo. A folder larger than this is refused before anything is made; its owner can make it smaller first.
+
+| | |
+|---|---|
+| Type | int, min 1, max 1000, in GB |
+| Default | `20` |
+| Subcategory | Templates |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `MIGRATE_MAX_GB` environment variable |
+
 ### `templates.vuln_block_severity`
 
 Severity that deprecates a template version. When a vulnerability scan finds something of this severity or worse that has a fix available, the template version is marked deprecated and admins are told. People can still make igloos from a deprecated version; blocking it stays an admin's decision. Choose none to switch this off.
@@ -2485,6 +2502,55 @@ Backups kept. How many daily, weekly and monthly backups of an igloo are kept.
 
 ## Languages, tools & code quality
 
+### `runtimes.store_dir`
+
+Runtime store folder. The folder on the Iglu host where imported language and tool versions are kept, by checksum, and served to igloos. Put it on encrypted storage. Empty means nothing can be imported.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Runtimes |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `RUNTIME_STORE_DIR` environment variable |
+
+### `runtimes.block_grace_days`
+
+Grace period for blocked language versions. How many days igloos may keep a blocked language or tool version. Their owners are told when it is blocked; afterwards each igloo switches to the nearest allowed version at its next start, after a save point.
+
+| | |
+|---|---|
+| Type | int, min 0, max 365, in days |
+| Default | `14` |
+| Subcategory | Runtimes |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `runtimes.download_hosts`
+
+Where runtimes are downloaded from. The only hosts an import, or a check for updates, may download from, redirects included, over HTTPS. Add the firm's Artifactory here to import from it instead.
+
+| | |
+|---|---|
+| Type | list of domain |
+| Default | `["github.com","objects.githubusercontent.com","release-assets.githubusercontent.com","nodejs.org","go.dev","dl.google.com","api.adoptium.net","cdn.posit.co","builds.dotnet.microsoft.com","dotnetcli.azureedge.net","static.rust-lang.org","registry.npmjs.org","files.pythonhosted.org","raw.githubusercontent.com","peps.python.org"]` |
+| Subcategory | Runtimes |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `runtimes.allowed`
 
 Language versions. The versions of each language an igloo may use, as versions or patterns such as 3.12.*.
@@ -2604,3 +2670,35 @@ Trusted reverse proxies. Networks of the reverse proxies in front of Iglu. Only 
 | Sensitive | no |
 | Since | 0.1.0 |
 | First-start value from | the `TRUSTED_PROXY_CIDRS` environment variable |
+
+### `status.public_on_lan`
+
+Status page open to everyone on the LAN. When on, anyone who can reach Iglu sees /status, /status.json and the status feed without signing in. The page names only components and numbered compute nodes, never people, igloos or addresses. When off, only signed-in people see it.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `true` |
+| Subcategory | Status page |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `status.static_export_path`
+
+Static copy of the status page. A folder on the Iglu server, such as a share another web server publishes. Every minute Iglu writes status.html, status.json and feed.atom there, so the last known status and posts made with `iglu-admin status post` stay reachable while Iglu is down. Leave empty to write no copy. Iglu writes only those three files, replacing each whole.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Status page |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |

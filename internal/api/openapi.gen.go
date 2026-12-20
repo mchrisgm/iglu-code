@@ -1257,6 +1257,48 @@ func (e RoleAssignmentStatus) Valid() bool {
 	}
 }
 
+// Defines values for RuntimeStatus.
+const (
+	RuntimeStatusBlocked    RuntimeStatus = "blocked"
+	RuntimeStatusCurrent    RuntimeStatus = "current"
+	RuntimeStatusDeprecated RuntimeStatus = "deprecated"
+	RuntimeStatusSupported  RuntimeStatus = "supported"
+)
+
+// Valid indicates whether the value is a known member of the RuntimeStatus enum.
+func (e RuntimeStatus) Valid() bool {
+	switch e {
+	case RuntimeStatusBlocked:
+		return true
+	case RuntimeStatusCurrent:
+		return true
+	case RuntimeStatusDeprecated:
+		return true
+	case RuntimeStatusSupported:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RuntimeVersionKind.
+const (
+	Language RuntimeVersionKind = "language"
+	Tool     RuntimeVersionKind = "tool"
+)
+
+// Valid indicates whether the value is a known member of the RuntimeVersionKind enum.
+func (e RuntimeVersionKind) Valid() bool {
+	switch e {
+	case Language:
+		return true
+	case Tool:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SavePointKind.
 const (
 	Auto     SavePointKind = "auto"
@@ -1479,6 +1521,102 @@ func (e SourceProvider) Valid() bool {
 	case SourceProviderAzureDevops:
 		return true
 	case SourceProviderGithub:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StatusIncidentKind.
+const (
+	StatusIncidentKindIncident    StatusIncidentKind = "incident"
+	StatusIncidentKindMaintenance StatusIncidentKind = "maintenance"
+)
+
+// Valid indicates whether the value is a known member of the StatusIncidentKind enum.
+func (e StatusIncidentKind) Valid() bool {
+	switch e {
+	case StatusIncidentKindIncident:
+		return true
+	case StatusIncidentKindMaintenance:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StatusIncidentChangeImpact.
+const (
+	StatusIncidentChangeImpactDegraded StatusIncidentChangeImpact = "degraded"
+	StatusIncidentChangeImpactOutage   StatusIncidentChangeImpact = "outage"
+)
+
+// Valid indicates whether the value is a known member of the StatusIncidentChangeImpact enum.
+func (e StatusIncidentChangeImpact) Valid() bool {
+	switch e {
+	case StatusIncidentChangeImpactDegraded:
+		return true
+	case StatusIncidentChangeImpactOutage:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StatusIncidentDraftImpact.
+const (
+	StatusIncidentDraftImpactDegraded StatusIncidentDraftImpact = "degraded"
+	StatusIncidentDraftImpactOutage   StatusIncidentDraftImpact = "outage"
+)
+
+// Valid indicates whether the value is a known member of the StatusIncidentDraftImpact enum.
+func (e StatusIncidentDraftImpact) Valid() bool {
+	switch e {
+	case StatusIncidentDraftImpactDegraded:
+		return true
+	case StatusIncidentDraftImpactOutage:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StatusIncidentDraftKind.
+const (
+	StatusIncidentDraftKindIncident    StatusIncidentDraftKind = "incident"
+	StatusIncidentDraftKindMaintenance StatusIncidentDraftKind = "maintenance"
+)
+
+// Valid indicates whether the value is a known member of the StatusIncidentDraftKind enum.
+func (e StatusIncidentDraftKind) Valid() bool {
+	switch e {
+	case StatusIncidentDraftKindIncident:
+		return true
+	case StatusIncidentDraftKindMaintenance:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StatusState.
+const (
+	StatusStateDegraded    StatusState = "degraded"
+	StatusStateMaintenance StatusState = "maintenance"
+	StatusStateOperational StatusState = "operational"
+	StatusStateOutage      StatusState = "outage"
+)
+
+// Valid indicates whether the value is a known member of the StatusState enum.
+func (e StatusState) Valid() bool {
+	switch e {
+	case StatusStateDegraded:
+		return true
+	case StatusStateMaintenance:
+		return true
+	case StatusStateOperational:
+		return true
+	case StatusStateOutage:
 		return true
 	default:
 		return false
@@ -2722,6 +2860,29 @@ type AuthProviders struct {
 	} `json:"providers"`
 }
 
+// AvailableRuntime A version an upstream index offers, ready to import as it is. It has
+// neither checksum where upstream publishes none (R from Posit): the
+// import then needs one from elsewhere, such as the firm's Artifactory.
+type AvailableRuntime struct {
+	// EolDate When upstream ends support for this line, when it says.
+	EolDate *openapi_types.Date `json:"eol_date,omitempty"`
+	Lang    string              `json:"lang"`
+
+	// NotesUrl Upstream's release notes.
+	NotesUrl string `json:"notes_url"`
+
+	// Sha256 Upstream's published SHA-256 of the build.
+	Sha256 *string `json:"sha256,omitempty"`
+
+	// Sha512 Upstream's published SHA-512, for languages that publish no SHA-256 (.NET).
+	Sha512 *string `json:"sha512,omitempty"`
+
+	// SignatureUrl Upstream's signature, for languages that sign.
+	SignatureUrl *string `json:"signature_url,omitempty"`
+	Url          string  `json:"url"`
+	Version      string  `json:"version"`
+}
+
 // BreakGlassSignIn defines model for BreakGlassSignIn.
 type BreakGlassSignIn struct {
 	Code     string `json:"code"`
@@ -3667,10 +3828,13 @@ type Igloo struct {
 	Description string    `json:"description"`
 
 	// Error Why the igloo is in error; empty otherwise.
-	Error   string             `json:"error"`
-	Id      openapi_types.UUID `json:"id"`
-	Name    string             `json:"name"`
-	OwnerId openapi_types.UUID `json:"owner_id"`
+	Error string             `json:"error"`
+	Id    openapi_types.UUID `json:"id"`
+
+	// MovedFrom The igloo whose work folder was copied into this one by "Move to new template" (spec §12.7), while that igloo still exists and once the copy is done; the Dashboard offers to delete it.
+	MovedFrom *openapi_types.UUID `json:"moved_from,omitempty"`
+	Name      string              `json:"name"`
+	OwnerId   openapi_types.UUID  `json:"owner_id"`
 
 	// PolicyVersions The policy versions that shaped its owner's entitlements at the
 	// igloo's last reconcile (spec §13.2), sorted by name. Empty until a
@@ -3719,6 +3883,9 @@ type IglooChoices struct {
 
 	// Fields The igloo settings, in registry order.
 	Fields []SettingDefinition `json:"fields"`
+
+	// Languages The languages and versions the person may give an igloo (spec §12.22), in catalogue order.
+	Languages []LanguageChoice `json:"languages"`
 
 	// PackageProfiles The registry profiles the person may give an igloo, by name (spec §9.2).
 	PackageProfiles []PackageProfileChoice `json:"package_profiles"`
@@ -3819,6 +3986,25 @@ type IglooTimeline struct {
 type ImpactNames struct {
 	Count int      `json:"count"`
 	Names []string `json:"names"`
+}
+
+// LanguageChoice A language in the dialog's Languages picker (spec §12.22).
+type LanguageChoice struct {
+	// Default The version picked first, from runtimes.defaults; absent for none.
+	Default *string `json:"default,omitempty"`
+
+	// Lang The language or tool, such as python or ruff.
+	Lang string `json:"lang"`
+
+	// Versions The versions the person may choose, newest first.
+	Versions []LanguageVersion `json:"versions"`
+}
+
+// LanguageVersion defines model for LanguageVersion.
+type LanguageVersion struct {
+	EolDate *openapi_types.Date `json:"eol_date,omitempty"`
+	Status  RuntimeStatus       `json:"status"`
+	Version string              `json:"version"`
 }
 
 // LiveHeader defines model for LiveHeader.
@@ -4034,6 +4220,11 @@ type NewIgloo struct {
 
 	// Repos Cloned when the igloo first starts. Leave out for a blank workspace.
 	Repos *[]CloneRequest `json:"repos,omitempty"`
+
+	// Runtimes Language → version, from the choices' `languages` (spec §12.22).
+	// Leave out for every language's default; an empty object installs
+	// none. A version not offered is a violation (422).
+	Runtimes *map[string]string `json:"runtimes,omitempty"`
 
 	// Settings Igloo setting key → chosen value, as for validate-settings.
 	Settings   map[string]any `json:"settings"`
@@ -4547,6 +4738,76 @@ type RoleRef struct {
 	Name string             `json:"name"`
 }
 
+// RuntimeGroupUse How many igloos of one group's members have a runtime version installed.
+type RuntimeGroupUse struct {
+	GroupId   openapi_types.UUID `json:"group_id"`
+	GroupName string             `json:"group_name"`
+	Igloos    int                `json:"igloos"`
+	Lang      string             `json:"lang"`
+	Version   string             `json:"version"`
+}
+
+// RuntimeIglooAtRisk An igloo with a deprecated or blocked runtime version installed.
+type RuntimeIglooAtRisk struct {
+	// BlockedAt When the version was first blocked; its grace period counts from here.
+	BlockedAt *time.Time          `json:"blocked_at,omitempty"`
+	EolDate   *openapi_types.Date `json:"eol_date,omitempty"`
+	IglooId   openapi_types.UUID  `json:"igloo_id"`
+	IglooName string              `json:"igloo_name"`
+	Lang      string              `json:"lang"`
+	OwnerId   openapi_types.UUID  `json:"owner_id"`
+	OwnerName string              `json:"owner_name"`
+	Status    RuntimeStatus       `json:"status"`
+	Version   string              `json:"version"`
+}
+
+// RuntimeStatus defines model for RuntimeStatus.
+type RuntimeStatus string
+
+// RuntimeVersion One language or tool version in the runtime catalogue (spec §12.22).
+type RuntimeVersion struct {
+	// ArtifactRef Where the artifact is in the runtime store.
+	ArtifactRef string `json:"artifact_ref"`
+
+	// BlockedAt When it was first blocked; its grace period counts from here. Absent unless blocked.
+	BlockedAt *time.Time `json:"blocked_at,omitempty"`
+
+	// EolDate Upstream's end-of-life date, when known.
+	EolDate *openapi_types.Date `json:"eol_date,omitempty"`
+
+	// Igloos How many igloos have it installed.
+	Igloos int                `json:"igloos"`
+	Kind   RuntimeVersionKind `json:"kind"`
+
+	// Lang The language or tool, such as python, node or ruff.
+	Lang  string `json:"lang"`
+	Notes string `json:"notes"`
+
+	// Published Offered to igloos (while current or supported). An imported version is not, until someone publishes it.
+	Published   bool                `json:"published"`
+	PublishedAt *time.Time          `json:"published_at,omitempty"`
+	PublishedBy *openapi_types.UUID `json:"published_by,omitempty"`
+
+	// ScannedAt When the artifact was scanned at import; absent for a version that never was.
+	ScannedAt *time.Time `json:"scanned_at,omitempty"`
+
+	// Sha256 The artifact's SHA-256, checked against upstream's published checksum at import.
+	Sha256 string `json:"sha256"`
+
+	// SignatureOk Upstream signs this artifact and its signature checked out.
+	SignatureOk bool          `json:"signature_ok"`
+	Status      RuntimeStatus `json:"status"`
+	Version     string        `json:"version"`
+
+	// Vulnerabilities The newest vulnerability scan of a template version (spec §12.7):
+	// findings by severity, how many of those have a fix available, and the
+	// worst twenty. Absent until a scan is imported.
+	Vulnerabilities *TemplateVulnerabilities `json:"vulnerabilities,omitempty"`
+}
+
+// RuntimeVersionKind defines model for RuntimeVersion.Kind.
+type RuntimeVersionKind string
+
 // SavePoint defines model for SavePoint.
 type SavePoint struct {
 	Kind SavePointKind `json:"kind"`
@@ -4774,6 +5035,115 @@ type SeverityCounts struct {
 // SourceProvider defines model for SourceProvider.
 type SourceProvider string
 
+// StatusComponent defines model for StatusComponent.
+type StatusComponent struct {
+	// History The last 90 days, oldest first, each with its worst state; no state when not measured.
+	History *[]StatusDay `json:"history,omitempty"`
+	Id      string       `json:"id"`
+
+	// Message An admin's note, set with an override.
+	Message *string     `json:"message,omitempty"`
+	Name    string      `json:"name"`
+	State   StatusState `json:"state"`
+
+	// Uptime Percent of the last 90 days it was not out; missing before it was first measured.
+	Uptime *float64 `json:"uptime,omitempty"`
+}
+
+// StatusDay defines model for StatusDay.
+type StatusDay struct {
+	Date  openapi_types.Date `json:"date"`
+	State *StatusState       `json:"state,omitempty"`
+}
+
+// StatusIncident defines model for StatusIncident.
+type StatusIncident struct {
+	// Body Markdown, shown sanitised on the page.
+	Body       string             `json:"body"`
+	Components []string           `json:"components"`
+	CreatedAt  time.Time          `json:"created_at"`
+	EndsAt     *time.Time         `json:"ends_at,omitempty"`
+	Id         openapi_types.UUID `json:"id"`
+	Impact     StatusState        `json:"impact"`
+	Kind       StatusIncidentKind `json:"kind"`
+	ResolvedAt *time.Time         `json:"resolved_at,omitempty"`
+	StartsAt   time.Time          `json:"starts_at"`
+	Title      string             `json:"title"`
+	UpdatedAt  time.Time          `json:"updated_at"`
+	Updates    []struct {
+		At   time.Time `json:"at"`
+		Body string    `json:"body"`
+	} `json:"updates"`
+	Version int `json:"version"`
+}
+
+// StatusIncidentKind defines model for StatusIncident.Kind.
+type StatusIncidentKind string
+
+// StatusIncidentChange defines model for StatusIncidentChange.
+type StatusIncidentChange struct {
+	Body       *string                     `json:"body,omitempty"`
+	Components *[]string                   `json:"components,omitempty"`
+	EndsAt     *time.Time                  `json:"ends_at,omitempty"`
+	Impact     *StatusIncidentChangeImpact `json:"impact,omitempty"`
+	Resolve    *bool                       `json:"resolve,omitempty"`
+	StartsAt   *time.Time                  `json:"starts_at,omitempty"`
+	Title      *string                     `json:"title,omitempty"`
+	Update     *string                     `json:"update,omitempty"`
+	Version    int                         `json:"version"`
+}
+
+// StatusIncidentChangeImpact defines model for StatusIncidentChange.Impact.
+type StatusIncidentChangeImpact string
+
+// StatusIncidentDraft defines model for StatusIncidentDraft.
+type StatusIncidentDraft struct {
+	Body       *string   `json:"body,omitempty"`
+	Components *[]string `json:"components,omitempty"`
+
+	// EndsAt Needed for maintenance, after `starts_at`.
+	EndsAt *time.Time `json:"ends_at,omitempty"`
+
+	// Impact For an incident; defaults to degraded. Maintenance is always `maintenance`.
+	Impact *StatusIncidentDraftImpact `json:"impact,omitempty"`
+	Kind   StatusIncidentDraftKind    `json:"kind"`
+
+	// StartsAt Defaults to now for an incident; needed for maintenance.
+	StartsAt *time.Time `json:"starts_at,omitempty"`
+	Title    string     `json:"title"`
+}
+
+// StatusIncidentDraftImpact For an incident; defaults to degraded. Maintenance is always `maintenance`.
+type StatusIncidentDraftImpact string
+
+// StatusIncidentDraftKind defines model for StatusIncidentDraft.Kind.
+type StatusIncidentDraftKind string
+
+// StatusOverride defines model for StatusOverride.
+type StatusOverride struct {
+	// ExpiresAt When the override ends by itself. Must be in the future.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// Message Plain text shown on the page beside the component.
+	Message *string     `json:"message,omitempty"`
+	State   StatusState `json:"state"`
+}
+
+// StatusPage defines model for StatusPage.
+type StatusPage struct {
+	Components []StatusComponent `json:"components"`
+	Incidents  struct {
+		Active   []StatusIncident `json:"active"`
+		Past     []StatusIncident `json:"past"`
+		Upcoming []StatusIncident `json:"upcoming"`
+	} `json:"incidents"`
+	Status    StatusState `json:"status"`
+	UpdatedAt time.Time   `json:"updated_at"`
+}
+
+// StatusState defines model for StatusState.
+type StatusState string
+
 // SystemCheck defines model for SystemCheck.
 type SystemCheck struct {
 	// Error Why it fails; empty when it works.
@@ -4997,6 +5367,9 @@ type SavePointName = string
 
 // SettingKey defines model for SettingKey.
 type SettingKey = string
+
+// StatusComponentId defines model for StatusComponentId.
+type StatusComponentId = string
 
 // VersionNumber defines model for VersionNumber.
 type VersionNumber = int
@@ -6183,6 +6556,38 @@ type ExportRoleParams struct {
 // ExportRoleParamsFormat defines parameters for ExportRole.
 type ExportRoleParamsFormat string
 
+// ImportRuntimeJSONBody defines body for ImportRuntime for application/json ContentType.
+type ImportRuntimeJSONBody struct {
+	EolDate *openapi_types.Date `json:"eol_date,omitempty"`
+
+	// Lang A language or tool, such as python or ruff.
+	Lang  string  `json:"lang"`
+	Notes *string `json:"notes,omitempty"`
+
+	// Sha256 Upstream's published SHA-256 of the artifact. Give this or sha512, not both.
+	Sha256 *string `json:"sha256,omitempty"`
+
+	// Sha512 Upstream's published SHA-512 of the artifact, where it publishes no SHA-256 (.NET).
+	Sha512 *string `json:"sha512,omitempty"`
+
+	// SignatureUrl Upstream's OpenPGP signature, needed for languages whose
+	// releases are signed: Node.js (the release's
+	// SHASUMS256.txt.asc, which must list the artifact with this
+	// checksum), Java (Temurin's `.sig`) and Rust (the
+	// artifact's `.asc`). Checked against upstream's release
+	// keys, which ship with Iglu.
+	SignatureUrl *string `json:"signature_url,omitempty"`
+
+	// Url The artifact's HTTPS address.
+	Url     string `json:"url"`
+	Version string `json:"version"`
+}
+
+// SetRuntimeStatusJSONBody defines body for SetRuntimeStatus for application/json ContentType.
+type SetRuntimeStatusJSONBody struct {
+	Status RuntimeStatus `json:"status"`
+}
+
 // CreateCatalogSecretJSONBody defines body for CreateCatalogSecret for application/json ContentType.
 type CreateCatalogSecretJSONBody struct {
 	Classification *SecretClassification `json:"classification,omitempty"`
@@ -6462,6 +6867,28 @@ type GetIglooGraphsParams struct {
 // GetIglooGraphsParamsTimeframe defines parameters for GetIglooGraphs.
 type GetIglooGraphsParamsTimeframe string
 
+// MoveIglooJSONBody defines body for MoveIgloo for application/json ContentType.
+type MoveIglooJSONBody struct {
+	// Name The new igloo's name, under the same rules as a new igloo's.
+	Name string `json:"name"`
+}
+
+// MoveIglooParams defines parameters for MoveIgloo.
+type MoveIglooParams struct {
+	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
+	// the person means. For 24 hours, the same key from the same person
+	// returns the first answer instead of acting again (spec §12.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// PatchIglooParams defines parameters for PatchIgloo.
+type PatchIglooParams struct {
+	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
+	// the person means. For 24 hours, the same key from the same person
+	// returns the first answer instead of acting again (spec §12.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // RefreshIglooSecretsParams defines parameters for RefreshIglooSecrets.
 type RefreshIglooSecretsParams struct {
 	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
@@ -6734,6 +7161,12 @@ type CreateRoleJSONRequestBody = RoleDraft
 // ChangeRoleJSONRequestBody defines body for ChangeRole for application/json ContentType.
 type ChangeRoleJSONRequestBody = RoleChange
 
+// ImportRuntimeJSONRequestBody defines body for ImportRuntime for application/json ContentType.
+type ImportRuntimeJSONRequestBody ImportRuntimeJSONBody
+
+// SetRuntimeStatusJSONRequestBody defines body for SetRuntimeStatus for application/json ContentType.
+type SetRuntimeStatusJSONRequestBody SetRuntimeStatusJSONBody
+
 // CreateCatalogSecretJSONRequestBody defines body for CreateCatalogSecret for application/json ContentType.
 type CreateCatalogSecretJSONRequestBody CreateCatalogSecretJSONBody
 
@@ -6745,6 +7178,15 @@ type ChangeSettingsJSONRequestBody ChangeSettingsJSONBody
 
 // SetGroupValueJSONRequestBody defines body for SetGroupValue for application/json ContentType.
 type SetGroupValueJSONRequestBody SetGroupValueJSONBody
+
+// SetStatusOverrideJSONRequestBody defines body for SetStatusOverride for application/json ContentType.
+type SetStatusOverrideJSONRequestBody = StatusOverride
+
+// CreateStatusIncidentJSONRequestBody defines body for CreateStatusIncident for application/json ContentType.
+type CreateStatusIncidentJSONRequestBody = StatusIncidentDraft
+
+// ChangeStatusIncidentJSONRequestBody defines body for ChangeStatusIncident for application/json ContentType.
+type ChangeStatusIncidentJSONRequestBody = StatusIncidentChange
 
 // SetTemplateStatusJSONRequestBody defines body for SetTemplateStatus for application/json ContentType.
 type SetTemplateStatusJSONRequestBody SetTemplateStatusJSONBody
@@ -6772,6 +7214,9 @@ type CloneIntoIglooJSONRequestBody = CloneRequest
 
 // FinishIglooJSONRequestBody defines body for FinishIgloo for application/json ContentType.
 type FinishIglooJSONRequestBody FinishIglooJSONBody
+
+// MoveIglooJSONRequestBody defines body for MoveIgloo for application/json ContentType.
+type MoveIglooJSONRequestBody MoveIglooJSONBody
 
 // ResetIglooJSONRequestBody defines body for ResetIgloo for application/json ContentType.
 type ResetIglooJSONRequestBody ResetIglooJSONBody
@@ -7132,6 +7577,21 @@ type ServerInterface interface {
 	// ExportRole Export a role as YAML.
 	// (GET /api/admin/roles/{slug}/export)
 	ExportRole(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportRoleParams)
+	// ListRuntimes List the runtime catalogue.
+	// (GET /api/admin/runtimes)
+	ListRuntimes(w http.ResponseWriter, r *http.Request)
+	// ImportRuntime Import a runtime version into the runtime store.
+	// (POST /api/admin/runtimes/import)
+	ImportRuntime(w http.ResponseWriter, r *http.Request)
+	// GetRuntimeReport Report which runtime versions igloos use.
+	// (GET /api/admin/runtimes/report)
+	GetRuntimeReport(w http.ResponseWriter, r *http.Request)
+	// CheckRuntimeUpdates Check the upstream release indexes for new runtime versions.
+	// (POST /api/admin/runtimes/updates)
+	CheckRuntimeUpdates(w http.ResponseWriter, r *http.Request)
+	// SetRuntimeStatus Publish, deprecate or block a runtime version.
+	// (PUT /api/admin/runtimes/{lang}/{version}/status)
+	SetRuntimeStatus(w http.ResponseWriter, r *http.Request, lang string, version string)
 	// ListCatalogSecrets List the secrets catalogue.
 	// (GET /api/admin/secrets)
 	ListCatalogSecrets(w http.ResponseWriter, r *http.Request)
@@ -7171,6 +7631,24 @@ type ServerInterface interface {
 	// ExportSettingsCategory Export a settings category, by its id as YAML.
 	// (GET /api/admin/settings/{slug}/export)
 	ExportSettingsCategory(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportSettingsCategoryParams)
+	// ClearStatusOverride Go back to the worked-out state for a component.
+	// (DELETE /api/admin/status/components/{component}/override)
+	ClearStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId)
+	// SetStatusOverride Set a component's state on the status page by hand.
+	// (PUT /api/admin/status/components/{component}/override)
+	SetStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId)
+	// ListStatusIncidents Incidents and scheduled maintenance, open, upcoming or from the last 90 days.
+	// (GET /api/admin/status/incidents)
+	ListStatusIncidents(w http.ResponseWriter, r *http.Request)
+	// CreateStatusIncident Post an incident or schedule maintenance on the status page.
+	// (POST /api/admin/status/incidents)
+	CreateStatusIncident(w http.ResponseWriter, r *http.Request)
+	// ChangeStatusIncident Change a post, add an update to it, or resolve it.
+	// (PATCH /api/admin/status/incidents/{incident})
+	ChangeStatusIncident(w http.ResponseWriter, r *http.Request, incident openapi_types.UUID)
+	// ListStatusOverrides The status page's overrides in force.
+	// (GET /api/admin/status/overrides)
+	ListStatusOverrides(w http.ResponseWriter, r *http.Request)
 	// GetSystemStatus The platform's health, versions and background workers.
 	// (GET /api/admin/system-status)
 	GetSystemStatus(w http.ResponseWriter, r *http.Request)
@@ -7255,9 +7733,15 @@ type ServerInterface interface {
 	// GetIglooGraphs An igloo's CPU, memory, disk and network over the last hour, day or week.
 	// (GET /api/igloos/{id}/graphs)
 	GetIglooGraphs(w http.ResponseWriter, r *http.Request, id IglooId, params GetIglooGraphsParams)
+	// MoveIgloo Move an igloo to its template's newer version.
+	// (POST /api/igloos/{id}/move)
+	MoveIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params MoveIglooParams)
 	// OpenIgloo Open a running igloo's workspace.
 	// (GET /api/igloos/{id}/open)
 	OpenIgloo(w http.ResponseWriter, r *http.Request, id IglooId)
+	// PatchIgloo Install a running igloo's security updates.
+	// (POST /api/igloos/{id}/patch)
+	PatchIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params PatchIglooParams)
 	// RefreshIglooSecrets Fetch a running igloo's secrets again.
 	// (POST /api/igloos/{id}/refresh-secrets)
 	RefreshIglooSecrets(w http.ResponseWriter, r *http.Request, id IglooId, params RefreshIglooSecretsParams)
@@ -7408,6 +7892,15 @@ type ServerInterface interface {
 	// GetReadyz Readiness. Every dependency Iglu needs is working.
 	// (GET /readyz)
 	GetReadyz(w http.ResponseWriter, r *http.Request)
+	// GetStatusPage The status page. Whether Iglu is working, component by component.
+	// (GET /status)
+	GetStatusPage(w http.ResponseWriter, r *http.Request)
+	// GetStatus The status page as JSON, for the firm's monitoring.
+	// (GET /status.json)
+	GetStatus(w http.ResponseWriter, r *http.Request)
+	// GetStatusFeed Incidents and maintenance as an Atom feed, for monitoring and chat channels.
+	// (GET /status/feed.atom)
+	GetStatusFeed(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -12173,6 +12666,97 @@ func (siw *ServerInterfaceWrapper) ExportRole(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// ListRuntimes operation middleware
+func (siw *ServerInterfaceWrapper) ListRuntimes(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRuntimes(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ImportRuntime operation middleware
+func (siw *ServerInterfaceWrapper) ImportRuntime(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportRuntime(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRuntimeReport operation middleware
+func (siw *ServerInterfaceWrapper) GetRuntimeReport(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRuntimeReport(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CheckRuntimeUpdates operation middleware
+func (siw *ServerInterfaceWrapper) CheckRuntimeUpdates(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckRuntimeUpdates(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetRuntimeStatus operation middleware
+func (siw *ServerInterfaceWrapper) SetRuntimeStatus(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "lang" -------------
+	var lang string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "lang", r.PathValue("lang"), &lang, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lang", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "version" -------------
+	var version string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version", r.PathValue("version"), &version, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetRuntimeStatus(w, r, lang, version)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListCatalogSecrets operation middleware
 func (siw *ServerInterfaceWrapper) ListCatalogSecrets(w http.ResponseWriter, r *http.Request) {
 
@@ -12702,6 +13286,126 @@ func (siw *ServerInterfaceWrapper) ExportSettingsCategory(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExportSettingsCategory(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ClearStatusOverride operation middleware
+func (siw *ServerInterfaceWrapper) ClearStatusOverride(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "component" -------------
+	var component StatusComponentId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "component", r.PathValue("component"), &component, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "component", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ClearStatusOverride(w, r, component)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetStatusOverride operation middleware
+func (siw *ServerInterfaceWrapper) SetStatusOverride(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "component" -------------
+	var component StatusComponentId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "component", r.PathValue("component"), &component, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "component", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetStatusOverride(w, r, component)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListStatusIncidents operation middleware
+func (siw *ServerInterfaceWrapper) ListStatusIncidents(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListStatusIncidents(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateStatusIncident operation middleware
+func (siw *ServerInterfaceWrapper) CreateStatusIncident(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateStatusIncident(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeStatusIncident operation middleware
+func (siw *ServerInterfaceWrapper) ChangeStatusIncident(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "incident" -------------
+	var incident openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "incident", r.PathValue("incident"), &incident, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "incident", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeStatusIncident(w, r, incident)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListStatusOverrides operation middleware
+func (siw *ServerInterfaceWrapper) ListStatusOverrides(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListStatusOverrides(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13539,6 +14243,56 @@ func (siw *ServerInterfaceWrapper) GetIglooGraphs(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// MoveIgloo operation middleware
+func (siw *ServerInterfaceWrapper) MoveIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params MoveIglooParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MoveIgloo(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // OpenIgloo operation middleware
 func (siw *ServerInterfaceWrapper) OpenIgloo(w http.ResponseWriter, r *http.Request) {
 
@@ -13556,6 +14310,56 @@ func (siw *ServerInterfaceWrapper) OpenIgloo(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.OpenIgloo(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PatchIgloo operation middleware
+func (siw *ServerInterfaceWrapper) PatchIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PatchIglooParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PatchIgloo(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14915,6 +15719,48 @@ func (siw *ServerInterfaceWrapper) GetReadyz(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// GetStatusPage operation middleware
+func (siw *ServerInterfaceWrapper) GetStatusPage(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetStatusPage(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetStatus(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetStatus(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetStatusFeed operation middleware
+func (siw *ServerInterfaceWrapper) GetStatusFeed(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetStatusFeed(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -15038,6 +15884,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/healthz", wrapper.GetHealthz)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/readyz", wrapper.GetReadyz)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/metrics", wrapper.GetMetrics)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/status", wrapper.GetStatusPage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/status.json", wrapper.GetStatus)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/status/feed.atom", wrapper.GetStatusFeed)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/providers", wrapper.GetAuthProviders)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/login/{provider}", wrapper.StartLogin)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/callback/{provider}", wrapper.FinishLogin)
@@ -15068,7 +15917,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/start", wrapper.StartIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/stop", wrapper.StopIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/restart", wrapper.RestartIgloo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/patch", wrapper.PatchIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/refresh-secrets", wrapper.RefreshIglooSecrets)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/move", wrapper.MoveIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/clone", wrapper.CloneIntoIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/validate-settings", wrapper.ValidateSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/export", wrapper.ExportMyConfiguration)
@@ -15215,6 +16066,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/access-reviews/{id}", wrapper.GetAccessReview)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/access-reviews/{id}/report", wrapper.GetAccessReviewReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/templates", wrapper.ListTemplates)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes", wrapper.ListRuntimes)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes/import", wrapper.ImportRuntime)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes/report", wrapper.GetRuntimeReport)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes/updates", wrapper.CheckRuntimeUpdates)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/runtimes/{lang}/{version}/status", wrapper.SetRuntimeStatus)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/templates/{template}/versions/{version}/status", wrapper.SetTemplateStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/overrides", wrapper.ListOverrides)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/change-requests", wrapper.ListChangeRequests)
@@ -15234,6 +16090,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/registry", wrapper.GetSettingsRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/system", wrapper.GetSystemSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/people", wrapper.ListMockPeople)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/status/overrides", wrapper.ListStatusOverrides)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/status/incidents", wrapper.ListStatusIncidents)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/status/incidents", wrapper.CreateStatusIncident)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/status/incidents/{incident}", wrapper.ChangeStatusIncident)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/status/components/{component}/override", wrapper.ClearStatusOverride)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/status/components/{component}/override", wrapper.SetStatusOverride)
 
 	return m
 }
@@ -23932,6 +24794,364 @@ func (response ExportRole422JSONResponse) VisitExportRoleResponse(w http.Respons
 	return err
 }
 
+type ListRuntimesRequestObject struct {
+}
+
+type ListRuntimesResponseObject interface {
+	VisitListRuntimesResponse(w http.ResponseWriter) error
+}
+
+type ListRuntimes200JSONResponse struct {
+	Runtimes []RuntimeVersion `json:"runtimes"`
+}
+
+func (response ListRuntimes200JSONResponse) VisitListRuntimesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRuntimes401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListRuntimes401JSONResponse) VisitListRuntimesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRuntimes403JSONResponse Error
+
+func (response ListRuntimes403JSONResponse) VisitListRuntimesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportRuntimeRequestObject struct {
+	Body *ImportRuntimeJSONRequestBody
+}
+
+type ImportRuntimeResponseObject interface {
+	VisitImportRuntimeResponse(w http.ResponseWriter) error
+}
+
+type ImportRuntime200JSONResponse RuntimeVersion
+
+func (response ImportRuntime200JSONResponse) VisitImportRuntimeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportRuntime401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ImportRuntime401JSONResponse) VisitImportRuntimeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportRuntime403JSONResponse Error
+
+func (response ImportRuntime403JSONResponse) VisitImportRuntimeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportRuntime409JSONResponse Error
+
+func (response ImportRuntime409JSONResponse) VisitImportRuntimeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportRuntime422JSONResponse Error
+
+func (response ImportRuntime422JSONResponse) VisitImportRuntimeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportRuntime502JSONResponse Error
+
+func (response ImportRuntime502JSONResponse) VisitImportRuntimeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRuntimeReportRequestObject struct {
+}
+
+type GetRuntimeReportResponseObject interface {
+	VisitGetRuntimeReportResponse(w http.ResponseWriter) error
+}
+
+type GetRuntimeReport200JSONResponse struct {
+	AtRisk  []RuntimeIglooAtRisk `json:"at_risk"`
+	ByGroup []RuntimeGroupUse    `json:"by_group"`
+}
+
+func (response GetRuntimeReport200JSONResponse) VisitGetRuntimeReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRuntimeReport401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetRuntimeReport401JSONResponse) VisitGetRuntimeReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRuntimeReport403JSONResponse Error
+
+func (response GetRuntimeReport403JSONResponse) VisitGetRuntimeReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckRuntimeUpdatesRequestObject struct {
+}
+
+type CheckRuntimeUpdatesResponseObject interface {
+	VisitCheckRuntimeUpdatesResponse(w http.ResponseWriter) error
+}
+
+type CheckRuntimeUpdates200JSONResponse struct {
+	Available []AvailableRuntime `json:"available"`
+	Problems  []struct {
+		Lang    string `json:"lang"`
+		Message string `json:"message"`
+	} `json:"problems"`
+}
+
+func (response CheckRuntimeUpdates200JSONResponse) VisitCheckRuntimeUpdatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckRuntimeUpdates401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CheckRuntimeUpdates401JSONResponse) VisitCheckRuntimeUpdatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckRuntimeUpdates403JSONResponse Error
+
+func (response CheckRuntimeUpdates403JSONResponse) VisitCheckRuntimeUpdatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckRuntimeUpdates404JSONResponse Error
+
+func (response CheckRuntimeUpdates404JSONResponse) VisitCheckRuntimeUpdatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRuntimeStatusRequestObject struct {
+	Lang    string `json:"lang"`
+	Version string `json:"version"`
+	Body    *SetRuntimeStatusJSONRequestBody
+}
+
+type SetRuntimeStatusResponseObject interface {
+	VisitSetRuntimeStatusResponse(w http.ResponseWriter) error
+}
+
+type SetRuntimeStatus200JSONResponse RuntimeVersion
+
+func (response SetRuntimeStatus200JSONResponse) VisitSetRuntimeStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRuntimeStatus401JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetRuntimeStatus401JSONResponse) VisitSetRuntimeStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRuntimeStatus403JSONResponse Error
+
+func (response SetRuntimeStatus403JSONResponse) VisitSetRuntimeStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRuntimeStatus404JSONResponse Error
+
+func (response SetRuntimeStatus404JSONResponse) VisitSetRuntimeStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRuntimeStatus409JSONResponse Error
+
+func (response SetRuntimeStatus409JSONResponse) VisitSetRuntimeStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRuntimeStatus422JSONResponse Error
+
+func (response SetRuntimeStatus422JSONResponse) VisitSetRuntimeStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListCatalogSecretsRequestObject struct {
 }
 
@@ -24984,6 +26204,401 @@ func (response ExportSettingsCategory422JSONResponse) VisitExportSettingsCategor
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearStatusOverrideRequestObject struct {
+	Component StatusComponentId `json:"component"`
+}
+
+type ClearStatusOverrideResponseObject interface {
+	VisitClearStatusOverrideResponse(w http.ResponseWriter) error
+}
+
+type ClearStatusOverride204Response struct {
+}
+
+func (response ClearStatusOverride204Response) VisitClearStatusOverrideResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ClearStatusOverride401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ClearStatusOverride401JSONResponse) VisitClearStatusOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearStatusOverride403JSONResponse Error
+
+func (response ClearStatusOverride403JSONResponse) VisitClearStatusOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearStatusOverride404JSONResponse Error
+
+func (response ClearStatusOverride404JSONResponse) VisitClearStatusOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetStatusOverrideRequestObject struct {
+	Component StatusComponentId `json:"component"`
+	Body      *SetStatusOverrideJSONRequestBody
+}
+
+type SetStatusOverrideResponseObject interface {
+	VisitSetStatusOverrideResponse(w http.ResponseWriter) error
+}
+
+type SetStatusOverride204Response struct {
+}
+
+func (response SetStatusOverride204Response) VisitSetStatusOverrideResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetStatusOverride400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetStatusOverride400JSONResponse) VisitSetStatusOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetStatusOverride401JSONResponse Error
+
+func (response SetStatusOverride401JSONResponse) VisitSetStatusOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetStatusOverride403JSONResponse Error
+
+func (response SetStatusOverride403JSONResponse) VisitSetStatusOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetStatusOverride404JSONResponse Error
+
+func (response SetStatusOverride404JSONResponse) VisitSetStatusOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListStatusIncidentsRequestObject struct {
+}
+
+type ListStatusIncidentsResponseObject interface {
+	VisitListStatusIncidentsResponse(w http.ResponseWriter) error
+}
+
+type ListStatusIncidents200JSONResponse struct {
+	Incidents []StatusIncident `json:"incidents"`
+}
+
+func (response ListStatusIncidents200JSONResponse) VisitListStatusIncidentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListStatusIncidents401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListStatusIncidents401JSONResponse) VisitListStatusIncidentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListStatusIncidents403JSONResponse Error
+
+func (response ListStatusIncidents403JSONResponse) VisitListStatusIncidentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateStatusIncidentRequestObject struct {
+	Body *CreateStatusIncidentJSONRequestBody
+}
+
+type CreateStatusIncidentResponseObject interface {
+	VisitCreateStatusIncidentResponse(w http.ResponseWriter) error
+}
+
+type CreateStatusIncident201JSONResponse StatusIncident
+
+func (response CreateStatusIncident201JSONResponse) VisitCreateStatusIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateStatusIncident400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateStatusIncident400JSONResponse) VisitCreateStatusIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateStatusIncident401JSONResponse Error
+
+func (response CreateStatusIncident401JSONResponse) VisitCreateStatusIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateStatusIncident403JSONResponse Error
+
+func (response CreateStatusIncident403JSONResponse) VisitCreateStatusIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeStatusIncidentRequestObject struct {
+	Incident openapi_types.UUID `json:"incident"`
+	Body     *ChangeStatusIncidentJSONRequestBody
+}
+
+type ChangeStatusIncidentResponseObject interface {
+	VisitChangeStatusIncidentResponse(w http.ResponseWriter) error
+}
+
+type ChangeStatusIncident200JSONResponse StatusIncident
+
+func (response ChangeStatusIncident200JSONResponse) VisitChangeStatusIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeStatusIncident400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeStatusIncident400JSONResponse) VisitChangeStatusIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeStatusIncident401JSONResponse Error
+
+func (response ChangeStatusIncident401JSONResponse) VisitChangeStatusIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeStatusIncident403JSONResponse Error
+
+func (response ChangeStatusIncident403JSONResponse) VisitChangeStatusIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeStatusIncident404JSONResponse Error
+
+func (response ChangeStatusIncident404JSONResponse) VisitChangeStatusIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeStatusIncident409JSONResponse Error
+
+func (response ChangeStatusIncident409JSONResponse) VisitChangeStatusIncidentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListStatusOverridesRequestObject struct {
+}
+
+type ListStatusOverridesResponseObject interface {
+	VisitListStatusOverridesResponse(w http.ResponseWriter) error
+}
+
+type ListStatusOverrides200JSONResponse struct {
+	Overrides []struct {
+		Component string      `json:"component"`
+		ExpiresAt *time.Time  `json:"expires_at,omitempty"`
+		Message   string      `json:"message"`
+		State     StatusState `json:"state"`
+	} `json:"overrides"`
+}
+
+func (response ListStatusOverrides200JSONResponse) VisitListStatusOverridesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListStatusOverrides401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListStatusOverrides401JSONResponse) VisitListStatusOverridesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListStatusOverrides403JSONResponse Error
+
+func (response ListStatusOverrides403JSONResponse) VisitListStatusOverridesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -26977,6 +28592,114 @@ func (response GetIglooGraphs503JSONResponse) VisitGetIglooGraphsResponse(w http
 	return err
 }
 
+type MoveIglooRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params MoveIglooParams
+	Body   *MoveIglooJSONRequestBody
+}
+
+type MoveIglooResponseObject interface {
+	VisitMoveIglooResponse(w http.ResponseWriter) error
+}
+
+type MoveIgloo202JSONResponse Igloo
+
+func (response MoveIgloo202JSONResponse) VisitMoveIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveIgloo400JSONResponse struct{ ErrorJSONResponse }
+
+func (response MoveIgloo400JSONResponse) VisitMoveIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveIgloo401JSONResponse Error
+
+func (response MoveIgloo401JSONResponse) VisitMoveIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveIgloo403JSONResponse Error
+
+func (response MoveIgloo403JSONResponse) VisitMoveIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveIgloo404JSONResponse Error
+
+func (response MoveIgloo404JSONResponse) VisitMoveIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveIgloo409JSONResponse Error
+
+func (response MoveIgloo409JSONResponse) VisitMoveIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveIgloo422JSONResponse Error
+
+func (response MoveIgloo422JSONResponse) VisitMoveIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type OpenIglooRequestObject struct {
 	Id IglooId `json:"id"`
 }
@@ -27045,6 +28768,113 @@ func (response OpenIgloo409JSONResponse) VisitOpenIglooResponse(w http.ResponseW
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchIglooRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params PatchIglooParams
+}
+
+type PatchIglooResponseObject interface {
+	VisitPatchIglooResponse(w http.ResponseWriter) error
+}
+
+type PatchIgloo202JSONResponse Igloo
+
+func (response PatchIgloo202JSONResponse) VisitPatchIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchIgloo400JSONResponse struct{ ErrorJSONResponse }
+
+func (response PatchIgloo400JSONResponse) VisitPatchIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchIgloo401JSONResponse Error
+
+func (response PatchIgloo401JSONResponse) VisitPatchIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchIgloo403JSONResponse Error
+
+func (response PatchIgloo403JSONResponse) VisitPatchIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchIgloo404JSONResponse Error
+
+func (response PatchIgloo404JSONResponse) VisitPatchIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchIgloo409JSONResponse Error
+
+func (response PatchIgloo409JSONResponse) VisitPatchIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PatchIgloo422JSONResponse Error
+
+func (response PatchIgloo422JSONResponse) VisitPatchIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -30043,6 +31873,129 @@ func (response GetReadyz503JSONResponse) VisitGetReadyzResponse(w http.ResponseW
 	return err
 }
 
+type GetStatusPageRequestObject struct {
+}
+
+type GetStatusPageResponseObject interface {
+	VisitGetStatusPageResponse(w http.ResponseWriter) error
+}
+
+type GetStatusPage200TexthtmlResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response GetStatusPage200TexthtmlResponse) VisitGetStatusPageResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/html")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetStatusPage401TexthtmlResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response GetStatusPage401TexthtmlResponse) VisitGetStatusPageResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/html")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(401)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetStatusRequestObject struct {
+}
+
+type GetStatusResponseObject interface {
+	VisitGetStatusResponse(w http.ResponseWriter) error
+}
+
+type GetStatus200JSONResponse StatusPage
+
+func (response GetStatus200JSONResponse) VisitGetStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatus401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetStatus401JSONResponse) VisitGetStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatusFeedRequestObject struct {
+}
+
+type GetStatusFeedResponseObject interface {
+	VisitGetStatusFeedResponse(w http.ResponseWriter) error
+}
+
+type GetStatusFeed200ApplicationatomXmlResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response GetStatusFeed200ApplicationatomXmlResponse) VisitGetStatusFeedResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/atom+xml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetStatusFeed401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetStatusFeed401JSONResponse) VisitGetStatusFeedResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ListAccessRequestsToDecide The open requests the signed-in person may decide now.
@@ -30366,6 +32319,21 @@ type StrictServerInterface interface {
 	// ExportRole Export a role as YAML.
 	// (GET /api/admin/roles/{slug}/export)
 	ExportRole(ctx context.Context, request ExportRoleRequestObject) (ExportRoleResponseObject, error)
+	// ListRuntimes List the runtime catalogue.
+	// (GET /api/admin/runtimes)
+	ListRuntimes(ctx context.Context, request ListRuntimesRequestObject) (ListRuntimesResponseObject, error)
+	// ImportRuntime Import a runtime version into the runtime store.
+	// (POST /api/admin/runtimes/import)
+	ImportRuntime(ctx context.Context, request ImportRuntimeRequestObject) (ImportRuntimeResponseObject, error)
+	// GetRuntimeReport Report which runtime versions igloos use.
+	// (GET /api/admin/runtimes/report)
+	GetRuntimeReport(ctx context.Context, request GetRuntimeReportRequestObject) (GetRuntimeReportResponseObject, error)
+	// CheckRuntimeUpdates Check the upstream release indexes for new runtime versions.
+	// (POST /api/admin/runtimes/updates)
+	CheckRuntimeUpdates(ctx context.Context, request CheckRuntimeUpdatesRequestObject) (CheckRuntimeUpdatesResponseObject, error)
+	// SetRuntimeStatus Publish, deprecate or block a runtime version.
+	// (PUT /api/admin/runtimes/{lang}/{version}/status)
+	SetRuntimeStatus(ctx context.Context, request SetRuntimeStatusRequestObject) (SetRuntimeStatusResponseObject, error)
 	// ListCatalogSecrets List the secrets catalogue.
 	// (GET /api/admin/secrets)
 	ListCatalogSecrets(ctx context.Context, request ListCatalogSecretsRequestObject) (ListCatalogSecretsResponseObject, error)
@@ -30405,6 +32373,24 @@ type StrictServerInterface interface {
 	// ExportSettingsCategory Export a settings category, by its id as YAML.
 	// (GET /api/admin/settings/{slug}/export)
 	ExportSettingsCategory(ctx context.Context, request ExportSettingsCategoryRequestObject) (ExportSettingsCategoryResponseObject, error)
+	// ClearStatusOverride Go back to the worked-out state for a component.
+	// (DELETE /api/admin/status/components/{component}/override)
+	ClearStatusOverride(ctx context.Context, request ClearStatusOverrideRequestObject) (ClearStatusOverrideResponseObject, error)
+	// SetStatusOverride Set a component's state on the status page by hand.
+	// (PUT /api/admin/status/components/{component}/override)
+	SetStatusOverride(ctx context.Context, request SetStatusOverrideRequestObject) (SetStatusOverrideResponseObject, error)
+	// ListStatusIncidents Incidents and scheduled maintenance, open, upcoming or from the last 90 days.
+	// (GET /api/admin/status/incidents)
+	ListStatusIncidents(ctx context.Context, request ListStatusIncidentsRequestObject) (ListStatusIncidentsResponseObject, error)
+	// CreateStatusIncident Post an incident or schedule maintenance on the status page.
+	// (POST /api/admin/status/incidents)
+	CreateStatusIncident(ctx context.Context, request CreateStatusIncidentRequestObject) (CreateStatusIncidentResponseObject, error)
+	// ChangeStatusIncident Change a post, add an update to it, or resolve it.
+	// (PATCH /api/admin/status/incidents/{incident})
+	ChangeStatusIncident(ctx context.Context, request ChangeStatusIncidentRequestObject) (ChangeStatusIncidentResponseObject, error)
+	// ListStatusOverrides The status page's overrides in force.
+	// (GET /api/admin/status/overrides)
+	ListStatusOverrides(ctx context.Context, request ListStatusOverridesRequestObject) (ListStatusOverridesResponseObject, error)
 	// GetSystemStatus The platform's health, versions and background workers.
 	// (GET /api/admin/system-status)
 	GetSystemStatus(ctx context.Context, request GetSystemStatusRequestObject) (GetSystemStatusResponseObject, error)
@@ -30489,9 +32475,15 @@ type StrictServerInterface interface {
 	// GetIglooGraphs An igloo's CPU, memory, disk and network over the last hour, day or week.
 	// (GET /api/igloos/{id}/graphs)
 	GetIglooGraphs(ctx context.Context, request GetIglooGraphsRequestObject) (GetIglooGraphsResponseObject, error)
+	// MoveIgloo Move an igloo to its template's newer version.
+	// (POST /api/igloos/{id}/move)
+	MoveIgloo(ctx context.Context, request MoveIglooRequestObject) (MoveIglooResponseObject, error)
 	// OpenIgloo Open a running igloo's workspace.
 	// (GET /api/igloos/{id}/open)
 	OpenIgloo(ctx context.Context, request OpenIglooRequestObject) (OpenIglooResponseObject, error)
+	// PatchIgloo Install a running igloo's security updates.
+	// (POST /api/igloos/{id}/patch)
+	PatchIgloo(ctx context.Context, request PatchIglooRequestObject) (PatchIglooResponseObject, error)
 	// RefreshIglooSecrets Fetch a running igloo's secrets again.
 	// (POST /api/igloos/{id}/refresh-secrets)
 	RefreshIglooSecrets(ctx context.Context, request RefreshIglooSecretsRequestObject) (RefreshIglooSecretsResponseObject, error)
@@ -30642,6 +32634,15 @@ type StrictServerInterface interface {
 	// GetReadyz Readiness. Every dependency Iglu needs is working.
 	// (GET /readyz)
 	GetReadyz(ctx context.Context, request GetReadyzRequestObject) (GetReadyzResponseObject, error)
+	// GetStatusPage The status page. Whether Iglu is working, component by component.
+	// (GET /status)
+	GetStatusPage(ctx context.Context, request GetStatusPageRequestObject) (GetStatusPageResponseObject, error)
+	// GetStatus The status page as JSON, for the firm's monitoring.
+	// (GET /status.json)
+	GetStatus(ctx context.Context, request GetStatusRequestObject) (GetStatusResponseObject, error)
+	// GetStatusFeed Incidents and maintenance as an Atom feed, for monitoring and chat channels.
+	// (GET /status/feed.atom)
+	GetStatusFeed(ctx context.Context, request GetStatusFeedRequestObject) (GetStatusFeedResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -33699,6 +35700,143 @@ func (sh *strictHandler) ExportRole(w http.ResponseWriter, r *http.Request, slug
 	}
 }
 
+// ListRuntimes operation middleware
+func (sh *strictHandler) ListRuntimes(w http.ResponseWriter, r *http.Request) {
+	var request ListRuntimesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRuntimes(ctx, request.(ListRuntimesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRuntimes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRuntimesResponseObject); ok {
+		if err := validResponse.VisitListRuntimesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ImportRuntime operation middleware
+func (sh *strictHandler) ImportRuntime(w http.ResponseWriter, r *http.Request) {
+	var request ImportRuntimeRequestObject
+
+	var body ImportRuntimeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ImportRuntime(ctx, request.(ImportRuntimeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportRuntime")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportRuntimeResponseObject); ok {
+		if err := validResponse.VisitImportRuntimeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRuntimeReport operation middleware
+func (sh *strictHandler) GetRuntimeReport(w http.ResponseWriter, r *http.Request) {
+	var request GetRuntimeReportRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRuntimeReport(ctx, request.(GetRuntimeReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRuntimeReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRuntimeReportResponseObject); ok {
+		if err := validResponse.VisitGetRuntimeReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CheckRuntimeUpdates operation middleware
+func (sh *strictHandler) CheckRuntimeUpdates(w http.ResponseWriter, r *http.Request) {
+	var request CheckRuntimeUpdatesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CheckRuntimeUpdates(ctx, request.(CheckRuntimeUpdatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckRuntimeUpdates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckRuntimeUpdatesResponseObject); ok {
+		if err := validResponse.VisitCheckRuntimeUpdatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetRuntimeStatus operation middleware
+func (sh *strictHandler) SetRuntimeStatus(w http.ResponseWriter, r *http.Request, lang string, version string) {
+	var request SetRuntimeStatusRequestObject
+
+	request.Lang = lang
+	request.Version = version
+
+	var body SetRuntimeStatusJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetRuntimeStatus(ctx, request.(SetRuntimeStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetRuntimeStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetRuntimeStatusResponseObject); ok {
+		if err := validResponse.VisitSetRuntimeStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListCatalogSecrets operation middleware
 func (sh *strictHandler) ListCatalogSecrets(w http.ResponseWriter, r *http.Request) {
 	var request ListCatalogSecretsRequestObject
@@ -34057,6 +36195,177 @@ func (sh *strictHandler) ExportSettingsCategory(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportSettingsCategoryResponseObject); ok {
 		if err := validResponse.VisitExportSettingsCategoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ClearStatusOverride operation middleware
+func (sh *strictHandler) ClearStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId) {
+	var request ClearStatusOverrideRequestObject
+
+	request.Component = component
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ClearStatusOverride(ctx, request.(ClearStatusOverrideRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ClearStatusOverride")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ClearStatusOverrideResponseObject); ok {
+		if err := validResponse.VisitClearStatusOverrideResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetStatusOverride operation middleware
+func (sh *strictHandler) SetStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponentId) {
+	var request SetStatusOverrideRequestObject
+
+	request.Component = component
+
+	var body SetStatusOverrideJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetStatusOverride(ctx, request.(SetStatusOverrideRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetStatusOverride")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetStatusOverrideResponseObject); ok {
+		if err := validResponse.VisitSetStatusOverrideResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListStatusIncidents operation middleware
+func (sh *strictHandler) ListStatusIncidents(w http.ResponseWriter, r *http.Request) {
+	var request ListStatusIncidentsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListStatusIncidents(ctx, request.(ListStatusIncidentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListStatusIncidents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListStatusIncidentsResponseObject); ok {
+		if err := validResponse.VisitListStatusIncidentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateStatusIncident operation middleware
+func (sh *strictHandler) CreateStatusIncident(w http.ResponseWriter, r *http.Request) {
+	var request CreateStatusIncidentRequestObject
+
+	var body CreateStatusIncidentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateStatusIncident(ctx, request.(CreateStatusIncidentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateStatusIncident")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateStatusIncidentResponseObject); ok {
+		if err := validResponse.VisitCreateStatusIncidentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeStatusIncident operation middleware
+func (sh *strictHandler) ChangeStatusIncident(w http.ResponseWriter, r *http.Request, incident openapi_types.UUID) {
+	var request ChangeStatusIncidentRequestObject
+
+	request.Incident = incident
+
+	var body ChangeStatusIncidentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeStatusIncident(ctx, request.(ChangeStatusIncidentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeStatusIncident")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeStatusIncidentResponseObject); ok {
+		if err := validResponse.VisitChangeStatusIncidentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListStatusOverrides operation middleware
+func (sh *strictHandler) ListStatusOverrides(w http.ResponseWriter, r *http.Request) {
+	var request ListStatusOverridesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListStatusOverrides(ctx, request.(ListStatusOverridesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListStatusOverrides")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListStatusOverridesResponseObject); ok {
+		if err := validResponse.VisitListStatusOverridesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -34846,6 +37155,40 @@ func (sh *strictHandler) GetIglooGraphs(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// MoveIgloo operation middleware
+func (sh *strictHandler) MoveIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params MoveIglooParams) {
+	var request MoveIglooRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body MoveIglooJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MoveIgloo(ctx, request.(MoveIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MoveIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MoveIglooResponseObject); ok {
+		if err := validResponse.VisitMoveIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // OpenIgloo operation middleware
 func (sh *strictHandler) OpenIgloo(w http.ResponseWriter, r *http.Request, id IglooId) {
 	var request OpenIglooRequestObject
@@ -34865,6 +37208,33 @@ func (sh *strictHandler) OpenIgloo(w http.ResponseWriter, r *http.Request, id Ig
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(OpenIglooResponseObject); ok {
 		if err := validResponse.VisitOpenIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PatchIgloo operation middleware
+func (sh *strictHandler) PatchIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params PatchIglooParams) {
+	var request PatchIglooRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PatchIgloo(ctx, request.(PatchIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PatchIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PatchIglooResponseObject); ok {
+		if err := validResponse.VisitPatchIglooResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -36215,6 +38585,78 @@ func (sh *strictHandler) GetReadyz(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetReadyzResponseObject); ok {
 		if err := validResponse.VisitGetReadyzResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetStatusPage operation middleware
+func (sh *strictHandler) GetStatusPage(w http.ResponseWriter, r *http.Request) {
+	var request GetStatusPageRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetStatusPage(ctx, request.(GetStatusPageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetStatusPage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetStatusPageResponseObject); ok {
+		if err := validResponse.VisitGetStatusPageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetStatus operation middleware
+func (sh *strictHandler) GetStatus(w http.ResponseWriter, r *http.Request) {
+	var request GetStatusRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetStatus(ctx, request.(GetStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetStatusResponseObject); ok {
+		if err := validResponse.VisitGetStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetStatusFeed operation middleware
+func (sh *strictHandler) GetStatusFeed(w http.ResponseWriter, r *http.Request) {
+	var request GetStatusFeedRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetStatusFeed(ctx, request.(GetStatusFeedRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetStatusFeed")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetStatusFeedResponseObject); ok {
+		if err := validResponse.VisitGetStatusFeedResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

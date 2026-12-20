@@ -97,6 +97,12 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ListOverrides":             "policies.read",
 	"GetOverride":               "policies.read",
 	"PutOverride":               "policies.propose",
+	"SetStatusOverride":         "status.manage",
+	"ListStatusOverrides":       "status.manage",
+	"ListStatusIncidents":       "status.manage",
+	"CreateStatusIncident":      "status.manage",
+	"ChangeStatusIncident":      "status.manage",
+	"ClearStatusOverride":       "status.manage",
 	"DeleteOverride":            "policies.propose",
 	"SetGroupValue":             "policies.propose",
 
@@ -145,6 +151,13 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ListTemplates":     "policies.read",
 	"SetTemplateStatus": "catalog.templates.manage",
 
+	// Policy editors choose runtime versions; a row holds checksums, not artifacts.
+	"ListRuntimes":        "policies.read",
+	"SetRuntimeStatus":    "settings.manage",
+	"ImportRuntime":       "settings.manage",
+	"CheckRuntimeUpdates": "settings.manage",
+	"GetRuntimeReport":    "igloos.read_all",
+
 	// Registries hold addresses and Key Vault secret names, never secrets.
 	"ListPackageRegistries": "policies.read",
 	"GetPackageRegistry":    "policies.read",
@@ -188,7 +201,7 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListPackageRegistries": true, "GetPackageRegistry": true, "ListCABundles": true, "GetCABundle": true,
 	"ListCatalogSecrets": true, "GetCatalogSecret": true,
 	"ListDataSources": true, "GetDataSource": true,
-	"ListTemplates":       true,
+	"ListTemplates": true, "ListRuntimes": true, "GetRuntimeReport": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,

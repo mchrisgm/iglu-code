@@ -487,6 +487,8 @@ those whose feature is not built yet keep an empty default.
 | `node` | `text` | no | The Proxmox node it runs on. |
 | `apps_json`, `gpu_json`, `pr_ref_json`, `repo_refs_json`, `quarantine_json`, `settings_json` | `jsonb` | no | Filled by their features. |
 | `template_id`, `template_version` | `text` | no | The template it was cloned from. |
+| `moved_from` | `uuid` | yes | "Move to new template" (migration `00301`, §12.7): the igloo whose work folder this one copies at its first configure. References `igloos`, set null when that igloo is deleted; cleared if the copy fails. |
+| `runtimes_json` | `jsonb` | no | The language versions chosen in the dialog (migration `00304`, §12.22): `{lang: {"version", "source": "policy"\|"user"}}`. The first configure installs them and records each in `igloo_runtimes`. Default `{}`. |
 | `vmid` | `integer` | yes | The Proxmox container id, unique, given from `cluster.pve_vmid_range` under an advisory lock. |
 | `ip`, `mac` | `inet`, `macaddr` | yes | Its static address (§7). |
 | `status` | `text` | no | `queued`, `creating`, `starting`, `configuring`, `cloning`, `running`, `stopping`, `stopped`, `saving`, `saved`, `restoring`, `archived`, `quarantined`, `error` or `deleting`. |
@@ -561,6 +563,38 @@ policy name.
 | `min_role` | `text` | no | |
 | `enrol_key_hash` | `bytea` | yes | SHA-256 of the enrolment key, set by `iglu-admin template register` (§12.3). |
 | `blocked_at` | `timestamptz` | yes | When the version was blocked. Igloos on it run until `igloos.blocked_template_grace_days` after it (§12.7). Whatever blocks a version sets it. |
+
+### `runtimes`
+
+The runtime catalogue (migration `00302`, spec §12.22), one row per language or tool
+version. Key `(lang, version)`.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `lang` | `text` | no | Such as `python`, `node` or `ruff`. |
+| `version` | `text` | no | Such as `3.12.8`. |
+| `status` | `text` | no | `current`, `supported`, `deprecated` or `blocked`. |
+| `artifact_ref` | `text` | no | Where the artifact is in the runtime store. |
+| `sha256` | `text` | no | The artifact's checksum, checked against upstream's at import. |
+| `signature_ok` | `boolean` | no | Upstream signs it and the signature checked out. |
+| `eol_date` | `date` | yes | Upstream's end-of-life date. |
+| `notes` | `text` | no | |
+| `published_at`, `published_by` | `timestamptz`, `uuid` | yes | When and by whom it was published (first marked current or supported). Unpublished versions are offered to no igloo. `published_by` references `users`. |
+| `change_request_id` | `uuid` | yes | The change request that published or blocked it, once change approval exists (§13.1). |
+| `blocked_at` | `timestamptz` | yes | When it was first blocked; the grace period counts from here. |
+| `created_at` | `timestamptz` | no | |
+| `scan_json`, `scanned_at` | `jsonb`, `timestamptz` | yes | The vulnerability scan taken at import (migration `00303`): the same summary as a template's `vuln_summary_json`. Publishing needs one. |
+
+### `igloo_runtimes`
+
+The runtime versions installed in each igloo (migration `00302`, spec §27). Key
+`(igloo_id, lang, version)`; `(lang, version)` references `runtimes`, and rows go with
+their igloo.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `source` | `text` | no | `policy`, `repo` or `user`: why it was installed. |
+| `installed_at` | `timestamptz` | no | |
 
 ### `ip_allocations`
 
@@ -762,6 +796,38 @@ One access to keep or remove, listed when its review starts.
 | `decision` | `text` | yes | `keep` or `remove`. A removal decided by a person has a reason. |
 | `reason`, `decided_by`, `decided_at` | | | `decided_by` is null for a decision the review's rule made. |
 | `applied_at`, `apply_error` | `timestamptz`, `text` | | When a removal took effect, or why it could not. |
+## Status page
+
+### `status_overrides`
+
+An admin's state for one component of the status page (migration `00201`, spec
+§19.6). Only rows that have not ended count.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `component` | `text` | no | Primary key: `sign-in`, `egress`, `node-2` and so on. |
+| `state` | `text` | no | `operational`, `degraded`, `outage` or `maintenance`. |
+| `message` | `text` | no | Plain text, at most 280 characters, shown to everyone who sees the page. |
+| `expires_at` | `timestamptz` | yes | When the override ends by itself; null means until cleared. |
+| `set_by` | `uuid` | yes | The admin, `users(id)`; null once they are deleted. |
+| `set_at` | `timestamptz` | no | When it was set. |
+
+### `status_incidents`, `status_incident_updates`
+
+Incidents and scheduled maintenance posted on the status page, and the updates added to
+them (migration `00202`). `kind` is `incident` or `maintenance`; `impact` is
+`degraded`, `outage` or `maintenance` (always `maintenance` for maintenance);
+`components` holds component ids; `body` is markdown. An incident is in force from
+`starts_at` until `resolved_at`; maintenance between `starts_at` and `ends_at` unless
+resolved early. `version` counts changes. `created_by` points at `users(id)`, null once
+deleted. Updates hold `incident_id`, `body`, `created_by` and `created_at`, and go with
+their post.
+
+### `status_days`
+
+One row per component and UTC day: `minutes` measured, and how many were `degraded`,
+`outage` or `maintenance` (migration `00202`). `name` is the component's shown name. Rows
+older than 90 days are deleted as new minutes are recorded.
 
 ## Internal
 

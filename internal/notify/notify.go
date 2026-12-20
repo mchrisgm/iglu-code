@@ -41,7 +41,11 @@ const (
 	IglooExpiring        = "igloo.expiring"
 	IglooTemplateBlocked = "igloo.template_blocked"
 	IglooUpdateAvailable = "igloo.update_available"
+	IglooPatched         = "igloo.patched"
+	IglooMoved           = "igloo.moved"
 	IglooCloneFailed     = "igloo.clone_failed"
+	IglooRuntimeFallback = "igloo.runtime_fallback"
+	IglooRuntimeBlocked  = "igloo.runtime_blocked"
 	IglooIdleSoon        = "igloo.idle_soon"
 	IglooIdleStopped     = "igloo.idle_stopped"
 	IglooAdminMessage    = "igloo.admin_message"
@@ -76,7 +80,11 @@ var Kinds = []Kind{
 	{IglooExpiring, "An igloo about to reach its lifetime", false},
 	{IglooTemplateBlocked, "An igloo built from a blocked template", false},
 	{IglooUpdateAvailable, "A newer template version for an igloo", false},
+	{IglooPatched, "Security updates installed in an igloo, or not", false},
+	{IglooMoved, "A work folder copied to a new igloo, or not", false},
 	{IglooCloneFailed, "A repository that could not be cloned", false},
+	{IglooRuntimeFallback, "A repository pinning a language version that is not allowed", false},
+	{IglooRuntimeBlocked, "A blocked language version in an igloo, and its switch", false},
 	{IglooIdleSoon, "An idle igloo about to be stopped", false},
 	{IglooIdleStopped, "An igloo stopped for being idle", false},
 	{IglooAdminMessage, "Messages from administrators about your igloos", false},

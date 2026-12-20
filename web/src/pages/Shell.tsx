@@ -6,6 +6,7 @@ import { decidesRequests } from './accessView'
 import { ChangeReasonPrompt } from './ChangeReasonPrompt'
 import { bellLabel, countText, unreadEvent } from './notificationView'
 import { returnPath } from './roleDraft'
+import { bannerText, dotLabel, states, type StatusPage } from './statusView'
 import './shell.css'
 import { useLoad } from './useLoad'
 
@@ -29,6 +30,8 @@ export function Shell() {
     const back = ready && returnPath(sessionStorage)
     if (back) navigate(back, { replace: true })
   }, [ready, navigate])
+
+  const status = useStatus(pathname, ready)
 
   const signOut = () =>
     post('/auth/logout').then(
@@ -69,6 +72,7 @@ export function Shell() {
         )}
         {me.status === 'ready' && (
           <div className="topbar__user" data-tour="user-menu">
+            <StatusDot status={status} />
             <Bell pathname={pathname} />
             <Link to="/profile" className="topbar__person" data-tour="profile-link">
               {me.data.display_name}
@@ -103,6 +107,11 @@ export function Shell() {
       )}
       {me.status === 'ready' && pathname.startsWith('/admin/') && me.data.permissions.includes('roles.read') && (
         <AdminWarnings pathname={pathname} canAssign={me.data.permissions.includes('roles.assign')} />
+      )}
+      {status && bannerText(status) && (
+        <p className="banner" role="status" data-tour="status-incident-banner">
+          <Icon name="alert" /> {bannerText(status)} <a href="/status">See the status page</a>
+        </p>
       )}
       {signOutFailed && (
         <p className="banner" role="alert">
@@ -155,6 +164,45 @@ function AdminWarnings({ pathname, canAssign }: { pathname: string; canAssign: b
 }
 
 /**
+ * The status page as /status.json gives it (spec §19.6), asked on every page
+ * change and every minute once signed in. A failed ask keeps the last answer.
+ */
+function useStatus(pathname: string, ready: boolean) {
+  const [status, setStatus] = useState<StatusPage>()
+  useEffect(() => {
+    if (!ready) return
+    let live = true
+    const ask = () =>
+      getJSON<StatusPage>('/status.json').then(
+        (got) => live && setStatus(got),
+        () => undefined,
+      )
+    ask()
+    const timer = window.setInterval(ask, 60_000)
+    return () => {
+      live = false
+      window.clearInterval(timer)
+    }
+  }, [pathname, ready])
+  return status
+}
+
+/** The coloured dot in the header, linking to the status page; it says the state in words unless all works. */
+function StatusDot({ status }: { status?: StatusPage }) {
+  if (!status) return null
+  return (
+    <a href="/status" className="topbar__status" aria-label={dotLabel(status.status)} title={dotLabel(status.status)} data-tour="status-dot">
+      <span className={`topbar__dot topbar__dot--${status.status}`} aria-hidden="true" />
+      {status.status !== 'operational' && (
+        <span className="topbar__status-word" aria-hidden="true">
+          {states[status.status].word}
+        </span>
+      )}
+    </a>
+  )
+}
+
+/**
  * The bell with the unread count (spec §22). It asks again on every page
  * change and every minute, and hears at once when the Notifications page marks
  * notices read.
@@ -204,12 +252,14 @@ const adminSections = [
   { name: 'CA bundles', to: '/admin/ca-bundles', needs: 'policies.read', under: '/admin/ca-bundles' },
   { name: 'Secrets', to: '/admin/secrets', needs: 'policies.read', under: '/admin/secrets' },
   { name: 'Templates', to: '/admin/templates', needs: 'policies.read', under: '/admin/templates' },
+  { name: 'Runtimes', to: '/admin/runtimes', needs: 'policies.read', under: '/admin/runtimes' },
   { name: 'Overrides', to: '/admin/overrides', needs: 'policies.read', under: '/admin/overrides' },
   { name: 'Change requests', to: '/admin/changes', needs: 'policies.read', under: '/admin/changes' },
   { name: 'Access reviews', to: '/admin/access-reviews', needs: 'reviews.manage', under: '/admin/access-reviews' },
   { name: 'Settings', to: '/admin/settings', needs: 'system.read', under: '/admin/settings' },
   { name: 'Live', to: '/admin/live', needs: 'ops.live.view', under: '/admin/live' },
   { name: 'System status', to: '/admin/system', needs: 'system.read', under: '/admin/system' },
+  { name: 'Status page', to: '/admin/status', needs: 'status.manage', under: '/admin/status' },
   { name: 'Audit log', to: '/admin/audit', needs: 'audit.read', under: '/admin/audit' },
 ]
 

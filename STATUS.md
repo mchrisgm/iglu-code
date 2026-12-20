@@ -470,43 +470,69 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 13c1 | `template register --manifest --sbom` (derived SBOM without syft), Grype reports in `import-scan` | §12.7 | done (#188) |
 | 13c2 | `scripts/build-template.sh`, `scripts/scan-template.sh`, the nightly rescan on the host (D-403) | §12.7 | done (#196) |
 | 13d | The admin Templates page (D-404) | §12.7 | done (#200) |
-| 13e | Version badges, vulnerability counts and version choice in the dialog; "Update available" and the blocked banner | §12.7 | in progress (D-405) |
+| 13e | Version badges, vulnerability counts and version choice in the dialog; "Update available" and the blocked banner | §12.7 | done (D-405) |
 | 13e1 | Dialog template cards with vulnerability counts and the analyst tag; newest unblocked version | §6, §12.7 | done (#203) |
 | 13e2 | "Update available" and the blocked warning on the Dashboard (D-406) | §12.7 | done (#206) |
-| 13e3 | The "update available" notification to owners when a newer version becomes current (D-407) | §12.7, §22 | in review |
-| 13f | "Patch now" | §12.7 | |
-| 13g | "Move to new template" | §12.7 | |
-| 13h | Packer VM templates and `iglu-admin template build` | §12.7 | |
+| 13e3 | The "update available" notification to owners when a newer version becomes current (D-407) | §12.7, §22 | done (#209) |
+| 13f | "Patch now" (D-408) | §12.7 | in review (#271) |
+| 13g1 | "Move to new template": agent work-folder archive (D-409) | §12.7 | in review (#271) |
+| 13g2 | "Move to new template": the move and its UI (D-410) | §12.7 | in review (#271) |
+| 13g3 | "Move to new template" from a stopped igloo, including one blocked past its grace period (D-411) | §12.7 | in review (#271) |
+| 13h | Packer VM templates and `iglu-admin template build` | §12.7 | P2 (spec §0 lists Packer-built VM templates in P2) |
 | 14 | Kill switch and quarantine; agent token rotation and revocation (D-122) | §15 | |
 | 15 | Download approval | §16 | |
 | 16 | AI assistant control | §12.11 | |
 | 17 | Secret scanning | §12.12 | |
 | 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | |
 | 19 | Pre-provisioning users by email, first-day tutorial paths | §4.2 | |
-| 20 | Languages and runtimes managed from the dashboard | §12.22 | |
+| 20 | Languages and runtimes managed from the dashboard | §12.22 | in progress (D-412) |
+| 20a | Runtime catalogue: table, list and publish/block API, mock catalogue | §12.22 | in review (#271) |
+| 20b | Runtime store and import (D-413) | §12.22 | in progress |
+| 20b1 | Import: allowed hosts, checksum check, content-addressed store, mock upstream | §12.22 | in review (#271) |
+| 20b2 | OpenPGP signature check for Node.js, Temurin and Rust (D-414) | §12.22 | in review (#271) |
+| 20b3 | Trivy scan at import; publishing needs a clean scan (D-415) | §12.22 | in review (#271) |
+| 20c | Check for updates from upstream release indexes (D-416) | §12.22 | in progress |
+| 20c1 | Python, Node.js, Java, Go and Rust indexes, mock indexes | §12.22 | in review (#271) |
+| 20c2 | .NET (SHA-512 checksums) and Posit R builds (D-417) | §12.22 | in review (#271) |
+| 20c3 | The firm's Artifactory as the index source | §12.22 | |
+| 20d | Admin Runtimes page and report | §12.22 | in progress (D-418) |
+| 20d1 | Admin → Runtimes: catalogue, check for updates, import, publish and block | §12.22 | in review (#271) |
+| 20d2 | Admin → Runtimes → Report: versions in use by group, deprecated and blocked use, 90-day end-of-life warning (D-419) | §12.22 | in review (#271) |
+| 20e | Install in igloos (`POST /runtimes/apply`, mise), Languages picker, Jupyter kernels | §12.22 | in progress (D-420) |
+| 20e1 | The runtime store served to enrolled agents on the internal listener | §12.22 | in review (#271) |
+| 20e2 | Agent `POST /runtimes/apply`: download, verify, unpack side by side, mise (D-421) | §12.22 | in review (#271) |
+| 20e3 | Install at configure from policy defaults; the Languages picker in the dialog (D-422) | §12.22 | in review (#271) |
+| 20e4 | Jupyter kernels for each Python and R version (D-423) | §12.22 | in review (#271) |
+| 20f | Repo pins | §12.22 | in progress (D-424) |
+| 20f1 | Pins read at clone; allowed ones installed, others fall back to the nearest allowed with a notice | §12.22 | in review (#271) |
+| 20f2 | The fallback warning in the terminal and the Iglu extension; R and .NET pins | §12.20, §12.22 | |
+| 20g | Upgrades: staged patch rollout, opt-in minor upgrades, blocked grace | §12.22 | in progress (D-425) |
+| 20g1 | Blocked-version grace period: owner notices, switch at the next start after a save point. Gap: the mock seeds no igloo inside the grace period (§30) | §12.22 | in review (#271) |
+| 20g2 | Opt-in minor upgrade on the igloo's Settings, with the dirty-work check and a snapshot | §12.22 | |
+| 20g3 | Staged automatic patch rollout (canary, then wider) | §12.22, §15.4 | |
 | 21 | Workspace apps (JupyterLab, RStudio) | §12.15 | |
 | 22 | Iglu VS Code extension and JupyterLab sidebar | §12.20 | |
 | 23 | Firm code-quality hooks | §12.21 | |
 | 24 | LAN hosting with web names (not the CLI) | §24 | |
-| 25 | Metrics and per-igloo graphs | §19.1–19.4 | in progress (D-300) |
+| 25 | Metrics and per-igloo graphs | §19.1–19.4 | done (D-300) |
 | 25a | `GET /metrics` behind `METRICS_TOKEN` or `METRICS_ALLOW_CIDRS`; igloos by status and template, agent versions, queue length, worker last run | §19.2 | done (#182) |
-| 25b | Counters and histograms of what exists: provision steps, queue wait, egress, reconcile, sign-ins, external systems. Metrics of later rows arrive with those rows (D-301) | §19.2 | in review |
-| 25c | Per-igloo graph data: Proxmox `rrddata` proxied and cached 60 s, disk usage per path, event timeline; mock series (D-302) | §19.3, §30 | in progress |
-| 25c1 | `GET /api/igloos/{id}/graphs`: Proxmox `rrddata` for hour, day and week, cached 60 s, storage only when saved; mock series | §19.3, §30 | in review |
-| 25c2 | `GET /api/igloos/{id}/timeline`: the igloo's events (created, actions, saves, policy changes applied, clones, failures); jobs and alerts join when they exist (D-303) | §19.3 | in review |
+| 25b | Counters and histograms of what exists: provision steps, queue wait, egress, reconcile, sign-ins, external systems. Metrics of later rows arrive with those rows (D-301) | §19.2 | done |
+| 25c | Per-igloo graph data: Proxmox `rrddata` proxied and cached 60 s, disk usage per path, event timeline; mock series (D-302) | §19.3, §30 | done |
+| 25c1 | `GET /api/igloos/{id}/graphs`: Proxmox `rrddata` for hour, day and week, cached 60 s, storage only when saved; mock series | §19.3, §30 | done |
+| 25c2 | `GET /api/igloos/{id}/timeline`: the igloo's events (created, actions, saves, policy changes applied, clones, failures); jobs and alerts join when they exist (D-303) | §19.3 | done |
 | 25c3 | `GET /api/igloos/{id}/disk-usage`: the agent's ten largest folders in `/home/dev/work`, cached 10 min; the clean-up hint is on the page (25d) (D-304) | §19.3 | done |
 | 25d | The igloo page (`/igloos/{id}`, Overview): charts (in-house SVG) for hour, day and week, disk usage with the clean-up hint, events (D-305) | §19.3 | done |
 | 25e1 | `deploy/grafana/iglu-dashboard.json`, `deploy/prometheus/alerts.yml` (with promtool unit tests), `iglu_ready{check}` (D-306) | §19.4 | done |
 | 25e2 | Log fields: `ts`, `level`, `request_id`, `user_id`, `igloo_id`, `event`, `msg` on every line (D-307) | §19.4 | done |
 | 26 | The live operations console | §19.5 | in progress (D-308) |
 | 26a1 | The fast sampler (one Proxmox call for every container, only while asked), snapshot and delta model, `GET /api/admin/live/snapshot` (scoped, audited once per session) | §19.5 | done |
-| 26a2 | `wss://…/api/admin/live`: session and Origin checked, snapshot then 2 s deltas, topics, hidden tabs at 15 s, 10 consoles per admin and 100 in all; Server-Sent Events fallback (D-309) | §19.5 | in review |
-| 26b1 | The Live page: header strip, virtualised igloos table (sort, filters, search), events feed; WebSocket → SSE → polling (D-310) | §19.5, §29 | in review |
-| 26b2 | Saved views, column chooser, CSV export of the current view, owner's primary group and the group filter (D-311) | §19.5, §29 | in review |
+| 26a2 | `wss://…/api/admin/live`: session and Origin checked, snapshot then 2 s deltas, topics, hidden tabs at 15 s, 10 consoles per admin and 100 in all; Server-Sent Events fallback (D-309) | §19.5 | done |
+| 26b1 | The Live page: header strip, virtualised igloos table (sort, filters, search), events feed; WebSocket → SSE → polling (D-310) | §19.5, §29 | done |
+| 26b2 | Saved views, column chooser, CSV export of the current view, owner's primary group and the group filter (D-311) | §19.5, §29 | done |
 | 26g | Table columns and filters that need other rows: workspace apps (row 21), GPU, active sessions, running jobs, data sources, hosted sites and "has firm-wide site" (row 24), alert badge and "has alerts", update-available and blocked-template flags (row 13) | §19.5 | |
 | 26c1 | The detail drawer (facts, Proxmox charts, disk usage, events) with start, stop, save and stop, and messaging the owner (D-312) | §19.5 | done (#234) |
-| 26c2a | The agent's `GET /stats/stream` (5 s samples from the cgroup and network counters) and `GET /ps` (top 15 by CPU, command lines redacted and cut to 120 characters, listening ports with process names) | §19.5, §12.3 | in review |
-| 26c2b | Drawer at 5 s from `/stats/stream` (falling back to Proxmox), processes and ports from `/ps` (`ops.logs.read_workspace`) | §19.5 | in review |
+| 26c2a | The agent's `GET /stats/stream` (5 s samples from the cgroup and network counters) and `GET /ps` (top 15 by CPU, command lines redacted and cut to 120 characters, listening ports with process names) | §19.5, §12.3 | done (#263) |
+| 26c2b | Drawer at 5 s from `/stats/stream` (falling back to Proxmox), processes and ports from `/ps` (`ops.logs.read_workspace`) | §19.5 | done (#268) |
 | 26c3 | Drawer parts and row actions that come with other rows: sessions, data attachments with connection counts, hosted sites with rates and access-log tail (row 24, §6), quarantine and legal hold (row 14), support access (P2, §12.14), revoke a site and kill a tunnel or SSH session (row 24) | §19.5 | |
 | 26d1 | Live logs, platform and audit sources: 50,000-line ring copied to `platform_logs` (7 days), console topics `logs:platform` and `logs:audit` with permission checks, history endpoints | §19.5 | done (#247) |
 | 26d2 | Log viewer on the Live page: follow and pause, level filter, search with highlighting, jump to time, wrap, copy and download only with `audit.export` | §19.5 | done (#247) |
@@ -514,7 +540,10 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 26e1 | The agent's `GET /logs/stream?unit=&since=&follow=1`: allowlisted units' journal as JSON lines, injected secrets and token patterns masked | §19.5, §12.3 | done (#251) |
 | 26e2 | Workspace logs in the console's igloo drawer: relayed from the agent, `ops.logs.read_workspace`, a typed reason per session, each session audited, the owner told unless flagged `security_investigation` by a `forensics.export` holder | §19.5 | done (#258) |
 | 26f | Owners' own live view, `wss://…/api/live`, scoped to their igloos | §19.5 | done (#258) |
-| 27 | The status page | §19.6 | |
+| 27 | The status page | §19.6 | done (#274, D-321 to D-323) |
+| 27a | Component states from readiness checks, worker heartbeats, external error rates and compute nodes ("Compute node N"); `/status` and `/status.json`; `status.public_on_lan`; admin overrides (`status.manage`) | §19.6 | done (#274) |
+| 27b | Incidents and scheduled maintenance (sanitised markdown, affected components, updates, resolution), 90 days of history with uptime per component, the admin screen for overrides (D-322) | §19.6 | done (#274) |
+| 27c | `/status/feed.atom`, `status.static_export_path` written every minute, `iglu-admin status post`, the header dot and incident banner; freeze and kill switch set states when row 14 adds them (D-323) | §19.6 | done (#274) |
 | 28 | Privacy and retention tooling | §21.1 | |
 | 29 | Onboarding, tutorials with practice igloos, global search; the `data-tour` check ([#1](https://github.com/mchrisgm/iglu-code/issues/1)) | §29.1–29.3 | |
 | 30 | The installable PWA | §29.4 | |

@@ -357,6 +357,8 @@ type Igloo struct {
 	ShortID              pgtype.Text
 	DeliveredSecrets     []string
 	PolicyVersionsJson   []byte
+	MovedFrom            pgtype.UUID
+	RuntimesJson         []byte
 }
 
 type IglooEvent struct {
@@ -383,6 +385,14 @@ type IglooPreset struct {
 	TemplateID string
 	Settings   []byte
 	UpdatedAt  pgtype.Timestamptz
+}
+
+type IglooRuntime struct {
+	IglooID     pgtype.UUID
+	Lang        string
+	Version     string
+	Source      string
+	InstalledAt pgtype.Timestamptz
 }
 
 type InternalCa struct {
@@ -532,6 +542,24 @@ type RoleParent struct {
 	ParentRoleID pgtype.UUID
 }
 
+type Runtime struct {
+	Lang            string
+	Version         string
+	Status          string
+	ArtifactRef     string
+	Sha256          string
+	SignatureOk     bool
+	EolDate         pgtype.Date
+	Notes           string
+	PublishedAt     pgtype.Timestamptz
+	PublishedBy     pgtype.UUID
+	ChangeRequestID pgtype.UUID
+	BlockedAt       pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	ScanJson        []byte
+	ScannedAt       pgtype.Timestamptz
+}
+
 type SecretsCatalog struct {
 	ID                 string
 	Name               string
@@ -577,6 +605,49 @@ type SettingCeiling struct {
 	UpdatedBy       pgtype.UUID
 	UpdatedAt       pgtype.Timestamptz
 	ChangeRequestID pgtype.UUID
+}
+
+type StatusDay struct {
+	Day         pgtype.Date
+	Component   string
+	Name        string
+	Minutes     int32
+	Degraded    int32
+	Outage      int32
+	Maintenance int32
+}
+
+type StatusIncident struct {
+	ID         pgtype.UUID
+	Kind       string
+	Title      string
+	Body       string
+	Components []string
+	Impact     string
+	StartsAt   pgtype.Timestamptz
+	EndsAt     pgtype.Timestamptz
+	ResolvedAt pgtype.Timestamptz
+	CreatedBy  pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+}
+
+type StatusIncidentUpdate struct {
+	ID         int64
+	IncidentID pgtype.UUID
+	Body       string
+	CreatedBy  pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
+}
+
+type StatusOverride struct {
+	Component string
+	State     string
+	Message   string
+	ExpiresAt pgtype.Timestamptz
+	SetBy     pgtype.UUID
+	SetAt     pgtype.Timestamptz
 }
 
 type Template struct {

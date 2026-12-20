@@ -78,7 +78,9 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_PVE_TOKEN_SECRET` | none | The secret of the Proxmox API token named in `cluster.pve_token_id`. Needed once `cluster.pve_url` is set. See [Proxmox](docs/admin/proxmox.md). |
 | `IGLU_SUBNET`, `PVE_BRIDGE`, `IGLU_GATEWAY_IP`, `INTERNAL_LISTENER_IP`, `IGLU_DNS` | see [Igloo network](docs/admin/network.md) | Seed the `network.*` igloo network settings at the first start. |
 | `PVE_URL`, `PVE_TOKEN_ID`, `PVE_VERIFY_TLS`, `PVE_CA_BUNDLE`, `PVE_STORAGE`, `PVE_POOL`, `PVE_VMID_RANGE` | see [Proxmox](docs/admin/proxmox.md) | Seed the `cluster.pve_*` settings at the first start. |
+| `RUNTIME_STORE_DIR` | empty | Seeds `runtimes.store_dir` at the first start: the folder, on encrypted storage, where imported language and tool versions are kept. See [Languages and runtimes](docs/admin/runtimes.md). |
 | `VULN_BLOCK_SEVERITY` | `critical` | Seeds `templates.vuln_block_severity` at the first start: the severity at which a fixable finding in a template scan deprecates the version. See [Template versions](docs/admin/templates.md). |
+| `MIGRATE_MAX_GB` | `20` | Seeds `igloos.migrate_max_gb` at the first start: the largest work folder, in GB, that "Move to new template" copies to the new igloo. See [Template versions](docs/admin/templates.md#move-to-new-template). |
 | `ROLE_MAP` | none | Gives built-in roles to Microsoft Entra groups at the first start: comma-separated `role=group object ID` entries, such as `admin=0f1e2d3c-…`. Read once; after that roles are managed in Iglu. See [Roles and admins](docs/admin/roles.md). In mock mode it defaults to the demo cast's roles. |
 | `ADMIN_UPN_PATTERN` | none | Seeds the admin account rule (`admins.admin_upn_pattern`) at the first start: a regular expression that a Microsoft sign-in name must match for its roles to count, such as `^adm-.*@firm\.com$`. See [Roles and admins](docs/admin/roles.md). |
 | `ADMIN_SESSION_HOURS` | `4` | Seeds `admins.admin_session_hours` at the first start: how long a session that holds a role lasts. See [Roles and admins](docs/admin/roles.md). |
@@ -104,7 +106,8 @@ it, run `make generate`; a test fails if the code and that file disagree.
 `IGLU_DATABASE_URL` and `IGLU_ENC_KEYS` like the server. Its commands are
 `iglu-admin breakglass setup|enable|disable` ([Break-glass account](docs/admin/break-glass.md)),
 `iglu-admin rotate-keys` ([Encryption keys](docs/admin/encryption-keys.md)),
-`iglu-admin verify-audit-archive FILE...` ([Audit log](docs/admin/audit.md)), and
+`iglu-admin verify-audit-archive FILE...` ([Audit log](docs/admin/audit.md)),
+`iglu-admin status post` ([Status page](docs/admin/status-page.md#a-copy-that-outlives-iglu)), and
 `iglu-admin template register` and `iglu-admin internal-ca`
 ([Proxmox](docs/admin/proxmox.md#templates-and-enrolment)).
 
