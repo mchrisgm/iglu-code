@@ -4187,3 +4187,35 @@ from 00300. Decision ids follow the same split (D-200 to D-299 here).
   alerts, change requests (row 7), data and drive mounts (row 6), sites and tunnels
   (row 24), live consoles (row 26), node state and backups (row 12), GPUs, search
   (row 29) and tickets. Each row adds its metrics and its line in `docs/admin/metrics.md`.
+
+## D-302: per-igloo graph data (§19.3)
+
+- **25c splits in three**: 25c1 the statistics from Proxmox (`rrddata`); 25c2 the
+  event timeline; 25c3 disk usage per path from the agent. "Preview" and "Host…" on
+  listening ports come with hosting (row 24), which owns them (§24.5).
+- **Checked against Proxmox's API schema** (`apidoc.js`) and `PVE/RRD.pm`:
+  `GET /nodes/{node}/lxc/{vmid}/rrddata` takes `timeframe` (hour, day, week, month,
+  year) and `cf` (AVERAGE or MAX), needs `VM.Audit`, and returns objects with `time`
+  and the fields `cpu`, `maxcpu`, `mem`, `maxmem`, `disk`, `maxdisk`, `netin`,
+  `netout`, `diskread`, `diskwrite`. A value Proxmox did not record is left out, so
+  every field is a pointer and the API sends `null`: a gap, not a zero. Iglu asks for
+  AVERAGE.
+- **One route, `GET /api/igloos/{id}/graphs?timeframe=`**, default hour, open to whoever
+  may see the igloo (owner, or an admin with `igloos.read_all` or `igloos.control`
+  in scope); 404 otherwise, like the igloo itself. A timeframe other than hour, day or
+  week is a 400.
+- **The cache is per container and timeframe, for 60 s**, in the server process, shared
+  by everyone who looks. Stale entries are dropped on each write, so it holds only what
+  was read in the last minute. Two readers missing at once both ask Proxmox (marked as
+  a shortcut).
+- **Saved igloos show storage only** (§19.3): the disk values, nothing else, and
+  `storageOnly` says so. An igloo with no container (queued, being created, archived)
+  answers an empty list, not an error.
+- **Proxmox unreachable is a 503 `statistics_unavailable`** with fixed words; Proxmox's
+  own message goes to the log only.
+- **Mock series** (§30): smooth waves that depend only on the container and the time,
+  sized from its `cores`, `memory` and `rootfs`, at the sample periods Proxmox used
+  before version 9 (60 points for an hour, 70 for a day or week). A stopped container
+  uses no CPU, memory or network.
+- **Numbers are `double`** in the API, so byte counts keep their precision.
+

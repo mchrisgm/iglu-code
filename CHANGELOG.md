@@ -361,3 +361,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - `/metrics` also counts provisioning steps and queue waits, egress decisions and
   bytes, reconcile corrections, sign-ins, and requests to Microsoft, GitHub, Azure
   DevOps and Proxmox with their failures.
+- `GET /api/igloos/{id}/graphs?timeframe=hour|day|week` gives an igloo's CPU, memory,
+  disk and network from Proxmox, reused for a minute. Saved igloos show storage only.

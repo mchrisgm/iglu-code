@@ -63,6 +63,34 @@ type API interface {
 	FirewallRules(ctx context.Context, node string, vmid int) ([]Rule, error)
 	AddFirewallRule(ctx context.Context, node string, vmid int, rule Rule) error
 	DeleteFirewallRule(ctx context.Context, node string, vmid int, pos int) error
+
+	// RRDData reads a container's statistics over a timeframe (hour, day or
+	// week), averaged over each sample's period, oldest first.
+	RRDData(ctx context.Context, node string, vmid int, timeframe string) ([]RRDPoint, error)
+}
+
+// Timeframes are the RRDData timeframes Iglu asks for (spec §19.3).
+var Timeframes = []string{"hour", "day", "week"}
+
+// RRDPoint is one sample of a container's statistics. A nil value is a gap:
+// Proxmox leaves out what it did not record.
+type RRDPoint struct {
+	// Time is the start of the sample, in Unix seconds.
+	Time int64 `json:"time"`
+	// CPU is the share of the container's cores in use, 0 to 1; MaxCPU is
+	// how many cores it has.
+	CPU    *float64 `json:"cpu"`
+	MaxCPU *float64 `json:"maxcpu"`
+	// Mem, MaxMem, Disk and MaxDisk are bytes.
+	Mem     *float64 `json:"mem"`
+	MaxMem  *float64 `json:"maxmem"`
+	Disk    *float64 `json:"disk"`
+	MaxDisk *float64 `json:"maxdisk"`
+	// NetIn, NetOut, DiskRead and DiskWrite are bytes per second.
+	NetIn     *float64 `json:"netin"`
+	NetOut    *float64 `json:"netout"`
+	DiskRead  *float64 `json:"diskread"`
+	DiskWrite *float64 `json:"diskwrite"`
 }
 
 // Snapshot is one snapshot of a container.
@@ -408,6 +436,13 @@ func (c *Client) AddFirewallRule(ctx context.Context, node string, vmid int, rul
 // DeleteFirewallRule implements API.
 func (c *Client) DeleteFirewallRule(ctx context.Context, node string, vmid int, pos int) error {
 	return c.call(ctx, http.MethodDelete, lxc(node, vmid)+"/firewall/rules/"+strconv.Itoa(pos), nil, nil)
+}
+
+// RRDData implements API.
+func (c *Client) RRDData(ctx context.Context, node string, vmid int, timeframe string) ([]RRDPoint, error) {
+	var out []RRDPoint
+	err := c.call(ctx, http.MethodGet, lxc(node, vmid)+"/rrddata", url.Values{"timeframe": {timeframe}, "cf": {"AVERAGE"}}, &out)
+	return out, err
 }
 
 // nodeOf reads the node from a UPID (UPID:<node>:<pid>:...).
