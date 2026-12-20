@@ -92,7 +92,7 @@ the same permissions as registries. Changes are audited as `package_profile.crea
 |---|---|
 | pip | `timeout`, `retries` (whole numbers up to 3600), `require_hashes`, `no_binary`, `only_binary` |
 | npm | `strict_ssl`, `always_auth`, `audit`, `fund`, `ignore_scripts`, and `scopes`: `{"@firm": "<npm registry id>"}` |
-| apt | `suite`, `components` |
+| apt | `suite`, `components`, `signing_key` (the repository's ASCII-armored public key, `gpg --armor --export`) |
 | conda | `channel_alias`, `default_channels` (a list), `custom_channels`: `{"name": "https://…"}` |
 | maven, gradle | `mirror_of` |
 | go | `gonosumdb`, `goprivate`, `goflags` |
@@ -116,7 +116,7 @@ profile order and an option from the first profile that sets it.
 | pip | `/etc/pip.conf` | `index-url` (the primary), `extra-index-url`, `trusted-host` for registries marked trusted, the options |
 | uv | `/etc/uv/uv.toml` | an `[[index]]` per registry, the primary as the default, `allow-insecure-host` |
 | npm, yarn, pnpm | `/etc/npmrc` | `registry`, scoped registries, the options |
-| apt | `/etc/apt/sources.list.d/iglu.sources` | a deb822 stanza per registry (suite `bookworm`, component `main` unless set) |
+| apt | `/etc/apt/sources.list.d/iglu.sources`, `/etc/apt/keyrings/iglu-<profile>.asc` | a deb822 stanza per registry (suite `bookworm`, component `main` unless set); with signing keys, each stanza's `Signed-By` names every profile's key, so apt trusts only those for Iglu's registries |
 | conda | `/etc/conda/.condarc` | `channels`, `channel_alias`, `default_channels`, `custom_channels` |
 | maven | `/etc/maven/settings.xml` | the primary as the mirror of `mirror_of` (default `*`) |
 | gradle | `/etc/gradle/init.d/iglu.gradle` | the primary replacing the repositories `mirror_of` names (default all) |
