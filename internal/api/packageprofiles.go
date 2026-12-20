@@ -100,3 +100,25 @@ func (r refused) VisitGetPackageProfileResponse(w http.ResponseWriter) error    
 func (r refused) VisitCreatePackageProfileResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitChangePackageProfileResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitDeletePackageProfileResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// GetPackageProfileFiles previews what a profile writes into an igloo.
+func (s *Server) GetPackageProfileFiles(ctx context.Context, request GetPackageProfileFilesRequestObject) (GetPackageProfileFilesResponseObject, error) {
+	p, err := s.profiles.Get(ctx, request.Profile)
+	if ref, ok := packageRefusal(err); ok {
+		return ref, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	regs, err := s.registries.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := GetPackageProfileFiles200JSONResponse{Files: []PackageFile{}}
+	for _, f := range packages.Generate([]packages.Profile{p}, regs) {
+		out.Files = append(out.Files, PackageFile{Path: f.Path, Content: f.Content})
+	}
+	return out, nil
+}
+
+func (r refused) VisitGetPackageProfileFilesResponse(w http.ResponseWriter) error { return r.write(w) }

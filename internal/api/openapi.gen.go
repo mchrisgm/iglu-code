@@ -1565,6 +1565,14 @@ type NotificationKind struct {
 // PackageEcosystem defines model for PackageEcosystem.
 type PackageEcosystem string
 
+// PackageFile defines model for PackageFile.
+type PackageFile struct {
+	Content string `json:"content"`
+
+	// Path Where the agent writes it, root-owned, mode 0644.
+	Path string `json:"path"`
+}
+
 // PackageProfile The registries each package manager uses, primary first, and its options (spec §9.2).
 type PackageProfile struct {
 	Description string `json:"description"`
@@ -1613,6 +1621,11 @@ type PackageProfileDraft struct {
 
 // PackageProfileEntries Registry ids per package manager (`pip`, `npm`, ...), primary first; each registry serves that package manager.
 type PackageProfileEntries map[string][]string
+
+// PackageProfileFiles defines model for PackageProfileFiles.
+type PackageProfileFiles struct {
+	Files []PackageFile `json:"files"`
+}
 
 // PackageProfileOptions Options per package manager that has entries. pip: timeout, retries,
 // require_hashes, no_binary, only_binary. npm: strict_ssl, always_auth,
@@ -2941,6 +2954,9 @@ type ServerInterface interface {
 	// ChangePackageProfile Replace a registry profile.
 	// (PUT /api/admin/package-profiles/{profile})
 	ChangePackageProfile(w http.ResponseWriter, r *http.Request, profile string)
+	// GetPackageProfileFiles The files a registry profile writes into an igloo.
+	// (GET /api/admin/package-profiles/{profile}/files)
+	GetPackageProfileFiles(w http.ResponseWriter, r *http.Request, profile string)
 	// ListPackageRegistries List package registries.
 	// (GET /api/admin/package-registries)
 	ListPackageRegistries(w http.ResponseWriter, r *http.Request)
@@ -4368,6 +4384,32 @@ func (siw *ServerInterfaceWrapper) ChangePackageProfile(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangePackageProfile(w, r, profile)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPackageProfileFiles operation middleware
+func (siw *ServerInterfaceWrapper) GetPackageProfileFiles(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profile" -------------
+	var profile string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profile", r.PathValue("profile"), &profile, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profile", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPackageProfileFiles(w, r, profile)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6785,6 +6827,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/package-profiles/{profile}", wrapper.DeletePackageProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{profile}", wrapper.GetPackageProfile)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/package-profiles/{profile}", wrapper.ChangePackageProfile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{profile}/files", wrapper.GetPackageProfileFiles)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries", wrapper.ListPackageRegistries)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/package-registries", wrapper.CreatePackageRegistry)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.DeletePackageRegistry)
@@ -9568,6 +9611,70 @@ func (response ChangePackageProfile422JSONResponse) VisitChangePackageProfileRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPackageProfileFilesRequestObject struct {
+	Profile string `json:"profile"`
+}
+
+type GetPackageProfileFilesResponseObject interface {
+	VisitGetPackageProfileFilesResponse(w http.ResponseWriter) error
+}
+
+type GetPackageProfileFiles200JSONResponse PackageProfileFiles
+
+func (response GetPackageProfileFiles200JSONResponse) VisitGetPackageProfileFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPackageProfileFiles401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetPackageProfileFiles401JSONResponse) VisitGetPackageProfileFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPackageProfileFiles403JSONResponse Error
+
+func (response GetPackageProfileFiles403JSONResponse) VisitGetPackageProfileFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPackageProfileFiles404JSONResponse Error
+
+func (response GetPackageProfileFiles404JSONResponse) VisitGetPackageProfileFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -15184,6 +15291,9 @@ type StrictServerInterface interface {
 	// ChangePackageProfile Replace a registry profile.
 	// (PUT /api/admin/package-profiles/{profile})
 	ChangePackageProfile(ctx context.Context, request ChangePackageProfileRequestObject) (ChangePackageProfileResponseObject, error)
+	// GetPackageProfileFiles The files a registry profile writes into an igloo.
+	// (GET /api/admin/package-profiles/{profile}/files)
+	GetPackageProfileFiles(ctx context.Context, request GetPackageProfileFilesRequestObject) (GetPackageProfileFilesResponseObject, error)
 	// ListPackageRegistries List package registries.
 	// (GET /api/admin/package-registries)
 	ListPackageRegistries(ctx context.Context, request ListPackageRegistriesRequestObject) (ListPackageRegistriesResponseObject, error)
@@ -16571,6 +16681,32 @@ func (sh *strictHandler) ChangePackageProfile(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangePackageProfileResponseObject); ok {
 		if err := validResponse.VisitChangePackageProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPackageProfileFiles operation middleware
+func (sh *strictHandler) GetPackageProfileFiles(w http.ResponseWriter, r *http.Request, profile string) {
+	var request GetPackageProfileFilesRequestObject
+
+	request.Profile = profile
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPackageProfileFiles(ctx, request.(GetPackageProfileFilesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPackageProfileFiles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPackageProfileFilesResponseObject); ok {
+		if err := validResponse.VisitGetPackageProfileFilesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

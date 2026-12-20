@@ -13,6 +13,7 @@ func TestProfilesPickRegistriesAndCheckOptions(t *testing.T) {
 		"nexus-pypi": {Name: "Nexus PyPI", Ecosystem: "pip", URL: "https://nexus.firm.example/pypi/simple/", Enabled: true},
 		"extra-pypi": {Name: "Extra PyPI", Ecosystem: "pip", URL: "https://extra.firm.example/simple/", Enabled: true},
 		"nexus-npm":  {Name: "Nexus npm", Ecosystem: "npm", URL: "https://nexus.firm.example/npm/", Enabled: true},
+		"goproxy":    {Name: "Go proxy", Ecosystem: "go", URL: "https://goproxy.firm.example/", Enabled: true},
 	} {
 		if _, err := r.Create(ctx, id, d); err != nil {
 			t.Fatal(err)
@@ -47,16 +48,20 @@ func TestProfilesPickRegistriesAndCheckOptions(t *testing.T) {
 	}
 	pip := map[string][]string{"pip": {"nexus-pypi"}}
 	for what, opts := range map[string]map[string]map[string]any{
-		"an unknown option":            {"pip": {"index_url": "https://x.example/"}},
-		"a number as text":             {"pip": {"timeout": "30"}},
-		"a fractional number":          {"pip": {"timeout": 1.5}},
-		"a line break in a value":      {"pip": {"no_binary": "numpy\n[global]"}},
-		"options for an unused kind":   {"npm": {"audit": false}},
-		"a scope with a pip registry":  {"npm": {"scopes": map[string]any{"@firm": "nexus-pypi"}}},
-		"a scope that is not a scope":  {"npm": {"scopes": map[string]any{"firm": "nexus-npm"}}},
-		"options for a tool with none": {"cargo": {"x": true}},
+		"an unknown option":             {"pip": {"index_url": "https://x.example/"}},
+		"a number as text":              {"pip": {"timeout": "30"}},
+		"a fractional number":           {"pip": {"timeout": 1.5}},
+		"a line break in a value":       {"pip": {"no_binary": "numpy\n[global]"}},
+		"options for an unused kind":    {"npm": {"audit": false}},
+		"a scope with a pip registry":   {"npm": {"scopes": map[string]any{"@firm": "nexus-pypi"}}},
+		"a scope that is not a scope":   {"npm": {"scopes": map[string]any{"firm": "nexus-npm"}}},
+		"options for a tool with none":  {"cargo": {"x": true}},
+		"shell syntax in a go variable": {"go": {"goflags": "-mod=mod'; rm -rf ~ '"}},
 	} {
 		entries := pip
+		if _, ok := opts["go"]; ok {
+			entries = map[string][]string{"go": {"goproxy"}}
+		}
 		if _, ok := opts["npm"]; ok {
 			entries = map[string][]string{"pip": {"nexus-pypi"}, "npm": {"nexus-npm"}}
 		}

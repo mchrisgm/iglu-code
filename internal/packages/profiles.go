@@ -44,6 +44,7 @@ const (
 	kindList  // of text
 	kindScope // npm: {"@scope": registry id}
 	kindURLs  // conda: {"name": https address}
+	kindEnv   // text for an environment variable: no quotes or shell syntax
 )
 
 // options are the settings a profile may give each package manager, beyond
@@ -55,7 +56,7 @@ var options = map[string]map[string]kind{
 	"conda":  {"channel_alias": kindText, "default_channels": kindList, "custom_channels": kindURLs},
 	"maven":  {"mirror_of": kindText},
 	"gradle": {"mirror_of": kindText},
-	"go":     {"gonosumdb": kindText, "goprivate": kindText, "goflags": kindText},
+	"go":     {"gonosumdb": kindEnv, "goprivate": kindEnv, "goflags": kindEnv},
 }
 
 var (
@@ -63,6 +64,8 @@ var (
 	npmScope           = regexp.MustCompile(`^@[a-z0-9][a-z0-9._-]{0,213}$`)
 	// oneLine is text safe to write into a config file: printable, no line breaks.
 	oneLine = regexp.MustCompile(`^[^\x00-\x1f\x7f]{1,500}$`)
+	// envText is what goes single-quoted into sh and systemd's EnvironmentFile.
+	envText = regexp.MustCompile(`^[A-Za-z0-9 ._,/*=@:+~-]{1,500}$`)
 )
 
 // Profiles reads and changes registry profiles.
@@ -217,6 +220,9 @@ func fits(k kind, v any, ecosystemOf map[string]string) bool {
 	case kindText:
 		s, ok := v.(string)
 		return ok && oneLine.MatchString(s)
+	case kindEnv:
+		s, ok := v.(string)
+		return ok && envText.MatchString(s)
 	case kindList:
 		l, ok := v.([]any)
 		for _, e := range l {

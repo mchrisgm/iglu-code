@@ -2725,6 +2725,34 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/package-profiles/{profile}/files:
+    get:
+      operationId: getPackageProfileFiles
+      summary: The files a registry profile writes into an igloo.
+      description: |
+        Needs `policies.read` for any part of the organisation. Exactly what
+        the agent writes for an igloo with only this profile (spec §9.2,
+        §9.3), from its enabled registries. Credentials are never part of it.
+      tags: [admin]
+      parameters:
+        - name: profile
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The files, in the order the agent writes them.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PackageProfileFiles"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/package-registries:
     get:
       operationId: listPackageRegistries
@@ -5851,6 +5879,23 @@ components:
       additionalProperties:
         type: array
         items:
+          type: string
+    PackageProfileFiles:
+      type: object
+      required: [files]
+      properties:
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/PackageFile"
+    PackageFile:
+      type: object
+      required: [path, content]
+      properties:
+        path:
+          type: string
+          description: Where the agent writes it, root-owned, mode 0644.
+        content:
           type: string
     PackageProfileOptions:
       type: object

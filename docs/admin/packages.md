@@ -48,7 +48,36 @@ the same permissions as registries. Changes are audited as `package_profile.crea
 | maven, gradle | `mirror_of` |
 | go | `gonosumdb`, `goprivate`, `goflags` |
 
-Text values are one line, because they are written into configuration files.
+Text values are one line, because they are written into configuration files. Go's
+options take only letters, digits, spaces and `._,/*=@:+~-`, because they become
+shell variables.
+
+## The files a profile writes
+
+`GET /api/admin/package-profiles/{id}/files` shows exactly the files an igloo with
+that profile gets, with the same read permission as the profile. Each starts with
+`Managed by Iglu, profile <name> v<version>. Edits will be overwritten.` Only
+enabled registries are written. With several profiles, registries are taken in
+profile order and an option from the first profile that sets it.
+
+| Package manager | File | What it holds |
+|---|---|---|
+| pip | `/etc/pip.conf` | `index-url` (the primary), `extra-index-url`, `trusted-host` for registries marked trusted, the options |
+| uv | `/etc/uv/uv.toml` | an `[[index]]` per registry, the primary as the default, `allow-insecure-host` |
+| npm, yarn, pnpm | `/etc/npmrc` | `registry`, scoped registries, the options |
+| apt | `/etc/apt/sources.list.d/iglu.sources` | a deb822 stanza per registry (suite `bookworm`, component `main` unless set) |
+| conda | `/etc/conda/.condarc` | `channels`, `channel_alias`, `default_channels`, `custom_channels` |
+| maven | `/etc/maven/settings.xml` | the primary as the mirror of `mirror_of` (default `*`) |
+| gradle | `/etc/gradle/init.d/iglu.gradle` | the primary replacing the repositories `mirror_of` names (default all) |
+| nuget | `/etc/nuget/NuGet.Config` | the registries as package sources, the defaults cleared |
+| go | `/etc/profile.d/iglu-go.sh` | `GOPROXY` (the registries in order, never `direct`), `GONOSUMDB`, `GOPRIVATE`, `GOFLAGS` |
+| cargo | `/etc/cargo/config.toml` | crates.io replaced by the primary as a sparse index |
+| cran | `/usr/lib/R/etc/Rprofile.site` | `repos`, the primary as `CRAN` |
+| openvsx | `/etc/iglu/packages.env` | `EXTENSIONS_GALLERY` for code-server |
+
+`/etc/iglu/packages.env` also holds `NPM_CONFIG_GLOBALCONFIG` and Go's variables,
+for code-server's terminals and login shells. Maven, Gradle and cargo use only the
+primary registry. Credentials are never in these files: they come with Key Vault.
 
 ## What igloos may reach
 
