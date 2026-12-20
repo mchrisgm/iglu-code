@@ -4520,6 +4520,28 @@ has some forty admin operations in scope, each with its own validation and refus
 - **Limits** (10 per person, 100 in all) count WebSockets and streams together and answer
   429 `too_many_consoles`.
 
+## D-310: the Live page (§19.5, §29)
+
+- **Virtualisation is hand-rolled** (`windowed()` in `liveView.ts`): fixed 44 px rows,
+  only the visible rows plus 8 either side are drawn. A library would add a dependency for
+  twenty lines.
+- **The table is a `div` grid with ARIA table roles**, not a `<table>`, because
+  virtualised rows need absolute positions; headers are buttons carrying `aria-sort`.
+- **Connection chain**: the page reads the snapshot over HTTP first (so a refusal shows
+  its reason), then opens the WebSocket; if that never opens it tries Server-Sent Events,
+  and if no event arrives it polls the snapshot every 5 seconds. A socket closed with
+  1008 means the session or permission went and shows the access error, not a retry.
+- **History for the sparklines is kept in the browser** from deltas (120 points, as the
+  server keeps), so a delta does not resend ten minutes of numbers.
+- **"Hot" is CPU over 80% and "idle" is no use for 2 hours**, matching the dashboard's
+  idle wording; both are filters, not settings, until someone asks to tune them.
+- **The e2e test plays back a fixed snapshot for sorting and filters**: every mock person
+  allowed to make igloos is already used by another e2e file (one running igloo per
+  person), and a fixed snapshot makes the screenshot stable. A second test uses the real
+  WebSocket against the mock server.
+- **The owner's primary group and the group filter wait for 26b2**: the snapshot has no
+  group per owner yet, and "primary" needs a rule when a person is in several groups.
+
 ## D-400: template versions, slices and the status API (§12.7)
 
 Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1
