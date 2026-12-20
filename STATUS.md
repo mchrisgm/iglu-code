@@ -455,8 +455,8 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 13d | The admin Templates page (D-404) | §12.7 | done (#200) |
 | 13e | Version badges, vulnerability counts and version choice in the dialog; "Update available" and the blocked banner | §12.7 | in progress (D-405) |
 | 13e1 | Dialog template cards with vulnerability counts and the analyst tag; newest unblocked version | §6, §12.7 | done (#203) |
-| 13e2 | "Update available" and the blocked warning on the Dashboard (D-406) | §12.7 | in review |
-| 13e3 | The "update available" notification to owners when a newer version becomes current | §12.7, §22 | |
+| 13e2 | "Update available" and the blocked warning on the Dashboard (D-406) | §12.7 | done (#206) |
+| 13e3 | The "update available" notification to owners when a newer version becomes current (D-407) | §12.7, §22 | in review |
 | 13f | "Patch now" | §12.7 | |
 | 13g | "Move to new template" | §12.7 | |
 | 13h | Packer VM templates and `iglu-admin template build` | §12.7 | |
@@ -488,13 +488,14 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 26b2 | Saved views, column chooser, CSV export of the current view, owner's primary group and the group filter (D-311) | §19.5, §29 | in review |
 | 26g | Table columns and filters that need other rows: workspace apps (row 21), GPU, active sessions, running jobs, data sources, hosted sites and "has firm-wide site" (row 24), alert badge and "has alerts", update-available and blocked-template flags (row 13) | §19.5 | |
 | 26c1 | The detail drawer (facts, Proxmox charts, disk usage, events) with start, stop, save and stop, and messaging the owner (D-312) | §19.5 | done (#234) |
-| 26c2 | Drawer at 5 s from the agent's `/stats/stream`, processes from `/ps` (redacted, `ops.logs.read_workspace`), listening ports, sessions, data attachments, hosted sites; row actions that come with other rows: quarantine and legal hold (row 14), support access (P2, §12.14), revoke a site and kill a tunnel or SSH session (row 24) | §19.5 | |
+| 26c2a | The agent's `GET /stats/stream` (5 s samples from the cgroup and network counters) and `GET /ps` (top 15 by CPU, command lines redacted and cut to 120 characters, listening ports with process names) | §19.5, §12.3 | in review |
+| 26c2b | Drawer at 5 s from `/stats/stream` (falling back to Proxmox), processes and ports from `/ps` (`ops.logs.read_workspace`); sessions, data attachments, hosted sites and row actions that come with other rows: quarantine and legal hold (row 14), support access (P2, §12.14), revoke a site and kill a tunnel or SSH session (row 24) | §19.5 | |
 | 26d1 | Live logs, platform and audit sources: 50,000-line ring copied to `platform_logs` (7 days), console topics `logs:platform` and `logs:audit` with permission checks, history endpoints | §19.5 | done (#247) |
 | 26d2 | Log viewer on the Live page: follow and pause, level filter, search with highlighting, jump to time, wrap, copy and download only with `audit.export` | §19.5 | done (#247) |
 | 26d3 | Egress (≤200 lines/s) and provisioning log sources; Data and Edge sources come with their rows | §19.5 | done (#247) |
-| 26e1 | The agent's `GET /logs/stream?unit=&since=&follow=1`: allowlisted units' journal as JSON lines, injected secrets and token patterns masked | §19.5, §12.3 | in review |
-| 26e2 | Workspace logs on the console and the drawer's Logs tab: relayed from the agent, `ops.logs.read_workspace`, a typed reason per session, each session audited, the owner told unless flagged `security_investigation` by a `forensics.export` holder | §19.5 | |
-| 26f | Owners' own live view, `wss://…/api/live`, scoped to their igloos | §19.5 | |
+| 26e1 | The agent's `GET /logs/stream?unit=&since=&follow=1`: allowlisted units' journal as JSON lines, injected secrets and token patterns masked | §19.5, §12.3 | done (#251) |
+| 26e2 | Workspace logs in the console's igloo drawer: relayed from the agent, `ops.logs.read_workspace`, a typed reason per session, each session audited, the owner told unless flagged `security_investigation` by a `forensics.export` holder | §19.5 | done (#258) |
+| 26f | Owners' own live view, `wss://…/api/live`, scoped to their igloos | §19.5 | done (#258) |
 | 27 | The status page | §19.6 | |
 | 28 | Privacy and retention tooling | §21.1 | |
 | 29 | Onboarding, tutorials with practice igloos, global search; the `data-tour` check ([#1](https://github.com/mchrisgm/iglu-code/issues/1)) | §29.1–29.3 | |

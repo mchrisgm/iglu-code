@@ -160,6 +160,20 @@ ORDER BY i.id;
 -- Records the policy versions behind an igloo's entitlements (spec §13.2).
 UPDATE igloos SET policy_versions_json = @policy_versions_json WHERE id = @id;
 
+-- name: IgloosWithUpdate :many
+-- Igloos whose template has a current version built after theirs, with the
+-- newest such version (spec §12.7, §22).
+SELECT i.id, i.owner_id, i.name, n.version AS update_version
+FROM igloos i
+JOIN templates mine ON mine.id = i.template_id AND mine.version = i.template_version
+JOIN LATERAL (
+    SELECT version FROM templates n
+    WHERE n.id = i.template_id AND n.status = 'current' AND n.built_at > mine.built_at
+    ORDER BY n.built_at DESC, n.version DESC LIMIT 1
+) n ON true
+WHERE i.status NOT IN ('deleting', 'archived')
+ORDER BY i.id;
+
 -- name: UserStatus :one
 SELECT status FROM users WHERE id = $1;
 

@@ -37,10 +37,12 @@ const (
 	IglooRestartNeeded   = "igloo.restart_needed"
 	IglooExpiring        = "igloo.expiring"
 	IglooTemplateBlocked = "igloo.template_blocked"
+	IglooUpdateAvailable = "igloo.update_available"
 	IglooCloneFailed     = "igloo.clone_failed"
 	IglooIdleSoon        = "igloo.idle_soon"
 	IglooIdleStopped     = "igloo.idle_stopped"
 	IglooAdminMessage    = "igloo.admin_message"
+	IglooWorkspaceLogs   = "igloo.workspace_logs"
 )
 
 // Kind describes one kind of notice for the mute settings.
@@ -67,10 +69,12 @@ var Kinds = []Kind{
 	{IglooRestartNeeded, "An igloo needs a restart to take new limits", false},
 	{IglooExpiring, "An igloo about to reach its lifetime", false},
 	{IglooTemplateBlocked, "An igloo built from a blocked template", false},
+	{IglooUpdateAvailable, "A newer template version for an igloo", false},
 	{IglooCloneFailed, "A repository that could not be cloned", false},
 	{IglooIdleSoon, "An idle igloo about to be stopped", false},
 	{IglooIdleStopped, "An igloo stopped for being idle", false},
 	{IglooAdminMessage, "Messages from administrators about your igloos", false},
+	{IglooWorkspaceLogs, "An administrator reading your igloo's logs", true},
 	{TemplateVulnerable, "A template version deprecated after a vulnerability scan", false},
 	{AuditChainBroken, "A broken audit chain", true},
 	{BreakGlassUsed, "The break-glass account switched on or used", true},

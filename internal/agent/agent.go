@@ -46,6 +46,12 @@ type Server struct {
 	Git Git
 	// Journal reads the journal for GET /logs/stream.
 	Journal Journal
+	// ProcRoot and CgroupRoot are where /proc and the container's cgroup
+	// are mounted ("/proc" and "/sys/fs/cgroup" when empty; tests set them).
+	ProcRoot, CgroupRoot string
+	// StatsEvery and PsWindow override agentapi.StatsEvery and the second
+	// GET /ps measures over (tests).
+	StatsEvery, PsWindow time.Duration
 
 	locks lockState
 }
@@ -65,6 +71,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /clone", s.clone)
 	mux.HandleFunc("GET /disk-usage", s.diskUsage)
 	mux.HandleFunc("GET /logs/stream", s.logStream)
+	mux.HandleFunc("GET /stats/stream", s.statsStream)
+	mux.HandleFunc("GET /ps", s.ps)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if reason := agentapi.Authorize(r, s.Iglu, s.ControlHash, s.Now()); reason != "" {
 			slog.Warn("a call to the agent was refused", "from", r.RemoteAddr, "path", r.URL.Path, "reason", reason)
