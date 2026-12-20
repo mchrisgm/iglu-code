@@ -4496,6 +4496,52 @@ has some forty admin operations in scope, each with its own validation and refus
   the generated `LiveSnapshot` type with unknown fields refused, so the schema and the
   code cannot drift apart.
 
+## D-309: the live console's transports (§19.5)
+
+- **WebSocket library: `github.com/coder/websocket` v1.8.17**, already in the module
+  graph; it reaches the hijacker through the middleware's `Unwrap`. Its own origin check
+  lets a request with no `Origin` through, so Iglu checks first with the same rule as
+  every state-changing request: `Origin` must name this server, and a missing one is
+  refused. WebSockets are outside CORS, so this check is what keeps other sites out.
+- **The Server-Sent Events fallback has no origin check**: EventSource sends no `Origin`
+  to its own server, a page elsewhere cannot read the stream (CORS), and the session
+  cookie is `SameSite=Lax`, so it is not sent on another site's subresource request.
+- **Every minute a console reads its session again and recomputes its reach**: signing
+  out, suspension, an expired session or a lost role closes a WebSocket with 1008 and
+  ends a stream. `live.open` is still audited once per session.
+- **Deltas are checked every 2 seconds (15 while hidden) but the sampler refreshes at
+  most every 5**, so a tick with nothing new sends nothing; a heartbeat follows 30 quiet
+  seconds so proxies keep the connection.
+- **Topics now are `igloos`, `host` and `events`** (status changes found between
+  samples). `alerts` and `logs:<source>` are refused by name until their features exist,
+  rather than accepted and left silent.
+- **Consoles close when the server stops** (the server's context is passed in), so a
+  graceful shutdown is not held up by open streams.
+- **Limits** (10 per person, 100 in all) count WebSockets and streams together and answer
+  429 `too_many_consoles`.
+
+## D-310: the Live page (§19.5, §29)
+
+- **Virtualisation is hand-rolled** (`windowed()` in `liveView.ts`): fixed 44 px rows,
+  only the visible rows plus 8 either side are drawn. A library would add a dependency for
+  twenty lines.
+- **The table is a `div` grid with ARIA table roles**, not a `<table>`, because
+  virtualised rows need absolute positions; headers are buttons carrying `aria-sort`.
+- **Connection chain**: the page reads the snapshot over HTTP first (so a refusal shows
+  its reason), then opens the WebSocket; if that never opens it tries Server-Sent Events,
+  and if no event arrives it polls the snapshot every 5 seconds. A socket closed with
+  1008 means the session or permission went and shows the access error, not a retry.
+- **History for the sparklines is kept in the browser** from deltas (120 points, as the
+  server keeps), so a delta does not resend ten minutes of numbers.
+- **"Hot" is CPU over 80% and "idle" is no use for 2 hours**, matching the dashboard's
+  idle wording; both are filters, not settings, until someone asks to tune them.
+- **The e2e test plays back a fixed snapshot for sorting and filters**: every mock person
+  allowed to make igloos is already used by another e2e file (one running igloo per
+  person), and a fixed snapshot makes the screenshot stable. A second test uses the real
+  WebSocket against the mock server.
+- **The owner's primary group and the group filter wait for 26b2**: the snapshot has no
+  group per owner yet, and "primary" needs a rule when a person is in several groups.
+
 ## D-400: template versions, slices and the status API (§12.7)
 
 Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1
