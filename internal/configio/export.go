@@ -114,25 +114,46 @@ func (e *Exporter) export(ctx context.Context, sel Selection, format string, by 
 	if format != "yaml" && format != "json" {
 		return nil, Manifest{}, &Problem{"Choose yaml or json."}
 	}
+	files, err := e.files(ctx, sel, owner, within)
+	if err != nil {
+		return nil, Manifest{}, err
+	}
+	key, err := e.Keys.Current(ctx)
+	if err != nil {
+		return nil, Manifest{}, err
+	}
+	m := Manifest{IgluVersion: e.Version, SchemaVersion: SchemaVersion, ExportedAt: e.Now().UTC().Truncate(time.Second),
+		Exporter: by, Selection: sel, Format: format}
+	bundle, err := write(m, files, key)
+	if err != nil {
+		return nil, Manifest{}, err
+	}
+	m, _, _, err = Read(bundle) // the manifest as written, with counts and hashes
+	return bundle, m, err
+}
+
+// files builds the objects of a selection, of owner's igloos only when
+// owner is set, inside within when it is set.
+func (e *Exporter) files(ctx context.Context, sel Selection, owner string, within Within) ([]file, error) {
 	var files []file
 	if len(sel.Settings) > 0 {
 		f, err := e.settingFiles(ctx, sel.Settings)
 		if err != nil {
-			return nil, Manifest{}, err
+			return nil, err
 		}
 		files = append(files, f...)
 	}
 	if slices.Contains(sel.Kinds, "policies") {
 		f, err := e.policyFiles(ctx, sel.PolicyVersions == "all", "")
 		if err != nil {
-			return nil, Manifest{}, err
+			return nil, err
 		}
 		files = append(files, f...)
 	}
 	if slices.ContainsFunc(sel.Kinds, func(k string) bool { return k != "policies" }) {
 		r, err := e.refs(ctx)
 		if err != nil {
-			return nil, Manifest{}, err
+			return nil, err
 		}
 		r.within, r.owner = within, owner
 		for _, k := range sel.Kinds {
@@ -151,23 +172,12 @@ func (e *Exporter) export(ctx context.Context, sel Selection, format string, by 
 				f, err = e.catalogueFiles(ctx, k, r, "")
 			}
 			if err != nil {
-				return nil, Manifest{}, err
+				return nil, err
 			}
 			files = append(files, f...)
 		}
 	}
-	key, err := e.Keys.Current(ctx)
-	if err != nil {
-		return nil, Manifest{}, err
-	}
-	m := Manifest{IgluVersion: e.Version, SchemaVersion: SchemaVersion, ExportedAt: e.Now().UTC().Truncate(time.Second),
-		Exporter: by, Selection: sel, Format: format}
-	bundle, err := write(m, files, key)
-	if err != nil {
-		return nil, Manifest{}, err
-	}
-	m, _, _, err = Read(bundle) // the manifest as written, with counts and hashes
-	return bundle, m, err
+	return files, nil
 }
 
 func check(sel Selection) (Selection, error) {

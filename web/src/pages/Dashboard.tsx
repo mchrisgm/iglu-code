@@ -4,6 +4,7 @@ import { ApiError, deleteJSON, getJSON, postJSON, sendJSON, type Me } from '../a
 import type { components } from '../api/schema'
 import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { NewIgloo } from './NewIgloo'
+import { SavedDefinitions } from './SavedDefinitions'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
 import { actions, blockedText, busy, lifetimeText, moveName, policyText, repoText, sizeText, startLabel, statusLabel, statusTone, type Igloo } from './iglooView'
 
@@ -95,6 +96,7 @@ export function Dashboard() {
           ))}
         </ul>
       )}
+      <SavedDefinitions onProvisioned={load} />
       {making && <NewIgloo taken={igloos?.map((i) => i.name) ?? []} onClose={() => setMaking(false)} onCreated={() => load()} />}
     </main>
   )

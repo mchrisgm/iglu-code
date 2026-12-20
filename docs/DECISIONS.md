@@ -4957,6 +4957,189 @@ Slice 8d4. Slices 8a to 8d3 used `GET /api/admin/config/export` and
   `personal`), SHA-256 and who. A single object's file is audited only;
   it is not a bundle. `path` is for the nightly backup (8h).
 
+## D-221: The import's dry run (§13.4)
+
+Slice 8e.
+
+- **The diff is against a fresh export.** Iglu exports its own configuration
+  with the bundle's selection and compares file by file, as plain values, so
+  YAML against JSON, key order and number types do not count. Both sides come
+  from the same code, so the comparison cannot drift from what export writes.
+  A policy's `version` and `versions` are left out: they number this Iglu's
+  history, not the policy.
+- **The bundle is kept** in `config_imports.bundle` (a column beyond §27's
+  list), so the import names a validation by id and its change request
+  stores a small JSON body rather than a zip of up to 64 MB.
+- **Uploads are `application/zip`.** The guard's JSON-only rule exists so a
+  cross-site form cannot post; `application/zip` is not a type a form can
+  send either, so only this operation accepts it. Its body limit is 64 MB
+  (`largeBodies`); unzipped, `Read` keeps its 256 MB cap.
+- **Signature status.** `trusted` means a key in `config_signing_keys`,
+  current or retired; any other valid signature is `foreign`. The import's
+  extra confirmation for both untrusted kinds comes with 8f.
+- **What counts as found.** People by UPN as export writes them. An Entra
+  group or GitHub team is found once Iglu has seen it, in `external_groups`,
+  an existing link or an existing role assignment, since Iglu cannot list a
+  tenant's groups. Key Vault
+  names are kept as they are, and checked when they are used.
+- **Deletes.** Mirror mode never deletes settings (they always have a
+  value), templates (built images), igloo configurations or presets (they
+  carry disks; §13.4 says imports never touch them). A scoped or personal
+  bundle lists no deletes, since it holds only part of each kind.
+- **The dry run is ungoverned and needs no step-up**, like export: it keeps
+  the upload and changes no configuration.
+- A bundle that cannot be read, or has another schema version, is not kept:
+  it cannot be imported.
+
+## D-222: Applying an import (§13.4)
+
+Slice 8f1: settings, policies, roles, groups and role assignments. The
+catalogues, templates and access reviews follow in 8f2, igloo
+configurations and presets in 8f3; until then an import that would apply
+them is refused, naming the file.
+
+- **Through Iglu's own routes.** `POST /api/admin/import` is a governed
+  operation (kind `config_import`). Its handler sends each object's
+  requests through the same routes an admin uses (`s.run`), as the person
+  importing, inside the change request's transaction. Every step is
+  validated, permission-checked and audited as if made by hand, and keeps
+  its version (§13.2); nothing in the import path duplicates the services'
+  rules. The versions it keeps name who imported, not the change request:
+  inner steps run before the request exists. `config_imports` links the
+  import to its request.
+- **It runs twice.** Proposing tries it in a transaction that is rolled
+  back, so a refusal comes back at once, naming the file; approving runs it
+  again against Iglu as it is then, with a fresh dry run, so the diff
+  cannot be stale.
+- **Always four-eyes** (§13.4): with `REQUIRE_FOUR_EYES=false` an import
+  still waits for a second person. Bootstrap mode (fewer than two
+  approvers) still applies it at once, as the first-run wizard's "Import a
+  configuration bundle" needs, and puts it in the review queue (D-203).
+- **Strategies.** `skip` leaves objects Iglu has alone. `overwrite`
+  replaces them, including their links, policies, members and assignments.
+  `keep_both` creates the bundle's object beside Iglu's, named
+  "<name> (imported)" (roles "<name>_imported"), and the bundle's own
+  references to it follow the copy; for a role's assignments it adds the
+  missing ones and removes none; a settings category has one value, so it
+  overwrites.
+- **Built-in objects** are the same in every Iglu: built-in policies and
+  roles are passed over, and a built-in group only gets its policies.
+  Mirror mode never deletes them.
+- **Owners left out.** A group whose every owner the mapping leaves out is
+  owned by the person importing, since a group needs an owner.
+- **Untrusted bundles** need `accept_untrusted`; every mapping the dry run
+  listed needs a choice (a person's UPN who has signed in, a group id, or
+  empty to leave the reference out).
+- **Status.** `config_imports.status` is `validated`, `proposed` (with the
+  change request) or `applied`; a rejected or withdrawn import reads its
+  request's status, so the two cannot disagree.
+
+## D-223: Importing catalogues, templates and access reviews (§13.4)
+
+Slice 8f2. The same importer (D-222) sends each object through the admin
+routes, in this order: CA bundles, package registries, package profiles,
+egress sets, the secrets catalogue, then settings, policies, roles, groups
+and assignments (policies name the catalogues), then template statuses and
+access reviews (which name groups). Mirror deletes run the other way round.
+
+- **Catalogue ids are the bundle's.** Entries already have slug ids, so an
+  import creates them under the same id; `keep_both` uses `<id>-imported`
+  and "<name> (imported)", and a registry's CA bundle or a profile's
+  registries in the same bundle follow the copy. An npm scope option that
+  names a registry still names the original (a `shortcut:` comment in the
+  importer): the copy is for side-by-side review, and the admin edits it.
+- **Templates are only statuses.** A template is a built image, not
+  configuration, so an import sets `current`, `deprecated` or `blocked` on
+  the versions Iglu has built and never creates or copies a template; the
+  dry run warns about versions built only elsewhere.
+- **Access reviews are created, never changed.** Iglu has no route to
+  change or delete a campaign (it is the record of a review), so an import
+  creates the definitions Iglu lacks, passes over those it has, and mirror
+  mode leaves them (`access_reviews` joins the kinds it never deletes).
+- **Owners.** An egress set needs an owner: one the mapping left out
+  becomes the person importing, as with groups. A secret's owner is
+  optional and is simply left out.
+- **Two writes escaped the change request's transaction.** The CA bundle
+  catalogue and template statuses wrote through the pool, not
+  `store.Route`, so proposing a CA bundle stored it before approval and a
+  rolled-back import would have kept them. Both now use the request's
+  transaction (D-201), with a test that a proposed bundle is not stored.
+
+## D-224: Saved igloo definitions (§13.4)
+
+Slice 8f3. "Importing an igloo configuration creates it only in the saved
+definition state, and the user or admin then provisions it."
+
+- **A table of its own, not an igloo status.** `igloo_definitions` (migration
+  00108) holds the owner, name, description, template and settings. A new
+  igloo status would have put never-built rows in front of every query the
+  reconcile loop, the counts, capacity and the console run; a definition
+  has no VM, address or agent, so it lives apart and no existing path can
+  mistake it for an igloo.
+- **Provisioning is the ordinary create.** `POST /api/me/igloo-definitions/{id}/provision`
+  replays the definition through `POST /api/igloos` as its owner, so
+  entitlements, allowed templates, limits and naming are checked at that
+  moment, as when it was saved they may differ; its answer is passed on.
+  The definition is deleted once the igloo is queued. An admin provisions
+  for someone by asking them to: Iglu has no route to make an igloo in
+  another person's name, and this slice adds none (#275).
+- **Kept as imported, checked when used**, like presets (§6): an import
+  stores definitions and presets without checking them against the owner's
+  entitlements, since those can change before use. Redacted values are
+  left out; a file's `.iglu.yml` keys win over its settings block, as
+  someone may have edited them.
+- **Owner by mapping.** An import saves each definition and preset for its
+  owner's mapped UPN; one left out is passed over. `keep_both` saves
+  "<name>-imported" (definitions) or "<name> (imported)" (presets).
+  `POST /api/igloos/import-settings` always saves for the caller.
+- **In the transaction.** Saving presets used its own pool transaction, so
+  an import's presets would have survived a rolled-back proposal; it now
+  takes the request's transaction (a savepoint inside it).
+
+## D-225: The configuration export & import page (§13.4)
+
+Slice 8g. Admin → Settings → Configuration export & import shows an Export
+and an Import panel above the category's own settings, each only to holders
+of its permission.
+
+- **The client builds no rules of its own.** Every check stays on the server
+  (the dry run, the strategies, four-eyes); the page only gathers choices,
+  and lists what still stops the proposal (problems, the trust confirmation
+  for a foreign or unsigned bundle, an open mapping, nothing chosen).
+- **Unchanged objects are hidden by default**: a whole-Iglu bundle lists
+  hundreds, and the admin acts on what differs.
+- **Deletes need mirror mode first**: they are listed but cannot be ticked
+  until mirror mode is on, and then are ticked, since turning it on is the
+  intent to delete.
+- **Proposing is the usual governed path**: a 202 opens the change request
+  (client.ts), a 200 in bootstrap mode shows what was applied.
+- An unreadable upload now answers with an `unsigned` signature rather than
+  an empty one, so the schema's required fields always hold.
+
+## D-226: nightly configuration backups (§13.4)
+
+Slice 8h.
+
+- **A worker every 15 minutes, backing up when the last is 23 hours old.** The
+  spec says nightly. Counting from the last recorded backup, not a wall-clock
+  time, means a restart or a missed run catches up at once and never doubles a
+  day. There is no hour setting; the spec asks for none.
+- **The same signed bundle as an export of everything,** in YAML, with all
+  policy versions and hand-added group members, so a backup is restored with the
+  ordinary import and its dry run. Recorded in `config_exports` with its path
+  and no exporter; no audit event, since it changes nothing, and the server
+  logs `config.backup`.
+- **Iglu prunes only what it wrote.** Retention deletes regular files named
+  `iglu-config-YYYYMMDD-HHMMSS.zip` older than `configio.backup_retention_days`
+  (1-3650, default 90), by the time in the name. Other files, folders and
+  links in the folder stay, so a shared folder is safe.
+- **Files readable by Iglu alone.** Folder 0700, files 0600, written aside and
+  renamed. Encryption at rest is the storage's, as the spec's "encrypted
+  storage" says; the folder must be an absolute, clean path.
+- **Read-only API.** `GET /api/admin/config-backups` needs `config.export`.
+  The two settings are changed on the settings page like any other, so their
+  permission, approval and history are the settings route's own.
+
 ## D-301: counters and histograms (§19.2)
 
 - **Counted where it happens, in process-wide collectors** (`internal/metrics/events.go`).

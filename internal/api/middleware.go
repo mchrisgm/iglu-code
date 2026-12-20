@@ -142,11 +142,20 @@ func withSecurityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-// withBodyLimit caps request bodies at maxBodyBytes. Reading past the limit
-// fails with *http.MaxBytesError and closes the connection.
+// largeBodies are the routes that take an upload larger than maxBodyBytes,
+// with their own limit.
+var largeBodies = map[string]int64{"POST /api/admin/import/validate": maxBundleBytes}
+
+// withBodyLimit caps request bodies at maxBodyBytes, or a route's own limit
+// in largeBodies. Reading past the limit fails with *http.MaxBytesError and
+// closes the connection.
 func withBodyLimit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+		limit, ok := largeBodies[r.Method+" "+r.URL.Path]
+		if !ok {
+			limit = maxBodyBytes
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
 	})
 }

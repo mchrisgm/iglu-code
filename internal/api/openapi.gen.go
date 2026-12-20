@@ -657,6 +657,141 @@ func (e IglooLanguageSource) Valid() bool {
 	}
 }
 
+// Defines values for ImportRequestMappingsType.
+const (
+	ImportRequestMappingsTypeGithub    ImportRequestMappingsType = "github"
+	ImportRequestMappingsTypeMicrosoft ImportRequestMappingsType = "microsoft"
+	ImportRequestMappingsTypeUser      ImportRequestMappingsType = "user"
+)
+
+// Valid indicates whether the value is a known member of the ImportRequestMappingsType enum.
+func (e ImportRequestMappingsType) Valid() bool {
+	switch e {
+	case ImportRequestMappingsTypeGithub:
+		return true
+	case ImportRequestMappingsTypeMicrosoft:
+		return true
+	case ImportRequestMappingsTypeUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImportRequestStrategy.
+const (
+	ImportRequestStrategyKeepBoth  ImportRequestStrategy = "keep_both"
+	ImportRequestStrategyOverwrite ImportRequestStrategy = "overwrite"
+	ImportRequestStrategySkip      ImportRequestStrategy = "skip"
+)
+
+// Valid indicates whether the value is a known member of the ImportRequestStrategy enum.
+func (e ImportRequestStrategy) Valid() bool {
+	switch e {
+	case ImportRequestStrategyKeepBoth:
+		return true
+	case ImportRequestStrategyOverwrite:
+		return true
+	case ImportRequestStrategySkip:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImportResultAppliedAction.
+const (
+	ImportResultAppliedActionCreate   ImportResultAppliedAction = "create"
+	ImportResultAppliedActionDelete   ImportResultAppliedAction = "delete"
+	ImportResultAppliedActionKeepBoth ImportResultAppliedAction = "keep_both"
+	ImportResultAppliedActionSkip     ImportResultAppliedAction = "skip"
+	ImportResultAppliedActionUpdate   ImportResultAppliedAction = "update"
+)
+
+// Valid indicates whether the value is a known member of the ImportResultAppliedAction enum.
+func (e ImportResultAppliedAction) Valid() bool {
+	switch e {
+	case ImportResultAppliedActionCreate:
+		return true
+	case ImportResultAppliedActionDelete:
+		return true
+	case ImportResultAppliedActionKeepBoth:
+		return true
+	case ImportResultAppliedActionSkip:
+		return true
+	case ImportResultAppliedActionUpdate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImportValidationMappingsType.
+const (
+	ImportValidationMappingsTypeGithub    ImportValidationMappingsType = "github"
+	ImportValidationMappingsTypeMicrosoft ImportValidationMappingsType = "microsoft"
+	ImportValidationMappingsTypeUser      ImportValidationMappingsType = "user"
+)
+
+// Valid indicates whether the value is a known member of the ImportValidationMappingsType enum.
+func (e ImportValidationMappingsType) Valid() bool {
+	switch e {
+	case ImportValidationMappingsTypeGithub:
+		return true
+	case ImportValidationMappingsTypeMicrosoft:
+		return true
+	case ImportValidationMappingsTypeUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImportValidationObjectsAction.
+const (
+	ImportValidationObjectsActionCreate    ImportValidationObjectsAction = "create"
+	ImportValidationObjectsActionDelete    ImportValidationObjectsAction = "delete"
+	ImportValidationObjectsActionUnchanged ImportValidationObjectsAction = "unchanged"
+	ImportValidationObjectsActionUpdate    ImportValidationObjectsAction = "update"
+)
+
+// Valid indicates whether the value is a known member of the ImportValidationObjectsAction enum.
+func (e ImportValidationObjectsAction) Valid() bool {
+	switch e {
+	case ImportValidationObjectsActionCreate:
+		return true
+	case ImportValidationObjectsActionDelete:
+		return true
+	case ImportValidationObjectsActionUnchanged:
+		return true
+	case ImportValidationObjectsActionUpdate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImportValidationSignatureStatus.
+const (
+	Foreign  ImportValidationSignatureStatus = "foreign"
+	Trusted  ImportValidationSignatureStatus = "trusted"
+	Unsigned ImportValidationSignatureStatus = "unsigned"
+)
+
+// Valid indicates whether the value is a known member of the ImportValidationSignatureStatus enum.
+func (e ImportValidationSignatureStatus) Valid() bool {
+	switch e {
+	case Foreign:
+		return true
+	case Trusted:
+		return true
+	case Unsigned:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LiveWorkerState.
 const (
 	LiveWorkerStateFailing LiveWorkerState = "failing"
@@ -2427,6 +2562,27 @@ type BreakGlassSignIn struct {
 	Password string `json:"password"`
 }
 
+// BundleManifest A bundle's manifest, as it was signed.
+type BundleManifest struct {
+	Counts     *map[string]int `json:"counts,omitempty"`
+	ExportedAt *time.Time      `json:"exported_at,omitempty"`
+	Exporter   *struct {
+		Name *string `json:"name,omitempty"`
+		Upn  *string `json:"upn,omitempty"`
+	} `json:"exporter,omitempty"`
+	Format        *string `json:"format,omitempty"`
+	IgluVersion   *string `json:"iglu_version,omitempty"`
+	SchemaVersion *int    `json:"schema_version,omitempty"`
+	Selection     *struct {
+		GroupMembers   *bool     `json:"group_members,omitempty"`
+		Kinds          *[]string `json:"kinds,omitempty"`
+		Owner          *string   `json:"owner,omitempty"`
+		PolicyVersions *string   `json:"policy_versions,omitempty"`
+		Scoped         *bool     `json:"scoped,omitempty"`
+		Settings       *[]string `json:"settings,omitempty"`
+	} `json:"selection,omitempty"`
+}
+
 // CABundle Certificates of private CAs that igloos trust for internal registries (spec §9.1).
 type CABundle struct {
 	Certificates []CACertificate `json:"certificates"`
@@ -2627,6 +2783,23 @@ type CloneRequest struct {
 
 	// Shallow Clone only the latest commit (`--depth 1`), for large repositories.
 	Shallow *bool `json:"shallow,omitempty"`
+}
+
+// ConfigBackups defines model for ConfigBackups.
+type ConfigBackups struct {
+	Backups []struct {
+		CreatedAt time.Time          `json:"created_at"`
+		Id        openapi_types.UUID `json:"id"`
+		Path      string             `json:"path"`
+
+		// Present Whether the file is still there.
+		Present bool   `json:"present"`
+		Sha256  string `json:"sha256"`
+	} `json:"backups"`
+
+	// Path Where nightly backups go; empty when there are none.
+	Path          string `json:"path"`
+	RetentionDays int    `json:"retention_days"`
 }
 
 // DiskUsage defines model for DiskUsage.
@@ -3132,6 +3305,20 @@ type IglooChoices struct {
 	Templates []TemplateChoice `json:"templates"`
 }
 
+// IglooDefinition An igloo configuration in the "saved definition" state (spec §13.4).
+type IglooDefinition struct {
+	CreatedAt   time.Time          `json:"created_at"`
+	Description string             `json:"description"`
+	Id          openapi_types.UUID `json:"id"`
+	Name        string             `json:"name"`
+
+	// Settings Igloo setting key → value, as imported.
+	Settings map[string]any `json:"settings"`
+
+	// TemplateId Empty when the definition names no template.
+	TemplateId string `json:"template_id"`
+}
+
 // IglooGraphs defines model for IglooGraphs.
 type IglooGraphs struct {
 	Points []GraphPoint `json:"points"`
@@ -3236,6 +3423,92 @@ type ImpactNames struct {
 	Count int      `json:"count"`
 	Names []string `json:"names"`
 }
+
+// ImportRequest What to apply of a validated bundle (spec §13.4).
+type ImportRequest struct {
+	// AcceptUntrusted The extra confirmation a foreign-signed or unsigned bundle needs.
+	AcceptUntrusted *bool              `json:"accept_untrusted,omitempty"`
+	ImportId        openapi_types.UUID `json:"import_id"`
+	Mappings        *[]struct {
+		Ref string `json:"ref"`
+
+		// Replacement A person's UPN or a group's id to use instead; empty leaves the reference out.
+		Replacement string                    `json:"replacement"`
+		Type        ImportRequestMappingsType `json:"type"`
+	} `json:"mappings,omitempty"`
+
+	// Mirror Delete the objects the bundle lacks. Off unless asked for.
+	Mirror *bool `json:"mirror,omitempty"`
+
+	// Objects The files to apply, by path without extension. Left out, every object to create or update, and with mirror mode every one to delete.
+	Objects *[]string `json:"objects,omitempty"`
+
+	// Strategy For objects Iglu has already.
+	Strategy ImportRequestStrategy `json:"strategy"`
+
+	// Values Values for redacted settings, by key. A redacted setting left out keeps its value here.
+	Values *map[string]any `json:"values,omitempty"`
+}
+
+// ImportRequestMappingsType defines model for ImportRequest.Mappings.Type.
+type ImportRequestMappingsType string
+
+// ImportRequestStrategy For objects Iglu has already.
+type ImportRequestStrategy string
+
+// ImportResult defines model for ImportResult.
+type ImportResult struct {
+	Applied []struct {
+		Action ImportResultAppliedAction `json:"action"`
+		Path   string                    `json:"path"`
+	} `json:"applied"`
+	Id openapi_types.UUID `json:"id"`
+}
+
+// ImportResultAppliedAction defines model for ImportResult.Applied.Action.
+type ImportResultAppliedAction string
+
+// ImportValidation What a dry run of a configuration import found (spec §13.4).
+type ImportValidation struct {
+	// Id The kept bundle, for the import; absent when it could not be read.
+	Id *openapi_types.UUID `json:"id,omitempty"`
+
+	// Manifest A bundle's manifest, as it was signed.
+	Manifest BundleManifest `json:"manifest"`
+
+	// Mappings People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find.
+	Mappings []struct {
+		Ref    string                       `json:"ref"`
+		Type   ImportValidationMappingsType `json:"type"`
+		UsedBy []string                     `json:"used_by"`
+	} `json:"mappings"`
+	Objects []struct {
+		Action ImportValidationObjectsAction `json:"action"`
+		Kind   string                        `json:"kind"`
+		Name   string                        `json:"name"`
+		Path   string                        `json:"path"`
+	} `json:"objects"`
+
+	// Problems What stops the import.
+	Problems []string `json:"problems"`
+
+	// Redacted Sensitive settings the bundle could not carry, to fill in on import.
+	Redacted  []string `json:"redacted"`
+	Signature struct {
+		KeyId  *string                         `json:"key_id,omitempty"`
+		Status ImportValidationSignatureStatus `json:"status"`
+	} `json:"signature"`
+	Warnings []string `json:"warnings"`
+}
+
+// ImportValidationMappingsType defines model for ImportValidation.Mappings.Type.
+type ImportValidationMappingsType string
+
+// ImportValidationObjectsAction defines model for ImportValidation.Objects.Action.
+type ImportValidationObjectsAction string
+
+// ImportValidationSignatureStatus defines model for ImportValidation.Signature.Status.
+type ImportValidationSignatureStatus string
 
 // LanguageChoice A language in the dialog's Languages picker (spec §12.22).
 type LanguageChoice struct {
@@ -6258,6 +6531,9 @@ type SendIglooMessageJSONRequestBody SendIglooMessageJSONBody
 // StreamWorkspaceLogsJSONRequestBody defines body for StreamWorkspaceLogs for application/json ContentType.
 type StreamWorkspaceLogsJSONRequestBody StreamWorkspaceLogsJSONBody
 
+// ImportConfigJSONRequestBody defines body for ImportConfig for application/json ContentType.
+type ImportConfigJSONRequestBody = ImportRequest
+
 // PutOverrideJSONRequestBody defines body for PutOverride for application/json ContentType.
 type PutOverrideJSONRequestBody PutOverrideJSONBody
 
@@ -6458,6 +6734,9 @@ type ServerInterface interface {
 	// CheckAccess Can this person do this, and why?
 	// (POST /api/admin/check-access)
 	CheckAccess(w http.ResponseWriter, r *http.Request)
+	// GetConfigBackups The nightly configuration backups.
+	// (GET /api/admin/config-backups)
+	GetConfigBackups(w http.ResponseWriter, r *http.Request)
 	// ListEgressSets List egress sets.
 	// (GET /api/admin/egress-sets)
 	ListEgressSets(w http.ResponseWriter, r *http.Request)
@@ -6554,6 +6833,12 @@ type ServerInterface interface {
 	// StreamWorkspaceLogs Read a running igloo's own logs, as a session with a reason.
 	// (POST /api/admin/igloos/{id}/workspace-logs)
 	StreamWorkspaceLogs(w http.ResponseWriter, r *http.Request, id IglooId)
+	// ImportConfig Import a validated configuration bundle.
+	// (POST /api/admin/import)
+	ImportConfig(w http.ResponseWriter, r *http.Request)
+	// ValidateConfigImport Check a configuration bundle before importing it.
+	// (POST /api/admin/import/validate)
+	ValidateConfigImport(w http.ResponseWriter, r *http.Request)
 	// GetLiveSocket The live operations console's WebSocket.
 	// (GET /api/admin/live)
 	GetLiveSocket(w http.ResponseWriter, r *http.Request)
@@ -6812,6 +7097,9 @@ type ServerInterface interface {
 	// GetIglooChoices What the new-igloo dialog offers the signed-in person.
 	// (GET /api/igloos/choices)
 	GetIglooChoices(w http.ResponseWriter, r *http.Request)
+	// ImportIglooSettings Save an igloo settings file as a saved definition.
+	// (POST /api/igloos/import-settings)
+	ImportIglooSettings(w http.ResponseWriter, r *http.Request)
 	// ValidateSettings Check igloo settings against the signed-in person's entitlements.
 	// (POST /api/igloos/validate-settings)
 	ValidateSettings(w http.ResponseWriter, r *http.Request)
@@ -6914,6 +7202,15 @@ type ServerInterface interface {
 	// UnlinkIdentity Unlink one of the signed-in person's accounts.
 	// (DELETE /api/me/identities/{id})
 	UnlinkIdentity(w http.ResponseWriter, r *http.Request, id ProviderID)
+	// ListIglooDefinitions The signed-in person's saved igloo definitions, by name.
+	// (GET /api/me/igloo-definitions)
+	ListIglooDefinitions(w http.ResponseWriter, r *http.Request)
+	// DeleteIglooDefinition Delete one of the signed-in person's saved definitions.
+	// (DELETE /api/me/igloo-definitions/{id})
+	DeleteIglooDefinition(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// ProvisionIglooDefinition Make an igloo from a saved definition.
+	// (POST /api/me/igloo-definitions/{id}/provision)
+	ProvisionIglooDefinition(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// ListIglooPresets The signed-in person's new-igloo presets, by name.
 	// (GET /api/me/igloo-presets)
 	ListIglooPresets(w http.ResponseWriter, r *http.Request)
@@ -8030,6 +8327,20 @@ func (siw *ServerInterfaceWrapper) CheckAccess(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CheckAccess(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetConfigBackups operation middleware
+func (siw *ServerInterfaceWrapper) GetConfigBackups(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetConfigBackups(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9537,6 +9848,34 @@ func (siw *ServerInterfaceWrapper) StreamWorkspaceLogs(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StreamWorkspaceLogs(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ImportConfig operation middleware
+func (siw *ServerInterfaceWrapper) ImportConfig(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportConfig(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ValidateConfigImport operation middleware
+func (siw *ServerInterfaceWrapper) ValidateConfigImport(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ValidateConfigImport(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12768,6 +13107,20 @@ func (siw *ServerInterfaceWrapper) GetIglooChoices(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ImportIglooSettings operation middleware
+func (siw *ServerInterfaceWrapper) ImportIglooSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportIglooSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ValidateSettings operation middleware
 func (siw *ServerInterfaceWrapper) ValidateSettings(w http.ResponseWriter, r *http.Request) {
 
@@ -13979,6 +14332,72 @@ func (siw *ServerInterfaceWrapper) UnlinkIdentity(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListIglooDefinitions operation middleware
+func (siw *ServerInterfaceWrapper) ListIglooDefinitions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIglooDefinitions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteIglooDefinition operation middleware
+func (siw *ServerInterfaceWrapper) DeleteIglooDefinition(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteIglooDefinition(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ProvisionIglooDefinition operation middleware
+func (siw *ServerInterfaceWrapper) ProvisionIglooDefinition(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ProvisionIglooDefinition(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListIglooPresets operation middleware
 func (siw *ServerInterfaceWrapper) ListIglooPresets(w http.ResponseWriter, r *http.Request) {
 
@@ -14859,6 +15278,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/graphs", wrapper.GetIglooGraphs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/timeline", wrapper.GetIglooTimeline)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/disk-usage", wrapper.GetIglooDiskUsage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/import-settings", wrapper.ImportIglooSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/export-settings", wrapper.ExportIglooSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/finish", wrapper.FinishIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/restore", wrapper.RestoreIgloo)
@@ -14912,6 +15332,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit", wrapper.ListAuditEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit/export", wrapper.ExportAuditEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/export", wrapper.ExportConfig)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/import", wrapper.ImportConfig)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/config-backups", wrapper.GetConfigBackups)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/import/validate", wrapper.ValidateConfigImport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/{slug}/export", wrapper.ExportSettingsCategory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies/{slug}/export", wrapper.ExportPolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{slug}/export", wrapper.ExportGroup)
@@ -14998,6 +15421,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/secrets", wrapper.CreatePersonalSecret)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/secrets/{id}", wrapper.DeletePersonalSecret)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/me/secrets/{id}", wrapper.ChangePersonalSecret)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/igloo-definitions", wrapper.ListIglooDefinitions)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/igloo-definitions/{id}", wrapper.DeleteIglooDefinition)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/igloo-definitions/{id}/provision", wrapper.ProvisionIglooDefinition)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/access-requests", wrapper.ListAccessRequestsToDecide)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/access-requests/{id}/decision", wrapper.DecideAccessRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/reviews/mine", wrapper.ListMyReviews)
@@ -17005,6 +17431,55 @@ func (response CheckAccess422JSONResponse) VisitCheckAccessResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetConfigBackupsRequestObject struct {
+}
+
+type GetConfigBackupsResponseObject interface {
+	VisitGetConfigBackupsResponse(w http.ResponseWriter) error
+}
+
+type GetConfigBackups200JSONResponse ConfigBackups
+
+func (response GetConfigBackups200JSONResponse) VisitGetConfigBackupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetConfigBackups401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetConfigBackups401JSONResponse) VisitGetConfigBackupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetConfigBackups403JSONResponse Error
+
+func (response GetConfigBackups403JSONResponse) VisitGetConfigBackupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -19746,6 +20221,176 @@ func (response StreamWorkspaceLogs409JSONResponse) VisitStreamWorkspaceLogsRespo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportConfigRequestObject struct {
+	Body *ImportConfigJSONRequestBody
+}
+
+type ImportConfigResponseObject interface {
+	VisitImportConfigResponse(w http.ResponseWriter) error
+}
+
+type ImportConfig200JSONResponse ImportResult
+
+func (response ImportConfig200JSONResponse) VisitImportConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportConfig202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ImportConfig202JSONResponse) VisitImportConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportConfig401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ImportConfig401JSONResponse) VisitImportConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportConfig403JSONResponse Error
+
+func (response ImportConfig403JSONResponse) VisitImportConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportConfig404JSONResponse Error
+
+func (response ImportConfig404JSONResponse) VisitImportConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportConfig409JSONResponse Error
+
+func (response ImportConfig409JSONResponse) VisitImportConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportConfig422JSONResponse Error
+
+func (response ImportConfig422JSONResponse) VisitImportConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateConfigImportRequestObject struct {
+	Body io.Reader
+}
+
+type ValidateConfigImportResponseObject interface {
+	VisitValidateConfigImportResponse(w http.ResponseWriter) error
+}
+
+type ValidateConfigImport200JSONResponse ImportValidation
+
+func (response ValidateConfigImport200JSONResponse) VisitValidateConfigImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateConfigImport401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ValidateConfigImport401JSONResponse) VisitValidateConfigImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateConfigImport403JSONResponse Error
+
+func (response ValidateConfigImport403JSONResponse) VisitValidateConfigImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateConfigImport413JSONResponse Error
+
+func (response ValidateConfigImport413JSONResponse) VisitValidateConfigImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -26278,6 +26923,56 @@ func (response GetIglooChoices401JSONResponse) VisitGetIglooChoicesResponse(w ht
 	return err
 }
 
+type ImportIglooSettingsRequestObject struct {
+	Body io.Reader
+}
+
+type ImportIglooSettingsResponseObject interface {
+	VisitImportIglooSettingsResponse(w http.ResponseWriter) error
+}
+
+type ImportIglooSettings201JSONResponse IglooDefinition
+
+func (response ImportIglooSettings201JSONResponse) VisitImportIglooSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportIglooSettings400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ImportIglooSettings400JSONResponse) VisitImportIglooSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportIglooSettings401JSONResponse Error
+
+func (response ImportIglooSettings401JSONResponse) VisitImportIglooSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ValidateSettingsRequestObject struct {
 	Body *ValidateSettingsJSONRequestBody
 }
@@ -28997,6 +29692,193 @@ func (response UnlinkIdentity409JSONResponse) VisitUnlinkIdentityResponse(w http
 	return err
 }
 
+type ListIglooDefinitionsRequestObject struct {
+}
+
+type ListIglooDefinitionsResponseObject interface {
+	VisitListIglooDefinitionsResponse(w http.ResponseWriter) error
+}
+
+type ListIglooDefinitions200JSONResponse struct {
+	Definitions []IglooDefinition `json:"definitions"`
+}
+
+func (response ListIglooDefinitions200JSONResponse) VisitListIglooDefinitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooDefinitions401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListIglooDefinitions401JSONResponse) VisitListIglooDefinitionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIglooDefinitionRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type DeleteIglooDefinitionResponseObject interface {
+	VisitDeleteIglooDefinitionResponse(w http.ResponseWriter) error
+}
+
+type DeleteIglooDefinition204Response struct {
+}
+
+func (response DeleteIglooDefinition204Response) VisitDeleteIglooDefinitionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteIglooDefinition401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteIglooDefinition401JSONResponse) VisitDeleteIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIglooDefinition404JSONResponse Error
+
+func (response DeleteIglooDefinition404JSONResponse) VisitDeleteIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionIglooDefinitionRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type ProvisionIglooDefinitionResponseObject interface {
+	VisitProvisionIglooDefinitionResponse(w http.ResponseWriter) error
+}
+
+type ProvisionIglooDefinition202JSONResponse Igloo
+
+func (response ProvisionIglooDefinition202JSONResponse) VisitProvisionIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionIglooDefinition400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ProvisionIglooDefinition400JSONResponse) VisitProvisionIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionIglooDefinition401JSONResponse Error
+
+func (response ProvisionIglooDefinition401JSONResponse) VisitProvisionIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionIglooDefinition403JSONResponse Error
+
+func (response ProvisionIglooDefinition403JSONResponse) VisitProvisionIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionIglooDefinition404JSONResponse Error
+
+func (response ProvisionIglooDefinition404JSONResponse) VisitProvisionIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionIglooDefinition409JSONResponse Error
+
+func (response ProvisionIglooDefinition409JSONResponse) VisitProvisionIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProvisionIglooDefinition422JSONResponse Error
+
+func (response ProvisionIglooDefinition422JSONResponse) VisitProvisionIglooDefinitionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListIglooPresetsRequestObject struct {
 }
 
@@ -30681,6 +31563,9 @@ type StrictServerInterface interface {
 	// CheckAccess Can this person do this, and why?
 	// (POST /api/admin/check-access)
 	CheckAccess(ctx context.Context, request CheckAccessRequestObject) (CheckAccessResponseObject, error)
+	// GetConfigBackups The nightly configuration backups.
+	// (GET /api/admin/config-backups)
+	GetConfigBackups(ctx context.Context, request GetConfigBackupsRequestObject) (GetConfigBackupsResponseObject, error)
 	// ListEgressSets List egress sets.
 	// (GET /api/admin/egress-sets)
 	ListEgressSets(ctx context.Context, request ListEgressSetsRequestObject) (ListEgressSetsResponseObject, error)
@@ -30777,6 +31662,12 @@ type StrictServerInterface interface {
 	// StreamWorkspaceLogs Read a running igloo's own logs, as a session with a reason.
 	// (POST /api/admin/igloos/{id}/workspace-logs)
 	StreamWorkspaceLogs(ctx context.Context, request StreamWorkspaceLogsRequestObject) (StreamWorkspaceLogsResponseObject, error)
+	// ImportConfig Import a validated configuration bundle.
+	// (POST /api/admin/import)
+	ImportConfig(ctx context.Context, request ImportConfigRequestObject) (ImportConfigResponseObject, error)
+	// ValidateConfigImport Check a configuration bundle before importing it.
+	// (POST /api/admin/import/validate)
+	ValidateConfigImport(ctx context.Context, request ValidateConfigImportRequestObject) (ValidateConfigImportResponseObject, error)
 	// GetLiveSocket The live operations console's WebSocket.
 	// (GET /api/admin/live)
 	GetLiveSocket(ctx context.Context, request GetLiveSocketRequestObject) (GetLiveSocketResponseObject, error)
@@ -31035,6 +31926,9 @@ type StrictServerInterface interface {
 	// GetIglooChoices What the new-igloo dialog offers the signed-in person.
 	// (GET /api/igloos/choices)
 	GetIglooChoices(ctx context.Context, request GetIglooChoicesRequestObject) (GetIglooChoicesResponseObject, error)
+	// ImportIglooSettings Save an igloo settings file as a saved definition.
+	// (POST /api/igloos/import-settings)
+	ImportIglooSettings(ctx context.Context, request ImportIglooSettingsRequestObject) (ImportIglooSettingsResponseObject, error)
 	// ValidateSettings Check igloo settings against the signed-in person's entitlements.
 	// (POST /api/igloos/validate-settings)
 	ValidateSettings(ctx context.Context, request ValidateSettingsRequestObject) (ValidateSettingsResponseObject, error)
@@ -31137,6 +32031,15 @@ type StrictServerInterface interface {
 	// UnlinkIdentity Unlink one of the signed-in person's accounts.
 	// (DELETE /api/me/identities/{id})
 	UnlinkIdentity(ctx context.Context, request UnlinkIdentityRequestObject) (UnlinkIdentityResponseObject, error)
+	// ListIglooDefinitions The signed-in person's saved igloo definitions, by name.
+	// (GET /api/me/igloo-definitions)
+	ListIglooDefinitions(ctx context.Context, request ListIglooDefinitionsRequestObject) (ListIglooDefinitionsResponseObject, error)
+	// DeleteIglooDefinition Delete one of the signed-in person's saved definitions.
+	// (DELETE /api/me/igloo-definitions/{id})
+	DeleteIglooDefinition(ctx context.Context, request DeleteIglooDefinitionRequestObject) (DeleteIglooDefinitionResponseObject, error)
+	// ProvisionIglooDefinition Make an igloo from a saved definition.
+	// (POST /api/me/igloo-definitions/{id}/provision)
+	ProvisionIglooDefinition(ctx context.Context, request ProvisionIglooDefinitionRequestObject) (ProvisionIglooDefinitionResponseObject, error)
 	// ListIglooPresets The signed-in person's new-igloo presets, by name.
 	// (GET /api/me/igloo-presets)
 	ListIglooPresets(ctx context.Context, request ListIglooPresetsRequestObject) (ListIglooPresetsResponseObject, error)
@@ -31976,6 +32879,30 @@ func (sh *strictHandler) CheckAccess(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CheckAccessResponseObject); ok {
 		if err := validResponse.VisitCheckAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetConfigBackups operation middleware
+func (sh *strictHandler) GetConfigBackups(w http.ResponseWriter, r *http.Request) {
+	var request GetConfigBackupsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetConfigBackups(ctx, request.(GetConfigBackupsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetConfigBackups")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetConfigBackupsResponseObject); ok {
+		if err := validResponse.VisitGetConfigBackupsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -32907,6 +33834,63 @@ func (sh *strictHandler) StreamWorkspaceLogs(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StreamWorkspaceLogsResponseObject); ok {
 		if err := validResponse.VisitStreamWorkspaceLogsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ImportConfig operation middleware
+func (sh *strictHandler) ImportConfig(w http.ResponseWriter, r *http.Request) {
+	var request ImportConfigRequestObject
+
+	var body ImportConfigJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ImportConfig(ctx, request.(ImportConfigRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportConfig")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportConfigResponseObject); ok {
+		if err := validResponse.VisitImportConfigResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ValidateConfigImport operation middleware
+func (sh *strictHandler) ValidateConfigImport(w http.ResponseWriter, r *http.Request) {
+	var request ValidateConfigImportRequestObject
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ValidateConfigImport(ctx, request.(ValidateConfigImportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ValidateConfigImport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ValidateConfigImportResponseObject); ok {
+		if err := validResponse.VisitValidateConfigImportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -35283,6 +36267,32 @@ func (sh *strictHandler) GetIglooChoices(w http.ResponseWriter, r *http.Request)
 	}
 }
 
+// ImportIglooSettings operation middleware
+func (sh *strictHandler) ImportIglooSettings(w http.ResponseWriter, r *http.Request) {
+	var request ImportIglooSettingsRequestObject
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ImportIglooSettings(ctx, request.(ImportIglooSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportIglooSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportIglooSettingsResponseObject); ok {
+		if err := validResponse.VisitImportIglooSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ValidateSettings operation middleware
 func (sh *strictHandler) ValidateSettings(w http.ResponseWriter, r *http.Request) {
 	var request ValidateSettingsRequestObject
@@ -36240,6 +37250,82 @@ func (sh *strictHandler) UnlinkIdentity(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UnlinkIdentityResponseObject); ok {
 		if err := validResponse.VisitUnlinkIdentityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListIglooDefinitions operation middleware
+func (sh *strictHandler) ListIglooDefinitions(w http.ResponseWriter, r *http.Request) {
+	var request ListIglooDefinitionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIglooDefinitions(ctx, request.(ListIglooDefinitionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIglooDefinitions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIglooDefinitionsResponseObject); ok {
+		if err := validResponse.VisitListIglooDefinitionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteIglooDefinition operation middleware
+func (sh *strictHandler) DeleteIglooDefinition(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request DeleteIglooDefinitionRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteIglooDefinition(ctx, request.(DeleteIglooDefinitionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteIglooDefinition")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteIglooDefinitionResponseObject); ok {
+		if err := validResponse.VisitDeleteIglooDefinitionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ProvisionIglooDefinition operation middleware
+func (sh *strictHandler) ProvisionIglooDefinition(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request ProvisionIglooDefinitionRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ProvisionIglooDefinition(ctx, request.(ProvisionIglooDefinitionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ProvisionIglooDefinition")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ProvisionIglooDefinitionResponseObject); ok {
+		if err := validResponse.VisitProvisionIglooDefinitionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
