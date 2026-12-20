@@ -127,3 +127,39 @@ func TestReconcileRestoresTheBaselineFirewall(t *testing.T) {
 		t.Errorf("fixes %v", got)
 	}
 }
+
+func TestReconcileTellsTheOwnerOnceOfANewerTemplate(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	_, _, r := f.running(t, generous)
+	count := func() int {
+		var n int
+		if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM notifications WHERE kind = $1", notify.IglooUpdateAvailable).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if err := r.Pass(ctx); err != nil || count() != 0 {
+		t.Fatalf("no newer version: %d notices, %v", count(), err)
+	}
+	// A newer deprecated build is no update; a newer current one is, once.
+	if _, err := f.pool.Exec(ctx, `
+		INSERT INTO templates (id, version, name, flavour, status, vmid, built_at)
+		SELECT id, 'newer', name, flavour, 'deprecated', vmid + 1, now() + interval '1 day' FROM templates`); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Pass(ctx); err != nil || count() != 0 {
+		t.Fatalf("newer but deprecated: %d notices, %v", count(), err)
+	}
+	if _, err := f.pool.Exec(ctx, "UPDATE templates SET status = 'current' WHERE version = 'newer'"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if count() != 1 {
+		t.Errorf("%d update notices, want 1", count())
+	}
+}

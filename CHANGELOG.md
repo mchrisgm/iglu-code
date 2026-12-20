@@ -378,3 +378,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   flavours; blocking a template's newest version sends new igloos to the one before it.
 - Igloo cards show "Update available" when a newer current template version exists, and
   warn when their version is blocked and when they will be stopped.
+- Owners get an `igloo.update_available` notice, once per version, when a newer current
+  version of their igloo's template exists.

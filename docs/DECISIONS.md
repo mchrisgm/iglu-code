@@ -4423,3 +4423,12 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   (`igloo.template_blocked`, from the reconcile loop). The "update available" notice is
   slice 13e3: owners are told when a newer version becomes current.
 
+## D-407: the "update available" notice (§12.7, §22)
+
+- **Sent by the reconcile loop, not by the status change.** A version becomes current
+  by registration or by an admin's status change; the loop sees both, within a minute,
+  and covers stopped igloos too (one query per pass, outside the per-igloo workers).
+- **Once per igloo and version** (`SendOnce` key `igloo:ID/update:VERSION`): a second
+  newer version sends a second notice; nothing repeats.
+- **Info, and mutable.** It asks nothing urgent of the owner, unlike the blocked notice.
+
