@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 3d, admin pages for registries and profiles with the file preview (§9.1, §9.2).
+**Next task:** P1 row 3e, CA bundles, test connection, locked settings and their drift check (§9.1, §9.3).
 
 ## Open pull requests
 
-- Row 3d1: the package registries pages (§9.1).
+- Row 3d2: the registry profiles pages, with the file preview (§9.2).
 
 ## Merged pull requests
 
@@ -172,6 +172,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#175](https://github.com/mchrisgm/iglu-code/pull/175) Profile names in the new-igloo dialog, profile hosts in the egress allowlist (§9.2, §9.4).
 - [#176](https://github.com/mchrisgm/iglu-code/pull/176) The files profiles write, rendered on the server, with an admin preview (§9.2, §9.3).
 - [#177](https://github.com/mchrisgm/iglu-code/pull/177) The agent writes the package files and keeps them current (§9.3).
+- [#179](https://github.com/mchrisgm/iglu-code/pull/179) The package registries pages (§9.1).
 
 ## P0 order of work
 
@@ -388,8 +389,8 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 3c1 | The files rendered on the server, and their admin preview | §9.2, §9.3 | done (#176) |
 | 3c2 | The agent writes and removes the files, kept current at reconcile | §9.3 | done (#177) |
 | 3d | Admin pages for registries and profiles, with the file preview (D-166) | §9.1, §9.2 | in progress |
-| 3d1 | The package registries pages | §9.1 | in review |
-| 3d2 | The registry profiles pages, with the file preview | §9.2 | |
+| 3d1 | The package registries pages | §9.1 | done (#179) |
+| 3d2 | The registry profiles pages, with the file preview | §9.2 | in review |
 | 3e | CA bundles, test connection, locked settings and their drift check | §9.1, §9.3 | |
 | 4 | Key Vault secrets and personal secrets | §12.10 | |
 | 5 | The credential broker | §10 | |
@@ -419,7 +420,12 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 22 | Iglu VS Code extension and JupyterLab sidebar | §12.20 | |
 | 23 | Firm code-quality hooks | §12.21 | |
 | 24 | LAN hosting with web names (not the CLI) | §24 | |
-| 25 | Metrics and per-igloo graphs | §19.1–19.4 | |
+| 25 | Metrics and per-igloo graphs | §19.1–19.4 | in progress (D-300) |
+| 25a | `GET /metrics` behind `METRICS_TOKEN` or `METRICS_ALLOW_CIDRS`; igloos by status and template, agent versions, queue length, worker last run | §19.2 | in review |
+| 25b | Counters and histograms of what exists: provision steps, queue wait, egress, reconcile, sign-ins, external systems. Metrics of later rows arrive with those rows | §19.2 | |
+| 25c | Per-igloo graph data: Proxmox `rrddata` proxied and cached 60 s, disk usage per path, event timeline; mock series | §19.3, §30 | |
+| 25d | The igloo page's charts (in-house SVG), hour, day and week | §19.3 | |
+| 25e | `deploy/grafana/iglu-dashboard.json`, `deploy/prometheus/alerts.yml`, log fields | §19.4 | |
 | 26 | The live operations console | §19.5 | |
 | 27 | The status page | §19.6 | |
 | 28 | Privacy and retention tooling | §21.1 | |

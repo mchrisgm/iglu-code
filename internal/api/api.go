@@ -47,6 +47,10 @@ type Config struct {
 	Checks map[string]Check
 	// Workers holds the background workers' heartbeats, for System status.
 	Workers *workers.Monitor
+	// Metrics serves the Prometheus metrics to callers MetricsAccess admits
+	// (spec §19.2). Nil serves none.
+	Metrics       http.Handler
+	MetricsAccess MetricsAccess
 	// TrustedProxies returns the current system.trusted_proxy_cidrs setting.
 	// It is called on every request; nil means no proxy is trusted.
 	TrustedProxies func() []netip.Prefix
@@ -112,6 +116,8 @@ type Config struct {
 type Server struct {
 	checks         map[string]Check
 	workers        *workers.Monitor
+	metrics        http.Handler
+	metricsAccess  MetricsAccess
 	trustedProxies func() []netip.Prefix
 	limiter        *rateLimiter
 	ui             fs.FS
@@ -154,6 +160,8 @@ func New(cfg Config) *Server {
 		trustedProxies: cfg.TrustedProxies,
 		limiter:        newRateLimiter(globalRatePerMinute),
 		ui:             cfg.UI,
+		metrics:        cfg.Metrics,
+		metricsAccess:  cfg.MetricsAccess,
 		identity:       cfg.Identity,
 		roles:          cfg.Roles,
 		settings:       cfg.Settings,

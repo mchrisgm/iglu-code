@@ -30,7 +30,8 @@ A registry that a profile uses, as an entry or an npm scope, cannot be deleted.
 
 A profile says which registries each package manager uses, in order, and with which
 options. Policies give profiles through **Package profiles**
-(`packages.package_profiles`). Manage them with `/api/admin/package-profiles`, with
+(`packages.package_profiles`). Manage them in **Admin → Registry profiles**, or with
+`/api/admin/package-profiles`, with
 the same permissions as registries. Changes are audited as `package_profile.create`,
 `.change` or `.delete`. A profile that a policy or an igloo names cannot be deleted.
 
@@ -54,7 +55,9 @@ shell variables.
 
 ## The files a profile writes
 
-`GET /api/admin/package-profiles/{id}/files` shows exactly the files an igloo with
+A profile's page in **Admin → Registry profiles** ends with **Files this profile
+writes**: the saved profile's files, as text. The same list comes from
+`GET /api/admin/package-profiles/{id}/files`, which shows exactly the files an igloo with
 that profile gets, with the same read permission as the profile. Each starts with
 `Managed by Iglu, profile <name> v<version>. Edits will be overwritten.` Only
 enabled registries are written. With several profiles, registries are taken in

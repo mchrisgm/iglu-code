@@ -36,6 +36,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/internalapi"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
@@ -190,6 +191,8 @@ type config struct {
 	// egress proxy (spec §7.5).
 	egressMaxConns       int
 	egressBytesPerSecond float64
+	// metrics says who may read /metrics (spec §19.2).
+	metrics api.MetricsAccess
 }
 
 // loadConfig reads the bootstrap configuration and returns every problem with
@@ -293,7 +296,44 @@ func loadConfig(getenv func(string) string) (config, []string) {
 			cfg.egressMaxConns = n
 		}
 	}
+	cfg.metrics.Token = getenv("METRICS_TOKEN")
+	if t := cfg.metrics.Token; t != "" && len(t) < 32 {
+		problems = append(problems, "METRICS_TOKEN must be at least 32 characters (make one with: openssl rand -hex 32)")
+	}
+	for _, raw := range strings.Split(getenv("METRICS_ALLOW_CIDRS"), ",") {
+		if raw = strings.TrimSpace(raw); raw == "" {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(raw)
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("METRICS_ALLOW_CIDRS: %q is not an address range such as 10.0.5.0/24 (separate several with commas)", raw))
+			continue
+		}
+		cfg.metrics.Allow = append(cfg.metrics.Allow, prefix.Masked())
+	}
+	if cfg.mock && cfg.metrics.Token == "" && cfg.metrics.Allow == nil {
+		// So `make demo` shows /metrics on the machine it runs on.
+		cfg.metrics.Allow = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}
+	}
 	return cfg, problems
+}
+
+// metricsState reads what the /metrics gauges show (spec §19.2).
+func metricsState(records *igloos.Service, monitor *workers.Monitor) func(context.Context) (metrics.State, error) {
+	return func(ctx context.Context) (metrics.State, error) {
+		var state metrics.State
+		if records != nil {
+			var err error
+			if state, err = records.Counts(ctx); err != nil {
+				return state, err
+			}
+		}
+		state.Workers = map[string]time.Time{}
+		for _, w := range monitor.List() {
+			state.Workers[w.Name] = w.OkAt
+		}
+		return state, nil
+	}
 }
 
 func main() {
@@ -671,6 +711,8 @@ func run(ctx context.Context) error {
 	app := api.New(api.Config{
 		Checks:         checks,
 		Workers:        monitor,
+		Metrics:        metrics.New(metricsState(iglooRecords, monitor)).Handler(),
+		MetricsAccess:  cfg.metrics,
 		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
 		UI:             webui.Files(),
 		Identity:       sessions,
