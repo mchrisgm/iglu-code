@@ -4283,6 +4283,12 @@ with §18 (P2), which is what it serves.
   202 with the igloo, 409 unless running), with the same permission and
   `Idempotency-Key` handling as the other igloo actions; it does not move the igloo
   through a transitional status because nothing in it stops.
+- **4c2, the picker**: `GET /api/igloos/choices` adds `secrets`, the catalogue entries
+  the person's patterns match (id, name, description; never the vault name or the
+  variable). The dialog offers those in place of the raw patterns. Mock mode's
+  Analyst-Notebook policy grants `market-*`, so analysts see two of the three seed
+  entries. The card shows Refresh secrets only on a running igloo whose settings
+  choose at least one secret.
 
 ## D-200: Migrations may land out of number order (§15.4, §27)
 

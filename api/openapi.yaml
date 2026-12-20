@@ -6098,8 +6098,15 @@ components:
           additionalProperties: true
     IglooChoices:
       type: object
-      required: [categories, fields, templates, egress_sets, package_profiles, counts]
+      required: [categories, fields, templates, egress_sets, package_profiles, secrets, counts]
       properties:
+        secrets:
+          type: array
+          description: |
+            The catalogue secrets the person may give an igloo, by name: the
+            entries their `secrets.secret_names` patterns match (spec §12.10).
+          items:
+            $ref: "#/components/schemas/SecretChoice"
         package_profiles:
           type: array
           description: The registry profiles the person may give an igloo, by name (spec §9.2).
@@ -6137,6 +6144,16 @@ components:
             max_running:
               type: integer
     EgressSetChoice:
+      type: object
+      required: [id, name, description]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+    SecretChoice:
       type: object
       required: [id, name, description]
       properties:

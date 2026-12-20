@@ -1907,7 +1907,11 @@ type IglooChoices struct {
 
 	// PackageProfiles The registry profiles the person may give an igloo, by name (spec §9.2).
 	PackageProfiles []PackageProfileChoice `json:"package_profiles"`
-	Templates       []TemplateChoice       `json:"templates"`
+
+	// Secrets The catalogue secrets the person may give an igloo, by name: the
+	// entries their `secrets.secret_names` patterns match (spec §12.10).
+	Secrets   []SecretChoice   `json:"secrets"`
+	Templates []TemplateChoice `json:"templates"`
 }
 
 // IglooGraphs defines model for IglooGraphs.
@@ -2589,6 +2593,13 @@ type SavePoint struct {
 
 // SavePointKind defines model for SavePoint.Kind.
 type SavePointKind string
+
+// SecretChoice defines model for SecretChoice.
+type SecretChoice struct {
+	Description string `json:"description"`
+	Id          string `json:"id"`
+	Name        string `json:"name"`
+}
 
 // SecretClassification defines model for SecretClassification.
 type SecretClassification string

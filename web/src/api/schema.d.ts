@@ -3420,6 +3420,11 @@ export interface components {
             };
         };
         IglooChoices: {
+            /**
+             * @description The catalogue secrets the person may give an igloo, by name: the
+             *     entries their `secrets.secret_names` patterns match (spec §12.10).
+             */
+            secrets: components["schemas"]["SecretChoice"][];
             /** @description The registry profiles the person may give an igloo, by name (spec §9.2). */
             package_profiles: components["schemas"]["PackageProfileChoice"][];
             /** @description The egress sets the person may give an igloo, by name (spec §7.6). */
@@ -3437,6 +3442,11 @@ export interface components {
             };
         };
         EgressSetChoice: {
+            id: string;
+            name: string;
+            description: string;
+        };
+        SecretChoice: {
             id: string;
             name: string;
             description: string;
