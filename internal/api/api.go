@@ -26,6 +26,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/workers"
@@ -75,6 +76,8 @@ type Config struct {
 	Registries *packages.Registries
 	// CABundles reads and changes the CA bundle catalogue (§9.1).
 	CABundles *packages.CABundles
+	// SecretsCatalog reads and changes the secrets catalogue (§12.10).
+	SecretsCatalog *secrets.Catalog
 	// Profiles reads and changes registry profiles (§9.2).
 	Profiles *packages.Profiles
 	// Overrides reads and changes user overrides (spec §5.1).
@@ -133,6 +136,7 @@ type Server struct {
 	egressSets     *egress.Sets
 	registries     *packages.Registries
 	caBundles      *packages.CABundles
+	secretsCatalog *secrets.Catalog
 	profiles       *packages.Profiles
 	overrides      *overrides.Service
 	changes        *changes.Service
@@ -173,6 +177,7 @@ func New(cfg Config) *Server {
 		egressSets:     cfg.EgressSets,
 		registries:     cfg.Registries,
 		caBundles:      cfg.CABundles,
+		secretsCatalog: cfg.SecretsCatalog,
 		profiles:       cfg.Profiles,
 		overrides:      cfg.Overrides,
 		changes:        cfg.Changes,
