@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
@@ -88,6 +89,8 @@ func TestAGroupReviewAsksItsOwnersAndRemovesAtClose(t *testing.T) {
 
 	s := New(pool)
 	s.Now = func() time.Time { return day0 }
+	log := &events{}
+	s.Audit = log
 	c, err := s.Create(ctx, Draft{Name: "Quants Q1", GroupIDs: []string{group}, ReviewerRule: "group_owners", Cadence: "one_off",
 		StartAt: day0, DueAt: day0.AddDate(0, 0, 14), AutoAction: "keep"}, olga)
 	if err != nil {
@@ -165,6 +168,30 @@ func TestAGroupReviewAsksItsOwnersAndRemovesAtClose(t *testing.T) {
 	if after.Status != "closed" || after.Decided != 3 || after.Removed != 1 {
 		t.Fatalf("closed campaign = %+v", after)
 	}
+	closing := log.find("access_review.close")
+	if closing.Details["completion_percent"] != 33 || closing.Details["removed"] != 1 || closing.Details["auto_decided"] != 2 {
+		t.Fatalf("the close event keeps the report's summary: %+v", closing.Details)
+	}
+	if overdue, _ := closing.Details["overdue_reviewers"].([]OverdueReviewer); len(overdue) == 0 {
+		t.Fatalf("the close event names who left items unanswered: %+v", closing.Details)
+	}
+}
+
+// events keeps what the service audits.
+type events struct{ all []audit.Event }
+
+func (e *events) Write(_ context.Context, es ...audit.Event) error {
+	e.all = append(e.all, es...)
+	return nil
+}
+
+func (e *events) find(action string) audit.Event {
+	for _, ev := range e.all {
+		if ev.Action == action {
+			return ev
+		}
+	}
+	return audit.Event{}
 }
 
 func TestAReviewOfEverythingCoversOverridesGrantsAndRoles(t *testing.T) {

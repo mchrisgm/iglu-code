@@ -4977,3 +4977,25 @@ Slice 7g2, on top of D-211.
   partial failure never hides which items were saved.
 - **Delegate** is offered for group memberships and lists the group's other
   owners, the only people the server accepts.
+
+## D-213: The access review report (§13.3)
+
+Slice 7g3, on top of D-212.
+
+- **Completion counts what a person answered.** Items that followed the review's
+  rule at the close are decided but not answered, so a review nobody touched reads
+  0%, not 100%. Members through a linked group are left out: nobody decides them.
+- **Overdue reviewers** are those with items unanswered once the due date has
+  passed (or the review closed). An item left to a pool is listed under the
+  pool's name (Helpdesk, Admins), since nobody in particular owned it.
+- **CSV is one row per item** with an `overdue` column, so it filters in a
+  spreadsheet; the summary is in the printable page. Cells starting with a
+  formula character are prefixed with `'`, as in the audit export.
+- **"PDF-ready HTML"** is a self-contained page with print CSS (`@page` A4) that
+  any browser prints or saves as PDF; no PDF library on the server. It is served
+  as an attachment, so it never renders on Iglu's origin, and `html/template`
+  escapes every name and reason.
+- **"Kept with the audit log"**: the close event `access_review.close` carries the
+  summary (counts, completion, overdue reviewers), so it lives as long as the
+  audit log and sits in its hash chain. The full report can be made again from
+  the items at any time. Downloading a report is audited as `access_review.report`.

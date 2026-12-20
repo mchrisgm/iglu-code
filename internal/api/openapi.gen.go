@@ -1146,6 +1146,24 @@ func (e VersionedKind) Valid() bool {
 	}
 }
 
+// Defines values for GetAccessReviewReportParamsFormat.
+const (
+	GetAccessReviewReportParamsFormatCsv  GetAccessReviewReportParamsFormat = "csv"
+	GetAccessReviewReportParamsFormatHtml GetAccessReviewReportParamsFormat = "html"
+)
+
+// Valid indicates whether the value is a known member of the GetAccessReviewReportParamsFormat enum.
+func (e GetAccessReviewReportParamsFormat) Valid() bool {
+	switch e {
+	case GetAccessReviewReportParamsFormatCsv:
+		return true
+	case GetAccessReviewReportParamsFormatHtml:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListAuditEventsParamsOutcome.
 const (
 	ListAuditEventsParamsOutcomeDenied  ListAuditEventsParamsOutcome = "denied"
@@ -3582,6 +3600,14 @@ type DecideAccessRequestJSONBody struct {
 	Note *string `json:"note,omitempty"`
 }
 
+// GetAccessReviewReportParams defines parameters for GetAccessReviewReport.
+type GetAccessReviewReportParams struct {
+	Format GetAccessReviewReportParamsFormat `form:"format" json:"format"`
+}
+
+// GetAccessReviewReportParamsFormat defines parameters for GetAccessReviewReport.
+type GetAccessReviewReportParamsFormat string
+
 // ListAuditEventsParams defines parameters for ListAuditEvents.
 type ListAuditEventsParams struct {
 	// Actor The user ID of the person who acted.
@@ -5017,6 +5043,9 @@ type ServerInterface interface {
 	// GetAccessReview One access review with all its items.
 	// (GET /api/admin/access-reviews/{id})
 	GetAccessReview(w http.ResponseWriter, r *http.Request, id AccessReviewId)
+	// GetAccessReviewReport An access review's report, as a file.
+	// (GET /api/admin/access-reviews/{id}/report)
+	GetAccessReviewReport(w http.ResponseWriter, r *http.Request, id AccessReviewId, params GetAccessReviewReportParams)
 	// ListAdmins The admin directory: everyone who holds a role, and how.
 	// (GET /api/admin/admins)
 	ListAdmins(w http.ResponseWriter, r *http.Request)
@@ -5581,6 +5610,48 @@ func (siw *ServerInterfaceWrapper) GetAccessReview(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAccessReview(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAccessReviewReport operation middleware
+func (siw *ServerInterfaceWrapper) GetAccessReviewReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id AccessReviewId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAccessReviewReportParams
+
+	// ------------- Required query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAccessReviewReport(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -11783,6 +11854,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/access-reviews", wrapper.ListAccessReviews)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/access-reviews", wrapper.CreateAccessReview)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/access-reviews/{id}", wrapper.GetAccessReview)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/access-reviews/{id}/report", wrapper.GetAccessReviewReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/templates", wrapper.ListTemplates)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/templates/{template}/versions/{version}/status", wrapper.SetTemplateStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/overrides", wrapper.ListOverrides)
@@ -12116,6 +12188,135 @@ func (response GetAccessReview403JSONResponse) VisitGetAccessReviewResponse(w ht
 type GetAccessReview404JSONResponse Error
 
 func (response GetAccessReview404JSONResponse) VisitGetAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccessReviewReportRequestObject struct {
+	Id     AccessReviewId `json:"id"`
+	Params GetAccessReviewReportParams
+}
+
+type GetAccessReviewReportResponseObject interface {
+	VisitGetAccessReviewReportResponse(w http.ResponseWriter) error
+}
+
+type GetAccessReviewReport200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type GetAccessReviewReport200TextcsvResponse struct {
+	Body          io.Reader
+	Headers       GetAccessReviewReport200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetAccessReviewReport200TextcsvResponse) VisitGetAccessReviewReportResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetAccessReviewReport200TexthtmlResponse struct {
+	Body          io.Reader
+	Headers       GetAccessReviewReport200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetAccessReviewReport200TexthtmlResponse) VisitGetAccessReviewReportResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/html")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetAccessReviewReport400JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAccessReviewReport400JSONResponse) VisitGetAccessReviewReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccessReviewReport401JSONResponse Error
+
+func (response GetAccessReviewReport401JSONResponse) VisitGetAccessReviewReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccessReviewReport403JSONResponse Error
+
+func (response GetAccessReviewReport403JSONResponse) VisitGetAccessReviewReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccessReviewReport404JSONResponse Error
+
+func (response GetAccessReviewReport404JSONResponse) VisitGetAccessReviewReportResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -23192,6 +23393,9 @@ type StrictServerInterface interface {
 	// GetAccessReview One access review with all its items.
 	// (GET /api/admin/access-reviews/{id})
 	GetAccessReview(ctx context.Context, request GetAccessReviewRequestObject) (GetAccessReviewResponseObject, error)
+	// GetAccessReviewReport An access review's report, as a file.
+	// (GET /api/admin/access-reviews/{id}/report)
+	GetAccessReviewReport(ctx context.Context, request GetAccessReviewReportRequestObject) (GetAccessReviewReportResponseObject, error)
 	// ListAdmins The admin directory: everyone who holds a role, and how.
 	// (GET /api/admin/admins)
 	ListAdmins(ctx context.Context, request ListAdminsRequestObject) (ListAdminsResponseObject, error)
@@ -23835,6 +24039,33 @@ func (sh *strictHandler) GetAccessReview(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAccessReviewResponseObject); ok {
 		if err := validResponse.VisitGetAccessReviewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAccessReviewReport operation middleware
+func (sh *strictHandler) GetAccessReviewReport(w http.ResponseWriter, r *http.Request, id AccessReviewId, params GetAccessReviewReportParams) {
+	var request GetAccessReviewReportRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAccessReviewReport(ctx, request.(GetAccessReviewReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAccessReviewReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAccessReviewReportResponseObject); ok {
+		if err := validResponse.VisitGetAccessReviewReportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -428,7 +428,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 7g | Access reviews: campaigns, items, the reviewer page, outcomes, reminders and reports | §13.3 | in progress (D-211) |
 | 7g1 | Campaigns, items, reviewer rules, decisions, removals at close or at once, the recurring schedule and reminders, API (D-211) | §13.3 | in review |
 | 7g2 | "My reviews" and the Access reviews admin page: context per item (last sign-in, last igloo use, what the group gives), filters, bulk actions, progress (D-212) | §13.3, §28 | in review |
-| 7g3 | Campaign report (completion, removals, overdue reviewers) as CSV and HTML, kept with the audit log | §13.3 | |
+| 7g3 | Campaign report (completion, removals, overdue reviewers) as CSV and HTML, kept with the audit log (D-213) | §13.3 | in review |
 | 8 | Configuration export and import (not config-as-code) | §13.4 | |
 | 9 | Information barriers | §5.9 | |
 | 10 | Pooled team quotas | §5.8 | |

@@ -110,9 +110,10 @@ var adminOperations = map[string]roles.Permission{
 	"GetObjectVersion":      "policies.read",
 	"RollBackObjectVersion": "policies.read",
 
-	"ListAccessReviews":  "reviews.manage",
-	"CreateAccessReview": "reviews.manage",
-	"GetAccessReview":    "reviews.manage",
+	"ListAccessReviews":     "reviews.manage",
+	"CreateAccessReview":    "reviews.manage",
+	"GetAccessReview":       "reviews.manage",
+	"GetAccessReviewReport": "reviews.manage",
 
 	// Policy editors choose egress sets, which hold only domain names.
 	"ListEgressSets":  "policies.read",

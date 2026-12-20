@@ -4798,6 +4798,49 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/admin/access-reviews/{id}/report:
+    get:
+      operationId: getAccessReviewReport
+      summary: An access review's report, as a file.
+      description: |
+        Needs `reviews.manage`. Completion (items a person answered out of
+        those to decide), removals and reviewers with items still unanswered
+        past the due date, then every item. `csv` has one row per item for a
+        spreadsheet; `html` is a page to print or save as PDF. The same
+        summary goes into the audit log when the review closes.
+      tags: [access-reviews]
+      parameters:
+        - $ref: "#/components/parameters/AccessReviewId"
+        - name: format
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [csv, html]
+      responses:
+        "200":
+          description: The report, as a file to save.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+            text/html:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/templates:
     get:
       operationId: listTemplates

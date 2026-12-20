@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -71,11 +72,28 @@ func TestAnOwnerReviewsTheirGroupThroughTheAPI(t *testing.T) {
 	if got.Review.Decided != 1 || got.Review.Removed != 1 || got.Items[0].Decision == nil || *got.Items[0].Decision != "remove" {
 		t.Fatalf("after the decision = %+v", got)
 	}
+	report := "/api/admin/access-reviews/" + review.Id.String() + "/report?format="
+	if rec := call(s, http.MethodGet, report+"csv", dave); rec.Code != http.StatusForbidden {
+		t.Fatalf("a report for someone without reviews.manage = %d", rec.Code)
+	}
+	if rec := call(s, http.MethodGet, report+"pdf", frank); rec.Code != http.StatusBadRequest {
+		t.Fatalf("an unknown report format = %d", rec.Code)
+	}
+	rec = call(s, http.MethodGet, report+"csv", frank)
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), "subject_type,group,person,") ||
+		!strings.Contains(rec.Body.String(), "membership,Desk,Nina Nash,Dave Diaz,remove,Dave Diaz,") {
+		t.Fatalf("csv report = %d %s", rec.Code, rec.Body)
+	}
+	rec = call(s, http.MethodGet, report+"html", frank)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "100% (1 of 1)") ||
+		!strings.Contains(rec.Body.String(), "Moved to another desk") || !strings.Contains(rec.Header().Get("Content-Disposition"), ".html") {
+		t.Fatalf("html report = %d %s", rec.Code, rec.Body)
+	}
 	var events int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action IN ('access_review.create', 'access_review.decide', 'access_review.start')`).Scan(&events); err != nil {
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action IN ('access_review.create', 'access_review.decide', 'access_review.start', 'access_review.report')`).Scan(&events); err != nil {
 		t.Fatal(err)
 	}
-	if events != 2 { // the start is the service's, which has no audit log in this test server
-		t.Fatalf("audited %d create and decide events", events)
+	if events != 4 { // the start is the service's, which has no audit log in this test server
+		t.Fatalf("audited %d create, decide and report events", events)
 	}
 }

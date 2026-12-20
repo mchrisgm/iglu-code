@@ -176,6 +176,13 @@ when **Access review removals take effect at once**
 review's rule: keep or remove. Reminders go out 7, 3 and 1 day before the due
 date. Every decision, removal and close is in the audit log.
 
+Each review's page has a report: **Report (CSV)**, one row per item for a
+spreadsheet, and **Report to print**, a page to print or save as PDF with the
+completion rate (items a person answered out of those to decide), the
+removals, and reviewers with items still unanswered past the due date
+(`GET /api/admin/access-reviews/{id}/report?format=csv|html`). The same
+summary goes into the audit log when the review closes.
+
 A removal that cannot take effect, such as a role assignment the admin minimum
 protects, stays on the item with the reason. Reviews are not themselves change
 requests: the reviewers' decisions are the second look.

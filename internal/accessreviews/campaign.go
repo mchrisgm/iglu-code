@@ -241,8 +241,17 @@ func (s *Service) Close(ctx context.Context, id string) error {
 	for _, item := range removals {
 		s.apply(ctx, item, idOf(c.CreatedBy))
 	}
-	s.record(ctx, audit.Event{Action: "access_review.close", TargetType: "access_review", TargetID: id, Outcome: audit.Success,
-		Details: map[string]any{"removals": len(removals), "auto_action": c.AutoActionOnNoResponse}})
+	// The report's summary is kept with the audit log (§13.3).
+	details := map[string]any{"removals": len(removals), "auto_action": c.AutoActionOnNoResponse}
+	if items, err := s.Items(ctx, id); err != nil {
+		slog.ErrorContext(ctx, "access review summary not recorded", "event", "access_review.summary_failed", "review_id", id, "error", err.Error())
+	} else {
+		sum := Summarize(Campaign{DueAt: c.DueAt.Time, Status: "closed"}, items, s.now())
+		details["to_decide"], details["answered"], details["completion_percent"] = sum.ToDecide, sum.Answered, sum.CompletionPercent()
+		details["auto_decided"], details["kept"], details["removed"] = sum.AutoDecided, sum.Kept, sum.Removed
+		details["applied"], details["failed"], details["overdue_reviewers"] = sum.Applied, sum.Failed, sum.Overdue
+	}
+	s.record(ctx, audit.Event{Action: "access_review.close", TargetType: "access_review", TargetID: id, Outcome: audit.Success, Details: details})
 	return nil
 }
 

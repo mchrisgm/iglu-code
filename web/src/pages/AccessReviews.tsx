@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Group, type Person } from '../api/client'
-import { Button, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, ButtonLink, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { FindPerson } from './GiveRole'
 import { cadenceWords, decisionWords, draftFrom, draftProblems, howWords, ruleWords, statusWords, type AccessReview, type ReviewItem } from './reviewView'
 import './shell.css'
@@ -275,9 +275,19 @@ function ReviewDetail({ review: r, items }: { review: AccessReview; items: Revie
         <span>{r.group_ids ? `${r.group_ids.length} group${r.group_ids.length === 1 ? '' : 's'}` : 'Everything'}</span>
       </div>
       {r.status !== 'scheduled' && (
-        <p>
-          {r.decided} of {r.items} decided, {r.removed} removed.
-        </p>
+        <>
+          <p>
+            {r.decided} of {r.items} decided, {r.removed} removed.
+          </p>
+          <div className="reviews__report" data-tour="access-review-report">
+            <ButtonLink href={`/api/admin/access-reviews/${r.id}/report?format=csv`} download>
+              Report (CSV)
+            </ButtonLink>
+            <ButtonLink href={`/api/admin/access-reviews/${r.id}/report?format=html`} download>
+              Report to print
+            </ButtonLink>
+          </div>
+        </>
       )}
       {items.length === 0 ? (
         <EmptyState title={r.status === 'scheduled' ? 'Not started yet' : 'Nothing to review'}>
