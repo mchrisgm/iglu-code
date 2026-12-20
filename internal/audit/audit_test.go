@@ -306,3 +306,32 @@ func TestFiltersNarrowTheLogAndExportWalksItAll(t *testing.T) {
 		t.Errorf("each = %v", walked)
 	}
 }
+
+// An event written under a caller's transaction (store.WithTx) shares its
+// fate, so an approved change and its events commit together (spec §13.1).
+func TestWriteJoinsACallersTransaction(t *testing.T) {
+	l, pool := newLog(t)
+	ctx := context.Background()
+	anna := person(t, pool, "Anna Ash")
+	for _, commit := range []bool{false, true} {
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := l.Write(store.WithTx(ctx, tx), login(anna)); err != nil {
+			t.Fatal(err)
+		}
+		want := int64(0)
+		if commit {
+			err, want = tx.Commit(ctx), 1
+		} else {
+			err = tx.Rollback(ctx)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v := verify(t, l); v.Checked != want || v.BrokenAt != 0 {
+			t.Errorf("commit %v: verify = %+v, want %d checked, whole", commit, v, want)
+		}
+	}
+}
