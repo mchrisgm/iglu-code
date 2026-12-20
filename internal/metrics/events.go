@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	dto "github.com/prometheus/client_model/go"
 )
 
 // The counters and histograms below are counted where things happen, by the
@@ -99,4 +100,32 @@ func (t Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 		externalErrors.WithLabelValues(system).Inc()
 	}
 	return resp, err
+}
+
+// Sum is the sum of a collector's counters and gauges, plus the number of
+// observations in its histograms, over the series whose labels include
+// every name=value pair in labels. The live console reads the egress
+// denials from it (spec §19.5).
+func Sum(c prometheus.Collector, labels ...string) float64 {
+	ch := make(chan prometheus.Metric)
+	go func() { c.Collect(ch); close(ch) }()
+	var total float64
+series:
+	for m := range ch {
+		var out dto.Metric
+		if m.Write(&out) != nil {
+			continue // only a broken collector fails, and none of ours is
+		}
+		for i := 0; i+1 < len(labels); i += 2 {
+			found := false
+			for _, l := range out.GetLabel() {
+				found = found || l.GetName() == labels[i] && l.GetValue() == labels[i+1]
+			}
+			if !found {
+				continue series
+			}
+		}
+		total += out.GetCounter().GetValue() + out.GetGauge().GetValue() + float64(out.GetHistogram().GetSampleCount())
+	}
+	return total
 }
