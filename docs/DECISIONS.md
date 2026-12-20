@@ -4127,6 +4127,28 @@ with §18 (P2), which is what it serves.
 - **The file preview shows the saved profile**, not the draft, because it is the
   server's rendering (D-165). It reloads after each save.
 
+## D-167: CA bundles (§9.1)
+
+- **3e splits in six**: 3e1 the bundle catalogue and a registry's bundle; 3e2 the
+  agent installs bundles and points tools at them; 3e3 the pages; 3e4 test connection;
+  3e5 the apt signing key; 3e6 locked settings and their drift check.
+- **A bundle is a catalogue row of its own** (`ca_bundles`, as §27 lists it), with a
+  slug id like registries, so data sources (§8) can point at the same bundles later.
+  `package_registries.ca_bundle_name` is a nullable foreign key to it, so a bundle a
+  registry points at cannot be deleted and a registry cannot name a missing one.
+- **The spec names no permission for bundles.** Settings group 10 puts them with
+  registries and profiles, so they take `catalog.registries.manage` to change and
+  `policies.read` to read.
+- **Only certificates go in.** Every PEM block must be a `CERTIFICATE` that parses;
+  a key or any other block is refused, as is text that is not PEM. Iglu keeps the
+  certificates re-encoded, without comments, so what igloos install is exactly what
+  was checked. The 64 KB limit is on what is uploaded.
+- **Not refused**: a certificate that is expired or does not say it is a CA. Firms
+  pin self-signed server certificates, and an expired one is the admin's to replace;
+  the API returns each certificate's subject, issuer, dates, fingerprint and CA flag
+  so the page can show both.
+- **The audit record holds fingerprints**, not the PEM.
+
 ## D-200: Migrations may land out of number order (§15.4, §27)
 
 P1 rows are now built side by side in separate threads. Each takes its migration

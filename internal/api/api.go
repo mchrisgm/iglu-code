@@ -72,6 +72,8 @@ type Config struct {
 	EgressSets *egress.Sets
 	// Registries reads and changes the package registry catalogue (§9.1).
 	Registries *packages.Registries
+	// CABundles reads and changes the CA bundle catalogue (§9.1).
+	CABundles *packages.CABundles
 	// Profiles reads and changes registry profiles (§9.2).
 	Profiles *packages.Profiles
 	// Overrides reads and changes user overrides (spec §5.1).
@@ -126,6 +128,7 @@ type Server struct {
 	policies       *policies.Service
 	egressSets     *egress.Sets
 	registries     *packages.Registries
+	caBundles      *packages.CABundles
 	profiles       *packages.Profiles
 	overrides      *overrides.Service
 	accessRequests *accessrequests.Service
@@ -164,6 +167,7 @@ func New(cfg Config) *Server {
 		policies:       cfg.Policies,
 		egressSets:     cfg.EgressSets,
 		registries:     cfg.Registries,
+		caBundles:      cfg.CABundles,
 		profiles:       cfg.Profiles,
 		overrides:      cfg.Overrides,
 		accessRequests: cfg.AccessRequests,

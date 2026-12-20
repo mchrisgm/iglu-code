@@ -2848,6 +2848,160 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/admin/ca-bundles:
+    get:
+      operationId: listCABundles
+      summary: List CA bundles.
+      description: |
+        Needs `policies.read` for any part of the organisation. A bundle holds
+        certificates, which are public, and never a key. By name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The bundles.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [bundles]
+                properties:
+                  bundles:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CABundle"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createCABundle
+      summary: Create a CA bundle.
+      description: |
+        Needs `catalog.registries.manage` and a sign-in from the last few
+        minutes. 422 `invalid` names the field in `details.field`; 409
+        `id_taken` or `name_taken` when another bundle has the id or the name.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/CABundleDraft"
+                - type: object
+                  required: [id]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes; registries name the bundle by it.
+      responses:
+        "201":
+          description: The bundle.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CABundle"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/ca-bundles/{bundle}:
+    get:
+      operationId: getCABundle
+      summary: One CA bundle.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: bundle
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The bundle.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CABundle"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: changeCABundle
+      summary: Replace a CA bundle.
+      description: |
+        Needs `catalog.registries.manage` and a sign-in from the last few
+        minutes. 409 `stale` when the bundle changed since `version` was read;
+        422 `invalid` as for create.
+      tags: [admin]
+      parameters:
+        - name: bundle
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/CABundleDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The bundle's version when it was read.
+      responses:
+        "200":
+          description: The bundle after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CABundle"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteCABundle
+      summary: Delete a CA bundle.
+      description: |
+        Needs `catalog.registries.manage` and a sign-in from the last few
+        minutes. 409 `in_use` while a registry points at it.
+      tags: [admin]
+      parameters:
+        - name: bundle
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/package-registries:
     get:
       operationId: listPackageRegistries
@@ -6128,10 +6282,68 @@ components:
       additionalProperties:
         type: object
         additionalProperties: {}
+    CABundle:
+      type: object
+      description: Certificates of private CAs that igloos trust for internal registries (spec §9.1).
+      required: [id, name, pem, certificates, notes, version, updated_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        pem:
+          type: string
+          description: The certificates, PEM-encoded, as Iglu keeps them.
+        certificates:
+          type: array
+          items:
+            $ref: "#/components/schemas/CACertificate"
+        notes:
+          type: string
+        version:
+          type: integer
+        updated_at:
+          type: string
+          format: date-time
+    CACertificate:
+      type: object
+      description: What one certificate in a bundle says about itself.
+      required: [subject, issuer, not_before, not_after, fingerprint, ca]
+      properties:
+        subject:
+          type: string
+        issuer:
+          type: string
+        not_before:
+          type: string
+          format: date-time
+        not_after:
+          type: string
+          format: date-time
+        fingerprint:
+          type: string
+          description: SHA-256 of the certificate, in hex.
+        ca:
+          type: boolean
+          description: The certificate says it may sign others.
+    CABundleDraft:
+      type: object
+      required: [name, pem]
+      properties:
+        name:
+          type: string
+          description: 1 to 100 characters, unique whatever the case.
+        pem:
+          type: string
+          maxLength: 65536
+          description: One or more PEM certificates, at most 64 KB; nothing else, and never a key.
+        notes:
+          type: string
+          maxLength: 2000
     PackageRegistry:
       type: object
       description: A package source igloos use through registry profiles (spec §9.1).
-      required: [id, name, ecosystem, url, host, auth, secret_name, trusted_host, public_upstream, notes, enabled, version, updated_at]
+      required: [id, name, ecosystem, url, host, auth, secret_name, ca_bundle, trusted_host, public_upstream, notes, enabled, version, updated_at]
       properties:
         id:
           type: string
@@ -6149,6 +6361,9 @@ components:
         secret_name:
           type: string
           description: The Key Vault secret holding the credentials; empty with auth `none`.
+        ca_bundle:
+          type: string
+          description: The id of the CA bundle igloos trust for this registry; empty for none.
         trusted_host:
           type: boolean
         public_upstream:
@@ -6179,6 +6394,9 @@ components:
         secret_name:
           type: string
           description: Required unless auth is `none`; letters, digits and dashes.
+        ca_bundle:
+          type: string
+          description: The id of a CA bundle, for a registry whose certificate a private CA signed.
         trusted_host:
           type: boolean
           description: Allows plain http and tells tools to trust the host.
