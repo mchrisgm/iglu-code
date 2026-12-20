@@ -2513,6 +2513,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reviews/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The access review items the signed-in person may decide.
+         * @description Items of open reviews: those assigned to the caller, and those left
+         *     to a permission they hold everywhere (`access_requests.decide` for
+         *     items with no other reviewer, `roles.assign` for role assignments),
+         *     never the caller's own access. Members through a linked Entra group
+         *     or GitHub team come with the groups they review, for information
+         *     (`subject_type` `external_member`). Owning groups and roles count
+         *     only in a session signed in with Microsoft.
+         */
+        get: operations["listMyReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reviews/items/{id}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep, remove or delegate one access review item.
+         * @description A removal takes effect when the review closes, or at once when
+         *     `admins.review_remove_immediately` is on. A decision can change
+         *     until then.
+         *
+         *     403 `own_access`: nobody reviews their own access. 403 `not_yours`:
+         *     the item is someone else's. 404: no such item. 409 `closed`: the
+         *     review is not open. 409 `applied`: the removal took effect.
+         *     409 `informational`: a member through a linked group cannot be
+         *     removed in Iglu. 422 `reason_required`: a removal needs a reason.
+         *     422 `not_owner`: a group's items go to another owner of the group.
+         */
+        post: operations["decideReviewItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/access-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every access review, newest first. */
+        get: operations["listAccessReviews"];
+        put?: never;
+        /**
+         * Schedule an access review.
+         * @description A review whose start has come starts at once: it lists the direct
+         *     members of the groups it covers (all groups when `group_ids` is
+         *     left out), and for a review of everything also user overrides,
+         *     temporary grants and role assignments. A recurring review schedules
+         *     its next run when it starts. 422 `invalid` names what is wrong.
+         */
+        post: operations["createAccessReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/access-reviews/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One access review with all its items. */
+        get: operations["getAccessReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/templates": {
         parameters: {
             query?: never;
@@ -2951,6 +3048,96 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccessReviewDraft: {
+            name: string;
+            /** @description The groups whose direct members are reviewed. Left out, the review covers everything. */
+            group_ids?: string[];
+            /** @enum {string} */
+            reviewer_rule: "group_owners" | "managers" | "named_users";
+            /** @description The reviewers, for `named_users` only. */
+            reviewer_ids?: string[];
+            /** @enum {string} */
+            cadence: "one_off" | "quarterly" | "semiannual" | "annual";
+            /** Format: date-time */
+            start_at: string;
+            /** Format: date-time */
+            due_at: string;
+            /** @enum {string} */
+            auto_action_on_no_response: "keep" | "remove";
+        };
+        AccessReview: components["schemas"]["AccessReviewDraft"] & {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "scheduled" | "open" | "closed";
+            /** Format: uuid */
+            created_by?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            closed_at?: string;
+            /**
+             * Format: uuid
+             * @description The review this one repeats.
+             */
+            previous_id?: string;
+            /** @description Items to decide (members through a linked group are not counted). */
+            items: number;
+            decided: number;
+            removed: number;
+        };
+        AccessReviewItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            review_id: string;
+            review_name: string;
+            /** Format: date-time */
+            due_at: string;
+            /**
+             * @description How the person has the access. `external_member` is for information only.
+             * @enum {string}
+             */
+            subject_type: "membership" | "external_member" | "override" | "grant" | "role_assignment";
+            /** @description The group of a membership, the person of an override, or the grant or role assignment. */
+            subject_id: string;
+            /** Format: uuid */
+            group_id?: string;
+            group_name?: string;
+            /**
+             * Format: uuid
+             * @description Whose access it is; left out for a role given to a group.
+             */
+            user_id?: string;
+            user_name?: string;
+            /** Format: date-time */
+            last_login_at?: string;
+            /** Format: uuid */
+            reviewer_id?: string;
+            reviewer_name?: string;
+            /** @description The permission an item with no reviewer of its own is left to. */
+            reviewer_pool?: string;
+            /** @enum {string} */
+            decision?: "keep" | "remove";
+            reason?: string;
+            /**
+             * Format: uuid
+             * @description Left out for a decision the review's rule made when nobody answered.
+             */
+            decided_by?: string;
+            decider_name?: string;
+            /** Format: date-time */
+            decided_at?: string;
+            /**
+             * Format: date-time
+             * @description When a removal took effect, or was tried.
+             */
+            applied_at?: string;
+            /** @description Why a removal could not take effect. */
+            apply_error?: string;
+        };
         IglooTimeline: {
             events: components["schemas"]["TimelineEvent"][];
             /**
@@ -4666,6 +4853,8 @@ export interface components {
          *     returns the first answer instead of acting again (spec §12.1).
          */
         IdempotencyKey: string;
+        AccessReviewId: string;
+        ReviewItemId: string;
         AccessRequestId: string;
         Provider: components["schemas"]["ProviderID"];
         /** @description A registry key, such as `igloos.max_running_igloos`. */
@@ -8979,6 +9168,148 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listMyReviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The items, by due date and group. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["AccessReviewItem"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    decideReviewItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ReviewItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "keep" | "remove" | "delegate";
+                    reason?: string;
+                    /**
+                     * Format: uuid
+                     * @description The new reviewer, for `delegate`.
+                     */
+                    delegate_to?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The item as decided. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewItem"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listAccessReviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reviews. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        reviews: components["schemas"]["AccessReview"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createAccessReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessReviewDraft"];
+            };
+        };
+        responses: {
+            /** @description The review. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReview"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getAccessReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["AccessReviewId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The review. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        review: components["schemas"]["AccessReview"];
+                        items: components["schemas"]["AccessReviewItem"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listTemplates: {

@@ -53,6 +53,11 @@ changes nothing and records nothing, except a refused sign-in.
 | `change_request.emergency` | change_request | An admin applies a change at once as an emergency, with a reason; the change itself is recorded under its own action. | `kind`, `target`, `operation`, `mode` |
 | `change_request.review` | change_request | A second person reviews an emergency change, or a bootstrap change once bootstrap mode is over. | `kind`, `target`, `operation`, `mode` |
 | `change_request.withdraw` | change_request | Its author takes it back. | `kind`, `target`, `operation`, `mode` |
+| `access_review.create` | access_review | Someone with `reviews.manage` schedules an access review (spec §13.3). | `group_ids` (absent: everything), `reviewer_rule`, `cadence`, `due_at` |
+| `access_review.start` | access_review | A review opens and lists its items; no actor. | |
+| `access_review.decide` | access_review_item | A reviewer keeps, removes or delegates one item. | `review_id`, `decision`, `subject_type`, `subject_id`, `user_id`, `delegated_to` |
+| `access_review.remove` | the item's `subject_type` | A removal takes effect, at the close or at once; `failure` when it could not (the item keeps why). The actor is the reviewer, or none for an unanswered item. | `item_id`, `campaign_id`, `user_id`, `group_id` |
+| `access_review.close` | access_review | A review closes on its due date; unanswered items follow its rule. No actor. | `removals`, `auto_action` |
 | `access_request.create` | access_request | Someone asks for access. | `field`, `value`, `days`, `justification` |
 | `access_request.withdraw` | access_request | They withdraw it. | |
 | `access_request.decide` | access_request | An owner or helpdesk approves or denies it; an approval is the grant. | `status`, `field`, `value`, `days`, `note`, `grant_expires_at` |

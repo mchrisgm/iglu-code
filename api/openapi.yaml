@@ -4524,6 +4524,166 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/reviews/mine:
+    get:
+      operationId: listMyReviews
+      summary: The access review items the signed-in person may decide.
+      description: |
+        Items of open reviews: those assigned to the caller, and those left
+        to a permission they hold everywhere (`access_requests.decide` for
+        items with no other reviewer, `roles.assign` for role assignments),
+        never the caller's own access. Members through a linked Entra group
+        or GitHub team come with the groups they review, for information
+        (`subject_type` `external_member`). Owning groups and roles count
+        only in a session signed in with Microsoft.
+      tags: [access-reviews]
+      responses:
+        "200":
+          description: The items, by due date and group.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AccessReviewItem"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/reviews/items/{id}/decide:
+    post:
+      operationId: decideReviewItem
+      summary: Keep, remove or delegate one access review item.
+      description: |
+        A removal takes effect when the review closes, or at once when
+        `admins.review_remove_immediately` is on. A decision can change
+        until then.
+
+        403 `own_access`: nobody reviews their own access. 403 `not_yours`:
+        the item is someone else's. 404: no such item. 409 `closed`: the
+        review is not open. 409 `applied`: the removal took effect.
+        409 `informational`: a member through a linked group cannot be
+        removed in Iglu. 422 `reason_required`: a removal needs a reason.
+        422 `not_owner`: a group's items go to another owner of the group.
+      tags: [access-reviews]
+      parameters:
+        - $ref: "#/components/parameters/ReviewItemId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [keep, remove, delegate]
+                reason:
+                  type: string
+                  maxLength: 1000
+                delegate_to:
+                  type: string
+                  format: uuid
+                  description: The new reviewer, for `delegate`.
+      responses:
+        "200":
+          description: The item as decided.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessReviewItem"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/access-reviews:
+    get:
+      operationId: listAccessReviews
+      summary: Every access review, newest first.
+      tags: [access-reviews]
+      responses:
+        "200":
+          description: The reviews.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reviews]
+                properties:
+                  reviews:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AccessReview"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createAccessReview
+      summary: Schedule an access review.
+      description: |
+        A review whose start has come starts at once: it lists the direct
+        members of the groups it covers (all groups when `group_ids` is
+        left out), and for a review of everything also user overrides,
+        temporary grants and role assignments. A recurring review schedules
+        its next run when it starts. 422 `invalid` names what is wrong.
+      tags: [access-reviews]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccessReviewDraft"
+      responses:
+        "201":
+          description: The review.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessReview"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/access-reviews/{id}:
+    get:
+      operationId: getAccessReview
+      summary: One access review with all its items.
+      tags: [access-reviews]
+      parameters:
+        - $ref: "#/components/parameters/AccessReviewId"
+      responses:
+        "200":
+          description: The review.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [review, items]
+                properties:
+                  review:
+                    $ref: "#/components/schemas/AccessReview"
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AccessReviewItem"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/templates:
     get:
       operationId: listTemplates
@@ -5301,6 +5461,20 @@ components:
         type: string
         minLength: 1
         maxLength: 255
+    AccessReviewId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ReviewItemId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     AccessRequestId:
       name: id
       in: path
@@ -5346,6 +5520,141 @@ components:
               change_request:
                 $ref: "#/components/schemas/ChangeRequest"
   schemas:
+    AccessReviewDraft:
+      type: object
+      required: [name, reviewer_rule, cadence, start_at, due_at, auto_action_on_no_response]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        group_ids:
+          type: array
+          description: The groups whose direct members are reviewed. Left out, the review covers everything.
+          items:
+            type: string
+            format: uuid
+        reviewer_rule:
+          type: string
+          enum: [group_owners, managers, named_users]
+        reviewer_ids:
+          type: array
+          description: The reviewers, for `named_users` only.
+          items:
+            type: string
+            format: uuid
+        cadence:
+          type: string
+          enum: [one_off, quarterly, semiannual, annual]
+        start_at:
+          type: string
+          format: date-time
+        due_at:
+          type: string
+          format: date-time
+        auto_action_on_no_response:
+          type: string
+          enum: [keep, remove]
+    AccessReview:
+      allOf:
+        - $ref: "#/components/schemas/AccessReviewDraft"
+        - type: object
+          required: [id, status, reviewer_ids, created_at, items, decided, removed]
+          properties:
+            id:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum: [scheduled, open, closed]
+            created_by:
+              type: string
+              format: uuid
+            created_at:
+              type: string
+              format: date-time
+            started_at:
+              type: string
+              format: date-time
+            closed_at:
+              type: string
+              format: date-time
+            previous_id:
+              type: string
+              format: uuid
+              description: The review this one repeats.
+            items:
+              type: integer
+              description: Items to decide (members through a linked group are not counted).
+            decided:
+              type: integer
+            removed:
+              type: integer
+    AccessReviewItem:
+      type: object
+      required: [id, review_id, review_name, due_at, subject_type, subject_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        review_id:
+          type: string
+          format: uuid
+        review_name:
+          type: string
+        due_at:
+          type: string
+          format: date-time
+        subject_type:
+          type: string
+          enum: [membership, external_member, override, grant, role_assignment]
+          description: How the person has the access. `external_member` is for information only.
+        subject_id:
+          type: string
+          description: The group of a membership, the person of an override, or the grant or role assignment.
+        group_id:
+          type: string
+          format: uuid
+        group_name:
+          type: string
+        user_id:
+          type: string
+          format: uuid
+          description: Whose access it is; left out for a role given to a group.
+        user_name:
+          type: string
+        last_login_at:
+          type: string
+          format: date-time
+        reviewer_id:
+          type: string
+          format: uuid
+        reviewer_name:
+          type: string
+        reviewer_pool:
+          type: string
+          description: The permission an item with no reviewer of its own is left to.
+        decision:
+          type: string
+          enum: [keep, remove]
+        reason:
+          type: string
+        decided_by:
+          type: string
+          format: uuid
+          description: Left out for a decision the review's rule made when nobody answered.
+        decider_name:
+          type: string
+        decided_at:
+          type: string
+          format: date-time
+        applied_at:
+          type: string
+          format: date-time
+          description: When a removal took effect, or was tried.
+        apply_error:
+          type: string
+          description: Why a removal could not take effect.
     IglooTimeline:
       type: object
       additionalProperties: false

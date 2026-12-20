@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
+	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/changes"
@@ -524,6 +525,20 @@ func run(ctx context.Context) error {
 		return access.Holders(ctx, roles.Permission(p))
 	}}
 	go monitor.Every(ctx, "change-requests", 15*time.Minute, nil, sweeper.Once)
+	// Access reviews (spec §13.3): campaigns start, remind and close on time.
+	reviews := accessreviews.New(pool)
+	reviews.Audit = auditLog
+	reviews.Unassign = access.Unassign
+	reviews.RemoveNow = func(context.Context) bool {
+		on := false // unreadable: removals wait for the close, as by default
+		if err := config.Decode("admins.review_remove_immediately", &on); err != nil {
+			slog.Error("cannot read a setting; removals wait for the close", "event", "settings.read_failed", "key", "admins.review_remove_immediately", "error", err.Error())
+		}
+		return on
+	}
+	go monitor.Every(ctx, "access-reviews", 15*time.Minute, nil, accessreviews.Sweeper{Reviews: reviews, Notify: notices, Holders: func(ctx context.Context, p string) ([]string, error) {
+		return access.Holders(ctx, roles.Permission(p))
+	}}.Once)
 	var iglooRecords *igloos.Service
 	var liveConsole *live.Sampler
 	// startIgloos starts the igloo workers once the service is complete
@@ -767,6 +782,7 @@ func run(ctx context.Context) error {
 		Overrides:      overrides.New(pool),
 		Changes:        changeRequests,
 		AccessRequests: requests,
+		AccessReviews:  reviews,
 		Audit:          auditLog,
 		Igloos:         iglooRecords,
 		Source:         repos,

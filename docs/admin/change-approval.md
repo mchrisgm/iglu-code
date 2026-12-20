@@ -142,3 +142,33 @@ beside each setting on the Settings page opens it, and rolling back sends the ol
 value and ceiling as a settings change. Sensitive settings show their history but
 cannot be rolled back. A group's own value for a setting is kept on that group's
 policy.
+
+## Access reviews
+
+Access reviews (recertification, spec §13.3) ask people to confirm that each
+access is still needed. Admins and policy admins (`reviews.manage`) schedule
+them with `POST /api/admin/access-reviews`:
+
+- **Scope:** some groups, or everything. A review of groups lists their direct
+  members; members through a linked Entra group or GitHub team are listed for
+  information, since only Entra or GitHub can remove them. A review of
+  everything also lists user overrides, temporary grants and role assignments.
+- **Reviewers:** the group's owners (who take turns), each person's manager, or
+  named people. Nobody reviews their own access: such an item goes to another
+  owner, or to the helpdesk (everyone holding `access_requests.decide`) when
+  there is none. Role assignments go to admins (`roles.assign`) other than the
+  assignee.
+- **Cadence:** once, quarterly, every six months or yearly. A recurring review
+  schedules its next run when it starts.
+
+Each reviewer finds their items with `GET /api/reviews/mine` and keeps, removes
+(with a reason) or delegates each one: a group's items to another owner of the
+group. Removals take effect when the review closes on its due date, or at once
+when **Access review removals take effect at once**
+(`admins.review_remove_immediately`) is on. Items nobody answered follow the
+review's rule: keep or remove. Reminders go out 7, 3 and 1 day before the due
+date. Every decision, removal and close is in the audit log.
+
+A removal that cannot take effect, such as a role assignment the admin minimum
+protects, stays on the item with the reason. Reviews are not themselves change
+requests: the reviewers' decisions are the second look.

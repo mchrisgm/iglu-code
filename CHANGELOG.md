@@ -30,6 +30,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
   compares any two versions and rolls back to one through change approval. Each
   igloo records the policy versions behind its owner's entitlements, shown on its card.
   Each setting keeps its history too, with a History link and roll back.
+- Access reviews (§13.3): admins and policy admins schedule one-off or recurring
+  reviews of group members, overrides, temporary grants and role assignments.
+  Reviewers keep, remove or delegate each item; removals take effect at the close,
+  unanswered items follow the review's rule, and reminders go out before the due date.
 - Licence, contribution guide, security policy and code of conduct.
 - The server connects to Postgres (`IGLU_DATABASE_URL`) and applies its schema
   migrations on startup. Set `system.auto_migrate` to `false` to apply them yourself.

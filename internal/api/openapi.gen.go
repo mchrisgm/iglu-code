@@ -42,6 +42,198 @@ func (e AccessRequestStatus) Valid() bool {
 	}
 }
 
+// Defines values for AccessReviewAutoActionOnNoResponse.
+const (
+	AccessReviewAutoActionOnNoResponseKeep   AccessReviewAutoActionOnNoResponse = "keep"
+	AccessReviewAutoActionOnNoResponseRemove AccessReviewAutoActionOnNoResponse = "remove"
+)
+
+// Valid indicates whether the value is a known member of the AccessReviewAutoActionOnNoResponse enum.
+func (e AccessReviewAutoActionOnNoResponse) Valid() bool {
+	switch e {
+	case AccessReviewAutoActionOnNoResponseKeep:
+		return true
+	case AccessReviewAutoActionOnNoResponseRemove:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessReviewCadence.
+const (
+	AccessReviewCadenceAnnual     AccessReviewCadence = "annual"
+	AccessReviewCadenceOneOff     AccessReviewCadence = "one_off"
+	AccessReviewCadenceQuarterly  AccessReviewCadence = "quarterly"
+	AccessReviewCadenceSemiannual AccessReviewCadence = "semiannual"
+)
+
+// Valid indicates whether the value is a known member of the AccessReviewCadence enum.
+func (e AccessReviewCadence) Valid() bool {
+	switch e {
+	case AccessReviewCadenceAnnual:
+		return true
+	case AccessReviewCadenceOneOff:
+		return true
+	case AccessReviewCadenceQuarterly:
+		return true
+	case AccessReviewCadenceSemiannual:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessReviewReviewerRule.
+const (
+	AccessReviewReviewerRuleGroupOwners AccessReviewReviewerRule = "group_owners"
+	AccessReviewReviewerRuleManagers    AccessReviewReviewerRule = "managers"
+	AccessReviewReviewerRuleNamedUsers  AccessReviewReviewerRule = "named_users"
+)
+
+// Valid indicates whether the value is a known member of the AccessReviewReviewerRule enum.
+func (e AccessReviewReviewerRule) Valid() bool {
+	switch e {
+	case AccessReviewReviewerRuleGroupOwners:
+		return true
+	case AccessReviewReviewerRuleManagers:
+		return true
+	case AccessReviewReviewerRuleNamedUsers:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessReviewStatus.
+const (
+	Closed    AccessReviewStatus = "closed"
+	Open      AccessReviewStatus = "open"
+	Scheduled AccessReviewStatus = "scheduled"
+)
+
+// Valid indicates whether the value is a known member of the AccessReviewStatus enum.
+func (e AccessReviewStatus) Valid() bool {
+	switch e {
+	case Closed:
+		return true
+	case Open:
+		return true
+	case Scheduled:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessReviewDraftAutoActionOnNoResponse.
+const (
+	AccessReviewDraftAutoActionOnNoResponseKeep   AccessReviewDraftAutoActionOnNoResponse = "keep"
+	AccessReviewDraftAutoActionOnNoResponseRemove AccessReviewDraftAutoActionOnNoResponse = "remove"
+)
+
+// Valid indicates whether the value is a known member of the AccessReviewDraftAutoActionOnNoResponse enum.
+func (e AccessReviewDraftAutoActionOnNoResponse) Valid() bool {
+	switch e {
+	case AccessReviewDraftAutoActionOnNoResponseKeep:
+		return true
+	case AccessReviewDraftAutoActionOnNoResponseRemove:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessReviewDraftCadence.
+const (
+	AccessReviewDraftCadenceAnnual     AccessReviewDraftCadence = "annual"
+	AccessReviewDraftCadenceOneOff     AccessReviewDraftCadence = "one_off"
+	AccessReviewDraftCadenceQuarterly  AccessReviewDraftCadence = "quarterly"
+	AccessReviewDraftCadenceSemiannual AccessReviewDraftCadence = "semiannual"
+)
+
+// Valid indicates whether the value is a known member of the AccessReviewDraftCadence enum.
+func (e AccessReviewDraftCadence) Valid() bool {
+	switch e {
+	case AccessReviewDraftCadenceAnnual:
+		return true
+	case AccessReviewDraftCadenceOneOff:
+		return true
+	case AccessReviewDraftCadenceQuarterly:
+		return true
+	case AccessReviewDraftCadenceSemiannual:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessReviewDraftReviewerRule.
+const (
+	AccessReviewDraftReviewerRuleGroupOwners AccessReviewDraftReviewerRule = "group_owners"
+	AccessReviewDraftReviewerRuleManagers    AccessReviewDraftReviewerRule = "managers"
+	AccessReviewDraftReviewerRuleNamedUsers  AccessReviewDraftReviewerRule = "named_users"
+)
+
+// Valid indicates whether the value is a known member of the AccessReviewDraftReviewerRule enum.
+func (e AccessReviewDraftReviewerRule) Valid() bool {
+	switch e {
+	case AccessReviewDraftReviewerRuleGroupOwners:
+		return true
+	case AccessReviewDraftReviewerRuleManagers:
+		return true
+	case AccessReviewDraftReviewerRuleNamedUsers:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessReviewItemDecision.
+const (
+	AccessReviewItemDecisionKeep   AccessReviewItemDecision = "keep"
+	AccessReviewItemDecisionRemove AccessReviewItemDecision = "remove"
+)
+
+// Valid indicates whether the value is a known member of the AccessReviewItemDecision enum.
+func (e AccessReviewItemDecision) Valid() bool {
+	switch e {
+	case AccessReviewItemDecisionKeep:
+		return true
+	case AccessReviewItemDecisionRemove:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessReviewItemSubjectType.
+const (
+	AccessReviewItemSubjectTypeExternalMember AccessReviewItemSubjectType = "external_member"
+	AccessReviewItemSubjectTypeGrant          AccessReviewItemSubjectType = "grant"
+	AccessReviewItemSubjectTypeMembership     AccessReviewItemSubjectType = "membership"
+	AccessReviewItemSubjectTypeOverride       AccessReviewItemSubjectType = "override"
+	AccessReviewItemSubjectTypeRoleAssignment AccessReviewItemSubjectType = "role_assignment"
+)
+
+// Valid indicates whether the value is a known member of the AccessReviewItemSubjectType enum.
+func (e AccessReviewItemSubjectType) Valid() bool {
+	switch e {
+	case AccessReviewItemSubjectTypeExternalMember:
+		return true
+	case AccessReviewItemSubjectTypeGrant:
+		return true
+	case AccessReviewItemSubjectTypeMembership:
+		return true
+	case AccessReviewItemSubjectTypeOverride:
+		return true
+	case AccessReviewItemSubjectTypeRoleAssignment:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdminUserStatus.
 const (
 	AdminUserStatusActive    AdminUserStatus = "active"
@@ -1221,6 +1413,27 @@ func (e GetIglooGraphsParamsTimeframe) Valid() bool {
 	}
 }
 
+// Defines values for DecideReviewItemJSONBodyDecision.
+const (
+	DecideReviewItemJSONBodyDecisionDelegate DecideReviewItemJSONBodyDecision = "delegate"
+	DecideReviewItemJSONBodyDecisionKeep     DecideReviewItemJSONBodyDecision = "keep"
+	DecideReviewItemJSONBodyDecisionRemove   DecideReviewItemJSONBodyDecision = "remove"
+)
+
+// Valid indicates whether the value is a known member of the DecideReviewItemJSONBodyDecision enum.
+func (e DecideReviewItemJSONBodyDecision) Valid() bool {
+	switch e {
+	case DecideReviewItemJSONBodyDecisionDelegate:
+		return true
+	case DecideReviewItemJSONBodyDecisionKeep:
+		return true
+	case DecideReviewItemJSONBodyDecisionRemove:
+		return true
+	default:
+		return false
+	}
+}
+
 // AccessDecision defines model for AccessDecision.
 type AccessDecision struct {
 	Allowed bool `json:"allowed"`
@@ -1268,6 +1481,117 @@ type AccessRequest struct {
 
 // AccessRequestStatus defines model for AccessRequest.Status.
 type AccessRequestStatus string
+
+// AccessReview defines model for AccessReview.
+type AccessReview struct {
+	AutoActionOnNoResponse AccessReviewAutoActionOnNoResponse `json:"auto_action_on_no_response"`
+	Cadence                AccessReviewCadence                `json:"cadence"`
+	ClosedAt               *time.Time                         `json:"closed_at,omitempty"`
+	CreatedAt              time.Time                          `json:"created_at"`
+	CreatedBy              *openapi_types.UUID                `json:"created_by,omitempty"`
+	Decided                int                                `json:"decided"`
+	DueAt                  time.Time                          `json:"due_at"`
+
+	// GroupIds The groups whose direct members are reviewed. Left out, the review covers everything.
+	GroupIds *[]openapi_types.UUID `json:"group_ids,omitempty"`
+	Id       openapi_types.UUID    `json:"id"`
+
+	// Items Items to decide (members through a linked group are not counted).
+	Items int    `json:"items"`
+	Name  string `json:"name"`
+
+	// PreviousId The review this one repeats.
+	PreviousId *openapi_types.UUID `json:"previous_id,omitempty"`
+	Removed    int                 `json:"removed"`
+
+	// ReviewerIds The reviewers, for `named_users` only.
+	ReviewerIds  []openapi_types.UUID     `json:"reviewer_ids"`
+	ReviewerRule AccessReviewReviewerRule `json:"reviewer_rule"`
+	StartAt      time.Time                `json:"start_at"`
+	StartedAt    *time.Time               `json:"started_at,omitempty"`
+	Status       AccessReviewStatus       `json:"status"`
+}
+
+// AccessReviewAutoActionOnNoResponse defines model for AccessReview.AutoActionOnNoResponse.
+type AccessReviewAutoActionOnNoResponse string
+
+// AccessReviewCadence defines model for AccessReview.Cadence.
+type AccessReviewCadence string
+
+// AccessReviewReviewerRule defines model for AccessReview.ReviewerRule.
+type AccessReviewReviewerRule string
+
+// AccessReviewStatus defines model for AccessReview.Status.
+type AccessReviewStatus string
+
+// AccessReviewDraft defines model for AccessReviewDraft.
+type AccessReviewDraft struct {
+	AutoActionOnNoResponse AccessReviewDraftAutoActionOnNoResponse `json:"auto_action_on_no_response"`
+	Cadence                AccessReviewDraftCadence                `json:"cadence"`
+	DueAt                  time.Time                               `json:"due_at"`
+
+	// GroupIds The groups whose direct members are reviewed. Left out, the review covers everything.
+	GroupIds *[]openapi_types.UUID `json:"group_ids,omitempty"`
+	Name     string                `json:"name"`
+
+	// ReviewerIds The reviewers, for `named_users` only.
+	ReviewerIds  *[]openapi_types.UUID         `json:"reviewer_ids,omitempty"`
+	ReviewerRule AccessReviewDraftReviewerRule `json:"reviewer_rule"`
+	StartAt      time.Time                     `json:"start_at"`
+}
+
+// AccessReviewDraftAutoActionOnNoResponse defines model for AccessReviewDraft.AutoActionOnNoResponse.
+type AccessReviewDraftAutoActionOnNoResponse string
+
+// AccessReviewDraftCadence defines model for AccessReviewDraft.Cadence.
+type AccessReviewDraftCadence string
+
+// AccessReviewDraftReviewerRule defines model for AccessReviewDraft.ReviewerRule.
+type AccessReviewDraftReviewerRule string
+
+// AccessReviewItem defines model for AccessReviewItem.
+type AccessReviewItem struct {
+	// AppliedAt When a removal took effect, or was tried.
+	AppliedAt *time.Time `json:"applied_at,omitempty"`
+
+	// ApplyError Why a removal could not take effect.
+	ApplyError *string    `json:"apply_error,omitempty"`
+	DecidedAt  *time.Time `json:"decided_at,omitempty"`
+
+	// DecidedBy Left out for a decision the review's rule made when nobody answered.
+	DecidedBy    *openapi_types.UUID       `json:"decided_by,omitempty"`
+	DeciderName  *string                   `json:"decider_name,omitempty"`
+	Decision     *AccessReviewItemDecision `json:"decision,omitempty"`
+	DueAt        time.Time                 `json:"due_at"`
+	GroupId      *openapi_types.UUID       `json:"group_id,omitempty"`
+	GroupName    *string                   `json:"group_name,omitempty"`
+	Id           openapi_types.UUID        `json:"id"`
+	LastLoginAt  *time.Time                `json:"last_login_at,omitempty"`
+	Reason       *string                   `json:"reason,omitempty"`
+	ReviewId     openapi_types.UUID        `json:"review_id"`
+	ReviewName   string                    `json:"review_name"`
+	ReviewerId   *openapi_types.UUID       `json:"reviewer_id,omitempty"`
+	ReviewerName *string                   `json:"reviewer_name,omitempty"`
+
+	// ReviewerPool The permission an item with no reviewer of its own is left to.
+	ReviewerPool *string `json:"reviewer_pool,omitempty"`
+
+	// SubjectId The group of a membership, the person of an override, or the grant or role assignment.
+	SubjectId string `json:"subject_id"`
+
+	// SubjectType How the person has the access. `external_member` is for information only.
+	SubjectType AccessReviewItemSubjectType `json:"subject_type"`
+
+	// UserId Whose access it is; left out for a role given to a group.
+	UserId   *openapi_types.UUID `json:"user_id,omitempty"`
+	UserName *string             `json:"user_name,omitempty"`
+}
+
+// AccessReviewItemDecision defines model for AccessReviewItem.Decision.
+type AccessReviewItemDecision string
+
+// AccessReviewItemSubjectType How the person has the access. `external_member` is for information only.
+type AccessReviewItemSubjectType string
 
 // Admin defines model for Admin.
 type Admin struct {
@@ -3188,6 +3512,9 @@ type UserOverride struct {
 // AccessRequestId defines model for AccessRequestId.
 type AccessRequestId = openapi_types.UUID
 
+// AccessReviewId defines model for AccessReviewId.
+type AccessReviewId = openapi_types.UUID
+
 // ChangeEmergency defines model for ChangeEmergency.
 type ChangeEmergency = bool
 
@@ -3205,6 +3532,9 @@ type IglooId = openapi_types.UUID
 
 // Provider defines model for Provider.
 type Provider = ProviderID
+
+// ReviewItemId defines model for ReviewItemId.
+type ReviewItemId = openapi_types.UUID
 
 // SavePointName defines model for SavePointName.
 type SavePointName = string
@@ -4461,6 +4791,18 @@ type ListRepoBranchesParams struct {
 	Repo string `form:"repo" json:"repo"`
 }
 
+// DecideReviewItemJSONBody defines body for DecideReviewItem for application/json ContentType.
+type DecideReviewItemJSONBody struct {
+	Decision DecideReviewItemJSONBodyDecision `json:"decision"`
+
+	// DelegateTo The new reviewer, for `delegate`.
+	DelegateTo *openapi_types.UUID `json:"delegate_to,omitempty"`
+	Reason     *string             `json:"reason,omitempty"`
+}
+
+// DecideReviewItemJSONBodyDecision defines model for DecideReviewItemJSONBody.Decision.
+type DecideReviewItemJSONBodyDecision string
+
 // FinishLoginParams defines parameters for FinishLogin.
 type FinishLoginParams struct {
 	Code  *string `form:"code,omitempty" json:"code,omitempty"`
@@ -4483,6 +4825,9 @@ type StartLoginParams struct {
 
 // DecideAccessRequestJSONRequestBody defines body for DecideAccessRequest for application/json ContentType.
 type DecideAccessRequestJSONRequestBody DecideAccessRequestJSONBody
+
+// CreateAccessReviewJSONRequestBody defines body for CreateAccessReview for application/json ContentType.
+type CreateAccessReviewJSONRequestBody = AccessReviewDraft
 
 // CreateCABundleJSONRequestBody defines body for CreateCABundle for application/json ContentType.
 type CreateCABundleJSONRequestBody CreateCABundleJSONBody
@@ -4616,6 +4961,9 @@ type SetNotificationMuteJSONRequestBody SetNotificationMuteJSONBody
 // MarkNotificationsReadJSONRequestBody defines body for MarkNotificationsRead for application/json ContentType.
 type MarkNotificationsReadJSONRequestBody MarkNotificationsReadJSONBody
 
+// DecideReviewItemJSONRequestBody defines body for DecideReviewItem for application/json ContentType.
+type DecideReviewItemJSONRequestBody DecideReviewItemJSONBody
+
 // SignInBreakGlassJSONRequestBody defines body for SignInBreakGlass for application/json ContentType.
 type SignInBreakGlassJSONRequestBody = BreakGlassSignIn
 
@@ -4627,6 +4975,15 @@ type ServerInterface interface {
 	// DecideAccessRequest Approve or deny an open request.
 	// (POST /api/access-requests/{id}/decision)
 	DecideAccessRequest(w http.ResponseWriter, r *http.Request, id AccessRequestId)
+	// ListAccessReviews Every access review, newest first.
+	// (GET /api/admin/access-reviews)
+	ListAccessReviews(w http.ResponseWriter, r *http.Request)
+	// CreateAccessReview Schedule an access review.
+	// (POST /api/admin/access-reviews)
+	CreateAccessReview(w http.ResponseWriter, r *http.Request)
+	// GetAccessReview One access review with all its items.
+	// (GET /api/admin/access-reviews/{id})
+	GetAccessReview(w http.ResponseWriter, r *http.Request, id AccessReviewId)
 	// ListAdmins The admin directory: everyone who holds a role, and how.
 	// (GET /api/admin/admins)
 	ListAdmins(w http.ResponseWriter, r *http.Request)
@@ -5056,6 +5413,12 @@ type ServerInterface interface {
 	// ListRepoBranches The branches of a repository the signed-in person may clone.
 	// (GET /api/repos/branches)
 	ListRepoBranches(w http.ResponseWriter, r *http.Request, params ListRepoBranchesParams)
+	// DecideReviewItem Keep, remove or delegate one access review item.
+	// (POST /api/reviews/items/{id}/decide)
+	DecideReviewItem(w http.ResponseWriter, r *http.Request, id ReviewItemId)
+	// ListMyReviews The access review items the signed-in person may decide.
+	// (GET /api/reviews/mine)
+	ListMyReviews(w http.ResponseWriter, r *http.Request)
 	// SignInBreakGlass Sign in with the break-glass account (spec §4).
 	// (POST /auth/break-glass)
 	SignInBreakGlass(w http.ResponseWriter, r *http.Request)
@@ -5122,6 +5485,60 @@ func (siw *ServerInterfaceWrapper) DecideAccessRequest(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DecideAccessRequest(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAccessReviews operation middleware
+func (siw *ServerInterfaceWrapper) ListAccessReviews(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAccessReviews(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateAccessReview operation middleware
+func (siw *ServerInterfaceWrapper) CreateAccessReview(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateAccessReview(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAccessReview operation middleware
+func (siw *ServerInterfaceWrapper) GetAccessReview(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id AccessReviewId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAccessReview(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10730,6 +11147,46 @@ func (siw *ServerInterfaceWrapper) ListRepoBranches(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// DecideReviewItem operation middleware
+func (siw *ServerInterfaceWrapper) DecideReviewItem(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ReviewItemId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DecideReviewItem(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyReviews operation middleware
+func (siw *ServerInterfaceWrapper) ListMyReviews(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyReviews(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SignInBreakGlass operation middleware
 func (siw *ServerInterfaceWrapper) SignInBreakGlass(w http.ResponseWriter, r *http.Request) {
 
@@ -11190,6 +11647,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/igloo-presets/{id}", wrapper.DeleteIglooPreset)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/access-requests", wrapper.ListAccessRequestsToDecide)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/access-requests/{id}/decision", wrapper.DecideAccessRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/reviews/mine", wrapper.ListMyReviews)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/reviews/items/{id}/decide", wrapper.DecideReviewItem)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/access-reviews", wrapper.ListAccessReviews)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/access-reviews", wrapper.CreateAccessReview)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/access-reviews/{id}", wrapper.GetAccessReview)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/templates", wrapper.ListTemplates)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/templates/{template}/versions/{version}/status", wrapper.SetTemplateStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/overrides", wrapper.ListOverrides)
@@ -11348,6 +11810,188 @@ func (response DecideAccessRequest422JSONResponse) VisitDecideAccessRequestRespo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAccessReviewsRequestObject struct {
+}
+
+type ListAccessReviewsResponseObject interface {
+	VisitListAccessReviewsResponse(w http.ResponseWriter) error
+}
+
+type ListAccessReviews200JSONResponse struct {
+	Reviews []AccessReview `json:"reviews"`
+}
+
+func (response ListAccessReviews200JSONResponse) VisitListAccessReviewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAccessReviews401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListAccessReviews401JSONResponse) VisitListAccessReviewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAccessReviews403JSONResponse Error
+
+func (response ListAccessReviews403JSONResponse) VisitListAccessReviewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAccessReviewRequestObject struct {
+	Body *CreateAccessReviewJSONRequestBody
+}
+
+type CreateAccessReviewResponseObject interface {
+	VisitCreateAccessReviewResponse(w http.ResponseWriter) error
+}
+
+type CreateAccessReview201JSONResponse AccessReview
+
+func (response CreateAccessReview201JSONResponse) VisitCreateAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAccessReview401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateAccessReview401JSONResponse) VisitCreateAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAccessReview403JSONResponse Error
+
+func (response CreateAccessReview403JSONResponse) VisitCreateAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAccessReview422JSONResponse Error
+
+func (response CreateAccessReview422JSONResponse) VisitCreateAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccessReviewRequestObject struct {
+	Id AccessReviewId `json:"id"`
+}
+
+type GetAccessReviewResponseObject interface {
+	VisitGetAccessReviewResponse(w http.ResponseWriter) error
+}
+
+type GetAccessReview200JSONResponse struct {
+	Items  []AccessReviewItem `json:"items"`
+	Review AccessReview       `json:"review"`
+}
+
+func (response GetAccessReview200JSONResponse) VisitGetAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccessReview401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAccessReview401JSONResponse) VisitGetAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccessReview403JSONResponse Error
+
+func (response GetAccessReview403JSONResponse) VisitGetAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccessReview404JSONResponse Error
+
+func (response GetAccessReview404JSONResponse) VisitGetAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -21697,6 +22341,136 @@ func (response ListRepoBranches502JSONResponse) VisitListRepoBranchesResponse(w 
 	return err
 }
 
+type DecideReviewItemRequestObject struct {
+	Id   ReviewItemId `json:"id"`
+	Body *DecideReviewItemJSONRequestBody
+}
+
+type DecideReviewItemResponseObject interface {
+	VisitDecideReviewItemResponse(w http.ResponseWriter) error
+}
+
+type DecideReviewItem200JSONResponse AccessReviewItem
+
+func (response DecideReviewItem200JSONResponse) VisitDecideReviewItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideReviewItem401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DecideReviewItem401JSONResponse) VisitDecideReviewItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideReviewItem403JSONResponse Error
+
+func (response DecideReviewItem403JSONResponse) VisitDecideReviewItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideReviewItem404JSONResponse Error
+
+func (response DecideReviewItem404JSONResponse) VisitDecideReviewItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideReviewItem409JSONResponse Error
+
+func (response DecideReviewItem409JSONResponse) VisitDecideReviewItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideReviewItem422JSONResponse Error
+
+func (response DecideReviewItem422JSONResponse) VisitDecideReviewItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyReviewsRequestObject struct {
+}
+
+type ListMyReviewsResponseObject interface {
+	VisitListMyReviewsResponse(w http.ResponseWriter) error
+}
+
+type ListMyReviews200JSONResponse struct {
+	Items []AccessReviewItem `json:"items"`
+}
+
+func (response ListMyReviews200JSONResponse) VisitListMyReviewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyReviews401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListMyReviews401JSONResponse) VisitListMyReviewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SignInBreakGlassRequestObject struct {
 	Body *SignInBreakGlassJSONRequestBody
 }
@@ -22005,6 +22779,15 @@ type StrictServerInterface interface {
 	// DecideAccessRequest Approve or deny an open request.
 	// (POST /api/access-requests/{id}/decision)
 	DecideAccessRequest(ctx context.Context, request DecideAccessRequestRequestObject) (DecideAccessRequestResponseObject, error)
+	// ListAccessReviews Every access review, newest first.
+	// (GET /api/admin/access-reviews)
+	ListAccessReviews(ctx context.Context, request ListAccessReviewsRequestObject) (ListAccessReviewsResponseObject, error)
+	// CreateAccessReview Schedule an access review.
+	// (POST /api/admin/access-reviews)
+	CreateAccessReview(ctx context.Context, request CreateAccessReviewRequestObject) (CreateAccessReviewResponseObject, error)
+	// GetAccessReview One access review with all its items.
+	// (GET /api/admin/access-reviews/{id})
+	GetAccessReview(ctx context.Context, request GetAccessReviewRequestObject) (GetAccessReviewResponseObject, error)
 	// ListAdmins The admin directory: everyone who holds a role, and how.
 	// (GET /api/admin/admins)
 	ListAdmins(ctx context.Context, request ListAdminsRequestObject) (ListAdminsResponseObject, error)
@@ -22434,6 +23217,12 @@ type StrictServerInterface interface {
 	// ListRepoBranches The branches of a repository the signed-in person may clone.
 	// (GET /api/repos/branches)
 	ListRepoBranches(ctx context.Context, request ListRepoBranchesRequestObject) (ListRepoBranchesResponseObject, error)
+	// DecideReviewItem Keep, remove or delegate one access review item.
+	// (POST /api/reviews/items/{id}/decide)
+	DecideReviewItem(ctx context.Context, request DecideReviewItemRequestObject) (DecideReviewItemResponseObject, error)
+	// ListMyReviews The access review items the signed-in person may decide.
+	// (GET /api/reviews/mine)
+	ListMyReviews(ctx context.Context, request ListMyReviewsRequestObject) (ListMyReviewsResponseObject, error)
 	// SignInBreakGlass Sign in with the break-glass account (spec §4).
 	// (POST /auth/break-glass)
 	SignInBreakGlass(ctx context.Context, request SignInBreakGlassRequestObject) (SignInBreakGlassResponseObject, error)
@@ -22552,6 +23341,87 @@ func (sh *strictHandler) DecideAccessRequest(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DecideAccessRequestResponseObject); ok {
 		if err := validResponse.VisitDecideAccessRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAccessReviews operation middleware
+func (sh *strictHandler) ListAccessReviews(w http.ResponseWriter, r *http.Request) {
+	var request ListAccessReviewsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAccessReviews(ctx, request.(ListAccessReviewsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAccessReviews")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAccessReviewsResponseObject); ok {
+		if err := validResponse.VisitListAccessReviewsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateAccessReview operation middleware
+func (sh *strictHandler) CreateAccessReview(w http.ResponseWriter, r *http.Request) {
+	var request CreateAccessReviewRequestObject
+
+	var body CreateAccessReviewJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateAccessReview(ctx, request.(CreateAccessReviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateAccessReview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateAccessReviewResponseObject); ok {
+		if err := validResponse.VisitCreateAccessReviewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAccessReview operation middleware
+func (sh *strictHandler) GetAccessReview(w http.ResponseWriter, r *http.Request, id AccessReviewId) {
+	var request GetAccessReviewRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAccessReview(ctx, request.(GetAccessReviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAccessReview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAccessReviewResponseObject); ok {
+		if err := validResponse.VisitGetAccessReviewResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -26560,6 +27430,63 @@ func (sh *strictHandler) ListRepoBranches(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListRepoBranchesResponseObject); ok {
 		if err := validResponse.VisitListRepoBranchesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DecideReviewItem operation middleware
+func (sh *strictHandler) DecideReviewItem(w http.ResponseWriter, r *http.Request, id ReviewItemId) {
+	var request DecideReviewItemRequestObject
+
+	request.Id = id
+
+	var body DecideReviewItemJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DecideReviewItem(ctx, request.(DecideReviewItemRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DecideReviewItem")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DecideReviewItemResponseObject); ok {
+		if err := validResponse.VisitDecideReviewItemResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyReviews operation middleware
+func (sh *strictHandler) ListMyReviews(w http.ResponseWriter, r *http.Request) {
+	var request ListMyReviewsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMyReviews(ctx, request.(ListMyReviewsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyReviews")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyReviewsResponseObject); ok {
+		if err := validResponse.VisitListMyReviewsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

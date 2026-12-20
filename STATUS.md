@@ -425,7 +425,10 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 7f2 | The History tab on each versioned object, with a diff between any two versions and "Roll back to this version" (D-208) | §13.2, §28 | in review |
 | 7f3 | Igloos record which policy versions shaped their entitlements at each reconcile; the explanation names "policy Dev-Standard v7" (D-209) | §13.2 | in review |
 | 7f4 | A setting's history (§5.7) from the same versions, with roll back (D-210) | §5.7, §13.2 | in review |
-| 7g | Access reviews: campaigns, items, the reviewer page, outcomes, reminders and reports | §13.3 | |
+| 7g | Access reviews: campaigns, items, the reviewer page, outcomes, reminders and reports | §13.3 | in progress (D-211) |
+| 7g1 | Campaigns, items, reviewer rules, decisions, removals at close or at once, the recurring schedule and reminders, API (D-211) | §13.3 | in review |
+| 7g2 | "My reviews" and the Access reviews admin page: context per item (last igloo activity, cost, entitlements from the group), filters, bulk actions, progress | §13.3, §28 | |
+| 7g3 | Campaign report (completion, removals, overdue reviewers) as CSV and HTML, kept with the audit log | §13.3 | |
 | 8 | Configuration export and import (not config-as-code) | §13.4 | |
 | 9 | Information barriers | §5.9 | |
 | 10 | Pooled team quotas | §5.8 | |

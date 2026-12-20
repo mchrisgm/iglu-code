@@ -4775,3 +4775,39 @@ Slice 7f4, on top of D-209.
 - **The link sits on each setting.** The settings page shows a History link beside
   every setting, for everyone who can read settings; the page is
   `/admin/settings/history/<key>`.
+
+## D-211: Access reviews (§13.3)
+
+Slice 7g1, on top of D-210. The reviewer page (7g2) and reports (7g3) follow.
+
+- **A campaign is one run.** A recurring campaign inserts its next run, dates
+  moved by its cadence and pointing back at it (`previous_id`, unique), when it
+  starts, so a run is never made twice and each can be read on its own.
+- **What a review covers.** A review of groups lists their direct members, and
+  for information the members a linked Entra group or GitHub team makes. A
+  review of everything (no groups) adds user overrides, temporary grants and
+  role assignments, which belong to no group. Pending members, data access
+  grants, wall crossings, team templates and firm-wide hosted sites join the
+  item list when those features land (rows 4.2, 8, 5.9, 12.15 and 24).
+- **Reviewers are chosen at the start**, one per item: the group's owners in
+  turn, the person's manager, or the named reviewers in turn, never the person
+  themselves. Items with nobody left (no other owner, no manager) and role
+  assignments are left to a permission held for the whole organisation:
+  `access_requests.decide` (the helpdesk, which the spec names for these) and
+  `roles.assign` (admins other than the assignee). Holding a role, like owning
+  a group for access requests, counts only in a Microsoft session.
+- **Delegating** a group's item needs another owner of the group ("to another
+  owner"); an item outside a group can go to anyone but its subject.
+- **Removals are applied directly, not as change requests.** The review is the
+  second look; the removal is audited as `access_review.remove` with the
+  reviewer as actor. A membership row is deleted (the entitlements step that
+  ignores "removed" memberships then holds trivially), an override is deleted,
+  a grant ends now, and a role assignment goes through the roles service so the
+  admin minimum still holds; a refusal stays on the item as `apply_error`. A
+  removal nobody decided is made in the creator's name.
+- **Decisions can change until they apply**: until the close, or never after
+  a removal that took effect at once (`admins.review_remove_immediately`).
+- **Reminders** go out once each at 7, 3 and 1 day before the due date; a
+  review that starts closer than that sends only the reminders still ahead.
+  Kind `access_review.due`, mutable like other work notices.
+- **Creating a review is not governed**: it changes no access by itself.

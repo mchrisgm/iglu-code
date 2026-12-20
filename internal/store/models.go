@@ -25,6 +25,41 @@ type AccessRequest struct {
 	CreatedAt     pgtype.Timestamptz
 }
 
+type AccessReviewCampaign struct {
+	ID                     pgtype.UUID
+	Name                   string
+	ScopeGroupIds          []pgtype.UUID
+	ReviewerRule           string
+	ReviewerIds            []pgtype.UUID
+	Cadence                string
+	StartAt                pgtype.Timestamptz
+	DueAt                  pgtype.Timestamptz
+	AutoActionOnNoResponse string
+	Status                 string
+	PreviousID             pgtype.UUID
+	CreatedBy              pgtype.UUID
+	CreatedAt              pgtype.Timestamptz
+	StartedAt              pgtype.Timestamptz
+	ClosedAt               pgtype.Timestamptz
+}
+
+type AccessReviewItem struct {
+	ID           pgtype.UUID
+	CampaignID   pgtype.UUID
+	SubjectType  string
+	SubjectID    string
+	GroupID      pgtype.UUID
+	UserID       pgtype.UUID
+	ReviewerID   pgtype.UUID
+	ReviewerPool string
+	Decision     pgtype.Text
+	Reason       string
+	DecidedBy    pgtype.UUID
+	DecidedAt    pgtype.Timestamptz
+	AppliedAt    pgtype.Timestamptz
+	ApplyError   string
+}
+
 type AuditEvent struct {
 	ID              int64
 	Ts              pgtype.Timestamptz

@@ -697,6 +697,44 @@ clearing `applied_by` when that user is deleted.
 | `applied_by` | `uuid` | yes | Whose change it was. References `users`, set to null if the user is deleted. |
 | `applied_at` | `timestamptz` | no | When it applied. |
 
+### `access_review_campaigns`
+
+An access review (migration `00104`, spec §13.3, D-211). A recurring review
+schedules its next run, pointing back at it, when it starts.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key. |
+| `name` | `text` | no | 1 to 200 characters. |
+| `scope_group_ids` | `uuid[]` | yes | The groups whose direct members are reviewed; null reviews everything (memberships, overrides, temporary grants and role assignments). |
+| `reviewer_rule` | `text` | no | `group_owners`, `managers` or `named_users`. |
+| `reviewer_ids` | `uuid[]` | no | The reviewers of a `named_users` review. |
+| `cadence` | `text` | no | `one_off`, `quarterly`, `semiannual` or `annual`. |
+| `start_at`, `due_at` | `timestamptz` | no | `due_at` comes after `start_at`. |
+| `auto_action_on_no_response` | `text` | no | `keep` or `remove`: what happens to unanswered items at the close. |
+| `status` | `text` | no | `scheduled`, `open` or `closed`. |
+| `previous_id` | `uuid` | yes | The review this one repeats; unique. |
+| `created_by` | `uuid` | yes | References `users`. A removal nobody decided is made in this person's name. |
+| `created_at`, `started_at`, `closed_at` | `timestamptz` | | |
+
+### `access_review_items`
+
+One access to keep or remove, listed when its review starts.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key. |
+| `campaign_id` | `uuid` | no | References `access_review_campaigns`, deleted with it. |
+| `subject_type` | `text` | no | `membership`, `external_member` (for information: a linked group makes them a member), `override`, `grant` or `role_assignment`. |
+| `subject_id` | `text` | no | The group of a membership, the person of an override, the grant, or the role assignment. |
+| `group_id` | `uuid` | yes | The group it is listed under. |
+| `user_id` | `uuid` | yes | Whose access; null for a role given to a group. |
+| `reviewer_id` | `uuid` | yes | Who decides. Null leaves it to everyone holding `reviewer_pool` for the whole organisation. |
+| `reviewer_pool` | `text` | no | `access_requests.decide` (the helpdesk) or `roles.assign` (role assignments). |
+| `decision` | `text` | yes | `keep` or `remove`. A removal decided by a person has a reason. |
+| `reason`, `decided_by`, `decided_at` | | | `decided_by` is null for a decision the review's rule made. |
+| `applied_at`, `apply_error` | `timestamptz`, `text` | | When a removal took effect, or why it could not. |
+
 ## Internal
 
 ### `first_start_imports`

@@ -23,6 +23,7 @@ const (
 	AccessRequestDecided = "access_request.decided"
 	ChangeRequestPending = "change_request.pending"
 	ChangeRequestDecided = "change_request.decided"
+	AccessReviewDue      = "access_review.due"
 	RoleActivated        = "role.activated"
 	RoleExpiring         = "role.expiring"
 	GrantExpiring        = "grant.expiring"
@@ -55,6 +56,7 @@ var Kinds = []Kind{
 	{AccessRequestDecided, "Decisions on your access requests", false},
 	{ChangeRequestPending, "Changes waiting for your approval", false},
 	{ChangeRequestDecided, "Decisions on the changes you proposed", false},
+	{AccessReviewDue, "Access reviews waiting for your decisions", false},
 	{RoleActivated, "Admin roles activated", false},
 	{RoleExpiring, "Roles about to end", false},
 	{GrantExpiring, "Temporary access about to end", false},

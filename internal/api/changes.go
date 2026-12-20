@@ -165,6 +165,7 @@ var ungoverned = map[string]string{
 	"WithdrawChangeRequest": "the author taking a request back",
 	"ReviewChangeRequest":   "the retrospective approval itself",
 	"RollBackObjectVersion": "sends the old content to the object's change route, which is governed",
+	"CreateAccessReview":    "a review checks access; its removals are the reviewers' decisions (§13.3)",
 }
 
 // settingsNeedApproval reports whether a settings change touches a ceiling

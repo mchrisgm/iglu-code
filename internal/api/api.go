@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
+	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/egress"
@@ -88,6 +89,8 @@ type Config struct {
 	Changes *changes.Service
 	// AccessRequests keeps access requests and temporary grants (spec §5.5).
 	AccessRequests *accessrequests.Service
+	// AccessReviews runs access reviews (spec §13.3).
+	AccessReviews *accessreviews.Service
 	// Entitlements works out what a person may do (spec §5.3).
 	Entitlements *entitlements.Service
 	// Audit records what people and Iglu do (spec §21). Nil records nothing.
@@ -145,6 +148,7 @@ type Server struct {
 	overrides      *overrides.Service
 	changes        *changes.Service
 	accessRequests *accessrequests.Service
+	reviews        *accessreviews.Service
 	entitlements   *entitlements.Service
 	audit          *audit.Log
 	notify         *notify.Service
@@ -188,6 +192,7 @@ func New(cfg Config) *Server {
 		overrides:      cfg.Overrides,
 		changes:        cfg.Changes,
 		accessRequests: cfg.AccessRequests,
+		reviews:        cfg.AccessReviews,
 		entitlements:   cfg.Entitlements,
 		audit:          cfg.Audit,
 		notify:         cfg.Notify,

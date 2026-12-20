@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
+	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
@@ -87,6 +88,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		Profiles:       packages.NewProfiles(pool),
 		Overrides:      overrides.New(pool),
 		AccessRequests: accessrequests.New(pool),
+		AccessReviews:  accessreviews.New(pool),
 		Entitlements:   entitlements.NewService(pool, settings.New(pool)),
 		Audit:          audit.New(pool, keys),
 		Notify:         notify.New(pool),
