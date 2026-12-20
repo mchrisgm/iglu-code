@@ -2261,6 +2261,15 @@ type SettingsRegistry struct {
 	Settings   []SettingDefinition `json:"settings"`
 }
 
+// SeverityCounts defines model for SeverityCounts.
+type SeverityCounts struct {
+	Critical int `json:"critical"`
+	High     int `json:"high"`
+	Low      int `json:"low"`
+	Medium   int `json:"medium"`
+	Unknown  int `json:"unknown"`
+}
+
 // SourceProvider defines model for SourceProvider.
 type SourceProvider string
 
@@ -2295,6 +2304,18 @@ type SystemWorker struct {
 
 	// OkAt When a run last succeeded.
 	OkAt *time.Time `json:"ok_at,omitempty"`
+}
+
+// TemplateCVE defines model for TemplateCVE.
+type TemplateCVE struct {
+	// Fixed The version that fixes it; empty when there is none yet.
+	Fixed     string `json:"fixed"`
+	Id        string `json:"id"`
+	Installed string `json:"installed"`
+	Package   string `json:"package"`
+
+	// Severity One of `critical`, `high`, `medium`, `low` and `unknown`.
+	Severity string `json:"severity"`
 }
 
 // TemplateChoice defines model for TemplateChoice.
@@ -2335,13 +2356,31 @@ type TemplateVersion struct {
 	Id          string     `json:"id"`
 
 	// Igloos How many igloos were built from this version.
-	Igloos  int            `json:"igloos"`
-	Name    string         `json:"name"`
-	Status  TemplateStatus `json:"status"`
-	Version string         `json:"version"`
+	Igloos int    `json:"igloos"`
+	Name   string `json:"name"`
+
+	// ScannedAt When the newest vulnerability scan was imported; absent until one is.
+	ScannedAt *time.Time     `json:"scanned_at,omitempty"`
+	Status    TemplateStatus `json:"status"`
+	Version   string         `json:"version"`
 
 	// Vmid The template container on Proxmox.
 	Vmid int `json:"vmid"`
+
+	// Vulnerabilities The newest vulnerability scan of a template version (spec §12.7):
+	// findings by severity, how many of those have a fix available, and the
+	// worst twenty. Absent until a scan is imported.
+	Vulnerabilities *TemplateVulnerabilities `json:"vulnerabilities,omitempty"`
+}
+
+// TemplateVulnerabilities The newest vulnerability scan of a template version (spec §12.7):
+// findings by severity, how many of those have a fix available, and the
+// worst twenty. Absent until a scan is imported.
+type TemplateVulnerabilities struct {
+	Counts  SeverityCounts `json:"counts"`
+	Fixable SeverityCounts `json:"fixable"`
+	Scanner string         `json:"scanner"`
+	Top     []TemplateCVE  `json:"top"`
 }
 
 // UnsavedRepo defines model for UnsavedRepo.

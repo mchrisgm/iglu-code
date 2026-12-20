@@ -2677,6 +2677,39 @@ export interface components {
             blocked_at?: string;
             /** @description How many igloos were built from this version. */
             igloos: number;
+            /**
+             * Format: date-time
+             * @description When the newest vulnerability scan was imported; absent until one is.
+             */
+            scanned_at?: string;
+            vulnerabilities?: components["schemas"]["TemplateVulnerabilities"];
+        };
+        SeverityCounts: {
+            critical: number;
+            high: number;
+            medium: number;
+            low: number;
+            unknown: number;
+        };
+        TemplateCVE: {
+            id: string;
+            package: string;
+            installed: string;
+            /** @description The version that fixes it; empty when there is none yet. */
+            fixed: string;
+            /** @description One of `critical`, `high`, `medium`, `low` and `unknown`. */
+            severity: string;
+        };
+        /**
+         * @description The newest vulnerability scan of a template version (spec §12.7):
+         *     findings by severity, how many of those have a fix available, and the
+         *     worst twenty. Absent until a scan is imported.
+         */
+        TemplateVulnerabilities: {
+            scanner: string;
+            counts: components["schemas"]["SeverityCounts"];
+            fixable: components["schemas"]["SeverityCounts"];
+            top: components["schemas"]["TemplateCVE"][];
         };
         IglooPreset: {
             /** Format: uuid */

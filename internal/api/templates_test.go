@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/igloos"
@@ -45,6 +46,22 @@ func TestTemplateVersionsAreListedAndTheirStatusSetByCatalogueAdmins(t *testing.
 	if len(list.Templates) != 2 || list.Templates[0].Version != "2026.12.1" || list.Templates[1].Igloos != 1 ||
 		list.Templates[1].AgentVersion != "0.9.0" || list.Templates[1].Vmid != 9000 || list.Templates[1].BlockedAt != nil {
 		t.Fatalf("an auditor lists %+v", list)
+	}
+
+	// A scanned version carries its summary; an unscanned one carries none.
+	scan, err := igloos.SummariseTrivy(strings.NewReader(`{"SchemaVersion": 2, "Results": [{"Vulnerabilities": [
+		{"VulnerabilityID": "CVE-2024-0001", "PkgName": "openssl", "InstalledVersion": "3.0.11-1", "FixedVersion": "3.0.15-1", "Severity": "CRITICAL"}]}]}`))
+	if err == nil {
+		_, err = igloos.ImportScan(t.Context(), pool, "none", "base", "2026.11.1", scan)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	list = decode[ListTemplates200JSONResponse](t, send(s, http.MethodGet, path, "", erin))
+	if v := list.Templates[1].Vulnerabilities; list.Templates[0].Vulnerabilities != nil || list.Templates[0].ScannedAt != nil ||
+		v == nil || list.Templates[1].ScannedAt == nil || v.Counts.Critical != 1 || v.Fixable.Critical != 1 || v.Counts.High != 0 ||
+		len(v.Top) != 1 || v.Top[0] != (TemplateCVE{Id: "CVE-2024-0001", Package: "openssl", Installed: "3.0.11-1", Fixed: "3.0.15-1", Severity: "critical"}) {
+		t.Errorf("scan summary = %+v", list.Templates)
 	}
 
 	rec := send(s, http.MethodPut, old, `{"status":"blocked"}`, frank)
