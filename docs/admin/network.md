@@ -88,8 +88,9 @@ An egress set is a named list of destinations, such as "Python docs", that polic
 give through **Egress sets** (`network.egress_sets`). Igloos in allowlist mode may
 reach every domain in the sets they were created with.
 
-- Manage them with `catalog.egress.manage` through `/api/admin/egress-sets`; anyone
-  with `policies.read` can list them. Each change needs a recent sign-in and is
+- Manage them on **Admin → Egress sets** (or `/api/admin/egress-sets`) with
+  `catalog.egress.manage`; anyone with `policies.read` can read them. The list shows
+  each set's owner and review date, and flags reviews due within 30 days or overdue. Each change needs a recent sign-in and is
   audited.
 - Each set has an id that policies name it by (such as `python-docs`, fixed once
   made), a name, a description, an owner and a review date.

@@ -3924,3 +3924,19 @@ with §18 (P2), which is what it serves.
   that names no set adds no domain, so a set is never silently widened.
 - **The proxy adds an allowlist igloo's sets to its extra domains** at every new
   connection, so a change reaches igloos at once.
+
+## D-157: the egress sets admin page (§7.6)
+
+- **Row 2b2 is split again:** 2b2 the admin page (this entry), 2b3 the set names in
+  the new-igloo dialog, which needs the names readable by people without
+  `policies.read` and so touches the igloo choices API.
+- **Admin → Egress sets sits beside Policies** and opens with `policies.read`, like
+  the API. New, Edit and Delete show only with `catalog.egress.manage`.
+- **The id follows the name** (lower-case, dashes) until it is typed, and is shown
+  only when creating, since policies name the set by it.
+- **A new set is owned by whoever makes it and due for review in a year**; the owner
+  is changed through the same people search as role assignments. The list flags a
+  review due within 30 days and an overdue one, with a word and an icon, not colour
+  alone.
+- **Domains are typed one per line or separated by commas**; the server's message
+  for a bad entry shows under the field.
