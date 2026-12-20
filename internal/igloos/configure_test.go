@@ -235,3 +235,10 @@ func TestAgentConfigCarriesTheProfilesFiles(t *testing.T) {
 		t.Errorf("a changed profile kept the hash: %v", err)
 	}
 }
+
+func (d *dialled) DiskUsage(context.Context) (agentapi.DiskUsage, error) {
+	if d.down {
+		return agentapi.DiskUsage{}, errors.New("the agent does not answer")
+	}
+	return agentapi.DiskUsage{Path: "/home/dev/work", Complete: true, Folders: []agentapi.FolderUsage{{Name: "notes", Bytes: 5 << 20}}}, nil
+}

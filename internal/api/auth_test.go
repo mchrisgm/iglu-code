@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"github.com/mchrisgm/iglu-code/internal/audit"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,6 +13,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
+	"github.com/mchrisgm/iglu-code/internal/metrics/metricstest"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -29,6 +32,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
@@ -79,6 +83,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		EgressSets:     egress.NewSets(pool),
 		Registries:     packages.NewRegistries(pool),
 		CABundles:      packages.NewCABundles(pool),
+		SecretsCatalog: secrets.NewCatalog(pool),
 		Profiles:       packages.NewProfiles(pool),
 		Overrides:      overrides.New(pool),
 		AccessRequests: accessrequests.New(pool),
@@ -216,7 +221,11 @@ func TestLoginStartIsLimitedTo20AMinutePerClient(t *testing.T) {
 
 func TestSignInSetsAHardenedSessionCookieAndMeAnswers(t *testing.T) {
 	s, _ := authServer(t)
+	before := metricstest.Total(metrics.Logins, "provider", "microsoft", "outcome", "success")
 	session := signIn(t, s, "microsoft", "alice")
+	if metricstest.Total(metrics.Logins, "provider", "microsoft", "outcome", "success") < before+1 {
+		t.Error("the sign-in was not counted for /metrics")
+	}
 	if !session.HttpOnly || !session.Secure || session.SameSite != http.SameSiteLaxMode || session.Path != "/" || session.Domain != "" {
 		t.Errorf("session cookie attributes = %+v", session)
 	}

@@ -1,0 +1,261 @@
+package live
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+const (
+	// Every is how often the fast sampler asks Proxmox (spec §19.5).
+	Every = 5 * time.Second
+	// slowEvery is how often the node gauges and sign-in count are read,
+	// the 60-second metering sampler's share of the header.
+	slowEvery = time.Minute
+	// historyLength is ten minutes of samples, for the sparklines.
+	historyLength = int(10 * time.Minute / Every)
+)
+
+// Sources are where the sampler reads from. Main wires them to Proxmox, the
+// database, the worker monitor and the egress counters; tests to fakes.
+type Sources struct {
+	// Resources is Proxmox GET /cluster/resources: one call per tick for
+	// every container ("vm"), never one per igloo; "node" once a minute.
+	Resources func(ctx context.Context, kind string) ([]proxmox.Resource, error)
+	Igloos    func(ctx context.Context) ([]store.LiveIgloosRow, error)
+	// LoginsSince counts successful sign-ins since a time.
+	LoginsSince func(ctx context.Context, since time.Time) (int, error)
+	// Owners are the ids of igloo owners inside a limited reach.
+	Owners  func(ctx context.Context, reach Reach) ([]string, error)
+	Workers func() []Worker
+	// EgressDenies is the egress proxy's running count of refusals.
+	EgressDenies func() float64
+	Now          func() time.Time
+}
+
+// Reach is whose igloos a console may see: everyone, or the people in some
+// cost centres or groups (group ids, descendants already included).
+type Reach struct {
+	Everywhere  bool
+	CostCentres []string
+	Groups      []string
+}
+
+type counters struct {
+	at            time.Time
+	netIn, netOut int64
+}
+
+type denials struct {
+	at    time.Time
+	total float64
+}
+
+// Sampler builds snapshots. It remembers the last sample's byte counters to
+// turn them into rates, and each igloo's recent CPU and memory. Use Fresh
+// from many goroutines; Sample is for one caller at a time.
+type Sampler struct {
+	mu       sync.Mutex
+	src      Sources
+	last     map[int]counters // by vmid
+	history  map[string]History
+	nodes    []proxmox.Resource
+	logins   int
+	slowAt   time.Time
+	denied   []denials
+	snapshot Snapshot
+}
+
+// NewSampler returns a sampler reading from src.
+func NewSampler(src Sources) *Sampler {
+	if src.Now == nil {
+		src.Now = time.Now
+	}
+	return &Sampler{src: src, last: map[int]counters{}, history: map[string]History{}}
+}
+
+// Sample asks Proxmox once for every container and returns the snapshot.
+func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
+	now := s.src.Now()
+	guests, err := s.src.Resources(ctx, "vm")
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("live: containers: %w", err)
+	}
+	rows, err := s.src.Igloos(ctx)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("live: igloos: %w", err)
+	}
+	if now.Sub(s.slowAt) >= slowEvery {
+		if s.nodes, err = s.src.Resources(ctx, "node"); err != nil {
+			return Snapshot{}, fmt.Errorf("live: nodes: %w", err)
+		}
+		if s.logins, err = s.src.LoginsSince(ctx, now.Add(-time.Hour)); err != nil {
+			return Snapshot{}, fmt.Errorf("live: sign-ins: %w", err)
+		}
+		s.slowAt = now
+	}
+
+	byVMID := make(map[int]proxmox.Resource, len(guests))
+	for _, g := range guests {
+		byVMID[g.VMID] = g
+	}
+	snap := Snapshot{SampledAt: now, Igloos: make([]Igloo, 0, len(rows)), History: make(map[string]History, len(rows))}
+	running := map[string]int{}
+	seen := map[int]bool{}
+	for _, r := range rows {
+		ig := Igloo{
+			ID: r.ID.String(), Name: r.Name, Status: r.Status, Kind: r.WorkspaceKind, Owner: r.OwnerName, OwnerID: r.OwnerID.String(),
+			Template: r.TemplateID, Version: r.TemplateVersion, Node: r.Node, IP: r.Ip,
+			Quarantined: r.Quarantined, LegalHold: r.LegalHold, Groups: make([]Group, len(r.GroupIds)),
+		}
+		for i, id := range r.GroupIds {
+			ig.Groups[i] = Group{ID: id.String(), Name: r.GroupNames[i]}
+		}
+		if r.LastActiveAt.Valid {
+			ig.Idle = max(0, int64(now.Sub(r.LastActiveAt.Time).Seconds()))
+		}
+		g, ok := byVMID[int(r.Vmid)]
+		if ok && g.Status == "running" {
+			seen[g.VMID] = true
+			running[g.Node]++
+			s.usage(&ig, g, now)
+		}
+		h := s.history[ig.ID]
+		if ig.CPU != nil {
+			h.CPU = appendLast(h.CPU, *ig.CPU)
+			h.Memory = appendLast(h.Memory, *ig.Memory)
+		}
+		snap.Igloos = append(snap.Igloos, ig)
+		snap.History[ig.ID] = h
+		if r.Status == "queued" {
+			snap.Header.Queue++
+		}
+	}
+	// Forget what is gone, so the maps do not grow for ever.
+	s.history = snap.History
+	for vmid := range s.last {
+		if !seen[vmid] {
+			delete(s.last, vmid)
+		}
+	}
+
+	for _, n := range s.nodes {
+		snap.Header.Nodes = append(snap.Header.Nodes, Node{Name: n.Node, Status: n.Status, CPU: n.CPU, Cores: n.MaxCPU,
+			Memory: n.Mem, MemoryMax: n.MaxMem, Disk: n.Disk, DiskMax: n.MaxDisk, Running: running[n.Node]})
+	}
+	slices.SortFunc(snap.Header.Nodes, func(a, b Node) int { return strings.Compare(a.Name, b.Name) })
+	snap.Header.Workers = s.src.Workers()
+	snap.Header.LoginsLastHour = s.logins
+	snap.Header.EgressDeniesPerMinute = s.deniesPerMinute(now)
+	s.snapshot = snap
+	return snap, nil
+}
+
+// usage fills in a running container's live values. Byte counters become
+// rates against the previous sample; the first sample has none.
+func (s *Sampler) usage(ig *Igloo, g proxmox.Resource, now time.Time) {
+	ig.Uptime = g.Uptime
+	cpu, mem, maxMem := g.CPU, g.Mem, g.MaxMem
+	ig.CPU, ig.Memory, ig.MemoryMax = &cpu, &mem, &maxMem
+	if g.MaxDisk > 0 {
+		disk := float64(g.Disk) / float64(g.MaxDisk)
+		ig.Disk = &disk
+	}
+	c := counters{at: now, netIn: g.NetIn, netOut: g.NetOut}
+	if prev, ok := s.last[g.VMID]; ok && now.After(prev.at) && g.NetIn >= prev.netIn && g.NetOut >= prev.netOut {
+		secs := now.Sub(prev.at).Seconds()
+		in, out := float64(g.NetIn-prev.netIn)/secs, float64(g.NetOut-prev.netOut)/secs
+		ig.NetIn, ig.NetOut = &in, &out
+	}
+	s.last[g.VMID] = c
+}
+
+// deniesPerMinute is the egress refusals over the last minute, from the
+// proxy's running count.
+func (s *Sampler) deniesPerMinute(now time.Time) float64 {
+	if s.src.EgressDenies == nil {
+		return 0
+	}
+	s.denied = append(s.denied, denials{now, s.src.EgressDenies()})
+	for len(s.denied) > 1 && now.Sub(s.denied[1].at) >= time.Minute {
+		s.denied = s.denied[1:]
+	}
+	first, last := s.denied[0], s.denied[len(s.denied)-1]
+	span := last.at.Sub(first.at).Minutes()
+	if span <= 0 {
+		return 0
+	}
+	return (last.total - first.total) / span
+}
+
+func appendLast[T any](values []T, v T) []T {
+	values = append(values, v)
+	if len(values) > historyLength {
+		values = slices.Clone(values[len(values)-historyLength:])
+	}
+	return values
+}
+
+// Fresh returns a snapshot no older than Every, sampling only when the last
+// one is older, so many open consoles cost one Proxmox call per tick.
+func (s *Sampler) Fresh(ctx context.Context) (Snapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.snapshot.SampledAt.IsZero() && s.src.Now().Sub(s.snapshot.SampledAt) < Every {
+		return s.snapshot, nil
+	}
+	return s.Sample(ctx)
+}
+
+// For is Fresh limited to the igloos of the people reach covers.
+func (s *Sampler) For(ctx context.Context, reach Reach) (Snapshot, error) {
+	snap, err := s.Fresh(ctx)
+	if err != nil || reach.Everywhere {
+		return snap, err
+	}
+	if len(reach.CostCentres)+len(reach.Groups) == 0 {
+		return snap.Only(func(string) bool { return false }), nil
+	}
+	owners, err := s.src.Owners(ctx, reach)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("live: owners in reach: %w", err)
+	}
+	in := make(map[string]bool, len(owners))
+	for _, id := range owners {
+		in[id] = true
+	}
+	return snap.Only(func(id string) bool { return in[id] }), nil
+}
+
+// WithDatabase fills in the sources the database answers: igloos, sign-ins
+// and the owners inside a reach.
+func (src Sources) WithDatabase(q *store.Queries) Sources {
+	src.Igloos = q.LiveIgloos
+	src.LoginsSince = func(ctx context.Context, since time.Time) (int, error) {
+		n, err := q.LoginsSince(ctx, pgtype.Timestamptz{Time: since, Valid: true})
+		return int(n), err
+	}
+	src.Owners = func(ctx context.Context, reach Reach) ([]string, error) {
+		groups := make([]pgtype.UUID, len(reach.Groups))
+		for i, g := range reach.Groups {
+			if err := groups[i].Scan(g); err != nil {
+				return nil, err
+			}
+		}
+		ids, err := q.OwnersInReach(ctx, store.OwnersInReachParams{Everywhere: reach.Everywhere, CostCentres: reach.CostCentres, Groups: groups})
+		out := make([]string, len(ids))
+		for i, id := range ids {
+			out[i] = id.String()
+		}
+		return out, err
+	}
+	return src
+}

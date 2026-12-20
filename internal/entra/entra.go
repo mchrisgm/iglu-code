@@ -22,6 +22,7 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 )
 
 // DefaultAuthority is Microsoft's public cloud sign-in host.
@@ -105,7 +106,12 @@ func New(cfg Config) *Provider {
 			// check the account later; User.Read is for the Graph profile.
 			Scopes: scopes,
 		},
-		client: &http.Client{Timeout: 10 * time.Second},
+		client: &http.Client{Timeout: 10 * time.Second, Transport: metrics.Transport{System: func(r *http.Request) string {
+			if strings.HasPrefix(graph, r.URL.Scheme+"://"+r.URL.Host) {
+				return metrics.Graph
+			}
+			return metrics.Entra
+		}}},
 	}
 }
 
@@ -246,13 +252,13 @@ func (p *Provider) addAzureDevOps(ctx context.Context, now *identity.Refreshed, 
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.oauth.Endpoint.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		slog.Warn("entra: no Azure DevOps token", "err", err)
+		slog.Warn("entra: no Azure DevOps token", "event", "entra.ado_token_failed", "err", err)
 		return
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	res, err := p.client.Do(req)
 	if err != nil {
-		slog.Warn("entra: no Azure DevOps token", "err", err)
+		slog.Warn("entra: no Azure DevOps token", "event", "entra.ado_token_failed", "err", err)
 		return
 	}
 	defer func() { _ = res.Body.Close() }()
@@ -265,7 +271,7 @@ func (p *Provider) addAzureDevOps(ctx context.Context, now *identity.Refreshed, 
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&got); err != nil || res.StatusCode != http.StatusOK || got.AccessToken == "" {
 		// Only the error number is kept: the rest of the text is Microsoft's.
-		slog.Warn("entra: no Azure DevOps token", "status", res.StatusCode, "error", got.Error, "code", stsCode.FindString(got.Description))
+		slog.Warn("entra: no Azure DevOps token", "event", "entra.ado_token_failed", "status", res.StatusCode, "error", got.Error, "code", stsCode.FindString(got.Description))
 		return
 	}
 	now.AccessToken, now.AccessExpiry = got.AccessToken, time.Now().Add(time.Duration(got.ExpiresIn)*time.Second)

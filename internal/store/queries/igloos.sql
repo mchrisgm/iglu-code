@@ -47,11 +47,13 @@ RETURNING id;
 -- name: ClaimQueuedIgloo :one
 -- Takes the igloo that has waited longest off the provision queue. SKIP
 -- LOCKED lets every Iglu instance take a different one.
-UPDATE igloos SET status = 'creating', status_detail = '', error = '', status_at = now()
-WHERE id = (
-    SELECT id FROM igloos WHERE status = 'queued' ORDER BY created_at, id
+-- waited_seconds is how long it was queued, for /metrics (spec §19.2).
+WITH next AS (
+    SELECT id, status_at FROM igloos WHERE status = 'queued' ORDER BY created_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-RETURNING id;
+UPDATE igloos i SET status = 'creating', status_detail = '', error = '', status_at = now()
+FROM next WHERE i.id = next.id
+RETURNING i.id, extract(epoch FROM now() - next.status_at)::float8 AS waited_seconds;
 
 -- name: ProvisionPlan :one
 -- What provisioning needs to know about one igloo and its template.
@@ -273,6 +275,17 @@ SELECT status, count(*)::int AS igloos FROM igloos GROUP BY status;
 -- How many igloos were made from each template version, for /metrics.
 SELECT template_id, template_version, count(*)::int AS igloos FROM igloos
 WHERE template_id <> '' GROUP BY template_id, template_version;
+
+-- name: IglooTimeline :many
+-- An igloo's events of the given kinds, newest first, before the event id
+-- @before (0 for the newest), with the display name of whoever caused each
+-- (spec §19.3).
+SELECT e.id, e.ts, e.kind, e.data_json, coalesce(u.display_name, '')::text AS by_name
+FROM igloo_events e
+LEFT JOIN users u ON u.id::text = e.data_json->>'by'
+WHERE e.igloo_id = @igloo_id AND e.kind = ANY(@kinds::text[]) AND (@before::bigint = 0 OR e.id < @before::bigint)
+ORDER BY e.id DESC
+LIMIT @lim;
 
 -- name: TemplateVersions :many
 -- Every template version, newest build first within a template, with the

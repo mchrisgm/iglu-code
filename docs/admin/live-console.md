@@ -1,0 +1,83 @@
+# Live console
+
+Admin → **Live** shows every igloo as it runs (spec §19.5). It needs the
+`ops.live.view` permission, which the built-in **helpdesk** role (and the roles built on
+it) holds. A role limited to some cost centres or groups shows only the igloos of the
+people inside them.
+
+## The page
+
+- **Header**: one card per Proxmox node with CPU, memory and disk bars and the igloos
+  running there, and a platform card with the provisioning queue, egress requests refused
+  in the last minute, sign-ins in the last hour and a dot per background worker (a hollow
+  dot for silent, a square for failing, so state is not told by colour alone).
+- **Igloos**: a table of every igloo you can reach, with each owner's primary group
+  under their name. Sort by any column (click its header), search by name, owner or
+  address, and filter by status, group (any of the owner's groups), owner, template and
+  node, or to igloos over 80% CPU or idle for more than 2 hours. Only the rows on screen
+  are drawn, so a few thousand igloos scroll smoothly. On a phone the table scrolls
+  sideways.
+- **Details**: each row's **Details** button opens the igloo in a panel: its owner and
+  group, template and node, CPU, memory, disk and network for the last hour, day or week
+  (from Proxmox, once a minute), disk usage by folder, and what happened to it. From
+  there you can **Start**, **Stop** or **Save and stop** it (`igloos.control` for the
+  owner, and a sign-in from the last few minutes), or **Message the owner**: they get a
+  notice with your name and the text, linked to the igloo, and you are told if they muted
+  these messages. Each action is in the audit log.
+- **Events**: status changes as they happen, newest first.
+- The line under the title says how the page is connected (live, streaming or polling)
+  and when the numbers were sampled. When Proxmox cannot be read it says so and keeps
+  the last numbers.
+
+- **Views**: **Columns** hides or shows columns (the name always shows). **Save view**
+  keeps the current filters, sort and columns under a name, in this browser, up to 20;
+  pick one from **View** to go back to it. **Export CSV** downloads the rows and columns
+  on screen, with numbers in plain units (seconds, bytes, percent). A cell that starts
+  with `=`, `+`, `-` or `@` gets a leading `'` so a spreadsheet does not run it.
+
+An owner's **primary group** is the group they joined directly first; someone in groups
+only through Entra or GitHub has the first of those by name. Built-in groups such as
+Everyone are not shown.
+
+## What it shows
+
+Each igloo has its status, owner, kind, template and version, node, address, uptime and
+time since its owner last used it, and while it runs: CPU (share of its cores), memory,
+network in and out (bytes a second), and disk (share used), with the last ten minutes of
+CPU and memory.
+
+The header has each Proxmox node (CPU, memory, disk, igloos running), the provisioning
+queue, each background worker's health (ok, failing or silent), egress requests refused
+in the last minute, and sign-ins in the last hour.
+
+## How it is sampled
+
+- Every 5 seconds at most, and only while someone has the console open, Iglu asks
+  Proxmox once for every container (`GET /cluster/resources?type=vm`). It never asks
+  about igloos one by one. Nodes and sign-ins are read once a minute.
+- With no console open, nothing is sampled.
+- If Proxmox does not answer, the console says the statistics cannot be read and tries
+  again.
+
+## Connections
+
+The console keeps one live connection per tab:
+
+- **WebSocket** `wss://<IGLU_BASE_URL>/api/admin/live`. On connect Iglu sends the
+  snapshot, then only what changed every 2 seconds (every 15 seconds while the tab is
+  hidden), and an event when an igloo changes status. The page subscribes to the topics
+  `igloos`, `host` and `events`; alerts and logs arrive with their features.
+- **Server-Sent Events** `/api/admin/live/stream`, when a proxy blocks WebSockets.
+- **Polling** `GET /api/admin/live/snapshot` every 5 seconds, when neither works.
+
+A person may have 10 consoles open and everyone together 100; more are refused until
+one closes. Each connection checks every minute that its session and permission still
+hold, and closes when they do not.
+
+If a reverse proxy sits in front of Iglu, let it upgrade WebSockets on `/api/admin/live`
+and not buffer `/api/admin/live/stream` (Iglu sends `X-Accel-Buffering: no` for nginx).
+
+## Audit
+
+Opening the console is recorded once per session as `live.open`, with what the role
+reaches. Watching it is not logged line by line ([Audit events](../audit-events.md)).

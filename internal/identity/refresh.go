@@ -117,14 +117,14 @@ func (s *Service) refreshAccount(ctx context.Context, q *store.Queries, provider
 		if suspended {
 			did.Suspended++
 		}
-		slog.WarnContext(ctx, "account disabled: its provider no longer vouches for it",
+		slog.WarnContext(ctx, "account disabled: its provider no longer vouches for it", "event", "identity.account_disabled",
 			"provider", row.Provider, "login", row.Login, "user_id", row.UserID.String(),
 			"user_suspended", suspended, "reason", refreshErr.Error())
 		return err
 	}
 	if refreshErr != nil {
 		did.Failed++
-		slog.WarnContext(ctx, "could not ask the provider about an account; trying again next interval",
+		slog.WarnContext(ctx, "could not ask the provider about an account; trying again next interval", "event", "identity.refresh_failed",
 			"provider", row.Provider, "user_id", row.UserID.String(), "error", refreshErr.Error())
 	} else {
 		if got.AccessToken != "" {
@@ -214,7 +214,7 @@ func readmit(ctx context.Context, q *store.Queries, p Profile, found store.GetId
 			return ErrDenied
 		}
 	}
-	slog.InfoContext(ctx, "user reinstated: their provider vouches for them again",
+	slog.InfoContext(ctx, "user reinstated: their provider vouches for them again", "event", "identity.user_reinstated",
 		"provider", string(p.Provider), "user_id", found.UserID.String())
 	return q.ReinstateUser(ctx, found.UserID)
 }

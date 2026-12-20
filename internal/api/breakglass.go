@@ -22,7 +22,7 @@ func (s *Server) SignInBreakGlass(ctx context.Context, request SignInBreakGlassR
 	token, err := s.identity.SignInBreakGlass(ctx, request.Body.Password, request.Body.Code,
 		identity.Client{IP: ClientIP(ctx), UserAgent: truncate(x.r.UserAgent(), 512)})
 	if errors.Is(err, identity.ErrBreakGlassRefused) {
-		slog.WarnContext(ctx, "break-glass sign-in refused")
+		slog.WarnContext(ctx, "break-glass sign-in refused", "event", "auth.break_glass_refused")
 		s.record(ctx, audit.Event{Actor: audit.Actor{Provider: string(identity.BreakGlass)}, Action: "auth.break_glass", Outcome: audit.Denied})
 		return SignInBreakGlass401JSONResponse{breakGlassRefused}, nil
 	}
@@ -31,14 +31,14 @@ func (s *Server) SignInBreakGlass(ctx context.Context, request SignInBreakGlassR
 	}
 	if old, err := x.r.Cookie(sessionCookie); err == nil {
 		if err := s.identity.SignOut(ctx, old.Value); err != nil {
-			slog.ErrorContext(ctx, "cannot end the replaced session", "error", err.Error())
+			slog.ErrorContext(ctx, "cannot end the replaced session", "event", "auth.session_end_failed", "error", err.Error())
 		}
 	}
 	session, err := s.identity.Session(ctx, token)
 	if err != nil {
 		return nil, err
 	}
-	slog.WarnContext(ctx, "the break-glass account signed in", "user_id", session.UserID)
+	slog.WarnContext(ctx, "the break-glass account signed in", "event", "auth.break_glass_signed_in", "user_id", session.UserID)
 	s.record(ctx, audit.Event{Actor: s.auditActor(ctx, session), Action: "auth.break_glass", TargetType: "user", TargetID: session.UserID, Outcome: audit.Success})
 	s.alertAdmins(ctx, notify.Notice{
 		Kind:  notify.BreakGlassUsed,
@@ -61,6 +61,6 @@ func (s *Server) alertAdmins(ctx context.Context, n notify.Notice) {
 		_, err = s.notify.Send(ctx, to, n)
 	}
 	if err != nil {
-		slog.ErrorContext(ctx, "admins not alerted", "kind", n.Kind, "error", err.Error())
+		slog.ErrorContext(ctx, "admins not alerted", "event", "notify.admins_failed", "kind", n.Kind, "error", err.Error())
 	}
 }

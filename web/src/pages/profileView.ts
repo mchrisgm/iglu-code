@@ -1,6 +1,6 @@
 import type { PackageEcosystem, PackageProfile } from '../api/client'
 
-type Kind = 'bool' | 'int' | 'text' | 'list' | 'map'
+type Kind = 'bool' | 'int' | 'text' | 'list' | 'map' | 'key'
 export type OptionDef = { key: string; kind: Kind; label: string; help?: string }
 
 const mirrorOf: OptionDef = { key: 'mirror_of', kind: 'text', label: 'Mirror of', help: 'Which repositories the registry stands in for. Leave empty for all (*).' }
@@ -25,6 +25,7 @@ export const optionDefs: Partial<Record<PackageEcosystem, OptionDef[]>> = {
   apt: [
     { key: 'suite', kind: 'text', label: 'Suite', help: 'Leave empty for bookworm.' },
     { key: 'components', kind: 'text', label: 'Components', help: 'Leave empty for main.' },
+    { key: 'signing_key', kind: 'key', label: 'Signing key', help: 'The repository’s ASCII-armored public key (gpg --armor --export). apt then trusts only it for these registries.' },
   ],
   conda: [
     { key: 'channel_alias', kind: 'text', label: 'Channel alias' },
@@ -63,6 +64,7 @@ function fromText(kind: Kind, text: string): unknown {
         return at < 0 ? [l, ''] : [l.slice(0, at).trim(), l.slice(at + 1).trim()]
       }),
     )
+  if (kind === 'key') return `${text.trim()}\n`
   return text.trim()
 }
 
