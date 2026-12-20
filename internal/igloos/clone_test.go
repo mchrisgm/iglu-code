@@ -29,11 +29,18 @@ func (r repos) Repo(_ context.Context, _, provider, fullName string) (source.Rep
 	if provider != source.GitHub || fullName != "firm/app" {
 		return source.Repo{}, source.ErrNoRepo
 	}
-	return source.Repo{Provider: source.GitHub, Org: "firm", Name: "app", FullName: "firm/app", CloneURL: "https://github.com/firm/app.git"}, nil
+	return source.Repo{Provider: source.GitHub, Org: "firm", Name: "app", FullName: "firm/app", CloneURL: "https://github.com/firm/app.git", CanPush: true}, nil
 }
 
 func (r repos) Authorization(context.Context, string, string) (string, error) {
 	return "Basic dG9rZW4=", nil
+}
+
+func (r repos) GitToken(_ context.Context, _ string, _ source.Repo, write bool) (source.GitToken, error) {
+	if write {
+		return source.GitToken{Username: "x-access-token", Password: "write-token"}, nil
+	}
+	return source.GitToken{Username: "x-access-token", Password: "read-token"}, nil
 }
 
 func TestCloneIntoARunningIglooWithTheOwnersToken(t *testing.T) {

@@ -77,3 +77,32 @@ func (s *Server) EnrolIgloo(ctx context.Context, req EnrolIglooRequestObject) (E
 	}
 	return EnrolIgloo200JSONResponse{Token: creds.Token, ControlToken: creds.Control}, nil
 }
+
+// GitCredential implements StrictServerInterface: the credential broker
+// (spec §10). The token is never logged; refusals say why in words the
+// helper shows git's user.
+func (s *Server) GitCredential(ctx context.Context, req GitCredentialRequestObject) (GitCredentialResponseObject, error) {
+	token, ok := strings.CutPrefix(req.Params.Authorization, "Bearer ")
+	if !ok || token == "" || req.Body == nil || s.igloos == nil {
+		return GitCredential401JSONResponse{Error: "unauthorized", Message: "Send the igloo's token."}, nil
+	}
+	got, err := s.igloos.GitCredential(ctx, igloos.GitRequest{
+		Source: api.ClientIP(ctx), Token: token, Protocol: req.Body.Protocol, Host: req.Body.Host, Path: req.Body.Path,
+	})
+	var refused *igloos.Refusal
+	switch {
+	case errors.Is(err, igloos.ErrNoIgloo):
+		return GitCredential401JSONResponse{Error: "unauthorized", Message: "No igloo has this token at this address."}, nil
+	case errors.As(err, &refused) && refused.Code == "rate_limited":
+		return GitCredential429JSONResponse{Error: refused.Code, Message: refused.Message}, nil
+	case errors.As(err, &refused):
+		return GitCredential403JSONResponse{Error: refused.Code, Message: refused.Message}, nil
+	case err != nil:
+		return nil, err
+	}
+	authtype := Basic
+	if got.Bearer {
+		authtype = Bearer
+	}
+	return GitCredential200JSONResponse{Username: got.Username, Password: got.Password, Authtype: authtype, ExpiresAt: got.Expires}, nil
+}

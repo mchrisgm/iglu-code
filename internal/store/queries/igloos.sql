@@ -310,3 +310,22 @@ UPDATE templates t SET vuln_summary_json = @summary, scanned_at = now(),
 FROM (SELECT status FROM templates WHERE id = @id AND version = @version FOR UPDATE) was
 WHERE t.id = @id AND t.version = @version
 RETURNING was.status AS was;
+
+-- name: GitCredentialIgloo :one
+-- The igloo a git credential request comes from: its agent token and its
+-- address must both match (spec §10).
+SELECT i.id, i.owner_id, i.status, u.status AS owner_status
+FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.agent_token_hash = @token_hash AND i.ip = @ip;
+
+-- name: LockIglooForGit :exec
+-- Holds the igloo's row, so instances count its git credentials in turn.
+SELECT 1 FROM igloos WHERE id = @igloo_id FOR UPDATE;
+
+-- name: TakeGitCredential :one
+-- Under the limit, records one more git credential for the igloo; run after
+-- LockIglooForGit in the same transaction, so the count is current.
+WITH gone AS (DELETE FROM git_credential_issues WHERE git_credential_issues.igloo_id = @igloo_id::uuid AND issued_at <= now() - interval '1 hour'),
+recent AS (SELECT count(*) AS n FROM git_credential_issues WHERE igloo_id = @igloo_id AND issued_at > now() - interval '1 hour'),
+taken AS (INSERT INTO git_credential_issues (igloo_id) SELECT @igloo_id::uuid FROM recent WHERE recent.n < @per_hour::bigint RETURNING 1)
+SELECT (SELECT count(*) FROM taken) = 1 AS taken;

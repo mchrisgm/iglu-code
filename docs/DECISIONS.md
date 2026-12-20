@@ -4269,6 +4269,49 @@ with §18 (P2), which is what it serves.
 - **4b, "wiped from memory"**: Go strings cannot be overwritten. Values live only in
   the delivery call and nothing keeps a reference after it; marked as a `shortcut:`.
 
+## D-169: The git credential broker (§10)
+
+Slices: 5a the broker on the server (`POST /internal/git-credential`, its checks, the
+hourly limit, audit); 5b GitHub tokens for it; 5c the Azure DevOps write scope for
+pushing; 5d the igloo side (`git-credential-iglu`, git's configuration, the template).
+
+- **5a, who is asking**: the igloo's agent token (from enrolment, D-121) as a bearer
+  token, and the calling address (the TCP peer, never a header) must both match one
+  igloo. A token copied out of an igloo is useless from anywhere else. No match is a
+  bare 401.
+- **5a, the checks**, in §10's order: the igloo is `running` (a quarantined, stopped
+  or still configuring igloo gets nothing); its owner is active; git's protocol is
+  https and its host and path name a repository at github.com
+  (`<org>/<repo>[.git]`) or dev.azure.com (`<org>/<project>/_git/<repo>`), the clone
+  URLs Iglu hands out; and the repository is one the owner may clone, through the
+  same `source.Service.Repo` the clone dialog uses (entitled provider, org allowlist,
+  `repo_allow_patterns`, visible to the person at the provider). Write access needs
+  both `source.git_push` and the provider's own push permission.
+- **5a, read or write**: git's credential protocol does not say whether git will push.
+  So the token's own reach decides: without push, the token must be one that cannot
+  push. An Azure DevOps token with `vso.code` reads only. A GitHub user token can push
+  wherever the person can, so a read-only request for GitHub is refused (`read_only`)
+  until 5b. Until 5c, Azure DevOps pushes fail at Azure DevOps, which is the safe way
+  round.
+- **5a, 60 minutes**: providers' tokens last longer (GitHub user tokens 8 hours, Entra
+  tokens 60 to 90 minutes). Iglu cannot shorten them, so git is told the credential
+  expires at the provider's expiry or 60 minutes on, whichever is sooner
+  (`expires_at`, which the helper passes on as `password_expiry_utc`). git then asks
+  again rather than reusing it. 5b's GitHub tokens really end within the hour.
+- **5a, bearer for Azure DevOps**: Microsoft documents git with an Entra token only as
+  `Authorization: bearer` (checked: "Authentication overview" for Azure Repos); it
+  documents Basic only for PATs. So the answer says `authtype: bearer`. git's
+  credential protocol carries a bearer token only from git 2.46 (`authtype` and
+  `credential`), and the template's Debian 12 has 2.39: 5d decides how the template
+  gets a git that can, or falls back.
+- **5a, 60 an hour**: counted in `git_credential_issues` (migration 00046), so every
+  instance sees the same count. The igloo's row is locked in its own statement first,
+  so the count that follows sees other instances' inserts. Rows older than an hour go
+  as the igloo asks again, and with the igloo.
+- **5a, audit**: `igloo.git_credential` for every issuance (provider, repository,
+  write) and every refusal (with its reason), by the owner and the igloo's address.
+  The token is never logged or stored.
+
 ## D-200: Migrations may land out of number order (§15.4, §27)
 
 P1 rows are now built side by side in separate threads. Each takes its migration

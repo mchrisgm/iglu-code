@@ -1721,6 +1721,52 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /internal/git-credential:
+    post:
+      operationId: gitCredential
+      summary: An igloo's git credential helper asks for a short-lived token.
+      description: |
+        Served only on the internal listener (spec §10, the credential
+        broker). The igloo's agent token comes as a bearer token, and the
+        calling address must be the igloo's. The igloo must be running, its
+        owner active, and the repository one the owner may clone; the token
+        can push only when `source.git_push` allows it and the provider
+        does. git is told it expires within 60 minutes. At most 60 an hour
+        per igloo. Every issuance and refusal is audited as
+        `igloo.git_credential`. 401 when no igloo has the token at that
+        address; 403 with `not_running`, `owner_suspended`, `not_provider`,
+        `no_repo`, `sign_in` or `read_only`; 429 `rate_limited`.
+      tags: [internal]
+      security: []
+      parameters:
+        - name: Authorization
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 512
+          description: "Bearer and the igloo's agent token."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitCredentialRequest"
+      responses:
+        "200":
+          description: The credential, for git to use and forget.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitCredentialAnswer"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/{id}/message:
     post:
       operationId: sendIglooMessage
@@ -7381,6 +7427,39 @@ components:
         note:
           type: string
           description: What this person demonstrates.
+    GitCredentialRequest:
+      type: object
+      description: What git asks its credential helper for, as git's credential protocol names it.
+      required: [protocol, host, path]
+      additionalProperties: false
+      properties:
+        protocol:
+          type: string
+          maxLength: 16
+        host:
+          type: string
+          maxLength: 255
+        path:
+          type: string
+          maxLength: 1024
+          description: The repository's path; git sends it when credential.useHttpPath is set.
+    GitCredentialAnswer:
+      type: object
+      required: [username, password, authtype, expires_at]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          description: The token. Never logged or stored by Iglu.
+        authtype:
+          type: string
+          enum: [basic, bearer]
+          description: How git sends it; with bearer, the password goes alone in a bearer header.
+        expires_at:
+          type: string
+          format: date-time
+          description: When git must ask again, at most 60 minutes on.
     EnrolRequest:
       type: object
       required: [mac, enrol_key, template_build_id, cert_sha256]

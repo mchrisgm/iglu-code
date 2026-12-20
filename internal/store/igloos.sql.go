@@ -463,6 +463,38 @@ func (q *Queries) ForgetIdempotencyKey(ctx context.Context, arg ForgetIdempotenc
 	return err
 }
 
+const gitCredentialIgloo = `-- name: GitCredentialIgloo :one
+SELECT i.id, i.owner_id, i.status, u.status AS owner_status
+FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.agent_token_hash = $1 AND i.ip = $2
+`
+
+type GitCredentialIglooParams struct {
+	TokenHash []byte
+	Ip        *netip.Addr
+}
+
+type GitCredentialIglooRow struct {
+	ID          pgtype.UUID
+	OwnerID     pgtype.UUID
+	Status      string
+	OwnerStatus string
+}
+
+// The igloo a git credential request comes from: its agent token and its
+// address must both match (spec §10).
+func (q *Queries) GitCredentialIgloo(ctx context.Context, arg GitCredentialIglooParams) (GitCredentialIglooRow, error) {
+	row := q.db.QueryRow(ctx, gitCredentialIgloo, arg.TokenHash, arg.Ip)
+	var i GitCredentialIglooRow
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Status,
+		&i.OwnerStatus,
+	)
+	return i, err
+}
+
 const idempotencyKey = `-- name: IdempotencyKey :one
 SELECT operation, target, status, body FROM idempotency_keys WHERE user_id = $1 AND key = $2
 `
@@ -908,6 +940,16 @@ func (q *Queries) LatestTemplates(ctx context.Context) ([]LatestTemplatesRow, er
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockIglooForGit = `-- name: LockIglooForGit :exec
+SELECT 1 FROM igloos WHERE id = $1 FOR UPDATE
+`
+
+// Holds the igloo's row, so instances count its git credentials in turn.
+func (q *Queries) LockIglooForGit(ctx context.Context, iglooID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, lockIglooForGit, iglooID)
+	return err
 }
 
 const lockOwnerIgloos = `-- name: LockOwnerIgloos :exec
@@ -1397,6 +1439,27 @@ func (q *Queries) StuckIgloos(ctx context.Context, before pgtype.Timestamptz) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const takeGitCredential = `-- name: TakeGitCredential :one
+WITH gone AS (DELETE FROM git_credential_issues WHERE git_credential_issues.igloo_id = $1::uuid AND issued_at <= now() - interval '1 hour'),
+recent AS (SELECT count(*) AS n FROM git_credential_issues WHERE igloo_id = $1 AND issued_at > now() - interval '1 hour'),
+taken AS (INSERT INTO git_credential_issues (igloo_id) SELECT $1::uuid FROM recent WHERE recent.n < $2::bigint RETURNING 1)
+SELECT (SELECT count(*) FROM taken) = 1 AS taken
+`
+
+type TakeGitCredentialParams struct {
+	IglooID pgtype.UUID
+	PerHour int64
+}
+
+// Under the limit, records one more git credential for the igloo; run after
+// LockIglooForGit in the same transaction, so the count is current.
+func (q *Queries) TakeGitCredential(ctx context.Context, arg TakeGitCredentialParams) (bool, error) {
+	row := q.db.QueryRow(ctx, takeGitCredential, arg.IglooID, arg.PerHour)
+	var taken bool
+	err := row.Scan(&taken)
+	return taken, err
 }
 
 const templateBlockedAt = `-- name: TemplateBlockedAt :one

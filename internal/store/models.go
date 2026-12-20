@@ -99,6 +99,11 @@ type FirstStartImport struct {
 	ImportedAt pgtype.Timestamptz
 }
 
+type GitCredentialIssue struct {
+	IglooID  pgtype.UUID
+	IssuedAt pgtype.Timestamptz
+}
+
 type Grant struct {
 	ID        pgtype.UUID
 	UserID    pgtype.UUID

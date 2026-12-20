@@ -10,9 +10,28 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/oapi-codegen/runtime"
 )
+
+// Defines values for GitCredentialAnswerAuthtype.
+const (
+	Basic  GitCredentialAnswerAuthtype = "basic"
+	Bearer GitCredentialAnswerAuthtype = "bearer"
+)
+
+// Valid indicates whether the value is a known member of the GitCredentialAnswerAuthtype enum.
+func (e GitCredentialAnswerAuthtype) Valid() bool {
+	switch e {
+	case Basic:
+		return true
+	case Bearer:
+		return true
+	default:
+		return false
+	}
+}
 
 // EnrolRequest defines model for EnrolRequest.
 type EnrolRequest struct {
@@ -39,14 +58,51 @@ type Error struct {
 	Message string `json:"message"`
 }
 
+// GitCredentialAnswer defines model for GitCredentialAnswer.
+type GitCredentialAnswer struct {
+	// Authtype How git sends it; with bearer, the password goes alone in a bearer header.
+	Authtype GitCredentialAnswerAuthtype `json:"authtype"`
+
+	// ExpiresAt When git must ask again, at most 60 minutes on.
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Password The token. Never logged or stored by Iglu.
+	Password string `json:"password"`
+	Username string `json:"username"`
+}
+
+// GitCredentialAnswerAuthtype How git sends it; with bearer, the password goes alone in a bearer header.
+type GitCredentialAnswerAuthtype string
+
+// GitCredentialRequest What git asks its credential helper for, as git's credential protocol names it.
+type GitCredentialRequest struct {
+	Host string `json:"host"`
+
+	// Path The repository's path; git sends it when credential.useHttpPath is set.
+	Path     string `json:"path"`
+	Protocol string `json:"protocol"`
+}
+
+// GitCredentialParams defines parameters for GitCredential.
+type GitCredentialParams struct {
+	// Authorization Bearer and the igloo's agent token.
+	Authorization string `json:"Authorization"`
+}
+
 // EnrolIglooJSONRequestBody defines body for EnrolIgloo for application/json ContentType.
 type EnrolIglooJSONRequestBody = EnrolRequest
+
+// GitCredentialJSONRequestBody defines body for GitCredential for application/json ContentType.
+type GitCredentialJSONRequestBody = GitCredentialRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// EnrolIgloo A new igloo's agent enrols and gets its token.
 	// (POST /internal/enrol)
 	EnrolIgloo(w http.ResponseWriter, r *http.Request)
+	// GitCredential An igloo's git credential helper asks for a short-lived token.
+	// (POST /internal/git-credential)
+	GitCredential(w http.ResponseWriter, r *http.Request, params GitCredentialParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -63,6 +119,51 @@ func (siw *ServerInterfaceWrapper) EnrolIgloo(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.EnrolIgloo(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GitCredential operation middleware
+func (siw *ServerInterfaceWrapper) GitCredential(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GitCredentialParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Authorization" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Authorization")]; found {
+		var Authorization string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Authorization", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Authorization", valueList[0], &Authorization, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Authorization", Err: err})
+			return
+		}
+
+		params.Authorization = Authorization
+
+	} else {
+		err := fmt.Errorf("Header parameter Authorization is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Authorization", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GitCredential(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -193,6 +294,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/enrol", wrapper.EnrolIgloo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/git-credential", wrapper.GitCredential)
 
 	return m
 }
@@ -269,11 +371,93 @@ func (response EnrolIgloo429JSONResponse) VisitEnrolIglooResponse(w http.Respons
 	return err
 }
 
+type GitCredentialRequestObject struct {
+	Params GitCredentialParams
+	Body   *GitCredentialJSONRequestBody
+}
+
+type GitCredentialResponseObject interface {
+	VisitGitCredentialResponse(w http.ResponseWriter) error
+}
+
+type GitCredential200JSONResponse GitCredentialAnswer
+
+func (response GitCredential200JSONResponse) VisitGitCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitCredential400JSONResponse struct{ ErrorJSONResponse }
+
+func (response GitCredential400JSONResponse) VisitGitCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitCredential401JSONResponse Error
+
+func (response GitCredential401JSONResponse) VisitGitCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitCredential403JSONResponse Error
+
+func (response GitCredential403JSONResponse) VisitGitCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitCredential429JSONResponse Error
+
+func (response GitCredential429JSONResponse) VisitGitCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// EnrolIgloo A new igloo's agent enrols and gets its token.
 	// (POST /internal/enrol)
 	EnrolIgloo(ctx context.Context, request EnrolIglooRequestObject) (EnrolIglooResponseObject, error)
+	// GitCredential An igloo's git credential helper asks for a short-lived token.
+	// (POST /internal/git-credential)
+	GitCredential(ctx context.Context, request GitCredentialRequestObject) (GitCredentialResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -342,6 +526,39 @@ func (sh *strictHandler) EnrolIgloo(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(EnrolIglooResponseObject); ok {
 		if err := validResponse.VisitEnrolIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GitCredential operation middleware
+func (sh *strictHandler) GitCredential(w http.ResponseWriter, r *http.Request, params GitCredentialParams) {
+	var request GitCredentialRequestObject
+
+	request.Params = params
+
+	var body GitCredentialJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GitCredential(ctx, request.(GitCredentialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GitCredential")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GitCredentialResponseObject); ok {
+		if err := validResponse.VisitGitCredentialResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

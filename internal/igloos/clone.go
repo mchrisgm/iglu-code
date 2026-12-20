@@ -29,6 +29,9 @@ type RepoSource interface {
 	// Authorization is the HTTP Authorization header that clones as the
 	// person at the provider.
 	Authorization(ctx context.Context, userID, provider string) (string, error)
+	// GitToken is a token git can use for the repository as the person,
+	// able to push only when write is set (spec §10).
+	GitToken(ctx context.Context, userID string, repo source.Repo, write bool) (source.GitToken, error)
 }
 
 // Clone clones a repository the owner may clone into their running igloo,

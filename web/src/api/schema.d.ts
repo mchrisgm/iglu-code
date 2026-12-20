@@ -1139,6 +1139,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/git-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An igloo's git credential helper asks for a short-lived token.
+         * @description Served only on the internal listener (spec §10, the credential
+         *     broker). The igloo's agent token comes as a bearer token, and the
+         *     calling address must be the igloo's. The igloo must be running, its
+         *     owner active, and the repository one the owner may clone; the token
+         *     can push only when `source.git_push` allows it and the provider
+         *     does. git is told it expires within 60 minutes. At most 60 an hour
+         *     per igloo. Every issuance and refusal is audited as
+         *     `igloo.git_credential`. 401 when no igloo has the token at that
+         *     address; 403 with `not_running`, `owner_suspended`, `not_provider`,
+         *     `no_repo`, `sign_in` or `read_only`; 429 `rate_limited`.
+         */
+        post: operations["gitCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/igloos/{id}/message": {
         parameters: {
             query?: never;
@@ -4297,6 +4326,28 @@ export interface components {
             /** @description What this person demonstrates. */
             note: string;
         };
+        /** @description What git asks its credential helper for, as git's credential protocol names it. */
+        GitCredentialRequest: {
+            protocol: string;
+            host: string;
+            /** @description The repository's path; git sends it when credential.useHttpPath is set. */
+            path: string;
+        };
+        GitCredentialAnswer: {
+            username: string;
+            /** @description The token. Never logged or stored by Iglu. */
+            password: string;
+            /**
+             * @description How git sends it; with bearer, the password goes alone in a bearer header.
+             * @enum {string}
+             */
+            authtype: "basic" | "bearer";
+            /**
+             * Format: date-time
+             * @description When git must ask again, at most 60 minutes on.
+             */
+            expires_at: string;
+        };
         EnrolRequest: {
             /** @description The igloo's MAC address, as the agent reads it. */
             mac: string;
@@ -5882,6 +5933,37 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    gitCredential: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Bearer and the igloo's agent token. */
+                Authorization: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitCredentialRequest"];
+            };
+        };
+        responses: {
+            /** @description The credential, for git to use and forget. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitCredentialAnswer"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
