@@ -300,3 +300,10 @@ func TestSecretsAreFetchedAuditedByNameAndDelivered(t *testing.T) {
 		t.Errorf("after the start %+v", d.secrets)
 	}
 }
+
+func (d *dialled) DiskUsage(context.Context) (agentapi.DiskUsage, error) {
+	if d.down {
+		return agentapi.DiskUsage{}, errors.New("the agent does not answer")
+	}
+	return agentapi.DiskUsage{Path: "/home/dev/work", Complete: true, Folders: []agentapi.FolderUsage{{Name: "notes", Bytes: 5 << 20}}}, nil
+}

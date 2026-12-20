@@ -25,6 +25,7 @@ type Agent interface {
 	Sync(ctx context.Context) error
 	Clone(ctx context.Context, req agentapi.CloneRequest) (agentapi.Cloned, error)
 	ApplySecrets(ctx context.Context, s agentapi.Secrets) error
+	DiskUsage(ctx context.Context) (agentapi.DiskUsage, error)
 }
 
 // Dialer reaches the agent at addr, trusting the certificate with the

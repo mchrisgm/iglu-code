@@ -7,6 +7,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 )
 
 // record writes an audit event (spec §21) for the request ctx belongs to.
@@ -16,6 +17,15 @@ import (
 // own, so a crash between the two loses the event; issue #113 moves each
 // event into its change's transaction. A failed write is logged in full.
 func (s *Server) record(ctx context.Context, e audit.Event) {
+	if e.Action == "auth.login" || e.Action == "auth.break_glass" {
+		provider := e.Actor.Provider
+		// The provider of a refused attempt comes from the address, so only
+		// the known ones become label values.
+		if !slices.Contains(loginProviders, identity.Provider(provider)) {
+			provider = "unknown"
+		}
+		metrics.Logins.WithLabelValues(provider, e.Outcome).Inc()
+	}
 	if s.audit == nil {
 		return
 	}
@@ -26,8 +36,8 @@ func (s *Server) record(ctx context.Context, e audit.Event) {
 	}
 	e.RequestID = RequestID(ctx)
 	if err := s.audit.Write(ctx, e); err != nil {
-		slog.ErrorContext(ctx, "audit event not written", "action", e.Action, "outcome", e.Outcome,
-			"target_type", e.TargetType, "target_id", e.TargetID, "actor", e.Actor.UserID, "error", err.Error())
+		slog.ErrorContext(ctx, "audit event not written", "event", "audit.write_failed", "action", e.Action, "outcome", e.Outcome,
+			"target_type", e.TargetType, "target_id", e.TargetID, "user_id", e.Actor.UserID, "error", err.Error())
 	}
 }
 
@@ -50,7 +60,7 @@ func (s *Server) auditActor(ctx context.Context, session identity.Session) audit
 	if s.roles != nil {
 		held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
 		if err != nil {
-			slog.ErrorContext(ctx, "roles unknown for an audit event", "error", err.Error())
+			slog.ErrorContext(ctx, "roles unknown for an audit event", "event", "audit.roles_unknown", "error", err.Error())
 		}
 		for _, g := range held.Grants {
 			if !slices.Contains(a.Roles, g.Role) {
@@ -61,3 +71,6 @@ func (s *Server) auditActor(ctx context.Context, session identity.Session) audit
 	}
 	return a
 }
+
+// loginProviders are the provider label values of iglu_logins_total.
+var loginProviders = []identity.Provider{identity.Microsoft, identity.GitHub, identity.BreakGlass}

@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
@@ -77,6 +78,10 @@ type Service struct {
 	// agentWait is how long Iglu waits for an agent that has just started to
 	// answer, asking every retry.
 	agentWait, retry time.Duration
+	// graphs keeps containers' statistics for a minute, disk the work
+	// folders' usage for ten (spec §19.3).
+	graphs expiring[graphKey, []proxmox.RRDPoint]
+	disk   expiring[pgtype.UUID, agentapi.DiskUsage]
 	// actions counts igloo actions still working in the background.
 	actions sync.WaitGroup
 }
@@ -185,7 +190,7 @@ func (s *Service) Recover(ctx context.Context) (Report, error) {
 		return r, err
 	}
 	for _, g := range r.Orphans {
-		slog.Warn("a container tagged iglu belongs to no igloo; Iglu leaves it alone", "vmid", g.VMID, "node", g.Node, "name", g.Name)
+		slog.Warn("a container tagged iglu belongs to no igloo; Iglu leaves it alone", "event", "igloo.orphan_container", "vmid", g.VMID, "node", g.Node, "name", g.Name)
 	}
 
 	live, err := q.IgloosWithContainers(ctx)

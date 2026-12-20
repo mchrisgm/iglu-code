@@ -46,11 +46,11 @@ func (s *Service) Load(ctx context.Context) error {
 	for _, row := range rows {
 		def, ok := registry.Lookup(row.Key)
 		if !ok {
-			slog.WarnContext(ctx, "stored setting is not in the registry; ignored", "key", row.Key)
+			slog.WarnContext(ctx, "stored setting is not in the registry; ignored", "event", "settings.unknown_key", "key", row.Key)
 			continue
 		}
 		if err := def.Validate(row.ValueJson); err != nil {
-			slog.ErrorContext(ctx, "stored setting is not valid; using the default", "key", row.Key, "error", err.Error())
+			slog.ErrorContext(ctx, "stored setting is not valid; using the default", "event", "settings.invalid_value", "key", row.Key, "error", err.Error())
 			continue
 		}
 		values[row.Key] = row.ValueJson
