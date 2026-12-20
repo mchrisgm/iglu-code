@@ -261,7 +261,7 @@ func TestSecretsAreFetchedAuditedByNameAndDelivered(t *testing.T) {
 		}
 	}
 	f.Secrets = &secrets.Delivery{Catalog: catalog, Vault: secrets.Fake{"market-data-api-key": "md-value", "trades-prod-password": "tp-value"}}
-	f.Entitlements = ents{"secrets.secret_names": `["market-*", "rotated-out"]`}
+	f.Entitlements = ents{"secrets.secret_names": `["market-*", "rotated-out"]`} //nolint:gosec // G101: secret names, no values
 	d := &dialled{}
 	id, _, p := f.enrolled(t, d)
 	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"secrets.secret_names": ["market-data", "trades-prod", "rotated-out"]}' WHERE id = $1`, id); err != nil {

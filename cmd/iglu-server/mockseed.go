@@ -66,7 +66,7 @@ var mockPolicies = []struct {
 
 // mockVault is mock mode's Key Vault (spec §30), holding the values of the
 // seed catalogue below. Not secrets: they are published here.
-var mockVault = secrets.Fake{"market-data-api-key": "mock-market-data-key", "market-news-api-key": "mock-market-news-key", "trades-uat-password": "mock-trades-uat"}
+var mockVault = secrets.Fake{"market-data-api-key": "mock-market-data-key", "market-news-api-key": "mock-market-news-key", "trades-uat-password": "mock-trades-uat"} //nolint:gosec // G101: mock mode's published fake values
 
 // mockCatalogue is the seed secrets catalogue.
 var mockCatalogue = []struct {

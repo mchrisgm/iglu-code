@@ -120,7 +120,7 @@ var CAPath = regexp.MustCompile(`^/usr/local/share/ca-certificates/iglu/[a-z0-9]
 // assignments, owned by the dev user with mode 0600 (spec §12.10). /run is
 // tmpfs, so the file is in no snapshot, backup, duplicate or export, and the
 // agent refuses to write it anywhere else.
-const SecretsFile = "/run/iglu/secrets.env"
+const SecretsFile = "/run/iglu/secrets.env" //nolint:gosec // G101: a path, not a credential
 
 // SecretName is what a secret's variable may be called (spec §12.10).
 var SecretName = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
