@@ -34,11 +34,12 @@ igloos from that template.
 
 ## Vulnerability scans
 
-Scan a template's files on the Proxmox host with Trivy and give the JSON report to
-Iglu on the Iglu host:
+Scan a template's files on the Proxmox host with Trivy or Grype and give the JSON
+report to Iglu on the Iglu host:
 
 ```sh
-trivy rootfs --format json /path/to/the/template/rootfs > scan.json     # on the Proxmox host
+trivy rootfs --quiet --scanners vuln --format json /path/to/rootfs > scan.json   # on the Proxmox host
+# or: grype dir:/path/to/rootfs -o json > scan.json
 iglu-admin template import-scan --id base --version 2026.12.1 < scan.json   # on the Iglu host
 ```
 
