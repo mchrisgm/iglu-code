@@ -200,6 +200,10 @@ func (s *Service) check(ctx context.Context, tx pgx.Tx, e Enrolment) (pgtype.UUI
 type Template struct {
 	ID, Version, Name, Description, Flavour, BuildID, AgentVersion string
 	VMID                                                           int
+	// Manifest is the build's package manifest; nil when not imported.
+	Manifest *Manifest
+	// SBOM is CycloneDX JSON. Without one, a manifest gives a derived SBOM.
+	SBOM []byte
 }
 
 // RegisterTemplate stores a template version and the hash of its enrolment
@@ -208,8 +212,32 @@ func RegisterTemplate(ctx context.Context, pool *pgxpool.Pool, t Template, enrol
 	if len(enrolKey) < 32 {
 		return errors.New("the enrolment key is shorter than 32 characters; use the key build-template.sh printed")
 	}
+	manifest := []byte("{}")
+	var sbomRef string
+	if t.SBOM != nil && t.Manifest == nil {
+		return errors.New("an SBOM needs the manifest of the same build")
+	}
+	if t.Manifest != nil {
+		var err error
+		if manifest, err = json.Marshal(t.Manifest); err != nil {
+			return err
+		}
+		if t.AgentVersion == "" {
+			t.AgentVersion = t.Manifest.Agent
+		}
+		if t.SBOM == nil {
+			if t.SBOM, err = SBOMFromManifest(t.ID, t.Version, *t.Manifest); err != nil {
+				return err
+			}
+		} else if err := CheckSBOM(t.SBOM); err != nil {
+			return err
+		}
+		sum := sha256.Sum256(t.SBOM)
+		sbomRef = "sha256:" + hex.EncodeToString(sum[:])
+	}
 	return store.New(pool).RegisterTemplate(ctx, store.RegisterTemplateParams{
 		ID: t.ID, Version: t.Version, Name: t.Name, Description: t.Description, Flavour: t.Flavour,
 		Vmid: int32(t.VMID), BuildID: t.BuildID, EnrolKeyHash: keyHash(enrolKey), AgentVersion: t.AgentVersion, //nolint:gosec // checked by the table's range
+		PackageManifestJson: manifest, SbomRef: sbomRef, SbomJson: t.SBOM,
 	})
 }

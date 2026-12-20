@@ -15,7 +15,20 @@ const liveIgloos = `-- name: LiveIgloos :many
 SELECT i.id, i.name, i.status, i.workspace_kind, i.template_id, i.template_version, i.node,
        coalesce(host(i.ip), '')::text AS ip, coalesce(i.vmid, 0)::int AS vmid,
        i.last_active_at, i.legal_hold, (i.quarantine_json <> '{}'::jsonb)::bool AS quarantined,
-       i.owner_id, u.display_name AS owner_name
+       i.owner_id, u.display_name AS owner_name,
+       -- The owner's groups, primary first: direct memberships by when they
+       -- began, then groups held through Entra or GitHub by name (D-311).
+       -- Built-in groups such as Everyone tell an admin nothing and are left out.
+       coalesce((SELECT array_agg(g.id ORDER BY m.added_at NULLS LAST, g.name, g.id)
+                 FROM member_groups_of(i.owner_id) AS mg(id)
+                 JOIN groups g ON g.id = mg.id AND NOT g.is_builtin
+                 LEFT JOIN group_members m ON m.group_id = g.id AND m.user_id = i.owner_id),
+                '{}')::uuid[] AS group_ids,
+       coalesce((SELECT array_agg(g.name ORDER BY m.added_at NULLS LAST, g.name, g.id)
+                 FROM member_groups_of(i.owner_id) AS mg(id)
+                 JOIN groups g ON g.id = mg.id AND NOT g.is_builtin
+                 LEFT JOIN group_members m ON m.group_id = g.id AND m.user_id = i.owner_id),
+                '{}')::text[] AS group_names
 FROM igloos i
 JOIN users u ON u.id = i.owner_id
 ORDER BY i.name, i.id
@@ -36,6 +49,8 @@ type LiveIgloosRow struct {
 	Quarantined     bool
 	OwnerID         pgtype.UUID
 	OwnerName       string
+	GroupIds        []pgtype.UUID
+	GroupNames      []string
 }
 
 // Every igloo with what the live console shows of it (spec §19.5), read on
@@ -64,6 +79,8 @@ func (q *Queries) LiveIgloos(ctx context.Context) ([]LiveIgloosRow, error) {
 			&i.Quarantined,
 			&i.OwnerID,
 			&i.OwnerName,
+			&i.GroupIds,
+			&i.GroupNames,
 		); err != nil {
 			return nil, err
 		}

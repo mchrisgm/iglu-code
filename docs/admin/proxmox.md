@@ -93,7 +93,9 @@ an API token set only the `nesting` feature flag, so igloos with docker get
 
 ## Templates and enrolment
 
-Marking a version deprecated or blocked is in [Template versions](templates.md).
+`scripts/build-template.sh` builds a template and does everything below for you; see
+[Building a template](templates.md#building-a-template). Marking a version deprecated
+or blocked is in [Template versions](templates.md).
 
 Igloos reach Iglu on the internal listener: port 8788 on `network.iglu_internal_ip`,
 HTTPS with a certificate from Iglu's own internal CA. Iglu makes the CA the first time
@@ -110,6 +112,12 @@ stdin, so it stays out of your shell history:
 iglu-admin template register --id base --version 2026.12.1 --vmid 9000 \
   --build-id <build id> --name "Base" < enrol-key.txt
 ```
+
+Add `--manifest manifest.json` to import the build's package manifest (the Debian
+and Python packages and the code-server and agent versions), and `--sbom sbom.cdx.json`
+for its CycloneDX SBOM, such as `syft dir:ROOTFS -o cyclonedx-json` writes. With a
+manifest and no SBOM, Iglu derives a CycloneDX SBOM from the manifest. Admin → System
+status reads the code-server version from the manifest.
 
 Iglu keeps only a hash of the key. When a new igloo first boots, its agent calls
 `POST /internal/enrol` with its MAC, the key and the build ID. Iglu accepts it only from

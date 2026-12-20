@@ -459,6 +459,7 @@ type Template struct {
 	MinRole             string
 	EnrolKeyHash        []byte
 	BlockedAt           pgtype.Timestamptz
+	SbomJson            []byte
 }
 
 type User struct {
