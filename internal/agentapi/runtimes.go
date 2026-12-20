@@ -19,10 +19,23 @@ type Runtime struct {
 }
 
 // RuntimesRequest is POST /runtimes/apply: the versions the igloo should
-// have, and the default version of each language among them.
+// have, the default version of each language among them, and the
+// repositories whose pinned version is not allowed, with the version each
+// uses instead.
 type RuntimesRequest struct {
-	Runtimes []Runtime         `json:"runtimes"`
-	Defaults map[string]string `json:"defaults"`
+	Runtimes  []Runtime         `json:"runtimes"`
+	Defaults  map[string]string `json:"defaults"`
+	Overrides []Override        `json:"overrides,omitempty"`
+}
+
+// Override makes the repository in Dir (a folder in the work folder) use
+// Version of Lang in place of the Pinned one, which policy does not allow
+// (spec §12.22). Version must be among the request's runtimes.
+type Override struct {
+	Dir     string `json:"dir"`
+	Lang    string `json:"lang"`
+	Version string `json:"version"`
+	Pinned  string `json:"pinned"`
 }
 
 // RuntimesApplied says which versions were installed now and which were
@@ -33,6 +46,8 @@ type RuntimesApplied struct {
 	Present   []string `json:"present"`
 	Kernels   []string `json:"kernels"`
 	NoKernel  []string `json:"no_kernel"`
+	// Overridden are the overrides written, as dir/lang.
+	Overridden []string `json:"overridden"`
 }
 
 // ApplyRuntimes implements POST /runtimes/apply. It may take up to

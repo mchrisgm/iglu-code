@@ -4793,3 +4793,25 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   automation policy refused the package download), so the first real igloo is the
   check of that step.
 
+## D-424: Honouring repository pins (§12.22)
+
+- **mise does the per-folder switching.** Checked on mise 2026.12.14 offline: its
+  idiomatic files (`.python-version`, `.nvmrc`, …) are off by default and are turned on
+  with `[settings] idiomatic_version_file_enable_tools` in the system config; it reads
+  go.mod's `toolchain` line itself; `.python-version` `3.12` resolves to an installed
+  3.12.8; `.mise.local.toml` wins over `.python-version`. A pinned version that is not
+  installed makes mise warn and fall back to the program on PATH, so Iglu installs the
+  resolved version.
+- **When**: pins are read by the agent right after a clone and sent back with the
+  clone's answer; Iglu resolves them and installs in the same action. "On demand" for a
+  pin changed later in the repository waits for a re-read (20f2).
+- **Fallback**: the nearest allowed version shares the most leading version parts with
+  the pin, newest on a tie. The override is a `.mise.local.toml` written by the agent as
+  the dev user (so a link in the repository reaches only their own files), excluded from
+  git in `.git/info/exclude`; a file of the person's own is never replaced.
+- **The warning** is an owner notice (`igloo.runtime_fallback`) linking to the igloo,
+  whose Edit settings offer Request access on Language versions. The terminal and
+  extension warnings wait for the extension (§12.20).
+- **Scope**: Python, Node.js, Java, Go and Rust, which mise switches per folder. R and
+  .NET (`global.json` needs SDKs in one root) are read and reported but not honoured yet.
+

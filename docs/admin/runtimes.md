@@ -205,6 +205,30 @@ records them in `igloo_runtimes` with source `policy` (the default) or `user`. A
 blocked between Create and configure is left out and logged (`runtime.skipped`).
 **Move to new template** keeps the old igloo's versions, checked again.
 
+### Repository pins
+
+When a repository is cloned, the agent reads the versions it pins in its top folder:
+`mise.toml` or `.mise.toml` (`[tools]`), `.tool-versions`, `.python-version`, `.nvmrc`
+or `.node-version`, go.mod's `toolchain` line and `global.json`. mise's own files win
+over the others, as in mise. Links are never followed.
+
+For Python, Node.js, Java, Go and Rust, Iglu resolves each pin against the igloo's
+`runtimes.allowed` and the catalogue:
+
+- **Allowed**: the newest matching version is installed beside the others (source
+  `repo`), and mise picks it in that folder from the repository's own file. mise reads
+  `.python-version`, `.nvmrc` and the like because the agent turns on
+  `idiomatic_version_file_enable_tools` in `/etc/mise/config.toml`.
+- **Not allowed**: the nearest allowed version (most leading parts shared, newest on a
+  tie) is installed, and the agent writes `.mise.local.toml` in the repository pointing
+  mise at it, kept out of git through `.git/info/exclude`. A `.mise.local.toml` the
+  person wrote is left alone. The owner gets an `igloo.runtime_fallback` notice saying
+  what was pinned and what is used, and where to request access to Language versions.
+- **No version of the language allowed**: nothing is installed; the notice says so.
+
+R, .NET and tool pins are read but not yet honoured (STATUS 20f2), nor is the warning
+shown in the terminal or the Iglu extension.
+
 ## Checking for updates
 
 `POST /api/admin/runtimes/updates` (`settings.manage`) reads the upstream release

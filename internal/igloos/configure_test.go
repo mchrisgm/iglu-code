@@ -38,6 +38,7 @@ type dialled struct {
 	workErr       error
 	restored      []agentapi.Restored
 	runtimes      []agentapi.RuntimesRequest
+	pins          map[string]string
 }
 
 func (d *dialled) ApplyRuntimes(ctx context.Context, req agentapi.RuntimesRequest) (agentapi.RuntimesApplied, error) {

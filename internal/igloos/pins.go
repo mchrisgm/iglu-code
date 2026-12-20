@@ -1,0 +1,123 @@
+package igloos
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/runtimes"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// pinnable are the languages whose repository pins Iglu honours: those mise
+// switches between per folder (D-421).
+// shortcut: R, .NET (global.json) and the tools are read but not honoured;
+// .NET needs its SDKs in one root to choose by global.json. Honour them with 20g.
+var pinnable = []string{"python", "node", "java", "go", "rust"}
+
+// honourPins installs the versions a freshly cloned repository in dir pins
+// (spec §12.22). A pin the igloo's runtimes.allowed matches is installed;
+// one it does not falls back to the nearest allowed version, which the
+// repository is pointed at, and the owner is told, with where to ask for
+// more. A language not allowed at all is only told.
+func (s *Service) honourPins(ctx context.Context, id, owner pgtype.UUID, agent Agent, dir string, pins map[string]string) error {
+	q := store.New(s.pool)
+	ig, err := q.IglooByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	var settings struct {
+		Allowed map[string][]string `json:"runtimes.allowed"`
+	}
+	var chosen map[string]runtimes.Choice
+	if err := json.Unmarshal(ig.SettingsJson, &settings); err != nil {
+		return fmt.Errorf("the igloo's settings cannot be read: %w", err)
+	}
+	if err := json.Unmarshal(ig.RuntimesJson, &chosen); err != nil {
+		return fmt.Errorf("the igloo's language versions cannot be read: %w", err)
+	}
+	all, err := q.InstallableRuntimes(ctx)
+	if err != nil {
+		return err
+	}
+	offers := runtimes.Offers(all, settings.Allowed, nil)
+	installed, err := q.IglooRuntimeArtifacts(ctx, id)
+	if err != nil {
+		return err
+	}
+	req := agentapi.RuntimesRequest{Runtimes: []agentapi.Runtime{}, Defaults: map[string]string{}}
+	have := map[string]bool{}
+	for _, r := range installed {
+		req.Runtimes = append(req.Runtimes, agentapi.Runtime{Lang: r.Lang, Version: r.Version, SHA256: r.Sha256})
+		have[r.Lang+"@"+r.Version] = true
+	}
+	for lang, c := range chosen {
+		if have[lang+"@"+c.Version] {
+			req.Defaults[lang] = c.Version
+		}
+	}
+	var added []agentapi.Runtime
+	var told []string
+	langs := make([]string, 0, len(pins))
+	for lang := range pins {
+		langs = append(langs, lang)
+	}
+	slices.Sort(langs)
+	for _, lang := range langs {
+		pin := pins[lang]
+		if !slices.Contains(pinnable, lang) {
+			continue
+		}
+		var offered []runtimes.Installable
+		if i := slices.IndexFunc(offers, func(o runtimes.Offer) bool { return o.Lang == lang }); i >= 0 {
+			offered = offers[i].Versions
+		}
+		got := runtimes.ResolvePin(pin, offered)
+		if got.Version == "" {
+			told = append(told, fmt.Sprintf("%s %s is pinned, and no version of it is allowed.", lang, pin))
+			continue
+		}
+		if got.Fallback {
+			req.Overrides = append(req.Overrides, agentapi.Override{Dir: dir, Lang: lang, Version: got.Version, Pinned: pin})
+			told = append(told, fmt.Sprintf("%s %s is pinned but not allowed; %s is used instead.", lang, pin, got.Version))
+		}
+		if !have[lang+"@"+got.Version] {
+			i := slices.IndexFunc(all, func(r store.InstallableRuntimesRow) bool { return r.Lang == lang && r.Version == got.Version })
+			v := agentapi.Runtime{Lang: lang, Version: got.Version, SHA256: all[i].Sha256}
+			req.Runtimes, added = append(req.Runtimes, v), append(added, v)
+			have[lang+"@"+got.Version] = true
+		}
+	}
+	if len(added) > 0 || len(req.Overrides) > 0 {
+		if _, err := agent.ApplyRuntimes(ctx, req); err != nil {
+			return fmt.Errorf("the repository's language versions could not be installed: %w", err)
+		}
+		for _, v := range added {
+			if err := q.RecordIglooRuntime(ctx, store.RecordIglooRuntimeParams{IglooID: id, Lang: v.Lang, Version: v.Version, Source: "repo"}); err != nil {
+				return err
+			}
+		}
+	}
+	if len(told) == 0 {
+		return nil
+	}
+	if err := event(ctx, q, id, "runtime.pin_fallback", map[string]any{"dir": dir, "pins": pins, "notes": told}); err != nil {
+		return err
+	}
+	if s.Notices == nil {
+		return nil
+	}
+	// shortcut: told by notice only; the terminal and the Iglu extension (§12.20) say it too once the extension exists.
+	_, err = s.Notices.Send(ctx, []string{owner.String()}, notify.Notice{
+		Kind: notify.IglooRuntimeFallback, Severity: "warning", Link: "/?igloo=" + id.String(),
+		Title: dir + " pins a language version that is not allowed",
+		Body:  strings.Join(told, " ") + " To ask for it, request access to Language versions in the igloo's Edit settings.",
+	})
+	return err
+}

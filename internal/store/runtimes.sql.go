@@ -11,6 +11,40 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const iglooRuntimeArtifacts = `-- name: IglooRuntimeArtifacts :many
+SELECT ir.lang, ir.version, r.sha256 FROM igloo_runtimes ir
+JOIN runtimes r ON r.lang = ir.lang AND r.version = ir.version
+WHERE ir.igloo_id = $1 ORDER BY ir.lang, ir.version
+`
+
+type IglooRuntimeArtifactsRow struct {
+	Lang    string
+	Version string
+	Sha256  string
+}
+
+// The versions installed in an igloo, with their artifacts, to apply again
+// alongside a new one.
+func (q *Queries) IglooRuntimeArtifacts(ctx context.Context, iglooID pgtype.UUID) ([]IglooRuntimeArtifactsRow, error) {
+	rows, err := q.db.Query(ctx, iglooRuntimeArtifacts, iglooID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IglooRuntimeArtifactsRow
+	for rows.Next() {
+		var i IglooRuntimeArtifactsRow
+		if err := rows.Scan(&i.Lang, &i.Version, &i.Sha256); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const importRuntime = `-- name: ImportRuntime :execrows
 INSERT INTO runtimes (lang, version, artifact_ref, sha256, signature_ok, eol_date, notes, scan_json, scanned_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())

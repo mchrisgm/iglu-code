@@ -81,7 +81,10 @@ func (f Fake) RestoreWork(_ context.Context, r io.Reader) (Restored, error) {
 // ApplyRuntimes implements the agent's POST /runtimes/apply: it installs
 // nothing and reports every version installed.
 func (f Fake) ApplyRuntimes(_ context.Context, req RuntimesRequest) (RuntimesApplied, error) {
-	out := RuntimesApplied{Installed: []string{}, Present: []string{}, Kernels: []string{}, NoKernel: []string{}}
+	out := RuntimesApplied{Installed: []string{}, Present: []string{}, Kernels: []string{}, NoKernel: []string{}, Overridden: []string{}}
+	for _, o := range req.Overrides {
+		out.Overridden = append(out.Overridden, o.Dir+"/"+o.Lang)
+	}
 	for _, r := range req.Runtimes {
 		out.Installed = append(out.Installed, r.Lang+"@"+r.Version)
 		if r.Lang == "python" || r.Lang == "r" {

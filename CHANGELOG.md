@@ -404,4 +404,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
   version switcher. The new-igloo dialog's **Languages** picker offers the versions a
   person's policies allow (`runtimes.allowed`), with `runtimes.defaults` picked first,
   and the igloo's first configure installs them before its base snapshot. Each
-  installed Python and R version gets its own Jupyter kernel.
+  installed Python and R version gets its own Jupyter kernel. A cloned repository's
+  pinned versions (`.mise.toml`, `.tool-versions`, `.python-version`, `.nvmrc`, go.mod's
+  toolchain) are installed when allowed; otherwise the repository uses the nearest
+  allowed version and the owner gets a notice.

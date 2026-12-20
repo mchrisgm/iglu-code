@@ -102,3 +102,37 @@ func Choose(offers []Offer, asked map[string]string) (map[string]Choice, error) 
 	}
 	return out, nil
 }
+
+// Pinned is what a repository's pin of lang resolves to (spec §12.22): the
+// newest offered version it matches, or, when it matches none, the nearest
+// offered one (Fallback set). Version is empty when the language is not
+// offered at all.
+type Pinned struct {
+	Version  string
+	Fallback bool
+}
+
+// ResolvePin resolves pin among a language's offered versions, newest
+// first. The nearest version shares the most leading parts with the pin,
+// the newest of those on a tie.
+func ResolvePin(pin string, offered []Installable) Pinned {
+	best, shared := "", -1
+	for _, r := range offered {
+		if Matches(pin, r.Version) {
+			return Pinned{Version: r.Version}
+		}
+		if n := commonParts(pin, r.Version); n > shared {
+			best, shared = r.Version, n
+		}
+	}
+	return Pinned{Version: best, Fallback: best != ""}
+}
+
+func commonParts(a, b string) int {
+	pa, pb := strings.FieldsFunc(a, dot), strings.FieldsFunc(b, dot)
+	n := 0
+	for n < len(pa) && n < len(pb) && pa[n] == pb[n] {
+		n++
+	}
+	return n
+}

@@ -81,3 +81,10 @@ ORDER BY lang, version;
 -- Records a version installed in an igloo, and why it has it.
 INSERT INTO igloo_runtimes (igloo_id, lang, version, source) VALUES (@igloo_id, @lang, @version, @source)
 ON CONFLICT (igloo_id, lang, version) DO UPDATE SET source = EXCLUDED.source, installed_at = now();
+
+-- name: IglooRuntimeArtifacts :many
+-- The versions installed in an igloo, with their artifacts, to apply again
+-- alongside a new one.
+SELECT ir.lang, ir.version, r.sha256 FROM igloo_runtimes ir
+JOIN runtimes r ON r.lang = ir.lang AND r.version = ir.version
+WHERE ir.igloo_id = @igloo_id ORDER BY ir.lang, ir.version;

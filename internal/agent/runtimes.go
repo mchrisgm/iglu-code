@@ -115,6 +115,9 @@ func (s *Server) applyRuntimes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	got, err := s.Runtimes.apply(r.Context(), req)
+	if err == nil {
+		got.Overridden = s.Git.overrides(r.Context(), req.Overrides)
+	}
 	var bad badRequest
 	if errors.As(err, &bad) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -143,6 +146,11 @@ func (rt Runtimes) apply(ctx context.Context, req agentapi.RuntimesRequest) (age
 	for lang, version := range req.Defaults {
 		if !seen[lang+"@"+version] {
 			return got, badRequest{fmt.Errorf("the default %s %s is not among the runtimes", lang, version)}
+		}
+	}
+	for _, o := range req.Overrides {
+		if !agentapi.ValidDir(o.Dir) || !seen[o.Lang+"@"+o.Version] || !versionPattern.MatchString(o.Pinned) {
+			return got, badRequest{fmt.Errorf("the override of %s in %q is not a folder and an installed version", o.Lang, o.Dir)}
 		}
 	}
 	for _, v := range req.Runtimes {
@@ -275,7 +283,8 @@ func (rt Runtimes) switcher(ctx context.Context, req agentapi.RuntimesRequest) e
 		langs = append(langs, lang)
 	}
 	slices.Sort(langs)
-	tools := "# Written by the Iglu agent (spec §12.22): the default versions.\n[tools]\n"
+	// Repositories' own version files count too (off by default in mise).
+	tools := "# Written by the Iglu agent (spec §12.22): the default versions.\n[settings]\nidiomatic_version_file_enable_tools = [\"python\", \"node\", \"java\", \"go\"]\n\n[tools]\n"
 	profile := "# Written by the Iglu agent (spec §12.22).\n"
 	for _, e := range miseEnv {
 		profile += "export " + e + "\n"
@@ -310,6 +319,52 @@ func (rt Runtimes) switcher(ctx context.Context, req agentapi.RuntimesRequest) e
 		return fmt.Errorf("mise reshim failed: %w: %s", err, tail(out))
 	}
 	return nil
+}
+
+// overrideScript writes a repository's .mise.local.toml ($2) in folder $1,
+// unless the person wrote one of their own, and keeps it out of git. It
+// runs as the dev user, so a link in the repository reaches only their files.
+const overrideScript = `cd -- "$1" || exit 1
+if [ -e .mise.local.toml ] && ! grep -q '^# Written by Iglu' .mise.local.toml; then exit 3; fi
+printf '%s' "$2" > .mise.local.toml.iglu && mv -f .mise.local.toml.iglu .mise.local.toml || exit 1
+if [ -d .git ]; then mkdir -p .git/info && { grep -qxF /.mise.local.toml .git/info/exclude 2>/dev/null || echo /.mise.local.toml >> .git/info/exclude; }; fi`
+
+// overrides makes each repository use the allowed version in place of the
+// one it pins (spec §12.22), and returns the folder/lang of each done. One
+// that cannot be written, such as the person's own .mise.local.toml, is
+// logged and left alone.
+func (g Git) overrides(ctx context.Context, list []agentapi.Override) []string {
+	done := []string{}
+	if g.Run == nil {
+		return done
+	}
+	byDir := map[string][]agentapi.Override{}
+	var dirs []string
+	for _, o := range list {
+		if byDir[o.Dir] == nil {
+			dirs = append(dirs, o.Dir)
+		}
+		byDir[o.Dir] = append(byDir[o.Dir], o)
+	}
+	for _, dir := range dirs {
+		text := "# Written by Iglu (spec §12.22): this repository pins versions your firm's policy\n# does not allow, so the nearest allowed ones are used instead.\n"
+		for _, o := range byDir[dir] {
+			text += "# " + o.Lang + " " + o.Pinned + " is pinned; " + o.Version + " is used.\n"
+		}
+		text += "[tools]\n"
+		for _, o := range byDir[dir] {
+			text += strconv.Quote(o.Lang) + " = " + strconv.Quote(o.Version) + "\n"
+		}
+		env := []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C"}
+		if out, err := g.Run(ctx, []string{"sh", "-c", overrideScript, "sh", filepath.Join(g.WorkDir, dir), text}, env); err != nil {
+			slog.WarnContext(ctx, "a repository's version override was not written", "event", "agent.override_skipped", "dir", dir, "error", err.Error(), "output", tail(out))
+			continue
+		}
+		for _, o := range byDir[dir] {
+			done = append(done, dir+"/"+o.Lang)
+		}
+	}
+	return done
 }
 
 // rProfile is where the firm's package profiles name R's CRAN mirror

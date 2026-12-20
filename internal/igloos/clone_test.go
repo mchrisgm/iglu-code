@@ -3,7 +3,12 @@ package igloos
 import (
 	"context"
 	"errors"
+	"reflect"
+	"slices"
+	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
@@ -16,7 +21,7 @@ func (d *dialled) Clone(_ context.Context, req agentapi.CloneRequest) (agentapi.
 	if d.cloneErr != nil {
 		return agentapi.Cloned{}, d.cloneErr
 	}
-	return agentapi.Cloned{Dir: req.Dir}, nil
+	return agentapi.Cloned{Dir: req.Dir, Pins: d.pins}, nil
 }
 
 // repos is what the owner may clone: firm/app on GitHub, with a token.
@@ -125,5 +130,52 @@ func TestTheFirstConfigureClonesTheChosenRepositories(t *testing.T) {
 	}
 	if len(steps) < 2 || steps[len(steps)-2] != "snapshot" || steps[len(steps)-1] != "clone" {
 		t.Errorf("steps %v, want the clone after the base snapshot", steps)
+	}
+}
+
+func TestARepositorysPinsAreInstalledOrFallBackToTheNearestAllowed(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Repos = repos{}
+	f.Notices = notify.New(f.pool)
+	sum := strings.Repeat("c", 64)
+	f.exec(t, `INSERT INTO runtimes (lang, version, status, artifact_ref, sha256, signature_ok, published_at) VALUES
+		('python', '3.12.8', 'current', '`+sum+`', '`+sum+`', false, now()), ('python', '3.13.1', 'supported', '`+sum+`', '`+sum+`', false, now()),
+		('node', '22.12.0', 'current', '`+sum+`', '`+sum+`', false, now()), ('node', '20.18.1', 'supported', '`+sum+`', '`+sum+`', false, now())`)
+	d := &dialled{pins: map[string]string{"python": "3.13", "node": "18", "go": "1.24.3", "dotnet": "10.0.405"}}
+	id := f.built(t, d)
+	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"runtimes.allowed": {"python": ["3.*"], "node": ["22", "20"]}}',
+		runtimes_json = '{"python": {"version": "3.12.8", "source": "policy"}}' WHERE id = $1`, id)
+	f.exec(t, `INSERT INTO igloo_runtimes (igloo_id, lang, version, source) VALUES ($1, 'python', '3.12.8', 'policy')`, id)
+
+	if _, err := f.Clone(ctx, id.String(), audit.Event{Actor: audit.Actor{UserID: f.owner}}, RepoRef{Provider: source.GitHub, Repo: "firm/app"}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if status, reason := f.statusOf(t, id); status != "running" {
+		t.Fatalf("after the clone: %s (%s)", status, reason)
+	}
+	// Python 3.13 is allowed: installed beside 3.12.8, which stays the
+	// default. Node 18 is not: the nearest allowed (22, newest) is used. Go
+	// is not allowed at all. .NET pins are not honoured yet.
+	want := agentapi.RuntimesRequest{
+		Runtimes:  []agentapi.Runtime{{Lang: "python", Version: "3.12.8", SHA256: sum}, {Lang: "node", Version: "22.12.0", SHA256: sum}, {Lang: "python", Version: "3.13.1", SHA256: sum}},
+		Defaults:  map[string]string{"python": "3.12.8"},
+		Overrides: []agentapi.Override{{Dir: "app", Lang: "node", Version: "22.12.0", Pinned: "18"}},
+	}
+	if len(d.runtimes) != 1 || !reflect.DeepEqual(d.runtimes[0], want) {
+		t.Errorf("the agent was asked %+v,\nwant %+v", d.runtimes, want)
+	}
+	rows, err := f.pool.Query(ctx, "SELECT lang || '@' || version || ' ' || source FROM igloo_runtimes WHERE igloo_id = $1 ORDER BY 1", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := pgx.CollectRows(rows, pgx.RowTo[string]); err != nil || !slices.Equal(got, []string{"node@22.12.0 repo", "python@3.12.8 policy", "python@3.13.1 repo"}) {
+		t.Errorf("recorded %v, %v", got, err)
+	}
+	var body string
+	if err := f.pool.QueryRow(ctx, "SELECT body FROM notifications WHERE kind = $1", notify.IglooRuntimeFallback).Scan(&body); err != nil ||
+		body != "go 1.24.3 is pinned, and no version of it is allowed. node 18 is pinned but not allowed; 22.12.0 is used instead. To ask for it, request access to Language versions in the igloo's Edit settings." {
+		t.Errorf("notice %q, %v", body, err)
 	}
 }

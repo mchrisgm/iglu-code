@@ -81,3 +81,25 @@ func TestChooseTakesTheDefaultsOrChecksWhatWasAsked(t *testing.T) {
 		}
 	}
 }
+
+func TestResolvePinTakesTheNewestMatchOrTheNearest(t *testing.T) {
+	offered := installable("python", "3.13.1", "python", "3.12.10", "python", "3.12.8", "python", "2.7.18")
+	for _, c := range []struct {
+		pin  string
+		want Pinned
+	}{
+		{"3.12", Pinned{"3.12.10", false}},
+		{"3.12.8", Pinned{"3.12.8", false}},
+		{"3.9", Pinned{"3.13.1", true}}, // shares "3", newest of those
+		{"3.12.3", Pinned{"3.12.10", true}},
+		{"2", Pinned{"2.7.18", false}},
+		{"4.0", Pinned{"3.13.1", true}}, // shares nothing: the newest
+	} {
+		if got := ResolvePin(c.pin, offered); got != c.want {
+			t.Errorf("ResolvePin(%q) = %+v, want %+v", c.pin, got, c.want)
+		}
+	}
+	if got := ResolvePin("3.12", nil); got != (Pinned{}) {
+		t.Errorf("nothing offered = %+v", got)
+	}
+}
