@@ -476,7 +476,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		if err := roles.GiveEligibleOnce(ctx, pool, "mock_on_call", "security", mock.OnCallGroup); err != nil {
 			return err
 		}
-		if err := seedMockOrganisation(ctx, pool); err != nil {
+		if err := seedMockOrganisation(ctx, pool, cfg.keys); err != nil {
 			return err
 		}
 	}
@@ -633,6 +633,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		iglooRecords.Internal = iglooNet.Internal
 		iglooRecords.Entitlements = ents
 		iglooRecords.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: vault}
+		iglooRecords.Personal = secrets.NewPersonal(pool, cfg.keys)
 		var pvePool, storage string
 		if err := errors.Join(config.Decode("cluster.pve_pool", &pvePool), config.Decode("cluster.pve_storage", &storage)); err != nil {
 			return err
@@ -864,29 +865,30 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return status.Export(dir, st, cfg.baseURL)
 	})
 	app := api.New(api.Config{
-		Status:         statusNow,
-		StatusStore:    statusStore,
-		Checks:         checks,
-		Workers:        monitor,
-		Metrics:        metrics.New(metricsState(iglooRecords, monitor, checks)).Handler(),
-		MetricsAccess:  cfg.metrics,
-		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
-		UI:             webui.Files(),
-		Identity:       sessions,
-		Roles:          access,
-		Settings:       config,
-		Environment:    api.Environment(os.Getenv),
-		Groups:         groups.New(pool),
-		Policies:       policies.New(pool),
-		EgressSets:     egress.NewSets(pool),
-		Registries:     packages.NewRegistries(pool),
-		CABundles:      packages.NewCABundles(pool),
-		SecretsCatalog: secrets.NewCatalog(pool),
-		Profiles:       packages.NewProfiles(pool),
-		Overrides:      overrides.New(pool),
-		Changes:        changeRequests,
-		AccessRequests: requests,
-		AccessReviews:  reviews,
+		Status:          statusNow,
+		StatusStore:     statusStore,
+		Checks:          checks,
+		Workers:         monitor,
+		Metrics:         metrics.New(metricsState(iglooRecords, monitor, checks)).Handler(),
+		MetricsAccess:   cfg.metrics,
+		TrustedProxies:  func() []netip.Prefix { return trustedProxies(config) },
+		UI:              webui.Files(),
+		Identity:        sessions,
+		Roles:           access,
+		Settings:        config,
+		Environment:     api.Environment(os.Getenv),
+		Groups:          groups.New(pool),
+		Policies:        policies.New(pool),
+		EgressSets:      egress.NewSets(pool),
+		Registries:      packages.NewRegistries(pool),
+		CABundles:       packages.NewCABundles(pool),
+		SecretsCatalog:  secrets.NewCatalog(pool),
+		PersonalSecrets: secrets.NewPersonal(pool, cfg.keys),
+		Profiles:        packages.NewProfiles(pool),
+		Overrides:       overrides.New(pool),
+		Changes:         changeRequests,
+		AccessRequests:  requests,
+		AccessReviews:   reviews,
 		Export: &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
 			Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,
 			EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),

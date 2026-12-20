@@ -1128,6 +1128,40 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/refresh-secrets:
+    post:
+      operationId: refreshIglooSecrets
+      summary: Fetch a running igloo's secrets again.
+      description: |
+        The "Refresh secrets" of spec §12.10: reads the igloo's catalogue
+        secrets from Key Vault again and hands them to its agent, so a
+        rotated value takes effect without a restart. Each fetch is audited
+        by name. Answers 202 with the igloo once they are delivered. Only a
+        running igloo; any other status is 409. Who may, and
+        `Idempotency-Key`, as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/clone:
     post:
       operationId: cloneIntoIgloo
@@ -5365,6 +5399,124 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/me/secrets:
+    get:
+      operationId: listPersonalSecrets
+      summary: The signed-in person's own secrets, without their values.
+      description: |
+        Spec §12.10, Profile → My secrets. `allowed` and `max` come from
+        the person's `secrets.personal` and `secrets.max_personal`.
+      tags: [me]
+      responses:
+        "200":
+          description: The secrets, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [secrets, allowed, max]
+                properties:
+                  secrets:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PersonalSecret"
+                  allowed:
+                    type: boolean
+                    description: Whether the person may keep personal secrets.
+                  max:
+                    type: integer
+                    description: How many they may keep.
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createPersonalSecret
+      summary: Keep a new personal secret.
+      description: |
+        The value is sealed with Iglu's keyring and never shown again; it
+        reaches the person's igloos in scope at their next start, Refresh
+        secrets or reconcile pass. 403 `not_allowed` without
+        `secrets.personal`; 409 `too_many` at `secrets.max_personal`, or
+        `name_taken`; 422 `invalid` naming the field.
+      tags: [me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PersonalSecretDraft"
+      responses:
+        "201":
+          description: The secret, without its value.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalSecret"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/me/secrets/{id}:
+    put:
+      operationId: changePersonalSecret
+      summary: Change or rotate a personal secret.
+      description: |
+        Sets the description, delivery, scope and expiry; the name stays.
+        A non-empty `value` rotates the secret. 404 `not_found`; 422
+        `invalid`.
+      tags: [me]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PersonalSecretDraft"
+      responses:
+        "200":
+          description: The secret, without its value.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalSecret"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deletePersonalSecret
+      summary: Delete a personal secret.
+      description: Igloos lose it at their next reconcile pass. 404 `not_found`.
+      tags: [me]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/access-requests:
     get:
       operationId: listAccessRequestsToDecide
@@ -7446,8 +7598,15 @@ components:
           additionalProperties: true
     IglooChoices:
       type: object
-      required: [categories, fields, templates, egress_sets, package_profiles, counts]
+      required: [categories, fields, templates, egress_sets, package_profiles, secrets, counts]
       properties:
+        secrets:
+          type: array
+          description: |
+            The catalogue secrets the person may give an igloo, by name: the
+            entries their `secrets.secret_names` patterns match (spec §12.10).
+          items:
+            $ref: "#/components/schemas/SecretChoice"
         package_profiles:
           type: array
           description: The registry profiles the person may give an igloo, by name (spec §9.2).
@@ -7494,6 +7653,77 @@ components:
           type: string
         description:
           type: string
+    PersonalSecret:
+      type: object
+      required: [id, name, description, delivery, igloo_ids, expires_at, created_at, rotated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: The variable, or the file's name under /run/iglu/personal.
+        description:
+          type: string
+        delivery:
+          $ref: "#/components/schemas/PersonalSecretDelivery"
+        igloo_ids:
+          type: array
+          nullable: true
+          description: The igloos that get it; null for all the person's igloos.
+          items:
+            type: string
+            format: uuid
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        rotated_at:
+          type: string
+          format: date-time
+    PersonalSecretDelivery:
+      type: string
+      enum: [env, file]
+      x-enum-varnames: [PersonalSecretEnv, PersonalSecretFile]
+      description: An environment variable, or a file at /run/iglu/personal/<name>.
+    PersonalSecretDraft:
+      type: object
+      required: [name, delivery]
+      properties:
+        name:
+          type: string
+          description: Capital letters, digits and underscores, such as MY_API_KEY. Ignored when changing.
+        value:
+          type: string
+          description: Write-only. Required to create; when changing, a value rotates the secret.
+        description:
+          type: string
+        delivery:
+          $ref: "#/components/schemas/PersonalSecretDelivery"
+        igloo_ids:
+          type: array
+          nullable: true
+          description: Null or absent for all the person's igloos.
+          items:
+            type: string
+            format: uuid
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+    SecretChoice:
+      type: object
+      required: [id, name, description]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
     PackageProfileChoice:
       type: object
       required: [id, name, description]
@@ -7504,6 +7734,9 @@ components:
           type: string
         description:
           type: string
+        unavailable:
+          type: string
+          description: Why the person cannot pick this profile now, such as a registry secret they may not use; absent when they can.
     TemplateChoice:
       type: object
       description: |
@@ -9287,7 +9520,7 @@ components:
       properties:
         path:
           type: string
-          description: Where the agent writes it, root-owned, mode 0644.
+          description: Where the agent writes it. Package files are root-owned, mode 0644; credential files under /run/iglu/creds belong to the user, mode 0600, and the preview masks their secrets.
         content:
           type: string
     PackageProfileOptions:

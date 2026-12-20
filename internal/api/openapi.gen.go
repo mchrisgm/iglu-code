@@ -747,6 +747,24 @@ func (e PackageRegistryAuth) Valid() bool {
 	}
 }
 
+// Defines values for PersonalSecretDelivery.
+const (
+	PersonalSecretEnv  PersonalSecretDelivery = "env"
+	PersonalSecretFile PersonalSecretDelivery = "file"
+)
+
+// Valid indicates whether the value is a known member of the PersonalSecretDelivery enum.
+func (e PersonalSecretDelivery) Valid() bool {
+	switch e {
+	case PersonalSecretEnv:
+		return true
+	case PersonalSecretFile:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PolicyKind.
 const (
 	PolicyKindGrant    PolicyKind = "grant"
@@ -2991,7 +3009,11 @@ type IglooChoices struct {
 
 	// PackageProfiles The registry profiles the person may give an igloo, by name (spec §9.2).
 	PackageProfiles []PackageProfileChoice `json:"package_profiles"`
-	Templates       []TemplateChoice       `json:"templates"`
+
+	// Secrets The catalogue secrets the person may give an igloo, by name: the
+	// entries their `secrets.secret_names` patterns match (spec §12.10).
+	Secrets   []SecretChoice   `json:"secrets"`
+	Templates []TemplateChoice `json:"templates"`
 }
 
 // IglooGraphs defines model for IglooGraphs.
@@ -3373,7 +3395,7 @@ type PackageEcosystem string
 type PackageFile struct {
 	Content string `json:"content"`
 
-	// Path Where the agent writes it, root-owned, mode 0644.
+	// Path Where the agent writes it. Package files are root-owned, mode 0644; credential files under /run/iglu/creds belong to the user, mode 0600, and the preview masks their secrets.
 	Path string `json:"path"`
 }
 
@@ -3402,6 +3424,9 @@ type PackageProfileChoice struct {
 	Description string `json:"description"`
 	Id          string `json:"id"`
 	Name        string `json:"name"`
+
+	// Unavailable Why the person cannot pick this profile now, such as a registry secret they may not use; absent when they can.
+	Unavailable *string `json:"unavailable,omitempty"`
 }
 
 // PackageProfileDraft defines model for PackageProfileDraft.
@@ -3532,6 +3557,44 @@ type Person struct {
 	// Login The sign-in name of their Microsoft account.
 	Login string `json:"login"`
 	Name  string `json:"name"`
+}
+
+// PersonalSecret defines model for PersonalSecret.
+type PersonalSecret struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Delivery An environment variable, or a file at /run/iglu/personal/<name>.
+	Delivery    PersonalSecretDelivery `json:"delivery"`
+	Description string                 `json:"description"`
+	ExpiresAt   *time.Time             `json:"expires_at"`
+	Id          openapi_types.UUID     `json:"id"`
+
+	// IglooIds The igloos that get it; null for all the person's igloos.
+	IglooIds *[]openapi_types.UUID `json:"igloo_ids"`
+
+	// Name The variable, or the file's name under /run/iglu/personal.
+	Name      string    `json:"name"`
+	RotatedAt time.Time `json:"rotated_at"`
+}
+
+// PersonalSecretDelivery An environment variable, or a file at /run/iglu/personal/<name>.
+type PersonalSecretDelivery string
+
+// PersonalSecretDraft defines model for PersonalSecretDraft.
+type PersonalSecretDraft struct {
+	// Delivery An environment variable, or a file at /run/iglu/personal/<name>.
+	Delivery    PersonalSecretDelivery `json:"delivery"`
+	Description *string                `json:"description,omitempty"`
+	ExpiresAt   *time.Time             `json:"expires_at"`
+
+	// IglooIds Null or absent for all the person's igloos.
+	IglooIds *[]openapi_types.UUID `json:"igloo_ids"`
+
+	// Name Capital letters, digits and underscores, such as MY_API_KEY. Ignored when changing.
+	Name string `json:"name"`
+
+	// Value Write-only. Required to create; when changing, a value rotates the secret.
+	Value *string `json:"value,omitempty"`
 }
 
 // Policy A named bundle of policy-field values that grants or restricts (spec §5.1).
@@ -3759,6 +3822,13 @@ type SavePoint struct {
 
 // SavePointKind defines model for SavePoint.Kind.
 type SavePointKind string
+
+// SecretChoice defines model for SecretChoice.
+type SecretChoice struct {
+	Description string `json:"description"`
+	Id          string `json:"id"`
+	Name        string `json:"name"`
+}
 
 // SecretClassification defines model for SecretClassification.
 type SecretClassification string
@@ -5619,6 +5689,14 @@ type GetIglooGraphsParams struct {
 // GetIglooGraphsParamsTimeframe defines parameters for GetIglooGraphs.
 type GetIglooGraphsParamsTimeframe string
 
+// RefreshIglooSecretsParams defines parameters for RefreshIglooSecrets.
+type RefreshIglooSecretsParams struct {
+	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
+	// the person means. For 24 hours, the same key from the same person
+	// returns the first answer instead of acting again (spec §12.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // ResetIglooJSONBody defines body for ResetIgloo for application/json ContentType.
 type ResetIglooJSONBody struct {
 	Confirm *bool `json:"confirm,omitempty"`
@@ -5936,6 +6014,12 @@ type SaveIglooPresetJSONRequestBody = NewIglooPreset
 
 // ActivateMyRoleJSONRequestBody defines body for ActivateMyRole for application/json ContentType.
 type ActivateMyRoleJSONRequestBody ActivateMyRoleJSONBody
+
+// CreatePersonalSecretJSONRequestBody defines body for CreatePersonalSecret for application/json ContentType.
+type CreatePersonalSecretJSONRequestBody = PersonalSecretDraft
+
+// ChangePersonalSecretJSONRequestBody defines body for ChangePersonalSecret for application/json ContentType.
+type ChangePersonalSecretJSONRequestBody = PersonalSecretDraft
 
 // SetNotificationMuteJSONRequestBody defines body for SetNotificationMute for application/json ContentType.
 type SetNotificationMuteJSONRequestBody SetNotificationMuteJSONBody
@@ -6386,6 +6470,9 @@ type ServerInterface interface {
 	// OpenIgloo Open a running igloo's workspace.
 	// (GET /api/igloos/{id}/open)
 	OpenIgloo(w http.ResponseWriter, r *http.Request, id IglooId)
+	// RefreshIglooSecrets Fetch a running igloo's secrets again.
+	// (POST /api/igloos/{id}/refresh-secrets)
+	RefreshIglooSecrets(w http.ResponseWriter, r *http.Request, id IglooId, params RefreshIglooSecretsParams)
 	// ResetIgloo Return an igloo to its base snapshot.
 	// (POST /api/igloos/{id}/reset)
 	ResetIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params ResetIglooParams)
@@ -6464,6 +6551,18 @@ type ServerInterface interface {
 	// ActivateMyRole Activate an eligible role for a few hours.
 	// (POST /api/me/role-activations)
 	ActivateMyRole(w http.ResponseWriter, r *http.Request)
+	// ListPersonalSecrets The signed-in person's own secrets, without their values.
+	// (GET /api/me/secrets)
+	ListPersonalSecrets(w http.ResponseWriter, r *http.Request)
+	// CreatePersonalSecret Keep a new personal secret.
+	// (POST /api/me/secrets)
+	CreatePersonalSecret(w http.ResponseWriter, r *http.Request)
+	// DeletePersonalSecret Delete a personal secret.
+	// (DELETE /api/me/secrets/{id})
+	DeletePersonalSecret(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// ChangePersonalSecret Change or rotate a personal secret.
+	// (PUT /api/me/secrets/{id})
+	ChangePersonalSecret(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// EndMyOtherSessions Sign out the person's other sessions. This one stays.
 	// (DELETE /api/me/sessions)
 	EndMyOtherSessions(w http.ResponseWriter, r *http.Request)
@@ -12475,6 +12574,56 @@ func (siw *ServerInterfaceWrapper) OpenIgloo(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// RefreshIglooSecrets operation middleware
+func (siw *ServerInterfaceWrapper) RefreshIglooSecrets(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RefreshIglooSecretsParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RefreshIglooSecrets(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ResetIgloo operation middleware
 func (siw *ServerInterfaceWrapper) ResetIgloo(w http.ResponseWriter, r *http.Request) {
 
@@ -13208,6 +13357,86 @@ func (siw *ServerInterfaceWrapper) ActivateMyRole(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListPersonalSecrets operation middleware
+func (siw *ServerInterfaceWrapper) ListPersonalSecrets(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPersonalSecrets(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreatePersonalSecret operation middleware
+func (siw *ServerInterfaceWrapper) CreatePersonalSecret(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreatePersonalSecret(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeletePersonalSecret operation middleware
+func (siw *ServerInterfaceWrapper) DeletePersonalSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeletePersonalSecret(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangePersonalSecret operation middleware
+func (siw *ServerInterfaceWrapper) ChangePersonalSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangePersonalSecret(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // EndMyOtherSessions operation middleware
 func (siw *ServerInterfaceWrapper) EndMyOtherSessions(w http.ResponseWriter, r *http.Request) {
 
@@ -13893,6 +14122,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/start", wrapper.StartIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/stop", wrapper.StopIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/restart", wrapper.RestartIgloo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/refresh-secrets", wrapper.RefreshIglooSecrets)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/clone", wrapper.CloneIntoIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/validate-settings", wrapper.ValidateSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/export", wrapper.ExportMyConfiguration)
@@ -14016,6 +14246,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/igloo-presets", wrapper.ListIglooPresets)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/igloo-presets", wrapper.SaveIglooPreset)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/igloo-presets/{id}", wrapper.DeleteIglooPreset)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/secrets", wrapper.ListPersonalSecrets)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/secrets", wrapper.CreatePersonalSecret)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/secrets/{id}", wrapper.DeletePersonalSecret)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/me/secrets/{id}", wrapper.ChangePersonalSecret)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/access-requests", wrapper.ListAccessRequestsToDecide)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/access-requests/{id}/decision", wrapper.DecideAccessRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/reviews/mine", wrapper.ListMyReviews)
@@ -25553,6 +25787,113 @@ func (response OpenIgloo409JSONResponse) VisitOpenIglooResponse(w http.ResponseW
 	return err
 }
 
+type RefreshIglooSecretsRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params RefreshIglooSecretsParams
+}
+
+type RefreshIglooSecretsResponseObject interface {
+	VisitRefreshIglooSecretsResponse(w http.ResponseWriter) error
+}
+
+type RefreshIglooSecrets202JSONResponse Igloo
+
+func (response RefreshIglooSecrets202JSONResponse) VisitRefreshIglooSecretsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIglooSecrets400JSONResponse struct{ ErrorJSONResponse }
+
+func (response RefreshIglooSecrets400JSONResponse) VisitRefreshIglooSecretsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIglooSecrets401JSONResponse Error
+
+func (response RefreshIglooSecrets401JSONResponse) VisitRefreshIglooSecretsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIglooSecrets403JSONResponse Error
+
+func (response RefreshIglooSecrets403JSONResponse) VisitRefreshIglooSecretsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIglooSecrets404JSONResponse Error
+
+func (response RefreshIglooSecrets404JSONResponse) VisitRefreshIglooSecretsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIglooSecrets409JSONResponse Error
+
+func (response RefreshIglooSecrets409JSONResponse) VisitRefreshIglooSecretsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RefreshIglooSecrets422JSONResponse Error
+
+func (response RefreshIglooSecrets422JSONResponse) VisitRefreshIglooSecretsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ResetIglooRequestObject struct {
 	Id     IglooId `json:"id"`
 	Params ResetIglooParams
@@ -27359,6 +27700,263 @@ func (response ActivateMyRole422JSONResponse) VisitActivateMyRoleResponse(w http
 	return err
 }
 
+type ListPersonalSecretsRequestObject struct {
+}
+
+type ListPersonalSecretsResponseObject interface {
+	VisitListPersonalSecretsResponse(w http.ResponseWriter) error
+}
+
+type ListPersonalSecrets200JSONResponse struct {
+	// Allowed Whether the person may keep personal secrets.
+	Allowed bool `json:"allowed"`
+
+	// Max How many they may keep.
+	Max     int              `json:"max"`
+	Secrets []PersonalSecret `json:"secrets"`
+}
+
+func (response ListPersonalSecrets200JSONResponse) VisitListPersonalSecretsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPersonalSecrets401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListPersonalSecrets401JSONResponse) VisitListPersonalSecretsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePersonalSecretRequestObject struct {
+	Body *CreatePersonalSecretJSONRequestBody
+}
+
+type CreatePersonalSecretResponseObject interface {
+	VisitCreatePersonalSecretResponse(w http.ResponseWriter) error
+}
+
+type CreatePersonalSecret201JSONResponse PersonalSecret
+
+func (response CreatePersonalSecret201JSONResponse) VisitCreatePersonalSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePersonalSecret400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreatePersonalSecret400JSONResponse) VisitCreatePersonalSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePersonalSecret401JSONResponse Error
+
+func (response CreatePersonalSecret401JSONResponse) VisitCreatePersonalSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePersonalSecret403JSONResponse Error
+
+func (response CreatePersonalSecret403JSONResponse) VisitCreatePersonalSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePersonalSecret409JSONResponse Error
+
+func (response CreatePersonalSecret409JSONResponse) VisitCreatePersonalSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePersonalSecret422JSONResponse Error
+
+func (response CreatePersonalSecret422JSONResponse) VisitCreatePersonalSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePersonalSecretRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type DeletePersonalSecretResponseObject interface {
+	VisitDeletePersonalSecretResponse(w http.ResponseWriter) error
+}
+
+type DeletePersonalSecret204Response struct {
+}
+
+func (response DeletePersonalSecret204Response) VisitDeletePersonalSecretResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeletePersonalSecret401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeletePersonalSecret401JSONResponse) VisitDeletePersonalSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePersonalSecret404JSONResponse Error
+
+func (response DeletePersonalSecret404JSONResponse) VisitDeletePersonalSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePersonalSecretRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *ChangePersonalSecretJSONRequestBody
+}
+
+type ChangePersonalSecretResponseObject interface {
+	VisitChangePersonalSecretResponse(w http.ResponseWriter) error
+}
+
+type ChangePersonalSecret200JSONResponse PersonalSecret
+
+func (response ChangePersonalSecret200JSONResponse) VisitChangePersonalSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePersonalSecret400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangePersonalSecret400JSONResponse) VisitChangePersonalSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePersonalSecret401JSONResponse Error
+
+func (response ChangePersonalSecret401JSONResponse) VisitChangePersonalSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePersonalSecret404JSONResponse Error
+
+func (response ChangePersonalSecret404JSONResponse) VisitChangePersonalSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePersonalSecret422JSONResponse Error
+
+func (response ChangePersonalSecret422JSONResponse) VisitChangePersonalSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type EndMyOtherSessionsRequestObject struct {
 }
 
@@ -28743,6 +29341,9 @@ type StrictServerInterface interface {
 	// OpenIgloo Open a running igloo's workspace.
 	// (GET /api/igloos/{id}/open)
 	OpenIgloo(ctx context.Context, request OpenIglooRequestObject) (OpenIglooResponseObject, error)
+	// RefreshIglooSecrets Fetch a running igloo's secrets again.
+	// (POST /api/igloos/{id}/refresh-secrets)
+	RefreshIglooSecrets(ctx context.Context, request RefreshIglooSecretsRequestObject) (RefreshIglooSecretsResponseObject, error)
 	// ResetIgloo Return an igloo to its base snapshot.
 	// (POST /api/igloos/{id}/reset)
 	ResetIgloo(ctx context.Context, request ResetIglooRequestObject) (ResetIglooResponseObject, error)
@@ -28821,6 +29422,18 @@ type StrictServerInterface interface {
 	// ActivateMyRole Activate an eligible role for a few hours.
 	// (POST /api/me/role-activations)
 	ActivateMyRole(ctx context.Context, request ActivateMyRoleRequestObject) (ActivateMyRoleResponseObject, error)
+	// ListPersonalSecrets The signed-in person's own secrets, without their values.
+	// (GET /api/me/secrets)
+	ListPersonalSecrets(ctx context.Context, request ListPersonalSecretsRequestObject) (ListPersonalSecretsResponseObject, error)
+	// CreatePersonalSecret Keep a new personal secret.
+	// (POST /api/me/secrets)
+	CreatePersonalSecret(ctx context.Context, request CreatePersonalSecretRequestObject) (CreatePersonalSecretResponseObject, error)
+	// DeletePersonalSecret Delete a personal secret.
+	// (DELETE /api/me/secrets/{id})
+	DeletePersonalSecret(ctx context.Context, request DeletePersonalSecretRequestObject) (DeletePersonalSecretResponseObject, error)
+	// ChangePersonalSecret Change or rotate a personal secret.
+	// (PUT /api/me/secrets/{id})
+	ChangePersonalSecret(ctx context.Context, request ChangePersonalSecretRequestObject) (ChangePersonalSecretResponseObject, error)
 	// EndMyOtherSessions Sign out the person's other sessions. This one stays.
 	// (DELETE /api/me/sessions)
 	EndMyOtherSessions(ctx context.Context, request EndMyOtherSessionsRequestObject) (EndMyOtherSessionsResponseObject, error)
@@ -33006,6 +33619,33 @@ func (sh *strictHandler) OpenIgloo(w http.ResponseWriter, r *http.Request, id Ig
 	}
 }
 
+// RefreshIglooSecrets operation middleware
+func (sh *strictHandler) RefreshIglooSecrets(w http.ResponseWriter, r *http.Request, id IglooId, params RefreshIglooSecretsParams) {
+	var request RefreshIglooSecretsRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RefreshIglooSecrets(ctx, request.(RefreshIglooSecretsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RefreshIglooSecrets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RefreshIglooSecretsResponseObject); ok {
+		if err := validResponse.VisitRefreshIglooSecretsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ResetIgloo operation middleware
 func (sh *strictHandler) ResetIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params ResetIglooParams) {
 	var request ResetIglooRequestObject
@@ -33706,6 +34346,120 @@ func (sh *strictHandler) ActivateMyRole(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ActivateMyRoleResponseObject); ok {
 		if err := validResponse.VisitActivateMyRoleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPersonalSecrets operation middleware
+func (sh *strictHandler) ListPersonalSecrets(w http.ResponseWriter, r *http.Request) {
+	var request ListPersonalSecretsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListPersonalSecrets(ctx, request.(ListPersonalSecretsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPersonalSecrets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPersonalSecretsResponseObject); ok {
+		if err := validResponse.VisitListPersonalSecretsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreatePersonalSecret operation middleware
+func (sh *strictHandler) CreatePersonalSecret(w http.ResponseWriter, r *http.Request) {
+	var request CreatePersonalSecretRequestObject
+
+	var body CreatePersonalSecretJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreatePersonalSecret(ctx, request.(CreatePersonalSecretRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreatePersonalSecret")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreatePersonalSecretResponseObject); ok {
+		if err := validResponse.VisitCreatePersonalSecretResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeletePersonalSecret operation middleware
+func (sh *strictHandler) DeletePersonalSecret(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request DeletePersonalSecretRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeletePersonalSecret(ctx, request.(DeletePersonalSecretRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeletePersonalSecret")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeletePersonalSecretResponseObject); ok {
+		if err := validResponse.VisitDeletePersonalSecretResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangePersonalSecret operation middleware
+func (sh *strictHandler) ChangePersonalSecret(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request ChangePersonalSecretRequestObject
+
+	request.Id = id
+
+	var body ChangePersonalSecretJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangePersonalSecret(ctx, request.(ChangePersonalSecretRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangePersonalSecret")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangePersonalSecretResponseObject); ok {
+		if err := validResponse.VisitChangePersonalSecretResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
