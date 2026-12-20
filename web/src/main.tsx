@@ -24,6 +24,7 @@ import { HistoryPage } from './pages/History'
 import { EgressSetPage, EgressSets } from './pages/EgressSets'
 import { CABundlePage, CABundles } from './pages/CABundles'
 import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
+import { Templates } from './pages/Templates'
 import { PackageRegistries, PackageRegistryPage } from './pages/PackageRegistries'
 import { OverridePage, Overrides } from './pages/Overrides'
 import { Audit } from './pages/Audit'
@@ -79,6 +80,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/package-profiles" element={<PackageProfiles />} />
           <Route path="admin/package-profiles/:id" element={<PackageProfilePage />} />
           <Route path="admin/package-profiles/:id/history" element={<HistoryPage kind="package_profile" />} />
+          <Route path="admin/templates" element={<Templates />} />
           <Route path="admin/overrides" element={<Overrides />} />
           <Route path="admin/overrides/:user" element={<OverridePage />} />
           <Route path="admin/overrides/:user/history" element={<HistoryPage kind="override" />} />

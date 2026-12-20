@@ -1,0 +1,98 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+)
+
+func secretFiles(t *testing.T) (Files, string) {
+	t.Helper()
+	f, _ := testFiles(t)
+	f.Home = t.TempDir()
+	f.Tmpfs = func(string) error { return nil }
+	return f, filepath.Join(f.Root, agentapi.SecretsFile)
+}
+
+func TestSecretsAreWrittenForTheDevUserAndReadBackByTheShell(t *testing.T) {
+	f, path := secretFiles(t)
+	tricky := "it's\n$HOME `id` \"q\" \\"
+	if err := f.secrets([]agentapi.Secret{{Name: "MARKET_DATA_KEY", Value: tricky}, {Name: "EMPTY", Value: ""}}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, _ := os.Stat(f.Home)
+	if info.Mode().Perm() != 0o600 || info.Sys().(*syscall.Stat_t).Uid != home.Sys().(*syscall.Stat_t).Uid {
+		t.Errorf("mode %v, owner %d", info.Mode(), info.Sys().(*syscall.Stat_t).Uid)
+	}
+	out, err := exec.Command("sh", "-c", `. "$1"; printf '%s|%s' "$MARKET_DATA_KEY" "$EMPTY"`, "sh", path).Output() //nolint:gosec // the test's own file
+	if err != nil || string(out) != tricky+"|" {
+		t.Errorf("the shell read %q, %v", out, err)
+	}
+
+	if err := f.secrets(nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("no secrets left the file: %v", err)
+	}
+}
+
+func TestSecretsNeverReachADisk(t *testing.T) {
+	f, path := secretFiles(t)
+	f.Tmpfs = func(dir string) error { return errors.New(dir + " is not on tmpfs") }
+	if err := f.secrets([]agentapi.Secret{{Name: "KEY", Value: "v"}}); err == nil {
+		t.Error("written outside tmpfs")
+	}
+	f.Tmpfs = nil
+	if err := f.secrets([]agentapi.Secret{{Name: "KEY", Value: "v"}}); err == nil {
+		t.Error("written without the tmpfs check")
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the file is there: %v", err)
+	}
+	if err := onTmpfs("/proc"); err == nil {
+		t.Error("/proc passed for tmpfs")
+	}
+	if _, err := os.Stat("/dev/shm"); err == nil {
+		if err := onTmpfs("/dev/shm"); err != nil {
+			t.Errorf("/dev/shm: %v", err)
+		}
+	}
+}
+
+func TestApplySecretsRefusesWhatAShellCannotHoldWithoutTheValue(t *testing.T) {
+	for _, bad := range [][]agentapi.Secret{
+		{{Name: "lower", Value: "v"}},
+		{{Name: "X; rm -rf /", Value: "v"}},
+		{{Name: "KEY", Value: "a"}, {Name: "KEY", Value: "b"}},
+		{{Name: "KEY", Value: "hidden\x00value"}},
+	} {
+		err := checkSecrets(bad)
+		if err == nil || strings.Contains(err.Error(), "hidden") || strings.Contains(err.Error(), "value\x00") {
+			t.Errorf("%q: %v", bad[0].Name, err)
+		}
+	}
+}
+
+func TestApplySecretsOverTheWire(t *testing.T) {
+	addr, pin, _ := serve(t, mustLoopback())
+	c := agentapi.NewClient(addr, pin, control)
+	if err := c.ApplySecrets(context.Background(), agentapi.Secrets{Secrets: []agentapi.Secret{}}); err != nil {
+		t.Errorf("no secrets: %v", err)
+	}
+	var refused *agentapi.Refused
+	if err := c.ApplySecrets(context.Background(), agentapi.Secrets{Secrets: []agentapi.Secret{{Name: "bad name", Value: "v"}}}); !errors.As(err, &refused) {
+		t.Errorf("a bad name: %v", err)
+	}
+}
