@@ -255,7 +255,7 @@ func TestApplyConfigWritesAptKeysAndLeavesOtherKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	*ran = (*ran)[:0]
-	if err := os.MkdirAll(at(agentapi.AptKeyDir), 0o755); err != nil {
+	if err := os.MkdirAll(at(agentapi.AptKeyDir), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"docker.asc", "iglu-old.asc"} {

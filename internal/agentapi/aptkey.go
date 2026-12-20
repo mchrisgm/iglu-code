@@ -53,8 +53,7 @@ func AptKey(s string) bool {
 	}
 	if sum != "" {
 		want, err := base64.StdEncoding.DecodeString(sum)
-		c := crc24(body)
-		if err != nil || len(want) != 3 || want[0] != byte(c>>16) || want[1] != byte(c>>8) || want[2] != byte(c) {
+		if err != nil || len(want) != 3 || uint32(want[0])<<16|uint32(want[1])<<8|uint32(want[2]) != crc24(body) {
 			return false
 		}
 	}
