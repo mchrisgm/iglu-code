@@ -6,6 +6,9 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/metrics"
+	"github.com/mchrisgm/iglu-code/internal/metrics/metricstest"
 )
 
 func scrape(s *Server, remote, authorization string) *httptest.ResponseRecorder {
@@ -67,5 +70,19 @@ func TestMetricsIgnoresForgedForwardedAddress(t *testing.T) {
 	s.ServeHTTP(rec, r)
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want 401", rec.Code)
+	}
+}
+
+// A refused sign-in's provider comes from the address: it must not become a
+// label value, or anyone could grow the metrics without limit.
+func TestLoginsCountUnknownProvidersTogether(t *testing.T) {
+	s, _ := authServer(t)
+	before := metricstest.Total(metrics.Logins, "provider", "unknown")
+	call(s, http.MethodGet, "/auth/callback/made-up-by-a-stranger?code=x&state=y")
+	if metricstest.Total(metrics.Logins, "provider", "made-up-by-a-stranger") != 0 {
+		t.Error("a provider name from the address became a label value")
+	}
+	if got := metricstest.Total(metrics.Logins, "provider", "unknown"); got < before+1 {
+		t.Errorf("unknown = %v, was %v: the refused sign-in was not counted", got, before)
 	}
 }

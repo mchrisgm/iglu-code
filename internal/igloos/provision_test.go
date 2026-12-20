@@ -11,6 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/metrics"
+	"github.com/mchrisgm/iglu-code/internal/metrics/metricstest"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -96,9 +98,14 @@ func TestAQueuedIglooIsBuiltIsolatedAndStarted(t *testing.T) {
 	f := newFixture(t, 20000, 20099)
 	p := f.provisioning(t)
 	id := f.queue(t, "risk-model", "2026.12.1", size(2, 4096, 20, false))
+	waited, cloned := metricstest.Total(metrics.QueueWait), metricstest.Total(metrics.ProvisionDuration, "step", "clone")
 
 	if took, err := p.Next(ctx); err != nil || !took {
 		t.Fatalf("Next = %v, %v", took, err)
+	}
+	// Other tests build igloos at the same time, so at least one more.
+	if metricstest.Total(metrics.QueueWait) < waited+1 || metricstest.Total(metrics.ProvisionDuration, "step", "clone") < cloned+1 {
+		t.Error("the queue wait and the clone step were not observed for /metrics")
 	}
 	if status, reason := f.statusOf(t, id); status != "starting" {
 		t.Fatalf("status %s (%s)", status, reason)

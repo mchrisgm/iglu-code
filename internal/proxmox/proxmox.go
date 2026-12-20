@@ -23,6 +23,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 )
 
 // API is what Iglu asks of Proxmox. Calls that start a Proxmox task return its
@@ -230,7 +232,7 @@ func New(cfg Config) (*Client, error) {
 	return &Client{
 		base:    strings.TrimRight(u.String(), "/") + "/api2/json",
 		auth:    "PVEAPIToken=" + cfg.TokenID + "=" + cfg.Secret,
-		http:    &http.Client{Timeout: callTimeout, Transport: transport},
+		http:    &http.Client{Timeout: callTimeout, Transport: metrics.Transport{Next: transport, System: metrics.To(metrics.Proxmox)}},
 		backoff: 500 * time.Millisecond,
 		poll:    time.Second,
 	}, nil

@@ -3,6 +3,7 @@ package metrics
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -62,5 +63,31 @@ func TestStateErrorFailsTheScrape(t *testing.T) {
 	m := New(func(context.Context) (State, error) { return State{}, errors.New("database is down") })
 	if _, err := m.Registry.Gather(); err == nil {
 		t.Error("want the scrape to fail when the state cannot be read")
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestTransportTimesRequestsAndCountsFailures(t *testing.T) {
+	answers := []func() (*http.Response, error){
+		func() (*http.Response, error) { return &http.Response{StatusCode: 200}, nil },
+		func() (*http.Response, error) { return &http.Response{StatusCode: 404}, nil }, // the system answered: not its failure
+		func() (*http.Response, error) { return &http.Response{StatusCode: 502}, nil },
+		func() (*http.Response, error) { return nil, errors.New("connection refused") },
+	}
+	system := "test-" + t.Name()
+	n := 0
+	tr := Transport{System: To(system), Next: roundTrip(func(*http.Request) (*http.Response, error) { n++; return answers[n-1]() })}
+	for range answers {
+		r, _ := http.NewRequest(http.MethodPost, "https://pve.example/api2/json/nodes/pve1/lxc/101/status/start", nil)
+		_, _ = tr.RoundTrip(r) //nolint:bodyclose // the fake answers carry no body
+	}
+	if got := testutil.ToFloat64(externalErrors.WithLabelValues(system)); got != 2 {
+		t.Errorf("errors = %v, want 2 (the 502 and the refused connection)", got)
+	}
+	if got := testutil.CollectAndCount(externalDuration.MustCurryWith(map[string]string{"system": system})); got != 1 {
+		t.Errorf("duration series = %d, want 1: the op is the method, never the path", got)
 	}
 }

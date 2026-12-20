@@ -4156,3 +4156,34 @@ from 00300. Decision ids follow the same split (D-200 to D-299 here).
 - **`/metrics` is in `api/openapi.yaml`** as `text/plain`, like `/healthz`, so the route
   check covers it. The handler writes through `promhttp`, which sets the exact
   Prometheus content type and compresses.
+
+## D-301: counters and histograms (§19.2)
+
+- **Counted where it happens, in process-wide collectors** (`internal/metrics/events.go`).
+  The packages that do the work call them directly; no metrics object is threaded
+  through every service. Tests compare before and after, since the test binary shares
+  them.
+- **`op` on external requests is the HTTP method**, lower case. Paths hold node names,
+  ids, repository names and tenant ids, so they cannot be labels. One `http.RoundTripper`
+  (`metrics.Transport`) times every client, so a new client cannot forget to. Marked as
+  a shortcut in the code: name operations when a dashboard needs them apart.
+- **An external error is no answer or a 5xx.** A 4xx is the other system answering
+  (a 404 for a repository, a 401 for an expired token) and says nothing of its health.
+- **Entra and Graph share a client**; the request's host decides which one is counted.
+  Key Vault joins with row 4.
+- **`iglu_logins_total` takes its provider from a fixed list** (`microsoft`, `github`,
+  `breakglass`), anything else is `unknown`: a refused attempt's provider comes from
+  the address, and must not let a stranger add series. Outcomes are the audit log's.
+- **`iglu_egress_requests_total`**: `decision` is `allow` or `deny`; `reason` is the
+  proxy's own refusal code, empty for an allow. Counted on the request, before any
+  byte moves. Direction of `iglu_egress_bytes_total` is `out` (igloo to destination) and
+  `in`.
+- **`iglu_queue_wait_seconds`** is measured in the database when a worker claims the
+  igloo (`now() - status_at`), so it is right across instances and restarts.
+- **`iglu_reconcile_duration_seconds`** is observed only by the instance that ran the
+  pass, not by those that skipped it.
+- **Not in this slice**, because their features come later in the P1 order: capacity and
+  host usage (row 11), credentials and secrets (rows 4, 5), jobs, downloads (row 15),
+  alerts, change requests (row 7), data and drive mounts (row 6), sites and tunnels
+  (row 24), live consoles (row 26), node state and backups (row 12), GPUs, search
+  (row 29) and tickets. Each row adds its metrics and its line in `docs/admin/metrics.md`.

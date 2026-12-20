@@ -358,3 +358,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - `GET /metrics` publishes Prometheus metrics (igloos by status and template, agent
   versions, the provisioning queue, background workers) to callers holding
   `METRICS_TOKEN` or inside `METRICS_ALLOW_CIDRS`. See `docs/admin/metrics.md`.
+- `/metrics` also counts provisioning steps and queue waits, egress decisions and
+  bytes, reconcile corrections, sign-ins, and requests to Microsoft, GitHub, Azure
+  DevOps and Proxmox with their failures.
