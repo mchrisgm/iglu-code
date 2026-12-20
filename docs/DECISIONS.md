@@ -4172,6 +4172,19 @@ with §18 (P2), which is what it serves.
   accepts those (above). The registry form offers the bundles in a list with "None".
 - **The browser test's certificate is a committed `.crt` fixture**, self-signed with a
   key that was thrown away; `.pem` stays ignored so no key is committed by mistake.
+- **3e4, test connection**: Iglu is the igloos' gateway (their traffic leaves through
+  its egress proxy), so "from the gateway path" means the server asks. One GET of a
+  known index address per package manager (table in `docs/admin/packages.md`); the
+  spec names pip's and npm's, the others are the cheapest address each protocol
+  defines, and the URL itself where none is cheap and standard.
+- **Guards**: `catalog.registries.manage` only (it makes Iglu send a request), no
+  credentials, no redirects followed (the status is reported), 10 s, the body never
+  read or returned, audited with the address and status. Registry addresses are
+  internal by design, so private addresses are not refused; the admin who may set the
+  address is the only one who may test it.
+- **TLS is checked by hand** after the handshake, so an untrusted certificate is
+  still described; the request then goes ahead only for a trusted host, as its tools
+  would. No step-up, like Check access: nothing changes.
 
 ## D-200: Migrations may land out of number order (§15.4, §27)
 
