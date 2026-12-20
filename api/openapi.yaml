@@ -8069,17 +8069,13 @@ components:
           description: The repository's path; git sends it when credential.useHttpPath is set.
     GitCredentialAnswer:
       type: object
-      required: [username, password, authtype, expires_at]
+      required: [username, password, expires_at]
       properties:
         username:
           type: string
         password:
           type: string
-          description: The token. Never logged or stored by Iglu.
-        authtype:
-          type: string
-          enum: [basic, bearer]
-          description: How git sends it; with bearer, the password goes alone in a bearer header.
+          description: The token, sent by git as the password of basic authentication. Never logged or stored by Iglu.
         expires_at:
           type: string
           format: date-time

@@ -100,9 +100,5 @@ func (s *Server) GitCredential(ctx context.Context, req GitCredentialRequestObje
 	case err != nil:
 		return nil, err
 	}
-	authtype := Basic
-	if got.Bearer {
-		authtype = Bearer
-	}
-	return GitCredential200JSONResponse{Username: got.Username, Password: got.Password, Authtype: authtype, ExpiresAt: got.Expires}, nil
+	return GitCredential200JSONResponse{Username: got.Username, Password: got.Password, ExpiresAt: got.Expires}, nil
 }

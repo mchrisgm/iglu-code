@@ -157,7 +157,7 @@ func TestGitTokensActAsThePersonAndNeverPushWhenOnlyReadingIsAllowed(t *testing.
 	ctx := context.Background()
 	ado := Repo{Provider: AzureDevOps, FullName: "firm/proj/models"}
 	gh := Repo{Provider: GitHub, FullName: "firm/app"}
-	if got, err := s.GitToken(ctx, "u", ado, false); err != nil || got != (GitToken{Username: "iglu", Password: "tok", Bearer: true}) {
+	if got, err := s.GitToken(ctx, "u", ado, false); err != nil || got != (GitToken{Username: "iglu", Password: "tok"}) {
 		t.Errorf("Azure DevOps = %+v, %v", got, err)
 	}
 	if got, err := s.GitToken(ctx, "u", gh, true); err != nil || got != (GitToken{Username: "x-access-token", Password: "tok"}) {

@@ -228,24 +228,6 @@ func (e EntitlementStepLayer) Valid() bool {
 	}
 }
 
-// Defines values for GitCredentialAnswerAuthtype.
-const (
-	GitCredentialAnswerAuthtypeBasic  GitCredentialAnswerAuthtype = "basic"
-	GitCredentialAnswerAuthtypeBearer GitCredentialAnswerAuthtype = "bearer"
-)
-
-// Valid indicates whether the value is a known member of the GitCredentialAnswerAuthtype enum.
-func (e GitCredentialAnswerAuthtype) Valid() bool {
-	switch e {
-	case GitCredentialAnswerAuthtypeBasic:
-		return true
-	case GitCredentialAnswerAuthtypeBearer:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for GroupImportRowStatus.
 const (
 	GroupImportRowStatusAlreadyMember GroupImportRowStatus = "already_member"
@@ -1639,19 +1621,13 @@ type FolderUsage struct {
 
 // GitCredentialAnswer defines model for GitCredentialAnswer.
 type GitCredentialAnswer struct {
-	// Authtype How git sends it; with bearer, the password goes alone in a bearer header.
-	Authtype GitCredentialAnswerAuthtype `json:"authtype"`
-
 	// ExpiresAt When git must ask again, at most 60 minutes on.
 	ExpiresAt time.Time `json:"expires_at"`
 
-	// Password The token. Never logged or stored by Iglu.
+	// Password The token, sent by git as the password of basic authentication. Never logged or stored by Iglu.
 	Password string `json:"password"`
 	Username string `json:"username"`
 }
-
-// GitCredentialAnswerAuthtype How git sends it; with bearer, the password goes alone in a bearer header.
-type GitCredentialAnswerAuthtype string
 
 // GitCredentialRequest What git asks its credential helper for, as git's credential protocol names it.
 type GitCredentialRequest struct {

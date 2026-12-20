@@ -212,13 +212,11 @@ func (s *Service) Branches(ctx context.Context, userID, provider, fullName strin
 	return branches, nil
 }
 
-// GitToken is a credential git sends to a provider, as the user name and
-// password of basic authentication, or, when Bearer is set, the password
-// alone as a bearer token. Expires is when it stops working; zero if the
-// provider does not say.
+// GitToken is a credential git sends to a provider as the user name and
+// password of basic authentication. Expires is when it stops working; zero
+// if the provider does not say.
 type GitToken struct {
 	Username, Password string
-	Bearer             bool
 	Expires            time.Time
 }
 
@@ -226,9 +224,9 @@ type GitToken struct {
 var ErrReadOnly = errors.New("source: no read-only token for this provider")
 
 // GitToken is a token git can use for repo as the person (spec §10, the
-// credential broker). Azure DevOps takes the person's Entra token as a
-// bearer token, as Microsoft documents for git; GitHub takes the person's
-// token with the user name x-access-token.
+// credential broker). Azure DevOps takes the person's Entra token as the
+// password, as Microsoft's Git Credential Manager sends it; GitHub takes the
+// person's token with the user name x-access-token.
 // shortcut: Azure DevOps tokens carry vso.code, so they read but cannot
 // push until the write scope is asked for (STATUS row 5c); GitHub user
 // tokens cannot be limited to reading, so a read-only request is refused
@@ -239,7 +237,7 @@ func (s *Service) GitToken(ctx context.Context, userID string, repo Repo, write 
 		return GitToken{}, err
 	}
 	if repo.Provider == AzureDevOps {
-		return GitToken{Username: "iglu", Password: token, Bearer: true}, nil
+		return GitToken{Username: "iglu", Password: token}, nil
 	}
 	if !write {
 		return GitToken{}, ErrReadOnly

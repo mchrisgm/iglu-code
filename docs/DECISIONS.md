@@ -4298,12 +4298,13 @@ pushing; 5d the igloo side (`git-credential-iglu`, git's configuration, the temp
   expires at the provider's expiry or 60 minutes on, whichever is sooner
   (`expires_at`, which the helper passes on as `password_expiry_utc`). git then asks
   again rather than reusing it. 5b's GitHub tokens really end within the hour.
-- **5a, bearer for Azure DevOps**: Microsoft documents git with an Entra token only as
-  `Authorization: bearer` (checked: "Authentication overview" for Azure Repos); it
-  documents Basic only for PATs. So the answer says `authtype: bearer`. git's
-  credential protocol carries a bearer token only from git 2.46 (`authtype` and
-  `credential`), and the template's Debian 12 has 2.39: 5d decides how the template
-  gets a git that can, or falls back.
+- **5a, Azure DevOps as basic authentication**: Microsoft's own Git Credential Manager
+  hands git the person's Entra access token as the password of basic authentication
+  (checked in its source, `AzureReposHostProvider.cs`: `new GitCredential(userName,
+  accessToken)`), and git 2.39 on the template's Debian 12 can only send basic
+  credentials through a helper (bearer needs git 2.46; bookworm-backports has no newer
+  git, checked in the archive's package list). So the answer is a user name (`iglu`,
+  which Azure DevOps ignores) and the token as password, for both providers.
 - **5a, 60 an hour**: counted in `git_credential_issues` (migration 00046), so every
   instance sees the same count. The igloo's row is locked in its own statement first,
   so the count that follows sees other instances' inserts. Rows older than an hour go

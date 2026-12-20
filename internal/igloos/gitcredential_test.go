@@ -53,7 +53,7 @@ func TestTheBrokerGivesARunningIglooAShortLivedCredentialForAnAllowedRepo(t *tes
 		t.Fatal(err)
 	}
 	// The provider's token lasts longer; git is told it ends within the hour.
-	if got.Username != "x-access-token" || got.Password != "write-token" || got.Bearer || !got.Expires.Equal(now.Add(GitCredentialFor)) {
+	if got.Username != "x-access-token" || got.Password != "write-token" || !got.Expires.Equal(now.Add(GitCredentialFor)) {
 		t.Errorf("credential = %+v", got)
 	}
 	if got.Provider != source.GitHub || got.Repo != "firm/app" || !got.Write {

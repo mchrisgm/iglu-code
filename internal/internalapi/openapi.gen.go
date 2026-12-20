@@ -15,24 +15,6 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
-// Defines values for GitCredentialAnswerAuthtype.
-const (
-	Basic  GitCredentialAnswerAuthtype = "basic"
-	Bearer GitCredentialAnswerAuthtype = "bearer"
-)
-
-// Valid indicates whether the value is a known member of the GitCredentialAnswerAuthtype enum.
-func (e GitCredentialAnswerAuthtype) Valid() bool {
-	switch e {
-	case Basic:
-		return true
-	case Bearer:
-		return true
-	default:
-		return false
-	}
-}
-
 // EnrolRequest defines model for EnrolRequest.
 type EnrolRequest struct {
 	// CertSha256 SHA-256 of the agent's self-signed TLS certificate (DER), which Iglu pins.
@@ -60,19 +42,13 @@ type Error struct {
 
 // GitCredentialAnswer defines model for GitCredentialAnswer.
 type GitCredentialAnswer struct {
-	// Authtype How git sends it; with bearer, the password goes alone in a bearer header.
-	Authtype GitCredentialAnswerAuthtype `json:"authtype"`
-
 	// ExpiresAt When git must ask again, at most 60 minutes on.
 	ExpiresAt time.Time `json:"expires_at"`
 
-	// Password The token. Never logged or stored by Iglu.
+	// Password The token, sent by git as the password of basic authentication. Never logged or stored by Iglu.
 	Password string `json:"password"`
 	Username string `json:"username"`
 }
-
-// GitCredentialAnswerAuthtype How git sends it; with bearer, the password goes alone in a bearer header.
-type GitCredentialAnswerAuthtype string
 
 // GitCredentialRequest What git asks its credential helper for, as git's credential protocol names it.
 type GitCredentialRequest struct {

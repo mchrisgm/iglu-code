@@ -169,7 +169,7 @@ func (adoRepos) Repo(_ context.Context, _, provider, fullName string) (source.Re
 func (adoRepos) Authorization(context.Context, string, string) (string, error) { return "", nil }
 
 func (adoRepos) GitToken(context.Context, string, source.Repo, bool) (source.GitToken, error) {
-	return source.GitToken{Username: "iglu", Password: "entra-token", Bearer: true}, nil
+	return source.GitToken{Username: "iglu", Password: "entra-token"}, nil
 }
 
 func gitCredential(h http.Handler, token, body string) *httptest.ResponseRecorder {
@@ -213,7 +213,7 @@ func TestAnIglooGetsAGitCredentialOverTheInternalListener(t *testing.T) {
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil {
 		t.Fatalf("running: %d %s", rec.Code, rec.Body)
 	}
-	if got.Password != "entra-token" || got.Authtype != Bearer || time.Until(got.ExpiresAt) > igloos.GitCredentialFor {
+	if got.Username != "iglu" || got.Password != "entra-token" || time.Until(got.ExpiresAt) > igloos.GitCredentialFor {
 		t.Errorf("answer %+v", got)
 	}
 }

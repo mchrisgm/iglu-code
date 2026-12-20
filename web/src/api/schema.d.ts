@@ -4598,13 +4598,8 @@ export interface components {
         };
         GitCredentialAnswer: {
             username: string;
-            /** @description The token. Never logged or stored by Iglu. */
+            /** @description The token, sent by git as the password of basic authentication. Never logged or stored by Iglu. */
             password: string;
-            /**
-             * @description How git sends it; with bearer, the password goes alone in a bearer header.
-             * @enum {string}
-             */
-            authtype: "basic" | "bearer";
             /**
              * Format: date-time
              * @description When git must ask again, at most 60 minutes on.
