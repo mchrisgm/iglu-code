@@ -1217,6 +1217,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/logs/platform": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Iglu's own log lines, newest first.
+         * @description The live console's Platform log source (spec §19.5). Needs
+         *     `ops.logs.read` for the whole organisation, as lines name anyone.
+         *     Without `until` the newest lines come from memory (the last 50,000);
+         *     with it, lines older than that time from `platform_logs` (7 days).
+         *     `next_until` asks for the page before. New lines arrive on the
+         *     console's `logs:platform` topic.
+         */
+        get: operations["listPlatformLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/logs/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audit events as log lines, newest first.
+         * @description The live console's Audit log source (spec §19.5). Needs `audit.read`.
+         *     `before` is an event number from `next_before`; `until` a time to
+         *     jump to. New events arrive on the console's `logs:audit` topic.
+         */
+        get: operations["listAuditLogLines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/live/stream": {
         parameters: {
             query?: never;
@@ -2865,6 +2912,24 @@ export interface components {
             /** @description Set for a saved igloo, whose container is stopped. Only the disk values are given. */
             storageOnly: boolean;
             points: components["schemas"]["GraphPoint"][];
+        };
+        /** @description One log line of the live console (spec §19.5). */
+        LogLine: {
+            /**
+             * Format: int64
+             * @description Its number in the source, for following; 0 for a platform line read from the table.
+             */
+            seq: number;
+            /** Format: date-time */
+            ts: string;
+            /** @description DEBUG, INFO, WARN or ERROR. */
+            level: string;
+            event?: string;
+            msg: string;
+            /** @description The whole line as Iglu wrote it. */
+            line: {
+                [key: string]: unknown;
+            };
         };
         LiveSnapshot: {
             /**
@@ -5964,6 +6029,73 @@ export interface operations {
             403: components["responses"]["Error"];
             429: components["responses"]["Error"];
             503: components["responses"]["Error"];
+        };
+    };
+    listPlatformLogs: {
+        parameters: {
+            query?: {
+                until?: string;
+                /** @description The lowest level shown. */
+                level?: "DEBUG" | "INFO" | "WARN" | "ERROR";
+                /** @description Text found anywhere in the line, any case. */
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of lines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        lines: components["schemas"]["LogLine"][];
+                        /** Format: date-time */
+                        next_until?: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listAuditLogLines: {
+        parameters: {
+            query?: {
+                before?: number;
+                until?: string;
+                /** @description Text found in the details, any case. */
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of lines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        lines: components["schemas"]["LogLine"][];
+                        /** Format: int64 */
+                        next_before?: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     getLiveStream: {

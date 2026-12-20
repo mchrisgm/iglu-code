@@ -397,6 +397,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - The live console's **Details** panel: an igloo's charts, disk usage and events, with
   start, stop, save and stop, and a message to its owner
   (`POST /api/admin/igloos/{id}/message`, audited as `igloo.message`).
+- The live console follows Iglu's own log and the audit log (`logs:platform`,
+  `logs:audit`), and older lines are paged from `/api/admin/logs/platform` (kept 7 days
+  in `platform_logs`) and `/api/admin/logs/audit`.
 - Admins can list every template version with the igloos on it and mark a version
   current, deprecated or blocked (`/api/admin/templates`). See
   [Template versions](docs/admin/templates.md).

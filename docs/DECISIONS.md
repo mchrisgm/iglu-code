@@ -4580,6 +4580,27 @@ has some forty admin operations in scope, each with its own validation and refus
   actions come with rows 14, P2 §12.14 and 24.
 - **The drawer's e2e test plays back its data**, for the reason in D-310.
 
+## D-313: live log sources (§19.5)
+
+- **The platform log is a ring in the server's memory** (50,000 lines, as §19.5 says),
+  filled by teeing the server's slog JSON output. A worker copies new lines to
+  `platform_logs` every 5 seconds and deletes rows older than 7 days once an hour. Lines
+  pushed out of the ring before a copy (more than 50,000 in 5 seconds) are lost.
+  shortcut: the live tail reads this server's ring only; P1 runs one server, so when
+  server HA arrives the tail must read the table or a shared stream.
+- **Log topics need a global grant**: `logs:platform` needs `ops.logs.read` and
+  `logs:audit` needs `audit.read`, both unscoped, because these logs are not about one
+  group. A refused topic gets one `error` message; the rest of the connection carries on.
+- **Tails start at the moment of subscribing**; older lines come from the history
+  endpoints (`/api/admin/logs/platform`, `/api/admin/logs/audit`), newest first. Each
+  tick sends at most 400 lines per topic and counts the rest as skipped, so a burst
+  cannot stall the console.
+- **Audit lines leave out the IP address and user agent**: the console shows what
+  happened; the audit page with `audit.read` already shows the full event.
+- **The level filter is a minimum** (WARN means WARN and ERROR) and search is a
+  case-insensitive substring of the message, escaped for `LIKE`.
+- Egress (≤200 lines/s), provisioning and the viewer's controls come in 26d2 and 26d3.
+
 ## D-400: template versions, slices and the status API (§12.7)
 
 Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1

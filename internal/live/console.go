@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/platformlog"
 )
 
 const (
@@ -24,11 +26,16 @@ const (
 	recheckEvery = time.Minute
 	// heartbeatEvery keeps proxies from closing a quiet connection.
 	heartbeatEvery = 30 * time.Second
+	// MaxLogLines caps the lines of one log source sent at a tick: 200 a
+	// second at DeltaEvery (spec §19.5). Beyond it the newest are sent and
+	// the rest counted as skipped.
+	MaxLogLines = 400
 )
 
-// Topics a console may subscribe to now. Alerts and logs arrive with their
-// features; until then subscribing to them is refused, not silently empty.
-var topics = []string{"igloos", "host", "events"}
+// Topics a console may subscribe to now. Alerts and the other log sources
+// arrive with their features; until then subscribing to them is refused,
+// not silently empty.
+var topics = []string{"igloos", "host", "events", "logs:platform", "logs:audit"}
 
 // DefaultTopics are what a console gets before it asks for any.
 var DefaultTopics = []string{"igloos", "host", "events"}
@@ -73,6 +80,22 @@ func Events(prev, next Snapshot) []Event {
 	return out
 }
 
+// LogSource is one live log source.
+type LogSource interface {
+	// Last is the number of the newest line; a console starts after it.
+	Last(ctx context.Context) (int64, error)
+	// Since returns up to max lines after the line numbered after, the
+	// number to ask after next, and how many lines it left out.
+	Since(ctx context.Context, after int64, max int) ([]platformlog.Line, int64, int, error)
+}
+
+// LogBatch is the lines of one log source sent at a tick.
+type LogBatch struct {
+	Topic   string             `json:"topic"`
+	Lines   []platformlog.Line `json:"lines"`
+	Skipped int                `json:"skipped,omitempty"`
+}
+
 // Control is what a console asks for while open.
 type Control struct {
 	Topics []string // nil leaves them as they are
@@ -90,6 +113,9 @@ type Console struct {
 	// Reach is whose igloos the viewer sees, asked at the start and every
 	// minute; ErrLost ends the console.
 	Reach func(ctx context.Context) (Reach, error)
+	// Logs are the log sources the viewer may read, by topic, asked with
+	// Reach. Nil means none.
+	Logs func(ctx context.Context) (map[string]LogSource, error)
 	// Send writes one message: its type and its data.
 	Send   func(ctx context.Context, kind string, data any) error
 	Topics []string
@@ -110,6 +136,10 @@ func (c Console) Run(ctx context.Context, control <-chan Control) error {
 	}
 	reach, err := c.Reach(ctx)
 	if err != nil {
+		return err
+	}
+	logs := &logTail{cursors: map[string]int64{}, refused: map[string]bool{}}
+	if logs.sources, err = c.logSources(ctx); err != nil {
 		return err
 	}
 	prev, err := c.Sampler.For(ctx, reach)
@@ -152,7 +182,15 @@ func (c Console) Run(ctx context.Context, control <-chan Control) error {
 			if reach, err = c.Reach(ctx); err != nil {
 				return err
 			}
+			if logs.sources, err = c.logSources(ctx); err != nil {
+				return err
+			}
 		case <-tick.C:
+			if sentLogs, err := logs.send(ctx, c); err != nil {
+				return err
+			} else if sentLogs {
+				sent = time.Now()
+			}
 			next, err := c.Sampler.For(ctx, reach)
 			if err != nil {
 				if err := c.unavailable(ctx); err != nil {
@@ -190,6 +228,69 @@ func (c Console) Run(ctx context.Context, control <-chan Control) error {
 			}
 		}
 	}
+}
+
+func (c Console) logSources(ctx context.Context) (map[string]LogSource, error) {
+	if c.Logs == nil {
+		return nil, nil
+	}
+	return c.Logs(ctx)
+}
+
+// logTail follows a console's log topics from where each was subscribed.
+type logTail struct {
+	sources map[string]LogSource
+	cursors map[string]int64
+	refused map[string]bool
+}
+
+// send sends each subscribed source's new lines, and says whether it sent
+// anything. A topic the viewer may not read is refused once, by message.
+func (t *logTail) send(ctx context.Context, c Console) (bool, error) {
+	sent := false
+	for topic := range t.cursors {
+		if !slices.Contains(c.Topics, topic) {
+			delete(t.cursors, topic) // unsubscribed: start afresh if asked again
+		}
+	}
+	for _, topic := range c.Topics {
+		if !strings.HasPrefix(topic, "logs:") {
+			continue
+		}
+		src, ok := t.sources[topic]
+		if !ok {
+			if !t.refused[topic] {
+				t.refused[topic] = true
+				sent = true
+				if err := c.Send(ctx, "error", map[string]string{"error": "forbidden", "topic": topic, "message": "Your role does not let you read these logs."}); err != nil {
+					return sent, err
+				}
+			}
+			continue
+		}
+		delete(t.refused, topic)
+		cursor, ok := t.cursors[topic]
+		if !ok {
+			last, err := src.Last(ctx)
+			if err != nil {
+				continue // ask again at the next tick
+			}
+			t.cursors[topic] = last
+			continue
+		}
+		lines, last, skipped, err := src.Since(ctx, cursor, MaxLogLines)
+		if err != nil {
+			continue // read again at the next tick
+		}
+		t.cursors[topic] = last
+		if len(lines) > 0 || skipped > 0 {
+			sent = true
+			if err := c.Send(ctx, "log", LogBatch{Topic: topic, Lines: lines, Skipped: skipped}); err != nil {
+				return sent, err
+			}
+		}
+	}
+	return sent, nil
 }
 
 func (c Console) unavailable(ctx context.Context) error {

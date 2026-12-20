@@ -466,7 +466,9 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 26g | Table columns and filters that need other rows: workspace apps (row 21), GPU, active sessions, running jobs, data sources, hosted sites and "has firm-wide site" (row 24), alert badge and "has alerts", update-available and blocked-template flags (row 13) | §19.5 | |
 | 26c1 | The detail drawer (facts, Proxmox charts, disk usage, events) with start, stop, save and stop, and messaging the owner (D-312) | §19.5 | in review |
 | 26c2 | Drawer at 5 s from the agent's `/stats/stream`, processes from `/ps` (redacted, `ops.logs.read_workspace`), listening ports, sessions, data attachments, hosted sites; row actions that come with other rows: quarantine and legal hold (row 14), support access (P2, §12.14), revoke a site and kill a tunnel or SSH session (row 24) | §19.5 | |
-| 26d | Live logs: platform (50,000-line ring and `platform_logs`, 7 days), audit, egress (≤200 lines/s), provisioning; viewer controls | §19.5 | |
+| 26d1 | Live logs, platform and audit sources: 50,000-line ring copied to `platform_logs` (7 days), console topics `logs:platform` and `logs:audit` with permission checks, history endpoints | §19.5 | in review |
+| 26d2 | Log viewer on the Live page: follow and pause, level filter, search with highlighting, jump to time, wrap, copy and download only with `audit.export` | §19.5 | |
+| 26d3 | Egress (≤200 lines/s) and provisioning log sources; Data and Edge sources come with their rows | §19.5 | |
 | 26e | Workspace logs through the agent's `/logs/stream`, with a reason per session and the owner told | §19.5 | |
 | 26f | Owners' own live view, `wss://…/api/live`, scoped to their igloos | §19.5 | |
 | 27 | The status page | §19.6 | |

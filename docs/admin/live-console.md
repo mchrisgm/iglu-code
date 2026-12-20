@@ -66,7 +66,8 @@ The console keeps one live connection per tab:
 - **WebSocket** `wss://<IGLU_BASE_URL>/api/admin/live`. On connect Iglu sends the
   snapshot, then only what changed every 2 seconds (every 15 seconds while the tab is
   hidden), and an event when an igloo changes status. The page subscribes to the topics
-  `igloos`, `host` and `events`; alerts and logs arrive with their features.
+  `igloos`, `host` and `events`; alerts arrive with their feature. A client may also
+  subscribe to `logs:platform` and `logs:audit` (below).
 - **Server-Sent Events** `/api/admin/live/stream`, when a proxy blocks WebSockets.
 - **Polling** `GET /api/admin/live/snapshot` every 5 seconds, when neither works.
 
@@ -76,6 +77,32 @@ hold, and closes when they do not.
 
 If a reverse proxy sits in front of Iglu, let it upgrade WebSockets on `/api/admin/live`
 and not buffer `/api/admin/live/stream` (Iglu sends `X-Accel-Buffering: no` for nginx).
+
+## Logs
+
+Two log sources follow on the same connection, from the moment of subscribing:
+
+| Topic | What it carries | Needs |
+|---|---|---|
+| `logs:platform` | Iglu's own JSON log lines | `ops.logs.read`, granted globally |
+| `logs:audit` | Audit events as lines (actor, action, target, outcome; no IP or user agent) | `audit.read`, granted globally |
+
+A connection that asks for a topic its role does not grant gets one `error` message
+(`forbidden`, with the topic) and nothing more for that topic. Each tick sends at most
+400 new lines per topic; when more arrived, the message says how many were skipped, and
+the history endpoints below fill the gap.
+
+The server keeps its last 50,000 log lines in memory, and copies them to the
+`platform_logs` table every 5 seconds, where they stay 7 days. Older pages:
+
+- `GET /api/admin/logs/platform?until=&level=&q=&limit=`: newest first; without `until`
+  from memory, with `until` from the table. `level` is a minimum (DEBUG, INFO, WARN,
+  ERROR), `q` a case-insensitive search of the message, `limit` at most 1,000.
+  `next_until` is set while more lines may exist.
+- `GET /api/admin/logs/audit?before=&until=&q=&limit=`: the audit log as lines, with
+  `next_before`.
+
+Egress and provisioning logs, and the viewer on the page, come in later slices.
 
 ## Audit
 
