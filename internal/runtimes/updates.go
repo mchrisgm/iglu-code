@@ -90,6 +90,9 @@ func (s *Service) index(ctx context.Context, link string, src Source) ([]byte, e
 	if err != nil {
 		return nil, err
 	}
+	if u, err = src.route(u); err != nil {
+		return nil, err
+	}
 	if err := allowed(u, src.Hosts); err != nil {
 		return nil, err
 	}

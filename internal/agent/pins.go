@@ -2,11 +2,16 @@ package agent
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
 
 // pinFiles are read in this order; the first that pins a language wins,
@@ -125,4 +130,29 @@ func miseTomlTools(text string) map[string]string {
 		}
 	}
 	return out
+}
+
+// pins answers GET /pins: each repository's pins, for every folder of the
+// work folder that holds a git repository. Links are not followed.
+func (s *Server) pins(w http.ResponseWriter, _ *http.Request) {
+	out := agentapi.Pins{Repos: map[string]map[string]string{}}
+	entries, err := os.ReadDir(s.Git.WorkDir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		http.Error(w, "the work folder cannot be read", http.StatusInternalServerError)
+		return
+	}
+	for _, e := range entries {
+		if !e.IsDir() || !agentapi.ValidDir(e.Name()) {
+			continue
+		}
+		dir := filepath.Join(s.Git.WorkDir, e.Name())
+		if fi, err := os.Lstat(filepath.Join(dir, ".git")); err != nil || !fi.IsDir() {
+			continue
+		}
+		if p := readPins(dir); len(p) > 0 {
+			out.Repos[e.Name()] = p
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out)
 }

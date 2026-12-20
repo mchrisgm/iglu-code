@@ -60,7 +60,7 @@ func TestPublishingAndBlockingAVersion(t *testing.T) {
 		t.Errorf("order %v, want %v", order, want)
 	}
 
-	if c, err := s.SetStatus(ctx, "python", "3.12.10", "current", admin); err != nil || c.Was != "supported" || !c.Published {
+	if c, err := s.SetStatus(ctx, "python", "3.12.10", "current", admin); err != nil || c.Was != "supported" || !c.Published || c.Rollout {
 		t.Errorf("publish = %+v, %v", c, err)
 	}
 	if c, err := s.SetStatus(ctx, "python", "3.12.10", "supported", admin); err != nil || c.Published {
@@ -79,6 +79,26 @@ func TestPublishingAndBlockingAVersion(t *testing.T) {
 	}
 	if _, err := s.SetStatus(ctx, "python", "3.12.8", "retired", admin); !errors.As(err, &no) || no.Code != "invalid" {
 		t.Errorf("a bad status: %v", err)
+	}
+
+	// A newer patch of a line with a published patch starts a rollout, and ends the older one.
+	for _, v := range []string{"3.12.11", "3.12.12"} {
+		if err := q.UpsertRuntime(ctx, store.UpsertRuntimeParams{Lang: "python", Version: v}); err != nil {
+			t.Fatal(err)
+		}
+		if c, err := s.SetStatus(ctx, "python", v, "current", admin); err != nil || !c.Rollout {
+			t.Errorf("publish %s = %+v, %v", v, c, err)
+		}
+	}
+	var active []string
+	rows, _ := pool.Query(ctx, "SELECT version FROM runtime_rollouts WHERE completed_at IS NULL")
+	for rows.Next() {
+		var v string
+		_ = rows.Scan(&v)
+		active = append(active, v)
+	}
+	if !slices.Equal(active, []string{"3.12.12"}) {
+		t.Errorf("active rollouts %v", active)
 	}
 	if Kind("python") != "language" || Kind("uv") != "tool" {
 		t.Error("Kind")

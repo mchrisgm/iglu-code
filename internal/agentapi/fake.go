@@ -175,3 +175,8 @@ func (f Fake) ApplyApps(_ context.Context, req AppsRequest) (AppsApplied, error)
 	}
 	return out, nil
 }
+
+// Pins reports no repository pins.
+func (Fake) Pins(context.Context) (Pins, error) {
+	return Pins{Repos: map[string]map[string]string{}}, nil
+}

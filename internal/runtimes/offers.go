@@ -136,3 +136,30 @@ func commonParts(a, b string) int {
 	}
 	return n
 }
+
+// Line is a version's release line, its first two parts: 3.12 for 3.12.8,
+// 22.12 for 22.12.0. Versions on one line differ only by patches.
+func Line(version string) string {
+	parts := strings.FieldsFunc(version, dot)
+	return strings.Join(parts[:min(2, len(parts))], ".")
+}
+
+// Upgrades are the minor and major upgrades offered from current (spec
+// §12.22): the newest offered version of each release line newer than
+// current's, newest first. Patches on current's own line are not upgrades;
+// they roll out on their own.
+func Upgrades(current string, offered []Installable) []string {
+	newest := slices.Clone(offered)
+	slices.SortFunc(newest, func(a, b Installable) int { return Compare(b.Version, a.Version) })
+	var out []string
+	seen := map[string]bool{Line(current): true}
+	for _, r := range newest {
+		line := Line(r.Version)
+		if seen[line] || Compare(r.Version, current) <= 0 {
+			continue
+		}
+		seen[line] = true
+		out = append(out, r.Version)
+	}
+	return out
+}

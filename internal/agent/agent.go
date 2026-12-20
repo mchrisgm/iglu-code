@@ -77,6 +77,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /apply-config", s.applyConfig)
 	mux.HandleFunc("POST /apply-secrets", s.applySecrets)
 	mux.HandleFunc("POST /clone", s.clone)
+	mux.HandleFunc("GET /pins", s.pins)
 	mux.HandleFunc("GET /disk-usage", s.diskUsage)
 	mux.HandleFunc("GET /logs/stream", s.logStream)
 	mux.HandleFunc("POST /patch", s.patch)

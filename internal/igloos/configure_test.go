@@ -38,6 +38,8 @@ type dialled struct {
 	patched       int
 	patch         agentapi.Patched
 	patchErr      error
+	runtimesErr   error
+	repoPins      agentapi.Pins
 	workSize      int64
 	workErr       error
 	restored      []agentapi.Restored
@@ -60,8 +62,13 @@ func (d *dialled) ApplyApps(ctx context.Context, req agentapi.AppsRequest) (agen
 
 func (d *dialled) ApplyRuntimes(ctx context.Context, req agentapi.RuntimesRequest) (agentapi.RuntimesApplied, error) {
 	d.runtimes = append(d.runtimes, req)
+	if d.runtimesErr != nil {
+		return agentapi.RuntimesApplied{}, d.runtimesErr
+	}
 	return agentapi.Fake{}.ApplyRuntimes(ctx, req)
 }
+
+func (d *dialled) Pins(context.Context) (agentapi.Pins, error) { return d.repoPins, nil }
 
 func (d *dialled) Sync(context.Context) error {
 	if d.down {

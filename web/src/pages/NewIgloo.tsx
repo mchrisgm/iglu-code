@@ -3,6 +3,7 @@ import { ApiError, getJSON, sendJSON, type Entitlement, type SettingCategory, ty
 import type { components } from '../api/schema'
 import { Button, Checkbox, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { RequestAccess } from './Access'
+import { Languages } from './Languages'
 import { busy, statusLabel, type Igloo } from './iglooView'
 import { changedSettings, choiceWord, progress, sections, suggestName, summary, withShippedApps, type Drawn } from './newIglooView'
 import './new-igloo.css'
@@ -262,7 +263,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
   )
   const sectionList = [
     ...(editing
-      ? []
+      ? [{ id: 'languages', name: 'Languages' }]
       : [
           { id: 'start', name: 'Start from' },
           { id: 'basics', name: 'Basics' },
@@ -395,6 +396,11 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
               </Part>
             )}
           </>
+        )}
+        {editing && (
+          <Part id={anchor('languages')} title="Languages">
+            <Languages igloo={editing} onUpgraded={(igloo) => onSaved({ igloo, restart: [] })} />
+          </Part>
         )}
         {drawn.map((section) => (
           <Part key={section.id} id={anchor(section.id)} title={section.name}>

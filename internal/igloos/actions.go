@@ -139,6 +139,7 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 			return err
 		}
 	}
+	s.rereadPins(ctx, ig, agent)
 	// Entitlements may have changed while it was stopped (spec §12.8, Resume);
 	// the reconciler brings the firewall and anything else back in line.
 	now, err := s.Get(ctx, ig.ID.String())

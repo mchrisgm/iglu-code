@@ -42,6 +42,8 @@ type Agent interface {
 	ApplyRuntimes(ctx context.Context, req agentapi.RuntimesRequest) (agentapi.RuntimesApplied, error)
 	// ApplyApps runs the igloo's workspace apps (spec §12.15).
 	ApplyApps(ctx context.Context, req agentapi.AppsRequest) (agentapi.AppsApplied, error)
+	// Pins reads every repository's pins again (spec §12.22).
+	Pins(ctx context.Context) (agentapi.Pins, error)
 	StatsStream(ctx context.Context, fn func(agentapi.StatsSample) error) error
 	Processes(ctx context.Context) (agentapi.Processes, error)
 }
