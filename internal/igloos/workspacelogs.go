@@ -24,3 +24,29 @@ func (s *Service) WorkspaceLogs(ctx context.Context, ig Igloo, unit string, sinc
 	}
 	return agent.LogStream(ctx, unit, since, true, fn)
 }
+
+// Stats follows a running igloo's use every agentapi.StatsEvery through its
+// agent (spec §19.5), until ctx ends or fn fails.
+func (s *Service) Stats(ctx context.Context, ig Igloo, fn func(agentapi.StatsSample) error) error {
+	if ig.Status != "running" {
+		return ErrNotRunning
+	}
+	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+	if err != nil {
+		return err
+	}
+	return agent.StatsStream(ctx, fn)
+}
+
+// Processes asks a running igloo's agent for its busiest processes and
+// listening ports (spec §19.5).
+func (s *Service) Processes(ctx context.Context, ig Igloo) (agentapi.Processes, error) {
+	if ig.Status != "running" {
+		return agentapi.Processes{}, ErrNotRunning
+	}
+	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+	if err != nil {
+		return agentapi.Processes{}, err
+	}
+	return agent.Processes(ctx)
+}

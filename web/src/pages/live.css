@@ -420,3 +420,29 @@
 .live-wlogs__box {
   max-block-size: max(16rem, 40vh);
 }
+
+.live-drawer__processes-list {
+  border: 0;
+  background: none;
+}
+
+.live-drawer__processes-list > li {
+  padding-inline: 0;
+}
+
+.live-drawer__command {
+  overflow-wrap: anywhere;
+  font-size: var(--text-xs);
+}
+
+.live-drawer__ports-title {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.live-drawer__ports {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}

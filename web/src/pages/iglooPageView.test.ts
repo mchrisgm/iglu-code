@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bytesText, charts, cleanupHint, eventFailed, eventText, type GraphPoint } from './iglooPageView'
+import { bytesText, charts, cleanupHint, eventFailed, eventText, liveCharts, type GraphPoint } from './iglooPageView'
 
 const point = (over: Partial<GraphPoint> = {}): GraphPoint => ({
   time: '2026-12-20T10:00:00Z',
@@ -64,5 +64,16 @@ describe('cleanupHint', () => {
     const usage = { checked: true, path: '/home/dev/work', folders: [{ name: 'data', bytes: 3 * 1024 ** 3 }], restBytes: 0, complete: true }
     expect(cleanupHint(usage)).toMatch(/^data is the largest folder, at 3 GB\./)
     expect(cleanupHint({ ...usage, folders: [] })).toBe('')
+  })
+})
+
+describe('liveCharts', () => {
+  it('draws CPU, memory, network and disk I/O from the agent’s samples', () => {
+    const s = (cpu: number) => ({ ts: '2026-12-20T10:00:00Z', cpu, cores: 2, memory: 2 ** 30, memory_max: 4 * 2 ** 30, net_in: 1, net_out: 2, disk_read: 3, disk_write: 4 })
+    const c = liveCharts([s(0.1), s(0.3)])
+    expect(c.map((x) => x.title)).toEqual(['CPU', 'Memory', 'Network', 'Disk I/O'])
+    expect(c[0].series[0].values).toEqual([0.1, 0.3])
+    expect(c[1].max).toBe(4 * 2 ** 30)
+    expect(c[3].series.map((x) => x.values[0])).toEqual([3, 4])
   })
 })

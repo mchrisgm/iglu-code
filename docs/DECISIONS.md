@@ -5311,6 +5311,22 @@ them is refused, naming the file.
   together, so one call answers it.
 - The relay and the drawer come in 26c2b.
 
+## D-320: the drawer's 5-second charts and processes (§19.5)
+
+- **`GET /api/admin/igloos/{id}/stats` relays the agent's stream as JSON lines**, read
+  with `fetch` like workspace logs; the drawer keeps the last 5 minutes (60 samples). It
+  needs `ops.live.view` for the owner, so a role limited to some groups gets it for their
+  igloos (the operation is a reach list, and the handler checks the igloo).
+- **Falling back to Proxmox**: when the igloo is not running, or the stream fails or ends
+  before any sample, the drawer shows the Proxmox charts (hour, day, week). Once samples
+  have arrived they stay, with a note if the agent stops.
+- **`GET /api/admin/igloos/{id}/processes` needs `ops.logs.read_workspace`** and is not
+  audited: it is watching, which §19.5 does not log, and command lines are masked in the
+  igloo. The drawer offers it from the org-wide permission list, like workspace logs.
+  It asks once on open and on **Refresh**, since each call costs the agent a second.
+- **Sessions, data attachments, hosted sites and the remaining row actions** wait for
+  the rows that build those features (26c3 in STATUS.md).
+
 ## D-400: template versions, slices and the status API (§12.7)
 
 Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1
