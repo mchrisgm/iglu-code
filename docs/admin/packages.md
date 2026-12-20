@@ -142,14 +142,17 @@ in no snapshot, backup or template, and `packages.env` points the tools at them:
 |---|---|---|---|
 | `/run/iglu/creds/netrc` | pip, uv, conda, go | `NETRC` | `basic` (the secret is `user:password`) becomes `machine <host> login … password …`; `netrc` is a whole netrc entry, written as it is |
 | `/run/iglu/creds/npmrc` | npm, yarn, pnpm | `NPM_CONFIG_USERCONFIG` | `bearer` becomes `//<host>/<path>/:_authToken=…`; `basic` becomes `:_auth=` with `user:password` in base64 |
+| `/run/iglu/creds/gradle` | Gradle, through `/etc/gradle/init.d/iglu.gradle` at each build | none | `basic` becomes `username=…` and `password=…` (a properties file); Gradle takes no token |
+| `/run/iglu/creds/cargo` | cargo, through `credential-provider = "cargo:token-from-stdout cat /run/iglu/creds/cargo"` | none | `bearer` is the token as it is; `basic` becomes `Basic` and `user:password` in base64. The registry's `config.json` must say `"auth-required": true` |
 
 A registry's secret reaches an igloo only when the owner is entitled to it: some
 [secrets catalogue](secrets.md) entry must hold that Key Vault secret and match the
 owner's `secrets.secret_names`. Without that, the registry works without credentials
 and the igloo's audit shows a failed `secret.fetch` naming the registry and the
 secret. A value that does not fit its form (a basic secret with no colon or with
-spaces, a bearer token for a netrc-only tool) is left out the same way. Maven, Gradle,
-NuGet, cargo and apt credentials come later (STATUS row 4e3).
+spaces, a bearer token for a netrc-only tool) is left out the same way. Gradle and cargo
+use only the primary registry's credentials, as they use only that registry. Maven,
+NuGet and apt credentials come later (STATUS row 4e3b).
 
 The new-igloo dialog shows a profile the person is entitled to, but whose registry
 secret they may not use, greyed out with the reason ("Needs credentials for Trades

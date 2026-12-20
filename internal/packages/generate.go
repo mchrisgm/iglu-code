@@ -84,7 +84,7 @@ func Generate(profiles []Profile, registries []Registry, bundles []CABundle) []F
 	if rs := p.entries["cargo"]; len(rs) > 0 {
 		// shortcut: the primary registry replaces crates.io; a second one is
 		// not written, because cargo takes one replacement per source.
-		add("/etc/cargo/config.toml", hash, "[source.crates-io]\nreplace-with = \"iglu\"\n\n[source.iglu]\nregistry = "+quote("sparse+"+rs[0].URL)+"\n")
+		add("/etc/cargo/config.toml", hash, cargoConfig(rs[0]))
 	}
 	if rs := p.entries["cran"]; len(rs) > 0 {
 		add("/usr/lib/R/etc/Rprofile.site", hash, cranProfile(rs))
@@ -348,14 +348,36 @@ func gradleInit(r Registry, mirrorOf string) string {
 	for _, n := range strings.Split(mirrorOf, ",") {
 		names = append(names, groovy(strings.TrimSpace(n)))
 	}
-	return "def igluMirror = " + groovy(r.URL) + "\ndef igluMirrorOf = [" + strings.Join(names, ", ") + "]\n" +
+	mirror := "    repos.maven { url igluMirror }\n"
+	creds := ""
+	if r.Auth != "none" && r.Auth != "" {
+		// The credentials sit on tmpfs (Credentials), read at each build so
+		// a rotated secret needs no new init script.
+		creds = "def igluCreds = new File(" + groovy(agentapi.CredsDir+"/gradle") + ")\n"
+		mirror = "    repos.maven {\n        url igluMirror\n        if (igluCreds.canRead()) {\n" +
+			"            def p = new Properties()\n            igluCreds.withInputStream { p.load(it) }\n" +
+			"            credentials {\n                username = p.getProperty('username')\n                password = p.getProperty('password')\n            }\n" +
+			"        }\n    }\n"
+	}
+	return "def igluMirror = " + groovy(r.URL) + "\ndef igluMirrorOf = [" + strings.Join(names, ", ") + "]\n" + creds +
 		"def igluRepos = { RepositoryHandler repos ->\n" +
 		"    repos.all { ArtifactRepository repo ->\n" +
 		"        if (repo instanceof MavenArtifactRepository && repo.url.toString() != igluMirror && (igluMirrorOf.contains('*') || igluMirrorOf.contains(repo.name))) {\n" +
 		"            repos.remove(repo)\n        }\n    }\n" +
-		"    repos.maven { url igluMirror }\n}\n" +
+		mirror + "}\n" +
 		"beforeSettings { settings -> igluRepos(settings.pluginManagement.repositories) }\n" +
 		"allprojects {\n    igluRepos(buildscript.repositories)\n    igluRepos(repositories)\n}\n"
+}
+
+// cargoConfig replaces crates.io with the registry. One with credentials is
+// a named registry, as only those take a credential provider; the provider
+// prints the token from tmpfs (Credentials) at each use.
+func cargoConfig(r Registry) string {
+	head := "[source.crates-io]\nreplace-with = \"iglu\"\n\n"
+	if r.Auth == "none" || r.Auth == "" {
+		return head + "[source.iglu]\nregistry = " + quote("sparse+"+r.URL) + "\n"
+	}
+	return head + "[registries.iglu]\nindex = " + quote("sparse+"+r.URL) + "\ncredential-provider = " + quote("cargo:token-from-stdout cat "+agentapi.CredsDir+"/cargo") + "\n"
 }
 
 func nugetConfig(rs []Registry) string {

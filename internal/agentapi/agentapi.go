@@ -156,8 +156,9 @@ const PersonalDir = "/run/iglu/personal"
 const CredsDir = "/run/iglu/creds" //nolint:gosec // G101: a path, not a credential
 
 // CredNames are the credential files the agent writes in CredsDir: netrc
-// for pip, uv, conda and go, npmrc as npm's user config.
-var CredNames = []string{"netrc", "npmrc"}
+// for pip, uv, conda and go, npmrc as npm's user config, gradle read by the
+// Gradle init script and cargo printed by cargo's credential provider.
+var CredNames = []string{"netrc", "npmrc", "gradle", "cargo"}
 
 // SecretName is what a secret's variable may be called (spec §12.10).
 var SecretName = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)

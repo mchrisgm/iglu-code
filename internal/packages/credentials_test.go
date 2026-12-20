@@ -134,3 +134,48 @@ func TestMaskedCredentialsShowTheFilesWithoutAnySecret(t *testing.T) {
 		t.Errorf("npmrc =\n%s\nwant\n%s", got["npmrc"], want)
 	}
 }
+
+func TestGradleAndCargoReadTheirCredentialsFromTheirOwnFiles(t *testing.T) {
+	regs := []Registry{
+		authed(reg("grd", "gradle", "https://nexus.firm.example/repository/gradle/"), "basic", "nexus-gradle"),
+		authed(reg("crates", "cargo", "https://crates.firm.example/index/"), "bearer", "crates-token"),
+		authed(reg("crates-basic", "cargo", "https://crates2.firm.example/index/"), "basic", "crates-basic"),
+	}
+	p := Profile{Name: "Build", Version: 1, Entries: map[string][]string{"gradle": {"grd"}, "cargo": {"crates"}}}
+	files := filesByPath(Generate([]Profile{p}, regs, nil))
+	init := files["/etc/gradle/init.d/iglu.gradle"]
+	if !strings.Contains(init, "new File('"+agentapi.CredsDir+"/gradle')") || !strings.Contains(init, "credentials {") {
+		t.Errorf("init script does not read the credentials:\n%s", init)
+	}
+	if want := "[source.crates-io]\nreplace-with = \"iglu\"\n\n[registries.iglu]\nindex = \"sparse+https://crates.firm.example/index/\"\n" +
+		"credential-provider = \"cargo:token-from-stdout cat " + agentapi.CredsDir + "/cargo\"\n"; !strings.HasSuffix(files["/etc/cargo/config.toml"], want) {
+		t.Errorf("cargo config =\n%s\nwant suffix\n%s", files["/etc/cargo/config.toml"], want)
+	}
+
+	creds, problems := Credentials([]Profile{p}, regs, map[string]string{"grd": `svc:p\w=rd`, "crates": "tok-123"})
+	got := credsByName(creds)
+	if want := "# Managed by Iglu, profile Build v1. Edits will be overwritten.\nusername=svc\npassword=p\\\\w=rd\n"; got["gradle"] != want || len(problems) != 0 {
+		t.Errorf("gradle = %q, problems %v", got["gradle"], problems)
+	}
+	if got := propEscape("pä😀"); got != `p\u00e4\ud83d\ude00` {
+		t.Errorf("propEscape = %s", got)
+	}
+	// cargo sends the file as the Authorization header, so it holds the token alone.
+	if got["cargo"] != "tok-123" {
+		t.Errorf("cargo = %q", got["cargo"])
+	}
+	p.Entries["cargo"] = []string{"crates-basic"}
+	creds, _ = Credentials([]Profile{p}, regs, map[string]string{"grd": "svc:pw", "crates-basic": "ann:secret"})
+	if got := credsByName(creds); got["cargo"] != "Basic YW5uOnNlY3JldA==" {
+		t.Errorf("basic cargo = %q", got["cargo"])
+	}
+	// Gradle takes user and password only.
+	regs[0] = authed(regs[0], "bearer", "nexus-gradle")
+	if _, problems = Credentials([]Profile{p}, regs, map[string]string{"grd": "tok"}); problems["grd"] == nil {
+		t.Errorf("a bearer gradle registry was accepted")
+	}
+	if strings.Contains(filesByPath(Generate([]Profile{{Name: "Open", Version: 1, Entries: map[string][]string{"cargo": {"x"}, "gradle": {"y"}}}},
+		[]Registry{reg("x", "cargo", "https://x.example/"), reg("y", "gradle", "https://y.example/")}, nil))["/etc/cargo/config.toml"], "credential-provider") {
+		t.Errorf("an open cargo registry got a credential provider")
+	}
+}
