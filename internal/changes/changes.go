@@ -42,7 +42,14 @@ const (
 	// Bootstrap applies changes at once because fewer than two people have
 	// ever been able to approve. It ends for good with the second approver.
 	Bootstrap Mode = "bootstrap"
+	// Emergency is a change an admin applied at once, with a reason, for a
+	// second person to review within a day.
+	Emergency Mode = "emergency"
 )
+
+// EmergencyReviewWithin is how long an emergency change may wait for its
+// retrospective review before admins and approvers are alerted (§13.1).
+const EmergencyReviewWithin = 24 * time.Hour
 
 // MaxText is the longest reason or comment, in characters.
 const MaxText = 1000
@@ -59,8 +66,10 @@ type Request struct {
 	Body             json.RawMessage
 	Before, After    json.RawMessage
 	Reason           string
-	Status           string
-	Mode             Mode
+	// Impact is the analysis made when it was proposed (Compare), or nil.
+	Impact *Impact
+	Status string
+	Mode   Mode
 	// StaleReason is not empty when the request can no longer apply as
 	// written: the author withdraws it and proposes the change again.
 	StaleReason     string
@@ -71,6 +80,17 @@ type Request struct {
 	DecidedAt       *time.Time
 	DecisionComment string
 	AppliedAt       *time.Time
+	ReviewedByID    string
+	ReviewedBy      string
+	ReviewedAt      *time.Time
+	ReviewComment   string
+}
+
+// NeedsReview reports whether the request applied without a second person
+// and still waits for one. Bootstrap changes wait once bootstrap mode is
+// over, which the caller says.
+func (r Request) NeedsReview(bootstrapOver bool) bool {
+	return r.Status == Applied && r.ReviewedAt == nil && (r.Mode == Emergency || r.Mode == Bootstrap && bootstrapOver)
 }
 
 // Draft is a change request as the API makes it.
@@ -80,6 +100,8 @@ type Draft struct {
 	Operation, Method, Path  string
 	Body, Before, After      json.RawMessage
 	Reason                   string
+	// Impact is what Compare found, or nil.
+	Impact *Impact
 	// Mode is how it applies. With FourEyes the request waits as pending;
 	// with any other mode it is stored as already applied.
 	Mode Mode
@@ -110,6 +132,8 @@ type Service struct {
 	ExpiryDays func() int
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
+	// Sources feed the impact analysis of Snapshot.
+	Sources Sources
 }
 
 // New returns a Service on pool.
@@ -184,6 +208,13 @@ func (s *Service) Create(ctx context.Context, d Draft) (Request, error) {
 	if s.ExpiryDays != nil {
 		days = s.ExpiryDays()
 	}
+	var impact []byte
+	if d.Impact != nil {
+		var err error
+		if impact, err = json.Marshal(d.Impact); err != nil {
+			return Request{}, fmt.Errorf("changes: create: impact: %w", err)
+		}
+	}
 	status := Applied
 	if d.Mode == FourEyes {
 		status = Pending
@@ -191,7 +222,7 @@ func (s *Service) Create(ctx context.Context, d Draft) (Request, error) {
 	id, err := store.New(s.db).InsertChangeRequest(ctx, store.InsertChangeRequestParams{
 		AuthorID: author, AuthorProvider: d.AuthorProvider, Kind: d.Kind, TargetID: d.TargetID,
 		Operation: d.Operation, Method: d.Method, Path: d.Path, Body: d.Body,
-		BeforeJson: d.Before, AfterJson: d.After, Reason: d.Reason, Status: status, Mode: string(d.Mode),
+		BeforeJson: d.Before, AfterJson: d.After, Reason: d.Reason, ImpactJson: impact, Status: status, Mode: string(d.Mode),
 		ExpiresAt: pgtype.Timestamptz{Time: s.now().AddDate(0, 0, days), Valid: true},
 	})
 	if err != nil {
@@ -213,7 +244,9 @@ func (s *Service) Get(ctx context.Context, id string) (Request, error) {
 	if err != nil {
 		return Request{}, fmt.Errorf("changes: get: %w", err)
 	}
-	return fromRow(row.ChangeRequest, row.AuthorName, row.DeciderName), nil
+	r := fromRow(row.ChangeRequest, row.AuthorName, row.DeciderName)
+	r.ReviewedBy = row.ReviewerName
+	return r, nil
 }
 
 // Filter narrows List. Empty fields do not narrow.
@@ -221,12 +254,14 @@ type Filter struct {
 	Author    string // only this person's requests
 	NotAuthor string // everyone's but this person's
 	Status    string
+	// NeedsReview lists only changes that wait for a retrospective review.
+	NeedsReview bool
 }
 
 // List returns up to limit requests, newest first.
 func (s *Service) List(ctx context.Context, f Filter, limit int) ([]Request, error) {
-	p := store.ChangeRequestsParams{PageSize: int32(min(max(limit, 1), 200)), Status: pgtype.Text{String: f.Status, Valid: f.Status != ""}} //nolint:gosec // G115: bounded above
-	_ = p.Author.Scan(f.Author)                                                                                                             // not an id: no narrowing
+	p := store.ChangeRequestsParams{NeedsReview: f.NeedsReview, PageSize: int32(min(max(limit, 1), 200)), Status: pgtype.Text{String: f.Status, Valid: f.Status != ""}} //nolint:gosec // G115: bounded above
+	_ = p.Author.Scan(f.Author)                                                                                                                                         // not an id: no narrowing
 	_ = p.NotAuthor.Scan(f.NotAuthor)
 	rows, err := store.New(s.db).ChangeRequests(ctx, p)
 	if err != nil {
@@ -234,7 +269,9 @@ func (s *Service) List(ctx context.Context, f Filter, limit int) ([]Request, err
 	}
 	out := make([]Request, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, fromRow(row.ChangeRequest, row.AuthorName, row.DeciderName))
+		r := fromRow(row.ChangeRequest, row.AuthorName, row.DeciderName)
+		r.ReviewedBy = row.ReviewerName
+		out = append(out, r)
 	}
 	return out, nil
 }
@@ -397,5 +434,155 @@ func fromRow(c store.ChangeRequest, author, decider string) Request {
 	if c.AppliedAt.Valid {
 		r.AppliedAt = &c.AppliedAt.Time
 	}
+	if c.ReviewedBy.Valid {
+		r.ReviewedByID = c.ReviewedBy.String()
+	}
+	if c.ReviewedAt.Valid {
+		r.ReviewedAt = &c.ReviewedAt.Time
+	}
+	r.ReviewComment = c.ReviewComment
+	if len(c.ImpactJson) > 0 {
+		var impact Impact
+		if json.Unmarshal(c.ImpactJson, &impact) == nil {
+			r.Impact = &impact
+		}
+	}
 	return r
+}
+
+// BootstrapOver reports whether bootstrap mode has ended.
+func (s *Service) BootstrapOver(ctx context.Context) (bool, error) {
+	ended, err := store.New(s.db).BootstrapEnded(ctx)
+	if err != nil {
+		return false, fmt.Errorf("changes: bootstrap: %w", err)
+	}
+	return ended, nil
+}
+
+// State is where change approval stands.
+type State struct {
+	Mode Mode
+	// Approvers is how many people can approve right now.
+	Approvers int
+	// BootstrapOver is true once two people could approve, ever.
+	BootstrapOver bool
+	// AwaitingReview counts the changes that applied without a second
+	// person and wait for one.
+	AwaitingReview int
+}
+
+// State reports where change approval stands, for the admin warnings.
+func (s *Service) State(ctx context.Context) (State, error) {
+	mode, err := s.Mode(ctx)
+	if err != nil {
+		return State{}, err
+	}
+	st := State{Mode: mode}
+	if s.Approvers != nil {
+		if st.Approvers, err = s.Approvers(ctx); err != nil {
+			return State{}, fmt.Errorf("changes: count approvers: %w", err)
+		}
+	}
+	if st.BootstrapOver, err = store.New(s.db).BootstrapEnded(ctx); err != nil {
+		return State{}, fmt.Errorf("changes: state: %w", err)
+	}
+	waiting, err := s.List(ctx, Filter{NeedsReview: true}, 200)
+	if err != nil {
+		return State{}, err
+	}
+	st.AwaitingReview = len(waiting)
+	return st, nil
+}
+
+var errNotReviewable = &Problem{Code: "decided", Message: "This change does not wait for a review: only emergency and bootstrap changes do, once."}
+
+// Review records a second person's retrospective approval of a change that
+// applied without one. Nobody reviews their own change.
+func (s *Service) Review(ctx context.Context, id, reviewerID, comment string) error {
+	r, err := s.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if r.AuthorID == reviewerID {
+		return &Problem{Code: "own_change", Message: "You cannot review your own change. Another approver has to."}
+	}
+	ended, err := store.New(s.db).BootstrapEnded(ctx)
+	if err != nil {
+		return fmt.Errorf("changes: review: %w", err)
+	}
+	if !r.NeedsReview(ended) {
+		return errNotReviewable
+	}
+	var rid, reviewer pgtype.UUID
+	if err := errors.Join(rid.Scan(id), reviewer.Scan(reviewerID)); err != nil {
+		return fmt.Errorf("changes: review: %w", err)
+	}
+	n, err := store.New(s.db).ReviewChangeRequest(ctx, store.ReviewChangeRequestParams{ID: rid, ReviewedBy: reviewer, ReviewComment: comment})
+	if err != nil {
+		return fmt.Errorf("changes: review: %w", err)
+	}
+	if n == 0 {
+		return errNotReviewable
+	}
+	return nil
+}
+
+// Overdue lists the emergency changes nobody reviewed within a day.
+func (s *Service) Overdue(ctx context.Context) ([]Request, error) {
+	rows, err := store.New(s.db).UnreviewedEmergencies(ctx, pgtype.Timestamptz{Time: s.now().Add(-EmergencyReviewWithin), Valid: true})
+	if err != nil {
+		return nil, fmt.Errorf("changes: overdue: %w", err)
+	}
+	out := make([]Request, 0, len(rows))
+	for _, row := range rows {
+		r := Request{ID: row.ID.String(), Kind: row.Kind, Status: Applied, Mode: Emergency}
+		if row.AuthorID.Valid {
+			r.AuthorID = row.AuthorID.String()
+		}
+		if row.AppliedAt.Valid {
+			r.AppliedAt = &row.AppliedAt.Time
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// Stamp names r as the change request behind what it set, where the data
+// model keeps that (D-009): settings and ceilings, and a role assignment it
+// gave. Run it in the transaction that applied the change.
+func (s *Service) Stamp(ctx context.Context, r Request) error {
+	var id pgtype.UUID
+	if err := id.Scan(r.ID); err != nil {
+		return fmt.Errorf("changes: stamp: %w", err)
+	}
+	q := store.New(s.db)
+	switch {
+	case r.Kind == "settings":
+		var in struct {
+			Changes []struct {
+				Key     string `json:"key"`
+				Ceiling bool   `json:"ceiling"`
+			} `json:"changes"`
+		}
+		if err := json.Unmarshal(r.Body, &in); err != nil {
+			return fmt.Errorf("changes: stamp: %w", err)
+		}
+		var values, ceilings []string
+		for _, c := range in.Changes {
+			if c.Ceiling {
+				ceilings = append(ceilings, c.Key)
+			} else {
+				values = append(values, c.Key)
+			}
+		}
+		if err := errors.Join(q.StampSettings(ctx, store.StampSettingsParams{ChangeRequestID: id, Keys: values}),
+			q.StampCeilings(ctx, store.StampCeilingsParams{ChangeRequestID: id, Keys: ceilings})); err != nil {
+			return fmt.Errorf("changes: stamp: %w", err)
+		}
+	case r.Kind == "role_assignment" && r.Method == "POST" && r.TargetID != "":
+		if err := q.StampRoleAssignment(ctx, store.StampRoleAssignmentParams{ChangeRequestID: id, ID: r.TargetID}); err != nil {
+			return fmt.Errorf("changes: stamp: %w", err)
+		}
+	}
+	return nil
 }

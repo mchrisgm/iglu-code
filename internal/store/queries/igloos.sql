@@ -154,12 +154,16 @@ WHERE id = @id AND version = @version;
 -- name: ReconcileTargets :many
 -- Running igloos, for the reconcile loop (spec §12.5).
 SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent_control_sealed, i.settings_json, i.settings_hash,
-       i.created_at, i.status_at, i.last_active_at, u.status AS owner_status,
+       i.created_at, i.status_at, i.last_active_at, u.status AS owner_status, i.policy_versions_json,
        (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at
 FROM igloos i JOIN users u ON u.id = i.owner_id
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE i.status = 'running' AND i.vmid IS NOT NULL AND i.ip IS NOT NULL AND i.node <> ''
 ORDER BY i.id;
+
+-- name: SetIglooPolicyVersions :exec
+-- Records the policy versions behind an igloo's entitlements (spec §13.2).
+UPDATE igloos SET policy_versions_json = @policy_versions_json WHERE id = @id;
 
 -- name: IgloosWithUpdate :many
 -- Igloos whose template has a current version built after theirs, with the

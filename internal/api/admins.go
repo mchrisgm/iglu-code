@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/changes"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -101,8 +102,38 @@ func (s *Server) ListAdminWarnings(ctx context.Context, _ ListAdminWarningsReque
 		if have == 1 {
 			people = "person holds"
 		}
-		out.Warnings = append(out.Warnings, AdminWarning{Code: FewAdmins, Message: fmt.Sprintf(
+		out.Warnings = append(out.Warnings, AdminWarning{Code: AdminWarningCodeFewAdmins, Message: fmt.Sprintf(
 			"Only %d %s the admin role, and Iglu needs at least %d. Give it to someone else, so losing one admin cannot lock everyone out.", have, people, need)})
 	}
+	if s.changes == nil {
+		return out, nil
+	}
+	st, err := s.changes.State(ctx)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case st.Mode == changes.Off:
+		out.Warnings = append(out.Warnings, AdminWarning{Code: AdminWarningCodeFourEyesOff,
+			Message: "Change approval is switched off: changes apply without a second approver. Turn on “Changes need a second approver” in Settings unless this deployment is too small for it."})
+	case st.Mode == changes.Bootstrap:
+		out.Warnings = append(out.Warnings, AdminWarning{Code: AdminWarningCodeBootstrap,
+			Message: "Bootstrap mode: changes are not second-approved. Give the approver role to a second person to end it; changes made until then will be reviewed."})
+	case st.Approvers < 2:
+		out.Warnings = append(out.Warnings, AdminWarning{Code: AdminWarningCodeFewApprovers, Message: fmt.Sprintf(
+			"Only %d can approve changes, so four-eyes approval is impossible for their own changes, which can apply only as emergencies. Give the approver role to someone else.", st.Approvers)})
+	}
+	if st.AwaitingReview > 0 {
+		out.Warnings = append(out.Warnings, AdminWarning{Code: AdminWarningCodeUnreviewedChanges, Message: fmt.Sprintf(
+			"%d %s made without a second approver %s for a review in Change requests.", st.AwaitingReview, plural(st.AwaitingReview, "change", "changes"),
+			plural(st.AwaitingReview, "waits", "wait"))})
+	}
 	return out, nil
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }

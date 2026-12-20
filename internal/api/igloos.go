@@ -587,11 +587,12 @@ func (s *Server) iglooFor(ctx context.Context, session identity.Session, id, per
 
 func igloo(ig igloos.Igloo) Igloo {
 	// Both columns are written by Iglu as JSON of these shapes.
-	repos, settings := []CloneRequest{}, map[string]any{}
+	repos, settings, policies := []CloneRequest{}, map[string]any{}, []PolicyVersionRef{}
 	_ = json.Unmarshal(ig.RepoRefsJson, &repos)
 	_ = json.Unmarshal(ig.SettingsJson, &settings)
+	_ = json.Unmarshal(ig.PolicyVersionsJson, &policies)
 	out := Igloo{
-		Repos: repos, Settings: settings,
+		Repos: repos, Settings: settings, PolicyVersions: policies,
 		Id: ig.ID.Bytes, OwnerId: ig.OwnerID.Bytes, Name: ig.Name, Description: ig.Description,
 		Status: IglooStatus(ig.Status), StatusDetail: ig.StatusDetail, Error: ig.Error,
 		TemplateId: ig.TemplateID, TemplateVersion: ig.TemplateVersion,

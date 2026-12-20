@@ -8,6 +8,7 @@ import { stepUp } from './roleDraft'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { ObjectTabs } from './History'
 
 const manage = 'catalog.egress.manage'
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format
@@ -178,6 +179,7 @@ function EgressSetEditor({ set, onSaved }: { set?: EgressSet; onSaved: () => voi
           </div>
         )}
       </div>
+      {set && <ObjectTabs kind="egress_set" id={set.id} current="details" />}
       {kept && <p className="notice" role="status">You’re signed in again. Your changes are back: check them and save.</p>}
       {draft ? (
         <div className="page__form" data-tour="egress-set-form">

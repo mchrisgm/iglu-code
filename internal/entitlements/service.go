@@ -33,7 +33,7 @@ type Service struct {
 // NewService returns a Service that reads policies through pool and global
 // values and ceilings through settings.
 func NewService(pool *pgxpool.Pool, s *settings.Service) *Service {
-	return &Service{pool: pool, queries: store.New(pool), settings: s, cache: cache{entries: map[string]entry{}}}
+	return &Service{pool: pool, queries: store.New(store.Route(pool)), settings: s, cache: cache{entries: map[string]entry{}}}
 }
 
 // For returns a person's entitlements by field key (spec §5.3). While Run
@@ -41,8 +41,11 @@ func NewService(pool *pgxpool.Pool, s *settings.Service) *Service {
 // the person's memberships, of their override or of a temporary grant. Callers must not change what it returns.
 func (s *Service) For(ctx context.Context, userID string) (map[string]Field, error) {
 	now := time.Now()
+	// Inside a caller's transaction (a change being tried) the answer may
+	// hold changes nobody else sees yet: it neither comes from the cache nor goes in.
+	tx := store.InTx(ctx)
 	cached, gen, ok := s.cache.get(userID, now)
-	if ok {
+	if ok && !tx {
 		return cached, nil
 	}
 	var person pgtype.UUID
@@ -94,7 +97,9 @@ func (s *Service) For(ctx context.Context, userID string) (map[string]Field, err
 	if end.Valid && end.Time.Before(until) {
 		until = end.Time
 	}
-	s.cache.put(userID, gen, entry{fields: fields, until: until})
+	if !tx {
+		s.cache.put(userID, gen, entry{fields: fields, until: until})
+	}
 	return fields, nil
 }
 

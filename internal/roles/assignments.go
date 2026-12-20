@@ -264,6 +264,12 @@ func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions,
 	return Assignment{}, errors.New("roles: assign: the new assignment is gone") // removed in the same instant
 }
 
+// Within is what someone must cover to hold everything an assignment at
+// scope reaches (see within).
+func (s *Service) Within(ctx context.Context, scope Scope) ([]Resource, error) {
+	return s.within(ctx, store.New(s.pool), scope)
+}
+
 // within is what the actor must cover to give a role at scope: everything
 // for the whole organisation, each cost centre, or each group with the
 // groups above it, and, when the scope includes descendants, whatever might
