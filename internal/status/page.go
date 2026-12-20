@@ -65,8 +65,18 @@ var (
 	}
 )
 
+type links struct{ JSON, Feed string }
+
 // Render writes the page. signedOut shows only a request to sign in.
 func Render(w io.Writer, s Status, signedOut bool) error {
+	return render(w, s, signedOut, false)
+}
+
+// RenderStatic writes the page for the static copy, with links to the copy's
+// own status.json and feed.atom beside it.
+func RenderStatic(w io.Writer, s Status) error { return render(w, s, false, true) }
+
+func render(w io.Writer, s Status, signedOut, static bool) error {
 	names := map[string]string{}
 	for _, c := range s.Components {
 		names[c.ID] = c.Name
@@ -87,10 +97,11 @@ func Render(w io.Writer, s Status, signedOut bool) error {
 	}})
 	var buf bytes.Buffer
 	err = t.Execute(&buf, struct {
-		CSS       template.CSS
-		Status    Status
-		SignedOut bool
-	}{template.CSS(pageCSS), s, signedOut}) //nolint:gosec // G203: our own embedded stylesheet, not input
+		CSS               template.CSS
+		Status            Status
+		SignedOut, Static bool
+		Links             links
+	}{template.CSS(pageCSS), s, signedOut, static, map[bool]links{false: {"/status.json", "/status/feed.atom"}, true: {"status.json", "feed.atom"}}[static]}) //nolint:gosec // G203: our own embedded stylesheet, not input
 	if err != nil {
 		return err
 	}

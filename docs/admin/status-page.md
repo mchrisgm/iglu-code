@@ -87,8 +87,49 @@ same from a form, and lists the overrides in force (`GET /api/admin/status/overr
 
 An override wins over everything else; a post in force wins over the worked-out state.
 
+## Feeds for monitoring
+
+`/status.json` gives the same page as data: the overall `status`, each component with its
+state, uptime and 90 days of history, and the `incidents` that are active, upcoming and past.
+`/status/feed.atom` is an Atom feed with one entry per incident or maintenance, newest
+change first, which a monitoring tool or a Teams channel can subscribe to. Both follow the
+same rule as the page: anyone on the LAN while `status.public_on_lan` is on, otherwise only
+people signed in.
+
+## In the app
+
+Everyone signed in sees a coloured dot in the header that links to `/status`. When anything
+is not working, the word (Degraded, Down or Maintenance) sits beside it; on a phone the dot's
+name says it to screen readers instead. While an incident is in force, a banner under the
+header names the newest one, counts any others, and links to the page. Planned maintenance
+changes the dot but adds no banner.
+
+## A copy that outlives Iglu
+
+Set `status.static_export_path` (Admin → Settings, a change that needs a second admin) to a
+folder that another web server or a file share serves. Each minute Iglu writes three files
+there: `status.html`, `status.json` and `feed.atom`. Each file is replaced whole, so a reader
+never sees half of one, and nothing else in the folder is touched. Point the firm's bookmark
+for "is Iglu working?" at that copy, and it keeps showing the last known status while Iglu
+itself is down.
+
+To tell people about an outage while Iglu is down, post to the copy from the Iglu host:
+
+```sh
+iglu-admin status post --dir /srv/iglu-status --title "Iglu is down" \
+  --components sign-in,workspaces --impact outage < note.md
+```
+
+The markdown text comes from stdin. `--maintenance` with `--starts` and `--ends` (RFC 3339
+times) posts planned work instead. Component ids are the ones `status.json` lists. The post
+is checked as the admin screen checks it.
+
+If Iglu's database answers, the post is stored there too and audited as
+`status.incident_create`, so the copy Iglu writes next minute keeps it and you update or
+resolve it in Admin → Status page. If the database does not answer, only the copy changes,
+and the command says so: once Iglu is back it writes the copy again without that post, so
+post it again in the admin screen then.
+
 ## Coming next
 
-The Atom feed, the static copy written every minute to `status.static_export_path`,
-`iglu-admin status post`, and the header dot and incident banner in the app. The freeze
-and kill switch will set states by themselves when they exist.
+The freeze and kill switch will set states by themselves when they exist.

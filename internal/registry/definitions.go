@@ -51,6 +51,21 @@ var globalSettings = []Definition{
 		Since:       "0.1.0",
 	},
 	{
+		Key:         "status.static_export_path",
+		Label:       "Static copy of the status page",
+		Help:        "A folder on the Iglu server, such as a share another web server publishes. Every minute Iglu writes status.html, status.json and feed.atom there, so the last known status and posts made with `iglu-admin status post` stay reachable while Iglu is down. Leave empty to write no copy. Iglu writes only those three files, replacing each whole.",
+		Type:        TypeString,
+		Pattern:     `^$|^/[^\x00]*$`,
+		Default:     "",
+		Category:    "system",
+		Subcategory: "Status page",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		FourEyes:    &yes, // it names where the server writes files
+		Since:       "0.1.0",
+	},
+	{
 		Key:         "identity.login_providers",
 		Label:       "Sign-in providers",
 		Help:        "Which providers people may sign in with. A provider is offered only if it is listed here and has been configured.",

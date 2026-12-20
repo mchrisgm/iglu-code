@@ -27,7 +27,7 @@ test('the status page shows each component to anyone on the LAN', async ({ page 
 })
 
 test('helpdesk posts an incident, sets a state by hand and resolves it', async ({ page }, testInfo) => {
-  const title = `Git pushes fail (${testInfo.project.name})`
+  const title = `Git pushes fail (${testInfo.project.name} ${Date.now()})`
   // Each screen size sets its own component, as both run at once.
   const component = testInfo.project.name === 'desktop' ? 'Backups' : 'Data access'
   await signInAs(page, 'Microsoft', 'Jane Jones')
@@ -68,6 +68,19 @@ test('helpdesk posts an incident, sets a state by hand and resolves it', async (
     await page.screenshot({
       path: `../docs/screenshots/status-page-incident-${testInfo.project.name}.png`,
       fullPage: true,
+    })
+
+  // In the app, the header's dot and a banner point to the page.
+  await page.goto('/')
+  // The other screen size's incident may be the newer one the banner names.
+  await expect(page.getByRole('status').filter({ hasText: 'See the status page' })).toContainText('Git pushes fail')
+  await expect(page.getByRole('link', { name: 'Iglu status: Down. Open the status page' })).toBeVisible()
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  if (process.env.IGLU_SCREENSHOTS === '1')
+    await page.screenshot({
+      path: `../docs/screenshots/status-banner-${testInfo.project.name}.png`,
     })
 
   await page.goto('/admin/status')

@@ -71,3 +71,24 @@ func TestThePageUsesTheDesignTokens(t *testing.T) {
 		}
 	}
 }
+
+func TestTheFeedListsPostsNewestChangeFirst(t *testing.T) {
+	at := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	s := Status{UpdatedAt: at, Active: []Incident{{ID: "11111111-1111-1111-1111-111111111111", Kind: KindIncident, Title: "Slow <sign-in>", Body: "**Looking**", Impact: Degraded,
+		StartsAt: at, CreatedAt: at, UpdatedAt: at, Updates: []Update{{Body: "Found it", At: at.Add(time.Hour)}}}},
+		Past: []Incident{{ID: "22222222-2222-2222-2222-222222222222", Kind: KindMaintenance, Title: "Upgrade", Impact: Maintenance, StartsAt: at.Add(-48 * time.Hour), CreatedAt: at.Add(-72 * time.Hour), UpdatedAt: at.Add(-48 * time.Hour)}}}
+	var b strings.Builder
+	if err := Feed(&b, s, "https://iglu.firm.example/"); err != nil {
+		t.Fatal(err)
+	}
+	feed := b.String()
+	for _, want := range []string{`<feed xmlns="http://www.w3.org/2005/Atom">`, "<id>https://iglu.firm.example/status</id>", "<updated>2026-12-20T13:00:00Z</updated>",
+		"<title>Slow &lt;sign-in&gt; (Degraded)</title>", "&lt;strong&gt;Looking&lt;/strong&gt;", "Found it", `rel="self"`, "urn:uuid:2222"} {
+		if !strings.Contains(feed, want) {
+			t.Errorf("feed lacks %q:\n%s", want, feed)
+		}
+	}
+	if strings.Index(feed, "urn:uuid:1111") > strings.Index(feed, "urn:uuid:2222") {
+		t.Error("the newest change comes first")
+	}
+}

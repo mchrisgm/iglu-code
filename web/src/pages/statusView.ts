@@ -3,6 +3,7 @@ import { jumpTime } from './liveLogs'
 
 export type StatusState = components['schemas']['StatusState']
 export type StatusIncidentDraft = components['schemas']['StatusIncidentDraft']
+export type StatusPage = components['schemas']['StatusPage']
 
 /** Each state as the badge the app uses (Working is info, as on System status) and the word the status page uses. */
 export const states: Record<StatusState, { word: string; tone: 'neutral' | 'running' | 'danger' | 'info' }> = {
@@ -47,4 +48,15 @@ export function postRequest(d: PostDraft): StatusIncidentDraft {
   if (start) out.starts_at = start
   if (end) out.ends_at = end
   return out
+}
+
+/** The header dot's name for screen readers and its tooltip. */
+export const dotLabel = (s: StatusState) => (s === 'operational' ? 'Iglu is working. Open the status page' : `Iglu status: ${states[s].word}. Open the status page`)
+
+/** What the header's banner says: the incidents in force, not planned maintenance (spec §19.6), newest first; one line however many there are. */
+export function bannerText(page: StatusPage): string | undefined {
+  const incidents = page.incidents.active.filter((i) => i.kind === 'incident').sort((a, b) => b.starts_at.localeCompare(a.starts_at))
+  if (incidents.length === 0) return undefined
+  const more = incidents.length - 1
+  return more === 0 ? incidents[0].title : `${incidents[0].title}, and ${more} more ${more === 1 ? 'incident' : 'incidents'}`
 }

@@ -16,7 +16,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
   compute nodes, without names or addresses. Open to the LAN unless
   `status.public_on_lan` is off. People with `status.manage` can set a component's state
   by hand, post incidents and scheduled maintenance with updates, and the page keeps 90
-  days of history with uptime per component.
+  days of history with uptime per component. `/status/feed.atom` carries the posts;
+  `status.static_export_path` gets a copy written every minute that outlives Iglu, and
+  `iglu-admin status post` posts to it while Iglu is down. The app's header shows a
+  coloured status dot, and a banner while an incident is in force.
 - An igloo's page shows its owner live figures (processor, memory, network, disk, time
   running) every 2 seconds, and its status as it changes.
 

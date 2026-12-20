@@ -2,10 +2,14 @@ package status
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -18,23 +22,27 @@ const History = 90 * 24 * time.Hour
 
 // Incident is an incident or a scheduled maintenance an admin posted.
 type Incident struct {
-	ID, Kind, Title string
+	ID    string `json:"id"`
+	Kind  string `json:"kind"`
+	Title string `json:"title"`
 	// Body is markdown, rendered safely on the page.
-	Body       string
-	Components []string
+	Body       string   `json:"body"`
+	Components []string `json:"components"`
 	// Impact is what it does to its components while it is in force.
-	Impact               State
-	StartsAt             time.Time
-	EndsAt, ResolvedAt   *time.Time
-	CreatedAt, UpdatedAt time.Time
-	Version              int
-	Updates              []Update
+	Impact     State      `json:"impact"`
+	StartsAt   time.Time  `json:"starts_at"`
+	EndsAt     *time.Time `json:"ends_at,omitempty"`
+	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
+	Updates    []Update   `json:"updates"`
+	Version    int        `json:"version"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
 }
 
 // Update is a note added to an incident.
 type Update struct {
-	Body string
-	At   time.Time
+	Body string    `json:"body"`
+	At   time.Time `json:"at"`
 }
 
 // The kinds of post.
@@ -42,6 +50,42 @@ const (
 	KindIncident    = "incident"
 	KindMaintenance = "maintenance"
 )
+
+// The longest title and text a post can have.
+const (
+	TitleMax = 120
+	BodyMax  = 10000
+)
+
+// Check validates a post as it would be stored, against the components the
+// page shows, and returns the field at fault with a sentence. It trims the
+// title and sets maintenance's impact.
+func (i *Incident) Check(components []Component) (field, problem string) {
+	i.Title = strings.TrimSpace(i.Title)
+	switch {
+	case i.Title == "" || utf8.RuneCountInString(i.Title) > TitleMax || strings.ContainsFunc(i.Title, unicode.IsControl):
+		return "title", "Give a title of one line, at most 120 characters."
+	case utf8.RuneCountInString(i.Body) > BodyMax:
+		return "body", "The text can be at most 10,000 characters."
+	case i.Kind == KindMaintenance && i.EndsAt == nil:
+		return "ends_at", "Scheduled maintenance needs an end time."
+	case i.EndsAt != nil && !i.EndsAt.After(i.StartsAt):
+		return "ends_at", "The end must be after the start."
+	}
+	if i.Kind == KindMaintenance {
+		i.Impact = Maintenance
+	} else if i.Impact != Degraded && i.Impact != Outage {
+		return "impact", "An incident's impact is degraded or outage."
+	}
+	seen := map[string]bool{}
+	for _, id := range i.Components {
+		if seen[id] || !slices.ContainsFunc(components, func(c Component) bool { return c.ID == id }) {
+			return "components", "Pick each affected component once, from the ones the page shows."
+		}
+		seen[id] = true
+	}
+	return "", ""
+}
 
 // InForce reports whether the post sets its components' states at now: an
 // incident from its start until it is resolved, maintenance within its
@@ -63,6 +107,27 @@ type Day struct {
 	Date time.Time
 	// State is the worst state seen that day; empty when nothing was measured.
 	State State
+}
+
+type jsonDay struct {
+	Date  string `json:"date"`
+	State State  `json:"state,omitempty"`
+}
+
+// MarshalJSON writes the day as /status.json does: a date and maybe a state.
+func (d Day) MarshalJSON() ([]byte, error) {
+	return json.Marshal(jsonDay{Date: d.Date.UTC().Format(time.DateOnly), State: d.State})
+}
+
+// UnmarshalJSON reads what MarshalJSON writes.
+func (d *Day) UnmarshalJSON(b []byte) error {
+	var j jsonDay
+	if err := json.Unmarshal(b, &j); err != nil {
+		return err
+	}
+	t, err := time.Parse(time.DateOnly, j.Date)
+	d.Date, d.State = t, j.State
+	return err
 }
 
 // ErrStale is the answer to a change made from an old version.
@@ -209,7 +274,7 @@ func (s *Store) Record(ctx context.Context, st Status) error {
 
 // Minutes is one component's measured day.
 type Minutes struct {
-	Day                                     time.Time
+	Day                                    time.Time
 	Minutes, Degraded, Outage, Maintenance int
 }
 

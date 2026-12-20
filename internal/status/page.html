@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+{{- if not .SignedOut}}
+<link rel="alternate" type="application/atom+xml" title="Iglu status" href="{{.Links.Feed}}">
+{{- end}}
 <title>Iglu status</title>
 <style>{{.CSS}}</style>
 </head>
@@ -55,7 +58,7 @@
     <p class="status__aside">No incidents or maintenance in the last 90 days.</p>
 {{- end}}
   </section>
-  <p class="status__foot">Checked <time datetime="{{.Status.UpdatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{when .Status.UpdatedAt}}</time>. For monitoring, read <a href="/status.json">status.json</a>.</p>
+  <p class="status__foot">Checked <time datetime="{{.Status.UpdatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{when .Status.UpdatedAt}}</time>. For monitoring, read <a href="{{.Links.JSON}}">status.json</a> or follow <a href="{{.Links.Feed}}">the Atom feed</a>.{{if .Static}} This is a copy written by Iglu every minute; it stops changing when Iglu stops.{{end}}</p>
 {{- end}}
 </main>
 </body>

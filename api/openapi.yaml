@@ -112,6 +112,22 @@ paths:
                 $ref: "#/components/schemas/StatusPage"
         "401":
           $ref: "#/components/responses/Error"
+  /status/feed.atom:
+    get:
+      operationId: getStatusFeed
+      summary: Incidents and maintenance as an Atom feed, for monitoring and chat channels.
+      description: Open to the same callers as `/status`. Newest change first.
+      tags: [health]
+      security: []
+      responses:
+        "200":
+          description: The feed.
+          content:
+            application/atom+xml:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Error"
   /auth/providers:
     get:
       operationId: getAuthProviders

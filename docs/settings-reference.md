@@ -2518,3 +2518,19 @@ Status page open to everyone on the LAN. When on, anyone who can reach Iglu sees
 | Needs a second approver | no |
 | Sensitive | no |
 | Since | 0.1.0 |
+
+### `status.static_export_path`
+
+Static copy of the status page. A folder on the Iglu server, such as a share another web server publishes. Every minute Iglu writes status.html, status.json and feed.atom there, so the last known status and posts made with `iglu-admin status post` stay reachable while Iglu is down. Leave empty to write no copy. Iglu writes only those three files, replacing each whole.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Status page |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |

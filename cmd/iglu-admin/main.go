@@ -24,12 +24,14 @@ Commands:
   breakglass setup              Make the break-glass account, or give it a new TOTP secret
   breakglass enable --minutes N Switch it on for N minutes (at most 240) and print a one-time password
   breakglass disable            Switch it off and end its sessions
+  status post FLAGS             Post an incident or maintenance to the status page's static copy, even while Iglu is down
 
 rotate-keys, template import-scan, internal-ca and breakglass read
 IGLU_DATABASE_URL and IGLU_ENC_KEYS from the environment, as iglu-server does;
-template register needs IGLU_DATABASE_URL; verify-audit-archive needs neither.
+template register needs IGLU_DATABASE_URL; verify-audit-archive needs neither;
+status post also stores the post when the database answers.
 Run "iglu-admin template register -h" or "iglu-admin template import-scan -h"
-for their flags.
+or "iglu-admin status post -h" for their flags.
 `
 
 func main() {
@@ -62,6 +64,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	}
 	if flags.NArg() >= 1 && flags.Arg(0) == "breakglass" {
 		return breakGlass(ctx, flags.Args()[1:], getenv, stdout, stderr)
+	}
+	if flags.NArg() >= 2 && flags.Arg(0) == "status" && flags.Arg(1) == "post" {
+		return statusPost(ctx, flags.Args()[2:], getenv, stdin, stdout, stderr)
 	}
 	if flags.NArg() > 1 && flags.Arg(0) == "verify-audit-archive" {
 		return verifyArchives(flags.Args()[1:], stdout, stderr)

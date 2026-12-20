@@ -47,7 +47,7 @@ type Component struct {
 	// Uptime is the share of the last 90 days it was not out, in percent;
 	// nil before it was first measured. Days are those 90 days, oldest first.
 	Uptime *float64 `json:"uptime,omitempty"`
-	Days   []Day    `json:"-"`
+	Days   []Day    `json:"history,omitempty"`
 }
 
 // Status is the whole page.
@@ -57,7 +57,7 @@ type Status struct {
 	Components []Component `json:"components"`
 	// Active posts are in force; Upcoming is maintenance not yet started;
 	// Past ended within the last 90 days. Each is newest first.
-	Active, Upcoming, Past []Incident `json:"-"`
+	Active, Upcoming, Past []Incident `json:"-"` // under "incidents"; see json.go
 }
 
 // Override is an admin's state for a component (permission status.manage).
@@ -95,6 +95,8 @@ type Sources struct {
 	Incidents func(ctx context.Context, since time.Time) ([]Incident, error)
 	Days      func(ctx context.Context, since time.Time) (map[string][]Minutes, error)
 	Now       func() time.Time
+	// BaseURL is Iglu's address, for the feed's links.
+	BaseURL string
 }
 
 // rule says what makes one component degraded or out.
@@ -162,6 +164,9 @@ func New(src Sources) *Page {
 	}
 	return &Page{src: src}
 }
+
+// BaseURL is Iglu's address as Sources gave it.
+func (p *Page) BaseURL() string { return p.src.BaseURL }
 
 // Current returns the status, worked out again when the last one is older
 // than a few seconds.
@@ -263,28 +268,10 @@ func (p *Page) compute(ctx context.Context, now time.Time) (Status, error) {
 		}
 	}
 	for _, inc := range posts {
-		switch {
-		case inc.InForce(now):
-			out.Active = append(out.Active, inc)
-			for i := range out.Components {
-				c := &out.Components[i]
-				if !slices.Contains(inc.Components, c.ID) {
-					continue
-				}
-				if inc.Kind == KindMaintenance {
-					c.State = Maintenance // expected work, whatever the checks say
-				} else {
-					c.State = worse(c.State, inc.Impact)
-				}
-			}
-		case inc.Upcoming(now):
-			out.Upcoming = append(out.Upcoming, inc)
-		default:
-			out.Past = append(out.Past, inc)
-		}
+		out.add(inc, now)
 	}
 	if p.src.Days != nil {
-		first := now.UTC().Truncate(24*time.Hour).Add(-History + 24*time.Hour)
+		first := now.UTC().Truncate(24 * time.Hour).Add(-History + 24*time.Hour)
 		days, err := p.src.Days(ctx, first)
 		if err != nil && !failing["database"] {
 			return Status{}, err
@@ -314,6 +301,40 @@ func (p *Page) compute(ctx context.Context, now time.Time) (Status, error) {
 		out.State = worse(out.State, c.State)
 	}
 	return out, nil
+}
+
+// add files a post under Active, Upcoming or Past, and lets one in force set
+// its components' states. The overall state is left to the caller.
+func (s *Status) add(inc Incident, now time.Time) {
+	switch {
+	case inc.InForce(now):
+		s.Active = append(s.Active, inc)
+		for i := range s.Components {
+			c := &s.Components[i]
+			if !slices.Contains(inc.Components, c.ID) {
+				continue
+			}
+			if inc.Kind == KindMaintenance {
+				c.State = Maintenance // expected work, whatever the checks say
+			} else {
+				c.State = worse(c.State, inc.Impact)
+			}
+		}
+	case inc.Upcoming(now):
+		s.Upcoming = append(s.Upcoming, inc)
+	default:
+		s.Past = append(s.Past, inc)
+	}
+}
+
+// Post adds an admin's post to a status read back from a static copy, for
+// iglu-admin status post while Iglu is down.
+func (s *Status) Post(inc Incident, now time.Time) {
+	s.add(inc, now)
+	s.State = Operational
+	for _, c := range s.Components {
+		s.State = worse(s.State, c.State)
+	}
 }
 
 // history lays measured days over the 90 days from first, and works out the

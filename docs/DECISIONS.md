@@ -4853,6 +4853,30 @@ Slice 7b, on top of D-201.
   updates and resolves. `GET /api/admin/status/overrides` was added so the screen can
   show which states were set by hand without exposing that on the public page.
 
+## D-323: the feed, the static copy and the header dot (§19.6)
+
+- **Atom, not RSS**, as the spec says: one entry per post, newest change first,
+  `urn:uuid` ids, the rendered (sanitised) markdown and updates as escaped HTML.
+  Written with `encoding/xml`; no dependency. Same access rule as `/status`.
+- **The static copy is three files** (`status.html`, `status.json`, `feed.atom`), each
+  written to a temporary file beside it and renamed over it, so a reader never sees half
+  a file. Mode 0644 because another web server or share serves them. The copy's links
+  are relative so it works wherever it is served, and it says it is a copy written each
+  minute. The setting must be an absolute path and changing it needs a second admin:
+  it makes the server write files on the host.
+- **`iglu-admin status post` needs `--dir`** rather than reading the setting, because
+  it is for when Iglu (and maybe its database) is down. It validates the post as the
+  API does (the checks moved to `status.Incident.Check`), stores and audits it when
+  the database answers so the next minute's copy keeps it, and otherwise writes the
+  copy alone and says the post must be made again in the app once Iglu is back. An
+  override set in the app is not re-applied to the copy: the post wins there.
+- **The header dot** asks `/status.json` on each page change and each minute, like the
+  bell. It has a white ring so every state colour stands out from the navy bar, and
+  the state's word beside it unless all works (hidden on phones, where its accessible
+  name and the banner carry it). **The banner is one line** naming the newest incident
+  in force and counting the rest; maintenance changes the dot but adds no banner,
+  since the spec asks for a banner during incidents.
+
 ## D-400: template versions, slices and the status API (§12.7)
 
 Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1

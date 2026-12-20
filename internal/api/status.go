@@ -2,10 +2,10 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -75,25 +75,16 @@ func (s *Server) GetStatus(ctx context.Context, _ GetStatusRequestObject) (GetSt
 	if err != nil {
 		return nil, err
 	}
-	out := StatusPage{Status: StatusState(st.State), UpdatedAt: st.UpdatedAt, Components: make([]StatusComponent, len(st.Components))}
-	for i, c := range st.Components {
-		out.Components[i] = StatusComponent{Id: c.ID, Name: c.Name, State: StatusState(c.State), Uptime: c.Uptime}
-		if c.Message != "" {
-			out.Components[i].Message = &c.Message
-		}
-		if len(c.Days) > 0 {
-			days := make([]StatusDay, len(c.Days))
-			for j, d := range c.Days {
-				days[j].Date.Time = d.Date
-				if d.State != "" {
-					state := StatusState(d.State)
-					days[j].State = &state
-				}
-			}
-			out.Components[i].History = &days
-		}
+	// The status package writes /status.json's shape, as the static copy
+	// needs it; reading it back keeps the two the same.
+	raw, err := json.Marshal(st)
+	if err != nil {
+		return nil, err
 	}
-	out.Incidents.Active, out.Incidents.Upcoming, out.Incidents.Past = incidentList(st.Active), incidentList(st.Upcoming), incidentList(st.Past)
+	var out StatusPage
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
 	return GetStatus200JSONResponse(out), nil
 }
 
@@ -238,42 +229,14 @@ func (s *Server) ListStatusIncidents(ctx context.Context, _ ListStatusIncidentsR
 	return ListStatusIncidents200JSONResponse{Incidents: incidentList(found)}, nil
 }
 
-const (
-	statusTitleMax = 120
-	statusBodyMax  = 10000
-)
-
-// checkPost validates a post as it would be stored, against the components
-// the page shows, and returns the field at fault with a sentence.
+// checkPost validates a post against the components the page shows now.
 func (s *Server) checkPost(ctx context.Context, i *status.Incident) (field, problem string, err error) {
-	i.Title = strings.TrimSpace(i.Title)
-	switch {
-	case i.Title == "" || utf8.RuneCountInString(i.Title) > statusTitleMax || strings.ContainsFunc(i.Title, unicode.IsControl):
-		return "title", "Give a title of one line, at most 120 characters.", nil
-	case utf8.RuneCountInString(i.Body) > statusBodyMax:
-		return "body", "The text can be at most 10,000 characters.", nil
-	case i.Kind == status.KindMaintenance && i.EndsAt == nil:
-		return "ends_at", "Scheduled maintenance needs an end time.", nil
-	case i.EndsAt != nil && !i.EndsAt.After(i.StartsAt):
-		return "ends_at", "The end must be after the start.", nil
-	}
-	if i.Kind == status.KindMaintenance {
-		i.Impact = status.Maintenance
-	} else if i.Impact != status.Degraded && i.Impact != status.Outage {
-		return "impact", "An incident's impact is degraded or outage.", nil
-	}
 	st, err := s.currentStatus(ctx)
 	if err != nil {
 		return "", "", err
 	}
-	seen := map[string]bool{}
-	for _, id := range i.Components {
-		if seen[id] || !slices.ContainsFunc(st.Components, func(c status.Component) bool { return c.ID == id }) {
-			return "components", "Pick each affected component once, from the ones the page shows.", nil
-		}
-		seen[id] = true
-	}
-	return "", "", nil
+	field, problem = i.Check(st.Components)
+	return field, problem, nil
 }
 
 // CreateStatusIncident posts an incident or schedules maintenance.
@@ -360,7 +323,7 @@ func (s *Server) ChangeStatusIncident(ctx context.Context, request ChangeStatusI
 	note := ""
 	if in.Update != nil {
 		note = strings.TrimSpace(*in.Update)
-		if utf8.RuneCountInString(note) > statusBodyMax {
+		if utf8.RuneCountInString(note) > status.BodyMax {
 			return bad("update", "An update can be at most 10,000 characters.")
 		}
 	}
@@ -392,4 +355,22 @@ func (s *Server) ChangeStatusIncident(ctx context.Context, request ChangeStatusI
 		return nil, err
 	}
 	return ChangeStatusIncident200JSONResponse(incidentOf(after)), nil
+}
+
+// GetStatusFeed serves /status/feed.atom (spec §19.6).
+func (s *Server) GetStatusFeed(ctx context.Context, _ GetStatusFeedRequestObject) (GetStatusFeedResponseObject, error) {
+	if !s.statusOpen(ctx) {
+		return GetStatusFeed401JSONResponse{unauthenticated}, nil
+	}
+	st, err := s.currentStatus(ctx)
+	if err != nil {
+		return nil, err
+	}
+	x := ctx.Value(exchangeKey{}).(exchange)
+	x.w.Header().Set("Content-Type", "application/atom+xml; charset=utf-8")
+	x.w.WriteHeader(http.StatusOK)
+	if err := status.Feed(x.w, st, s.status.BaseURL()); err != nil {
+		slog.WarnContext(ctx, "status feed not sent", "event", "status.write_failed", "error", err.Error())
+	}
+	return nil, nil
 }
