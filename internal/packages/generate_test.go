@@ -1,8 +1,11 @@
 package packages
 
 import (
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
 
 func reg(id, eco, url string) Registry {
@@ -80,6 +83,11 @@ func TestGenerateWritesEachPackageManagersFile(t *testing.T) {
 			if !strings.Contains(files[path], s) {
 				t.Errorf("%s lacks %q:\n%s", path, s, files[path])
 			}
+		}
+	}
+	for path := range files {
+		if !slices.Contains(agentapi.PackagePaths, path) {
+			t.Errorf("the agent would refuse %s", path)
 		}
 	}
 	if len(files) != len(want)+3 {

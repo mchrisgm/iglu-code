@@ -19,6 +19,7 @@ func testFiles(t *testing.T) (Files, *[]string) {
 		CodeServerConfig: filepath.Join(dir, "etc/iglu/code-server.yaml"), CodeServerUnit: "code-server.service",
 		Sudoers:  filepath.Join(dir, "sudoers.d/iglu-dev"),
 		ProxyEnv: filepath.Join(dir, "etc/iglu/proxy.env"), AptProxy: filepath.Join(dir, "apt.conf.d/80iglu-proxy"),
+		Root:    dir,
 		Restart: func(unit string) error { restarted = append(restarted, unit); return nil },
 	}, &restarted
 }
@@ -106,5 +107,69 @@ func TestApplyConfigRefusesAProxyThatWouldBreakTheFiles(t *testing.T) {
 		if _, err := f.apply(bad); err == nil {
 			t.Errorf("%+v was written", bad)
 		}
+	}
+}
+
+func TestApplyConfigWritesThePackageFilesItMayAndRemovesTheRest(t *testing.T) {
+	f, restarted := testFiles(t)
+	at := func(p string) string { return filepath.Join(f.Root, p) }
+	// Debian's own apt sources, there before Iglu.
+	for _, p := range []string{"/etc/apt/sources.list", "/etc/apt/sources.list.d/debian.sources"} {
+		if err := os.MkdirAll(filepath.Dir(at(p)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(at(p), []byte("deb http://deb.debian.org/debian bookworm main\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := agentapi.Config{AptDefaultsOff: true, Packages: []agentapi.PackageFile{
+		{Path: "/etc/pip.conf", Content: "[global]\n"},
+		{Path: "/etc/apt/sources.list.d/iglu.sources", Content: "Types: deb\n"},
+		{Path: "/etc/iglu/packages.env", Content: "GOPROXY='https://goproxy.firm.example/'\n"},
+	}}
+	if _, err := f.apply(cfg); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range cfg.Packages {
+		raw, err := os.ReadFile(at(p.Path))
+		info, _ := os.Stat(at(p.Path))
+		if err != nil || string(raw) != p.Content || info.Mode().Perm() != 0o644 {
+			t.Errorf("%s = %q, %v", p.Path, raw, err)
+		}
+	}
+	for _, p := range []string{"/etc/apt/sources.list", "/etc/apt/sources.list.d/debian.sources"} {
+		if _, err := os.Stat(at(p)); !os.IsNotExist(err) {
+			t.Errorf("%s is still on: %v", p, err)
+		}
+	}
+	// The variables changed, so code-server restarts with them.
+	if n := len(*restarted); n != 1 {
+		t.Errorf("%d restarts", n)
+	}
+
+	// A path outside the list is refused, and nothing is written.
+	if _, err := f.apply(agentapi.Config{Packages: []agentapi.PackageFile{{Path: "/etc/sudoers.d/x", Content: "dev ALL=(ALL) ALL\n"}}}); err == nil {
+		t.Error("a file outside the package paths was accepted")
+	}
+	if _, err := os.Stat(at("/etc/sudoers.d/x")); !os.IsNotExist(err) {
+		t.Error("the refused file was written")
+	}
+
+	// Profiles gone: their files go, and Debian's sources come back.
+	if _, err := f.apply(agentapi.Config{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range cfg.Packages {
+		if _, err := os.Stat(at(p.Path)); !os.IsNotExist(err) {
+			t.Errorf("%s was left: %v", p.Path, err)
+		}
+	}
+	for _, p := range []string{"/etc/apt/sources.list", "/etc/apt/sources.list.d/debian.sources"} {
+		if raw, err := os.ReadFile(at(p)); err != nil || !strings.Contains(string(raw), "deb.debian.org") {
+			t.Errorf("%s was not restored: %v", p, err)
+		}
+	}
+	if n := len(*restarted); n != 2 {
+		t.Errorf("%d restarts after the variables went", n)
 	}
 }

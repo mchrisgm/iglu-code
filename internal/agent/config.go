@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
@@ -28,6 +29,9 @@ type Files struct {
 	// (EnvironmentFile) and login shells; AptProxy is apt's, which sudo's
 	// cleaned environment would otherwise lose.
 	ProxyEnv, AptProxy string
+	// Root prefixes the package files' paths (agentapi.PackagePaths) and
+	// Debian's apt sources; "/" in an igloo, a scratch directory in tests.
+	Root string
 	// Restart restarts a systemd unit.
 	Restart func(unit string) error
 }
@@ -38,6 +42,7 @@ func DefaultFiles(restart func(string) error) Files {
 		CodeServerConfig: "/etc/iglu/code-server.yaml", CodeServerUnit: "code-server.service",
 		Sudoers: "/etc/sudoers.d/iglu-dev", Restart: restart,
 		ProxyEnv: "/etc/iglu/proxy.env", AptProxy: "/etc/apt/apt.conf.d/80iglu-proxy",
+		Root: "/",
 	}
 }
 
@@ -87,6 +92,11 @@ func (f Files) apply(cfg agentapi.Config) (agentapi.Applied, error) {
 	if !proxyURL.MatchString(cfg.Proxy) || !noProxyList.MatchString(cfg.NoProxy) {
 		return applied, errors.New("the proxy settings are not a plain http URL and host list")
 	}
+	for _, p := range cfg.Packages {
+		if !slices.Contains(agentapi.PackagePaths, p.Path) {
+			return applied, fmt.Errorf("%q is not a package manager's file", p.Path)
+		}
+	}
 	changed, err := replace(f.CodeServerConfig, codeServerConfig(cfg), 0o644)
 	if err != nil {
 		return applied, err
@@ -95,7 +105,11 @@ func (f Files) apply(cfg agentapi.Config) (agentapi.Applied, error) {
 	if err != nil {
 		return applied, err
 	}
-	if changed || envChanged {
+	pkgEnvChanged, err := f.packages(cfg)
+	if err != nil {
+		return applied, err
+	}
+	if changed || envChanged || pkgEnvChanged {
 		if err := f.Restart(f.CodeServerUnit); err != nil {
 			return applied, fmt.Errorf("%s did not restart: %w", f.CodeServerUnit, err)
 		}
@@ -107,6 +121,53 @@ func (f Files) apply(cfg agentapi.Config) (agentapi.Applied, error) {
 		err = nil
 	}
 	return applied, err
+}
+
+// packageEnv is the package files' variables, which code-server's unit
+// reads (docs/admin/proxmox.md).
+const packageEnv = "/etc/iglu/packages.env"
+
+// aptDefaults are Debian's own apt sources, and where they wait while off.
+var aptDefaults = []string{"/etc/apt/sources.list", "/etc/apt/sources.list.d/debian.sources"}
+
+const aptDefaultsOff = "/etc/iglu/apt-defaults-off"
+
+// packages writes the package files sent, removes those not sent, and
+// turns Debian's apt sources off or back on (spec §9.3). It reports
+// whether the variables code-server reads changed.
+func (f Files) packages(cfg agentapi.Config) (bool, error) {
+	envChanged := false
+	for _, path := range agentapi.PackagePaths {
+		i := slices.IndexFunc(cfg.Packages, func(p agentapi.PackageFile) bool { return p.Path == path })
+		var changed bool
+		var err error
+		if i < 0 {
+			changed, err = remove(filepath.Join(f.Root, path))
+		} else {
+			changed, err = replace(filepath.Join(f.Root, path), []byte(cfg.Packages[i].Content), 0o644)
+		}
+		if err != nil {
+			return false, err
+		}
+		envChanged = envChanged || (changed && path == packageEnv)
+	}
+	for _, path := range aptDefaults {
+		on, off := filepath.Join(f.Root, path), filepath.Join(f.Root, aptDefaultsOff, filepath.Base(path))
+		from, to := off, on
+		if cfg.AptDefaultsOff {
+			from, to = on, off
+		}
+		if _, err := os.Stat(from); err != nil {
+			continue // already where it should be, or never there
+		}
+		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil { //nolint:gosec // like /etc
+			return false, err
+		}
+		if err := os.Rename(from, to); err != nil {
+			return false, err
+		}
+	}
+	return envChanged, nil
 }
 
 // proxyURL and noProxyList keep the values to characters that cannot end a

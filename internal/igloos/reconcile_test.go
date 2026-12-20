@@ -3,6 +3,7 @@ package igloos
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -56,7 +57,7 @@ func TestReconcileAppliesChangedSettingsToTheAgentOnce(t *testing.T) {
 	if err := r.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.applied) != 1 || d.applied[0] != (agentapi.Config{Sudo: true}) {
+	if len(d.applied) != 1 || !reflect.DeepEqual(d.applied[0], agentapi.Config{Sudo: true, Packages: []agentapi.PackageFile{}}) {
 		t.Fatalf("applied %v", d.applied)
 	}
 	if err := r.Pass(ctx); err != nil {

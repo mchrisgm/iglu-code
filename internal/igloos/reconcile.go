@@ -301,7 +301,7 @@ func (r *Reconciler) reclamp(ctx context.Context, t store.ReconcileTargetsRow) (
 // agentConfig pushes the configuration the settings call for, if the agent
 // last applied something else.
 func (r *Reconciler) agentConfig(ctx context.Context, t store.ReconcileTargetsRow, settings []byte) error {
-	cfg, err := r.svc.agentConfig(settings)
+	cfg, err := r.svc.agentConfig(ctx, settings)
 	if err != nil {
 		return err
 	}
