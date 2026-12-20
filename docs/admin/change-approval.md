@@ -136,5 +136,9 @@ who applied each and the change request behind it, compares any two versions fie
 by field, and offers **Roll back to this version**, which asks for a reason when the
 change needs approval.
 
-Settings' history and the policy versions igloos record come in the next parts of
-this feature (STATUS.md, row 7).
+Each setting keeps its own history too (kind `setting`, the setting's key as its
+id): every save that changes it keeps its value and ceiling. The **History** link
+beside each setting on the Settings page opens it, and rolling back sends the old
+value and ceiling as a settings change. Sensitive settings show their history but
+cannot be rolled back. A group's own value for a setting is kept on that group's
+policy.

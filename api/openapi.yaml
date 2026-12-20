@@ -4778,7 +4778,8 @@ paths:
         hand: the object after the change, or 202 with the change request
         that now waits for a second person, or its own refusals (for example
         422 `reason_required`). 409 `deleted` when the object no longer
-        exists or the version is its deletion.
+        exists or the version is its deletion, and 409 `sensitive` for a
+        setting whose value Iglu never shows.
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/VersionedKind"
@@ -5125,12 +5126,12 @@ components:
       required: true
       schema:
         type: string
-        enum: [policy, egress_set, package_registry, ca_bundle, package_profile, role, group, override, secret]
+        enum: [policy, egress_set, package_registry, ca_bundle, package_profile, role, group, override, secret, setting]
     VersionedObject:
       name: object
       in: path
       required: true
-      description: The object's id (for an override, the person's).
+      description: The object's id (for an override, the person's; for a setting, its key).
       schema:
         type: string
         minLength: 1

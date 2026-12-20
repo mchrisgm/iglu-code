@@ -6,13 +6,17 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
+	"reflect"
+	"slices"
 	"strconv"
 
 	"github.com/google/uuid"
 
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/registry"
 )
 
 // versionedKind is a kind of object whose applied changes are kept as
@@ -23,8 +27,12 @@ type versionedKind struct {
 	// sends the old content to.
 	path   func(id string) string
 	method string
-	// body makes that route's body from a version, as of current.
-	body func(old json.RawMessage, current int) ([]byte, error)
+	// body makes that route's body from a version, as of the object's
+	// current view.
+	body func(old, current json.RawMessage, id string) ([]byte, error)
+	// pick, if set, takes the object out of its route's view; nil when it
+	// is not there.
+	pick func(view []byte, id string) json.RawMessage
 }
 
 // versionedKinds lists the kinds with a history (D-207).
@@ -38,7 +46,51 @@ var versionedKinds = map[string]versionedKind{
 	"group":            {path: under("/api/admin/groups/"), method: http.MethodPatch, body: rollbackAs[ChangeGroupJSONRequestBody]("parents", "owners")},
 	"override":         {path: under("/api/admin/overrides/"), method: http.MethodPut, body: rollbackAs[PutOverrideJSONRequestBody]()},
 	"secret":           {path: under("/api/admin/secrets/"), method: http.MethodPut, body: rollbackAs[ChangeCatalogSecretJSONRequestBody]()},
+	// A setting's history is its value and ceiling (spec §5.7), kept per key
+	// from every settings change (D-210).
+	"setting": {path: func(string) string { return "/api/admin/settings" }, method: http.MethodPatch, body: settingRollback,
+		pick: func(view []byte, key string) json.RawMessage {
+			var one map[string]json.RawMessage
+			_ = json.Unmarshal(settingsView(view, settingsBody(key)), &one) // our own view; nothing when it is not
+			return one[key]
+		}},
 }
+
+// settingsBody is a settings change naming only key, for settingsView.
+func settingsBody(key string) []byte {
+	raw, _ := json.Marshal(ChangeSettingsJSONBody{Changes: []SettingChange{{Key: key}}}) // always marshals
+	return raw
+}
+
+// settingRollback sets a setting's value, and its ceiling where that
+// differs, back to a version. A sensitive setting's value is never shown,
+// so it cannot be rolled back.
+func settingRollback(old, current json.RawMessage, key string) ([]byte, error) {
+	def, ok := registry.Lookup(key)
+	if !ok || def.Sensitive {
+		return nil, errNoRollBack
+	}
+	var was, now struct {
+		Value   any `json:"value"`
+		Ceiling any `json:"ceiling"`
+	}
+	if err := errors.Join(json.Unmarshal(old, &was), json.Unmarshal(current, &now)); err != nil {
+		return nil, err
+	}
+	yes := true
+	changes := []SettingChange{{Key: key, Value: was.Value}}
+	switch {
+	case reflect.DeepEqual(was.Ceiling, now.Ceiling):
+	case was.Ceiling == nil:
+		changes = append(changes, SettingChange{Key: key, Ceiling: &yes, Reset: &yes})
+	default:
+		changes = append(changes, SettingChange{Key: key, Ceiling: &yes, Value: was.Ceiling})
+	}
+	return json.Marshal(ChangeSettingsJSONBody{Changes: changes})
+}
+
+// errNoRollBack is a version that cannot be sent back to its route.
+var errNoRollBack = errors.New("this version cannot be rolled back")
 
 func under(prefix string) func(string) string {
 	return func(id string) string { return prefix + url.PathEscape(id) }
@@ -47,16 +99,19 @@ func under(prefix string) func(string) string {
 // rollbackAs makes a change body of type T from an object's view: the
 // fields T has, with references ({id, name}, or lists of them) cut to their
 // ids, and the version the caller read.
-func rollbackAs[T any](refs ...string) func(json.RawMessage, int) ([]byte, error) {
-	return func(old json.RawMessage, current int) ([]byte, error) {
+func rollbackAs[T any](refs ...string) func(json.RawMessage, json.RawMessage, string) ([]byte, error) {
+	return func(old, current json.RawMessage, _ string) ([]byte, error) {
 		var fields map[string]any
-		if err := json.Unmarshal(old, &fields); err != nil {
+		var now struct {
+			Version int `json:"version"`
+		}
+		if err := errors.Join(json.Unmarshal(old, &fields), json.Unmarshal(current, &now)); err != nil {
 			return nil, err
 		}
 		for _, k := range refs {
 			fields[k] = idsOf(fields[k])
 		}
-		fields["version"] = current
+		fields["version"] = now.Version
 		raw, err := json.Marshal(fields)
 		if err != nil {
 			return nil, err
@@ -83,14 +138,41 @@ func idsOf(v any) any {
 	return v
 }
 
-// keepVersion keeps a versioned object as it is after an applied change.
-// Other kinds have no history, and do nothing.
-func (s *Server) keepVersion(ctx context.Context, kind, id string, after json.RawMessage, changeRequest, by string) error {
-	if _, ok := versionedKinds[kind]; !ok || id == "" {
-		return nil
+// keepVersion keeps the versioned objects an applied change left: the
+// object itself, each setting a settings change named, or the policy a
+// group's value was written to (its answer). Other kinds keep nothing.
+func (s *Server) keepVersion(ctx context.Context, kind, id string, after, answer json.RawMessage, changeRequest, by string) error {
+	switch _, versioned := versionedKinds[kind]; {
+	case versioned && id != "":
+		_, err := s.changes.Keep(ctx, kind, id, after, changeRequest, by)
+		return err
+	case kind == "settings":
+		var each map[string]json.RawMessage
+		if err := json.Unmarshal(after, &each); err != nil {
+			return err
+		}
+		for _, key := range slices.Sorted(maps.Keys(each)) {
+			if _, err := s.changes.Keep(ctx, "setting", key, each[key], changeRequest, by); err != nil {
+				return err
+			}
+		}
+	case kind == "group_value":
+		var p struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(answer, &p) == nil && p.ID != "" {
+			_, err := s.changes.Keep(ctx, "policy", p.ID, answer, changeRequest, by)
+			return err
+		}
 	}
-	_, err := s.changes.Keep(ctx, kind, id, after, changeRequest, by)
-	return err
+	return nil
+}
+
+// keepsVersions reports whether a change of this kind keeps versions even
+// when it needs no change request.
+func keepsVersions(kind string) bool {
+	_, versioned := versionedKinds[kind]
+	return versioned || kind == "settings"
 }
 
 // readable sends the object's own view as the caller: history is shown
@@ -99,6 +181,15 @@ func (s *Server) keepVersion(ctx context.Context, kind, id string, after json.Ra
 func (s *Server) readable(ctx context.Context, vk versionedKind, id string) (*recorded, bool) {
 	session, _ := currentSession(ctx) // admitted, so there is one
 	rec := s.run(ctx, replay{session: session}, http.MethodGet, vk.path(id), nil)
+	if vk.pick != nil && rec.ok() {
+		one := vk.pick(rec.body.Bytes(), id)
+		rec.body.Reset()
+		if one == nil {
+			rec.status = http.StatusNotFound
+		} else {
+			rec.body.Write(one)
+		}
+	}
 	return rec, rec.ok()
 }
 
@@ -190,12 +281,6 @@ func (s *Server) RollBackObjectVersion(ctx context.Context, request RollBackObje
 	if !ok {
 		return passOn{rec}, nil
 	}
-	var now struct {
-		Version int `json:"version"`
-	}
-	if err := json.Unmarshal(rec.body.Bytes(), &now); err != nil {
-		return nil, err
-	}
 	v, err := s.changes.VersionOf(ctx, string(request.Kind), request.Object, request.Version)
 	if errors.Is(err, changes.ErrNotFound) {
 		return refused{status: http.StatusNotFound, body: Error{Error: "not_found", Message: "There is no such version."}}, nil
@@ -206,7 +291,10 @@ func (s *Server) RollBackObjectVersion(ctx context.Context, request RollBackObje
 	if v.Deleted {
 		return refused{status: http.StatusConflict, body: Error{Error: "deleted", Message: "This version is the object's deletion. Roll back to a version before it."}}, nil
 	}
-	body, err := vk.body(v.JSON, now.Version)
+	body, err := vk.body(v.JSON, rec.body.Bytes(), request.Object)
+	if errors.Is(err, errNoRollBack) {
+		return refused{status: http.StatusConflict, body: Error{Error: "sensitive", Message: "Iglu never shows this setting's value, so it cannot put an old one back. Set it again."}}, nil
+	}
 	if err != nil {
 		return nil, err
 	}

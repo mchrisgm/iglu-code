@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"testing"
@@ -128,9 +129,78 @@ func TestARollBackSendsTheChangeRouteItsOwnFields(t *testing.T) {
 		"role": {`{"id":"00000000-0000-0000-0000-000000000002","name":"Ops","description":"","builtin":false,"permissions":["audit.read"],"parents":[{"id":"00000000-0000-0000-0000-000000000003","name":"Base"}],"effective":[],"version":1}`,
 			`{"description":"","name":"Ops","parents":["00000000-0000-0000-0000-000000000003"],"permissions":["audit.read"],"version":5}`},
 	} {
-		got, err := versionedKinds[kind].body([]byte(c.old), 5)
+		got, err := versionedKinds[kind].body([]byte(c.old), []byte(`{"version":5}`), "")
 		if err != nil || string(got) != c.want {
 			t.Errorf("%s: %s (%v)\nwant %s", kind, got, err, c.want)
 		}
+	}
+}
+
+func TestASettingRollBackSetsItsValueAndCeiling(t *testing.T) {
+	for _, c := range []struct{ old, now, want string }{
+		{`{"value":4,"ceiling":16}`, `{"value":8,"ceiling":16}`, `{"changes":[{"key":"igloos.cores","value":4}]}`},
+		{`{"value":4,"ceiling":16}`, `{"value":4,"ceiling":32}`, `{"changes":[{"key":"igloos.cores","value":4},{"ceiling":true,"key":"igloos.cores","value":16}]}`},
+		{`{"value":4,"ceiling":null}`, `{"value":4,"ceiling":32}`, `{"changes":[{"key":"igloos.cores","value":4},{"ceiling":true,"key":"igloos.cores","reset":true}]}`},
+	} {
+		got, err := settingRollback([]byte(c.old), []byte(c.now), "igloos.cores")
+		if err != nil || string(got) != c.want {
+			t.Errorf("%s from %s: %s (%v)\nwant %s", c.old, c.now, got, err, c.want)
+		}
+	}
+	if _, err := settingRollback([]byte(`{}`), []byte(`{}`), "no.such_setting"); !errors.Is(err, errNoRollBack) {
+		t.Errorf("an unknown setting = %v", err)
+	}
+}
+
+func TestEverySettingsChangeKeepsEachSettingsVersion(t *testing.T) {
+	s, pool := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol") // the only approver: bootstrap mode applies everything at once
+	frank := signIn(t, s, "microsoft", "frank")
+	patch := func(body string) {
+		t.Helper()
+		if rec := propose(s, http.MethodPatch, "/api/admin/settings", body, "Tuning", carol); rec.Code != http.StatusOK {
+			t.Fatalf("%s = %d %s", body, rec.Code, rec.Body)
+		}
+	}
+	patch(`{"changes":[{"key":"system.auto_migrate","value":false}]}`)
+	patch(`{"changes":[{"key":"system.auto_migrate","value":true},{"key":"igloos.cores","value":16,"ceiling":true}]}`)
+	patch(`{"changes":[{"key":"igloos.cores","value":32,"ceiling":true}]}`)
+
+	migrate := history(t, s, "/api/admin/history/setting/system.auto_migrate", carol)
+	if len(migrate) != 2 || migrate[1].ChangeRequest != nil {
+		t.Fatalf("auto_migrate history = %+v; a change that needs no approval keeps a version without a request", migrate)
+	}
+	cores := history(t, s, "/api/admin/history/setting/igloos.cores", carol)
+	if len(cores) != 2 || cores[0].ChangeRequest == nil {
+		t.Fatalf("cores history = %+v", cores)
+	}
+	v1 := decode[ObjectVersion](t, call(s, http.MethodGet, fmt.Sprintf("/api/admin/history/setting/igloos.cores/%d", cores[1].Version), carol))
+	if v1.Content == nil || (*v1.Content)["ceiling"] != 16.0 {
+		t.Fatalf("version 1 = %+v", v1)
+	}
+	rec := propose(s, http.MethodPost, fmt.Sprintf("/api/admin/history/setting/igloos.cores/%d/rollback", cores[1].Version), ``, "32 was too many", carol)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("roll back = %d %s", rec.Code, rec.Body)
+	}
+	var ceiling string
+	if err := pool.QueryRow(t.Context(), `SELECT value_json::text FROM setting_ceilings WHERE key = 'igloos.cores'`).Scan(&ceiling); err != nil || ceiling != "16" {
+		t.Errorf("ceiling after the roll back = %q (%v)", ceiling, err)
+	}
+	if rec := call(s, http.MethodGet, "/api/admin/history/setting/no.such_setting", carol); rec.Code != http.StatusOK || len(decode[ObjectHistory](t, rec).Versions) != 0 {
+		t.Errorf("an unknown setting's history = %d %s", rec.Code, rec.Body)
+	}
+
+	// A group's value is written to a policy, which keeps the version.
+	var group string
+	if err := pool.QueryRow(t.Context(), `INSERT INTO groups (name) VALUES ('Quants') RETURNING id::text`).Scan(&group); err != nil {
+		t.Fatal(err)
+	}
+	rec = propose(s, http.MethodPost, "/api/admin/settings/igloos.max_running_igloos/group-values", fmt.Sprintf(`{"group":%q,"value":3}`, group), "More for quants", frank)
+	made := decode[Policy](t, rec)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("group value = %d %s", rec.Code, rec.Body)
+	}
+	if list := history(t, s, "/api/admin/history/policy/"+made.Id.String(), frank); len(list) != 1 || list[0].Version != 1 {
+		t.Errorf("the policy's history = %+v", list)
 	}
 }

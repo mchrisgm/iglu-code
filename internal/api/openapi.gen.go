@@ -803,6 +803,7 @@ const (
 	VersionedKindPolicy          VersionedKind = "policy"
 	VersionedKindRole            VersionedKind = "role"
 	VersionedKindSecret          VersionedKind = "secret"
+	VersionedKindSetting         VersionedKind = "setting"
 )
 
 // Valid indicates whether the value is a known member of the VersionedKind enum.
@@ -825,6 +826,8 @@ func (e VersionedKind) Valid() bool {
 	case VersionedKindRole:
 		return true
 	case VersionedKindSecret:
+		return true
+	case VersionedKindSetting:
 		return true
 	default:
 		return false
@@ -944,6 +947,7 @@ const (
 	ListObjectVersionsParamsKindPolicy          ListObjectVersionsParamsKind = "policy"
 	ListObjectVersionsParamsKindRole            ListObjectVersionsParamsKind = "role"
 	ListObjectVersionsParamsKindSecret          ListObjectVersionsParamsKind = "secret"
+	ListObjectVersionsParamsKindSetting         ListObjectVersionsParamsKind = "setting"
 )
 
 // Valid indicates whether the value is a known member of the ListObjectVersionsParamsKind enum.
@@ -967,6 +971,8 @@ func (e ListObjectVersionsParamsKind) Valid() bool {
 		return true
 	case ListObjectVersionsParamsKindSecret:
 		return true
+	case ListObjectVersionsParamsKindSetting:
+		return true
 	default:
 		return false
 	}
@@ -983,6 +989,7 @@ const (
 	GetObjectVersionParamsKindPolicy          GetObjectVersionParamsKind = "policy"
 	GetObjectVersionParamsKindRole            GetObjectVersionParamsKind = "role"
 	GetObjectVersionParamsKindSecret          GetObjectVersionParamsKind = "secret"
+	GetObjectVersionParamsKindSetting         GetObjectVersionParamsKind = "setting"
 )
 
 // Valid indicates whether the value is a known member of the GetObjectVersionParamsKind enum.
@@ -1006,6 +1013,8 @@ func (e GetObjectVersionParamsKind) Valid() bool {
 		return true
 	case GetObjectVersionParamsKindSecret:
 		return true
+	case GetObjectVersionParamsKindSetting:
+		return true
 	default:
 		return false
 	}
@@ -1022,6 +1031,7 @@ const (
 	RollBackObjectVersionParamsKindPolicy          RollBackObjectVersionParamsKind = "policy"
 	RollBackObjectVersionParamsKindRole            RollBackObjectVersionParamsKind = "role"
 	RollBackObjectVersionParamsKindSecret          RollBackObjectVersionParamsKind = "secret"
+	RollBackObjectVersionParamsKindSetting         RollBackObjectVersionParamsKind = "setting"
 )
 
 // Valid indicates whether the value is a known member of the RollBackObjectVersionParamsKind enum.
@@ -1044,6 +1054,8 @@ func (e RollBackObjectVersionParamsKind) Valid() bool {
 	case RollBackObjectVersionParamsKindRole:
 		return true
 	case RollBackObjectVersionParamsKindSecret:
+		return true
+	case RollBackObjectVersionParamsKindSetting:
 		return true
 	default:
 		return false

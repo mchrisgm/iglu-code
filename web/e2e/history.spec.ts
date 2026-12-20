@@ -59,3 +59,14 @@ test('a policy admin compares two versions of a policy and rolls back', async ({
 
   await api(page, 'DELETE', `/api/admin/policies/${id}`)
 })
+
+test('a setting links to its own history', async ({ page }) => {
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/settings')
+  await page.getByRole('link', { name: /^History of / }).first().click()
+  await expect(page).toHaveURL(/\/admin\/settings\/history\/[a-z_.]+$/)
+  await expect(page.getByRole('heading', { name: /^History of [a-z_.]+$/, level: 1 })).toBeVisible()
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+})

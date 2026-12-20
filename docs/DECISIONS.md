@@ -4566,3 +4566,25 @@ Slice 7f3, on top of D-208.
   already names each step's policy and version, from the person's
   current entitlements.
 
+
+## D-210: A setting's history from the same versions (§5.7, §13.2)
+
+Slice 7f4, on top of D-209.
+
+- **One version per setting.** A settings PATCH can change many keys; each key it
+  changed keeps its own `setting` version (`{value, ceiling}` as the save left it),
+  so a setting's history reads like any object's. The version number counts that
+  key's own saves.
+- **A group's value is a policy.** Saving a group's own value for a setting writes
+  the group's policy, so it keeps a `policy` version and shows on that policy's
+  History tab.
+- **Roll back is a settings PATCH.** Rolling a setting back sends
+  `PATCH /api/admin/settings` with the old value and, where it differs, the old
+  ceiling (a missing ceiling becomes a ceiling reset), as the caller with their
+  reason, so validation, `settings.manage` and approval apply as to a hand edit.
+- **Sensitive settings are not rolled back.** Their stored values are not shown,
+  so rolling back to one would restore a secret nobody can see; the API answers
+  409 `sensitive`. Unknown keys answer the same.
+- **The link sits on each setting.** The settings page shows a History link beside
+  every setting, for everyone who can read settings; the page is
+  `/admin/settings/history/<key>`.

@@ -2687,7 +2687,8 @@ export interface paths {
          *     hand: the object after the change, or 202 with the change request
          *     that now waits for a second person, or its own refusals (for example
          *     422 `reason_required`). 409 `deleted` when the object no longer
-         *     exists or the version is its deletion.
+         *     exists or the version is its deletion, and 409 `sensitive` for a
+         *     setting whose value Iglu never shows.
          */
         post: operations["rollBackObjectVersion"];
         delete?: never;
@@ -4338,8 +4339,8 @@ export interface components {
          *     organisation may (403 `forbidden`), and only with a reason.
          */
         ChangeEmergency: boolean;
-        VersionedKind: "policy" | "egress_set" | "package_registry" | "ca_bundle" | "package_profile" | "role" | "group" | "override" | "secret";
-        /** @description The object's id (for an override, the person's). */
+        VersionedKind: "policy" | "egress_set" | "package_registry" | "ca_bundle" | "package_profile" | "role" | "group" | "override" | "secret" | "setting";
+        /** @description The object's id (for an override, the person's; for a setting, its key). */
         VersionedObject: string;
         VersionNumber: number;
         ChangeRequestId: string;
@@ -8845,7 +8846,7 @@ export interface operations {
             header?: never;
             path: {
                 kind: components["parameters"]["VersionedKind"];
-                /** @description The object's id (for an override, the person's). */
+                /** @description The object's id (for an override, the person's; for a setting, its key). */
                 object: components["parameters"]["VersionedObject"];
             };
             cookie?: never;
@@ -8872,7 +8873,7 @@ export interface operations {
             header?: never;
             path: {
                 kind: components["parameters"]["VersionedKind"];
-                /** @description The object's id (for an override, the person's). */
+                /** @description The object's id (for an override, the person's; for a setting, its key). */
                 object: components["parameters"]["VersionedObject"];
                 version: components["parameters"]["VersionNumber"];
             };
@@ -8916,7 +8917,7 @@ export interface operations {
             };
             path: {
                 kind: components["parameters"]["VersionedKind"];
-                /** @description The object's id (for an override, the person's). */
+                /** @description The object's id (for an override, the person's; for a setting, its key). */
                 object: components["parameters"]["VersionedObject"];
                 version: components["parameters"]["VersionNumber"];
             };

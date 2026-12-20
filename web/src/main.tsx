@@ -83,6 +83,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/system" element={<SystemStatus />} />
           <Route path="admin/settings" element={<Settings />} />
           <Route path="admin/settings/:category" element={<Settings />} />
+          <Route path="admin/settings/history/:key" element={<HistoryPage kind="setting" />} />
           <Route path="admin/assignments/new" element={<GiveRolePage />} />
           <Route path="*" element={<NotFound />} />
         </Route>

@@ -7,6 +7,7 @@ import { GroupValues } from './GroupValues'
 import { ceilingOf, counted, EditSetting, newValue, ReviewChanges } from './SettingsEdit'
 import { draftKey, restored, withCeiling, withChange, type Change, type Draft } from './settingsEdit'
 import { found, otherScopes, settingsHome, showValue } from './settingsView'
+import { historyPath } from './historyView'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
@@ -208,8 +209,12 @@ export function Settings() {
                           </div>
                         )}
                       </dl>
+                      <div className="settings__actions">
+                        <Link to={historyPath('setting', d.key)} className="btn btn--ghost" aria-label={`History of ${d.label}`} data-tour="settings-history">
+                          History
+                        </Link>
                       {canEdit && (
-                        <div className="settings__actions">
+                        <>
                           <Button aria-label={`Change ${d.label}`} onClick={() => setEditing({ def: d })}>
                             Change
                           </Button>
@@ -218,8 +223,9 @@ export function Settings() {
                               {v?.ceiling == null ? 'Set ceiling' : 'Change ceiling'}
                             </Button>
                           )}
-                        </div>
+                        </>
                       )}
+                      </div>
                     </div>
                     {pending && (
                       <p className="settings__pending">

@@ -19,6 +19,7 @@ describe('history', () => {
   it('puts the history under the object’s own page', () => {
     expect(historyPath('egress_set', 'a b')).toBe('/admin/egress-sets/a%20b/history')
     expect(historyPath('override', 'u1')).toBe('/admin/overrides/u1/history')
+    expect(historyPath('setting', 'igloos.cores')).toBe('/admin/settings/history/igloos.cores')
   })
 
   it('names the object from a version', () => {

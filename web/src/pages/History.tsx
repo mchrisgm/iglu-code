@@ -26,8 +26,8 @@ export function ObjectTabs({ kind, id, current }: { kind: VersionedKind; id: str
 }
 
 export function HistoryPage({ kind }: { kind: VersionedKind }) {
-  const { id = '', user = '' } = useParams()
-  const object = id || user
+  const { id = '', user = '', key = '' } = useParams()
+  const object = id || user || key
   return <HistoryView key={`${kind}/${object}`} kind={kind} id={object} />
 }
 
@@ -79,7 +79,7 @@ function Timeline({ kind, id, versions, back, reload, notice, setNotice }: { kin
   const [error, setError] = useState('')
   const [askSignIn, setAskSignIn] = useState(false)
   const canEdit = me.permissions.includes(info.edit)
-  const name = named.status === 'ready' ? named.data : undefined
+  const name = kind === 'setting' ? id : named.status === 'ready' ? named.data : undefined
 
   const rollBack = async () => {
     if (!rollingBack) return

@@ -352,7 +352,7 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			return fail("deciding whether it needs approval", err)
 		}
 		if !needed {
-			if _, versioned := versionedKinds[g.kind]; !versioned {
+			if !keepsVersions(g.kind) {
 				return false
 			}
 			direct = true
@@ -430,7 +430,7 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			}
 		}
 		if err == nil {
-			err = s.keepVersion(in, g.kind, d.TargetID, d.After, cr.ID, session.UserID)
+			err = s.keepVersion(in, g.kind, d.TargetID, d.After, rec.body.Bytes(), cr.ID, session.UserID)
 		}
 		if err == nil {
 			err = tx.Commit(ctx)
@@ -838,7 +838,7 @@ func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChange
 			return err
 		}
 		cr.TargetID = target
-		if err := errors.Join(s.changes.Stamp(in, cr), s.keepVersion(in, cr.Kind, target, after, cr.ID, cr.AuthorID)); err != nil {
+		if err := errors.Join(s.changes.Stamp(in, cr), s.keepVersion(in, cr.Kind, target, after, rec.body.Bytes(), cr.ID, cr.AuthorID)); err != nil {
 			return err
 		}
 		s.record(in, changeEvent("change_request.approve", cr))

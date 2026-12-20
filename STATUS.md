@@ -420,11 +420,11 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 7d | Impact analysis: people, groups and igloos affected, features gained and lost (D-204) | §13.1 | in review |
 | 7e1 | Admin → Change requests: the queues (awaiting my approval, needs review, mine, all), each request with its diff, reason, impact and approve, reject, review and withdraw (D-205) | §13.1, §28 | in review |
 | 7e2 | The reason prompt and "Emergency, apply now" on every governed save, "sent for approval" opening the request, browser tests with approval on (D-206) | §13.1, §28 | in review |
-| 7f | Versions of every applied change, history, diff and roll back; igloos record the policy versions behind their entitlements | §13.2 | in progress (D-207) |
+| 7f | Versions of every applied change, history, diff and roll back; igloos record the policy versions behind their entitlements | §13.2 | in review (D-207 to D-210) |
 | 7f1 | Versions of every applied change to a versioned object, the history API and roll back through a change request (D-207) | §13.2 | in review |
 | 7f2 | The History tab on each versioned object, with a diff between any two versions and "Roll back to this version" (D-208) | §13.2, §28 | in review |
 | 7f3 | Igloos record which policy versions shaped their entitlements at each reconcile; the explanation names "policy Dev-Standard v7" (D-209) | §13.2 | in review |
-| 7f4 | A setting's history (§5.7) from the same versions | §5.7, §13.2 | |
+| 7f4 | A setting's history (§5.7) from the same versions, with roll back (D-210) | §5.7, §13.2 | in review |
 | 7g | Access reviews: campaigns, items, the reviewer page, outcomes, reminders and reports | §13.3 | |
 | 8 | Configuration export and import (not config-as-code) | §13.4 | |
 | 9 | Information barriers | §5.9 | |
