@@ -17,6 +17,9 @@ delivery are not part of Iglu.
 | `igloo.settings_tightened` | The igloo's owner | The reconcile loop lowered an igloo's settings because the owner's entitlements shrank (warning) |
 | `role.activated` | Everyone holding the `admin` role (`roles.manage`), apart from the person who activated | Someone activates an eligible role |
 | `alert.audit_chain` | Everyone whose role gives `audit.read` or `alerts.read` for the whole organisation | The nightly check finds the audit chain broken |
+| `change_request.pending` | Everyone whose role gives `changes.approve` for the whole organisation, apart from the author | A change waits for approval, or an admin made an emergency change (warning) |
+| `change_request.decided` | The change's author | Their change is approved, rejected (warning), goes stale (warning) or expires (warning) |
+| `alert.change_approval` | Everyone whose role gives `changes.approve` for the whole organisation; for too few approvers, everyone whose role gives `roles.assign` | Once a day while an emergency change has waited more than a day for review, and once a day while fewer than two people can approve after bootstrap mode |
 | `alert.break_glass` | Everyone whose role gives `roles.manage` | The [break-glass account](break-glass.md) is switched on, or someone signs in with it |
 
 Roles count only while they are in effect: an eligible role reaches its holder only

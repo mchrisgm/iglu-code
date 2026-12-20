@@ -447,7 +447,10 @@ func run(ctx context.Context) error {
 		holders, err := access.Holders(ctx, "changes.approve")
 		return len(holders), err
 	}
-	go monitor.Every(ctx, "change-expiry", 15*time.Minute, nil, expireChanges(changeRequests, notices))
+	sweeper := changes.Sweeper{Changes: changeRequests, Notify: notices, Holders: func(ctx context.Context, p string) ([]string, error) {
+		return access.Holders(ctx, roles.Permission(p))
+	}}
+	go monitor.Every(ctx, "change-requests", 15*time.Minute, nil, sweeper.Once)
 	var iglooRecords *igloos.Service
 	// startIgloos starts the igloo workers once the service is complete
 	// (its repository source is made below, with sign-in).
@@ -826,26 +829,4 @@ func serve(ctx context.Context, ln net.Listener, handler http.Handler) error {
 		return err
 	}
 	return nil
-}
-
-// expireChanges marks the change requests nobody decided in time as expired
-// and tells their authors (spec §13.1).
-func expireChanges(c *changes.Service, notices *notify.Service) func(context.Context) error {
-	return func(ctx context.Context) error {
-		expired, err := c.Expire(ctx)
-		if err != nil {
-			return err
-		}
-		for _, r := range expired {
-			if r.AuthorID == "" {
-				continue
-			}
-			if _, err := notices.Send(ctx, []string{r.AuthorID}, notify.Notice{Kind: notify.ChangeRequestDecided,
-				Title: "Your change request expired", Body: "Nobody approved it in time, so nothing was applied. Propose it again if it is still needed.",
-				Link: "/admin/changes", Severity: "warning"}); err != nil {
-				slog.ErrorContext(ctx, "notice not sent", "kind", notify.ChangeRequestDecided, "error", err.Error())
-			}
-		}
-		return nil
-	}
 }

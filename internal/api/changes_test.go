@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -229,6 +230,11 @@ func TestSettingsWaitOnlyWhenMarkedForApproval(t *testing.T) {
 	if err := s.settings.Decode("admins.min_admins", &minimum); err != nil || minimum != 3 {
 		t.Errorf("after approval min_admins = %d (%v): the server's values were not reloaded", minimum, err)
 	}
+	var stamped string
+	if err := pool.QueryRow(t.Context(), `SELECT coalesce(change_request_id::text, '') FROM settings WHERE key = 'admins.min_admins'`).Scan(&stamped); err != nil ||
+		stamped != cr.Id.String() {
+		t.Errorf("the setting names change request %q (%v), want %s", stamped, err, cr.Id)
+	}
 
 	// With four-eyes off, changes apply at once and are kept for the record.
 	if _, err := pool.Exec(t.Context(), `INSERT INTO settings (key, value_json) VALUES ('admins.require_four_eyes', 'false')`); err != nil {
@@ -306,5 +312,97 @@ func TestEveryAdminChangeIsGovernedOrExplained(t *testing.T) {
 		if _, ok := adminOperations[name]; !ok {
 			t.Errorf("governedOperations names %s, which is not an admin operation", name)
 		}
+	}
+}
+
+func emergency(s *Server, method, target, body, reason string, who *http.Cookie) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, target, strings.NewReader(body))
+	req.Host = "iglu.firm.example"
+	req.Header.Set("Origin", origin)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Iglu-Change-Emergency", "true")
+	if reason != "" {
+		req.Header.Set("Iglu-Change-Reason", url.PathEscape(reason))
+	}
+	req.AddCookie(who)
+	rec := httptest.NewRecorder()
+	s.ServeHTTP(rec, req)
+	return rec
+}
+
+func warningCodes(t *testing.T, s *Server, who *http.Cookie) []string {
+	t.Helper()
+	var codes []string
+	for _, w := range decode[ListAdminWarnings200JSONResponse](t, call(s, http.MethodGet, "/api/admin/warnings", who)).Warnings {
+		codes = append(codes, string(w.Code))
+	}
+	return codes
+}
+
+func TestAnAdminMakesAnEmergencyChangeThatAnotherReviews(t *testing.T) {
+	s, _ := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol") // admin
+	lucy := signIn(t, s, "microsoft", "lucy")   // admin
+	frank := signIn(t, s, "microsoft", "frank") // policy admin
+	draft := `{"name":"Hotfix","kind":"grant","fields":{}}`
+	if rec := emergency(s, http.MethodPost, "/api/admin/policies", draft, "Outage", frank); rec.Code != http.StatusForbidden {
+		t.Errorf("a policy admin's emergency = %d %s", rec.Code, rec.Body)
+	}
+	if rec := emergency(s, http.MethodPost, "/api/admin/policies", draft, "", carol); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("an emergency without a reason = %d %s", rec.Code, rec.Body)
+	}
+	if rec := emergency(s, http.MethodPost, "/api/admin/policies", draft, "Outage", carol); rec.Code != http.StatusCreated {
+		t.Fatalf("emergency = %d %s, want it applied at once", rec.Code, rec.Body)
+	}
+	if codes := warningCodes(t, s, lucy); !slices.Contains(codes, "unreviewed_changes") {
+		t.Errorf("warnings = %q", codes)
+	}
+	queue := decode[ListChangeRequests200JSONResponse](t, call(s, http.MethodGet, "/api/admin/change-requests?queue=review", lucy)).ChangeRequests
+	if len(queue) != 1 || queue[0].Mode != "emergency" || !queue[0].NeedsReview || !queue[0].CanReview {
+		t.Fatalf("review queue = %+v", queue)
+	}
+	path := "/api/admin/change-requests/" + queue[0].Id.String() + "/review"
+	if rec := send(s, http.MethodPost, path, `{}`, carol); rec.Code != http.StatusForbidden {
+		t.Errorf("reviewing one's own emergency = %d %s", rec.Code, rec.Body)
+	}
+	rec := send(s, http.MethodPost, path, `{"comment":"Checked"}`, lucy)
+	got := decode[ChangeRequest](t, rec)
+	if rec.Code != http.StatusOK || got.NeedsReview || got.ReviewedBy == nil || got.ReviewedBy.Name != "Lucy Lopez" || got.ReviewComment != "Checked" {
+		t.Fatalf("review = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, path, `{}`, lucy); rec.Code != http.StatusConflict {
+		t.Errorf("reviewing twice = %d", rec.Code)
+	}
+	if codes := warningCodes(t, s, lucy); slices.Contains(codes, "unreviewed_changes") {
+		t.Errorf("warnings after the review = %q", codes)
+	}
+}
+
+func TestBootstrapChangesWaitForReviewOnceItEnds(t *testing.T) {
+	s, _ := changeServer(t)
+	approvers := 1
+	s.changes.Approvers = func(context.Context) (int, error) { return approvers, nil }
+	carol := signIn(t, s, "microsoft", "carol")
+	lucy := signIn(t, s, "microsoft", "lucy")
+	if codes := warningCodes(t, s, carol); !slices.Contains(codes, "bootstrap") {
+		t.Errorf("warnings in bootstrap mode = %q", codes)
+	}
+	if rec := propose(s, http.MethodPost, "/api/admin/policies", `{"name":"Early","kind":"grant","fields":{}}`, "", carol); rec.Code != http.StatusCreated {
+		t.Fatalf("bootstrap change = %d %s", rec.Code, rec.Body)
+	}
+	if q := decode[ListChangeRequests200JSONResponse](t, call(s, http.MethodGet, "/api/admin/change-requests?queue=review", lucy)).ChangeRequests; len(q) != 0 {
+		t.Errorf("review queue during bootstrap = %d", len(q))
+	}
+	approvers = 2
+	if codes := warningCodes(t, s, carol); slices.Contains(codes, "bootstrap") || !slices.Contains(codes, "unreviewed_changes") {
+		t.Errorf("warnings once two can approve = %q", codes)
+	}
+	approvers = 1
+	if codes := warningCodes(t, s, carol); !slices.Contains(codes, "few_approvers") {
+		t.Errorf("warnings with one approver after bootstrap = %q", codes)
+	}
+	q := decode[ListChangeRequests200JSONResponse](t, call(s, http.MethodGet, "/api/admin/change-requests?queue=review", lucy)).ChangeRequests
+	if len(q) != 1 || q[0].Mode != "bootstrap" || !q[0].CanReview {
+		t.Fatalf("review queue after bootstrap = %+v", q)
 	}
 }

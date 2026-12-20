@@ -16,7 +16,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
   as change requests until another approver approves them, with a reason, and
   expire after `admins.change_request_expiry_days`. `REQUIRE_FOUR_EYES=false` turns
   this off; until two people can approve, Iglu is in bootstrap mode and changes
-  apply at once. The screens for it follow.
+  apply at once. An admin can apply an emergency change at once, for another
+  approver to review within a day; bootstrap changes join the same review queue, and
+  the admin pages warn while approval is off, in bootstrap mode or short of approvers.
+  The screens for it follow.
 - Licence, contribution guide, security policy and code of conduct.
 - The server connects to Postgres (`IGLU_DATABASE_URL`) and applies its schema
   migrations on startup. Set `system.auto_migrate` to `false` to apply them yourself.

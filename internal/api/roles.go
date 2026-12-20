@@ -98,6 +98,7 @@ var adminOperations = map[string]roles.Permission{
 	"WithdrawChangeRequest": "policies.read",
 	"ApproveChangeRequest":  "changes.approve",
 	"RejectChangeRequest":   "changes.approve",
+	"ReviewChangeRequest":   "changes.approve",
 
 	// Policy editors choose egress sets, which hold only domain names.
 	"ListEgressSets":  "policies.read",

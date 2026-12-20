@@ -670,6 +670,7 @@ once and are kept for the record (migration `00100`, spec §13.1). See
 | `created_at`, `expires_at` | `timestamptz` | no | A pending request expires at `expires_at`. |
 | `decided_by`, `decided_at`, `decision_comment` | `uuid`, `timestamptz`, `text` | first two | Who approved or rejected it, when and why. |
 | `applied_at` | `timestamptz` | yes | When it applied. |
+| `reviewed_by`, `reviewed_at`, `review_comment` | `uuid`, `timestamptz`, `text` | first two | The retrospective review of an emergency or bootstrap change (migration `00101`). |
 
 ### `change_approval_state`
 

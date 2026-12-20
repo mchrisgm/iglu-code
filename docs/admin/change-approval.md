@@ -48,10 +48,32 @@ the whole set waits together.
 - **Bootstrap mode.** On a fresh install there is only one admin, so nobody could
   approve. While fewer than two people can approve, changes apply at once and are
   kept as change requests marked `bootstrap`. Bootstrap mode ends for good as soon
-  as a second approver exists.
+  as a second approver exists. Every change made in bootstrap mode then waits in the
+  review queue for a second person to look at it.
 - **Switching approval off.** `REQUIRE_FOUR_EYES=false` (the setting
   `admins.require_four_eyes`) makes every change apply at once, kept as a request
   marked `off`. Switching it off is itself a change that needs approval.
 
-Emergency changes, the review of bootstrap changes, the impact analysis and the
-screens come in the next parts of this feature (STATUS.md, row 7).
+## Emergency changes
+
+Someone with the `admin` role for the whole organisation can tick "Emergency, apply
+now" (the `Iglu-Change-Emergency: true` header) and give a reason. The change applies
+at once, is flagged as an emergency, and the approvers are told. Another approver
+must review it within 24 hours; until someone does, every admin and approver gets a
+critical alert each day. Reviewing records that a second person looked; to undo the
+change, roll it back.
+
+## Warnings
+
+The admin pages warn while change approval is switched off, while Iglu is in
+bootstrap mode, when fewer than two people can approve after bootstrap mode (a
+change by the only approver can then apply only as an emergency, and admins get a
+critical alert each day), and while emergency or bootstrap changes wait for review.
+
+## Where changes are recorded
+
+A setting, a ceiling and a role assignment name the change request that last set
+them (`change_request_id`). A direct change, one that needed no approval, clears it.
+
+The impact analysis and the screens come in the next parts of this feature
+(STATUS.md, row 7).

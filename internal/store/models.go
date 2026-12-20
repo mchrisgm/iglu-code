@@ -83,6 +83,9 @@ type ChangeRequest struct {
 	DecidedAt       pgtype.Timestamptz
 	DecisionComment string
 	AppliedAt       pgtype.Timestamptz
+	ReviewedBy      pgtype.UUID
+	ReviewedAt      pgtype.Timestamptz
+	ReviewComment   string
 }
 
 type EgressSet struct {

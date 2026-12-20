@@ -1100,9 +1100,16 @@ export interface paths {
         };
         /**
          * What the admin area should warn about.
-         * @description Needs `roles.read`. For now one warning, `few_admins`, when fewer
-         *     active people hold the admin role than `admins.min_admins`, and never
-         *     fewer than two (spec §4.1). An empty list when all is well.
+         * @description Needs `roles.read`. An empty list when all is well.
+         *     - `few_admins`: fewer active people hold the admin role than
+         *       `admins.min_admins`, and never fewer than two (spec §4.1).
+         *     - `four_eyes_off`: change approval is switched off (§13.1).
+         *     - `bootstrap`: Iglu is in bootstrap mode, so changes are not
+         *       second-approved (§13.1).
+         *     - `few_approvers`: after bootstrap mode, fewer than two people can
+         *       approve changes (§4.1, §13.1).
+         *     - `unreviewed_changes`: emergency or bootstrap changes wait for a
+         *       retrospective review.
          */
         get: operations["listAdminWarnings"];
         put?: never;
@@ -2275,7 +2282,10 @@ export interface paths {
          * Change requests, newest first (spec §13.1).
          * @description Needs `policies.read`. `awaiting` lists the pending requests of other
          *     people, which the caller can decide if they hold `changes.approve`;
-         *     `mine` the caller's own, whatever their status; `all` every request.
+         *     `mine` the caller's own, whatever their status; `review` the changes
+         *     that applied without a second person (emergency, and bootstrap once
+         *     bootstrap mode is over) and wait for a retrospective review; `all`
+         *     every request.
          *     Someone whose role covers only part of the organisation sees their
          *     own requests in every queue.
          */
@@ -2353,6 +2363,30 @@ export interface paths {
          *     comment.
          */
         post: operations["rejectChangeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/change-requests/{change}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review a change that applied without a second person.
+         * @description Needs `changes.approve` and a sign-in from the last few minutes. For
+         *     an emergency change, or a bootstrap change once bootstrap mode is
+         *     over (spec §13.1). It records the second person's look; to undo the
+         *     change, roll it back. 403 `own_change` for its author, 409 `decided`
+         *     when it does not wait for a review.
+         */
+        post: operations["reviewChangeRequest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3085,7 +3119,7 @@ export interface components {
         };
         AdminWarning: {
             /** @enum {string} */
-            code: "few_admins";
+            code: "few_admins" | "four_eyes_off" | "bootstrap" | "few_approvers" | "unreviewed_changes";
             /** @description What is wrong and what to do, in a sentence or two. */
             message: string;
         };
@@ -3439,6 +3473,14 @@ export interface components {
             can_decide: boolean;
             /** @description Whether the caller can withdraw it now. */
             can_withdraw: boolean;
+            /** @description It applied without a second person and waits for a retrospective review. */
+            needs_review: boolean;
+            /** @description Whether the caller can review it now. */
+            can_review: boolean;
+            reviewed_by?: components["schemas"]["NamedRef"];
+            /** Format: date-time */
+            reviewed_at?: string;
+            review_comment: string;
         };
         /** @description A group or a person, by id and name. */
         NamedRef: {
@@ -3779,6 +3821,13 @@ export interface components {
          *     change that applies at once.
          */
         ChangeReason: string;
+        /**
+         * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+         *     is flagged, and needs a second person's retrospective review within
+         *     24 hours. Only someone holding the `admin` role for the whole
+         *     organisation may (403 `forbidden`), and only with a reason.
+         */
+        ChangeEmergency: boolean;
         ChangeRequestId: string;
         IglooId: string;
         SavePointName: string;
@@ -4939,6 +4988,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path?: never;
             cookie?: never;
@@ -5002,6 +5058,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 id: string;
@@ -5036,6 +5099,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 id: string;
@@ -5131,6 +5201,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path?: never;
             cookie?: never;
@@ -5218,6 +5295,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 id: string;
@@ -5574,6 +5658,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path?: never;
             cookie?: never;
@@ -5637,6 +5728,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 group: string;
@@ -5671,6 +5769,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 group: string;
@@ -5747,6 +5852,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 group: string;
@@ -5786,6 +5898,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 group: string;
@@ -5849,6 +5968,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 group: string;
@@ -5895,6 +6021,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 group: string;
@@ -5947,6 +6080,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 group: string;
@@ -6034,6 +6174,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 group: string;
@@ -6074,6 +6221,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 group: string;
@@ -6132,6 +6286,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path?: never;
             cookie?: never;
@@ -6198,6 +6359,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 profile: string;
@@ -6242,6 +6410,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 profile: string;
@@ -6325,6 +6500,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path?: never;
             cookie?: never;
@@ -6391,6 +6573,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 registry: string;
@@ -6435,6 +6624,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 registry: string;
@@ -6493,6 +6689,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path?: never;
             cookie?: never;
@@ -6559,6 +6762,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 set: string;
@@ -6603,6 +6813,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 set: string;
@@ -6661,6 +6878,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path?: never;
             cookie?: never;
@@ -6746,6 +6970,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 policy: string;
@@ -6790,6 +7021,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 policy: string;
@@ -7006,6 +7244,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path?: never;
             cookie?: never;
@@ -7406,7 +7651,7 @@ export interface operations {
     listChangeRequests: {
         parameters: {
             query?: {
-                queue?: "awaiting" | "mine" | "all";
+                queue?: "awaiting" | "mine" | "review" | "all";
                 /** @description Only requests with this status. `awaiting` is always pending. */
                 status?: components["schemas"]["ChangeRequestStatus"];
             };
@@ -7522,6 +7767,39 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    reviewChangeRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change: components["parameters"]["ChangeRequestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    comment?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The change, reviewed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     withdrawChangeRequest: {
         parameters: {
             query?: never;
@@ -7585,6 +7863,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 user: string;
@@ -7635,6 +7920,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 user: string;
@@ -7696,6 +7988,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 /** @description A registry key, such as `igloos.max_running_igloos`. */

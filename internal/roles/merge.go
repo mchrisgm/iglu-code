@@ -49,8 +49,9 @@ var mergedColumns = map[string]string{
 	"grants.granted_by":           "kept",
 	// The same person's changes, so they stay theirs: approving one of them
 	// is still refused to the kept account.
-	"change_requests.author_id":  "moved",
-	"change_requests.decided_by": "kept",
+	"change_requests.author_id":   "moved",
+	"change_requests.decided_by":  "kept",
+	"change_requests.reviewed_by": "kept",
 }
 
 // mergeMoves runs in order with $1 the merged-away user and $2 the one kept.

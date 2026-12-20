@@ -90,7 +90,7 @@ func TestPeopleMuteKindsButNotCriticalOnes(t *testing.T) {
 		if k.Muted != (k.Id == "access_request.decided") {
 			t.Errorf("%s muted = %v", k.Id, k.Muted)
 		}
-		if k.Critical != (k.Id == "alert.audit_chain" || k.Id == "alert.break_glass") || k.Label == "" {
+		if k.Critical != strings.HasPrefix(k.Id, "alert.") || k.Label == "" {
 			t.Errorf("%+v", k)
 		}
 	}

@@ -7,10 +7,12 @@ VALUES (@author_id, @author_provider, @kind, @target_id, @operation, @method, @p
 RETURNING id;
 
 -- name: ChangeRequest :one
-SELECT sqlc.embed(c), coalesce(a.display_name, '')::text AS author_name, coalesce(d.display_name, '')::text AS decider_name
+SELECT sqlc.embed(c), coalesce(a.display_name, '')::text AS author_name, coalesce(d.display_name, '')::text AS decider_name,
+       coalesce(r.display_name, '')::text AS reviewer_name
 FROM change_requests c
 LEFT JOIN users a ON a.id = c.author_id
 LEFT JOIN users d ON d.id = c.decided_by
+LEFT JOIN users r ON r.id = c.reviewed_by
 WHERE c.id = $1;
 
 -- name: LockChangeRequest :one
@@ -21,13 +23,19 @@ SELECT * FROM change_requests WHERE id = $1 FOR UPDATE;
 -- name: ChangeRequests :many
 -- Newest first. A pending request past its time shows as pending until the
 -- sweep marks it; deciding one checks the time itself.
-SELECT sqlc.embed(c), coalesce(a.display_name, '')::text AS author_name, coalesce(d.display_name, '')::text AS decider_name
+SELECT sqlc.embed(c), coalesce(a.display_name, '')::text AS author_name, coalesce(d.display_name, '')::text AS decider_name,
+       coalesce(r.display_name, '')::text AS reviewer_name
 FROM change_requests c
 LEFT JOIN users a ON a.id = c.author_id
 LEFT JOIN users d ON d.id = c.decided_by
+LEFT JOIN users r ON r.id = c.reviewed_by
 WHERE (sqlc.narg(author)::uuid IS NULL OR c.author_id = sqlc.narg(author)::uuid)
   AND (sqlc.narg(not_author)::uuid IS NULL OR c.author_id IS DISTINCT FROM sqlc.narg(not_author)::uuid)
   AND (sqlc.narg(status)::text IS NULL OR c.status = sqlc.narg(status)::text)
+  -- Changes that applied without a second person and wait for one. Bootstrap
+  -- changes join the queue once bootstrap mode has ended.
+  AND (NOT @needs_review::bool OR (c.status = 'applied' AND c.reviewed_at IS NULL AND
+       (c.mode = 'emergency' OR c.mode = 'bootstrap' AND EXISTS (SELECT 1 FROM change_approval_state))))
 ORDER BY c.created_at DESC, c.id
 LIMIT @page_size;
 
@@ -67,3 +75,23 @@ INSERT INTO change_approval_state DEFAULT VALUES ON CONFLICT DO NOTHING;
 SELECT u.display_name, u.status,
        coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active' LIMIT 1), '')::text AS microsoft_login
 FROM users u WHERE u.id = $1;
+
+-- name: ReviewChangeRequest :execrows
+UPDATE change_requests SET reviewed_by = @reviewed_by, reviewed_at = now(), review_comment = @review_comment
+WHERE id = @id AND status = 'applied' AND mode IN ('emergency', 'bootstrap') AND reviewed_at IS NULL;
+
+-- name: UnreviewedEmergencies :many
+-- Emergency changes nobody reviewed within a day (§13.1: alert daily).
+SELECT id, author_id, kind, applied_at FROM change_requests
+WHERE status = 'applied' AND mode = 'emergency' AND reviewed_at IS NULL AND applied_at <= @before
+ORDER BY applied_at, id;
+
+-- name: StampSettings :exec
+-- Names the change request that set these values (D-009).
+UPDATE settings SET change_request_id = @change_request_id WHERE key = ANY(@keys::text[]);
+
+-- name: StampCeilings :exec
+UPDATE setting_ceilings SET change_request_id = @change_request_id WHERE key = ANY(@keys::text[]);
+
+-- name: StampRoleAssignment :exec
+UPDATE role_assignments SET change_request_id = @change_request_id WHERE id::text = @id::text;

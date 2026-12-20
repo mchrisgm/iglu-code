@@ -50,6 +50,8 @@ changes nothing and records nothing, except a refused sign-in.
 | `change_request.propose` | change_request | A governed change waits for a second person (spec §13.1). The change itself is recorded under its own action when it applies. | `kind`, `target`, `operation`, `mode` |
 | `change_request.approve` | change_request | An approver approves it; it applies in the same transaction, recorded under its own action with its author as the actor. | `kind`, `target`, `operation`, `mode` |
 | `change_request.reject` | change_request | An approver rejects it. | `kind`, `target`, `operation`, `mode` |
+| `change_request.emergency` | change_request | An admin applies a change at once as an emergency, with a reason; the change itself is recorded under its own action. | `kind`, `target`, `operation`, `mode` |
+| `change_request.review` | change_request | A second person reviews an emergency change, or a bootstrap change once bootstrap mode is over. | `kind`, `target`, `operation`, `mode` |
 | `change_request.withdraw` | change_request | Its author takes it back. | `kind`, `target`, `operation`, `mode` |
 | `access_request.create` | access_request | Someone asks for access. | `field`, `value`, `days`, `justification` |
 | `access_request.withdraw` | access_request | They withdraw it. | |

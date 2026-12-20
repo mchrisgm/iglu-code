@@ -1258,6 +1258,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
       requestBody:
         required: true
         content:
@@ -1320,6 +1321,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: id
           in: path
           required: true
@@ -1361,6 +1363,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: id
           in: path
           required: true
@@ -1467,6 +1470,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
       requestBody:
         required: true
         content:
@@ -1558,6 +1562,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: id
           in: path
           required: true
@@ -1677,9 +1682,16 @@ paths:
       operationId: listAdminWarnings
       summary: What the admin area should warn about.
       description: |
-        Needs `roles.read`. For now one warning, `few_admins`, when fewer
-        active people hold the admin role than `admins.min_admins`, and never
-        fewer than two (spec §4.1). An empty list when all is well.
+        Needs `roles.read`. An empty list when all is well.
+        - `few_admins`: fewer active people hold the admin role than
+          `admins.min_admins`, and never fewer than two (spec §4.1).
+        - `four_eyes_off`: change approval is switched off (§13.1).
+        - `bootstrap`: Iglu is in bootstrap mode, so changes are not
+          second-approved (§13.1).
+        - `few_approvers`: after bootstrap mode, fewer than two people can
+          approve changes (§4.1, §13.1).
+        - `unreviewed_changes`: emergency or bootstrap changes wait for a
+          retrospective review.
       tags: [admin]
       responses:
         "200":
@@ -2046,6 +2058,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
       requestBody:
         required: true
         content:
@@ -2109,6 +2122,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: group
           in: path
           required: true
@@ -2151,6 +2165,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: group
           in: path
           required: true
@@ -2232,6 +2247,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: group
           in: path
           required: true
@@ -2270,6 +2286,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: group
           in: path
           required: true
@@ -2348,6 +2365,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: group
           in: path
           required: true
@@ -2402,6 +2420,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: group
           in: path
           required: true
@@ -2459,6 +2478,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: group
           in: path
           required: true
@@ -2558,6 +2578,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: group
           in: path
           required: true
@@ -2596,6 +2617,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: group
           in: path
           required: true
@@ -2654,6 +2676,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
       requestBody:
         required: true
         content:
@@ -2719,6 +2742,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: profile
           in: path
           required: true
@@ -2765,6 +2789,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: profile
           in: path
           required: true
@@ -2847,6 +2872,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
       requestBody:
         required: true
         content:
@@ -2912,6 +2938,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: registry
           in: path
           required: true
@@ -2958,6 +2985,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: registry
           in: path
           required: true
@@ -3011,6 +3039,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
       requestBody:
         required: true
         content:
@@ -3076,6 +3105,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: set
           in: path
           required: true
@@ -3122,6 +3152,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: set
           in: path
           required: true
@@ -3178,6 +3209,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
       requestBody:
         required: true
         content:
@@ -3258,6 +3290,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: policy
           in: path
           required: true
@@ -3306,6 +3339,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: policy
           in: path
           required: true
@@ -3558,6 +3592,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
       requestBody:
         required: true
         content:
@@ -4008,7 +4043,10 @@ paths:
       description: |
         Needs `policies.read`. `awaiting` lists the pending requests of other
         people, which the caller can decide if they hold `changes.approve`;
-        `mine` the caller's own, whatever their status; `all` every request.
+        `mine` the caller's own, whatever their status; `review` the changes
+        that applied without a second person (emergency, and bootstrap once
+        bootstrap mode is over) and wait for a retrospective review; `all`
+        every request.
         Someone whose role covers only part of the organisation sees their
         own requests in every queue.
       tags: [admin]
@@ -4017,7 +4055,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [awaiting, mine, all]
+            enum: [awaiting, mine, review, all]
             default: awaiting
         - name: status
           in: query
@@ -4147,6 +4185,46 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/change-requests/{change}/review:
+    post:
+      operationId: reviewChangeRequest
+      summary: Review a change that applied without a second person.
+      description: |
+        Needs `changes.approve` and a sign-in from the last few minutes. For
+        an emergency change, or a bootstrap change once bootstrap mode is
+        over (spec §13.1). It records the second person's look; to undo the
+        change, roll it back. 403 `own_change` for its author, 409 `decided`
+        when it does not wait for a review.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeRequestId"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                comment:
+                  type: string
+                  maxLength: 1000
+      responses:
+        "200":
+          description: The change, reviewed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/change-requests/{change}/withdraw:
     post:
       operationId: withdrawChangeRequest
@@ -4215,6 +4293,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: user
           in: path
           required: true
@@ -4270,6 +4349,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - name: user
           in: path
           required: true
@@ -4334,6 +4414,7 @@ paths:
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
         - $ref: "#/components/parameters/SettingKey"
       requestBody:
         required: true
@@ -4471,6 +4552,17 @@ components:
       schema:
         type: string
         maxLength: 9000
+    ChangeEmergency:
+      name: Iglu-Change-Emergency
+      in: header
+      description: |
+        `true` makes the change an emergency (spec §13.1): it applies at once,
+        is flagged, and needs a second person's retrospective review within
+        24 hours. Only someone holding the `admin` role for the whole
+        organisation may (403 `forbidden`), and only with a reason.
+      schema:
+        type: boolean
+        default: false
     ChangeRequestId:
       name: change
       in: path
@@ -5492,7 +5584,7 @@ components:
       properties:
         code:
           type: string
-          enum: [few_admins]
+          enum: [few_admins, four_eyes_off, bootstrap, few_approvers, unreviewed_changes]
         message:
           type: string
           description: What is wrong and what to do, in a sentence or two.
@@ -5965,7 +6057,7 @@ components:
         A change to the control plane that waits for a second person, or that
         applied and is kept for the record (spec §13.1).
       required: [id, kind, target_id, operation, method, path, reason, status, mode, stale, stale_reason, created_at, expires_at,
-                 decision_comment, can_decide, can_withdraw]
+                 decision_comment, can_decide, can_withdraw, needs_review, can_review, review_comment]
       properties:
         id:
           type: string
@@ -6032,6 +6124,19 @@ components:
         can_withdraw:
           type: boolean
           description: Whether the caller can withdraw it now.
+        needs_review:
+          type: boolean
+          description: It applied without a second person and waits for a retrospective review.
+        can_review:
+          type: boolean
+          description: Whether the caller can review it now.
+        reviewed_by:
+          $ref: "#/components/schemas/NamedRef"
+        reviewed_at:
+          type: string
+          format: date-time
+        review_comment:
+          type: string
     NamedRef:
       type: object
       description: A group or a person, by id and name.

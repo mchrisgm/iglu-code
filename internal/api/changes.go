@@ -136,6 +136,7 @@ var ungoverned = map[string]string{
 	"ApproveChangeRequest":  "the approval itself",
 	"RejectChangeRequest":   "the approval itself",
 	"WithdrawChangeRequest": "the author taking a request back",
+	"ReviewChangeRequest":   "the retrospective approval itself",
 }
 
 // settingsNeedApproval reports whether a settings change touches a ceiling
@@ -327,19 +328,33 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	if err != nil {
 		return fail("reading the mode", err)
 	}
+	session, _ := currentSession(ctx) // admitted, so there is one
+	emergency := strings.EqualFold(r.Header.Get("Iglu-Change-Emergency"), "true")
+	if emergency {
+		ok, err := s.isAdmin(ctx, session)
+		if err != nil {
+			return fail("checking the admin role", err)
+		}
+		if !ok {
+			WriteError(w, http.StatusForbidden, "forbidden", "Denied: only someone with the admin role for the whole organisation can make an emergency change.", nil)
+			return true
+		}
+		if mode == changes.FourEyes {
+			mode = changes.Emergency
+		}
+	}
 	reason, err := url.PathUnescape(r.Header.Get("Iglu-Change-Reason"))
 	if err == nil {
-		reason, err = changes.CheckText("a reason for this change", reason, mode == changes.FourEyes)
+		reason, err = changes.CheckText("a reason for this change", reason, mode == changes.FourEyes || mode == changes.Emergency)
 	}
 	if p, ok := errors.AsType[*changes.Problem](err); ok {
-		WriteError(w, http.StatusUnprocessableEntity, p.Code, p.Message+" It waits for a second person, who reads it.", nil)
+		WriteError(w, http.StatusUnprocessableEntity, p.Code, p.Message+" A second person reads it.", nil)
 		return true
 	} else if err != nil {
 		WriteError(w, http.StatusUnprocessableEntity, "invalid", "The reason is not percent-encoded text.", nil)
 		return true
 	}
 
-	session, _ := currentSession(ctx) // admitted, so there is one
 	rp := replay{session: session, trial: mode == changes.FourEyes}
 	tx, err := s.changes.Begin(ctx)
 	if err != nil {
@@ -362,7 +377,7 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	if mode != changes.FourEyes {
 		cr, err := s.changes.Create(in, d)
 		if err == nil {
-			err = s.changes.Supersede(in, cr.Kind, cr.TargetID, cr.ID)
+			err = errors.Join(s.changes.Supersede(in, cr.Kind, cr.TargetID, cr.ID), s.changes.Stamp(in, cr))
 		}
 		if err == nil {
 			err = tx.Commit(ctx)
@@ -371,6 +386,16 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			return fail("applying", err)
 		}
 		s.committed(ctx)
+		if mode == changes.Emergency {
+			s.record(ctx, changeEvent("change_request.emergency", cr))
+			s.tell(ctx, s.holders(ctx, "changes.approve", session.UserID), notify.Notice{
+				Kind:     notify.ChangeRequestPending,
+				Title:    session.DisplayName + " made an emergency change",
+				Body:     changeSummary(cr) + " It applied at once and needs your review within a day. " + cr.Reason,
+				Link:     "/admin/changes",
+				Severity: "warning",
+			})
+		}
 		rec.copyTo(w)
 		return true
 	}
@@ -453,25 +478,52 @@ func changeSummary(cr changes.Request) string {
 	return "It changes " + name + "."
 }
 
-// changeRow is a request as the API shows it to the caller.
+// changeViewer is what the caller may do with change requests, worked out
+// once for a page of them.
+type changeViewer struct {
+	me            identity.Session
+	approves      bool // holds changes.approve for the whole organisation
+	bootstrapOver bool
+}
+
+func (s *Server) changeViewer(ctx context.Context) changeViewer {
+	v := changeViewer{}
+	v.me, _ = currentSession(ctx)
+	if s.roles != nil {
+		if held, err := s.roles.Effective(ctx, v.me.UserID, v.me.Admin()); err == nil {
+			v.approves = held.Authorize("changes.approve", roles.Resource{}).Allowed
+		}
+	}
+	if st, err := s.changes.BootstrapOver(ctx); err == nil {
+		v.bootstrapOver = st
+	}
+	return v
+}
+
+// changeRow is one request as the API shows it to the caller.
 func (s *Server) changeRow(ctx context.Context, cr changes.Request) ChangeRequest {
-	me, _ := currentSession(ctx)
+	return s.changeViewer(ctx).row(cr)
+}
+
+func (v changeViewer) row(cr changes.Request) ChangeRequest {
 	out := ChangeRequest{
 		Kind: cr.Kind, TargetId: cr.TargetID, Operation: strings.ToLower(cr.Operation[:1]) + cr.Operation[1:],
 		Method: cr.Method, Path: cr.Path, Reason: cr.Reason, Status: ChangeRequestStatus(cr.Status), Mode: ChangeRequestMode(cr.Mode),
 		Stale: cr.StaleReason != "", StaleReason: cr.StaleReason, CreatedAt: cr.CreatedAt, ExpiresAt: cr.ExpiresAt,
 		DecidedAt: cr.DecidedAt, DecisionComment: cr.DecisionComment, AppliedAt: cr.AppliedAt,
-		CanWithdraw: cr.Status == changes.Pending && cr.AuthorID == me.UserID,
+		CanWithdraw: cr.Status == changes.Pending && cr.AuthorID == v.me.UserID,
+		NeedsReview: cr.NeedsReview(v.bootstrapOver), ReviewedAt: cr.ReviewedAt, ReviewComment: cr.ReviewComment,
 	}
 	_ = out.Id.Scan(cr.ID) // ids come from the database
-	if cr.AuthorID != "" {
-		out.Author = &NamedRef{Name: cr.Author}
-		_ = out.Author.Id.Scan(cr.AuthorID)
+	ref := func(id, name string) *NamedRef {
+		if id == "" {
+			return nil
+		}
+		r := &NamedRef{Name: name}
+		_ = r.Id.Scan(id)
+		return r
 	}
-	if cr.DecidedByID != "" {
-		out.DecidedBy = &NamedRef{Name: cr.DecidedBy}
-		_ = out.DecidedBy.Id.Scan(cr.DecidedByID)
-	}
+	out.Author, out.DecidedBy, out.ReviewedBy = ref(cr.AuthorID, cr.Author), ref(cr.DecidedByID, cr.DecidedBy), ref(cr.ReviewedByID, cr.ReviewedBy)
 	body := cr.Body
 	if cr.Kind == "settings" {
 		body = maskSensitive(body)
@@ -481,11 +533,9 @@ func (s *Server) changeRow(ctx context.Context, cr changes.Request) ChangeReques
 			_ = json.Unmarshal(*raw, into) // stored as JSON
 		}
 	}
-	if cr.Status == changes.Pending && cr.AuthorID != me.UserID && cr.ExpiresAt.After(time.Now()) && s.roles != nil {
-		if held, err := s.roles.Effective(ctx, me.UserID, me.Admin()); err == nil {
-			out.CanDecide = held.Authorize("changes.approve", roles.Resource{}).Allowed
-		}
-	}
+	notMine := cr.AuthorID != v.me.UserID
+	out.CanDecide = v.approves && notMine && cr.Status == changes.Pending && cr.ExpiresAt.After(time.Now())
+	out.CanReview = v.approves && notMine && out.NeedsReview
 	return out
 }
 
@@ -529,6 +579,7 @@ func (r refused) VisitGetChangeRequestResponse(w http.ResponseWriter) error     
 func (r refused) VisitApproveChangeRequestResponse(w http.ResponseWriter) error  { return r.write(w) }
 func (r refused) VisitRejectChangeRequestResponse(w http.ResponseWriter) error   { return r.write(w) }
 func (r refused) VisitWithdrawChangeRequestResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitReviewChangeRequestResponse(w http.ResponseWriter) error   { return r.write(w) }
 
 // readsEveryChange reports whether the caller reads policies everywhere,
 // and so every change request; anyone else sees their own.
@@ -556,14 +607,17 @@ func (s *Server) ListChangeRequests(ctx context.Context, request ListChangeReque
 		f.Author = me.UserID
 	case queue == Awaiting:
 		f.NotAuthor, f.Status = me.UserID, changes.Pending
+	case queue == Review:
+		f.NeedsReview = true
 	}
 	list, err := s.changes.List(ctx, f, 200)
 	if err != nil {
 		return nil, err
 	}
+	viewer := s.changeViewer(ctx)
 	out := make([]ChangeRequest, 0, len(list))
 	for _, cr := range list {
-		out = append(out, s.changeRow(ctx, cr))
+		out = append(out, viewer.row(cr))
 	}
 	return ListChangeRequests200JSONResponse{ChangeRequests: out}, nil
 }
@@ -635,6 +689,33 @@ func (s *Server) RejectChangeRequest(ctx context.Context, request RejectChangeRe
 	return RejectChangeRequest200JSONResponse(s.changeRow(ctx, cr)), nil
 }
 
+// ReviewChangeRequest records a second person's look at a change that
+// applied without one.
+func (s *Server) ReviewChangeRequest(ctx context.Context, request ReviewChangeRequestRequestObject) (ReviewChangeRequestResponseObject, error) {
+	me, _ := currentSession(ctx)
+	id := request.Change.String()
+	comment := ""
+	if request.Body != nil && request.Body.Comment != nil {
+		comment = *request.Body.Comment
+	}
+	comment, err := changes.CheckText("a comment", comment, false)
+	if err == nil {
+		err = s.changes.Review(ctx, id, me.UserID, comment)
+	}
+	if r, ok := changeRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	cr, err := s.changes.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	s.record(ctx, changeEvent("change_request.review", cr))
+	return ReviewChangeRequest200JSONResponse(s.changeRow(ctx, cr)), nil
+}
+
 // ApproveChangeRequest applies a pending request in its author's name.
 func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChangeRequestRequestObject) (ApproveChangeRequestResponseObject, error) {
 	me, _ := currentSession(ctx)
@@ -699,6 +780,9 @@ func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChange
 			return err
 		}
 		cr.TargetID = target
+		if err := s.changes.Stamp(in, cr); err != nil {
+			return err
+		}
 		s.record(in, changeEvent("change_request.approve", cr))
 		return nil
 	})
@@ -791,4 +875,16 @@ func (s *Server) tellAuthor(ctx context.Context, cr changes.Request, title, seve
 		n.Body += " " + cr.DecidedBy + " wrote: " + cr.DecisionComment
 	}
 	s.tell(ctx, []string{cr.AuthorID}, n)
+}
+
+// isAdmin reports whether the session holds the built-in admin role for the
+// whole organisation: emergency changes are theirs alone (spec §13.1).
+func (s *Server) isAdmin(ctx context.Context, session identity.Session) (bool, error) {
+	held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(held.Grants, func(g roles.Grant) bool {
+		return g.Role == "admin" && g.Scope.Type == roles.ScopeGlobal
+	}), nil
 }

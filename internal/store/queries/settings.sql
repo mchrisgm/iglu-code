@@ -9,11 +9,12 @@ FROM settings
 ORDER BY key;
 
 -- name: UpsertSetting :exec
--- updated_by is null for a change no person made.
+-- updated_by is null for a change no person made. The change request that
+-- made it, if any, is stamped afterwards in the same transaction.
 INSERT INTO settings (key, value_json, updated_by)
 VALUES ($1, $2, $3)
 ON CONFLICT (key) DO UPDATE
-SET value_json = EXCLUDED.value_json, updated_by = EXCLUDED.updated_by, updated_at = now();
+SET value_json = EXCLUDED.value_json, updated_by = EXCLUDED.updated_by, updated_at = now(), change_request_id = NULL;
 
 -- name: DeleteSetting :exec
 -- Back to the built-in default.
@@ -36,7 +37,7 @@ ORDER BY s.key;
 INSERT INTO setting_ceilings (key, value_json, updated_by)
 VALUES ($1, $2, $3)
 ON CONFLICT (key) DO UPDATE
-SET value_json = EXCLUDED.value_json, updated_by = EXCLUDED.updated_by, updated_at = now();
+SET value_json = EXCLUDED.value_json, updated_by = EXCLUDED.updated_by, updated_at = now(), change_request_id = NULL;
 
 -- name: DeleteCeiling :exec
 DELETE FROM setting_ceilings WHERE key = $1;

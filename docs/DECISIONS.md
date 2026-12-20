@@ -4216,3 +4216,31 @@ Slice 7b, on top of D-201.
 - **Account merge** moves a merged person's requests to the account kept.
 - **Browser tests start the server with `REQUIRE_FOUR_EYES=false`** until the screens
   arrive (7e), since they exercise direct editing.
+
+## D-203: Emergency changes, reviews and warnings (§13.1)
+
+Slice 7c, on top of D-202.
+
+- **"Emergency, apply now" is a header, `Iglu-Change-Emergency: true`,** beside the
+  reason header, on every governed operation. It needs the built-in `admin` role for
+  the whole organisation (the spec says "an `admin`"; no permission marks it, so the
+  role is checked by name) and a reason. With approval off or in bootstrap mode it
+  changes nothing: those apply at once already.
+- **Retrospective approval is a review, not a second apply.** An emergency or
+  bootstrap change has already applied, so a second person records that they looked
+  (`POST …/review`, `changes.approve`, never the author). Disagreeing means rolling it
+  back (7f), which is itself a change request. Bootstrap changes join the review
+  queue only once bootstrap mode is over, as the spec orders.
+- **Alerts** use one critical kind, `alert.change_approval`, sent at most once a day
+  per emergency (to approvers) and once a day while fewer than two can approve after
+  bootstrap (to `roles.assign` holders, who can fix it). A 15-minute worker
+  (`change-requests`) does this and the expiry.
+- **"Only emergency changes are possible"** with fewer than two approvers after
+  bootstrap: Iglu still accepts proposals, because a change by someone else can still
+  be approved by the one approver; the one approver's own changes can apply only as
+  emergencies. The warning `few_approvers` says so. This is the D-147 four-eyes
+  warning; `GET /api/admin/warnings` also gains `four_eyes_off`, `bootstrap` and
+  `unreviewed_changes`.
+- **`change_request_id`** on settings, ceilings and role assignments (D-009) becomes a
+  foreign key and is filled when a change request applies, in the same transaction; a
+  direct change clears it.

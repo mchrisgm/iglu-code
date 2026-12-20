@@ -28,6 +28,7 @@ const (
 	GrantExpiring        = "grant.expiring"
 	AuditChainBroken     = "alert.audit_chain"
 	BreakGlassUsed       = "alert.break_glass"
+	ChangeApprovalAlert  = "alert.change_approval"
 	IglooReady           = "igloo.ready"
 	IglooError           = "igloo.error"
 	IglooTightened       = "igloo.settings_tightened"
@@ -67,6 +68,7 @@ var Kinds = []Kind{
 	{IglooIdleStopped, "An igloo stopped for being idle", false},
 	{AuditChainBroken, "A broken audit chain", true},
 	{BreakGlassUsed, "The break-glass account switched on or used", true},
+	{ChangeApprovalAlert, "Unreviewed emergency changes, or too few approvers", true},
 }
 
 func kind(id string) (Kind, bool) {
