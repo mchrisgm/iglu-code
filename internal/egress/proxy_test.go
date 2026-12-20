@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // harness runs the proxy in front of one upstream server. Every name
@@ -24,12 +25,14 @@ type harness struct {
 	mu     sync.Mutex
 	dialed []string
 	denied []string
+	usage  *Usage
 }
 
 func newHarness(t *testing.T, upstream string, addrs ...string) *harness {
 	t.Helper()
-	h := &harness{}
+	h := &harness{usage: &Usage{}}
 	p := &Proxy{
+		Usage: h.usage,
 		Igloo: func(_ context.Context, src netip.Addr) (Igloo, error) {
 			if !src.IsLoopback() {
 				return Igloo{}, ErrUnknownIgloo
@@ -119,6 +122,12 @@ func TestConnectTunnelsToTheCheckedAddress(t *testing.T) {
 	}
 	if len(h.dialed) != 1 || h.dialed[0] != "93.184.216.34:443" {
 		t.Errorf("dialed %v, want the resolved address", h.dialed)
+	}
+	// The allow is counted for the igloo and host, with its bytes each way.
+	rows := h.usage.Take(time.Date(2026, 12, 20, 9, 30, 41, 0, time.UTC))
+	want := UsageRow{Igloo: "igloo-1", Owner: "user-1", Host: "allowed.example", Minute: time.Date(2026, 12, 20, 9, 30, 0, 0, time.UTC), Connections: 1, BytesUp: 5, BytesDown: 5}
+	if len(rows) != 1 || rows[0] != want {
+		t.Errorf("usage = %+v, want %+v", rows, want)
 	}
 }
 

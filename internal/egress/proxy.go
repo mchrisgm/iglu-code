@@ -40,6 +40,8 @@ type Proxy struct {
 	Dial    func(ctx context.Context, network, addr string) (net.Conn, error)
 	// Denied is told of every refusal, to log it (§7.5: user, igloo, host, port).
 	Denied func(ctx context.Context, ig Igloo, host string, port int, reason string)
+	// Usage, if set, counts every allowed connection (§7.5).
+	Usage *Usage
 }
 
 const dialTimeout = 10 * time.Second
@@ -94,10 +96,10 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if r.Method == http.MethodConnect {
-		p.tunnel(w, r, addrs, port)
+		p.tunnel(w, r, ig, host, addrs, port)
 		return
 	}
-	p.forward(w, r, addrs, port)
+	p.forward(w, r, ig, host, addrs, port)
 }
 
 // publicAddrs resolves host and refuses it when any answer is not a public
@@ -124,7 +126,7 @@ func (p *Proxy) publicAddrs(ctx context.Context, host string) ([]netip.Addr, str
 
 // dial connects to the first address that answers. Only checked addresses
 // are dialled, never the name, so a second DNS answer cannot differ.
-func (p *Proxy) dial(ctx context.Context, addrs []netip.Addr, port int) (net.Conn, error) {
+func (p *Proxy) dial(ctx context.Context, ig Igloo, host string, addrs []netip.Addr, port int) (net.Conn, error) {
 	dial := p.Dial
 	if dial == nil {
 		d := &net.Dialer{Timeout: dialTimeout}
@@ -134,6 +136,9 @@ func (p *Proxy) dial(ctx context.Context, addrs []netip.Addr, port int) (net.Con
 	for _, a := range addrs {
 		c, err := dial(ctx, "tcp", netip.AddrPortFrom(a.Unmap(), uint16(port)).String()) //nolint:gosec // port checked to be 1-65535
 		if err == nil {
+			if p.Usage != nil {
+				c = &counted{Conn: c, f: p.Usage.open(ig, host)}
+			}
 			return c, nil
 		}
 		errs = append(errs, err)
@@ -141,8 +146,8 @@ func (p *Proxy) dial(ctx context.Context, addrs []netip.Addr, port int) (net.Con
 	return nil, errors.Join(errs...)
 }
 
-func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, addrs []netip.Addr, port int) {
-	up, err := p.dial(r.Context(), addrs, port)
+func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, ig Igloo, host string, addrs []netip.Addr, port int) {
+	up, err := p.dial(r.Context(), ig, host, addrs, port)
 	if err != nil {
 		http.Error(w, "The destination did not answer.", http.StatusBadGateway)
 		return
@@ -179,7 +184,7 @@ func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, addrs []netip.Add
 	_ = down.Close()
 }
 
-func (p *Proxy) forward(w http.ResponseWriter, r *http.Request, addrs []netip.Addr, port int) {
+func (p *Proxy) forward(w http.ResponseWriter, r *http.Request, ig Igloo, host string, addrs []netip.Addr, port int) {
 	rp := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) { pr.Out.URL = pr.In.URL; pr.Out.Host = pr.In.Host },
 		Transport: &http.Transport{
@@ -187,7 +192,7 @@ func (p *Proxy) forward(w http.ResponseWriter, r *http.Request, addrs []netip.Ad
 			DisableKeepAlives:   true,
 			TLSHandshakeTimeout: dialTimeout,
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-				return p.dial(ctx, addrs, port)
+				return p.dial(ctx, ig, host, addrs, port)
 			},
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {

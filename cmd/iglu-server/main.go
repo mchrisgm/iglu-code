@@ -440,7 +440,18 @@ func run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents), Denied: egress.AuditDenied(auditLog)}
+		usage := &egress.Usage{}
+		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents), Denied: egress.AuditDenied(auditLog), Usage: usage}
+		flushUsage := usage.Flush(egress.WriteUsage(store.New(pool)))
+		go func() {
+			monitor.Every(ctx, "egress-usage", time.Minute, nil, flushUsage)
+			// shortcut: the last minute's counts on the way out, best effort: nothing waits for it, so the pool may close first and lose them.
+			last, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			if err := flushUsage(last); err != nil {
+				slog.Error("egress: the last usage flush failed", "error", err.Error())
+			}
+		}()
 		monitor.Register("egress")
 		go func() {
 			monitor.Up("egress", true)

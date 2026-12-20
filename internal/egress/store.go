@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
@@ -87,9 +89,36 @@ func AuditDenied(log *audit.Log) func(ctx context.Context, ig Igloo, host string
 		if ig.ID == "" {
 			e.TargetType = "network"
 		}
-		// shortcut: one audit row per refusal, written before the answer; a client retrying in a loop writes as fast as it retries. Row 2c aggregates.
+		// shortcut: one audit row per refusal, written before the answer; a client retrying in a loop writes as fast as it retries; rate-limit them if that floods the log.
 		if err := log.Write(context.WithoutCancel(ctx), e); err != nil {
 			slog.Error("egress: audit a refusal", "err", err)
 		}
+	}
+}
+
+// UsageKept is how long the per-minute egress counts are kept: a year of
+// metering (§14) and a month to compare it with.
+const UsageKept = 395 * 24 * time.Hour
+
+// WriteUsage stores a flush of counts and drops those past UsageKept.
+func WriteUsage(q *store.Queries) func(context.Context, []UsageRow) error {
+	return func(ctx context.Context, rows []UsageRow) error {
+		var p store.AddEgressUsageParams
+		for _, r := range rows {
+			var igloo, user pgtype.UUID
+			if igloo.Scan(r.Igloo) != nil || user.Scan(r.Owner) != nil {
+				continue // an igloo without an id is never allowed anything
+			}
+			p.IglooIds, p.UserIds, p.Hosts = append(p.IglooIds, igloo), append(p.UserIds, user), append(p.Hosts, r.Host)
+			p.Minutes = append(p.Minutes, pgtype.Timestamptz{Time: r.Minute, Valid: true})
+			p.Connections, p.BytesUp, p.BytesDown = append(p.Connections, r.Connections), append(p.BytesUp, r.BytesUp), append(p.BytesDown, r.BytesDown)
+		}
+		if err := q.AddEgressUsage(ctx, p); err != nil {
+			return fmt.Errorf("egress: store usage: %w", err)
+		}
+		if _, err := q.PurgeEgressUsage(ctx, pgtype.Timestamptz{Time: time.Now().Add(-UsageKept), Valid: true}); err != nil {
+			return fmt.Errorf("egress: purge usage: %w", err)
+		}
+		return nil
 	}
 }
