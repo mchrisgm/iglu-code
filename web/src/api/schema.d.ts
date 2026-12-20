@@ -1727,6 +1727,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/package-registries/{registry}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test a registry's connection.
+         * @description Needs `catalog.registries.manage`; no recent sign-in, because it changes
+         *     nothing. Iglu, the igloos' gateway, asks the registry's index for a known
+         *     address (pip `pip/`, npm `-/ping`, cargo `config.json`, …), without
+         *     credentials and without following redirects, trusting the system CAs
+         *     and the registry's CA bundle. Audited as `package_registry.test`.
+         */
+        post: operations["testPackageRegistry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/package-registries/{registry}": {
         parameters: {
             query?: never;
@@ -3603,6 +3627,32 @@ export interface components {
             /** @description One or more PEM certificates, at most 64 KB; nothing else, and never a key. */
             pem: string;
             notes?: string;
+        };
+        /** @description What test connection found (spec §9.1). */
+        RegistryTest: {
+            /** @description The address asked for. */
+            url: string;
+            /** @description The registry answered over HTTP. */
+            reachable: boolean;
+            /** @description The HTTP status, 0 when there was no answer. */
+            status: number;
+            latency_ms: number;
+            /** @description Why there was no answer; empty when there was one. */
+            error: string;
+            tls?: components["schemas"]["RegistryTLS"];
+        };
+        /** @description The registry's certificate, absent over plain http. */
+        RegistryTLS: {
+            version: string;
+            cipher: string;
+            subject: string;
+            issuer: string;
+            /** Format: date-time */
+            not_after: string;
+            /** @description The certificate chains to a system CA or the registry's CA bundle, for its host. */
+            verified: boolean;
+            /** @description Why it is not trusted; empty when it is. */
+            problem: string;
         };
         /** @description A package source igloos use through registry profiles (spec §9.1). */
         PackageRegistry: {
@@ -6312,6 +6362,31 @@ export interface operations {
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    testPackageRegistry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                registry: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the test found; a failed test is still a 200. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryTest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getPackageRegistry: {
