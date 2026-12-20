@@ -336,7 +336,9 @@ export interface paths {
          *     queued at once and answered with 202; provisioning, enrolment and the
          *     first clones follow in the background. 409 `name_taken` when the
          *     person already has an igloo of that name, `igloo_limit` or
-         *     `running_limit` at their count limits, `template_blocked`.
+         *     `running_limit` at their count limits, `template_blocked`. The
+         *     chosen `runtimes` must be among the choices' `languages`; the first
+         *     configure installs them.
          *     Repeating a request with the same `Idempotency-Key` returns the
          *     first answer; the same key with another body is refused.
          */
@@ -828,6 +830,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/patch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Install a running igloo's security updates.
+         * @description "Patch now" (spec §12.7): moves the igloo to `configuring` ("Installing
+         *     security updates") at once and answers 202. In the background the
+         *     agent refreshes the package lists and runs the security upgrade
+         *     through the egress proxy or the firm's apt mirror, then the igloo is
+         *     `running` again. The owner gets an `igloo.patched` notice naming the
+         *     packages that changed, or saying why the upgrade failed; a failed
+         *     upgrade leaves the igloo running. Only a running igloo is patched;
+         *     any other status is 409. Who may, and `Idempotency-Key`, as for start.
+         */
+        post: operations["patchIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/refresh-secrets": {
         parameters: {
             query?: never;
@@ -847,6 +876,44 @@ export interface paths {
          *     `Idempotency-Key`, as for start.
          */
         post: operations["refreshIglooSecrets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move an igloo to its template's newer version.
+         * @description "Move to new template" (spec §12.7): makes a new igloo, called
+         *     `name`, from the newest version of the igloo's template, with the
+         *     same description, settings and repository list, and answers 202 with
+         *     it. When it is first configured, Iglu copies `/home/dev/work` from
+         *     the old igloo to it as a tar stream through both agents (no
+         *     repository is cloned again), showing progress in its
+         *     `status_detail`. The owner gets an `igloo.moved` notice; once the
+         *     copy is done the new igloo carries `moved_from`, and the old igloo is
+         *     theirs to delete. A copy that fails leaves the new igloo running and
+         *     empty, and the old one as it was. A stopped or saved igloo moves too,
+         *     even one whose template is blocked past its grace period: Iglu starts
+         *     its container only for the copy (it shows `starting`) and stops it
+         *     again after. Only the owner may (403). 409 when the igloo is not
+         *     running, stopped or saved, already uses the newest version, or its
+         *     work folder is over `igloos.migrate_max_gb` (checked before anything
+         *     is made for a running igloo, and at the copy for every igloo), and
+         *     for the refusals of creating an igloo: its settings
+         *     are checked against the owner's entitlements as for a new igloo
+         *     (422). `Idempotency-Key` as for start.
+         */
+        post: operations["moveIgloo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1399,6 +1466,31 @@ export interface paths {
          *     running.
          */
         post: operations["streamWorkspaceLogs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/runtimes/{sha256}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An igloo's agent downloads a runtime artifact from the runtime store.
+         * @description Served only on the internal listener, like enrolment (spec §12.22:
+         *     the runtime store is served to igloos on the internal listener). The
+         *     agent sends its token as a bearer token, from its igloo's address;
+         *     anything else is a bare 403. Only artifacts of published versions
+         *     that are not blocked are served, by their SHA-256, which the agent
+         *     checks again after downloading.
+         */
+        get: operations["getRuntimeArtifact"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3585,6 +3677,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/runtimes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the runtime catalogue.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can see what `runtimes.allowed` chooses from. Every language
+         *     and tool version in the catalogue (spec §12.22), languages first in a
+         *     fixed order, newest version first within each, with how many igloos
+         *     have it installed. A version is offered to igloos once published and
+         *     while current or supported.
+         */
+        get: operations["listRuntimes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/runtimes/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a runtime version into the runtime store.
+         * @description Needs `settings.manage` and a sign-in from the last few minutes.
+         *     Downloads the artifact over HTTPS from a host in
+         *     `runtimes.download_hosts` (redirects included, at most five), checks
+         *     it against upstream's published SHA-256 and, where upstream signs
+         *     its releases, against upstream's signature, keeps it in the runtime
+         *     store (`runtimes.store_dir`) under that checksum and scans it with the
+         *     Iglu host's Trivy (spec §12.22). The version joins the catalogue
+         *     unpublished, with the scan; importing again replaces the artifact of
+         *     a version not yet published, and a published version is refused.
+         *     Audited as `runtime.import`, with a failed checksum or signature
+         *     audited as a failure. The download and scan run inside the request,
+         *     for up to 30 minutes and 2 GB, and 15 minutes.
+         */
+        post: operations["importRuntime"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/runtimes/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report which runtime versions igloos use.
+         * @description Needs `igloos.read_all` for any part of the organisation, and covers
+         *     the igloos of the owners that role reaches (spec §12.22, Admin →
+         *     Runtimes → Report): versions installed by group (an igloo counts in
+         *     each group its owner belongs to) and the igloos on deprecated or
+         *     blocked versions, blocked first. Upcoming end-of-life dates are in the
+         *     catalogue (`GET /api/admin/runtimes`).
+         */
+        get: operations["getRuntimeReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/runtimes/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check the upstream release indexes for new runtime versions.
+         * @description Needs `settings.manage`. Reads the release indexes of
+         *     python-build-standalone (with Python's release cycle), nodejs.org
+         *     (with Node's release schedule), go.dev, Adoptium and the Rust
+         *     distribution server, through the hosts in `runtimes.download_hosts`,
+         *     and lists the newest version of each supported line that the
+         *     catalogue does not have, with everything an import needs (spec
+         *     §12.22). An index that cannot be read is listed under `problems`
+         *     and the others still count. Nothing is changed. Builds are for
+         *     x86_64 Linux.
+         */
+        post: operations["checkRuntimeUpdates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/runtimes/{lang}/{version}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Publish, deprecate or block a runtime version.
+         * @description Needs `settings.manage` (the catalogue sits in Admin → Settings →
+         *     Languages, tools & code quality) and a sign-in from the last few minutes. Marking a version that is not yet published `current` or
+         *     `supported` publishes it (audited as `runtime.publish`); `blocked`
+         *     is audited as `runtime.block` and starts its grace period, counted
+         *     from the first time it was blocked (spec §12.22). Publishing needs
+         *     the import's vulnerability scan, with no fixable finding at or above
+         *     `templates.vuln_block_severity` (409 `not_scanned` or `vulnerable`). Until change
+         *     approval (spec §13.1) exists the change applies at once.
+         */
+        put: operations["setRuntimeStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/templates/{template}/versions/{version}/status": {
         parameters: {
             query?: never;
@@ -4496,6 +4724,122 @@ export interface components {
             settings: {
                 [key: string]: unknown;
             };
+            /**
+             * @description Language → version, from the choices' `languages` (spec §12.22).
+             *     Leave out for every language's default; an empty object installs
+             *     none. A version not offered is a violation (422).
+             */
+            runtimes?: {
+                [key: string]: string;
+            };
+        };
+        /** @description A language in the dialog's Languages picker (spec §12.22). */
+        LanguageChoice: {
+            /** @description The language or tool, such as python or ruff. */
+            lang: string;
+            /** @description The version picked first, from runtimes.defaults; absent for none. */
+            default?: string;
+            /** @description The versions the person may choose, newest first. */
+            versions: components["schemas"]["LanguageVersion"][];
+        };
+        LanguageVersion: {
+            version: string;
+            status: components["schemas"]["RuntimeStatus"];
+            /** Format: date */
+            eol_date?: string;
+        };
+        /** @enum {string} */
+        RuntimeStatus: "current" | "supported" | "deprecated" | "blocked";
+        /** @description One language or tool version in the runtime catalogue (spec §12.22). */
+        RuntimeVersion: {
+            /** @description The language or tool, such as python, node or ruff. */
+            lang: string;
+            /** @enum {string} */
+            kind: "language" | "tool";
+            version: string;
+            status: components["schemas"]["RuntimeStatus"];
+            /** @description Offered to igloos (while current or supported). An imported version is not, until someone publishes it. */
+            published: boolean;
+            /** Format: date-time */
+            published_at?: string;
+            /** Format: uuid */
+            published_by?: string;
+            /** @description Where the artifact is in the runtime store. */
+            artifact_ref: string;
+            /** @description The artifact's SHA-256, checked against upstream's published checksum at import. */
+            sha256: string;
+            /** @description Upstream signs this artifact and its signature checked out. */
+            signature_ok: boolean;
+            /**
+             * Format: date
+             * @description Upstream's end-of-life date, when known.
+             */
+            eol_date?: string;
+            notes: string;
+            /**
+             * Format: date-time
+             * @description When it was first blocked; its grace period counts from here. Absent unless blocked.
+             */
+            blocked_at?: string;
+            /** @description How many igloos have it installed. */
+            igloos: number;
+            /**
+             * Format: date-time
+             * @description When the artifact was scanned at import; absent for a version that never was.
+             */
+            scanned_at?: string;
+            vulnerabilities?: components["schemas"]["TemplateVulnerabilities"];
+        };
+        /** @description How many igloos of one group's members have a runtime version installed. */
+        RuntimeGroupUse: {
+            /** Format: uuid */
+            group_id: string;
+            group_name: string;
+            lang: string;
+            version: string;
+            igloos: number;
+        };
+        /** @description An igloo with a deprecated or blocked runtime version installed. */
+        RuntimeIglooAtRisk: {
+            /** Format: uuid */
+            igloo_id: string;
+            igloo_name: string;
+            /** Format: uuid */
+            owner_id: string;
+            owner_name: string;
+            lang: string;
+            version: string;
+            status: components["schemas"]["RuntimeStatus"];
+            /** Format: date */
+            eol_date?: string;
+            /**
+             * Format: date-time
+             * @description When the version was first blocked; its grace period counts from here.
+             */
+            blocked_at?: string;
+        };
+        /**
+         * @description A version an upstream index offers, ready to import as it is. It has
+         *     neither checksum where upstream publishes none (R from Posit): the
+         *     import then needs one from elsewhere, such as the firm's Artifactory.
+         */
+        AvailableRuntime: {
+            lang: string;
+            version: string;
+            url: string;
+            /** @description Upstream's published SHA-256 of the build. */
+            sha256?: string;
+            /** @description Upstream's published SHA-512, for languages that publish no SHA-256 (.NET). */
+            sha512?: string;
+            /** @description Upstream's signature, for languages that sign. */
+            signature_url?: string;
+            /**
+             * Format: date
+             * @description When upstream ends support for this line, when it says.
+             */
+            eol_date?: string;
+            /** @description Upstream's release notes. */
+            notes_url: string;
         };
         /** @enum {string} */
         TemplateStatus: "current" | "deprecated" | "blocked";
@@ -4590,6 +4934,8 @@ export interface components {
             };
         };
         IglooChoices: {
+            /** @description The languages and versions the person may give an igloo (spec §12.22), in catalogue order. */
+            languages: components["schemas"]["LanguageChoice"][];
             /**
              * @description The catalogue secrets the person may give an igloo, by name: the
              *     entries their `secrets.secret_names` patterns match (spec §12.10).
@@ -4752,6 +5098,11 @@ export interface components {
              * @description Its template version is blocked; when the grace period ends and it is saved and stopped (spec §12.7). Absent unless blocked.
              */
             template_blocked_until?: string;
+            /**
+             * Format: uuid
+             * @description The igloo whose work folder was copied into this one by "Move to new template" (spec §12.7), while that igloo still exists and once the copy is done; the Dashboard offers to delete it.
+             */
+            moved_from?: string;
             /** Format: date-time */
             created_at: string;
             /**
@@ -7381,6 +7732,41 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    patchIgloo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     refreshIglooSecrets: {
         parameters: {
             query?: never;
@@ -7400,6 +7786,48 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    moveIgloo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The new igloo's name, under the same rules as a new igloo's. */
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The new igloo, queued. */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -8242,6 +8670,32 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    getRuntimeArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sha256: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The artifact. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
         };
     };
     listIglooOrphans: {
@@ -11916,6 +12370,169 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listRuntimes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The catalogue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        runtimes: components["schemas"]["RuntimeVersion"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    importRuntime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description A language or tool, such as python or ruff. */
+                    lang: string;
+                    version: string;
+                    /** @description The artifact's HTTPS address. */
+                    url: string;
+                    /** @description Upstream's published SHA-256 of the artifact. Give this or sha512, not both. */
+                    sha256?: string;
+                    /** @description Upstream's published SHA-512 of the artifact, where it publishes no SHA-256 (.NET). */
+                    sha512?: string;
+                    /**
+                     * @description Upstream's OpenPGP signature, needed for languages whose
+                     *     releases are signed: Node.js (the release's
+                     *     SHASUMS256.txt.asc, which must list the artifact with this
+                     *     checksum), Java (Temurin's `.sig`) and Rust (the
+                     *     artifact's `.asc`). Checked against upstream's release
+                     *     keys, which ship with Iglu.
+                     */
+                    signature_url?: string;
+                    /** Format: date */
+                    eol_date?: string;
+                    notes?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The version as imported. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeVersion"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    getRuntimeReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        by_group: components["schemas"]["RuntimeGroupUse"][];
+                        at_risk: components["schemas"]["RuntimeIglooAtRisk"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    checkRuntimeUpdates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions upstream offers that the catalogue lacks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        available: components["schemas"]["AvailableRuntime"][];
+                        problems: {
+                            lang: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setRuntimeStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lang: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    status: components["schemas"]["RuntimeStatus"];
+                };
+            };
+        };
+        responses: {
+            /** @description The version as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeVersion"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     setTemplateStatus: {

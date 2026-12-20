@@ -53,6 +53,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/reminders"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
@@ -642,13 +643,24 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			if err := registerMockTemplate(ctx, pool); err != nil {
 				return err
 			}
+			if err := seedMockRuntimes(ctx, pool); err != nil {
+				return err
+			}
 		}
 		// Igloos enrol and fetch credentials on the internal listener (spec §12.3).
 		internal, err := listenInternal(ctx, pool, cfg.keys, cfg.mock, iglooNet.Internal)
 		if err != nil {
 			return err
 		}
-		_, internalHandler := internalapi.New(iglooRecords)
+		internalSrv, internalHandler := internalapi.New(iglooRecords)
+		runtimeStore := runtimes.New(pool)
+		internalSrv.Artifact = func(ctx context.Context, sha256 string) (string, error) {
+			var dir string
+			if err := config.Decode("runtimes.store_dir", &dir); err != nil {
+				return "", err
+			}
+			return runtimeStore.Artifact(ctx, dir, sha256)
+		}
 		go func() {
 			if err := serve(ctx, internal, internalHandler); err != nil {
 				slog.Error("the internal listener stopped", "event", "server.internal_listener_stopped", "error", err.Error())
@@ -839,8 +851,13 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return string(held["hosting.enabled"].Value) == "true"
 	}
+	catalogue := runtimes.New(pool)
+	catalogue.Scanner = scanRuntime
 	if cfg.mock {
 		workspaces.Upstream = workspace.Mock
+		if err := mockRuntimeImports(ctx, config, catalogue); err != nil {
+			return err
+		}
 	}
 	exporter := &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
 		Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,
@@ -905,6 +922,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		SecretsCatalog:  secrets.NewCatalog(pool),
 		PersonalSecrets: secrets.NewPersonal(pool, cfg.keys),
 		Profiles:        packages.NewProfiles(pool),
+		Runtimes:        catalogue,
 		Overrides:       overrides.New(pool),
 		Changes:         changeRequests,
 		AccessRequests:  requests,

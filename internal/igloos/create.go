@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -27,6 +28,12 @@ type NewIgloo struct {
 	Template    string
 	Repos       []RepoRef
 	Settings    map[string]json.RawMessage
+	// MovedFrom is the igloo whose work folder the new one copies once it is
+	// configured ("Move to new template", spec §12.7); empty for none.
+	MovedFrom string
+	// Runtimes are the language versions chosen in the dialog, which the
+	// first configure installs (spec §12.22).
+	Runtimes map[string]runtimes.Choice
 	// MaxIgloos and MaxRunning are the owner's count limits.
 	MaxIgloos, MaxRunning int
 }
@@ -67,7 +74,16 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		return Igloo{}, err
 	}
 	for _, ref := range n.Repos {
+		if n.MovedFrom != "" {
+			break // the repositories come with the work folder, not by cloning
+		}
 		if _, err := s.cloneRequest(ctx, owner, ref); err != nil {
+			return Igloo{}, err
+		}
+	}
+	var movedFrom pgtype.UUID
+	if n.MovedFrom != "" {
+		if err := movedFrom.Scan(n.MovedFrom); err != nil {
 			return Igloo{}, err
 		}
 	}
@@ -76,6 +92,13 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		return Igloo{}, err
 	}
 	refs, err := json.Marshal(append([]RepoRef{}, n.Repos...))
+	if err != nil {
+		return Igloo{}, err
+	}
+	if n.Runtimes == nil {
+		n.Runtimes = map[string]runtimes.Choice{}
+	}
+	chosen, err := json.Marshal(n.Runtimes)
 	if err != nil {
 		return Igloo{}, err
 	}
@@ -96,7 +119,7 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		}
 		id, err := q.InsertIgloo(ctx, store.InsertIglooParams{
 			OwnerID: owner, Name: n.Name, Description: n.Description, TemplateID: template.ID,
-			TemplateVersion: template.Version, SettingsJson: settings, RepoRefsJson: refs,
+			TemplateVersion: template.Version, SettingsJson: settings, RepoRefsJson: refs, MovedFrom: movedFrom, RuntimesJson: chosen,
 		})
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" { // igloos_owner_name
@@ -109,7 +132,10 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 			return err
 		}
 		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.create", "igloo", id.String(), audit.Success
-		by.Details = map[string]any{"name": n.Name, "template": template.ID, "version": template.Version, "repos": len(n.Repos)}
+		by.Details = map[string]any{"name": n.Name, "template": template.ID, "version": template.Version, "repos": len(n.Repos), "runtimes": n.Runtimes}
+		if n.MovedFrom != "" {
+			by.Details["moved_from"] = n.MovedFrom
+		}
 		return s.audit.Record(ctx, tx, by)
 	})
 	if err != nil {

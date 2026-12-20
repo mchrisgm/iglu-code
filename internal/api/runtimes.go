@@ -1,0 +1,286 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"time"
+
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/runtimes"
+)
+
+// ListRuntimes lists the runtime catalogue (spec §12.22).
+func (s *Server) ListRuntimes(ctx context.Context, _ ListRuntimesRequestObject) (ListRuntimesResponseObject, error) {
+	out := ListRuntimes200JSONResponse{Runtimes: []RuntimeVersion{}}
+	if s.runtimes == nil {
+		return out, nil
+	}
+	all, err := s.runtimes.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range all {
+		out.Runtimes = append(out.Runtimes, runtimeRow(r))
+	}
+	return out, nil
+}
+
+// SetRuntimeStatus publishes, deprecates or blocks a runtime version.
+func (s *Server) SetRuntimeStatus(ctx context.Context, request SetRuntimeStatusRequestObject) (SetRuntimeStatusResponseObject, error) {
+	if s.runtimes == nil {
+		return refused{status: http.StatusNotFound, body: Error{Error: "not_found", Message: "Iglu has no runtime catalogue."}}, nil
+	}
+	session, _ := currentSession(ctx)
+	status := string(request.Body.Status)
+	if no, err := s.publishable(ctx, request.Lang, request.Version, status); err != nil || no != nil {
+		if no != nil {
+			return refused{status: http.StatusConflict, body: Error{Error: no.Code, Message: no.Message}}, nil
+		}
+		return nil, err
+	}
+	change, err := s.runtimes.SetStatus(ctx, request.Lang, request.Version, status, session.UserID)
+	var no *runtimes.Refusal
+	if errors.As(err, &no) {
+		code := http.StatusNotFound
+		if no.Code == "invalid" {
+			code = http.StatusUnprocessableEntity
+		}
+		return refused{status: code, body: Error{Error: no.Code, Message: no.Message}}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	action := "runtime.status"
+	switch {
+	case change.Published:
+		action = "runtime.publish"
+	case status == "blocked" && change.Was != "blocked":
+		action = "runtime.block"
+	}
+	s.record(ctx, audit.Event{Action: action, TargetType: "runtime", TargetID: request.Lang + " " + request.Version,
+		Outcome: audit.Success, Details: map[string]any{"from": change.Was, "status": status}})
+	row, err := s.runtimeVersion(ctx, request.Lang, request.Version)
+	if err != nil {
+		return nil, err
+	}
+	return SetRuntimeStatus200JSONResponse(row), nil
+}
+
+// ImportRuntime downloads a runtime version into the runtime store,
+// checked against its published checksum, unpublished (spec §12.22).
+func (s *Server) ImportRuntime(ctx context.Context, request ImportRuntimeRequestObject) (ImportRuntimeResponseObject, error) {
+	if s.runtimes == nil {
+		return refused{status: http.StatusNotFound, body: Error{Error: "not_found", Message: "Iglu has no runtime catalogue."}}, nil
+	}
+	b := request.Body
+	var src runtimes.Source
+	if err := s.settings.Decode("runtimes.store_dir", &src.Dir); err != nil {
+		return nil, err
+	}
+	if err := s.settings.Decode("runtimes.download_hosts", &src.Hosts); err != nil {
+		return nil, err
+	}
+	in := runtimes.Import{Lang: b.Lang, Version: b.Version, URL: b.Url}
+	if b.Sha256 != nil {
+		in.SHA256 = *b.Sha256
+	}
+	if b.Sha512 != nil {
+		in.SHA512 = *b.Sha512
+	}
+	if b.EolDate != nil {
+		in.EOL = &b.EolDate.Time
+	}
+	if b.SignatureUrl != nil {
+		in.SignatureURL = *b.SignatureUrl
+	}
+	if b.Notes != nil {
+		in.Notes = *b.Notes
+	}
+	target := b.Lang + " " + b.Version
+	_, err := s.runtimes.Import(ctx, in, src)
+	var no *runtimes.Refusal
+	if errors.As(err, &no) {
+		if no.Code == "checksum_mismatch" || no.Code == "signature_invalid" {
+			s.record(ctx, audit.Event{Action: "runtime.import", TargetType: "runtime", TargetID: target, Outcome: audit.Failure,
+				Details: map[string]any{"url": b.Url, "sha256": in.SHA256, "sha512": in.SHA512, "reason": no.Message}})
+		}
+		code := http.StatusUnprocessableEntity
+		switch no.Code {
+		case "no_store", "published", "no_scanner":
+			code = http.StatusConflict
+		case "download_failed", "scan_failed":
+			code = http.StatusBadGateway
+		}
+		return refused{status: code, body: Error{Error: no.Code, Message: no.Message}}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	row, err := s.runtimeVersion(ctx, b.Lang, b.Version)
+	if err != nil {
+		return nil, err
+	}
+	s.record(ctx, audit.Event{Action: "runtime.import", TargetType: "runtime", TargetID: target, Outcome: audit.Success,
+		Details: map[string]any{"url": b.Url, "sha256": row.Sha256, "signature_ok": row.SignatureOk}})
+	return ImportRuntime200JSONResponse(row), nil
+}
+
+// CheckRuntimeUpdates lists the versions upstream release indexes offer
+// that the catalogue lacks (spec §12.22).
+func (s *Server) CheckRuntimeUpdates(ctx context.Context, _ CheckRuntimeUpdatesRequestObject) (CheckRuntimeUpdatesResponseObject, error) {
+	if s.runtimes == nil {
+		return refused{status: http.StatusNotFound, body: Error{Error: "not_found", Message: "Iglu has no runtime catalogue."}}, nil
+	}
+	var src runtimes.Source
+	if err := s.settings.Decode("runtimes.download_hosts", &src.Hosts); err != nil {
+		return nil, err
+	}
+	found, problems, err := s.runtimes.CheckForUpdates(ctx, src, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	out := CheckRuntimeUpdates200JSONResponse{Available: make([]AvailableRuntime, len(found)), Problems: []struct {
+		Lang    string `json:"lang"`
+		Message string `json:"message"`
+	}{}}
+	for i, a := range found {
+		row := AvailableRuntime{Lang: a.Lang, Version: a.Version, Url: a.URL, NotesUrl: a.NotesURL}
+		if a.SHA256 != "" {
+			row.Sha256 = &a.SHA256
+		}
+		if a.SHA512 != "" {
+			row.Sha512 = &a.SHA512
+		}
+		if a.SignatureURL != "" {
+			row.SignatureUrl = &a.SignatureURL
+		}
+		if a.EOL != nil {
+			row.EolDate = &openapi_types.Date{Time: *a.EOL}
+		}
+		out.Available[i] = row
+	}
+	for _, p := range problems {
+		out.Problems = append(out.Problems, struct {
+			Lang    string `json:"lang"`
+			Message string `json:"message"`
+		}{p.Lang, p.Message})
+	}
+	return out, nil
+}
+
+// publishable refuses to publish a version (move an unpublished one to
+// current or supported) without a clean import scan: none, or one with a
+// fixable finding at templates.vuln_block_severity or worse.
+func (s *Server) publishable(ctx context.Context, lang, version, status string) (*runtimes.Refusal, error) {
+	if status != "current" && status != "supported" {
+		return nil, nil
+	}
+	all, err := s.runtimes.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range all {
+		if r.Lang != lang || r.Version != version || r.PublishedAt.Valid {
+			continue
+		}
+		var scan igloos.ScanSummary
+		if !r.ScannedAt.Valid || json.Unmarshal(r.ScanJson, &scan) != nil {
+			return &runtimes.Refusal{Code: "not_scanned", Message: lang + " " + version + " has no vulnerability scan; import it again to scan it."}, nil
+		}
+		threshold := "critical"
+		if err := s.settings.Decode("templates.vuln_block_severity", &threshold); err != nil {
+			return nil, err
+		}
+		if scan.OverThreshold(threshold) {
+			return &runtimes.Refusal{Code: "vulnerable", Message: lang + " " + version + "'s scan has fixable findings at " + threshold + " severity or worse, so it is not published."}, nil
+		}
+	}
+	return nil, nil
+}
+
+func (s *Server) runtimeVersion(ctx context.Context, lang, version string) (RuntimeVersion, error) {
+	all, err := s.runtimes.List(ctx)
+	if err != nil {
+		return RuntimeVersion{}, err
+	}
+	for _, r := range all {
+		if r.Lang == lang && r.Version == version {
+			return runtimeRow(r), nil
+		}
+	}
+	return RuntimeVersion{}, errors.New("api: the runtime version went away")
+}
+
+func runtimeRow(r runtimes.Runtime) RuntimeVersion {
+	row := RuntimeVersion{Lang: r.Lang, Kind: RuntimeVersionKind(runtimes.Kind(r.Lang)), Version: r.Version, Status: RuntimeStatus(r.Status),
+		Published: r.PublishedAt.Valid, ArtifactRef: r.ArtifactRef, Sha256: r.Sha256, SignatureOk: r.SignatureOk, Notes: r.Notes, Igloos: int(r.Igloos)}
+	if r.PublishedAt.Valid {
+		row.PublishedAt = &r.PublishedAt.Time
+	}
+	if r.PublishedBy.Valid {
+		id := openapi_types.UUID(r.PublishedBy.Bytes)
+		row.PublishedBy = &id
+	}
+	if r.EolDate.Valid {
+		row.EolDate = &openapi_types.Date{Time: r.EolDate.Time}
+	}
+	if r.BlockedAt.Valid {
+		row.BlockedAt = &r.BlockedAt.Time
+	}
+	var scan igloos.ScanSummary
+	// A summary that cannot be read is shown as no scan; the import wrote it.
+	if r.ScannedAt.Valid && json.Unmarshal(r.ScanJson, &scan) == nil {
+		row.ScannedAt = &r.ScannedAt.Time
+		row.Vulnerabilities = vulnerabilities(scan)
+	}
+	return row
+}
+
+func (r refused) VisitSetRuntimeStatusResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r refused) VisitImportRuntimeResponse(w http.ResponseWriter) error       { return r.write(w) }
+func (r refused) VisitCheckRuntimeUpdatesResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// GetRuntimeReport reports which runtime versions the igloos the caller's
+// igloos.read_all reaches have installed (spec §12.22).
+func (s *Server) GetRuntimeReport(ctx context.Context, _ GetRuntimeReportRequestObject) (GetRuntimeReportResponseObject, error) {
+	out := GetRuntimeReport200JSONResponse{ByGroup: []RuntimeGroupUse{}, AtRisk: []RuntimeIglooAtRisk{}}
+	if s.runtimes == nil {
+		return out, nil
+	}
+	me, _ := currentSession(ctx)
+	held, err := s.roles.Effective(ctx, me.UserID, me.Admin())
+	if err != nil {
+		return nil, err
+	}
+	var reach runtimes.Reach
+	var scopes []roles.Scope
+	reach.Everywhere, reach.CostCentres, scopes = held.Reach("igloos.read_all")
+	if reach.Groups, err = s.roles.GroupsIn(ctx, scopes); err != nil {
+		return nil, err
+	}
+	report, err := s.runtimes.Report(ctx, reach)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range report.ByGroup {
+		out.ByGroup = append(out.ByGroup, RuntimeGroupUse{GroupId: g.GroupID.Bytes, GroupName: g.GroupName, Lang: g.Lang, Version: g.Version, Igloos: int(g.Igloos)})
+	}
+	for _, a := range report.AtRisk {
+		row := RuntimeIglooAtRisk{IglooId: a.IglooID.Bytes, IglooName: a.IglooName, OwnerId: a.OwnerID.Bytes, OwnerName: a.OwnerName,
+			Lang: a.Lang, Version: a.Version, Status: RuntimeStatus(a.Status)}
+		if a.EolDate.Valid {
+			row.EolDate = &openapi_types.Date{Time: a.EolDate.Time}
+		}
+		if a.BlockedAt.Valid {
+			row.BlockedAt = &a.BlockedAt.Time
+		}
+		out.AtRisk = append(out.AtRisk, row)
+	}
+	return out, nil
+}

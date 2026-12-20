@@ -46,6 +46,12 @@ type Server struct {
 	Git Git
 	// Journal reads the journal for GET /logs/stream.
 	Journal Journal
+	// Patch is how the security upgrade runs.
+	Patch Patcher
+	// Work is the folder "Move to new template" carries across.
+	Work Work
+	// Runtimes installs language versions from the runtime store.
+	Runtimes Runtimes
 	// ProcRoot and CgroupRoot are where /proc and the container's cgroup
 	// are mounted ("/proc" and "/sys/fs/cgroup" when empty; tests set them).
 	ProcRoot, CgroupRoot string
@@ -71,6 +77,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /clone", s.clone)
 	mux.HandleFunc("GET /disk-usage", s.diskUsage)
 	mux.HandleFunc("GET /logs/stream", s.logStream)
+	mux.HandleFunc("POST /patch", s.patch)
+	mux.HandleFunc("POST /runtimes/apply", s.applyRuntimes)
+	mux.HandleFunc("GET /work-archive", s.archive)
+	mux.HandleFunc("POST /work-archive", s.restore)
 	mux.HandleFunc("GET /stats/stream", s.statsStream)
 	mux.HandleFunc("GET /ps", s.ps)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
