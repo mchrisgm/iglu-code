@@ -54,6 +54,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
+	"github.com/mchrisgm/iglu-code/internal/status"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/webui"
 	"github.com/mchrisgm/iglu-code/internal/workers"
@@ -354,6 +355,39 @@ func metricsState(records *igloos.Service, monitor *workers.Monitor, checks map[
 		}
 		return state, nil
 	}
+}
+
+// statusPage reads what the status page shows (spec §19.6): the readiness
+// checks, the workers, the compute nodes, external error rates and admins'
+// overrides.
+func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api.Check, overrides *status.Store) *status.Page {
+	src := status.Sources{
+		Checks: func(ctx context.Context) map[string]error { return api.RunChecks(ctx, checks) },
+		Workers: func() []status.Worker {
+			now := time.Now()
+			var out []status.Worker
+			for _, w := range monitor.List() {
+				out = append(out, status.Worker{Name: w.Name, State: w.State(now)})
+			}
+			return out
+		},
+		Overrides: overrides.Overrides,
+		External:  metrics.External,
+	}
+	if pve != nil {
+		src.Nodes = func(ctx context.Context) ([]status.Node, error) {
+			found, err := pve.Resources(ctx, "node")
+			if err != nil {
+				return nil, err
+			}
+			out := make([]status.Node, len(found))
+			for i, n := range found {
+				out[i] = status.Node{Name: n.Node, Online: n.Status == "online"}
+			}
+			return out, nil
+		}
+	}
+	return status.New(src)
 }
 
 // liveSampler reads what the live operations console shows (spec §19.5):
@@ -777,7 +811,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	if cfg.mock {
 		workspaces.Upstream = workspace.Mock
 	}
+	statusStore := status.NewStore(pool)
 	app := api.New(api.Config{
+		Status:         statusPage(pve, monitor, checks, statusStore),
+		StatusStore:    statusStore,
 		Checks:         checks,
 		Workers:        monitor,
 		Metrics:        metrics.New(metricsState(iglooRecords, monitor, checks)).Handler(),

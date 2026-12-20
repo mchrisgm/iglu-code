@@ -681,6 +681,22 @@ spec §13.1).
 | `one` | `boolean` | no | Primary key, always `true`. |
 | `bootstrap_ended_at` | `timestamptz` | no | When a second person could first approve. |
 
+## Status page
+
+### `status_overrides`
+
+An admin's state for one component of the status page (migration `00201`, spec
+§19.6). Only rows that have not ended count.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `component` | `text` | no | Primary key: `sign-in`, `egress`, `node-2` and so on. |
+| `state` | `text` | no | `operational`, `degraded`, `outage` or `maintenance`. |
+| `message` | `text` | no | Plain text, at most 280 characters, shown to everyone who sees the page. |
+| `expires_at` | `timestamptz` | yes | When the override ends by itself; null means until cleared. |
+| `set_by` | `uuid` | yes | The admin, `users(id)`; null once they are deleted. |
+| `set_at` | `timestamptz` | no | When it was set. |
+
 ## Internal
 
 ### `first_start_imports`

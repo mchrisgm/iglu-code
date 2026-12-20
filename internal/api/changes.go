@@ -160,6 +160,8 @@ var ungoverned = map[string]string{
 	"TestPackageRegistry": "tries a registry's connection; it changes nothing",
 	"SetGroupOwners":      "owners manage members, which access reviews cover (§13.1)",
 	"SendIglooMessage":    "a notice to an igloo's owner; it changes no setting or access",
+	"SetStatusOverride":   "what the status page shows; it changes no setting or access",
+	"ClearStatusOverride": "what the status page shows; it changes no setting or access",
 
 	"ApproveChangeRequest":  "the approval itself",
 	"RejectChangeRequest":   "the approval itself",

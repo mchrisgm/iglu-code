@@ -11,6 +11,11 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Status page (§19.6): `/status` and `/status.json` show whether each part of Iglu is
+  working, worked out from the readiness checks, background workers, error rates and
+  compute nodes, without names or addresses. Open to the LAN unless
+  `status.public_on_lan` is off. People with `status.manage` can set a component's state
+  by hand with a short message.
 - Change approval (§13.1): changes to policies, roles, role assignments, group
   parents and links, overrides, settings marked for it and the catalogues now wait
   as change requests until another approver approves them, with a reason, and

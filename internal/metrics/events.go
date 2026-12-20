@@ -129,3 +129,15 @@ series:
 	}
 	return total
 }
+
+// External returns, per external system, the requests Iglu sent it and how
+// many failed, counted since the process started. The status page works
+// error rates out from it (spec §19.6).
+func External() (errors, requests map[string]float64) {
+	errors, requests = map[string]float64{}, map[string]float64{}
+	for _, system := range []string{Entra, Graph, GitHub, AzureDevOps, Proxmox} {
+		errors[system] = Sum(externalErrors, "system", system)
+		requests[system] = Sum(externalDuration, "system", system)
+	}
+	return errors, requests
+}

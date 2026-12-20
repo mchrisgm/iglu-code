@@ -94,6 +94,8 @@ var adminOperations = map[string]roles.Permission{
 	"ListOverrides":             "policies.read",
 	"GetOverride":               "policies.read",
 	"PutOverride":               "policies.propose",
+	"SetStatusOverride":         "status.manage",
+	"ClearStatusOverride":       "status.manage",
 	"DeleteOverride":            "policies.propose",
 	"SetGroupValue":             "policies.propose",
 

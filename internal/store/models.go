@@ -436,6 +436,15 @@ type SettingCeiling struct {
 	ChangeRequestID pgtype.UUID
 }
 
+type StatusOverride struct {
+	Component string
+	State     string
+	Message   string
+	ExpiresAt pgtype.Timestamptz
+	SetBy     pgtype.UUID
+	SetAt     pgtype.Timestamptz
+}
+
 type Template struct {
 	ID                  string
 	Version             string

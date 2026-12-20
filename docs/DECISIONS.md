@@ -4754,6 +4754,42 @@ Slice 7b, on top of D-201.
   half-read.
 - The relay, the reason per session, the audit and the owner's notice come in 26e2.
 
+## D-321: the status page's states and who sees it (§19.6)
+
+- **Row 27 has three slices.** 27a: component states, `/status`, `/status.json`,
+  `status.public_on_lan` and admin overrides. 27b: incidents and scheduled maintenance
+  with 90 days of history and uptime. 27c: the Atom feed, the static export, `iglu-admin
+  status post`, and the header dot and banner.
+- **One fixed table maps signals to components** (`internal/status`): readiness checks
+  that take a component down, workers whose silence or failure degrades it, external
+  systems whose error rate degrades it, and whether it runs on the compute nodes. The
+  database down takes everything down. The egress proxy not listening takes Egress and
+  Package downloads down. Data access and backups have no signals until their rows land;
+  their workers join the table then.
+- **Error rate**: at least 3 failed requests and at least 25% of requests to a system
+  over 5 minutes, from the `iglu_external_*` counters the process already keeps.
+- **Nodes are "Compute node N"**, numbered by sorted Proxmox node name. The name never
+  leaves the package. All nodes offline is an outage of Workspaces and Hosting; some
+  offline degrades them.
+- **The worst component is the page's state**, ranking operational < maintenance <
+  degraded < outage.
+- **Worked out at most every 15 seconds** and served from memory in between, because the
+  page is open without signing in and working it out runs every readiness check. An
+  override clears the cache so it shows at once.
+- **`/status` is rendered by the server** (html/template, no JavaScript), not by the
+  app: it must work when the app's bundle cannot load, and the same page becomes the
+  static export in 27c. Its stylesheet copies the design tokens it uses, and a test keeps
+  each copy equal to `web/src/styles/tokens.css`. The inline style is allowed by its
+  SHA-256 in that response's Content-Security-Policy; nothing else in the policy changes.
+- **`status.public_on_lan` unreadable means closed**: the page is then for signed-in
+  people only. Signed-in people always see it.
+- **Overrides** (`status_overrides`, migration 00201): `PUT` and `DELETE
+  /api/admin/status/components/{component}/override` with `status.manage`, a state,
+  a plain-text message of at most 280 characters (one line, public), and an optional
+  future end. Only components the page currently shows can be overridden. Audited;
+  not change requests, because they change what the page says, not anyone's access.
+  `DELETE` is added to the spec's `PUT` so clearing is explicit.
+
 ## D-400: template versions, slices and the status API (§12.7)
 
 Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1

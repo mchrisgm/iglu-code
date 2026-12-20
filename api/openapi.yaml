@@ -72,6 +72,46 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /status:
+    get:
+      operationId: getStatusPage
+      summary: The status page. Whether Iglu is working, component by component.
+      description: |
+        Open to anyone on the LAN while `status.public_on_lan` is on (the
+        default); otherwise only to signed-in people (401). It names only
+        components and numbered compute nodes, never people, igloos or
+        addresses (spec §19.6). Worked out at most every 15 seconds.
+      tags: [health]
+      security: []
+      responses:
+        "200":
+          description: The page.
+          content:
+            text/html:
+              schema:
+                type: string
+        "401":
+          description: The page is for signed-in people only.
+          content:
+            text/html:
+              schema:
+                type: string
+  /status.json:
+    get:
+      operationId: getStatus
+      summary: The status page as JSON, for the firm's monitoring.
+      description: Open to the same callers as `/status`.
+      tags: [health]
+      security: []
+      responses:
+        "200":
+          description: The state of Iglu and of each component.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusPage"
+        "401":
+          $ref: "#/components/responses/Error"
   /auth/providers:
     get:
       operationId: getAuthProviders
@@ -5341,6 +5381,54 @@ paths:
                       $ref: "#/components/schemas/MockPerson"
         "404":
           $ref: "#/components/responses/Error"
+  /api/admin/status/components/{component}/override:
+    put:
+      operationId: setStatusOverride
+      summary: Set a component's state on the status page by hand.
+      description: |
+        Needs `status.manage` and a sign-in from the last few minutes. The
+        state and message show on the page until `expires_at`, or until the
+        override is cleared. The message is public: no names, igloos or
+        addresses. 404 `not_found` for a component that does not exist.
+        Audited as `status.override_set`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/StatusComponent"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StatusOverride"
+      responses:
+        "204":
+          description: The override is in force.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: clearStatusOverride
+      summary: Go back to the worked-out state for a component.
+      description: |
+        Needs `status.manage` and a sign-in from the last few minutes.
+        Audited as `status.override_cleared`. 404 when no override is set.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/StatusComponent"
+      responses:
+        "204":
+          description: The override is gone.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
 components:
   securitySchemes:
     session:
@@ -5351,6 +5439,14 @@ components:
         The server-side session (spec §4). Requests that change something must
         also carry an `Origin` header naming this server, and JSON bodies.
   parameters:
+    StatusComponent:
+      name: component
+      in: path
+      required: true
+      description: A component's id, such as `egress` or `node-2`.
+      schema:
+        type: string
+        pattern: "^[a-z0-9-]{1,40}$"
     ChangeReason:
       name: Iglu-Change-Reason
       in: header
@@ -8065,6 +8161,47 @@ components:
         status:
           type: string
           enum: [ok]
+    StatusState:
+      type: string
+      enum: [operational, degraded, outage, maintenance]
+    StatusPage:
+      type: object
+      required: [status, updated_at, components]
+      properties:
+        status:
+          $ref: "#/components/schemas/StatusState"
+        updated_at:
+          type: string
+          format: date-time
+        components:
+          type: array
+          items:
+            type: object
+            required: [id, name, state]
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+              state:
+                $ref: "#/components/schemas/StatusState"
+              message:
+                type: string
+                description: An admin's note, set with an override.
+    StatusOverride:
+      type: object
+      required: [state]
+      properties:
+        state:
+          $ref: "#/components/schemas/StatusState"
+        message:
+          type: string
+          maxLength: 280
+          description: Plain text shown on the page beside the component.
+        expires_at:
+          type: string
+          format: date-time
+          description: When the override ends by itself. Must be in the future.
     Readiness:
       type: object
       required: [status, checks]

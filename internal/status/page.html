@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Iglu status</title>
+<style>{{.CSS}}</style>
+</head>
+<body>
+<main class="status" data-tour="status-page">
+  <header class="status__head">
+    <svg class="status__logo" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 25a13 13 0 0 1 26 0z"/><path d="M5.2 18h21.6M9.6 12.6h12.8M16 12.6V18M10 18v7M22 18v7"/><path d="M13 25v-2.5a3 3 0 0 1 6 0V25"/></svg>
+    <h1>Iglu status</h1>
+  </header>
+{{- if .SignedOut}}
+  <p class="status__summary" data-tour="status-summary">The status page is for signed-in people. <a href="/">Sign in to Iglu</a>, then come back.</p>
+{{- else}}
+  <p class="status__summary status__summary--{{.Status.State}}" data-tour="status-summary" role="status">{{summary .Status.State}}</p>
+  <ul class="status__list" aria-label="Components" data-tour="status-components">
+{{- range .Status.Components}}
+    <li class="status__row">
+      <span class="status__name">{{.Name}}</span>
+      <span class="badge badge--{{.State}}"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="{{icon .State}}"/></svg>{{word .State}}</span>
+{{- if .Message}}
+      <p class="status__message">{{.Message}}</p>
+{{- end}}
+    </li>
+{{- end}}
+  </ul>
+  <p class="status__foot">Checked <time datetime="{{.Status.UpdatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.Status.UpdatedAt.Format "2 Jan 2006, 15:04 MST"}}</time>. For monitoring, read <a href="/status.json">status.json</a>.</p>
+{{- end}}
+</main>
+</body>
+</html>

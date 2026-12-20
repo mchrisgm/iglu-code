@@ -780,6 +780,30 @@ func (e SourceProvider) Valid() bool {
 	}
 }
 
+// Defines values for StatusState.
+const (
+	Degraded    StatusState = "degraded"
+	Maintenance StatusState = "maintenance"
+	Operational StatusState = "operational"
+	Outage      StatusState = "outage"
+)
+
+// Valid indicates whether the value is a known member of the StatusState enum.
+func (e StatusState) Valid() bool {
+	switch e {
+	case Degraded:
+		return true
+	case Maintenance:
+		return true
+	case Operational:
+		return true
+	case Outage:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TemplateChoiceStatus.
 const (
 	TemplateChoiceStatusBlocked    TemplateChoiceStatus = "blocked"
@@ -2797,6 +2821,33 @@ type SeverityCounts struct {
 // SourceProvider defines model for SourceProvider.
 type SourceProvider string
 
+// StatusOverride defines model for StatusOverride.
+type StatusOverride struct {
+	// ExpiresAt When the override ends by itself. Must be in the future.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// Message Plain text shown on the page beside the component.
+	Message *string     `json:"message,omitempty"`
+	State   StatusState `json:"state"`
+}
+
+// StatusPage defines model for StatusPage.
+type StatusPage struct {
+	Components []struct {
+		Id string `json:"id"`
+
+		// Message An admin's note, set with an override.
+		Message *string     `json:"message,omitempty"`
+		Name    string      `json:"name"`
+		State   StatusState `json:"state"`
+	} `json:"components"`
+	Status    StatusState `json:"status"`
+	UpdatedAt time.Time   `json:"updated_at"`
+}
+
+// StatusState defines model for StatusState.
+type StatusState string
+
 // SystemCheck defines model for SystemCheck.
 type SystemCheck struct {
 	// Error Why it fails; empty when it works.
@@ -3005,6 +3056,9 @@ type SavePointName = string
 
 // SettingKey defines model for SettingKey.
 type SettingKey = string
+
+// StatusComponent defines model for StatusComponent.
+type StatusComponent = string
 
 // ChangeProposed defines model for ChangeProposed.
 type ChangeProposed struct {
@@ -4156,6 +4210,9 @@ type ChangeSettingsJSONRequestBody ChangeSettingsJSONBody
 // SetGroupValueJSONRequestBody defines body for SetGroupValue for application/json ContentType.
 type SetGroupValueJSONRequestBody SetGroupValueJSONBody
 
+// SetStatusOverrideJSONRequestBody defines body for SetStatusOverride for application/json ContentType.
+type SetStatusOverrideJSONRequestBody = StatusOverride
+
 // SetTemplateStatusJSONRequestBody defines body for SetTemplateStatus for application/json ContentType.
 type SetTemplateStatusJSONRequestBody SetTemplateStatusJSONBody
 
@@ -4482,6 +4539,12 @@ type ServerInterface interface {
 	// GetSettingUsage The groups that set a policy field, and whom each value reaches.
 	// (GET /api/admin/settings/{key}/usage)
 	GetSettingUsage(w http.ResponseWriter, r *http.Request, key SettingKey)
+	// ClearStatusOverride Go back to the worked-out state for a component.
+	// (DELETE /api/admin/status/components/{component}/override)
+	ClearStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponent)
+	// SetStatusOverride Set a component's state on the status page by hand.
+	// (PUT /api/admin/status/components/{component}/override)
+	SetStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponent)
 	// GetSystemStatus The platform's health, versions and background workers.
 	// (GET /api/admin/system-status)
 	GetSystemStatus(w http.ResponseWriter, r *http.Request)
@@ -4671,6 +4734,12 @@ type ServerInterface interface {
 	// GetReadyz Readiness. Every dependency Iglu needs is working.
 	// (GET /readyz)
 	GetReadyz(w http.ResponseWriter, r *http.Request)
+	// GetStatusPage The status page. Whether Iglu is working, component by component.
+	// (GET /status)
+	GetStatusPage(w http.ResponseWriter, r *http.Request)
+	// GetStatus The status page as JSON, for the firm's monitoring.
+	// (GET /status.json)
+	GetStatus(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -8152,6 +8221,58 @@ func (siw *ServerInterfaceWrapper) GetSettingUsage(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ClearStatusOverride operation middleware
+func (siw *ServerInterfaceWrapper) ClearStatusOverride(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "component" -------------
+	var component StatusComponent
+
+	err = runtime.BindStyledParameterWithOptions("simple", "component", r.PathValue("component"), &component, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "component", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ClearStatusOverride(w, r, component)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetStatusOverride operation middleware
+func (siw *ServerInterfaceWrapper) SetStatusOverride(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "component" -------------
+	var component StatusComponent
+
+	err = runtime.BindStyledParameterWithOptions("simple", "component", r.PathValue("component"), &component, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "component", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetStatusOverride(w, r, component)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSystemStatus operation middleware
 func (siw *ServerInterfaceWrapper) GetSystemStatus(w http.ResponseWriter, r *http.Request) {
 
@@ -9942,6 +10063,34 @@ func (siw *ServerInterfaceWrapper) GetReadyz(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// GetStatusPage operation middleware
+func (siw *ServerInterfaceWrapper) GetStatusPage(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetStatusPage(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetStatus(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetStatus(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -10065,6 +10214,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/healthz", wrapper.GetHealthz)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/readyz", wrapper.GetReadyz)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/metrics", wrapper.GetMetrics)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/status", wrapper.GetStatusPage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/status.json", wrapper.GetStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/providers", wrapper.GetAuthProviders)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/login/{provider}", wrapper.StartLogin)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/callback/{provider}", wrapper.FinishLogin)
@@ -10217,6 +10368,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/registry", wrapper.GetSettingsRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/system", wrapper.GetSystemSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/people", wrapper.ListMockPeople)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/status/components/{component}/override", wrapper.ClearStatusOverride)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/status/components/{component}/override", wrapper.SetStatusOverride)
 
 	return m
 }
@@ -17228,6 +17381,137 @@ func (response GetSettingUsage404JSONResponse) VisitGetSettingUsageResponse(w ht
 	return err
 }
 
+type ClearStatusOverrideRequestObject struct {
+	Component StatusComponent `json:"component"`
+}
+
+type ClearStatusOverrideResponseObject interface {
+	VisitClearStatusOverrideResponse(w http.ResponseWriter) error
+}
+
+type ClearStatusOverride204Response struct {
+}
+
+func (response ClearStatusOverride204Response) VisitClearStatusOverrideResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ClearStatusOverride401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ClearStatusOverride401JSONResponse) VisitClearStatusOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearStatusOverride403JSONResponse Error
+
+func (response ClearStatusOverride403JSONResponse) VisitClearStatusOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearStatusOverride404JSONResponse Error
+
+func (response ClearStatusOverride404JSONResponse) VisitClearStatusOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetStatusOverrideRequestObject struct {
+	Component StatusComponent `json:"component"`
+	Body      *SetStatusOverrideJSONRequestBody
+}
+
+type SetStatusOverrideResponseObject interface {
+	VisitSetStatusOverrideResponse(w http.ResponseWriter) error
+}
+
+type SetStatusOverride204Response struct {
+}
+
+func (response SetStatusOverride204Response) VisitSetStatusOverrideResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetStatusOverride400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetStatusOverride400JSONResponse) VisitSetStatusOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetStatusOverride401JSONResponse Error
+
+func (response SetStatusOverride401JSONResponse) VisitSetStatusOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetStatusOverride403JSONResponse Error
+
+func (response SetStatusOverride403JSONResponse) VisitSetStatusOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetStatusOverride404JSONResponse Error
+
+func (response SetStatusOverride404JSONResponse) VisitSetStatusOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetSystemStatusRequestObject struct {
 }
 
@@ -21145,6 +21429,88 @@ func (response GetReadyz503JSONResponse) VisitGetReadyzResponse(w http.ResponseW
 	return err
 }
 
+type GetStatusPageRequestObject struct {
+}
+
+type GetStatusPageResponseObject interface {
+	VisitGetStatusPageResponse(w http.ResponseWriter) error
+}
+
+type GetStatusPage200TexthtmlResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response GetStatusPage200TexthtmlResponse) VisitGetStatusPageResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/html")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetStatusPage401TexthtmlResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response GetStatusPage401TexthtmlResponse) VisitGetStatusPageResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/html")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(401)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetStatusRequestObject struct {
+}
+
+type GetStatusResponseObject interface {
+	VisitGetStatusResponse(w http.ResponseWriter) error
+}
+
+type GetStatus200JSONResponse StatusPage
+
+func (response GetStatus200JSONResponse) VisitGetStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatus401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetStatus401JSONResponse) VisitGetStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ListAccessRequestsToDecide The open requests the signed-in person may decide now.
@@ -21423,6 +21789,12 @@ type StrictServerInterface interface {
 	// GetSettingUsage The groups that set a policy field, and whom each value reaches.
 	// (GET /api/admin/settings/{key}/usage)
 	GetSettingUsage(ctx context.Context, request GetSettingUsageRequestObject) (GetSettingUsageResponseObject, error)
+	// ClearStatusOverride Go back to the worked-out state for a component.
+	// (DELETE /api/admin/status/components/{component}/override)
+	ClearStatusOverride(ctx context.Context, request ClearStatusOverrideRequestObject) (ClearStatusOverrideResponseObject, error)
+	// SetStatusOverride Set a component's state on the status page by hand.
+	// (PUT /api/admin/status/components/{component}/override)
+	SetStatusOverride(ctx context.Context, request SetStatusOverrideRequestObject) (SetStatusOverrideResponseObject, error)
 	// GetSystemStatus The platform's health, versions and background workers.
 	// (GET /api/admin/system-status)
 	GetSystemStatus(ctx context.Context, request GetSystemStatusRequestObject) (GetSystemStatusResponseObject, error)
@@ -21612,6 +21984,12 @@ type StrictServerInterface interface {
 	// GetReadyz Readiness. Every dependency Iglu needs is working.
 	// (GET /readyz)
 	GetReadyz(ctx context.Context, request GetReadyzRequestObject) (GetReadyzResponseObject, error)
+	// GetStatusPage The status page. Whether Iglu is working, component by component.
+	// (GET /status)
+	GetStatusPage(ctx context.Context, request GetStatusPageRequestObject) (GetStatusPageResponseObject, error)
+	// GetStatus The status page as JSON, for the firm's monitoring.
+	// (GET /status.json)
+	GetStatus(ctx context.Context, request GetStatusRequestObject) (GetStatusResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -24249,6 +24627,65 @@ func (sh *strictHandler) GetSettingUsage(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// ClearStatusOverride operation middleware
+func (sh *strictHandler) ClearStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponent) {
+	var request ClearStatusOverrideRequestObject
+
+	request.Component = component
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ClearStatusOverride(ctx, request.(ClearStatusOverrideRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ClearStatusOverride")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ClearStatusOverrideResponseObject); ok {
+		if err := validResponse.VisitClearStatusOverrideResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetStatusOverride operation middleware
+func (sh *strictHandler) SetStatusOverride(w http.ResponseWriter, r *http.Request, component StatusComponent) {
+	var request SetStatusOverrideRequestObject
+
+	request.Component = component
+
+	var body SetStatusOverrideJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetStatusOverride(ctx, request.(SetStatusOverrideRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetStatusOverride")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetStatusOverrideResponseObject); ok {
+		if err := validResponse.VisitSetStatusOverrideResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetSystemStatus operation middleware
 func (sh *strictHandler) GetSystemStatus(w http.ResponseWriter, r *http.Request) {
 	var request GetSystemStatusRequestObject
@@ -25960,6 +26397,54 @@ func (sh *strictHandler) GetReadyz(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetReadyzResponseObject); ok {
 		if err := validResponse.VisitGetReadyzResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetStatusPage operation middleware
+func (sh *strictHandler) GetStatusPage(w http.ResponseWriter, r *http.Request) {
+	var request GetStatusPageRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetStatusPage(ctx, request.(GetStatusPageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetStatusPage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetStatusPageResponseObject); ok {
+		if err := validResponse.VisitGetStatusPageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetStatus operation middleware
+func (sh *strictHandler) GetStatus(w http.ResponseWriter, r *http.Request) {
+	var request GetStatusRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetStatus(ctx, request.(GetStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetStatusResponseObject); ok {
+		if err := validResponse.VisitGetStatusResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
