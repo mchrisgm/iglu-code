@@ -34,6 +34,12 @@ describe('draftOf and bodyOf', () => {
     d.options = { pip: { timeout: 'soon' }, npm: { scopes: '@firm' } }
     expect(bodyOf(d).options).toEqual({ pip: { timeout: 'soon' }, npm: { scopes: { '@firm': '' } } })
   })
+  it('keeps an apt signing key as pasted, ending in a newline', () => {
+    const d = draftOf(undefined)
+    d.entries = { apt: ['deb'] }
+    d.options = { apt: { signing_key: '\n-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmDME\n-----END PGP PUBLIC KEY BLOCK-----  ' } }
+    expect(bodyOf(d).options).toEqual({ apt: { signing_key: '-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmDME\n-----END PGP PUBLIC KEY BLOCK-----\n' } })
+  })
 })
 
 describe('moved', () => {

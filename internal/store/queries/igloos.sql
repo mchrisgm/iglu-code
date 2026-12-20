@@ -283,3 +283,18 @@ LEFT JOIN users u ON u.id::text = e.data_json->>'by'
 WHERE e.igloo_id = @igloo_id AND e.kind = ANY(@kinds::text[]) AND (@before::bigint = 0 OR e.id < @before::bigint)
 ORDER BY e.id DESC
 LIMIT @lim;
+
+-- name: TemplateVersions :many
+-- Every template version, newest build first within a template, with the
+-- igloos built from it (spec §12.7).
+SELECT t.id, t.version, t.name, t.description, t.flavour, t.status, t.vmid, t.built_at, t.agent_version, t.blocked_at,
+       (SELECT count(*) FROM igloos i WHERE i.template_id = t.id AND i.template_version = t.version) AS igloos
+FROM templates t ORDER BY t.id, t.built_at DESC, t.version DESC;
+
+-- name: SetTemplateStatus :one
+-- The grace period of a blocked version counts from when it was first blocked.
+UPDATE templates t SET status = @status,
+    blocked_at = CASE WHEN @status = 'blocked' THEN coalesce(t.blocked_at, now()) END
+FROM (SELECT status FROM templates WHERE id = @id AND version = @version FOR UPDATE) was
+WHERE t.id = @id AND t.version = @version
+RETURNING was.status AS was;

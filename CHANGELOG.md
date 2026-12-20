@@ -368,3 +368,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   clones and failures.
 - `GET /api/igloos/{id}/disk-usage` says how much of a running igloo's disk its work
   folder's ten largest folders take, measured by the agent at most every ten minutes.
+- Admins can list every template version with the igloos on it and mark a version
+  current, deprecated or blocked (`/api/admin/templates`). See
+  [Template versions](docs/admin/templates.md).
