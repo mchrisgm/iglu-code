@@ -2514,9 +2514,15 @@ type Igloo struct {
 	StatusAt time.Time `json:"status_at"`
 
 	// StatusDetail What the igloo is doing within its status; empty when nothing.
-	StatusDetail    string `json:"status_detail"`
-	TemplateId      string `json:"template_id"`
-	TemplateVersion string `json:"template_version"`
+	StatusDetail string `json:"status_detail"`
+
+	// TemplateBlockedUntil Its template version is blocked; when the grace period ends and it is saved and stopped (spec §12.7). Absent unless blocked.
+	TemplateBlockedUntil *time.Time `json:"template_blocked_until,omitempty"`
+	TemplateId           string     `json:"template_id"`
+
+	// TemplateUpdate A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
+	TemplateUpdate  *string `json:"template_update,omitempty"`
+	TemplateVersion string  `json:"template_version"`
 }
 
 // IglooStatus defines model for Igloo.Status.
@@ -3524,15 +3530,21 @@ type TemplateCVE struct {
 	Severity string `json:"severity"`
 }
 
-// TemplateChoice defines model for TemplateChoice.
+// TemplateChoice The version of a template new igloos get: the newest that is not
+// blocked, or the newest when every version is (spec §12.7).
 type TemplateChoice struct {
 	// Allowed In the person's `igloos.allowed_templates`; a blocked template is never offered.
-	Allowed     bool                 `json:"allowed"`
-	Description string               `json:"description"`
-	Id          string               `json:"id"`
-	Name        string               `json:"name"`
-	Status      TemplateChoiceStatus `json:"status"`
-	Version     string               `json:"version"`
+	Allowed     bool   `json:"allowed"`
+	Description string `json:"description"`
+	Flavour     string `json:"flavour"`
+
+	// ForAnalysts The flavour is meant for analysts (python-data and data-plus), so the dialog tags it "Recommended for analysts" (spec §6).
+	ForAnalysts     bool                 `json:"for_analysts"`
+	Id              string               `json:"id"`
+	Name            string               `json:"name"`
+	Status          TemplateChoiceStatus `json:"status"`
+	Version         string               `json:"version"`
+	Vulnerabilities *SeverityCounts      `json:"vulnerabilities,omitempty"`
 }
 
 // TemplateChoiceStatus defines model for TemplateChoice.Status.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TemplateVersion } from '../api/client'
-import { byTemplate, changesFrom, findings, serious } from './templateView'
+import { byTemplate, changesFrom, findings, serious, severityText } from './templateView'
 
 const none = { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 }
 const version = (id: string, v: string, extra: Partial<TemplateVersion> = {}): TemplateVersion => ({
@@ -37,5 +37,11 @@ describe('findings', () => {
 describe('changesFrom', () => {
   it('offers the other two statuses', () => {
     expect(changesFrom('deprecated')).toEqual(['current', 'blocked'])
+  })
+})
+
+describe('severityText', () => {
+  it('says counts without fixable ones, as the dialog shows them', () => {
+    expect(severityText({ ...none, high: 2, low: 5 })).toBe('2 high, 5 low')
   })
 })

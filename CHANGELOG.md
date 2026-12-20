@@ -452,3 +452,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
   `scripts/import-scan-ssh.sh` gives a nightly rescan into Iglu.
 - **Admin → Templates** lists template versions with their status and scan findings, and
   lets catalogue admins make a version current, deprecate it or block it.
+- The new-igloo dialog shows each template's vulnerability counts and tags the analyst
+  flavours; blocking a template's newest version sends new igloos to the one before it.
+- Igloo cards show "Update available" when a newer current template version exists, and
+  warn when their version is blocked and when they will be stopped.
