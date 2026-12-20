@@ -109,6 +109,17 @@ func (s Snapshot) Only(owner func(id string) bool) Snapshot {
 	return out
 }
 
+// Own is the owners' live view of the snapshot: only their igloos, without
+// the host header, nodes or addresses, which are the operators' (spec §19.5).
+func (s Snapshot) Own(owner string) Snapshot {
+	out := s.Only(func(id string) bool { return id == owner })
+	out.Header = Header{Nodes: []Node{}, Workers: []Worker{}}
+	for i := range out.Igloos {
+		out.Igloos[i].Node, out.Igloos[i].IP = "", ""
+	}
+	return out
+}
+
 // Delta is what changed between two snapshots a console saw: only the
 // changed fields of each igloo, new and gone igloos, and the header fields
 // that changed (spec §19.5).

@@ -1163,6 +1163,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/igloos/{id}/workspace-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read a running igloo's own logs, as a session with a reason.
+         * @description The live console's Workspace log source (spec §19.5): one unit's
+         *     journal inside the igloo, streamed by its agent with injected
+         *     secrets and common tokens masked. Needs `ops.logs.read_workspace` for
+         *     the owner's part of the organisation. Each call is one session,
+         *     audited as `workspace_logs.open` with its reason before any line is
+         *     sent; the owner is told who is reading and why, unless
+         *     `security_investigation` is set, which needs `forensics.export`.
+         *     The answer is JSON lines (`LogLine`) until the agent's stream ends,
+         *     the reader closes it, or an hour passes; when the agent stops
+         *     answering, a last ERROR line says so. 409 when the igloo is not
+         *     running.
+         */
+        post: operations["streamWorkspaceLogs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/igloos/orphans": {
         parameters: {
             query?: never;
@@ -1178,6 +1208,33 @@ export interface paths {
          *     Proxmox. Empty while Proxmox is not connected.
          */
         get: operations["listIglooOrphans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The owner's live view of their own igloos (WebSocket).
+         * @description The igloo page's live figures (spec §19.5): the same protocol as
+         *     `/api/admin/live`, for any signed-in person, scoped to the igloos
+         *     they own. The snapshot and deltas carry only their igloos, with no
+         *     host header, node or address. Topics are `igloos` and `events`
+         *     (site status and job logs arrive with sites and jobs). Needs the
+         *     session cookie and an `Origin` naming this server. Counts against
+         *     the same 10 per person and 100 in all; closes with 1008 when the
+         *     session ends.
+         */
+        get: operations["getOwnLiveSocket"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6276,6 +6333,48 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    streamWorkspaceLogs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description iglu-agent, code-server, iglu-static, iglu-site-NAME or iglu-job-NAME. */
+                    unit: string;
+                    reason: string;
+                    /** @default false */
+                    security_investigation?: boolean;
+                    /**
+                     * Format: date-time
+                     * @description Read from this time; without it, from the last 200 lines.
+                     */
+                    since?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The log lines, one JSON object per line. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
     listIglooOrphans: {
         parameters: {
             query?: never;
@@ -6298,6 +6397,28 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    getOwnLiveSocket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Switched to the WebSocket protocol. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
     getLiveSocket: {

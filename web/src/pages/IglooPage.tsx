@@ -5,7 +5,9 @@ import type { components } from '../api/schema'
 import { Button, Card, EmptyState, ErrorState, LineChart, Skeleton, StatusBadge } from '../components'
 import { bytesText, charts, cleanupHint, eventFailed, eventText, type DiskUsage, type Timeframe, type TimelineEvent } from './iglooPageView'
 import { sizeText, statusLabel, statusTone, type Igloo } from './iglooView'
+import { cpuText, diskText, durationText, memoryText, netText, type LiveIgloo } from './liveView'
 import { useLoad } from './useLoad'
+import { useOwnLive } from './useOwnLive'
 import './igloo-page.css'
 
 type Graphs = components['schemas']['IglooGraphs']
@@ -51,24 +53,56 @@ export function IglooPage() {
       </main>
     )
   }
-  const igloo = loaded.data
+  return <IglooOverview igloo={loaded.data} />
+}
+
+function IglooOverview({ igloo }: { igloo: Igloo }) {
+  const live = useOwnLive(igloo.id)
+  const status = (live.igloo?.status as Igloo['status'] | undefined) ?? igloo.status
   const size = sizeText(igloo.settings)
   return (
     <main className="page igloo-page" data-tour="igloo-page">
       {back}
       <div className="igloo-page__head">
         <h1>{igloo.name}</h1>
-        <StatusBadge tone={statusTone(igloo.status)}>{statusLabel(igloo.status)}</StatusBadge>
+        <StatusBadge tone={statusTone(status)}>{statusLabel(status)}</StatusBadge>
       </div>
       <p className="igloo-page__facts">
         {[igloo.description, `${igloo.template_id} ${igloo.template_version}`, size].filter(Boolean).join(' · ')}
       </p>
+      {status === 'running' && <Now igloo={live.igloo} off={live.off} />}
       <Usage id={igloo.id} />
       <div className="igloo-page__columns">
-        <Disk id={igloo.id} running={igloo.status === 'running'} />
-        <Events id={igloo.id} />
+        <Disk id={igloo.id} running={status === 'running'} />
+        <Events id={igloo.id} changes={live.changes} />
       </div>
     </main>
+  )
+}
+
+/** The igloo's figures now, every 2 seconds over the owner's live view (spec §19.5). */
+function Now({ igloo: ig, off }: { igloo?: LiveIgloo; off?: string }) {
+  if (!ig) return off ? <p className="igloo-page__muted">{off}</p> : null
+  const figures: [string, string][] = [
+    ['Processor', cpuText(ig)],
+    ['Memory', memoryText(ig)],
+    ['Network', ig.netIn == null && ig.netOut == null ? '–' : `${netText(ig.netIn)} in, ${netText(ig.netOut)} out`],
+    ['Disk', diskText(ig)],
+    ['Running for', durationText(ig.uptime)],
+  ]
+  return (
+    <section className="igloo-page__now" aria-labelledby="now-title" data-tour="igloo-now">
+      <h2 id="now-title">Now</h2>
+      <dl>
+        {figures.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {off && <p className="igloo-page__muted">{off}</p>}
+    </section>
   )
 }
 
@@ -187,7 +221,7 @@ function Folders({ usage }: { usage: DiskUsage }) {
   )
 }
 
-export function Events({ id }: { id: string }) {
+export function Events({ id, changes = 0 }: { id: string; changes?: number }) {
   const [events, setEvents] = useState<TimelineEvent[]>()
   const [next, setNext] = useState<number>()
   const [failed, setFailed] = useState(false)
@@ -207,7 +241,8 @@ export function Events({ id }: { id: string }) {
       },
     )
   }
-  useEffect(() => load(), [id])
+  // A live status change reads the newest events again, keeping the list on screen.
+  useEffect(() => load(), [id, changes])
   return (
     <Card title="Events" className="igloo-page__events" data-tour="igloo-timeline">
       {!events ? (

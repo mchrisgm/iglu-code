@@ -301,6 +301,13 @@ func TestSecretsAreFetchedAuditedByNameAndDelivered(t *testing.T) {
 	}
 }
 
+func (d *dialled) LogStream(_ context.Context, unit string, _ time.Time, _ bool, fn func(agentapi.LogLine) error) error {
+	if d.down {
+		return errors.New("the agent does not answer")
+	}
+	return fn(agentapi.LogLine{Level: "INFO", Unit: unit, Msg: "started"})
+}
+
 func (d *dialled) DiskUsage(context.Context) (agentapi.DiskUsage, error) {
 	if d.down {
 		return agentapi.DiskUsage{}, errors.New("the agent does not answer")
