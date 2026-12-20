@@ -194,6 +194,12 @@
   font-size: var(--text-sm);
 }
 
+/* An address or host, which may be longer than a phone is wide. */
+.rows__wrap {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .notice {
   color: var(--color-text-secondary);
 }
