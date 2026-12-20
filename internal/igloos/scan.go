@@ -1,6 +1,7 @@
 package igloos
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -41,6 +42,26 @@ type ScanSummary struct {
 	Top     []CVE          `json:"top"`
 }
 
+// SummariseScan reads the JSON report of `trivy rootfs --format json` or
+// `grype dir:ROOTFS -o json`, whichever it is.
+func SummariseScan(r io.Reader) (ScanSummary, error) {
+	raw, err := io.ReadAll(r)
+	if err != nil {
+		return ScanSummary{}, err
+	}
+	var probe struct {
+		SchemaVersion int
+		Matches       json.RawMessage `json:"matches"`
+	}
+	if err := json.Unmarshal(raw, &probe); err != nil {
+		return ScanSummary{}, fmt.Errorf("igloos: the scan is not a JSON report: %w", err)
+	}
+	if probe.Matches != nil && probe.SchemaVersion == 0 {
+		return summariseGrype(raw)
+	}
+	return SummariseTrivy(bytes.NewReader(raw))
+}
+
 // SummariseTrivy reads the JSON report of `trivy rootfs --format json`.
 func SummariseTrivy(r io.Reader) (ScanSummary, error) {
 	var report struct {
@@ -55,28 +76,69 @@ func SummariseTrivy(r io.Reader) (ScanSummary, error) {
 		return ScanSummary{}, fmt.Errorf("igloos: the scan is not a JSON report: %w", err)
 	}
 	if report.SchemaVersion == 0 {
-		return ScanSummary{}, errors.New("igloos: the scan is not a Trivy JSON report (it has no SchemaVersion); run trivy with --format json")
+		return ScanSummary{}, errors.New("igloos: the scan is neither a Trivy nor a Grype JSON report; run trivy with --format json or grype with -o json")
 	}
-	sum := ScanSummary{Scanner: "trivy", Counts: map[string]int{}, Fixable: map[string]int{}, Top: []CVE{}}
-	seen := map[[2]string]bool{}
+	var found []CVE
 	for _, result := range report.Results {
 		for _, v := range result.Vulnerabilities {
-			// One package in two layers or targets is one finding.
-			if key := [2]string{v.VulnerabilityID, v.PkgName}; seen[key] {
-				continue
-			} else {
-				seen[key] = true
-			}
-			severity := strings.ToLower(v.Severity)
-			if !slices.Contains(Severities, severity) {
-				severity = "unknown"
-			}
-			sum.Counts[severity]++
-			if v.FixedVersion != "" {
-				sum.Fixable[severity]++
-			}
-			sum.Top = append(sum.Top, CVE{ID: v.VulnerabilityID, Package: v.PkgName, Installed: v.InstalledVersion, Fixed: v.FixedVersion, Severity: severity})
+			found = append(found, CVE{ID: v.VulnerabilityID, Package: v.PkgName, Installed: v.InstalledVersion, Fixed: v.FixedVersion, Severity: v.Severity})
 		}
+	}
+	return summarise("trivy", found), nil
+}
+
+// summariseGrype reads grype's JSON: matches[] with vulnerability.{id,
+// severity, fix.{versions, state}} and artifact.{name, version}.
+func summariseGrype(raw []byte) (ScanSummary, error) {
+	var report struct {
+		Matches []struct {
+			Vulnerability struct {
+				ID, Severity string
+				Fix          struct {
+					Versions []string
+					State    string
+				}
+			}
+			Artifact struct{ Name, Version string }
+		} `json:"matches"`
+	}
+	if err := json.Unmarshal(raw, &report); err != nil {
+		return ScanSummary{}, fmt.Errorf("igloos: the scan is not a Grype JSON report: %w", err)
+	}
+	found := make([]CVE, 0, len(report.Matches))
+	for _, m := range report.Matches {
+		c := CVE{ID: m.Vulnerability.ID, Package: m.Artifact.Name, Installed: m.Artifact.Version, Severity: m.Vulnerability.Severity}
+		if m.Vulnerability.Fix.State == "fixed" && len(m.Vulnerability.Fix.Versions) > 0 {
+			c.Fixed = strings.Join(m.Vulnerability.Fix.Versions, ", ")
+		}
+		if strings.EqualFold(c.Severity, "negligible") { // grype's step below low
+			c.Severity = "low"
+		}
+		found = append(found, c)
+	}
+	return summarise("grype", found), nil
+}
+
+// summarise counts findings by severity and keeps the worst twenty.
+func summarise(scanner string, found []CVE) ScanSummary {
+	sum := ScanSummary{Scanner: scanner, Counts: map[string]int{}, Fixable: map[string]int{}, Top: []CVE{}}
+	seen := map[[2]string]bool{}
+	for _, c := range found {
+		// One package found in two places or targets is one finding.
+		key := [2]string{c.ID, c.Package}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		c.Severity = strings.ToLower(c.Severity)
+		if !slices.Contains(Severities, c.Severity) {
+			c.Severity = "unknown"
+		}
+		sum.Counts[c.Severity]++
+		if c.Fixed != "" {
+			sum.Fixable[c.Severity]++
+		}
+		sum.Top = append(sum.Top, c)
 	}
 	slices.SortFunc(sum.Top, func(a, b CVE) int {
 		return cmp.Or(
@@ -85,7 +147,7 @@ func SummariseTrivy(r io.Reader) (ScanSummary, error) {
 			cmp.Compare(a.ID, b.ID), cmp.Compare(a.Package, b.Package))
 	})
 	sum.Top = sum.Top[:min(len(sum.Top), topCVEs)]
-	return sum, nil
+	return sum
 }
 
 func b2i(b bool) int {

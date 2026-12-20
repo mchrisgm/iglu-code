@@ -4610,3 +4610,65 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **`import-scan` needs `IGLU_ENC_KEYS`** because it writes an audit event
   (`template.scan`), like the break-glass commands.
 
+## D-402: manifest, SBOM and Grype import (§12.7)
+
+- **13c is split**: 13c1 is the import side in Go (this entry); 13c2 is
+  `scripts/build-template.sh`, `scripts/scan-template.sh` and the nightly rescan on the
+  host.
+- **The manifest is JSON** `{"code-server", "agent", "dpkg": [{name, version, arch}],
+  "pip": [{name, version}]}`, the shape `build-template.sh` will write from
+  `dpkg-query` and `pip list --format=json`. `code-server` is the key System status
+  already reads. Every package needs a name and a version; 16 MiB at most.
+- **The SBOM is stored in the database** (`templates.sbom_json`, migration 00300) and
+  `sbom_ref` is its `sha256:`. A ref to a file on the host would be lost when Iglu
+  moves; a template's SBOM is a few megabytes at most. Only CycloneDX JSON is
+  accepted (`bomFormat`, `specVersion`, `components`), as syft writes with
+  `-o cyclonedx-json`.
+- **The derived SBOM** is CycloneDX 1.5 with one component per package: Debian
+  packages as `pkg:deb/debian/NAME@VERSION?arch=ARCH`, Python packages as
+  `pkg:pypi/NAME@VERSION` (name lower-cased, `_` as `-`, as the purl spec says), and
+  code-server as `pkg:generic/code-server@VERSION`. Versions are percent-encoded.
+- **An SBOM needs the manifest of the same build**, so an SBOM cannot be attached to a
+  version whose packages Iglu does not know. A version registered without either keeps
+  `{}` and no SBOM, as before.
+- **Grype's report** was checked by running grype 0.124.0 (`grype dir:DIR -o json`):
+  `matches[]` with `vulnerability.{id, severity, fix.{versions, state}}` and
+  `artifact.{name, version}`; severities are title case (`High`). A match counts as
+  fixable only with `fix.state` `fixed` and a version. Grype's `Negligible` counts as
+  `low`. A report is Grype's when it has `matches` and no `SchemaVersion`.
+
+## D-403: the template build and scan scripts (§12.7)
+
+- **Two scripts.** `scripts/build-template.sh` runs on the node and drives `pct`;
+  `deploy/template/provision.sh` runs inside the container and installs everything. The
+  inside half can be tested in a plain Debian 12 container, and was, for all three
+  flavours.
+- **Pinned and hashed.** code-server, gitleaks, mise, uv and the Oracle Instant Client
+  are downloaded at a pinned version and refused unless their SHA-256 matches. For
+  gitleaks, mise, uv and SQL*Plus the hash was checked against the publisher's own
+  checksums; code-server and the Instant Client Basic zip publish none for these files,
+  so their hashes are the ones the build was tested with. Debian and Microsoft packages
+  rely on apt's signature checks; Microsoft's repository package is fetched over HTTPS
+  as Microsoft's instructions do.
+- **Python 3.12 comes from uv** (`uv python install`), because Debian 12 ships 3.11;
+  it lives in `/opt/iglu/python` with one virtual environment in `/opt/iglu/venv` for
+  the notebook tools, registered as the system-wide Jupyter kernel `python3`. Python
+  packages are not pinned; the manifest records what was installed.
+- **The build has the internet** through `BRIDGE` with DHCP. Igloos made from the
+  template do not: their traffic goes through the egress proxy.
+- **The machine ID is emptied** before `pct template`, so each clone gets its own.
+- **The node keeps a list** (`/etc/iglu/templates.list`: vmid, id, version) for the
+  nightly rescan, instead of relying on container tags, whose format the Proxmox docs
+  do not pin down.
+- **Nightly rescans reach Iglu over SSH with a forced command**
+  (`scripts/import-scan-ssh.sh`) that accepts only `--id ID --version VERSION`, checked
+  against the id and version rules, with globbing off. The node gets no other access to
+  the Iglu host. Scanning through `iglu-hostd` (as §12.22 suggests for runtimes) can
+  replace this when that call exists.
+- **`pct mount` prints where it mounted the disk**; the scripts read that path and fall
+  back to `/var/lib/lxc/VMID/rootfs`. The Proxmox manual does not name the path.
+- **`iglu-agent -version`** prints the agent's version, so the manifest records it.
+- **Not yet in the image**: mise runtimes (row 20), the editor integrations (row 22),
+  code-quality hooks (row 23), the credential helper (row 5) and the `iglu-data` helpers
+  (row 6). Each row adds its part to `provision.sh`.
+
