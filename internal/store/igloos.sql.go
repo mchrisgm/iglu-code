@@ -1602,8 +1602,8 @@ func (q *Queries) UpsertPreset(ctx context.Context, arg UpsertPresetParams) (Igl
 }
 
 const upsertTemplate = `-- name: UpsertTemplate :exec
-INSERT INTO templates (id, version, name, description, flavour, status, vmid)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO templates (id, version, name, description, flavour, status, vmid, built_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, coalesce($8::timestamptz, now()))
 ON CONFLICT (id, version) DO NOTHING
 `
 
@@ -1615,6 +1615,7 @@ type UpsertTemplateParams struct {
 	Flavour     string
 	Status      string
 	Vmid        int32
+	BuiltAt     pgtype.Timestamptz
 }
 
 func (q *Queries) UpsertTemplate(ctx context.Context, arg UpsertTemplateParams) error {
@@ -1626,6 +1627,7 @@ func (q *Queries) UpsertTemplate(ctx context.Context, arg UpsertTemplateParams) 
 		arg.Flavour,
 		arg.Status,
 		arg.Vmid,
+		arg.BuiltAt,
 	)
 	return err
 }

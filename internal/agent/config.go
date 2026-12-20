@@ -39,6 +39,15 @@ type Files struct {
 	Restart func(unit string) error
 	// UpdateCAs rebuilds the system trust store after agentapi.CADir changed.
 	UpdateCAs func() error
+	// Home is the dev user's home folder, where locked package settings put
+	// their empty user-level files.
+	Home string
+	// Immutable sets or clears a file's immutable flag; nil, or failing
+	// where the file system or the container does not allow it, is fine.
+	Immutable func(f *os.File, on bool) error
+	// Tmpfs refuses a folder that is not in memory; the secrets file is
+	// written only where it passes.
+	Tmpfs func(dir string) error
 }
 
 // DefaultFiles are the paths in an Iglu template (docs/admin/proxmox.md).
@@ -47,7 +56,7 @@ func DefaultFiles(restart func(string) error) Files {
 		CodeServerConfig: "/etc/iglu/code-server.yaml", CodeServerUnit: "code-server.service",
 		Sudoers: "/etc/sudoers.d/iglu-dev", Restart: restart,
 		ProxyEnv: "/etc/iglu/proxy.env", AptProxy: "/etc/apt/apt.conf.d/80iglu-proxy",
-		Root: "/",
+		Root: "/", Home: "/home/dev", Immutable: immutable, Tmpfs: onTmpfs,
 		UpdateCAs: func() error {
 			out, err := exec.Command("update-ca-certificates", "--fresh").CombinedOutput()
 			if err != nil {
@@ -87,6 +96,9 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	applied, err := s.Files.apply(cfg)
+	if err == nil {
+		err = s.setLock(cfg.PackagesLocked)
+	}
 	if err != nil {
 		slog.Error("the configuration was not applied", "error", err.Error())
 		http.Error(w, "the configuration was not applied", http.StatusInternalServerError)
