@@ -14,7 +14,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - The live console's igloo drawer reads the logs inside a running igloo: one service at a
   time, with a reason per session that is audited and sent to the owner, unless a
   `forensics.export` holder marks it a security investigation.
-
+- Change approval (§13.1): changes to policies, roles, role assignments, group
+  parents and links, overrides, settings marked for it and the catalogues now wait
+  as change requests until another approver approves them, with a reason, and
+  expire after `admins.change_request_expiry_days`. `REQUIRE_FOUR_EYES=false` turns
+  this off; until two people can approve, Iglu is in bootstrap mode and changes
+  apply at once. The screens for it follow.
 - Licence, contribution guide, security policy and code of conduct.
 - The server connects to Postgres (`IGLU_DATABASE_URL`) and applies its schema
   migrations on startup. Set `system.auto_migrate` to `false` to apply them yourself.
