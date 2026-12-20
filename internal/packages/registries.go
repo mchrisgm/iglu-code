@@ -60,10 +60,10 @@ var (
 )
 
 // Registries reads and changes the registry catalogue.
-type Registries struct{ pool *pgxpool.Pool }
+type Registries struct{ pool *store.DB }
 
 // NewRegistries returns Registries on pool.
-func NewRegistries(pool *pgxpool.Pool) *Registries { return &Registries{pool: pool} }
+func NewRegistries(pool *pgxpool.Pool) *Registries { return &Registries{pool: store.Route(pool)} }
 
 // List returns every registry by name.
 func (r *Registries) List(ctx context.Context) ([]Registry, error) {
