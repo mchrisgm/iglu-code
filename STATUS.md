@@ -4,11 +4,12 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 3e4, test connection (§9.1).
+**Next task:** P1 row 4b, the Key Vault client and a fake vault (§12.10).
 
 ## Open pull requests
 
 - Row 3e3: the CA bundles pages (§9.1).
+- Row 4a: the secrets catalogue and its admin API (§12.10).
 
 ## Merged pull requests
 
@@ -400,7 +401,13 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 3e4 | Test connection | §9.1 | |
 | 3e5 | The apt signing key | §9.2, §9.3 | |
 | 3e6 | Locked settings: user-level overrides and their drift check | §9.3 | |
-| 4 | Key Vault secrets and personal secrets | §12.10 | |
+| 4 | Key Vault secrets and personal secrets (D-168) | §12.10 | in progress |
+| 4a | The secrets catalogue and its admin API | §12.10 | in review |
+| 4b | The Key Vault client, and a fake vault for mock mode | §12.10 | |
+| 4c | Delivery: the dialog's choice, `/apply-secrets`, refresh and reconcile | §12.10 | |
+| 4d | Personal secrets | §12.10 | |
+| 4e | Registry credentials on tmpfs | §9.1, §12.10 | |
+| 4f | The secrets catalogue pages | §12.10 | |
 | 5 | The credential broker | §10 | |
 | 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) | §8 | |
 | 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | in progress (D-201) |

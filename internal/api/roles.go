@@ -108,6 +108,11 @@ var adminOperations = map[string]roles.Permission{
 	"CreateCABundle":         "catalog.registries.manage",
 	"ChangeCABundle":         "catalog.registries.manage",
 	"DeleteCABundle":         "catalog.registries.manage",
+	"ListCatalogSecrets":     "policies.read",
+	"GetCatalogSecret":       "policies.read",
+	"CreateCatalogSecret":    "catalog.secrets.manage",
+	"ChangeCatalogSecret":    "catalog.secrets.manage",
+	"DeleteCatalogSecret":    "catalog.secrets.manage",
 	"ListPackageProfiles":    "policies.read",
 	"GetPackageProfile":      "policies.read",
 	"GetPackageProfileFiles": "policies.read",
@@ -124,6 +129,7 @@ var adminOperations = map[string]roles.Permission{
 var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "GetSettingsRegistry": true, "ListGroups": true, "CreateGroup": true,
 	"ListPolicies": true, "GetPolicy": true, "ListEgressSets": true, "GetEgressSet": true,
 	"ListPackageRegistries": true, "GetPackageRegistry": true, "ListCABundles": true, "GetCABundle": true,
+	"ListCatalogSecrets": true, "GetCatalogSecret": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true}
 
 // ownerOperations are what owning a group opens without any role (spec

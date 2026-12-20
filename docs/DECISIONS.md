@@ -4173,6 +4173,35 @@ with §18 (P2), which is what it serves.
 - **The browser test's certificate is a committed `.crt` fixture**, self-signed with a
   key that was thrown away; `.pem` stays ignored so no key is committed by mistake.
 
+## D-168: Key Vault secrets and personal secrets (§12.10)
+
+- **Row 4 splits in six**: 4a the secrets catalogue and its admin API; 4b the Key Vault
+  client and a fake vault for mock mode; 4c delivery to igloos (the dialog's choice,
+  `POST /apply-secrets`, the tmpfs file, refresh and the reconcile loop); 4d personal
+  secrets; 4e registry credentials on tmpfs; 4f the catalogue pages.
+- **The catalogue keeps names, never values.** `secrets_catalog` has the columns §12.10
+  lists plus `version` and timestamps. The API has no field for a value and the audit
+  record holds the name, vault name and variable only.
+- **The spec gives no classification scale for secrets.** They take the data sources'
+  scale (public, internal, confidential, restricted), default confidential, so one
+  word means the same everywhere.
+- **The variable must be safe to export.** `[A-Z][A-Z0-9_]{1,63}` as for personal
+  secrets, unique across the catalogue (two secrets under one variable would hide one
+  of them), and never a variable the igloo sets itself: the shell's own (`HOME`,
+  `PATH`...), the proxy and CA variables, the Go package variables, or anything under
+  `LD_`, `IGLU_`, `BASH_` or `XDG_`. A secret under one of those would break the igloo
+  or let a secret steer the loader.
+- **The vault name** follows Key Vault's rule for secret names: 1 to 127 letters,
+  digits and dashes.
+- **Permissions**: `catalog.secrets.manage` changes the catalogue, with the usual
+  step-up; `policies.read` reads it, as for the other catalogues. Deleting an entry is
+  not refused while a policy names it, because `secrets.secret_names` holds names and
+  globs: a name left behind matches nothing.
+- **Change approval**: §12.10 puts the catalogue under change approval. That is row 7's
+  work (D-201 on); these operations join its list of governed operations when both are
+  on main.
+- **A merged user's ownership moves** to the user kept, like egress sets.
+
 ## D-200: Migrations may land out of number order (§15.4, §27)
 
 P1 rows are now built side by side in separate threads. Each takes its migration
