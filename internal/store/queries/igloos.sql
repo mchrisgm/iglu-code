@@ -270,3 +270,28 @@ SELECT status, count(*)::int AS igloos FROM igloos GROUP BY status;
 -- How many igloos were made from each template version, for /metrics.
 SELECT template_id, template_version, count(*)::int AS igloos FROM igloos
 WHERE template_id <> '' GROUP BY template_id, template_version;
+
+-- name: TemplateVersions :many
+-- Every template version, newest build first within a template, with the
+-- igloos built from it (spec §12.7).
+SELECT t.id, t.version, t.name, t.description, t.flavour, t.status, t.vmid, t.built_at, t.agent_version, t.blocked_at,
+       t.scanned_at, t.vuln_summary_json,
+       (SELECT count(*) FROM igloos i WHERE i.template_id = t.id AND i.template_version = t.version) AS igloos
+FROM templates t ORDER BY t.id, t.built_at DESC, t.version DESC;
+
+-- name: SetTemplateStatus :one
+-- The grace period of a blocked version counts from when it was first blocked.
+UPDATE templates t SET status = @status,
+    blocked_at = CASE WHEN @status = 'blocked' THEN coalesce(t.blocked_at, now()) END
+FROM (SELECT status FROM templates WHERE id = @id AND version = @version FOR UPDATE) was
+WHERE t.id = @id AND t.version = @version
+RETURNING was.status AS was;
+
+-- name: StoreTemplateScan :one
+-- Keeps a version's newest vulnerability summary; a current version is
+-- deprecated when the caller found it over the threshold (spec §12.7).
+UPDATE templates t SET vuln_summary_json = @summary, scanned_at = now(),
+    status = CASE WHEN @deprecate::boolean AND t.status = 'current' THEN 'deprecated' ELSE t.status END
+FROM (SELECT status FROM templates WHERE id = @id AND version = @version FOR UPDATE) was
+WHERE t.id = @id AND t.version = @version
+RETURNING was.status AS was;

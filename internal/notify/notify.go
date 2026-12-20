@@ -28,6 +28,7 @@ const (
 	GrantExpiring        = "grant.expiring"
 	AuditChainBroken     = "alert.audit_chain"
 	BreakGlassUsed       = "alert.break_glass"
+	TemplateVulnerable   = "alert.template_vulnerable"
 	IglooReady           = "igloo.ready"
 	IglooError           = "igloo.error"
 	IglooTightened       = "igloo.settings_tightened"
@@ -65,6 +66,7 @@ var Kinds = []Kind{
 	{IglooCloneFailed, "A repository that could not be cloned", false},
 	{IglooIdleSoon, "An idle igloo about to be stopped", false},
 	{IglooIdleStopped, "An igloo stopped for being idle", false},
+	{TemplateVulnerable, "A template version deprecated after a vulnerability scan", false},
 	{AuditChainBroken, "A broken audit chain", true},
 	{BreakGlassUsed, "The break-glass account switched on or used", true},
 }
