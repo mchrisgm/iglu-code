@@ -66,3 +66,21 @@ func TestEveryRunsThePassAndBeatsWhileItWaits(t *testing.T) {
 		t.Errorf("list = %+v", w)
 	}
 }
+
+func TestWorkerState(t *testing.T) {
+	now := time.Unix(1000, 0)
+	for _, c := range []struct {
+		w    Worker
+		want string
+	}{
+		{Worker{BeatAt: now}, "ok"},
+		{Worker{BeatAt: now, Error: "boom"}, "failing"},
+		{Worker{BeatAt: now.Add(-Silence - time.Second)}, "silent"},
+		{Worker{Listening: true, Connected: true, Error: "boom"}, "failing"},
+		{Worker{Listening: true}, "silent"},
+	} {
+		if got := c.w.State(now); got != c.want {
+			t.Errorf("%+v: state %q, want %q", c.w, got, c.want)
+		}
+	}
+}

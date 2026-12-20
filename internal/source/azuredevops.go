@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 )
 
 // AzureDevOpsConfig is where the firm's Azure DevOps is and which
@@ -36,7 +38,7 @@ func NewAzureDevOps(cfg AzureDevOpsConfig) *AzureDevOpsProvider {
 	if api == "" {
 		api = "https://dev.azure.com"
 	}
-	return &AzureDevOpsProvider{api: strings.TrimSuffix(api, "/"), orgs: cfg.Orgs, client: &http.Client{Timeout: 15 * time.Second}}
+	return &AzureDevOpsProvider{api: strings.TrimSuffix(api, "/"), orgs: cfg.Orgs, client: &http.Client{Timeout: 15 * time.Second, Transport: metrics.Transport{System: metrics.To(metrics.AzureDevOps)}}}
 }
 
 // adoPages bounds how many pages of 1,000 branches are read.

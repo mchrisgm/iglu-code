@@ -110,7 +110,7 @@ func (m *Monitor) Check(context.Context) error {
 	var silent []string
 	now := m.Now()
 	for _, w := range m.List() {
-		if w.Listening && !w.Connected || !w.Listening && now.Sub(w.BeatAt) > Silence {
+		if w.State(now) == "silent" {
 			silent = append(silent, w.Name)
 		}
 	}
@@ -118,6 +118,19 @@ func (m *Monitor) Check(context.Context) error {
 		return fmt.Errorf("no heartbeat from %s", strings.Join(silent, ", "))
 	}
 	return nil
+}
+
+// State is the worker's health dot (spec §19.5): silent when it has not
+// beaten within Silence or its listener is down, failing when its last pass
+// failed, otherwise ok.
+func (w Worker) State(now time.Time) string {
+	switch {
+	case w.Listening && !w.Connected || !w.Listening && now.Sub(w.BeatAt) > Silence:
+		return "silent"
+	case w.Error != "":
+		return "failing"
+	}
+	return "ok"
 }
 
 // List returns the workers by name.
@@ -146,7 +159,7 @@ func (m *Monitor) Every(ctx context.Context, name string, interval time.Duration
 			return
 		}
 		if err != nil {
-			slog.ErrorContext(ctx, "a background worker's pass failed; it will try again", "worker", name, "error", err.Error())
+			slog.ErrorContext(ctx, "a background worker's pass failed; it will try again", "event", "worker.pass_failed", "worker", name, "error", err.Error())
 		}
 		m.Beat(name, err)
 		if !m.wait(ctx, name, interval, wake) {
