@@ -33,13 +33,18 @@ func (g *gitRun) run(_ context.Context, argv, env []string) ([]byte, error) {
 
 func serveGit(t *testing.T) (*agentapi.Client, *gitRun, string) {
 	t.Helper()
+	return serveGitWith(t, Files{})
+}
+
+func serveGitWith(t *testing.T, files Files) (*agentapi.Client, *gitRun, string) {
+	t.Helper()
 	cert, err := Certificate(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	g := &gitRun{}
 	work := t.TempDir()
-	s := &Server{Iglu: mustLoopback(), ControlHash: agentapi.Hash(control), Now: time.Now, Git: Git{WorkDir: work, Run: g.run}}
+	s := &Server{Iglu: mustLoopback(), ControlHash: agentapi.Hash(control), Now: time.Now, Files: files, Git: Git{WorkDir: work, Run: g.run}}
 	ts := httptest.NewUnstartedServer(s.Handler())
 	ts.TLS = &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}}
 	ts.StartTLS()
@@ -72,6 +77,25 @@ func TestCloneRunsGitWithTheTokenOnlyInItsEnvironment(t *testing.T) {
 	g.argv = nil
 	if _, err := c.Clone(context.Background(), req); err == nil || !strings.Contains(err.Error(), "already") || g.argv != nil {
 		t.Errorf("a second clone into risk = %v (git ran: %v)", err, g.argv)
+	}
+}
+
+func TestCloneGoesThroughTheEgressProxy(t *testing.T) {
+	env := filepath.Join(t.TempDir(), "proxy.env")
+	if _, err := (Files{ProxyEnv: env, AptProxy: env + ".apt"}).proxy(agentapi.Config{Proxy: "http://10.77.0.2:3128", NoProxy: "localhost"}); err != nil {
+		t.Fatal(err)
+	}
+	c, g, _ := serveGitWith(t, Files{ProxyEnv: env})
+	if _, err := c.Clone(context.Background(), agentapi.CloneRequest{URL: "https://github.com/firm/app.git", Dir: "app"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"https_proxy=http://10.77.0.2:3128", "HTTPS_PROXY=http://10.77.0.2:3128", "no_proxy=localhost"} {
+		if !slices.Contains(g.env, want) {
+			t.Errorf("env %q lacks %q", g.env, want)
+		}
+	}
+	if slices.ContainsFunc(g.env, func(e string) bool { return strings.HasPrefix(e, "#") }) {
+		t.Errorf("env %q holds the file's comment", g.env)
 	}
 }
 

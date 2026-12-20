@@ -79,6 +79,7 @@ func (s *Server) clone(w http.ResponseWriter, r *http.Request) {
 	}
 	argv = append(argv, "--", req.URL, dest)
 	env := []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=" + filepath.Dir(s.Git.WorkDir), "GIT_TERMINAL_PROMPT=0"}
+	env = append(env, s.Files.proxyEnv()...)
 	if req.Authorization != "" {
 		u, _ := url.Parse(req.URL) // Check parsed it
 		env = append(env, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http."+u.Scheme+"://"+u.Host+"/.extraHeader", "GIT_CONFIG_VALUE_0=Authorization: "+req.Authorization)

@@ -144,6 +144,22 @@ func (f Files) proxy(cfg agentapi.Config) (bool, error) {
 	return changed, err
 }
 
+// proxyEnv is the variables the last apply-config wrote, for commands the
+// agent runs itself: none when there is no proxy file.
+func (f Files) proxyEnv() []string {
+	b, err := os.ReadFile(f.ProxyEnv)
+	if err != nil {
+		return nil
+	}
+	var env []string
+	for _, line := range strings.Split(string(b), "\n") {
+		if strings.Contains(line, "=") && !strings.HasPrefix(line, "#") {
+			env = append(env, line)
+		}
+	}
+	return env
+}
+
 // remove deletes name and reports whether it was there.
 func remove(name string) (bool, error) {
 	err := os.Remove(name)
