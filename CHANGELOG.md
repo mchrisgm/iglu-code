@@ -20,6 +20,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
   `status.static_export_path` gets a copy written every minute that outlives Iglu, and
   `iglu-admin status post` posts to it while Iglu is down. The app's header shows a
   coloured status dot, and a banner while an incident is in force.
+
+- The live console's igloo panel charts the igloo every 5 seconds from its agent, and
+  lists its busiest processes and listening ports for those who may read workspace logs.
+
 - An igloo's page shows its owner live figures (processor, memory, network, disk, time
   running) every 2 seconds, and its status as it changes.
 
