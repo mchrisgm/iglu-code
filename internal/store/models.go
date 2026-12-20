@@ -240,6 +240,7 @@ type Igloo struct {
 	ExpiresAt            pgtype.Timestamptz
 	AgentControlSealed   []byte
 	ShortID              pgtype.Text
+	PolicyVersionsJson   []byte
 }
 
 type IglooEvent struct {

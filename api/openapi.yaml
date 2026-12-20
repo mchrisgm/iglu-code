@@ -5206,8 +5206,16 @@ components:
           description: Absent when Proxmox does not say.
     Igloo:
       type: object
-      required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings]
+      required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings, policy_versions]
       properties:
+        policy_versions:
+          type: array
+          description: |
+            The policy versions that shaped its owner's entitlements at the
+            igloo's last reconcile (spec §13.2), sorted by name. Empty until a
+            running igloo is first reconciled.
+          items:
+            $ref: "#/components/schemas/PolicyVersionRef"
         id:
           type: string
           format: uuid
@@ -6386,6 +6394,17 @@ components:
     ChangeRequestStatus:
       type: string
       enum: [pending, approved, rejected, applied, expired, withdrawn]
+    PolicyVersionRef:
+      type: object
+      required: [id, name, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        version:
+          type: integer
     ObjectHistory:
       type: object
       required: [versions]

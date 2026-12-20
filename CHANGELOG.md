@@ -27,7 +27,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
   for admins.
 - Versioning (§13.2): every applied change to a policy, catalogue entry, role, group
   or override keeps an immutable version. Each one's page has a History tab that
-  compares any two versions and rolls back to one through change approval.
+  compares any two versions and rolls back to one through change approval. Each
+  igloo records the policy versions behind its owner's entitlements, shown on its card.
 - Licence, contribution guide, security policy and code of conduct.
 - The server connects to Postgres (`IGLU_DATABASE_URL`) and applies its schema
   migrations on startup. Set `system.auto_migrate` to `false` to apply them yourself.

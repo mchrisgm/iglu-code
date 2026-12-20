@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actions, busy, deletable, lifetimeText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText } from './iglooView'
+import { actions, busy, deletable, lifetimeText, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText } from './iglooView'
 
 describe('status', () => {
   it('words every status and marks running warm, error red', () => {
@@ -40,6 +40,8 @@ describe('facts', () => {
   })
 
   it('names the repositories, or a blank workspace', () => {
+    expect(policyText([])).toBe('')
+    expect(policyText([{ id: 'a', name: 'Contractors', version: 2 }, { id: 'b', name: 'Dev-Standard', version: 7 }])).toBe('Contractors v2, Dev-Standard v7')
     expect(repoText([])).toBe('Blank workspace')
     expect(repoText([{ provider: 'github', repo: 'firm/app', branch: 'main' }])).toBe('firm/app (main)')
     expect(repoText([{ provider: 'github', repo: 'firm/app' }, { provider: 'azure_devops', repo: 'firm/Risk/model' }])).toBe('firm/app and 1 more')

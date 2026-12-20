@@ -4471,3 +4471,20 @@ Slice 7f2, on top of D-207.
   It goes through the shared reason prompt (D-206): with approval on, the new
   change request opens; with approval off, the page says it applied.
 
+## D-209: Igloos record the policy versions behind them (§13.2)
+
+Slice 7f3, on top of D-208.
+
+- **One column, one event per change.** `igloos.policy_versions_json` holds the
+  policies, at the versions read, that had a say on any of the owner's entitlements
+  at the last reconcile, sorted by name. The reconcile loop writes it only when the
+  list changes, and keeps an igloo event `reconcile.policies` with the list before
+  and after, so the igloo's own history says which versions shaped it when. It is
+  not audited: no setting of the igloo changed (a clamp that follows is, as before).
+- **Every policy with a say**, not only the one that decided each value: a
+  restrict that capped nothing still shaped the result.
+- **Shown where the igloo is.** The API returns `policy_versions` on every igloo,
+  and the dashboard card lists them ("Dev-Standard v7"). The explanation map
+  already names each step's policy and version, from the person's
+  current entitlements.
+

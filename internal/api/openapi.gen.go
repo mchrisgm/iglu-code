@@ -1748,6 +1748,11 @@ type Igloo struct {
 	Name    string             `json:"name"`
 	OwnerId openapi_types.UUID `json:"owner_id"`
 
+	// PolicyVersions The policy versions that shaped its owner's entitlements at the
+	// igloo's last reconcile (spec §13.2), sorted by name. Empty until a
+	// running igloo is first reconciled.
+	PolicyVersions []PolicyVersionRef `json:"policy_versions"`
+
 	// Repos The repositories it was made with, cloned at its first start.
 	Repos []CloneRequest `json:"repos"`
 
@@ -2191,6 +2196,13 @@ type PolicyDraft struct {
 
 // PolicyKind A grant policy adds what people may do; a restrict policy caps it.
 type PolicyKind string
+
+// PolicyVersionRef defines model for PolicyVersionRef.
+type PolicyVersionRef struct {
+	Id      openapi_types.UUID `json:"id"`
+	Name    string             `json:"name"`
+	Version int                `json:"version"`
+}
 
 // ProviderID defines model for ProviderID.
 type ProviderID string

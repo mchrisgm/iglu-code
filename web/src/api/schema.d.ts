@@ -2866,6 +2866,12 @@ export interface components {
             taken_at?: string;
         };
         Igloo: {
+            /**
+             * @description The policy versions that shaped its owner's entitlements at the
+             *     igloo's last reconcile (spec §13.2), sorted by name. Empty until a
+             *     running igloo is first reconciled.
+             */
+            policy_versions: components["schemas"]["PolicyVersionRef"][];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -3600,6 +3606,12 @@ export interface components {
         };
         /** @enum {string} */
         ChangeRequestStatus: "pending" | "approved" | "rejected" | "applied" | "expired" | "withdrawn";
+        PolicyVersionRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            version: number;
+        };
         ObjectHistory: {
             versions: components["schemas"]["ObjectVersion"][];
         };

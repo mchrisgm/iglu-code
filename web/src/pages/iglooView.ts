@@ -77,6 +77,9 @@ export function repoText(repos: Repo[]): string {
   return repos.length === 1 ? first : `${repos[0].repo} and ${repos.length - 1} more`
 }
 
+/** The policy versions behind an igloo (spec §13.2): "Dev-Standard v7, Contractors v2". */
+export const policyText = (policies: Igloo['policy_versions']): string => policies.map((p) => `${p.name} v${p.version}`).join(', ')
+
 const hour = 3_600_000
 
 /** How long is left before Iglu saves and stops it for good (spec §12.5). */
