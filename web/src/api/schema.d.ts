@@ -1597,6 +1597,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/package-profiles/{profile}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The files a registry profile writes into an igloo.
+         * @description Needs `policies.read` for any part of the organisation. Exactly what
+         *     the agent writes for an igloo with only this profile (spec §9.2,
+         *     §9.3), from its enabled registries. Credentials are never part of it.
+         */
+        get: operations["getPackageProfileFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/package-registries": {
         parameters: {
             query?: never;
@@ -3376,6 +3398,14 @@ export interface components {
         /** @description Registry ids per package manager (`pip`, `npm`, ...), primary first; each registry serves that package manager. */
         PackageProfileEntries: {
             [key: string]: string[];
+        };
+        PackageProfileFiles: {
+            files: components["schemas"]["PackageFile"][];
+        };
+        PackageFile: {
+            /** @description Where the agent writes it, root-owned, mode 0644. */
+            path: string;
+            content: string;
         };
         /**
          * @description Options per package manager that has entries. pip: timeout, retries,
@@ -5854,6 +5884,31 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    getPackageProfileFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The files, in the order the agent writes them. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageProfileFiles"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listPackageRegistries: {

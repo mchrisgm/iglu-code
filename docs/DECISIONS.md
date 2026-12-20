@@ -4062,3 +4062,35 @@ with §18 (P2), which is what it serves.
   registries stay behind `allow_public_registries`. Only enabled registries count.
   The entry keeps the address's port (http without one means 80). The dialog shows
   profiles by name, like egress sets.
+
+## D-165: the files profiles write (§9.3)
+
+- **3c splits in two**: 3c1 renders the files on the server, with the admin preview
+  (`GET /api/admin/package-profiles/{id}/files`); 3c2 sends them to the agent, which
+  writes them, removes the ones no longer sent and keeps them current at reconcile.
+- **Iglu renders, the agent writes.** One pure function (`packages.Generate`) makes
+  both the preview and what igloos get, so the preview is exactly what is written
+  (§9.2). The agent stays a writer of a fixed set of paths.
+- **Several profiles merge**: registries per package manager in profile order,
+  duplicates dropped; an option comes from the first profile that sets it. The header
+  names every profile with its version. Disabled registries are left out.
+- **Formats** (checked against each tool's docs): pip reads `/etc/pip.conf` itself;
+  uv reads `/etc/uv/uv.toml` with `[[index]]` tables, the primary as `default = true`
+  (uv consults it last, like pip's `index-url` against `extra-index-url`) and
+  `allow-insecure-host` for trusted hosts; npm reads `/etc/npmrc` through
+  `NPM_CONFIG_GLOBALCONFIG`; apt gets a deb822 stanza per registry, suite `bookworm`
+  and component `main` by default (the base template is Debian 12); Go gets
+  `GOPROXY` as the registries comma-separated, never `direct`; cargo replaces
+  crates.io with the primary as a sparse index; CRAN sets `repos` in
+  `/usr/lib/R/etc/Rprofile.site` (Debian's `R_HOME`); the extension gallery is
+  `EXTENSIONS_GALLERY` with Open VSX's `/vscode/gallery`, `/vscode/item` and
+  `latestUrlTemplate`, as VSCodium sets them.
+- **Variables** (`NPM_CONFIG_GLOBALCONFIG`, Go's, `EXTENSIONS_GALLERY`) go into
+  `/etc/iglu/packages.env`, read by code-server's unit and login shells as
+  `proxy.env` is; Go's are also in `/etc/profile.d/iglu-go.sh` as §9.3 names it.
+- **Go options are restricted** to letters, digits and `._,/*=@:+~-` and space,
+  because they are single-quoted into shell and EnvironmentFile syntax, where a
+  quote cannot be escaped.
+- **Maven, Gradle and cargo use the primary registry only** (one mirror, one source
+  replacement), marked as a shortcut in the code.
+- **Credential files wait for Key Vault** (row 4); the preview never holds one.

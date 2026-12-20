@@ -40,6 +40,14 @@ func TestPackageProfilesAreManagedByCatalogueAdmins(t *testing.T) {
 	expect("a registry in use", http.MethodDelete, "/api/admin/package-registries/nexus-pypi", "", http.StatusConflict, "in_use")
 	expect("change", http.MethodPut, path+"/data-science", `{"name":"Data science","entries":{"pip":["nexus-pypi"]},"version":1}`, http.StatusOK, "")
 	expect("a stale version", http.MethodPut, path+"/data-science", `{"name":"Data science","entries":{"pip":["nexus-pypi"]},"version":1}`, http.StatusConflict, "stale")
+	// The preview: exactly the files the agent would write, for readers.
+	rec = send(s, http.MethodGet, path+"/data-science/files", "", erin)
+	files := decode[PackageProfileFiles](t, rec)
+	if rec.Code != http.StatusOK || len(files.Files) != 2 || files.Files[0].Path != "/etc/pip.conf" ||
+		files.Files[0].Content != "# Managed by Iglu, profile Data science v2. Edits will be overwritten.\n[global]\nindex-url = https://nexus.firm.example/pypi/simple/\n" {
+		t.Errorf("files = %d %s", rec.Code, rec.Body)
+	}
+	expect("files of no profile", http.MethodGet, path+"/gone/files", "", http.StatusNotFound, "not_found")
 	expect("delete", http.MethodDelete, path+"/data-science", "", http.StatusNoContent, "")
 
 	var actions string
