@@ -8,6 +8,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 ## Open pull requests
 
+- Row 3e6: locked settings and their drift check (§9.3).
 - Row 4a: the secrets catalogue and its admin API (§12.10).
 
 ## Merged pull requests
@@ -178,6 +179,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#190](https://github.com/mchrisgm/iglu-code/pull/190) CA bundles installed in igloos (§9.1, §9.3).
 - [#191](https://github.com/mchrisgm/iglu-code/pull/191) The CA bundles pages (§9.1).
 - [#194](https://github.com/mchrisgm/iglu-code/pull/194) Test connection (§9.1).
+- [#199](https://github.com/mchrisgm/iglu-code/pull/199) The apt signing key (§9.2, §9.3).
 
 ## P0 order of work
 

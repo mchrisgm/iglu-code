@@ -4185,6 +4185,16 @@ with §18 (P2), which is what it serves.
 - **TLS is checked by hand** after the handshake, so an untrusted certificate is
   still described; the request then goes ahead only for a trusted host, as its tools
   would. No step-up, like Check access: nothing changes.
+- **3e5, the apt signing key** is the apt option `signing_key`: one ASCII-armored
+  OpenPGP public key, at most 64 KB. The server and the agent both check it (armor,
+  CRC-24 checksum when present, a public-key packet first; a private key is refused).
+- **It is written as `/etc/apt/keyrings/iglu-<profile>.asc`, not `.gpg`** as the spec
+  shows: apt reads armored keys from `.asc` files, and the agent's JSON carries text,
+  not the binary `.gpg` form. The `iglu-*` name is kept.
+- **One key per profile, and each stanza trusts all of them** (`Signed-By` takes several
+  keyrings). Every key came from an admin, and this needs no mapping of keys to
+  registries when profiles merge. The agent removes an `iglu-*.asc` that was not sent
+  and leaves other packages' keys alone; nothing restarts, apt reads keys when it runs.
 
 ## D-168: Key Vault secrets and personal secrets (§12.10)
 
