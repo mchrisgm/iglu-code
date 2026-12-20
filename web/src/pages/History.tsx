@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Me } from '../api/client'
-import { Button, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge } from '../components'
+import { Button, ButtonLink, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge } from '../components'
 import { diffOf, shown } from './changeView'
-import { canRollBack, defaultPair, historyPath, kinds, nameIn, type ObjectVersion, type VersionedKind } from './historyView'
+import { canRollBack, defaultPair, exportPath, historyPath, kinds, nameIn, type ExportKind, type ObjectVersion, type VersionedKind } from './historyView'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
@@ -11,17 +11,48 @@ import { useLoad } from './useLoad'
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
 const at = (iso: string) => when(new Date(iso))
 
-/** The Details and History tabs of a versioned object's page (spec §13.2). */
+/** The Details and History tabs of a versioned object's page (spec §13.2), and its Export as YAML (§13.4). */
 export function ObjectTabs({ kind, id, current }: { kind: VersionedKind; id: string; current: 'details' | 'history' }) {
+  const me = useOutletContext<Me>()
+  const exports = kinds[kind].exports
   return (
-    <nav className="tabs" aria-label={`Views of this ${kinds[kind].noun}`} data-tour="object-tabs">
-      <Link to={kinds[kind].page(id)} aria-current={current === 'details' ? 'page' : undefined}>
-        Details
-      </Link>
-      <Link to={historyPath(kind, id)} aria-current={current === 'history' ? 'page' : undefined} data-tour="object-history">
-        History
-      </Link>
-    </nav>
+    <div className="object-tabs">
+      <nav className="tabs" aria-label={`Views of this ${kinds[kind].noun}`} data-tour="object-tabs">
+        <Link to={kinds[kind].page(id)} aria-current={current === 'details' ? 'page' : undefined}>
+          Details
+        </Link>
+        <Link to={historyPath(kind, id)} aria-current={current === 'history' ? 'page' : undefined} data-tour="object-history">
+          History
+        </Link>
+      </nav>
+      {exports && me.permissions.includes('config.export') && (
+        <ExportLinks kind={exports} id={id} entitlements={exports === 'groups'} assignments={exports === 'roles'} />
+      )}
+    </div>
+  )
+}
+
+/**
+ * Export as YAML (spec §13.4): one object's file, as a bundle would hold it. A group's also with what its
+ * members get; a role also with who it is given to.
+ */
+export function ExportLinks({ kind, id, entitlements, assignments }: { kind: ExportKind; id: string; entitlements?: boolean; assignments?: boolean }) {
+  return (
+    <div className="object-tabs__export" data-tour="export-yaml">
+      <ButtonLink href={exportPath(kind, id)} download variant="ghost">
+        Export as YAML
+      </ButtonLink>
+      {entitlements && (
+        <ButtonLink href={exportPath(kind, id, { entitlements: true })} download variant="ghost">
+          Export with entitlements
+        </ButtonLink>
+      )}
+      {assignments && (
+        <ButtonLink href={exportPath('role_assignments', id)} download variant="ghost">
+          Assignments as YAML
+        </ButtonLink>
+      )}
+    </div>
   )
 }
 

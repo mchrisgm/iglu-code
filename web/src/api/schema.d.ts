@@ -1440,6 +1440,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/config/objects/{kind}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export one object as YAML.
+         * @description Needs `config.export` for the whole organisation (spec §13.4, "Export
+         *     as YAML"). The object's file exactly as a bundle would hold it, by
+         *     itself and unsigned (a bundle is what imports). `kind` is `settings`
+         *     with a category id, or an object type with the object's id; for
+         *     `role_assignments` the id is the role's. Sensitive values are
+         *     `<redacted>`. 404 `not_found` for an object that does not exist;
+         *     422 `invalid` for an unknown type or format.
+         */
+        get: operations["exportConfigObject"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/audit/verify": {
         parameters: {
             query?: never;
@@ -6971,6 +6997,43 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportConfigObject: {
+        parameters: {
+            query?: {
+                /** @description For a group, add its members added by hand. */
+                group_members?: boolean;
+                /** @description For a group, add everything its members are entitled to. */
+                entitlements?: boolean;
+                /** @description For a policy, its current version only or its whole history. */
+                policy_versions?: "current" | "all";
+                format?: "yaml" | "json";
+            };
+            header?: never;
+            path: {
+                kind: "settings" | "policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "templates" | "access_reviews";
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The object's file, to save. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/yaml": string;
+                    "application/json": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };
     };

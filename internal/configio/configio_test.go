@@ -7,6 +7,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"slices"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/egress"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/packages"
@@ -53,7 +55,8 @@ func newExporter(t *testing.T) (*Exporter, *policies.Service) {
 	return &Exporter{Keys: NewKeys(pool, ring), Settings: cfg, Policies: p, Versions: changes.New(pool), Version: "test",
 		Groups: groups.New(pool), Roles: roles.New(pool), Pool: pool, Now: func() time.Time { return at },
 		EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
-		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), Reviews: accessreviews.New(pool)}, p
+		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), Reviews: accessreviews.New(pool),
+		Entitlements: entitlements.NewService(pool, cfg)}, p
 }
 
 func TestAnExportIsASignedBundleOfOneFilePerObject(t *testing.T) {
@@ -381,5 +384,69 @@ func TestCataloguesExportByIDWithoutSecretsOrDisks(t *testing.T) {
 	if err := yaml.Unmarshal(files["access-reviews/quarterly.yaml"], &review); err != nil || review.Cadence != "quarterly" ||
 		!slices.Equal(review.Reviewers, []string{"olga@firm.example"}) || review.StartAt.Before(time.Now().AddDate(0, 0, 80)) {
 		t.Errorf("review = %+v, %v", review, err)
+	}
+}
+
+func TestOneObjectExportsAsItsBundleFile(t *testing.T) {
+	e, p := newExporter(t)
+	ctx := t.Context()
+	var olga string
+	if err := e.Pool.QueryRow(ctx, `INSERT INTO users (display_name, email) VALUES ('Olga', 'olga@firm.example') RETURNING id::text`).Scan(&olga); err != nil {
+		t.Fatal(err)
+	}
+	policy, err := p.Create(ctx, policies.Draft{Name: "Dev standard", Kind: policies.Grant,
+		Fields: map[string]json.RawMessage{"igloos.max_igloos": json.RawMessage(`3`)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	quants, err := e.Groups.Create(ctx, groups.Draft{Name: "Quant Research", Owners: []string{olga}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Attach(ctx, quants.ID, policy.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Groups.Create(ctx, groups.Draft{Name: "Other desk", Owners: []string{olga}}); err != nil {
+		t.Fatal(err)
+	}
+
+	name, body, err := e.Object(ctx, "groups", quants.ID, ObjectOptions{Format: "yaml", Entitlements: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var g groupFile
+	if err := yaml.Unmarshal(body, &g); err != nil || name != "quant-research.yaml" || g.Name != "Quant Research" ||
+		!slices.Equal(g.Policies, []string{"dev-standard"}) || g.Entitlements["igloos.max_igloos"] != 3 {
+		t.Fatalf("%s = %s, %v", name, body, err)
+	}
+	_, body, err = e.Object(ctx, "groups", quants.ID, ObjectOptions{Format: "json"})
+	if err != nil || bytes.Contains(body, []byte("entitlements")) || !json.Valid(body) {
+		t.Fatalf("entitlements are left out unless asked for: %s, %v", body, err)
+	}
+
+	name, body, err = e.Object(ctx, "settings", "config_export_import", ObjectOptions{Format: "yaml"})
+	if err != nil || !strings.HasSuffix(name, "-configuration-export-and-import.yaml") || !bytes.Contains(body, []byte("configio.signing_key_ref")) {
+		t.Fatalf("settings %s = %s, %v", name, body, err)
+	}
+	var role string
+	if err := e.Pool.QueryRow(ctx, `INSERT INTO roles (name, permissions_json) VALUES ('desk-lead', '["groups.read"]') RETURNING id::text`).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	name, body, err = e.Object(ctx, "role_assignments", role, ObjectOptions{Format: "yaml"})
+	if err != nil || name != "desk-lead.yaml" || !bytes.Contains(body, []byte("role: desk-lead")) {
+		t.Fatalf("a role given to nobody: %s = %s, %v", name, body, err)
+	}
+
+	for _, c := range []struct{ kind, id string }{
+		{"groups", "00000000-0000-0000-0000-000000000000"}, {"settings", "all"}, {"settings", "nope"}, {"egress_sets", "nope"},
+		{"role_assignments", "00000000-0000-0000-0000-000000000000"},
+	} {
+		if _, _, err := e.Object(ctx, c.kind, c.id, ObjectOptions{Format: "yaml"}); !errors.Is(err, ErrNoObject) {
+			t.Errorf("%s/%s: err = %v; want ErrNoObject", c.kind, c.id, err)
+		}
+	}
+	var problem *Problem
+	if _, _, err := e.Object(ctx, "igloos", "x", ObjectOptions{Format: "yaml"}); !errors.As(err, &problem) {
+		t.Errorf("unknown kind: err = %v", err)
 	}
 }

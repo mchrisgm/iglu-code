@@ -1329,6 +1329,90 @@ func (e ExportConfigParamsFormat) Valid() bool {
 	}
 }
 
+// Defines values for ExportConfigObjectParamsPolicyVersions.
+const (
+	ExportConfigObjectParamsPolicyVersionsAll     ExportConfigObjectParamsPolicyVersions = "all"
+	ExportConfigObjectParamsPolicyVersionsCurrent ExportConfigObjectParamsPolicyVersions = "current"
+)
+
+// Valid indicates whether the value is a known member of the ExportConfigObjectParamsPolicyVersions enum.
+func (e ExportConfigObjectParamsPolicyVersions) Valid() bool {
+	switch e {
+	case ExportConfigObjectParamsPolicyVersionsAll:
+		return true
+	case ExportConfigObjectParamsPolicyVersionsCurrent:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportConfigObjectParamsFormat.
+const (
+	ExportConfigObjectParamsFormatJson ExportConfigObjectParamsFormat = "json"
+	ExportConfigObjectParamsFormatYaml ExportConfigObjectParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportConfigObjectParamsFormat enum.
+func (e ExportConfigObjectParamsFormat) Valid() bool {
+	switch e {
+	case ExportConfigObjectParamsFormatJson:
+		return true
+	case ExportConfigObjectParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportConfigObjectParamsKind.
+const (
+	ExportConfigObjectParamsKindAccessReviews     ExportConfigObjectParamsKind = "access_reviews"
+	ExportConfigObjectParamsKindCaBundles         ExportConfigObjectParamsKind = "ca_bundles"
+	ExportConfigObjectParamsKindEgressSets        ExportConfigObjectParamsKind = "egress_sets"
+	ExportConfigObjectParamsKindGroups            ExportConfigObjectParamsKind = "groups"
+	ExportConfigObjectParamsKindPackageProfiles   ExportConfigObjectParamsKind = "package_profiles"
+	ExportConfigObjectParamsKindPackageRegistries ExportConfigObjectParamsKind = "package_registries"
+	ExportConfigObjectParamsKindPolicies          ExportConfigObjectParamsKind = "policies"
+	ExportConfigObjectParamsKindRoleAssignments   ExportConfigObjectParamsKind = "role_assignments"
+	ExportConfigObjectParamsKindRoles             ExportConfigObjectParamsKind = "roles"
+	ExportConfigObjectParamsKindSecrets           ExportConfigObjectParamsKind = "secrets"
+	ExportConfigObjectParamsKindSettings          ExportConfigObjectParamsKind = "settings"
+	ExportConfigObjectParamsKindTemplates         ExportConfigObjectParamsKind = "templates"
+)
+
+// Valid indicates whether the value is a known member of the ExportConfigObjectParamsKind enum.
+func (e ExportConfigObjectParamsKind) Valid() bool {
+	switch e {
+	case ExportConfigObjectParamsKindAccessReviews:
+		return true
+	case ExportConfigObjectParamsKindCaBundles:
+		return true
+	case ExportConfigObjectParamsKindEgressSets:
+		return true
+	case ExportConfigObjectParamsKindGroups:
+		return true
+	case ExportConfigObjectParamsKindPackageProfiles:
+		return true
+	case ExportConfigObjectParamsKindPackageRegistries:
+		return true
+	case ExportConfigObjectParamsKindPolicies:
+		return true
+	case ExportConfigObjectParamsKindRoleAssignments:
+		return true
+	case ExportConfigObjectParamsKindRoles:
+		return true
+	case ExportConfigObjectParamsKindSecrets:
+		return true
+	case ExportConfigObjectParamsKindSettings:
+		return true
+	case ExportConfigObjectParamsKindTemplates:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ImportGroupMembersJSONBodyFormat.
 const (
 	ImportGroupMembersJSONBodyFormatCsv  ImportGroupMembersJSONBodyFormat = "csv"
@@ -3877,6 +3961,28 @@ type ExportConfigParamsPolicyVersions string
 // ExportConfigParamsFormat defines parameters for ExportConfig.
 type ExportConfigParamsFormat string
 
+// ExportConfigObjectParams defines parameters for ExportConfigObject.
+type ExportConfigObjectParams struct {
+	// GroupMembers For a group, add its members added by hand.
+	GroupMembers *bool `form:"group_members,omitempty" json:"group_members,omitempty"`
+
+	// Entitlements For a group, add everything its members are entitled to.
+	Entitlements *bool `form:"entitlements,omitempty" json:"entitlements,omitempty"`
+
+	// PolicyVersions For a policy, its current version only or its whole history.
+	PolicyVersions *ExportConfigObjectParamsPolicyVersions `form:"policy_versions,omitempty" json:"policy_versions,omitempty"`
+	Format         *ExportConfigObjectParamsFormat         `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportConfigObjectParamsPolicyVersions defines parameters for ExportConfigObject.
+type ExportConfigObjectParamsPolicyVersions string
+
+// ExportConfigObjectParamsFormat defines parameters for ExportConfigObject.
+type ExportConfigObjectParamsFormat string
+
+// ExportConfigObjectParamsKind defines parameters for ExportConfigObject.
+type ExportConfigObjectParamsKind string
+
 // CreateEgressSetJSONBody defines body for CreateEgressSet for application/json ContentType.
 type CreateEgressSetJSONBody struct {
 	Description *string  `json:"description,omitempty"`
@@ -5206,6 +5312,9 @@ type ServerInterface interface {
 	// ExportConfig Export configuration as a signed bundle.
 	// (GET /api/admin/config/export)
 	ExportConfig(w http.ResponseWriter, r *http.Request, params ExportConfigParams)
+	// ExportConfigObject Export one object as YAML.
+	// (GET /api/admin/config/objects/{kind}/{id})
+	ExportConfigObject(w http.ResponseWriter, r *http.Request, kind ExportConfigObjectParamsKind, id string, params ExportConfigObjectParams)
 	// ListEgressSets List egress sets.
 	// (GET /api/admin/egress-sets)
 	ListEgressSets(w http.ResponseWriter, r *http.Request)
@@ -6641,6 +6750,96 @@ func (siw *ServerInterfaceWrapper) ExportConfig(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExportConfig(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportConfigObject operation middleware
+func (siw *ServerInterfaceWrapper) ExportConfigObject(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "kind" -------------
+	var kind ExportConfigObjectParamsKind
+
+	err = runtime.BindStyledParameterWithOptions("simple", "kind", r.PathValue("kind"), &kind, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportConfigObjectParams
+
+	// ------------- Optional query parameter "group_members" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "group_members", r.URL.Query(), &params.GroupMembers, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "group_members"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group_members", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "entitlements" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "entitlements", r.URL.Query(), &params.Entitlements, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "entitlements"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entitlements", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "policy_versions" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "policy_versions", r.URL.Query(), &params.PolicyVersions, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "policy_versions"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "policy_versions", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportConfigObject(w, r, kind, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -11972,6 +12171,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit", wrapper.ListAuditEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit/export", wrapper.ExportAuditEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/config/export", wrapper.ExportConfig)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/config/objects/{kind}/{id}", wrapper.ExportConfigObject)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit/verify", wrapper.VerifyAuditChain)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users", wrapper.ListUsers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups", wrapper.ListGroups)
@@ -13865,6 +14065,132 @@ func (response ExportConfig403JSONResponse) VisitExportConfigResponse(w http.Res
 type ExportConfig422JSONResponse Error
 
 func (response ExportConfig422JSONResponse) VisitExportConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportConfigObjectRequestObject struct {
+	Kind   ExportConfigObjectParamsKind `json:"kind"`
+	Id     string                       `json:"id"`
+	Params ExportConfigObjectParams
+}
+
+type ExportConfigObjectResponseObject interface {
+	VisitExportConfigObjectResponse(w http.ResponseWriter) error
+}
+
+type ExportConfigObject200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type ExportConfigObject200JSONResponse struct {
+	Body    openapi_types.File
+	Headers ExportConfigObject200ResponseHeaders
+}
+
+func (response ExportConfigObject200JSONResponse) VisitExportConfigObjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportConfigObject200ApplicationyamlResponse struct {
+	Body          io.Reader
+	Headers       ExportConfigObject200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportConfigObject200ApplicationyamlResponse) VisitExportConfigObjectResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportConfigObject401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportConfigObject401JSONResponse) VisitExportConfigObjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportConfigObject403JSONResponse Error
+
+func (response ExportConfigObject403JSONResponse) VisitExportConfigObjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportConfigObject404JSONResponse Error
+
+func (response ExportConfigObject404JSONResponse) VisitExportConfigObjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportConfigObject422JSONResponse Error
+
+func (response ExportConfigObject422JSONResponse) VisitExportConfigObjectResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -23729,6 +24055,9 @@ type StrictServerInterface interface {
 	// ExportConfig Export configuration as a signed bundle.
 	// (GET /api/admin/config/export)
 	ExportConfig(ctx context.Context, request ExportConfigRequestObject) (ExportConfigResponseObject, error)
+	// ExportConfigObject Export one object as YAML.
+	// (GET /api/admin/config/objects/{kind}/{id})
+	ExportConfigObject(ctx context.Context, request ExportConfigObjectRequestObject) (ExportConfigObjectResponseObject, error)
 	// ListEgressSets List egress sets.
 	// (GET /api/admin/egress-sets)
 	ListEgressSets(ctx context.Context, request ListEgressSetsRequestObject) (ListEgressSetsResponseObject, error)
@@ -24858,6 +25187,34 @@ func (sh *strictHandler) ExportConfig(w http.ResponseWriter, r *http.Request, pa
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportConfigResponseObject); ok {
 		if err := validResponse.VisitExportConfigResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportConfigObject operation middleware
+func (sh *strictHandler) ExportConfigObject(w http.ResponseWriter, r *http.Request, kind ExportConfigObjectParamsKind, id string, params ExportConfigObjectParams) {
+	var request ExportConfigObjectRequestObject
+
+	request.Kind = kind
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportConfigObject(ctx, request.(ExportConfigObjectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportConfigObject")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportConfigObjectResponseObject); ok {
+		if err := validResponse.VisitExportConfigObjectResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

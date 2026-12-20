@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"mime"
 	"net/http"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
@@ -52,3 +53,43 @@ func (s *Server) ExportConfig(ctx context.Context, request ExportConfigRequestOb
 }
 
 func (r refused) VisitExportConfigResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// ExportConfigObject answers with one object's file, for "Export as YAML"
+// (spec §13.4).
+func (s *Server) ExportConfigObject(ctx context.Context, request ExportConfigObjectRequestObject) (ExportConfigObjectResponseObject, error) {
+	p := request.Params
+	o := configio.ObjectOptions{Format: "yaml", GroupMembers: deref(p.GroupMembers), Entitlements: deref(p.Entitlements),
+		PolicyVersions: p.PolicyVersions != nil && *p.PolicyVersions == ExportConfigObjectParamsPolicyVersionsAll}
+	if p.Format != nil {
+		o.Format = string(*p.Format)
+	}
+	name, body, err := s.export.Object(ctx, string(request.Kind), request.Id, o)
+	var problem *configio.Problem
+	switch {
+	case errors.Is(err, configio.ErrNoObject):
+		return refused{status: http.StatusNotFound, body: Error{Error: "not_found", Message: "There is no such object to export."}}, nil
+	case errors.As(err, &problem):
+		return refused{status: http.StatusUnprocessableEntity, body: Error{Error: "invalid", Message: problem.Message}}, nil
+	case err != nil:
+		return nil, err
+	}
+	s.record(ctx, audit.Event{Action: "config.export_object", Outcome: audit.Success, Details: map[string]any{
+		"kind": request.Kind, "id": request.Id, "format": o.Format, "group_members": o.GroupMembers, "entitlements": o.Entitlements}})
+	return objectFile{format: o.Format, name: name, body: body}, nil
+}
+
+// objectFile is one exported object, as a file to save.
+type objectFile struct {
+	format, name string
+	body         []byte
+}
+
+func (f objectFile) VisitExportConfigObjectResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/"+f.format)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.name}))
+	w.WriteHeader(http.StatusOK)
+	_, err := w.Write(f.body)
+	return err
+}
+
+func (r refused) VisitExportConfigObjectResponse(w http.ResponseWriter) error { return r.write(w) }

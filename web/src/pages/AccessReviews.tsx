@@ -1,8 +1,9 @@
 import { useId, useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router'
-import { ApiError, getJSON, sendJSON, type Group, type Person } from '../api/client'
+import { Link, useOutletContext, useParams } from 'react-router'
+import { ApiError, getJSON, sendJSON, type Group, type Me, type Person } from '../api/client'
 import { Button, ButtonLink, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { FindPerson } from './GiveRole'
+import { ExportLinks } from './History'
 import { cadenceWords, decisionWords, draftFrom, draftProblems, howWords, ruleWords, statusWords, type AccessReview, type ReviewItem } from './reviewView'
 import './shell.css'
 import { useLoad } from './useLoad'
@@ -261,9 +262,11 @@ export function AccessReviewPage() {
 }
 
 function ReviewDetail({ review: r, items }: { review: AccessReview; items: ReviewItem[] }) {
+  const me = useOutletContext<Me>()
   return (
     <>
       <h1>{r.name}</h1>
+      {me.permissions.includes('config.export') && <ExportLinks kind="access_reviews" id={r.id} />}
       <div className="rows__meta" data-tour="access-review-summary">
         <StatusBadge tone={tone(r)}>{statusWords[r.status]}</StatusBadge>
         <span>

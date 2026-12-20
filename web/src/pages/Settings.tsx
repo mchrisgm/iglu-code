@@ -8,6 +8,7 @@ import { ceilingOf, counted, EditSetting, newValue, ReviewChanges } from './Sett
 import { draftKey, restored, withCeiling, withChange, type Change, type Draft } from './settingsEdit'
 import { found, otherScopes, settingsHome, showValue } from './settingsView'
 import { historyPath } from './historyView'
+import { ExportLinks } from './History'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
@@ -140,7 +141,10 @@ export function Settings() {
           </ul>
         </nav>
         <section className="settings__list">
-          <h2>{search ? `Settings matching “${search}”` : current.name}</h2>
+          <div className="settings__heading">
+            <h2>{search ? `Settings matching “${search}”` : current.name}</h2>
+            {!search && me.permissions.includes('config.export') && <ExportLinks kind="settings" id={current.id} />}
+          </div>
           {shown.length === 0 ? (
             search ? (
               <EmptyState title={`No settings match “${search}”`} action={<Button onClick={() => setQ('')}>Clear search</Button>}>

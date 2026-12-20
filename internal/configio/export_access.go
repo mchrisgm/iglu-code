@@ -76,6 +76,8 @@ type groupFile struct {
 	ExternalLinks []groupLink   `json:"external_links" yaml:"external_links"`
 	Policies      []string      `json:"policies" yaml:"policies"`
 	Members       []groupMember `json:"members,omitempty" yaml:"members,omitempty"`
+	// Entitlements is what members get, in a single group's export only.
+	Entitlements map[string]any `json:"entitlements,omitempty" yaml:"entitlements,omitempty"`
 }
 
 // groupLink is an Entra group or GitHub team whose members the group takes
@@ -92,13 +94,16 @@ type groupMember struct {
 	ExpiresAt *time.Time `json:"expires_at,omitempty" yaml:"expires_at,omitempty"`
 }
 
-func (e *Exporter) groupFiles(ctx context.Context, r refs, members bool) ([]file, error) {
+func (e *Exporter) groupFiles(ctx context.Context, r refs, members bool, only string) ([]file, error) {
 	gs, err := e.Groups.List(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]file, 0, len(gs))
 	for _, g := range gs {
+		if only != "" && g.ID != only {
+			continue
+		}
 		f := &groupFile{Slug: r.groups[g.ID], Name: g.Name, Description: g.Description, CostCentre: g.CostCentre, Builtin: g.Builtin,
 			Owners: []string{}, Parents: []string{}, ExternalLinks: []groupLink{}, Policies: []string{}}
 		for _, o := range g.Owners {
@@ -151,13 +156,16 @@ type roleFile struct {
 	Parents     []string `json:"parents" yaml:"parents"`
 }
 
-func (e *Exporter) roleFiles(ctx context.Context, r refs) ([]file, error) {
+func (e *Exporter) roleFiles(ctx context.Context, r refs, only string) ([]file, error) {
 	rs, err := e.Roles.Roles(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]file, 0, len(rs))
 	for _, l := range rs {
+		if only != "" && l.ID != only {
+			continue
+		}
 		f := &roleFile{Slug: r.roles[l.ID], Name: l.Role.Name, Description: l.Role.Description, Builtin: l.Role.Builtin,
 			Permissions: []string{}, Parents: []string{}}
 		for _, p := range l.Role.Permissions {
@@ -199,7 +207,7 @@ type assignmentScope struct {
 	CostCentres        []string `json:"cost_centres,omitempty" yaml:"cost_centres,omitempty"`
 }
 
-func (e *Exporter) assignmentFiles(ctx context.Context, r refs) ([]file, error) {
+func (e *Exporter) assignmentFiles(ctx context.Context, r refs, only string) ([]file, error) {
 	list, err := e.Roles.Assignments(ctx)
 	if err != nil {
 		return nil, err
@@ -207,6 +215,9 @@ func (e *Exporter) assignmentFiles(ctx context.Context, r refs) ([]file, error) 
 	byRole := map[string]*assignmentsFile{}
 	var out []file
 	for _, a := range list {
+		if only != "" && a.RoleID != only {
+			continue
+		}
 		slug := r.roles[a.RoleID]
 		f := byRole[slug]
 		if f == nil {

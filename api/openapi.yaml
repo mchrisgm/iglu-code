@@ -2275,6 +2275,78 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/config/objects/{kind}/{id}:
+    get:
+      operationId: exportConfigObject
+      summary: Export one object as YAML.
+      description: |
+        Needs `config.export` for the whole organisation (spec §13.4, "Export
+        as YAML"). The object's file exactly as a bundle would hold it, by
+        itself and unsigned (a bundle is what imports). `kind` is `settings`
+        with a category id, or an object type with the object's id; for
+        `role_assignments` the id is the role's. Sensitive values are
+        `<redacted>`. 404 `not_found` for an object that does not exist;
+        422 `invalid` for an unknown type or format.
+      tags: [admin]
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [settings, policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, templates, access_reviews]
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+        - name: group_members
+          in: query
+          description: For a group, add its members added by hand.
+          schema:
+            type: boolean
+        - name: entitlements
+          in: query
+          description: For a group, add everything its members are entitled to.
+          schema:
+            type: boolean
+        - name: policy_versions
+          in: query
+          description: For a policy, its current version only or its whole history.
+          schema:
+            type: string
+            enum: [current, all]
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [yaml, json]
+            default: yaml
+      responses:
+        "200":
+          description: The object's file, to save.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/yaml:
+              schema:
+                type: string
+                format: binary
+            application/json:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/audit/verify:
     get:
       operationId: verifyAuditChain

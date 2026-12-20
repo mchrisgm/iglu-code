@@ -74,3 +74,19 @@ filled in when importing.
 
 Every export is in the audit log as `config.export`, with the selection, the
 counts and the bundle's SHA-256.
+
+## Export as YAML
+
+Policy, group, role, egress set, registry, registry profile and CA bundle
+pages, every settings category, each template on Admin → Templates and each
+access review carry **Export as YAML** for people with `config.export`. It
+downloads that one object's file, the same file a bundle would hold, unsigned.
+A group also offers **Export with entitlements**, which adds what its members
+get from it; a role also offers **Assignments as YAML**, everyone the role is
+given to.
+
+The address is `GET /api/admin/config/objects/{kind}/{id}`, with `kind` one of
+the object types above or `settings` with a category id, and optional
+`format=json`, `group_members=true`, `entitlements=true` and
+`policy_versions=all`. Each download is in the audit log as
+`config.export_object`.

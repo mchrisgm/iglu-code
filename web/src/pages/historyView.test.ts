@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canRollBack, defaultPair, historyPath, nameIn } from './historyView'
+import { canRollBack, defaultPair, exportPath, historyPath, kinds, nameIn } from './historyView'
 
 describe('history', () => {
   it('compares the latest version with the one before', () => {
@@ -27,5 +27,13 @@ describe('history', () => {
     expect(nameIn({ user: 'dave@firm.example' })).toBe('dave@firm.example')
     expect(nameIn({ name: '' })).toBeUndefined()
     expect(nameIn(undefined)).toBeUndefined()
+  })
+})
+
+describe('exportPath', () => {
+  it('downloads one object, a group with its entitlements when asked', () => {
+    expect(exportPath('egress_sets', 'market data')).toBe('/api/admin/config/objects/egress_sets/market%20data')
+    expect(exportPath('groups', 'g1', { entitlements: true })).toBe('/api/admin/config/objects/groups/g1?entitlements=true')
+    expect(kinds.override.exports).toBeUndefined()
   })
 })

@@ -5131,3 +5131,24 @@ Slice 8c, on top of D-215.
 - **An access review definition is the head of its chain**: a recurring review
   exports its next run, an open one-off exports itself, and closed one-offs stay
   out as history. Items and decisions are never exported.
+
+## D-217: Export as YAML (§13.4)
+
+Slice 8d1, on top of D-216.
+
+- **One object's file is the file a bundle would hold, by itself.**
+  `GET /api/admin/config/objects/{kind}/{id}` reuses the bundle's builders with
+  an id filter, so a single export and a bundle never drift apart. It is not
+  signed: only bundles import, and a lone file has no manifest to sign.
+- **The same permission as a bundle**: `config.export` held for the whole
+  organisation. Scoped exports are slice 8d2.
+- **A group can carry its entitlements**, what membership of it gives (the
+  merge of its own and inherited policies, as the group page shows), sensitive
+  values redacted. Bundles leave them out, since they follow from the policies.
+- **A role page also offers its assignments**, the role's
+  `role-assignments/<role>` file; a role given to nobody exports an empty list.
+- **An access review asked for by id exports itself**, whatever its state;
+  bundles still export only each chain's head (D-216).
+- **Overrides have no Export as YAML** until a row adds overrides to bundles;
+  the spec's export list does not name them.
+- Each download is audited as `config.export_object`.

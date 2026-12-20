@@ -89,11 +89,13 @@ type accessReviewFile struct {
 	AutoAction   string    `json:"auto_action_on_no_response" yaml:"auto_action_on_no_response"`
 }
 
-func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs) ([]file, error) {
+// catalogueFiles writes every object of kind, or only the one with id only.
+func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs, only string) ([]file, error) {
 	var out []file
 	add := func(folder, name string, v any) {
 		out = append(out, file{kind: kind, path: folder + "/" + name, object: v})
 	}
+	skip := func(id string) bool { return only != "" && id != only }
 	switch kind {
 	case "egress_sets":
 		list, err := e.EgressSets.List(ctx)
@@ -101,6 +103,9 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs) ([]f
 			return nil, err
 		}
 		for _, s := range list {
+			if skip(s.ID) {
+				continue
+			}
 			f := &egressSetFile{ID: s.ID, Name: s.Name, Description: s.Description, Domains: slices.Sorted(slices.Values(s.Domains)), Owner: r.people[s.Owner]}
 			if !s.ReviewDue.IsZero() {
 				f.ReviewDue = s.ReviewDue.Format(time.DateOnly)
@@ -113,6 +118,9 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs) ([]f
 			return nil, err
 		}
 		for _, g := range list {
+			if skip(g.ID) {
+				continue
+			}
 			add("package-registries", g.ID, &registryFile{ID: g.ID, Name: g.Name, Ecosystem: g.Ecosystem, URL: g.URL, Auth: g.Auth,
 				SecretName: g.SecretName, CABundle: g.CABundle, TrustedHost: g.TrustedHost, Public: g.Public, Enabled: g.Enabled, Notes: g.Notes})
 		}
@@ -122,6 +130,9 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs) ([]f
 			return nil, err
 		}
 		for _, p := range list {
+			if skip(p.ID) {
+				continue
+			}
 			add("package-profiles", p.ID, &profileFile{ID: p.ID, Name: p.Name, Description: p.Description, Entries: p.Entries, Options: p.Options})
 		}
 	case "ca_bundles":
@@ -130,6 +141,9 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs) ([]f
 			return nil, err
 		}
 		for _, b := range list {
+			if skip(b.ID) {
+				continue
+			}
 			add("ca-bundles", b.ID, &caBundleFile{ID: b.ID, Name: b.Name, PEM: b.PEM, Notes: b.Notes})
 		}
 	case "secrets":
@@ -138,6 +152,9 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs) ([]f
 			return nil, err
 		}
 		for _, s := range list {
+			if skip(s.ID) {
+				continue
+			}
 			add("secrets", s.ID, &secretFile{ID: s.ID, Name: s.Name, Description: s.Description, VaultName: s.VaultName, EnvVar: s.EnvVar,
 				Owner: r.people[s.Owner], Classification: s.Classification})
 		}
@@ -148,6 +165,9 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs) ([]f
 		}
 		byID := map[string]*templateFile{}
 		for _, t := range rows {
+			if skip(t.ID) {
+				continue
+			}
 			f := byID[t.ID]
 			if f == nil {
 				f = &templateFile{ID: t.ID}
@@ -175,8 +195,9 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs) ([]f
 		var keep []int
 		var names []string
 		for i, c := range list {
-			// A recurring review's definition is its next run; a closed one-off is history.
-			if !followed[c.ID] && c.Status != "closed" {
+			// A recurring review's definition is its next run; a closed one-off is
+			// history. One review asked for by id is exported whatever it is.
+			if only == "" && !followed[c.ID] && c.Status != "closed" || only != "" && c.ID == only {
 				keep = append(keep, i)
 				names = append(names, c.Name)
 			}

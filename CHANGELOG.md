@@ -36,7 +36,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
   redacted. Groups (optionally with members), roles and role assignments export
   too, people named by UPN, and so do egress sets, package registries and
   profiles, CA bundles, the secrets catalogue (names only), template metadata
-  and access review definitions.
+  and access review definitions. **Export as YAML** on object pages, settings
+  categories, templates and access reviews downloads one object's file; a group
+  can include what its members are entitled to.
 - Access reviews (§13.3): admins and policy admins schedule one-off or recurring
   reviews of group members, overrides, temporary grants and role assignments.
   Reviewers keep, remove or delegate each item; removals take effect at the close,

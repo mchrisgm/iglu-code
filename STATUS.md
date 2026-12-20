@@ -434,7 +434,9 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 8a | Signed bundle (zip of YAML or JSON per object, manifest with SHA-256s, Ed25519 signature); settings and policies; `GET /api/admin/config/export` (D-214) | §13.4 | in review |
 | 8b | Groups (owners, parents, external links, policies, optional members), roles and role assignments (D-215) | §13.4 | in review |
 | 8c | Catalogues (egress sets, registries, profiles, CA bundles, secrets catalogue, template metadata) and access review definitions; each later row adds its own kinds (D-216) | §13.4 | in review |
-| 8d | "Export as YAML" on object pages, settings categories and groups; scoped admins export their scope; a person's igloo settings (`GET /api/igloos/{id}/export-settings`) | §13.4 | |
+| 8d1 | "Export as YAML" on object pages, settings categories, templates and access reviews; a group also with its entitlements, a role with its assignments (D-217) | §13.4 | in review |
+| 8d2 | Scoped admins export only objects inside their scope | §13.4 | |
+| 8d3 | A person's own igloo settings, presets and projects (`GET /api/igloos/{id}/export-settings`, `GET /api/me/export`) | §13.4, §21 | |
 | 8e | Import validate: signature, schema, references, mapping of external references, diff per object (`POST /api/admin/import/validate`) | §13.4 | |
 | 8f | Import as one change request, applied in one transaction; conflict strategies, mirror mode | §13.4 | |
 | 8g | Admin → Settings → Configuration export & import page | §13.4 | |

@@ -515,6 +515,19 @@
   gap: var(--space-3);
 }
 
+/* A category's name, with its Export as YAML beside it (spec §13.4). */
+.settings__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.settings__heading h2 {
+  margin: 0;
+}
+
 .settings__help {
   max-width: 44rem;
   margin: 0;
@@ -881,4 +894,25 @@
 
 .templates__package {
   color: var(--color-text-secondary);
+}
+
+/* A versioned object's tabs, with its Export as YAML at the end of the row (spec §13.4). */
+.object-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.object-tabs .tabs {
+  border-bottom: 0;
+}
+
+.object-tabs__export {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-bottom: var(--space-1);
 }

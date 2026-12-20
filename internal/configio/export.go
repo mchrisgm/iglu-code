@@ -15,6 +15,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/egress"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/policies"
@@ -59,8 +60,10 @@ type Exporter struct {
 	CABundles  *packages.CABundles
 	Secrets    *secrets.Catalog
 	Reviews    *accessreviews.Service
-	Version    string // Iglu's version, for the manifest
-	Now        func() time.Time
+	// Entitlements fills in a single group's entitlements.
+	Entitlements *entitlements.Service
+	Version      string // Iglu's version, for the manifest
+	Now          func() time.Time
 }
 
 // Problem is a selection the exporter refuses.
@@ -86,7 +89,7 @@ func (e *Exporter) Export(ctx context.Context, sel Selection, format string, by 
 		files = append(files, f...)
 	}
 	if slices.Contains(sel.Kinds, "policies") {
-		f, err := e.policyFiles(ctx, sel.PolicyVersions == "all")
+		f, err := e.policyFiles(ctx, sel.PolicyVersions == "all", "")
 		if err != nil {
 			return nil, Manifest{}, err
 		}
@@ -101,14 +104,14 @@ func (e *Exporter) Export(ctx context.Context, sel Selection, format string, by 
 			var f []file
 			switch k {
 			case "groups":
-				f, err = e.groupFiles(ctx, r, sel.GroupMembers)
+				f, err = e.groupFiles(ctx, r, sel.GroupMembers, "")
 			case "roles":
-				f, err = e.roleFiles(ctx, r)
+				f, err = e.roleFiles(ctx, r, "")
 			case "role_assignments":
-				f, err = e.assignmentFiles(ctx, r)
+				f, err = e.assignmentFiles(ctx, r, "")
 			case "policies":
 			default:
-				f, err = e.catalogueFiles(ctx, k, r)
+				f, err = e.catalogueFiles(ctx, k, r, "")
 			}
 			if err != nil {
 				return nil, Manifest{}, err
@@ -225,7 +228,8 @@ type policyVersion struct {
 	Fields          map[string]any `json:"fields,omitempty" yaml:"fields,omitempty"`
 }
 
-func (e *Exporter) policyFiles(ctx context.Context, history bool) ([]file, error) {
+// policyFiles writes every policy, or only the one with id only.
+func (e *Exporter) policyFiles(ctx context.Context, history bool, only string) ([]file, error) {
 	list, err := e.Policies.List(ctx)
 	if err != nil {
 		return nil, err
@@ -237,6 +241,9 @@ func (e *Exporter) policyFiles(ctx context.Context, history bool) ([]file, error
 	slugs := Slugs(names)
 	out := make([]file, 0, len(list))
 	for i, p := range list {
+		if only != "" && p.ID != only {
+			continue
+		}
 		f := &policyFile{Slug: slugs[i], Name: p.Name, Description: p.Description, Kind: string(p.Kind), Builtin: p.Builtin,
 			Version: p.Version, Fields: map[string]any{}}
 		for key, raw := range p.Fields {

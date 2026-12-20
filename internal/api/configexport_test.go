@@ -45,3 +45,33 @@ func TestAnAuditorExportsTheConfigurationAsASignedBundle(t *testing.T) {
 		t.Fatalf("audit details = %s", details)
 	}
 }
+
+func TestAnAuditorExportsOneObjectAsYAML(t *testing.T) {
+	s, pool := authServer(t)
+	erin := signIn(t, s, "microsoft", "erin")
+	dave := signIn(t, s, "microsoft", "dave")
+	var group string
+	if err := pool.QueryRow(t.Context(), `SELECT id::text FROM groups ORDER BY name LIMIT 1`).Scan(&group); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/admin/config/objects/groups/" + group + "?entitlements=true"
+	if rec := call(s, http.MethodGet, path, dave); rec.Code != http.StatusForbidden {
+		t.Fatalf("someone without config.export = %d", rec.Code)
+	}
+	rec := call(s, http.MethodGet, path, erin)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/yaml" ||
+		!strings.HasPrefix(rec.Header().Get("Content-Disposition"), "attachment; filename=") || !strings.Contains(rec.Body.String(), "slug: ") {
+		t.Fatalf("group = %d %v %s", rec.Code, rec.Header(), rec.Body)
+	}
+	rec = call(s, http.MethodGet, "/api/admin/config/objects/settings/config_export_import?format=json", erin)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json" || !strings.Contains(rec.Body.String(), `"configio.signing_key_ref"`) {
+		t.Fatalf("settings category = %d %v %s", rec.Code, rec.Header(), rec.Body)
+	}
+	if rec := call(s, http.MethodGet, "/api/admin/config/objects/egress_sets/nope", erin); rec.Code != http.StatusNotFound {
+		t.Fatalf("a missing object = %d", rec.Code)
+	}
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'config.export_object'`).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("audited exports = %d, %v", n, err)
+	}
+}
