@@ -9,6 +9,7 @@ import { stepUp } from './roleDraft'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { ObjectTabs } from './History'
 
 const manage = 'catalog.registries.manage'
 const plural = new Intl.PluralRules('en')
@@ -177,6 +178,7 @@ function ProfileEditor({ profile, registries, onSaved }: { profile?: PackageProf
           </div>
         )}
       </div>
+      {profile && <ObjectTabs kind="package_profile" id={profile.id} current="details" />}
       {kept && <p className="notice" role="status">You’re signed in again. Your changes are back: check them and save.</p>}
       {draft ? (
         <div className="page__form" data-tour="profile-form">

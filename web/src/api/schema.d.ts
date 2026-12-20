@@ -553,6 +553,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/export-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export an igloo's configuration as YAML.
+         * @description Open to whoever may see the igloo (spec §13.4). Its template, size,
+         *     egress sets, package profiles, AI providers and secret names under the
+         *     keys `.iglu.yml` uses (§11.1), so the file works as a starting one,
+         *     then its name, owner and every igloo setting. Never its disk, agent or
+         *     address; sensitive values are `<redacted>`.
+         */
+        get: operations["exportIglooSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/finish": {
         parameters: {
             query?: never;
@@ -790,6 +814,29 @@ export interface paths {
          *     estimates join the answer with those features.
          */
         post: operations["validateSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export my igloo configurations and presets as a signed bundle.
+         * @description Spec §13.4: a zip like an admin's configuration bundle, holding only
+         *     the caller's igloo configurations (`igloos/<owner>/<name>.yaml`) and
+         *     new-igloo presets (`presets/<owner>/<name>.yaml`), with a signed
+         *     manifest whose selection names the owner.
+         */
+        get: operations["exportMyConfiguration"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1188,6 +1235,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/igloos/{id}/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A running igloo's use every 5 seconds, from its agent.
+         * @description The live console drawer's charts (spec §19.5): the agent's
+         *     `GET /stats/stream` relayed as JSON lines (`IglooStatsSample`), one
+         *     every 5 seconds, until the reader closes it, the agent stops or an
+         *     hour passes. Needs `ops.live.view` for the owner's part of the
+         *     organisation. 409 when the igloo is not running; when the agent
+         *     cannot be reached the stream ends at once, and the drawer falls back
+         *     to the Proxmox charts.
+         */
+        get: operations["streamIglooStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/igloos/{id}/processes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A running igloo's busiest processes and listening ports.
+         * @description The live console drawer's processes (spec §19.5), from the agent's
+         *     `GET /ps`: the 15 busiest over a second, command lines redacted and
+         *     cut to 120 characters, and the listening ports with their process.
+         *     Needs `ops.logs.read_workspace` for the owner's part of the
+         *     organisation. 409 when the igloo is not running, 502 when its agent
+         *     does not answer.
+         */
+        get: operations["getIglooProcesses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/igloos/{id}/workspace-logs": {
         parameters: {
             query?: never;
@@ -1454,9 +1552,16 @@ export interface paths {
         };
         /**
          * What the admin area should warn about.
-         * @description Needs `roles.read`. For now one warning, `few_admins`, when fewer
-         *     active people hold the admin role than `admins.min_admins`, and never
-         *     fewer than two (spec §4.1). An empty list when all is well.
+         * @description Needs `roles.read`. An empty list when all is well.
+         *     - `few_admins`: fewer active people hold the admin role than
+         *       `admins.min_admins`, and never fewer than two (spec §4.1).
+         *     - `four_eyes_off`: change approval is switched off (§13.1).
+         *     - `bootstrap`: Iglu is in bootstrap mode, so changes are not
+         *       second-approved (§13.1).
+         *     - `few_approvers`: after bootstrap mode, fewer than two people can
+         *       approve changes (§4.1, §13.1).
+         *     - `unreviewed_changes`: emergency or bootstrap changes wait for a
+         *       retrospective review.
          */
         get: operations["listAdminWarnings"];
         put?: never;
@@ -1552,6 +1657,303 @@ export interface paths {
          *     CSV or as a JSON array of `AuditEvent`. The export is itself audited.
          */
         get: operations["exportAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export configuration as a signed bundle.
+         * @description Needs `config.export` (spec §13.4). Held for only part of the
+         *     organisation, it exports only groups, role assignments and access
+         *     reviews inside that part, marked `scoped` in the manifest, and answers
+         *     403 for anything else. A zip of
+         *     one YAML (or JSON) file per object in folders by type, with
+         *     `manifest.yaml` (Iglu version, schema version, time, exporter,
+         *     selection, counts and every file's SHA-256) and `manifest.sig`, its
+         *     Ed25519 signature. Objects refer to each other by slug, people by
+         *     UPN; Entra and GitHub references are kept as they are. Sensitive
+         *     settings are `<redacted>`; secrets are never exported (the secrets
+         *     catalogue carries Key Vault names only), and templates carry their
+         *     metadata, never disks, keys or scans. 422 `invalid`
+         *     for an unknown category or type, or nothing chosen. Each export is
+         *     kept in `config_exports` and audited.
+         */
+        post: operations["exportConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/settings/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a settings category, by its id as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned. Who may, and
+         *     what is redacted, is on the `slug` parameter.
+         */
+        get: operations["exportSettingsCategory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/policies/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a policy as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned. Who may, and
+         *     what is redacted, is on the `slug` parameter.
+         */
+        get: operations["exportPolicy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/groups/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a group as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned. Who may, and
+         *     what is redacted, is on the `slug` parameter.
+         */
+        get: operations["exportGroup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/roles/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a role as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned. Who may, and
+         *     what is redacted, is on the `slug` parameter.
+         */
+        get: operations["exportRole"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/role-assignments/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export everyone a role is given to, by the role's slug or id as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned. Who may, and
+         *     what is redacted, is on the `slug` parameter.
+         */
+        get: operations["exportRoleAssignments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/egress-sets/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export an egress set as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned. Who may, and
+         *     what is redacted, is on the `slug` parameter.
+         */
+        get: operations["exportEgressSet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/package-registries/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a package registry as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned. Who may, and
+         *     what is redacted, is on the `slug` parameter.
+         */
+        get: operations["exportPackageRegistry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/package-profiles/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a registry profile as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned. Who may, and
+         *     what is redacted, is on the `slug` parameter.
+         */
+        get: operations["exportPackageProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/ca-bundles/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a CA bundle as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned. Who may, and
+         *     what is redacted, is on the `slug` parameter.
+         */
+        get: operations["exportCABundle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/secrets-catalog/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a secrets catalogue entry (its Key Vault name, never a value) as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned. Who may, and
+         *     what is redacted, is on the `slug` parameter.
+         */
+        get: operations["exportCatalogSecret"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/templates/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a template's metadata as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned. Who may, and
+         *     what is redacted, is on the `slug` parameter.
+         */
+        get: operations["exportTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/access-reviews/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export an access review definition as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned. Who may, and
+         *     what is redacted, is on the `slug` parameter.
+         */
+        get: operations["exportAccessReview"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2795,6 +3197,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reviews/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The access review items the signed-in person may decide.
+         * @description Items of open reviews: those assigned to the caller, and those left
+         *     to a permission they hold everywhere (`access_requests.decide` for
+         *     items with no other reviewer, `roles.assign` for role assignments),
+         *     never the caller's own access. Members through a linked Entra group
+         *     or GitHub team come with the groups they review, for information
+         *     (`subject_type` `external_member`). Owning groups and roles count
+         *     only in a session signed in with Microsoft.
+         */
+        get: operations["listMyReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reviews/items/{id}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep, remove or delegate one access review item.
+         * @description A removal takes effect when the review closes, or at once when
+         *     `admins.review_remove_immediately` is on. A decision can change
+         *     until then.
+         *
+         *     403 `own_access`: nobody reviews their own access. 403 `not_yours`:
+         *     the item is someone else's. 404: no such item. 409 `closed`: the
+         *     review is not open. 409 `applied`: the removal took effect.
+         *     409 `informational`: a member through a linked group cannot be
+         *     removed in Iglu. 422 `reason_required`: a removal needs a reason.
+         *     422 `not_owner`: a group's items go to another owner of the group.
+         */
+        post: operations["decideReviewItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/access-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every access review, newest first. */
+        get: operations["listAccessReviews"];
+        put?: never;
+        /**
+         * Schedule an access review.
+         * @description A review whose start has come starts at once: it lists the direct
+         *     members of the groups it covers (all groups when `group_ids` is
+         *     left out), and for a review of everything also user overrides,
+         *     temporary grants and role assignments. A recurring review schedules
+         *     its next run when it starts. 422 `invalid` names what is wrong.
+         */
+        post: operations["createAccessReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/access-reviews/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One access review with all its items. */
+        get: operations["getAccessReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/access-reviews/{id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An access review's report, as a file.
+         * @description Needs `reviews.manage`. Completion (items a person answered out of
+         *     those to decide), removals and reviewers with items still unanswered
+         *     past the due date, then every item. `csv` has one row per item for a
+         *     spreadsheet; `html` is a page to print or save as PDF. The same
+         *     summary goes into the audit log when the review closes.
+         */
+        get: operations["getAccessReviewReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/templates": {
         parameters: {
             query?: never;
@@ -2875,7 +3398,10 @@ export interface paths {
          * Change requests, newest first (spec §13.1).
          * @description Needs `policies.read`. `awaiting` lists the pending requests of other
          *     people, which the caller can decide if they hold `changes.approve`;
-         *     `mine` the caller's own, whatever their status; `all` every request.
+         *     `mine` the caller's own, whatever their status; `review` the changes
+         *     that applied without a second person (emergency, and bootstrap once
+         *     bootstrap mode is over) and wait for a retrospective review; `all`
+         *     every request.
          *     Someone whose role covers only part of the organisation sees their
          *     own requests in every queue.
          */
@@ -2959,6 +3485,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/change-requests/{change}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review a change that applied without a second person.
+         * @description Needs `changes.approve` and a sign-in from the last few minutes. For
+         *     an emergency change, or a bootstrap change once bootstrap mode is
+         *     over (spec §13.1). It records the second person's look; to undo the
+         *     change, roll it back. 403 `own_change` for its author, 409 `decided`
+         *     when it does not wait for a review.
+         */
+        post: operations["reviewChangeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/change-requests/{change}/withdraw": {
         parameters: {
             query?: never;
@@ -2974,6 +3524,76 @@ export interface paths {
          *     it is no longer pending.
          */
         post: operations["withdrawChangeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/history/{kind}/{object}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A versioned object's history, newest first (spec §13.2).
+         * @description Every applied change to a versioned object keeps a copy of it. Needs
+         *     `policies.read`, and, while the object exists, the right to see it.
+         *     A deleted object's versions stay listed, ending with its deletion.
+         *     404 `not_found` for a kind Iglu keeps no history of.
+         */
+        get: operations["listObjectVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/history/{kind}/{object}/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One version of an object, with its content.
+         * @description Who may see it as for the history. 404 `not_found` when there is no such version.
+         */
+        get: operations["getObjectVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/history/{kind}/{object}/{version}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Roll an object back to an old version (spec §13.2).
+         * @description Sends the version's content to the object's own change route, as the
+         *     caller and with their reason and emergency headers. That route checks
+         *     their permission and answers as it would for the same edit made by
+         *     hand: the object after the change, or 202 with the change request
+         *     that now waits for a second person, or its own refusals (for example
+         *     422 `reason_required`). 409 `deleted` when the object no longer
+         *     exists or the version is its deletion, and 409 `sensitive` for a
+         *     setting whose value Iglu never shows.
+         */
+        post: operations["rollBackObjectVersion"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3136,6 +3756,103 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccessReviewDraft: {
+            name: string;
+            /** @description The groups whose direct members are reviewed. Left out, the review covers everything. */
+            group_ids?: string[];
+            /** @enum {string} */
+            reviewer_rule: "group_owners" | "managers" | "named_users";
+            /** @description The reviewers, for `named_users` only. */
+            reviewer_ids?: string[];
+            /** @enum {string} */
+            cadence: "one_off" | "quarterly" | "semiannual" | "annual";
+            /** Format: date-time */
+            start_at: string;
+            /** Format: date-time */
+            due_at: string;
+            /** @enum {string} */
+            auto_action_on_no_response: "keep" | "remove";
+        };
+        AccessReview: components["schemas"]["AccessReviewDraft"] & {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "scheduled" | "open" | "closed";
+            /** Format: uuid */
+            created_by?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            closed_at?: string;
+            /**
+             * Format: uuid
+             * @description The review this one repeats.
+             */
+            previous_id?: string;
+            /** @description Items to decide (members through a linked group are not counted). */
+            items: number;
+            decided: number;
+            removed: number;
+        };
+        AccessReviewItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            review_id: string;
+            review_name: string;
+            /** Format: date-time */
+            due_at: string;
+            /**
+             * @description How the person has the access. `external_member` is for information only.
+             * @enum {string}
+             */
+            subject_type: "membership" | "external_member" | "override" | "grant" | "role_assignment";
+            /** @description The group of a membership, the person of an override, or the grant or role assignment. */
+            subject_id: string;
+            /** Format: uuid */
+            group_id?: string;
+            group_name?: string;
+            /**
+             * Format: uuid
+             * @description Whose access it is; left out for a role given to a group.
+             */
+            user_id?: string;
+            user_name?: string;
+            /** Format: date-time */
+            last_login_at?: string;
+            /**
+             * Format: date-time
+             * @description The last time any of the person's igloos was in use.
+             */
+            last_igloo_activity_at?: string;
+            /** @description The policies the item's group carries, at their current versions; what this membership gives. */
+            group_policies?: components["schemas"]["PolicyVersionRef"][];
+            /** Format: uuid */
+            reviewer_id?: string;
+            reviewer_name?: string;
+            /** @description The permission an item with no reviewer of its own is left to. */
+            reviewer_pool?: string;
+            /** @enum {string} */
+            decision?: "keep" | "remove";
+            reason?: string;
+            /**
+             * Format: uuid
+             * @description Left out for a decision the review's rule made when nobody answered.
+             */
+            decided_by?: string;
+            decider_name?: string;
+            /** Format: date-time */
+            decided_at?: string;
+            /**
+             * Format: date-time
+             * @description When a removal took effect, or was tried.
+             */
+            applied_at?: string;
+            /** @description Why a removal could not take effect. */
+            apply_error?: string;
+        };
         IglooTimeline: {
             events: components["schemas"]["TimelineEvent"][];
             /**
@@ -3192,6 +3909,44 @@ export interface components {
             /** @description Set for a saved igloo, whose container is stopped. Only the disk values are given. */
             storageOnly: boolean;
             points: components["schemas"]["GraphPoint"][];
+        };
+        /** @description An igloo's use over the last 5 seconds, from its agent (spec §19.5). */
+        IglooStatsSample: {
+            /** Format: date-time */
+            ts: string;
+            /** @description The share of `cores` in use. */
+            cpu: number;
+            cores: number;
+            /** Format: int64 */
+            memory: number;
+            /**
+             * Format: int64
+             * @description 0 without a limit.
+             */
+            memory_max: number;
+            /** @description Bytes a second. */
+            net_in: number;
+            net_out: number;
+            disk_read: number;
+            disk_write: number;
+        };
+        IglooProcesses: {
+            processes: {
+                pid: number;
+                user: string;
+                /** @description The share of one core over the last second. */
+                cpu: number;
+                /** Format: int64 */
+                memory: number;
+                /** @description Redacted and cut to 120 characters. */
+                command: string;
+            }[];
+            ports: {
+                port: number;
+                address: string;
+                pid?: number;
+                process?: string;
+            }[];
         };
         /** @description One log line of the live console (spec §19.5). */
         LogLine: {
@@ -3610,6 +4365,12 @@ export interface components {
             taken_at?: string;
         };
         Igloo: {
+            /**
+             * @description The policy versions that shaped its owner's entitlements at the
+             *     igloo's last reconcile (spec §13.2), sorted by name. Empty until a
+             *     running igloo is first reconciled.
+             */
+            policy_versions: components["schemas"]["PolicyVersionRef"][];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -3665,6 +4426,25 @@ export interface components {
             /** @description True when every external system is simulated (spec §30). */
             mock: boolean;
         };
+        /** @description What a configuration bundle holds (spec §13.4). */
+        ExportSelection: {
+            /** @description Settings categories to include, by id, or `all`. */
+            settings?: string[];
+            /** @description Object types to include. */
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "templates" | "access_reviews" | "igloos")[];
+            /** @description With `groups`, add each group's members added by hand. */
+            group_members?: boolean;
+            /**
+             * @description Each policy's current version only, or its whole history.
+             * @enum {string}
+             */
+            policy_versions?: "current" | "all";
+            /**
+             * @default yaml
+             * @enum {string}
+             */
+            format: "yaml" | "json";
+        };
         Me: {
             /** Format: uuid */
             id: string;
@@ -3686,6 +4466,17 @@ export interface components {
              *     like roles). For showing screens only: every route checks again.
              */
             owns_groups: boolean;
+            /**
+             * @description Whether this session may make an emergency change (spec §13.1):
+             *     the built-in `admin` role for the whole organisation. For showing
+             *     the choice only: the server checks again.
+             */
+            emergency_changes: boolean;
+            /**
+             * @description How many items of open access reviews (spec §13.3) this person may
+             *     decide, decided or not, which opens the Reviews page.
+             */
+            review_items: number;
         };
         Identity: {
             provider: components["schemas"]["ProviderID"];
@@ -4043,7 +4834,7 @@ export interface components {
         };
         AdminWarning: {
             /** @enum {string} */
-            code: "few_admins";
+            code: "few_admins" | "four_eyes_off" | "bootstrap" | "few_approvers" | "unreviewed_changes";
             /** @description What is wrong and what to do, in a sentence or two. */
             message: string;
         };
@@ -4345,6 +5136,35 @@ export interface components {
         };
         /** @enum {string} */
         ChangeRequestStatus: "pending" | "approved" | "rejected" | "applied" | "expired" | "withdrawn";
+        PolicyVersionRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            version: number;
+        };
+        ObjectHistory: {
+            versions: components["schemas"]["ObjectVersion"][];
+        };
+        /** @description An immutable copy of an object after an applied change. */
+        ObjectVersion: {
+            /** @description The object's own version number where it has one. */
+            version: number;
+            /** @description This version is the object's deletion, and has no content. */
+            deleted: boolean;
+            /** Format: date-time */
+            applied_at: string;
+            /** @description The name of whose change it was; empty once their account is gone. */
+            applied_by: string;
+            /**
+             * Format: uuid
+             * @description The change request that applied it; none for a change that needed no request.
+             */
+            change_request?: string;
+            /** @description The object as its view showed it. Only on one version, never in the list. */
+            content?: {
+                [key: string]: unknown;
+            };
+        };
         /**
          * @description A change to the control plane that waits for a second person, or that
          *     applied and is kept for the record (spec §13.1).
@@ -4397,6 +5217,52 @@ export interface components {
             can_decide: boolean;
             /** @description Whether the caller can withdraw it now. */
             can_withdraw: boolean;
+            /** @description It applied without a second person and waits for a retrospective review. */
+            needs_review: boolean;
+            /** @description Whether the caller can review it now. */
+            can_review: boolean;
+            reviewed_by?: components["schemas"]["NamedRef"];
+            /** Format: date-time */
+            reviewed_at?: string;
+            review_comment: string;
+            impact?: components["schemas"]["ChangeImpact"];
+        };
+        /**
+         * @description What a change does, worked out by trying it when it was made (spec
+         *     §13.1): the people, groups and igloos it reaches, the entitlements and
+         *     permissions it moves, and the running igloos it tightens. Missing on a
+         *     request made before impacts were kept.
+         */
+        ChangeImpact: {
+            /** @description People whose entitlements or permissions change. */
+            people: components["schemas"]["ImpactNames"];
+            /** @description Groups whose effective settings change. */
+            groups: components["schemas"]["ImpactNames"];
+            /** @description Igloos of the people it reaches, as "name (owner)". */
+            igloos: components["schemas"]["ImpactNames"];
+            /** @description Each entitlement that moves, with how many people gain, lose or see it change sideways. */
+            fields: {
+                key: string;
+                gained: number;
+                lost: number;
+                /** @description People for whom it moves in a way that is neither more nor less (a preference, or swapped values). */
+                changed: number;
+            }[];
+            /** @description Each permission that people gain or lose. */
+            permissions: {
+                permission: string;
+                gained: number;
+                lost: number;
+            }[];
+            /** @description Running igloos brought within the new limits as soon as it applies. */
+            tightened_now: components["schemas"]["ImpactNames"];
+            /** @description Running igloos whose tightened settings take effect at their next restart. */
+            tightened_on_restart: components["schemas"]["ImpactNames"];
+        };
+        /** @description How many, and the names of the first twenty. */
+        ImpactNames: {
+            count: number;
+            names: string[];
         };
         /** @description A group or a person, by id and name. */
         NamedRef: {
@@ -4792,6 +5658,17 @@ export interface components {
         };
     };
     responses: {
+        /** @description The object's file, to save. */
+        ExportedObject: {
+            headers: {
+                "Content-Disposition"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/yaml": string;
+                "application/json": string;
+            };
+        };
         /** @description The request was refused. The body says why. */
         Error: {
             headers: {
@@ -4822,6 +5699,14 @@ export interface components {
     };
     parameters: {
         /**
+         * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+         *     `config.export`; held for only part of the organisation, only groups,
+         *     role assignments and access reviews inside it export (404 outside it,
+         *     403 for other types). Sensitive values are `<redacted>`.
+         */
+        ExportSlug: string;
+        ExportFormat: "yaml" | "json";
+        /**
          * @description Why the change is made, shown to whoever approves it (spec §13.1).
          *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
          *     when the change will wait for approval: without it the answer is 422
@@ -4829,6 +5714,17 @@ export interface components {
          *     change that applies at once.
          */
         ChangeReason: string;
+        /**
+         * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+         *     is flagged, and needs a second person's retrospective review within
+         *     24 hours. Only someone holding the `admin` role for the whole
+         *     organisation may (403 `forbidden`), and only with a reason.
+         */
+        ChangeEmergency: boolean;
+        VersionedKind: "policy" | "egress_set" | "package_registry" | "ca_bundle" | "package_profile" | "role" | "group" | "override" | "secret" | "setting";
+        /** @description The object's id (for an override, the person's; for a setting, its key). */
+        VersionedObject: string;
+        VersionNumber: number;
         ChangeRequestId: string;
         IglooId: string;
         SavePointName: string;
@@ -4838,6 +5734,8 @@ export interface components {
          *     returns the first answer instead of acting again (spec §12.1).
          */
         IdempotencyKey: string;
+        AccessReviewId: string;
+        ReviewItemId: string;
         AccessRequestId: string;
         Provider: components["schemas"]["ProviderID"];
         /** @description A registry key, such as `igloos.max_running_igloos`. */
@@ -5550,6 +6448,34 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    exportIglooSettings: {
+        parameters: {
+            query?: {
+                format?: "yaml" | "json";
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo's file, to save. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/yaml": string;
+                    "application/json": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
     finishIgloo: {
         parameters: {
             query?: never;
@@ -5884,6 +6810,30 @@ export interface operations {
             401: components["responses"]["Error"];
         };
     };
+    exportMyConfiguration: {
+        parameters: {
+            query?: {
+                format?: "yaml" | "json";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bundle, as a file to save. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
     startLink: {
         parameters: {
             query?: never;
@@ -6126,6 +7076,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path?: never;
             cookie?: never;
@@ -6189,6 +7146,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 id: string;
@@ -6223,6 +7187,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 id: string;
@@ -6318,6 +7289,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path?: never;
             cookie?: never;
@@ -6405,6 +7383,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 id: string;
@@ -6491,6 +7476,59 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    streamIglooStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The samples, one JSON object per line. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getIglooProcesses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The processes and ports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooProcesses"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     streamWorkspaceLogs: {
@@ -6942,6 +7980,352 @@ export interface operations {
             403: components["responses"]["Error"];
         };
     };
+    exportConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportSelection"];
+            };
+        };
+        responses: {
+            /** @description The bundle, as a file to save. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportSettingsCategory: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportPolicy: {
+        parameters: {
+            query?: {
+                /** @description The current version only, or the whole history. */
+                policy_versions?: "current" | "all";
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportGroup: {
+        parameters: {
+            query?: {
+                /** @description Add the group's members added by hand. */
+                group_members?: boolean;
+                /** @description Add everything the group's members are entitled to. */
+                entitlements?: boolean;
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportRole: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportRoleAssignments: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportEgressSet: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportPackageRegistry: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportPackageProfile: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportCABundle: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportCatalogSecret: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportTemplate: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportAccessReview: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     verifyAuditChain: {
         parameters: {
             query?: never;
@@ -7038,6 +8422,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path?: never;
             cookie?: never;
@@ -7101,6 +8492,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 group: string;
@@ -7135,6 +8533,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 group: string;
@@ -7211,6 +8616,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 group: string;
@@ -7250,6 +8662,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 group: string;
@@ -7313,6 +8732,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 group: string;
@@ -7359,6 +8785,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 group: string;
@@ -7411,6 +8844,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 group: string;
@@ -7498,6 +8938,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 group: string;
@@ -7538,6 +8985,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 group: string;
@@ -7596,6 +9050,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path?: never;
             cookie?: never;
@@ -7662,6 +9123,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 profile: string;
@@ -7706,6 +9174,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 profile: string;
@@ -7789,6 +9264,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path?: never;
             cookie?: never;
@@ -7855,6 +9337,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 bundle: string;
@@ -7899,6 +9388,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 bundle: string;
@@ -7957,6 +9453,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path?: never;
             cookie?: never;
@@ -8023,6 +9526,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 secret: string;
@@ -8067,6 +9577,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 secret: string;
@@ -8125,6 +9642,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path?: never;
             cookie?: never;
@@ -8216,6 +9740,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 registry: string;
@@ -8260,6 +9791,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 registry: string;
@@ -8318,6 +9856,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path?: never;
             cookie?: never;
@@ -8384,6 +9929,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 set: string;
@@ -8428,6 +9980,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 set: string;
@@ -8486,6 +10045,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path?: never;
             cookie?: never;
@@ -8571,6 +10137,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 policy: string;
@@ -8615,6 +10188,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 policy: string;
@@ -8831,6 +10411,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path?: never;
             cookie?: never;
@@ -9312,6 +10899,178 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    listMyReviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The items, by due date and group. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["AccessReviewItem"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    decideReviewItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ReviewItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "keep" | "remove" | "delegate";
+                    reason?: string;
+                    /**
+                     * Format: uuid
+                     * @description The new reviewer, for `delegate`.
+                     */
+                    delegate_to?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The item as decided. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewItem"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listAccessReviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reviews. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        reviews: components["schemas"]["AccessReview"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createAccessReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessReviewDraft"];
+            };
+        };
+        responses: {
+            /** @description The review. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReview"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getAccessReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["AccessReviewId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The review. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        review: components["schemas"]["AccessReview"];
+                        items: components["schemas"]["AccessReviewItem"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getAccessReviewReport: {
+        parameters: {
+            query: {
+                format: "csv" | "html";
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["AccessReviewId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report, as a file to save. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                    "text/html": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
     listTemplates: {
         parameters: {
             query?: never;
@@ -9348,6 +11107,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 template: string;
@@ -9406,7 +11172,7 @@ export interface operations {
     listChangeRequests: {
         parameters: {
             query?: {
-                queue?: "awaiting" | "mine" | "all";
+                queue?: "awaiting" | "mine" | "review" | "all";
                 /** @description Only requests with this status. `awaiting` is always pending. */
                 status?: components["schemas"]["ChangeRequestStatus"];
             };
@@ -9522,6 +11288,39 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    reviewChangeRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change: components["parameters"]["ChangeRequestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    comment?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The change, reviewed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     withdrawChangeRequest: {
         parameters: {
             query?: never;
@@ -9546,6 +11345,110 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listObjectVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["parameters"]["VersionedKind"];
+                /** @description The object's id (for an override, the person's; for a setting, its key). */
+                object: components["parameters"]["VersionedObject"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions, without their content. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObjectHistory"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getObjectVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["parameters"]["VersionedKind"];
+                /** @description The object's id (for an override, the person's; for a setting, its key). */
+                object: components["parameters"]["VersionedObject"];
+                version: components["parameters"]["VersionNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObjectVersion"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    rollBackObjectVersion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                kind: components["parameters"]["VersionedKind"];
+                /** @description The object's id (for an override, the person's; for a setting, its key). */
+                object: components["parameters"]["VersionedObject"];
+                version: components["parameters"]["VersionNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The object after the change, as its change route returns it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     getOverride: {
@@ -9585,6 +11488,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 user: string;
@@ -9635,6 +11545,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 user: string;
@@ -9696,6 +11613,13 @@ export interface operations {
                  *     change that applies at once.
                  */
                 "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
             };
             path: {
                 /** @description A registry key, such as `igloos.max_running_igloos`. */

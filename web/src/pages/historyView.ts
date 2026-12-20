@@ -1,0 +1,58 @@
+import type { components } from '../api/schema'
+
+export type ObjectVersion = components['schemas']['ObjectVersion']
+export type VersionedKind = 'policy' | 'egress_set' | 'package_registry' | 'ca_bundle' | 'package_profile' | 'role' | 'group' | 'override' | 'setting'
+
+type KindInfo = { noun: string; page: (id: string) => string; edit: string; history?: (id: string) => string; exports?: ExportKind }
+
+/** Each versioned kind (spec §13.2): what it is called, its page, and the permission that edits it. */
+export const kinds: Record<VersionedKind, KindInfo> = {
+  policy: { noun: 'policy', page: (id) => `/admin/policies/${id}`, edit: 'policies.propose', exports: 'policies' },
+  egress_set: { noun: 'egress set', page: (id) => `/admin/egress-sets/${id}`, edit: 'catalog.egress.manage', exports: 'egress-sets' },
+  package_registry: { noun: 'registry', page: (id) => `/admin/package-registries/${id}`, edit: 'catalog.registries.manage', exports: 'package-registries' },
+  ca_bundle: { noun: 'CA bundle', page: (id) => `/admin/ca-bundles/${id}`, edit: 'catalog.registries.manage', exports: 'ca-bundles' },
+  package_profile: { noun: 'registry profile', page: (id) => `/admin/package-profiles/${id}`, edit: 'catalog.registries.manage', exports: 'package-profiles' },
+  role: { noun: 'role', page: (id) => `/admin/roles/${id}`, edit: 'roles.manage', exports: 'roles' },
+  group: { noun: 'group', page: (id) => `/admin/groups/${id}`, edit: 'groups.manage', exports: 'groups' },
+  override: { noun: 'override', page: (id) => `/admin/overrides/${id}`, edit: 'policies.propose' },
+  setting: { noun: 'setting', page: () => '/admin/settings', edit: 'settings.manage', history: (key) => `/admin/settings/history/${key}` },
+}
+
+/** What "Export as YAML" can export (spec §13.4): a settings category or one object. */
+export type ExportKind =
+  | 'settings'
+  | 'policies'
+  | 'groups'
+  | 'roles'
+  | 'role-assignments'
+  | 'egress-sets'
+  | 'package-registries'
+  | 'package-profiles'
+  | 'ca-bundles'
+  | 'secrets-catalog'
+  | 'templates'
+  | 'access-reviews'
+
+/** The address that downloads one object, or one settings category, as the YAML file a bundle would hold (`GET /api/admin/{type}/{slug}/export`). */
+export function exportPath(kind: ExportKind, id: string, options: { entitlements?: boolean } = {}): string {
+  const path = `/api/admin/${kind}/${encodeURIComponent(id)}/export`
+  return options.entitlements ? `${path}?entitlements=true` : path
+}
+
+/** The History tab sits under the object's own page, so the admin section stays the object's. */
+export const historyPath = (kind: VersionedKind, id: string) => kinds[kind].history?.(encodeURIComponent(id)) ?? `${kinds[kind].page(encodeURIComponent(id))}/history`
+
+/** The pair compared first: the latest version against the one before it, or the only one against nothing. */
+export function defaultPair(versions: Pick<ObjectVersion, 'version'>[]): { from?: number; to?: number } {
+  return { to: versions[0]?.version, from: versions[1]?.version }
+}
+
+/** The name an object had in a version, for the heading once the object is gone. */
+export function nameIn(content: Record<string, unknown> | undefined): string | undefined {
+  const name = content?.name ?? content?.user
+  return typeof name === 'string' && name !== '' ? name : undefined
+}
+
+/** Whether a version can be rolled back to: not a deletion, not the latest, and the object still exists. */
+export const canRollBack = (v: Pick<ObjectVersion, 'version' | 'deleted'>, latest: Pick<ObjectVersion, 'version' | 'deleted'> | undefined): boolean =>
+  !v.deleted && latest !== undefined && !latest.deleted && v.version !== latest.version

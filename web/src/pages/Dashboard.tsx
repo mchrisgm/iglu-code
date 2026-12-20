@@ -5,7 +5,7 @@ import type { components } from '../api/schema'
 import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { NewIgloo } from './NewIgloo'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
-import { actions, blockedText, busy, lifetimeText, repoText, sizeText, startLabel, statusLabel, statusTone, type Igloo } from './iglooView'
+import { actions, blockedText, busy, lifetimeText, policyText, repoText, sizeText, startLabel, statusLabel, statusTone, type Igloo } from './iglooView'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
@@ -148,6 +148,12 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
         </dd>
         <dt>Repositories</dt>
         <dd>{repoText(igloo.repos)}</dd>
+        {igloo.policy_versions.length > 0 && (
+          <>
+            <dt>Policies</dt>
+            <dd data-tour="igloo-policies">{policyText(igloo.policy_versions)}</dd>
+          </>
+        )}
         {size && (
           <>
             <dt>Size</dt>

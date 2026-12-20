@@ -9,6 +9,7 @@ import { stepUp } from './roleDraft'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { ObjectTabs } from './History'
 
 const inWords = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 const day = (iso: string) => inWords.format(new Date(iso))
@@ -174,6 +175,7 @@ function OverrideEditor({ registry, override, onSaved }: Loaded & { onSaved: () 
           </div>
         )}
       </div>
+      {override && <ObjectTabs kind="override" id={override.user_id} current="details" />}
       {override && (
         <p className="rows__meta">
           {!override.active && <StatusBadge tone="neutral">Ended</StatusBadge>}

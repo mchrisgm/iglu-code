@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { getJSON, post, type AdminWarning, type Me } from '../api/client'
 import { Button, ErrorState, Icon, Logo, Skeleton } from '../components'
 import { decidesRequests } from './accessView'
+import { ChangeReasonPrompt } from './ChangeReasonPrompt'
 import { bellLabel, countText, unreadEvent } from './notificationView'
 import { returnPath } from './roleDraft'
 import './shell.css'
@@ -42,11 +43,16 @@ export function Shell() {
           <Logo title="" />
           <span className="topbar__name">Iglu</span>
         </Link>
-        {me.status === 'ready' && (adminHome(me.data) || decidesRequests(me.data)) && (
+        {me.status === 'ready' && (adminHome(me.data) || decidesRequests(me.data) || me.data.review_items > 0) && (
           <nav aria-label="Main">
             {decidesRequests(me.data) && (
               <Link to="/requests" className="topbar__link" aria-current={pathname === '/requests' ? 'page' : undefined} data-tour="requests-link">
                 Requests
+              </Link>
+            )}
+            {me.data.review_items > 0 && (
+              <Link to="/reviews" className="topbar__link" aria-current={pathname === '/reviews' ? 'page' : undefined} data-tour="reviews-link">
+                Reviews
               </Link>
             )}
             {adminHome(me.data) && (
@@ -104,7 +110,10 @@ export function Shell() {
         </p>
       )}
       {me.status === 'ready' ? (
-        <Outlet context={me.data} />
+        <>
+          <Outlet context={me.data} />
+          <ChangeReasonPrompt emergencyAllowed={me.data.emergency_changes} />
+        </>
       ) : (
         <main className="page">
           {me.status === 'error' && !signedOut ? (
@@ -196,6 +205,8 @@ const adminSections = [
   { name: 'Secrets', to: '/admin/secrets', needs: 'policies.read', under: '/admin/secrets' },
   { name: 'Templates', to: '/admin/templates', needs: 'policies.read', under: '/admin/templates' },
   { name: 'Overrides', to: '/admin/overrides', needs: 'policies.read', under: '/admin/overrides' },
+  { name: 'Change requests', to: '/admin/changes', needs: 'policies.read', under: '/admin/changes' },
+  { name: 'Access reviews', to: '/admin/access-reviews', needs: 'reviews.manage', under: '/admin/access-reviews' },
   { name: 'Settings', to: '/admin/settings', needs: 'system.read', under: '/admin/settings' },
   { name: 'Live', to: '/admin/live', needs: 'ops.live.view', under: '/admin/live' },
   { name: 'System status', to: '/admin/system', needs: 'system.read', under: '/admin/system' },

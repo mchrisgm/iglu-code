@@ -27,6 +27,8 @@ type Agent interface {
 	ApplySecrets(ctx context.Context, s agentapi.Secrets) error
 	DiskUsage(ctx context.Context) (agentapi.DiskUsage, error)
 	LogStream(ctx context.Context, unit string, since time.Time, follow bool, fn func(agentapi.LogLine) error) error
+	StatsStream(ctx context.Context, fn func(agentapi.StatsSample) error) error
+	Processes(ctx context.Context) (agentapi.Processes, error)
 }
 
 // Dialer reaches the agent at addr, trusting the certificate with the

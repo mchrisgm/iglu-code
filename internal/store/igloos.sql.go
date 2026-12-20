@@ -76,7 +76,7 @@ func (q *Queries) AgentVersions(ctx context.Context) ([]AgentVersionsRow, error)
 const beginIglooAction = `-- name: BeginIglooAction :one
 UPDATE igloos SET status = $1, status_detail = $2, status_at = now(), error = ''
 WHERE id = $3 AND status = $4
-RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets
+RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json
 `
 
 type BeginIglooActionParams struct {
@@ -134,6 +134,7 @@ func (q *Queries) BeginIglooAction(ctx context.Context, arg BeginIglooActionPara
 		&i.AgentControlSealed,
 		&i.ShortID,
 		&i.DeliveredSecrets,
+		&i.PolicyVersionsJson,
 	)
 	return i, err
 }
@@ -310,7 +311,7 @@ func (q *Queries) DeletePreset(ctx context.Context, arg DeletePresetParams) (int
 const editIglooSettings = `-- name: EditIglooSettings :one
 UPDATE igloos SET settings_json = $1
 WHERE id = $2 AND settings_json = $3 AND status IN ('running', 'stopped', 'saved')
-RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets
+RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json
 `
 
 type EditIglooSettingsParams struct {
@@ -361,6 +362,7 @@ func (q *Queries) EditIglooSettings(ctx context.Context, arg EditIglooSettingsPa
 		&i.AgentControlSealed,
 		&i.ShortID,
 		&i.DeliveredSecrets,
+		&i.PolicyVersionsJson,
 	)
 	return i, err
 }
@@ -494,7 +496,7 @@ func (q *Queries) IdempotencyKey(ctx context.Context, arg IdempotencyKeyParams) 
 }
 
 const iglooByID = `-- name: IglooByID :one
-SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets FROM igloos WHERE id = $1
+SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json FROM igloos WHERE id = $1
 `
 
 func (q *Queries) IglooByID(ctx context.Context, id pgtype.UUID) (Igloo, error) {
@@ -537,6 +539,7 @@ func (q *Queries) IglooByID(ctx context.Context, id pgtype.UUID) (Igloo, error) 
 		&i.AgentControlSealed,
 		&i.ShortID,
 		&i.DeliveredSecrets,
+		&i.PolicyVersionsJson,
 	)
 	return i, err
 }
@@ -693,7 +696,7 @@ func (q *Queries) IglooTimeline(ctx context.Context, arg IglooTimelineParams) ([
 }
 
 const igloosOf = `-- name: IgloosOf :many
-SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets FROM igloos WHERE owner_id = $1 ORDER BY created_at DESC, id
+SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json FROM igloos WHERE owner_id = $1 ORDER BY created_at DESC, id
 `
 
 // A person's igloos, newest first.
@@ -743,6 +746,7 @@ func (q *Queries) IgloosOf(ctx context.Context, ownerID pgtype.UUID) ([]Igloo, e
 			&i.AgentControlSealed,
 			&i.ShortID,
 			&i.DeliveredSecrets,
+			&i.PolicyVersionsJson,
 		); err != nil {
 			return nil, err
 		}
@@ -1149,7 +1153,7 @@ func (q *Queries) ReclampIglooSettings(ctx context.Context, arg ReclampIglooSett
 
 const reconcileTargets = `-- name: ReconcileTargets :many
 SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent_control_sealed, i.settings_json, i.settings_hash,
-       i.created_at, i.status_at, i.last_active_at, u.status AS owner_status,
+       i.created_at, i.status_at, i.last_active_at, u.status AS owner_status, i.policy_versions_json,
        (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at
 FROM igloos i JOIN users u ON u.id = i.owner_id
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
@@ -1171,6 +1175,7 @@ type ReconcileTargetsRow struct {
 	StatusAt             pgtype.Timestamptz
 	LastActiveAt         pgtype.Timestamptz
 	OwnerStatus          string
+	PolicyVersionsJson   []byte
 	TemplateBlockedAt    pgtype.Timestamptz
 }
 
@@ -1198,6 +1203,7 @@ func (q *Queries) ReconcileTargets(ctx context.Context) ([]ReconcileTargetsRow, 
 			&i.StatusAt,
 			&i.LastActiveAt,
 			&i.OwnerStatus,
+			&i.PolicyVersionsJson,
 			&i.TemplateBlockedAt,
 		); err != nil {
 			return nil, err
@@ -1311,6 +1317,21 @@ type SetIglooNodeParams struct {
 
 func (q *Queries) SetIglooNode(ctx context.Context, arg SetIglooNodeParams) error {
 	_, err := q.db.Exec(ctx, setIglooNode, arg.Node, arg.ID)
+	return err
+}
+
+const setIglooPolicyVersions = `-- name: SetIglooPolicyVersions :exec
+UPDATE igloos SET policy_versions_json = $1 WHERE id = $2
+`
+
+type SetIglooPolicyVersionsParams struct {
+	PolicyVersionsJson []byte
+	ID                 pgtype.UUID
+}
+
+// Records the policy versions behind an igloo's entitlements (spec §13.2).
+func (q *Queries) SetIglooPolicyVersions(ctx context.Context, arg SetIglooPolicyVersionsParams) error {
+	_, err := q.db.Exec(ctx, setIglooPolicyVersions, arg.PolicyVersionsJson, arg.ID)
 	return err
 }
 
