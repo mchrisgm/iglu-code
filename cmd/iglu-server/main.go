@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -44,6 +45,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
+	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/reminders"
@@ -372,17 +374,26 @@ func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor) 
 }
 
 func main() {
-	slog.SetDefault(api.NewLogger(os.Stdout))
+	// The live console's Platform source reads the newest lines from here (spec §19.5).
+	ring := platformlog.New(platformlog.Size)
+	slog.SetDefault(api.NewLogger(io.MultiWriter(os.Stdout, ring)))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := run(ctx); err != nil {
+	if err := run(ctx, ring); err != nil {
 		slog.Error("server stopped", "event", "server.stopped", "error", err.Error())
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context) error {
+// The live console's Egress source keeps this many lines, written at most
+// egressLogRate a second (spec §19.5).
+const (
+	egressLogLines = 10_000
+	egressLogRate  = 200
+)
+
+func run(ctx context.Context, ring *platformlog.Ring) error {
 	cfg, problems := loadConfig(os.Getenv)
 	if len(problems) > 0 {
 		return fmt.Errorf("configuration problems: %s", strings.Join(problems, "; "))
@@ -439,6 +450,10 @@ func run(ctx context.Context) error {
 	// Every background worker beats here, for /readyz and System status (spec §19.1).
 	monitor := workers.New()
 	go monitor.Every(ctx, "settings", settingsReload, nil, config.Load)
+	platformLogs := platformlog.NewArchive(ring, pool)
+	// The egress proxy's decisions, for the live console only (spec §19.5).
+	egressLogs := platformlog.New(egressLogLines)
+	go monitor.Every(ctx, "platform-logs", 5*time.Second, nil, platformLogs.Flush)
 	pve, err := connectProxmox(ctx, cfg.mock, cfg.pveTokenSecret, config.Decode)
 	if err != nil {
 		return err
@@ -556,6 +571,7 @@ func run(ctx context.Context) error {
 		}
 		usage := &egress.Usage{}
 		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents), Denied: egress.AuditDenied(auditLog), Usage: usage,
+			Decided:  egress.DecisionLog(api.NewLogger(egressLogs), egressLogRate),
 			MaxConns: cfg.egressMaxConns, BytesPerSecond: cfg.egressBytesPerSecond}
 		flushUsage := usage.Flush(egress.WriteUsage(store.New(pool)))
 		go func() {
@@ -760,6 +776,8 @@ func run(ctx context.Context) error {
 		Igloos:         iglooRecords,
 		Source:         repos,
 		Notify:         notices,
+		PlatformLogs:   platformLogs,
+		EgressLogs:     egressLogs,
 		Entitlements:   ents,
 		StepUpWindow:   func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
 		Providers:      providers,
