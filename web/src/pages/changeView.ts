@@ -39,6 +39,10 @@ const titles: Record<string, string> = {
   createPackageProfile: 'Create a registry profile',
   changePackageProfile: 'Change a registry profile',
   deletePackageProfile: 'Delete a registry profile',
+  createCatalogSecret: 'Add a secret to the catalogue',
+  changeCatalogSecret: 'Change a secret in the catalogue',
+  deleteCatalogSecret: 'Remove a secret from the catalogue',
+  setTemplateStatus: 'Set a template version’s status',
 }
 
 /** What a request does, in words: "Change a policy". An operation added later reads from its name. */
