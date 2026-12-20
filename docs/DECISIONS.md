@@ -4334,6 +4334,15 @@ with §18 (P2), which is what it serves.
   and once within 1 day of the expiry. The once-only key holds the expiry time, so
   moving the date starts a fresh countdown instead of staying silent. Only the owner
   is told: a personal secret is nobody else's business.
+- **4e2, locked profiles**: a profile the owner is entitled to stays in the dialog's
+  list, greyed out with the reason naming the registry, rather than hidden, so the
+  person knows what to ask for; one already on an igloo can still be cleared. The
+  same check (the 4e1 catalogue match) runs in the settings check shared by create
+  and edit, so a request that skips the dialog gets a 422 `not_entitled` violation on
+  `packages.package_profiles`. The reason names the registry, never the Key Vault
+  secret. The admin preview renders the credential files through the same code with
+  `********` for every secret (basic `npm` lines show `_auth=********`, not the
+  base64 of the mask) and adds a comment for a registry that would get nothing.
 
 ## D-200: Migrations may land out of number order (§15.4, §27)
 

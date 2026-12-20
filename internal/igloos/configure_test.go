@@ -300,6 +300,38 @@ func TestRegistryCredentialsGoOnlyWhenTheOwnerIsEntitledToTheirSecret(t *testing
 	}
 }
 
+func TestAProfileIsLockedWhileItNeedsARegistrySecretTheOwnerMayNotUse(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	if _, err := f.pool.Exec(ctx, `
+		INSERT INTO package_registries (id, name, ecosystem, url, auth_type, auth_secret_name) VALUES
+			('nexus-pypi', 'Nexus PyPI', 'pip', 'https://nexus.firm.example/simple/', 'basic', 'nexus-pypi-cred'),
+			('trades-npm', 'Trades npm', 'npm', 'https://npm.trades.example/', 'bearer', 'trades-npm-token'),
+			('public-pypi', 'PyPI', 'pip', 'https://pypi.org/simple/', 'none', '');
+		INSERT INTO package_profiles (id, name, entries_json) VALUES
+			('ds', 'Data science', '{"pip": ["nexus-pypi"], "npm": ["trades-npm"]}'),
+			('open', 'Open', '{"pip": ["public-pypi"]}')`); err != nil {
+		t.Fatal(err)
+	}
+	catalog := secrets.NewCatalog(f.pool)
+	for _, e := range []struct{ id, vault, env string }{{"nexus-pypi", "nexus-pypi-cred", "NEXUS_PYPI"}, {"trades-npm", "trades-npm-token", "TRADES_NPM"}} {
+		if _, err := catalog.Create(ctx, e.id, secrets.Draft{Name: e.id, VaultName: e.vault, EnvVar: e.env}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.Secrets = &secrets.Delivery{Catalog: catalog, Vault: secrets.Fake{}}
+	locked, err := f.LockedProfiles(ctx, []string{"ds", "open", "gone"}, []string{"nexus-*"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(locked) != 1 || !slices.Equal(locked["ds"], []string{"Trades npm"}) {
+		t.Errorf("locked %v", locked)
+	}
+	if locked, err = f.LockedProfiles(ctx, []string{"ds"}, []string{"nexus-*", "trades-*"}); err != nil || len(locked) != 0 {
+		t.Errorf("fully entitled: %v, %v", locked, err)
+	}
+}
+
 func TestSecretsAreFetchedAuditedByNameAndDelivered(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)

@@ -99,7 +99,7 @@ func (s *Service) wantedCreds(ctx context.Context, w *wanted, ids, entitled []st
 		return err
 	}
 	for _, r := range needs {
-		if slices.ContainsFunc(catalog, func(c secrets.Secret) bool { return c.VaultName == r.SecretName && secrets.Matches(entitled, c.ID) }) {
+		if mayUse(catalog, entitled, r) {
 			w.creds = append(w.creds, r)
 			w.ids = append(w.ids, "registry:"+r.ID+":"+r.SecretName)
 		} else {
@@ -107,6 +107,39 @@ func (s *Service) wantedCreds(ctx context.Context, w *wanted, ids, entitled []st
 		}
 	}
 	return nil
+}
+
+// mayUse says whether a catalogue entry the owner is entitled to holds the
+// registry's secret.
+func mayUse(catalog []secrets.Secret, entitled []string, r packages.Registry) bool {
+	return slices.ContainsFunc(catalog, func(c secrets.Secret) bool { return c.VaultName == r.SecretName && secrets.Matches(entitled, c.ID) })
+}
+
+// LockedProfiles names, by profile id, the registries whose credentials a
+// profile needs but whose secret the owner may not use, so the dialog can
+// show the profile unavailable and a request for it is refused (spec
+// §12.10). A profile that does not exist is left out.
+func (s *Service) LockedProfiles(ctx context.Context, ids, entitled []string) (map[string][]string, error) {
+	locked := map[string][]string{}
+	if s.Secrets == nil || len(ids) == 0 {
+		return locked, nil
+	}
+	profiles, regs, err := s.packageSources(ctx, ids)
+	if err != nil || len(profiles) == 0 {
+		return locked, err
+	}
+	catalog, err := s.Secrets.Catalog.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range profiles {
+		for _, r := range packages.CredentialNeeds([]packages.Profile{p}, regs) {
+			if !mayUse(catalog, entitled, r) {
+				locked[p.ID] = append(locked[p.ID], r.Name)
+			}
+		}
+	}
+	return locked, nil
 }
 
 // applySecrets fetches what the igloo should hold and hands it to the

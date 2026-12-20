@@ -2018,7 +2018,7 @@ type PackageEcosystem string
 type PackageFile struct {
 	Content string `json:"content"`
 
-	// Path Where the agent writes it, root-owned, mode 0644.
+	// Path Where the agent writes it. Package files are root-owned, mode 0644; credential files under /run/iglu/creds belong to the user, mode 0600, and the preview masks their secrets.
 	Path string `json:"path"`
 }
 
@@ -2047,6 +2047,9 @@ type PackageProfileChoice struct {
 	Description string `json:"description"`
 	Id          string `json:"id"`
 	Name        string `json:"name"`
+
+	// Unavailable Why the person cannot pick this profile now, such as a registry secret they may not use; absent when they can.
+	Unavailable *string `json:"unavailable,omitempty"`
 }
 
 // PackageProfileDraft defines model for PackageProfileDraft.

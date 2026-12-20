@@ -3,7 +3,9 @@ package api
 import (
 	"context"
 	"net/http"
+	"path"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/packages"
 )
@@ -101,7 +103,8 @@ func (r refused) VisitCreatePackageProfileResponse(w http.ResponseWriter) error 
 func (r refused) VisitChangePackageProfileResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitDeletePackageProfileResponse(w http.ResponseWriter) error { return r.write(w) }
 
-// GetPackageProfileFiles previews what a profile writes into an igloo.
+// GetPackageProfileFiles previews what a profile writes into an igloo,
+// credential files included with their secrets masked (spec §9.3).
 func (s *Server) GetPackageProfileFiles(ctx context.Context, request GetPackageProfileFilesRequestObject) (GetPackageProfileFilesResponseObject, error) {
 	p, err := s.profiles.Get(ctx, request.Profile)
 	if ref, ok := packageRefusal(err); ok {
@@ -121,6 +124,9 @@ func (s *Server) GetPackageProfileFiles(ctx context.Context, request GetPackageP
 	out := GetPackageProfileFiles200JSONResponse{Files: []PackageFile{}}
 	for _, f := range packages.Generate([]packages.Profile{p}, regs, bundles) {
 		out.Files = append(out.Files, PackageFile{Path: f.Path, Content: f.Content})
+	}
+	for _, c := range packages.MaskedCredentials([]packages.Profile{p}, regs) {
+		out.Files = append(out.Files, PackageFile{Path: path.Join(agentapi.CredsDir, c.Name), Content: c.Content})
 	}
 	return out, nil
 }

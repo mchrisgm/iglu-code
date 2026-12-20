@@ -129,7 +129,7 @@ profile order and an option from the first profile that sets it.
 
 `/etc/iglu/packages.env` also holds `NPM_CONFIG_GLOBALCONFIG` and Go's variables,
 for code-server's terminals and login shells. Maven, Gradle and cargo use only the
-primary registry. Credentials are never in these files; see below.
+primary registry. Credentials go in their own files; see below.
 
 ### Registry credentials
 
@@ -150,6 +150,13 @@ and the igloo's audit shows a failed `secret.fetch` naming the registry and the
 secret. A value that does not fit its form (a basic secret with no colon or with
 spaces, a bearer token for a netrc-only tool) is left out the same way. Maven, Gradle,
 NuGet, cargo and apt credentials come later (STATUS row 4e3).
+
+The new-igloo dialog shows a profile the person is entitled to, but whose registry
+secret they may not use, greyed out with the reason ("Needs credentials for Trades
+npm, which you may not use."), and creating or changing an igloo with it is refused
+with the same reason. The profile's **Files this profile writes** preview includes
+the credential files, every secret shown as `********` and a `netrc`-type secret as a
+comment naming it, plus a comment for any registry that would get nothing.
 
 When any bundle is written, the agent runs `update-ca-certificates --fresh`, which adds
 the certificates to the system trust store, and `packages.env` points the tools that
