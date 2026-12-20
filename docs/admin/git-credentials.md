@@ -31,8 +31,12 @@ gives a credential only when all of these hold:
   allowed organisation, it matches `source.repo_allow_patterns`, and the provider
   lets the owner see it.
 
-The credential can push only when the owner's `source.git_push` allows it and the
-provider lets them push. Otherwise it is one that can only read.
+For Azure DevOps, the credential can push only when the owner's `source.git_push`
+allows it and Azure DevOps lets them push; otherwise it can only read. For GitHub,
+Iglu hands out the owner's own GitHub token, which GitHub cannot limit to reading:
+it can push wherever GitHub lets the owner push, whatever `source.git_push` says
+(D-169, 5b). Use GitHub's branch protection and repository permissions to control
+pushes there.
 
 git is told each credential ends within 60 minutes, so it asks again after that.
 Each igloo gets at most 60 credentials an hour; after that, git operations fail with

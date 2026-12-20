@@ -4290,14 +4290,23 @@ pushing; 5d the igloo side (`git-credential-iglu`, git's configuration, the temp
 - **5a, read or write**: git's credential protocol does not say whether git will push.
   So the token's own reach decides: without push, the token must be one that cannot
   push. An Azure DevOps token with `vso.code` reads only. A GitHub user token can push
-  wherever the person can, so a read-only request for GitHub is refused (`read_only`)
-  until 5b. Until 5c, Azure DevOps pushes fail at Azure DevOps, which is the safe way
+  wherever the person can (see 5b). Until 5c, Azure DevOps pushes fail at Azure DevOps, which is the safe way
   round.
 - **5a, 60 minutes**: providers' tokens last longer (GitHub user tokens 8 hours, Entra
   tokens 60 to 90 minutes). Iglu cannot shorten them, so git is told the credential
   expires at the provider's expiry or 60 minutes on, whichever is sooner
   (`expires_at`, which the helper passes on as `password_expiry_utc`). git then asks
-  again rather than reusing it. 5b's GitHub tokens really end within the hour.
+  again rather than reusing it.
+- **5b, GitHub: the person's own token (Chris chose, 2026-12-20)**: offered against a
+  GitHub App installation token scoped to the one repository (1 hour, `contents:
+  read` unless push is allowed), Chris chose the person's own user-to-server token,
+  which Iglu already holds and refreshes. Consequence, recorded on purpose: spec §10's
+  "when `git_push=false`, request tokens with `contents: read` only" is not met for
+  GitHub. The token reaches every repository the person can reach and can push
+  wherever GitHub lets them, whatever `source.git_push` says; only the broker's
+  repository checks and GitHub's own permissions apply. The token lives up to 8 hours
+  at GitHub, though git is told it ends within 60 minutes. The `read_only` refusal
+  is gone. Azure DevOps still enforces read-only (5c).
 - **5a, Azure DevOps as basic authentication**: Microsoft's own Git Credential Manager
   hands git the person's Entra access token as the password of basic authentication
   (checked in its source, `AzureReposHostProvider.cs`: `new GitCredential(userName,
