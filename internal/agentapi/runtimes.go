@@ -26,10 +26,13 @@ type RuntimesRequest struct {
 }
 
 // RuntimesApplied says which versions were installed now and which were
-// there already, as lang@version.
+// there already, as lang@version, and which Python and R versions have a
+// Jupyter kernel and which could not get one.
 type RuntimesApplied struct {
 	Installed []string `json:"installed"`
 	Present   []string `json:"present"`
+	Kernels   []string `json:"kernels"`
+	NoKernel  []string `json:"no_kernel"`
 }
 
 // ApplyRuntimes implements POST /runtimes/apply. It may take up to

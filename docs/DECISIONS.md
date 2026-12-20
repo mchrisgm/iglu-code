@@ -4772,3 +4772,24 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   no longer allowed the move is refused with the violation. shortcut: no fallback to
   the nearest allowed version yet; that arrives with 20g's nearest-version logic.
 
+## D-423: A Jupyter kernel for each Python and R version (§12.22)
+
+- **The kernel package comes from the firm's registries.** python-build-standalone and
+  Posit's R builds ship without `ipykernel` or `IRkernel`. The agent adds them with the
+  version's own pip (`python3 -m pip install ipykernel`) or R
+  (`install.packages("IRkernel", lib = .Library)`), using the package profiles' pip.conf
+  and Rprofile.site and the egress proxy's environment (`/etc/iglu/proxy.env`). Bundling
+  the packages into the store's artifacts would need Iglu to repackage upstream builds,
+  which breaks their published checksums.
+- **The kernel spec is written by the agent** (`kernel.json` under
+  `/usr/local/share/jupyter/kernels/<lang>-<version>`), not by `jupyter kernelspec`, so it
+  works whatever Jupyter the template carries. Python runs `-m ipykernel_launcher`, R runs
+  `IRkernel::main()` with `R_PROFILE` set.
+- **No kernel is not a failure**: the language works without one. The agent reports the
+  versions with none (`no_kernel`) and Iglu logs `runtime.no_kernel`.
+- **Checked**: unit tests with stand-in programs cover the commands, the proxy
+  environment and the kernel files. A real `pip install ipykernel` into a
+  python-build-standalone 3.12.8 build was not run from the build container (its
+  automation policy refused the package download), so the first real igloo is the
+  check of that step.
+

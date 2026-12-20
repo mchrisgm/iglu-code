@@ -455,7 +455,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 20e1 | The runtime store served to enrolled agents on the internal listener | §12.22 | in review |
 | 20e2 | Agent `POST /runtimes/apply`: download, verify, unpack side by side, mise (D-421) | §12.22 | in review |
 | 20e3 | Install at configure from policy defaults; the Languages picker in the dialog (D-422) | §12.22 | in review |
-| 20e4 | Jupyter kernels for each Python and R version | §12.22 | |
+| 20e4 | Jupyter kernels for each Python and R version (D-423) | §12.22 | in review |
 | 20f | Repo pins | §12.22 | |
 | 20g | Upgrades: staged patch rollout, opt-in minor upgrades, blocked grace | §12.22 | |
 | 21 | Workspace apps (JupyterLab, RStudio) | §12.15 | |

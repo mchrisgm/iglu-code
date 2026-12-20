@@ -159,8 +159,12 @@ func (s *Service) applyRuntimes(ctx context.Context, id pgtype.UUID, agent Agent
 	if len(req.Runtimes) == 0 {
 		return nil
 	}
-	if _, err := agent.ApplyRuntimes(ctx, req); err != nil {
+	got, err := agent.ApplyRuntimes(ctx, req)
+	if err != nil {
 		return err
+	}
+	if len(got.NoKernel) > 0 {
+		slog.WarnContext(ctx, "some language versions have no Jupyter kernel", "event", "runtime.no_kernel", "igloo_id", id.String(), "runtimes", got.NoKernel)
 	}
 	for _, r := range req.Runtimes {
 		err := q.RecordIglooRuntime(ctx, store.RecordIglooRuntimeParams{IglooID: id, Lang: r.Lang, Version: r.Version, Source: chosen[r.Lang].Source})

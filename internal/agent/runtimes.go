@@ -34,9 +34,16 @@ type Runtimes struct {
 	Profile string
 	// Fetch downloads an artifact from the runtime store by its SHA-256.
 	Fetch func(ctx context.Context, sha256 string) (io.ReadCloser, error)
-	// Run runs argv as root in dir with a fixed environment: only tar, a
-	// Rust installer and mise, never a command Iglu names.
-	Run func(ctx context.Context, dir string, argv []string) ([]byte, error)
+	// Kernels is Jupyter's system kernel folder, where each Python and R
+	// version gets a kernel.
+	Kernels string
+	// ProxyEnv is the egress proxy's environment file (KEY=value lines),
+	// used to install the kernel packages through the firm's registries.
+	ProxyEnv string
+	// Run runs argv as root in dir with a fixed environment plus env: only
+	// tar, a Rust installer, mise, and an installed Python or R adding its
+	// kernel package, never a command Iglu names.
+	Run func(ctx context.Context, dir string, argv []string, env ...string) ([]byte, error)
 }
 
 // MiseData is where mise keeps its links and shims, shared by every user.
@@ -62,6 +69,7 @@ const maxArtifact = 2 << 30
 func DefaultRuntimes(iglu, state string, hc *http.Client) Runtimes {
 	return Runtimes{
 		Root: "/opt/iglu/runtimes", MiseConfig: "/etc/mise/config.toml", Profile: "/etc/profile.d/iglu-runtimes.sh",
+		Kernels: "/usr/local/share/jupyter/kernels", ProxyEnv: "/etc/iglu/proxy.env",
 		Fetch: func(ctx context.Context, sum string) (io.ReadCloser, error) {
 			token, err := os.ReadFile(filepath.Join(state, "token")) //nolint:gosec // the agent's own state folder
 			if err != nil {
@@ -82,10 +90,10 @@ func DefaultRuntimes(iglu, state string, hc *http.Client) Runtimes {
 			}
 			return resp.Body, nil
 		},
-		Run: func(ctx context.Context, dir string, argv []string) ([]byte, error) {
+		Run: func(ctx context.Context, dir string, argv []string, env ...string) ([]byte, error) {
 			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // argv is one of the fixed commands in this file
 			cmd.Dir = dir
-			cmd.Env = append([]string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C", "HOME=/root"}, miseEnv...)
+			cmd.Env = append(append([]string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C", "HOME=/root"}, miseEnv...), env...)
 			return cmd.CombinedOutput()
 		},
 	}
@@ -152,6 +160,7 @@ func (rt Runtimes) apply(ctx context.Context, req agentapi.RuntimesRequest) (age
 	if err := rt.switcher(ctx, req); err != nil {
 		return got, err
 	}
+	got.Kernels, got.NoKernel = rt.kernels(ctx, req.Runtimes)
 	return got, nil
 }
 
@@ -279,6 +288,9 @@ func (rt Runtimes) switcher(ctx context.Context, req agentapi.RuntimesRequest) e
 			continue
 		}
 		path = append(path, filepath.Join(dir, "bin"))
+		if lang == "r" {
+			profile += "export R_PROFILE=" + rProfile + "\n" // the firm's CRAN mirror
+		}
 		if lang == "dotnet" {
 			profile += "export DOTNET_ROOT=" + dir + "\n"
 			path[len(path)-1] = dir // the dotnet program is at the top of the SDK
@@ -298,6 +310,76 @@ func (rt Runtimes) switcher(ctx context.Context, req agentapi.RuntimesRequest) e
 		return fmt.Errorf("mise reshim failed: %w: %s", err, tail(out))
 	}
 	return nil
+}
+
+// rProfile is where the firm's package profiles name R's CRAN mirror
+// (internal/packages); the store's R builds read it through R_PROFILE.
+const rProfile = "/usr/lib/R/etc/Rprofile.site"
+
+// kernels registers a Jupyter kernel for each Python and R version (spec
+// §12.22), adding ipykernel or IRkernel to the version first if it lacks
+// it, through the firm's registries and the egress proxy. A version whose
+// package cannot be added gets no kernel and is reported, not failed: the
+// language itself works.
+func (rt Runtimes) kernels(ctx context.Context, versions []agentapi.Runtime) (made, missing []string) {
+	made, missing = []string{}, []string{}
+	env := append(readEnv(rt.ProxyEnv), "R_PROFILE="+rProfile, "PIP_DISABLE_PIP_VERSION_CHECK=1")
+	for _, v := range versions {
+		dir := filepath.Join(rt.Root, v.Lang, v.Version)
+		var check, add, argv []string
+		var spec map[string]any
+		switch v.Lang {
+		case "python":
+			py := filepath.Join(dir, "bin", "python3")
+			check, add = []string{py, "-c", "import ipykernel"}, []string{py, "-m", "pip", "install", "--quiet", "ipykernel"}
+			argv = []string{py, "-m", "ipykernel_launcher", "-f", "{connection_file}"}
+			spec = map[string]any{"display_name": "Python " + v.Version, "language": "python"}
+		case "r":
+			r := filepath.Join(dir, "bin", "R")
+			check = []string{r, "--no-echo", "-e", `quit(status = !requireNamespace("IRkernel", quietly = TRUE))`}
+			add = []string{r, "--no-echo", "-e", `install.packages("IRkernel", lib = .Library)`}
+			argv = []string{r, "--no-echo", "-e", "IRkernel::main()", "--args", "{connection_file}"}
+			spec = map[string]any{"display_name": "R " + v.Version, "language": "R", "env": map[string]string{"R_PROFILE": rProfile}}
+		default:
+			continue
+		}
+		name := v.Lang + "@" + v.Version
+		if _, err := rt.Run(ctx, "/", check, env...); err != nil {
+			if out, err := rt.Run(ctx, "/", add, env...); err != nil {
+				slog.WarnContext(ctx, "a kernel package could not be added", "event", "agent.kernel_missing", "runtime", name, "error", err.Error(), "output", tail(out))
+				missing = append(missing, name)
+				continue
+			}
+		}
+		spec["argv"] = argv
+		raw, _ := json.MarshalIndent(spec, "", "  ") // strings and a map of them always marshal
+		kernel := filepath.Join(rt.Kernels, v.Lang+"-"+v.Version)
+		if err := os.MkdirAll(kernel, 0o755); err != nil { //nolint:gosec // read by every user's Jupyter
+			missing = append(missing, name)
+			continue
+		}
+		if err := writeReplace(filepath.Join(kernel, "kernel.json"), string(raw)+"\n"); err != nil {
+			missing = append(missing, name)
+			continue
+		}
+		made = append(made, name)
+	}
+	return made, missing
+}
+
+// readEnv reads KEY=value lines; a missing file is no variables.
+func readEnv(file string) []string {
+	raw, err := os.ReadFile(file) //nolint:gosec // the agent's own proxy file
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, line := range strings.Split(string(raw), "\n") {
+		if k, _, ok := strings.Cut(line, "="); ok && k != "" && !strings.HasPrefix(k, "#") {
+			out = append(out, line)
+		}
+	}
+	return out
 }
 
 // writeReplace replaces file with text, readable by everyone, atomically.

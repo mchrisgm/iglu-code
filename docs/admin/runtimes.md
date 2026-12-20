@@ -179,6 +179,16 @@ Switching is mise's job, with mise's own download turned off (`MISE_AUTO_INSTALL
 `/etc/profile.d/iglu-runtimes.sh` sets mise's environment and puts the shims and those
 defaults on `PATH` for every login shell.
 
+Each Python and R version also gets a Jupyter kernel, named after it ("Python 3.12.8",
+"R 4.6.2"), in `/usr/local/share/jupyter/kernels/<lang>-<version>`. The store's builds
+come without the kernel package, so the agent adds `ipykernel` (with the version's own
+pip) or `IRkernel` (into the version's library) first, through the firm's registries
+from the igloo's package profiles and the egress proxy. R reads the firm's CRAN mirror
+from `/usr/lib/R/etc/Rprofile.site` through `R_PROFILE`, in shells and in its kernel.
+If the package cannot be added, for example because no package profile names a
+registry, the version works but has no kernel; the agent reports it and Iglu logs
+`runtime.no_kernel`.
+
 ### Choosing versions in the new-igloo dialog
 
 The dialog's **Languages** section offers, for each language and tool, the published

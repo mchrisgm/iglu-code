@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -86,7 +87,8 @@ mkdir -p "$p/bin" && printf '#!/bin/sh\n' > "$p/bin/rustc" && echo "$@" > "$p/ar
 			}
 			return io.NopCloser(bytes.NewReader(b)), nil
 		},
-		Run: func(ctx context.Context, dir string, argv []string) ([]byte, error) {
+		Kernels: filepath.Join(root, "kernels"),
+		Run: func(ctx context.Context, dir string, argv []string, _ ...string) ([]byte, error) {
 			if argv[0] == "mise" {
 				mise = append(mise, argv)
 				return nil, nil
@@ -106,6 +108,19 @@ mkdir -p "$p/bin" && printf '#!/bin/sh\n' > "$p/bin/rustc" && echo "$@" > "$p/ar
 	}
 	if strings.Join(got.Installed, " ") != "python@3.12.8 python@3.13.1 dotnet@10.0.405 r@4.6.2 rust@1.92.0" || len(got.Present) != 0 {
 		t.Errorf("applied %+v", got)
+	}
+	// The test's Python and R answer every command, so each has its kernel package.
+	if strings.Join(got.Kernels, " ") != "python@3.12.8 python@3.13.1 r@4.6.2" || len(got.NoKernel) != 0 {
+		t.Errorf("kernels %v, none for %v", got.Kernels, got.NoKernel)
+	}
+	for file, want := range map[string]string{
+		"python-3.12.8/kernel.json": `"` + rt.Root + `/python/3.12.8/bin/python3",` + "\n    \"-m\",\n    \"ipykernel_launcher\"",
+		"r-4.6.2/kernel.json":       `"R_PROFILE": "/usr/lib/R/etc/Rprofile.site"`,
+	} {
+		b, err := os.ReadFile(filepath.Join(rt.Kernels, file)) //nolint:gosec // a test folder
+		if err != nil || !strings.Contains(string(b), want) {
+			t.Errorf("%s: %s, %v", file, b, err)
+		}
 	}
 	for file, want := range map[string]string{
 		"python/3.12.8/bin/python3": "echo 3.12.8", "python/3.13.1/bin/python3": "echo 3.13.1",
@@ -129,7 +144,7 @@ mkdir -p "$p/bin" && printf '#!/bin/sh\n' > "$p/bin/rustc" && echo "$@" > "$p/ar
 		t.Errorf("mise config %s", config)
 	}
 	profile, _ := os.ReadFile(rt.Profile)
-	for _, want := range []string{"export MISE_DATA_DIR=/opt/iglu/mise", "export MISE_AUTO_INSTALL=0", "export DOTNET_ROOT=" + rt.Root + "/dotnet/10.0.405",
+	for _, want := range []string{"export MISE_DATA_DIR=/opt/iglu/mise", "export MISE_AUTO_INSTALL=0", "export DOTNET_ROOT=" + rt.Root + "/dotnet/10.0.405", "export R_PROFILE=/usr/lib/R/etc/Rprofile.site",
 		`PATH="` + rt.Root + "/dotnet/10.0.405:" + rt.Root + "/r/4.6.2/bin:/opt/iglu/mise/shims:$PATH\""} {
 		if !strings.Contains(string(profile), want) {
 			t.Errorf("profile lacks %q:\n%s", want, profile)
@@ -180,7 +195,7 @@ func TestApplyRuntimesOverTheAgentAPI(t *testing.T) {
 	root := t.TempDir()
 	rt := Runtimes{Root: root + "/rt", MiseConfig: root + "/config.toml", Profile: root + "/profile.sh",
 		Fetch: func(context.Context, string) (io.ReadCloser, error) { return nil, errors.New("unused") },
-		Run:   func(context.Context, string, []string) ([]byte, error) { return nil, nil }}
+		Run:   func(context.Context, string, []string, ...string) ([]byte, error) { return nil, nil }}
 	s := &Server{Iglu: mustLoopback(), ControlHash: agentapi.Hash(control), Now: time.Now, Runtimes: rt}
 	ts := httptest.NewUnstartedServer(s.Handler())
 	ts.TLS = &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}}
@@ -197,4 +212,32 @@ func TestApplyRuntimesOverTheAgentAPI(t *testing.T) {
 
 func rtm(lang, version, sha string) agentapi.Runtime {
 	return agentapi.Runtime{Lang: lang, Version: version, SHA256: sha}
+}
+
+func TestAVersionWhoseKernelPackageCannotBeAddedHasNoKernel(t *testing.T) {
+	root := t.TempDir()
+	py := filepath.Join(root, "runtimes", "python", "3.12.8", "bin")
+	if err := os.MkdirAll(py, 0o755); err != nil { //nolint:gosec // a test folder
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "proxy.env"), []byte("# proxy\nhttps_proxy=http://10.77.0.1:3128\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var ran [][]string
+	var envs [][]string
+	rt := Runtimes{Root: filepath.Join(root, "runtimes"), Kernels: filepath.Join(root, "kernels"), ProxyEnv: filepath.Join(root, "proxy.env"),
+		Run: func(_ context.Context, _ string, argv []string, env ...string) ([]byte, error) {
+			ran, envs = append(ran, argv), append(envs, env)
+			return []byte("no index reachable"), errors.New("exit status 1")
+		}}
+	made, missing := rt.kernels(context.Background(), []agentapi.Runtime{rtm("python", "3.12.8", ""), rtm("node", "22.12.0", "")})
+	if len(made) != 0 || strings.Join(missing, " ") != "python@3.12.8" {
+		t.Errorf("made %v, missing %v", made, missing)
+	}
+	if len(ran) != 2 || strings.Join(ran[1][1:], " ") != "-m pip install --quiet ipykernel" || !slices.Contains(envs[1], "https_proxy=http://10.77.0.1:3128") {
+		t.Errorf("ran %v with %v", ran, envs)
+	}
+	if _, err := os.Stat(filepath.Join(rt.Kernels, "python-3.12.8")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a kernel was registered without its package: %v", err)
+	}
 }
