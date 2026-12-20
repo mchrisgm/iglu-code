@@ -22,7 +22,7 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 		return GetIglooChoices401JSONResponse{unauthenticated}, nil
 	}
 	defs := definitions(func(d registry.Definition) bool { return slices.Contains(d.Scopes, registry.ScopeIgloo) })
-	out := GetIglooChoices200JSONResponse{Categories: defs.Categories, Fields: defs.Settings, Templates: []TemplateChoice{}, EgressSets: []EgressSetChoice{}}
+	out := GetIglooChoices200JSONResponse{Categories: defs.Categories, Fields: defs.Settings, Templates: []TemplateChoice{}, EgressSets: []EgressSetChoice{}, PackageProfiles: []PackageProfileChoice{}}
 	if s.igloos == nil {
 		return out, nil
 	}

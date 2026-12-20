@@ -33,7 +33,11 @@ func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// No profile yet: an empty list, never null, so the dialog can map it.
 	s.profiles = packages.NewProfiles(pool)
+	if rec := send(s, http.MethodGet, "/api/igloos/choices", "", dave); !strings.Contains(rec.Body.String(), `"package_profiles":[]`) {
+		t.Fatalf("no profiles = %d %s", rec.Code, rec.Body)
+	}
 	if _, err := pool.Exec(t.Context(), `
 		INSERT INTO package_registries (id, name, ecosystem, url) VALUES ('nexus-pypi', 'Nexus PyPI', 'pip', 'https://nexus.firm.example/simple/');
 		INSERT INTO package_profiles (id, name, description, entries_json) VALUES
