@@ -171,6 +171,7 @@ test('the detail drawer shows an igloo and acts on it', async ({ page }, testInf
   await expect(drawer.getByRole('button', { name: 'Start' })).toHaveCount(0)
   // Jane is helpdesk, without ops.logs.read_workspace.
   await expect(drawer.getByRole('region', { name: 'Logs inside the igloo' })).toHaveCount(0)
+  await expect(drawer.getByRole('list', { name: 'Busiest processes over the last second' })).toHaveCount(0)
 
   await drawer.getByRole('button', { name: 'Message the owner' }).click()
   await drawer.getByRole('textbox', { name: 'Message' }).fill('This node restarts at 6 pm. Please save your work.')
@@ -204,12 +205,36 @@ test('logs inside an igloo need a reason, and a security investigation can skip 
       body: [line(1, 'INFO', 'HTTP server listening on 127.0.0.1:8080'), line(2, 'WARN', 'extension host slow to start'), line(3, 'INFO', 'token=[masked] accepted')].join('\n') + '\n',
     })
   })
+  const sample = (i: number) =>
+    JSON.stringify({ ts: new Date(Date.parse('2026-12-20T10:00:00Z') + i * 5000).toISOString(), cpu: 0.2 + i / 10, cores: 2, memory: 2 ** 30, memory_max: 4 * 2 ** 30, net_in: 4e4, net_out: 8e3, disk_read: 1e5 * i, disk_write: 2e5 })
+  await page.route(`**/api/admin/igloos/${id}/stats`, (route) => route.fulfill({ contentType: 'application/x-ndjson', body: [0, 1, 2, 3].map(sample).join('\n') + '\n' }))
+  await page.route(`**/api/admin/igloos/${id}/processes`, (route) =>
+    route.fulfill({
+      json: {
+        processes: [
+          { pid: 412, user: 'dev', cpu: 0.62, memory: 9e8, command: 'python train.py --token [masked]' },
+          { pid: 1, user: 'root', cpu: 0, memory: 1.2e7, command: '/sbin/init' },
+        ],
+        ports: [{ port: 8080, address: '127.0.0.1', pid: 188, process: 'node' }],
+      },
+    }),
+  )
   // Harry is security: ops.logs.read_workspace and forensics.export for everyone.
   await signInAs(page, 'Microsoft', 'Harry Hill')
   await page.goto('/admin/live')
   const row = page.getByRole('table', { name: 'Igloos' }).getByRole('row').filter({ has: page.getByRole('link', { name: 'pricing-model' }) })
   await row.getByRole('button', { name: 'Details and actions for pricing-model' }).click()
-  const logs = page.getByRole('dialog', { name: 'pricing-model' }).getByRole('region', { name: 'Logs inside the igloo' })
+  const drawer = page.getByRole('dialog', { name: 'pricing-model' })
+  // The charts come every 5 seconds from the agent; the processes need ops.logs.read_workspace.
+  await expect(drawer.getByRole('heading', { name: 'CPU', exact: true })).toBeVisible()
+  await expect(drawer.getByText('The igloo’s agent stopped sending; reopen to try again')).toBeVisible() // the played-back stream ends
+  await expect(drawer.getByRole('heading', { name: 'Disk I/O', exact: true })).toBeVisible()
+  const procs = drawer.getByRole('list', { name: 'Busiest processes over the last second' })
+  await expect(procs.getByRole('listitem').first()).toContainText('python train.py --token [masked]')
+  await expect(procs.getByRole('listitem').first()).toContainText('dev · 62% CPU')
+  await expect(drawer.getByRole('list', { name: 'Listening ports' })).toContainText('127.0.0.1:8080 node')
+  if (process.env.IGLU_SCREENSHOTS === '1') await drawer.locator('[data-tour="live-drawer-processes"]').screenshot({ path: `../docs/screenshots/live-drawer-processes-${testInfo.project.name}.png` })
+  const logs = drawer.getByRole('region', { name: 'Logs inside the igloo' })
   await logs.getByRole('combobox', { name: 'Service' }).selectOption('code-server')
   const read = logs.getByRole('button', { name: 'Read logs' })
   await logs.getByRole('textbox', { name: 'Reason' }).fill('short')

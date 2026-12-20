@@ -349,6 +349,22 @@ Group membership changes need a second approver. When on, adding people to a gro
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `admins.review_remove_immediately`
+
+Access review removals take effect at once. When on, an access a reviewer removes is taken away as soon as they decide. When off, removals wait until the review closes on its due date, so a reviewer can still change their mind.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Access reviews |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `admins.activation_max_hours`
 
 Longest activation of an eligible role. How many hours an eligible role can stay switched on after its holder activates it. An admin who gives an eligible role can choose fewer hours for it, never more. Lowering this also shortens what existing eligible roles allow; an activation that is already running keeps its end time.
@@ -2236,6 +2252,24 @@ Stop at the budget. Whether going over a group's budget blocks new igloo starts 
 | Subcategory | Budgets |
 | Scopes | global, policy, user_override |
 | Policy merge | or |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+## Configuration export & import
+
+### `configio.signing_key_ref`
+
+Configuration signing key. The name of the Key Vault secret holding Iglu's Ed25519 key for signing configuration bundles: the 32-byte seed in base64. Leave empty to let Iglu make a key and keep it sealed in its database, for a deployment without Key Vault.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Signing |
+| Scopes | global |
 | Control | hard |
 | Restart needed | none |
 | Needs a second approver | no |

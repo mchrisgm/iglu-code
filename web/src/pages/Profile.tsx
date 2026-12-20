@@ -15,7 +15,7 @@ import {
   type ProviderID,
   type SessionInfo,
 } from '../api/client'
-import { Button, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, ButtonLink, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { Access } from './Access'
 import { AdoPush } from './AdoPush'
 import { scopeText } from './assignmentView'
@@ -88,6 +88,18 @@ export function Profile() {
       {me.auth_provider !== 'breakglass' && <Accounts me={me} notice={result.notice} />}
       {me.auth_provider !== 'breakglass' && <AdoPush notice={result.push} />}
       <Sessions />
+      <section aria-labelledby="export-heading" data-tour="profile-export">
+        <h2 id="export-heading">Your configuration</h2>
+        <p className="settings__help">
+          Download your igloos’ settings and your new-igloo presets as a signed bundle, to keep or to bring into another Iglu. Files and disks are not
+          included.
+        </p>
+        <div>
+          <ButtonLink href="/api/me/export" download data-tour="profile-export-button">
+            Export my configuration
+          </ButtonLink>
+        </div>
+      </section>
     </main>
   )
 }
