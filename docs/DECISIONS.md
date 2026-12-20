@@ -4542,6 +4542,25 @@ has some forty admin operations in scope, each with its own validation and refus
 - **The owner's primary group and the group filter wait for 26b2**: the snapshot has no
   group per owner yet, and "primary" needs a rule when a person is in several groups.
 
+## D-311: live console views and groups (§19.5)
+
+- **An owner's primary group** is the group they joined directly first (`added_at`);
+  someone whose groups all come through Entra or GitHub has the first of those by name.
+  The spec names a primary group without a rule; the oldest direct membership is the one
+  an admin chose for the person, and it does not change when a team is added. Built-in
+  groups (Everyone) are left out because they say nothing.
+- **The group filter matches any of the owner's groups**, not only the primary one, so
+  "Quants" finds every quant's igloo.
+- **Saved views live in the browser** (`localStorage`, 20 at most), and are read back
+  through a parser that drops anything malformed. shortcut: views do not follow an admin
+  to another browser; move them to a per-user table if admins ask for that.
+- **CSV export is built in the browser** from the rows and columns on screen, so it is
+  exactly the current view and needs no endpoint. Numbers are in plain units; cells that
+  start with `= + - @`, a tab or a return get a leading `'` (CSV injection).
+- **Columns and filters that depend on other rows wait for them** (26g in STATUS.md):
+  workspace apps, GPU, sessions, jobs, data sources, hosted sites, alerts and template
+  flags have no data in the snapshot yet.
+
 ## D-400: template versions, slices and the status API (§12.7)
 
 Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1

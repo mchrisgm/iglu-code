@@ -41,6 +41,7 @@ export type SortKey = 'status' | 'name' | 'owner' | 'kind' | 'template' | 'node'
 export type Filters = {
   q: string
   status: string
+  group: string // a group id: igloos whose owner is in it
   owner: string
   template: string
   node: string
@@ -48,7 +49,7 @@ export type Filters = {
   idle: boolean // idle for more than two hours
 }
 
-export const noFilters: Filters = { q: '', status: '', owner: '', template: '', node: '', hot: false, idle: false }
+export const noFilters: Filters = { q: '', status: '', group: '', owner: '', template: '', node: '', hot: false, idle: false }
 
 const templateOf = (ig: LiveIgloo) => (ig.template ? `${ig.template} ${ig.version}` : '')
 
@@ -58,6 +59,7 @@ export function filterIgloos(igloos: LiveIgloo[], f: Filters): LiveIgloo[] {
   return igloos.filter(
     (ig) =>
       (!f.status || ig.status === f.status) &&
+      (!f.group || ig.groups.some((g) => g.id === f.group)) &&
       (!f.owner || ig.ownerId === f.owner) &&
       (!f.template || ig.template === f.template) &&
       (!f.node || ig.node === f.node) &&
@@ -89,6 +91,16 @@ export function owners(igloos: LiveIgloo[]): { id: string; name: string }[] {
   for (const ig of igloos) seen.set(ig.ownerId, ig.owner)
   return [...seen].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
 }
+
+/** Groups for the group filter, by name; two groups of the same name are told apart by their owners' rows. */
+export function groups(igloos: LiveIgloo[]): { id: string; name: string }[] {
+  const seen = new Map<string, string>()
+  for (const ig of igloos) for (const g of ig.groups) seen.set(g.id, g.name)
+  return [...seen].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** The owner's primary group, or an empty string. */
+export const primaryGroup = (ig: LiveIgloo) => ig.groups[0]?.name ?? ''
 
 /** A duration in seconds as its largest units: 45 s, 12 min, 3 h 5 min, 2 d 4 h. */
 export function durationText(seconds: number): string {
@@ -130,3 +142,85 @@ export const eventText = (e: LiveEvent) =>
 
 /** A status in words; one this page does not know yet is shown as it is. */
 export const liveStatus = (s: string) => statusLabel(s as IglooStatus) ?? s
+
+export const kindText = (kind: string) => (kind === 'lxc' ? 'Container' : kind === 'qemu' ? 'VM' : kind)
+
+type CSVField = [header: string, value: (ig: LiveIgloo) => string | number | null | undefined]
+
+/** A column of the igloos table: its grid width, the narrowest it may be (rem) and what it adds to a CSV. */
+export type Column = { key: SortKey; label: string; numeric?: boolean; width: string; min: number; csv: CSVField[] }
+
+const share = (v: number | null | undefined) => (v == null ? null : Math.round(v * 1000) / 10)
+
+export const columns: Column[] = [
+  { key: 'status', label: 'Status', width: '8rem', min: 8, csv: [['Status', (ig) => liveStatus(ig.status)]] },
+  { key: 'name', label: 'Name', width: 'minmax(10rem, 1.4fr)', min: 10, csv: [['Name', (ig) => ig.name], ['Quarantined', (ig) => (ig.quarantined ? 'yes' : 'no')], ['Legal hold', (ig) => (ig.legalHold ? 'yes' : 'no')]] },
+  { key: 'owner', label: 'Owner', width: 'minmax(9rem, 1fr)', min: 9, csv: [['Owner', (ig) => ig.owner], ['Primary group', primaryGroup], ['Groups', (ig) => ig.groups.map((g) => g.name).join('; ')]] },
+  { key: 'kind', label: 'Kind', width: '6rem', min: 6, csv: [['Kind', (ig) => kindText(ig.kind)]] },
+  { key: 'template', label: 'Template', width: 'minmax(7rem, 1fr)', min: 7, csv: [['Template', (ig) => ig.template], ['Version', (ig) => ig.version]] },
+  { key: 'node', label: 'Node', width: 'minmax(8rem, 1fr)', min: 8, csv: [['Node', (ig) => ig.node], ['IP', (ig) => ig.ip]] },
+  { key: 'uptime', label: 'Up for', numeric: true, width: '5.5rem', min: 5.5, csv: [['Up for (s)', (ig) => (ig.status === 'running' ? ig.uptime : null)]] },
+  { key: 'idle', label: 'Idle for', numeric: true, width: '5.5rem', min: 5.5, csv: [['Idle for (s)', (ig) => (ig.status === 'running' ? ig.idle : null)]] },
+  { key: 'cpu', label: 'CPU', numeric: true, width: '7.5rem', min: 7.5, csv: [['CPU (%)', (ig) => share(ig.cpu)]] },
+  { key: 'memory', label: 'Memory', numeric: true, width: '10rem', min: 10, csv: [['Memory (bytes)', (ig) => ig.memory], ['Memory limit (bytes)', (ig) => ig.memoryMax]] },
+  { key: 'netIn', label: 'Net in', numeric: true, width: '6rem', min: 6, csv: [['Net in (bytes/s)', (ig) => (ig.netIn == null ? null : Math.round(ig.netIn))]] },
+  { key: 'netOut', label: 'Net out', numeric: true, width: '6rem', min: 6, csv: [['Net out (bytes/s)', (ig) => (ig.netOut == null ? null : Math.round(ig.netOut))]] },
+  { key: 'disk', label: 'Disk', numeric: true, width: '4.5rem', min: 4.5, csv: [['Disk (%)', (ig) => share(ig.disk)]] },
+]
+
+/** Columns that cannot be hidden: a row needs its name. */
+export const fixedColumns: SortKey[] = ['name']
+
+/**
+ * One CSV field. Quotes when needed, and a leading = + - @ tab or return gets
+ * a ' so a spreadsheet never runs a name or template as a formula.
+ */
+export function csvField(v: string | number | null | undefined): string {
+  if (v == null) return ''
+  if (typeof v === 'number') return String(v)
+  const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v
+  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
+}
+
+/** The current view as CSV: the rows shown, in their order, with the columns shown. */
+export function toCSV(rows: LiveIgloo[], shown: Column[]): string {
+  const fields = shown.flatMap((c) => c.csv)
+  const lines = [fields.map(([h]) => csvField(h)).join(',')]
+  for (const ig of rows) lines.push(fields.map(([, value]) => csvField(value(ig))).join(','))
+  return lines.join('\r\n') + '\r\n'
+}
+
+/** A saved view: filters, sort and hidden columns under a name. */
+export type View = { name: string; filters: Filters; sort: { key: SortKey; descending: boolean }; hidden: SortKey[] }
+
+const sortKeys = new Set<string>(columns.map((c) => c.key))
+export const viewsKey = 'iglu.live.views'
+export const maxViews = 20
+
+/** Reads saved views, dropping anything malformed (the value is the browser's, and may be old or edited). */
+export function parseViews(raw: string | null): View[] {
+  let data: unknown
+  try {
+    data = JSON.parse(raw ?? '[]')
+  } catch {
+    return []
+  }
+  if (!Array.isArray(data)) return []
+  const str = (v: unknown) => (typeof v === 'string' ? v.slice(0, 200) : '')
+  const out: View[] = []
+  for (const v of data.slice(0, maxViews)) {
+    if (!v || typeof v !== 'object' || typeof v.name !== 'string' || !v.name.trim()) continue
+    const f = v.filters ?? {}
+    const key = sortKeys.has(v.sort?.key) ? (v.sort.key as SortKey) : 'name'
+    out.push({
+      name: v.name.trim().slice(0, 60),
+      filters: { q: str(f.q), status: str(f.status), group: str(f.group), owner: str(f.owner), template: str(f.template), node: str(f.node), hot: f.hot === true, idle: f.idle === true },
+      sort: { key, descending: v.sort?.descending === true },
+      hidden: Array.isArray(v.hidden) ? v.hidden.filter((k: unknown): k is SortKey => typeof k === 'string' && sortKeys.has(k) && !fixedColumns.includes(k as SortKey)) : [],
+    })
+  }
+  return out
+}
+
+/** Saves a view, replacing one of the same name; the newest first, at most maxViews. */
+export const withView = (views: View[], v: View) => [v, ...views.filter((x) => x.name !== v.name)].slice(0, maxViews)
