@@ -20,7 +20,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
   attempts are listed for 30 days, a fourth in a day alerts compliance, and people
   on both sides of a barrier coming into force are reported. Compliance works from
   Admin → Barriers & crossings; people ask for a crossing on Profile, and an igloo
-  reached through one shows a badge.
+  reached through one shows a badge. Access reviews over everything list the
+  crossings in force for compliance to keep or revoke.
 
 - Checks for runtime updates and runtime imports can go through the firm's Artifactory
   (`runtimes.index_mirrors`).

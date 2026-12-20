@@ -4713,9 +4713,11 @@ export interface components {
              * @description How the person has the access. `external_member` is for information only.
              * @enum {string}
              */
-            subject_type: "membership" | "external_member" | "override" | "grant" | "role_assignment";
-            /** @description The group of a membership, the person of an override, or the grant or role assignment. */
+            subject_type: "membership" | "external_member" | "override" | "grant" | "role_assignment" | "barrier_crossing";
+            /** @description The group of a membership, the person of an override, or the grant, role assignment or wall crossing. */
             subject_id: string;
+            /** @description For a wall crossing (spec §5.9), with whom and across which barrier. */
+            crossing_detail?: string;
             /** Format: uuid */
             group_id?: string;
             group_name?: string;

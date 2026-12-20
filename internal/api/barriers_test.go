@@ -1,9 +1,11 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -289,5 +291,66 @@ func TestBarrierStopsAreListedAlertedAndBothSidesReported(t *testing.T) {
 	if len(events) != 4 || events[0].Actor.Name != "Erin Evans" || events[0].Other.Name != "Pete Park" || events[0].Purpose != BarrierEventPurposeInspect ||
 		events[0].Barrier.Name != b.Name {
 		t.Errorf("events = %+v", events)
+	}
+}
+
+func TestComplianceReviewsActiveCrossings(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	frank := signIn(t, s, "microsoft", "frank") // policy_admin: reviews.manage
+	quinn := signIn(t, s, "microsoft", "quinn")
+	lucy := signIn(t, s, "microsoft", "lucy") // given compliance below; she is in the crossing
+	signIn(t, s, "microsoft", "erin")
+	research, trading := twoGroups(t, pool)
+	erinID, lucyID, quinnID := userID(t, pool, "Erin Evans"), userID(t, pool, "Lucy Lopez"), userID(t, pool, "Quinn Quist")
+	if _, err := pool.Exec(ctx, `INSERT INTO role_assignments (role_id, principal_type, principal_id)
+		SELECT r.id, 'user', $1 FROM roles r WHERE r.name = 'compliance'`, lucyID); err != nil {
+		t.Fatal(err)
+	}
+	b := decode[Barrier](t, send(s, http.MethodPost, "/api/admin/barriers", `{"name":"Research and Trading","mode":"crossing_required","owner":"`+quinnID+
+		`","enabled":true,"side_a":["`+research+`"],"side_b":["`+trading+`"]}`, quinn))
+	var crossing string
+	if err := pool.QueryRow(ctx, `INSERT INTO barrier_crossings (barrier_id, user_id, counterpart_json, reason, status, days, expires_at)
+		VALUES ($1, $2, jsonb_build_object('type', 'user', 'id', $3::text), 'Joint review', 'approved', 7, now() + interval '7 days') RETURNING id::text`,
+		b.Id, erinID, lucyID).Scan(&crossing); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
+	due := time.Now().AddDate(0, 0, 14).UTC().Format(time.RFC3339)
+	rec := send(s, http.MethodPost, "/api/admin/access-reviews", fmt.Sprintf(`{"name":"Everything","reviewer_rule":"group_owners","cadence":"one_off",
+		"start_at":%q,"due_at":%q,"auto_action_on_no_response":"keep"}`, start, due), frank)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body)
+	}
+	review := decode[AccessReview](t, rec)
+
+	crossingItem := func(items []AccessReviewItem) *AccessReviewItem {
+		for i := range items {
+			if items[i].SubjectType == AccessReviewItemSubjectTypeBarrierCrossing {
+				return &items[i]
+			}
+		}
+		return nil
+	}
+	item := crossingItem(decode[ListMyReviews200JSONResponse](t, call(s, http.MethodGet, "/api/reviews/mine", quinn)).Items)
+	if item == nil || item.SubjectId != crossing || deref(item.CrossingDetail) != "Lucy Lopez, across Research and Trading" || deref(item.UserName) != "Erin Evans" {
+		t.Fatalf("compliance's crossing item = %+v", item)
+	}
+	if crossingItem(decode[ListMyReviews200JSONResponse](t, call(s, http.MethodGet, "/api/reviews/mine", lucy)).Items) != nil {
+		t.Error("the other person in the crossing is given it to review")
+	}
+	path := "/api/reviews/items/" + item.Id.String() + "/decide"
+	if rec := send(s, http.MethodPost, path, `{"decision":"keep"}`, lucy); rec.Code != http.StatusForbidden {
+		t.Errorf("the other person deciding = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, path, `{"decision":"remove","reason":"The review is over"}`, quinn); rec.Code != http.StatusOK {
+		t.Fatalf("remove = %d %s", rec.Code, rec.Body)
+	}
+	if err := s.reviews.Close(ctx, review.Id.String()); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	if err := pool.QueryRow(ctx, `SELECT status FROM barrier_crossings WHERE id = $1`, crossing).Scan(&status); err != nil || status != "revoked" {
+		t.Errorf("crossing after the review = %q, %v", status, err)
 	}
 }

@@ -80,6 +80,9 @@ through a time-boxed crossing:
 3. An approved crossing lets the two meet for its days, then ends by itself. It can
    be ended early with `/revoke`.
 
+Access reviews over everything list each crossing in force for compliance to keep or
+revoke (see [change approval](change-approval.md#access-reviews)).
+
 The crossings register (`GET /api/admin/barrier-crossings`) lists every crossing,
 and `GET /api/admin/barrier-crossings/export` downloads it as CSV. A barrier in
 block mode cannot be crossed.

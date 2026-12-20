@@ -8151,11 +8151,14 @@ components:
           format: date-time
         subject_type:
           type: string
-          enum: [membership, external_member, override, grant, role_assignment]
+          enum: [membership, external_member, override, grant, role_assignment, barrier_crossing]
           description: How the person has the access. `external_member` is for information only.
         subject_id:
           type: string
-          description: The group of a membership, the person of an override, or the grant or role assignment.
+          description: The group of a membership, the person of an override, or the grant, role assignment or wall crossing.
+        crossing_detail:
+          type: string
+          description: For a wall crossing (spec §5.9), with whom and across which barrier.
         group_id:
           type: string
           format: uuid

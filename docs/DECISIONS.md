@@ -6394,6 +6394,24 @@ Slice 9f.
   bob and pete written directly (neither has memberships before first sign-in). A
   database seeded before barriers existed gets it at the next start.
 
+## D-233: active wall crossings in access reviews (§5.9, §13.3)
+
+Slice 9g.
+
+- **A campaign over everything lists each crossing in force** (approved, not yet
+  expired) as an item `barrier_crossing` whose subject is the crossing, under the
+  person who asked for it. Like role assignments, a campaign over some groups does not
+  list them: crossings belong to no group. Migration 00110 widens the item's type
+  check.
+- **Compliance reviews them:** the item is left to the pool `barriers.cross_approve`
+  ("Compliance" in reports). Neither person in the crossing reviews it: the asker is
+  the item's own person, and the counterpart is left out of their list and refused
+  (`own_access`) on deciding.
+- **Removing it revokes the crossing** when the removal applies (at once or at close,
+  as for every item), with the note "Removed in an access review."
+- Items carry `crossing_detail` ("Pete Park, across Research and Trading") so the
+  reviewer sees with whom and across which barrier.
+
 ## D-427: Opt-in minor and major upgrades per igloo (§12.22)
 
 - **Where**: the spec puts the button on "the igloo's Settings", which is the Edit

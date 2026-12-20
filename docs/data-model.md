@@ -820,7 +820,7 @@ One access to keep or remove, listed when its review starts.
 |---|---|---|---|
 | `id` | `uuid` | no | Primary key. |
 | `campaign_id` | `uuid` | no | References `access_review_campaigns`, deleted with it. |
-| `subject_type` | `text` | no | `membership`, `external_member` (for information: a linked group makes them a member), `override`, `grant` or `role_assignment`. |
+| `subject_type` | `text` | no | `membership`, `external_member` (for information: a linked group makes them a member), `override`, `grant`, `role_assignment` or `barrier_crossing` (a wall crossing in force; migration `00110`, D-233). |
 | `subject_id` | `text` | no | The group of a membership, the person of an override, the grant, or the role assignment. |
 | `group_id` | `uuid` | yes | The group it is listed under. |
 | `user_id` | `uuid` | yes | Whose access; null for a role given to a group. |

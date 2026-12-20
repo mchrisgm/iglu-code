@@ -209,16 +209,19 @@ func (e AccessReviewItemDecision) Valid() bool {
 
 // Defines values for AccessReviewItemSubjectType.
 const (
-	AccessReviewItemSubjectTypeExternalMember AccessReviewItemSubjectType = "external_member"
-	AccessReviewItemSubjectTypeGrant          AccessReviewItemSubjectType = "grant"
-	AccessReviewItemSubjectTypeMembership     AccessReviewItemSubjectType = "membership"
-	AccessReviewItemSubjectTypeOverride       AccessReviewItemSubjectType = "override"
-	AccessReviewItemSubjectTypeRoleAssignment AccessReviewItemSubjectType = "role_assignment"
+	AccessReviewItemSubjectTypeBarrierCrossing AccessReviewItemSubjectType = "barrier_crossing"
+	AccessReviewItemSubjectTypeExternalMember  AccessReviewItemSubjectType = "external_member"
+	AccessReviewItemSubjectTypeGrant           AccessReviewItemSubjectType = "grant"
+	AccessReviewItemSubjectTypeMembership      AccessReviewItemSubjectType = "membership"
+	AccessReviewItemSubjectTypeOverride        AccessReviewItemSubjectType = "override"
+	AccessReviewItemSubjectTypeRoleAssignment  AccessReviewItemSubjectType = "role_assignment"
 )
 
 // Valid indicates whether the value is a known member of the AccessReviewItemSubjectType enum.
 func (e AccessReviewItemSubjectType) Valid() bool {
 	switch e {
+	case AccessReviewItemSubjectTypeBarrierCrossing:
+		return true
 	case AccessReviewItemSubjectTypeExternalMember:
 		return true
 	case AccessReviewItemSubjectTypeGrant:
@@ -2455,8 +2458,11 @@ type AccessReviewItem struct {
 	AppliedAt *time.Time `json:"applied_at,omitempty"`
 
 	// ApplyError Why a removal could not take effect.
-	ApplyError *string    `json:"apply_error,omitempty"`
-	DecidedAt  *time.Time `json:"decided_at,omitempty"`
+	ApplyError *string `json:"apply_error,omitempty"`
+
+	// CrossingDetail For a wall crossing (spec §5.9), with whom and across which barrier.
+	CrossingDetail *string    `json:"crossing_detail,omitempty"`
+	DecidedAt      *time.Time `json:"decided_at,omitempty"`
 
 	// DecidedBy Left out for a decision the review's rule made when nobody answered.
 	DecidedBy   *openapi_types.UUID       `json:"decided_by,omitempty"`
@@ -2482,7 +2488,7 @@ type AccessReviewItem struct {
 	// ReviewerPool The permission an item with no reviewer of its own is left to.
 	ReviewerPool *string `json:"reviewer_pool,omitempty"`
 
-	// SubjectId The group of a membership, the person of an override, or the grant or role assignment.
+	// SubjectId The group of a membership, the person of an override, or the grant, role assignment or wall crossing.
 	SubjectId string `json:"subject_id"`
 
 	// SubjectType How the person has the access. `external_member` is for information only.

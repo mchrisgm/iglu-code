@@ -466,7 +466,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 9d | Wall crossings: request, approve, reject, revoke, expiry, register export (D-230) | §5.9 | done (row-9 branch) |
 | 9e | Anomaly rule (more than 3 blocked a day), reconcile of existing objects with a report | §5.9 | done (D-231) |
 | 9f | Admin → Barriers & crossings page; crossing request UI; crossing badge; mock barrier and crossing | §5.9 | done (D-232) |
-| 9g | Active wall crossings as access review items, reviewed by compliance | §5.9, §13.3 | |
+| 9g | Active wall crossings as access review items, reviewed by compliance | §5.9, §13.3 | done (D-233) |
 | 10 | Pooled team quotas | §5.8 | |
 | 11 | Capacity and admission control | §12.9 | |
 | 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | |
