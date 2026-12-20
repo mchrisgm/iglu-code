@@ -697,6 +697,20 @@ clearing `applied_by` when that user is deleted.
 | `applied_by` | `uuid` | yes | Whose change it was. References `users`, set to null if the user is deleted. |
 | `applied_at` | `timestamptz` | no | When it applied. |
 
+### `config_signing_keys`
+
+Iglu's Ed25519 keys for signing configuration bundles (migration `00105`,
+spec §13.4, D-214). One key is in use at a time; retired keys stay so
+bundles they signed still verify.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `text` | no | Primary key: the first 16 hex digits of the public key's SHA-256. |
+| `public_key` | `bytea` | no | 32 bytes. |
+| `private_key_sealed` | `bytea` | no | The private key's seed, sealed with the server's keyring (`IGLU_ENC_KEYS`). |
+| `created_at` | `timestamptz` | no | |
+| `retired_at` | `timestamptz` | yes | Null for the key in use; a unique index allows one. |
+
 ### `access_review_campaigns`
 
 An access review (migration `00104`, spec §13.3, D-211). A recurring review

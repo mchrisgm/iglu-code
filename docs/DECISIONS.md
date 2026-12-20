@@ -4999,3 +4999,35 @@ Slice 7g3, on top of D-212.
   summary (counts, completion, overdue reviewers), so it lives as long as the
   audit log and sits in its hash chain. The full report can be made again from
   the items at any time. Downloading a report is audited as `access_review.report`.
+
+## D-214: Configuration export bundles (§13.4)
+
+Row 8 starts with slice 8a; the slices are in STATUS.md.
+
+- **The signing key lives in the database for now.** Iglu has no Key Vault client
+  yet (P1 row 4b), so the Ed25519 key is made on first export and its seed is
+  sealed with the server's keyring (`IGLU_ENC_KEYS`) in `config_signing_keys`
+  (migration 00105). `shortcut:` once Key Vault lands, `configio.signing_key_ref`
+  names the key and this table keeps only public keys.
+- **The signature is a file beside the manifest**: `manifest.sig` holds the
+  base64 Ed25519 signature of the exact `manifest.yaml` bytes. The manifest
+  names the key (id and public key), so a reader can verify it and then decide
+  whether it trusts that key; trusting is the import's job (8e).
+- **Every file in the zip must be in the manifest** with a matching SHA-256, and
+  nothing else may be there; names that could leave the folder are refused. A
+  reader caps files at 8 MiB, the bundle at 256 MiB and 20,000 files.
+- **Slugs come from names** (lower case, words joined by dashes, `&` as `and`),
+  since groups, policies and roles have unique names but no slug column. Two
+  names that give the same slug get `-2`, `-3` in the order exported; import
+  matches objects by name.
+- **Settings are every global setting with the value in force**, one file per
+  category named by its dashboard order (`settings/04-igloos-and-resources.yaml`),
+  so a bundle restores defaults too. A sensitive setting, and a sensitive field
+  of a policy, is `<redacted>`; no setting is marked sensitive yet.
+- **Policy history** (`policy_versions=all`) adds each version from the history
+  (§13.2) with when, by whom and under which change request.
+- **JSON is the same bundle with `.json` files** and `manifest.json`.
+- **Same moment, same bytes**: files are sorted and every zip entry carries the
+  export time, so two exports of an unchanged configuration differ only in time.
+- **8a needs `config.export` everywhere**; scoped export comes with groups (8d),
+  where there are objects inside a scope.

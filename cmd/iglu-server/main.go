@@ -30,6 +30,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/entra"
@@ -783,13 +784,15 @@ func run(ctx context.Context) error {
 		Changes:        changeRequests,
 		AccessRequests: requests,
 		AccessReviews:  reviews,
-		Audit:          auditLog,
-		Igloos:         iglooRecords,
-		Source:         repos,
-		Notify:         notices,
-		Entitlements:   ents,
-		StepUpWindow:   func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
-		Providers:      providers,
+		Export: &configio.Exporter{Keys: configio.NewKeys(pool, cfg.keys), Settings: config, Policies: policies.New(pool),
+			Versions: changeRequests, Now: time.Now},
+		Audit:        auditLog,
+		Igloos:       iglooRecords,
+		Source:       repos,
+		Notify:       notices,
+		Entitlements: ents,
+		StepUpWindow: func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
+		Providers:    providers,
 		AllowedProviders: func() []identity.Provider {
 			var allowed []identity.Provider
 			if err := config.Decode("identity.login_providers", &allowed); err != nil {

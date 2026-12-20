@@ -1411,6 +1411,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/config/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export configuration as a signed bundle.
+         * @description Needs `config.export` for the whole organisation (spec §13.4). A zip of
+         *     one YAML (or JSON) file per object in folders by type, with
+         *     `manifest.yaml` (Iglu version, schema version, time, exporter,
+         *     selection, counts and every file's SHA-256) and `manifest.sig`, its
+         *     Ed25519 signature. Objects refer to each other by slug. Sensitive
+         *     settings are `<redacted>`; secrets are never exported. 422 `invalid`
+         *     for an unknown category or type, or nothing chosen.
+         */
+        get: operations["exportConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/audit/verify": {
         parameters: {
             query?: never;
@@ -6909,6 +6935,38 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    exportConfig: {
+        parameters: {
+            query?: {
+                /** @description Settings categories to include, by id, or `all`. */
+                settings?: string[];
+                /** @description Object types to include. */
+                kinds?: "policies"[];
+                /** @description Each policy's current version only, or its whole history. */
+                policy_versions?: "current" | "all";
+                format?: "yaml" | "json";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bundle, as a file to save. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     verifyAuditChain: {

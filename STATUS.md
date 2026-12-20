@@ -429,7 +429,15 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 7g1 | Campaigns, items, reviewer rules, decisions, removals at close or at once, the recurring schedule and reminders, API (D-211) | §13.3 | in review |
 | 7g2 | "My reviews" and the Access reviews admin page: context per item (last sign-in, last igloo use, what the group gives), filters, bulk actions, progress (D-212) | §13.3, §28 | in review |
 | 7g3 | Campaign report (completion, removals, overdue reviewers) as CSV and HTML, kept with the audit log (D-213) | §13.3 | in review |
-| 8 | Configuration export and import (not config-as-code) | §13.4 | |
+| 8 | Configuration export and import (not config-as-code) | §13.4 | in progress (D-214) |
+| 8a | Signed bundle (zip of YAML or JSON per object, manifest with SHA-256s, Ed25519 signature); settings and policies; `GET /api/admin/config/export` (D-214) | §13.4 | in review |
+| 8b | Groups (owners, parents, external links, policies, optional members), roles and role assignments | §13.4 | |
+| 8c | Catalogues (egress sets, registries, profiles, CA bundles, secrets catalogue, template metadata) and access review definitions; each later row adds its own kinds | §13.4 | |
+| 8d | "Export as YAML" on object pages, settings categories and groups; scoped admins export their scope; a person's igloo settings (`GET /api/igloos/{id}/export-settings`) | §13.4 | |
+| 8e | Import validate: signature, schema, references, mapping of external references, diff per object (`POST /api/admin/import/validate`) | §13.4 | |
+| 8f | Import as one change request, applied in one transaction; conflict strategies, mirror mode | §13.4 | |
+| 8g | Admin → Settings → Configuration export & import page | §13.4 | |
+| 8h | Nightly signed backup bundle to `configio.backup_path` | §13.4 | |
 | 9 | Information barriers | §5.9 | |
 | 10 | Pooled team quotas | §5.8 | |
 | 11 | Capacity and admission control | §12.9 | |

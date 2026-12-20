@@ -17,6 +17,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
@@ -91,6 +92,8 @@ type Config struct {
 	AccessRequests *accessrequests.Service
 	// AccessReviews runs access reviews (spec §13.3).
 	AccessReviews *accessreviews.Service
+	// Export makes configuration bundles (spec §13.4).
+	Export *configio.Exporter
 	// Entitlements works out what a person may do (spec §5.3).
 	Entitlements *entitlements.Service
 	// Audit records what people and Iglu do (spec §21). Nil records nothing.
@@ -151,6 +154,7 @@ type Server struct {
 	changes        *changes.Service
 	accessRequests *accessrequests.Service
 	reviews        *accessreviews.Service
+	export         *configio.Exporter
 	entitlements   *entitlements.Service
 	audit          *audit.Log
 	notify         *notify.Service
@@ -174,6 +178,9 @@ type Server struct {
 
 // New builds the API server.
 func New(cfg Config) *Server {
+	if cfg.Export != nil && cfg.Export.Version == "" {
+		cfg.Export.Version = version() // the manifest names the Iglu that wrote it
+	}
 	if cfg.StepUpWindow == nil {
 		cfg.StepUpWindow = func() time.Duration { return 10 * time.Minute }
 	}
@@ -199,6 +206,7 @@ func New(cfg Config) *Server {
 		changes:        cfg.Changes,
 		accessRequests: cfg.AccessRequests,
 		reviews:        cfg.AccessReviews,
+		export:         cfg.Export,
 		entitlements:   cfg.Entitlements,
 		audit:          cfg.Audit,
 		notify:         cfg.Notify,

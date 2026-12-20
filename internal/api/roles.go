@@ -114,6 +114,7 @@ var adminOperations = map[string]roles.Permission{
 	"CreateAccessReview":    "reviews.manage",
 	"GetAccessReview":       "reviews.manage",
 	"GetAccessReviewReport": "reviews.manage",
+	"ExportConfig":          "config.export",
 
 	// Policy editors choose egress sets, which hold only domain names.
 	"ListEgressSets":  "policies.read",

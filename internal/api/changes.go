@@ -658,16 +658,16 @@ func (s *Server) ListChangeRequests(ctx context.Context, request ListChangeReque
 	if request.Params.Status != nil {
 		f.Status = string(*request.Params.Status)
 	}
-	queue := Awaiting
+	queue := ListChangeRequestsParamsQueueAwaiting
 	if request.Params.Queue != nil {
 		queue = *request.Params.Queue
 	}
 	switch {
-	case queue == Mine || !everywhere:
+	case queue == ListChangeRequestsParamsQueueMine || !everywhere:
 		f.Author = me.UserID
-	case queue == Awaiting:
+	case queue == ListChangeRequestsParamsQueueAwaiting:
 		f.NotAuthor, f.Status = me.UserID, changes.Pending
-	case queue == Review:
+	case queue == ListChangeRequestsParamsQueueReview:
 		f.NeedsReview = true
 	}
 	list, err := s.changes.List(ctx, f, 200)

@@ -133,6 +133,14 @@ type ChangeRequest struct {
 	ReviewComment   string
 }
 
+type ConfigSigningKey struct {
+	ID               string
+	PublicKey        []byte
+	PrivateKeySealed []byte
+	CreatedAt        pgtype.Timestamptz
+	RetiredAt        pgtype.Timestamptz
+}
+
 type EgressSet struct {
 	ID          string
 	Name        string

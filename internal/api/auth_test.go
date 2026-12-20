@@ -22,6 +22,8 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
+	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
@@ -89,9 +91,11 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		Overrides:      overrides.New(pool),
 		AccessRequests: accessrequests.New(pool),
 		AccessReviews:  accessreviews.New(pool),
-		Entitlements:   entitlements.NewService(pool, settings.New(pool)),
-		Audit:          audit.New(pool, keys),
-		Notify:         notify.New(pool),
+		Export: &configio.Exporter{Keys: configio.NewKeys(pool, keys), Settings: settings.New(pool), Policies: policies.New(pool),
+			Versions: changes.New(pool), Version: "test", Now: time.Now},
+		Entitlements: entitlements.NewService(pool, settings.New(pool)),
+		Audit:        audit.New(pool, keys),
+		Notify:       notify.New(pool),
 		Providers: map[identity.Provider]identity.Authenticator{
 			identity.Microsoft: mock.IdP(identity.Microsoft),
 			identity.GitHub:    mock.IdP(identity.GitHub),

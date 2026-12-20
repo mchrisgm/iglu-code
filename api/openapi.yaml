@@ -2205,6 +2205,68 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/admin/config/export:
+    get:
+      operationId: exportConfig
+      summary: Export configuration as a signed bundle.
+      description: |
+        Needs `config.export` for the whole organisation (spec §13.4). A zip of
+        one YAML (or JSON) file per object in folders by type, with
+        `manifest.yaml` (Iglu version, schema version, time, exporter,
+        selection, counts and every file's SHA-256) and `manifest.sig`, its
+        Ed25519 signature. Objects refer to each other by slug. Sensitive
+        settings are `<redacted>`; secrets are never exported. 422 `invalid`
+        for an unknown category or type, or nothing chosen.
+      tags: [admin]
+      parameters:
+        - name: settings
+          in: query
+          description: Settings categories to include, by id, or `all`.
+          schema:
+            type: array
+            maxItems: 40
+            items:
+              type: string
+              maxLength: 50
+        - name: kinds
+          in: query
+          description: Object types to include.
+          schema:
+            type: array
+            maxItems: 20
+            items:
+              type: string
+              enum: [policies]
+        - name: policy_versions
+          in: query
+          description: Each policy's current version only, or its whole history.
+          schema:
+            type: string
+            enum: [current, all]
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [yaml, json]
+            default: yaml
+      responses:
+        "200":
+          description: The bundle, as a file to save.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/audit/verify:
     get:
       operationId: verifyAuditChain
