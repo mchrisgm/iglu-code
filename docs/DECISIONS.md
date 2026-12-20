@@ -4455,3 +4455,19 @@ the policy versions igloos record, 7f4 a setting's history.
   to see the object now, checked by reading its view as the caller. A deleted
   object's versions stay visible to `policies.read`.
 
+## D-208: The History tab (§13.2)
+
+Slice 7f2, on top of D-207.
+
+- **A tab under the object's own page.** Each versioned object's page gets a
+  Details | History tab bar; History is its own route, `<object page>/history`, so
+  the admin section stays the object's and a link to a history can be shared.
+  Built-in groups and roles show the tab too: their history is simply empty.
+- **Compare any two versions.** Two pickers, From and To, default to the version
+  before the latest and the latest; From can also be "nothing", which shows the
+  whole first version. The diff reuses the change request screen's field diff.
+- **Roll back** is offered on every version but the latest and deletions, while the
+  object exists, to people whose permissions include the kind's edit permission.
+  It goes through the shared reason prompt (D-206): with approval on, the new
+  change request opens; with approval off, the page says it applied.
+

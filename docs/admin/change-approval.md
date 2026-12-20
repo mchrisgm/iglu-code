@@ -129,5 +129,10 @@ them needs `policies.read` and the right to see the object. Rolling back
 route, as you and with your reason, so it is checked and approved like the same
 edit made by hand. A deleted object cannot be rolled back: create it again.
 
-The History tab, settings' history and the policy versions igloos record come in
-the next parts of this feature (STATUS.md, row 7).
+On the page each of these objects has, the **History** tab lists its versions with
+who applied each and the change request behind it, compares any two versions field
+by field, and offers **Roll back to this version**, which asks for a reason when the
+change needs approval.
+
+Settings' history and the policy versions igloos record come in the next parts of
+this feature (STATUS.md, row 7).

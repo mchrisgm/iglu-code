@@ -782,3 +782,16 @@
   padding: 0;
   border: 0;
 }
+
+/* History (spec §13.2): the two versions compared, side by side where there is room. */
+.history__compare {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  max-width: 36rem;
+}
+
+/* An inline link in a row's meta line still needs a 24 px target (WCAG 2.5.8). */
+.history__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}

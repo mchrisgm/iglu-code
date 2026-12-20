@@ -6,6 +6,7 @@ import { permissionGroups, summary } from './roleView'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { ObjectTabs } from './History'
 
 /** What to show when roles cannot be loaded: the server's reason for a refusal, a retry for anything else. */
 function Failed({ error, retry }: { error: ApiError; retry: () => void }) {
@@ -155,6 +156,7 @@ function RoleDetail({ id }: { id: string }) {
           </div>
         )}
       </div>
+      <ObjectTabs kind="role" id={role.id} current="details" />
       {role.description && <p>{role.description}</p>}
       <dl className="facts" data-tour="role-facts">
         <dt>Kind</dt>

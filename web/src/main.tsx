@@ -20,6 +20,7 @@ import { RoleEditorPage } from './pages/RoleEditor'
 import { RolePage, Roles } from './pages/Roles'
 import { Policies, PolicyPage } from './pages/Policies'
 import { ChangeRequestPage, ChangeRequests } from './pages/ChangeRequests'
+import { HistoryPage } from './pages/History'
 import { EgressSetPage, EgressSets } from './pages/EgressSets'
 import { CABundlePage, CABundles } from './pages/CABundles'
 import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
@@ -49,6 +50,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/roles" element={<Roles />} />
           <Route path="admin/roles/new" element={<RoleEditorPage />} />
           <Route path="admin/roles/:id" element={<RolePage />} />
+          <Route path="admin/roles/:id/history" element={<HistoryPage kind="role" />} />
           <Route path="admin/roles/:id/edit" element={<RoleEditorPage />} />
           <Route path="admin/assignments" element={<Assignments />} />
           <Route path="admin/admins" element={<Admins />} />
@@ -56,20 +58,27 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/users" element={<Users />} />
           <Route path="admin/groups" element={<Groups />} />
           <Route path="admin/groups/:id" element={<GroupPage />} />
+          <Route path="admin/groups/:id/history" element={<HistoryPage kind="group" />} />
           <Route path="admin/policies" element={<Policies />} />
           <Route path="admin/policies/:id" element={<PolicyPage />} />
+          <Route path="admin/policies/:id/history" element={<HistoryPage kind="policy" />} />
           <Route path="admin/changes" element={<ChangeRequests />} />
           <Route path="admin/changes/:id" element={<ChangeRequestPage />} />
           <Route path="admin/egress-sets" element={<EgressSets />} />
           <Route path="admin/egress-sets/:id" element={<EgressSetPage />} />
+          <Route path="admin/egress-sets/:id/history" element={<HistoryPage kind="egress_set" />} />
           <Route path="admin/package-registries" element={<PackageRegistries />} />
           <Route path="admin/package-registries/:id" element={<PackageRegistryPage />} />
+          <Route path="admin/package-registries/:id/history" element={<HistoryPage kind="package_registry" />} />
           <Route path="admin/ca-bundles" element={<CABundles />} />
           <Route path="admin/ca-bundles/:id" element={<CABundlePage />} />
+          <Route path="admin/ca-bundles/:id/history" element={<HistoryPage kind="ca_bundle" />} />
           <Route path="admin/package-profiles" element={<PackageProfiles />} />
           <Route path="admin/package-profiles/:id" element={<PackageProfilePage />} />
+          <Route path="admin/package-profiles/:id/history" element={<HistoryPage kind="package_profile" />} />
           <Route path="admin/overrides" element={<Overrides />} />
           <Route path="admin/overrides/:user" element={<OverridePage />} />
+          <Route path="admin/overrides/:user/history" element={<HistoryPage kind="override" />} />
           <Route path="admin/audit" element={<Audit />} />
           <Route path="admin/system" element={<SystemStatus />} />
           <Route path="admin/settings" element={<Settings />} />
