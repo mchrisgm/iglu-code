@@ -1216,6 +1216,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The owner's live view of their own igloos (WebSocket).
+         * @description The igloo page's live figures (spec §19.5): the same protocol as
+         *     `/api/admin/live`, for any signed-in person, scoped to the igloos
+         *     they own. The snapshot and deltas carry only their igloos, with no
+         *     host header, node or address. Topics are `igloos` and `events`
+         *     (site status and job logs arrive with sites and jobs). Needs the
+         *     session cookie and an `Origin` naming this server. Counts against
+         *     the same 10 per person and 100 in all; closes with 1008 when the
+         *     session ends.
+         */
+        get: operations["getOwnLiveSocket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/live": {
         parameters: {
             query?: never;
@@ -6106,6 +6133,28 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    getOwnLiveSocket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Switched to the WebSocket protocol. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
     getLiveSocket: {

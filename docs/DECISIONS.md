@@ -4729,6 +4729,21 @@ has some forty admin operations in scope, each with its own validation and refus
   shows its message.
 - **Mock mode's agent** streams four lines, then one every 2 seconds while following.
 
+## D-318: the owners' live view (§19.5)
+
+- **`/api/live` reuses the console**: same sampler, deltas, seats and session recheck,
+  with the reach set to one owner. `Snapshot.Own` keeps only their igloos and blanks the
+  host header, node names and addresses, which the owner's igloo API never shows either.
+- **Topics are `igloos` and `events`.** Site status and job logs join when hosted sites
+  (§24) and jobs (§23) exist; asking for any other topic is refused, as on the console.
+- **WebSocket only, no Server-Sent Events or polling fallback.** The page already
+  refreshes its charts every minute, so a blocked socket loses only the 2-second figures;
+  the page says so. This keeps one more streaming endpoint off the public surface.
+- **Not audited.** Watching one's own igloos is no access to anyone else's data; the
+  console's `live.open` is about seeing others.
+- **The page shows a Now row and a live status**, and reads its events again when the
+  igloo's status changes, rather than drawing 2-second points into the minute charts.
+
 ## D-400: template versions, slices and the status API (§12.7)
 
 Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1

@@ -151,6 +151,17 @@ While reading you can pause and follow, filter by level, search, and wrap lines;
 and **Download** need `audit.export`, as on the console. A dropped connection ends the
 session rather than reopening it, so each session has exactly one reason and one record.
 
+## Owners' live view
+
+An igloo's own page shows its owner the same live figures, from `/api/live`: a **Now**
+row with processor, memory, network, disk and time running, refreshed every 2 seconds,
+and a status that changes as it happens (the events list reads itself again when it
+does). The server sends only the person's own igloos, with no host figures, node names
+or addresses, and only the `igloos` and `events` topics; site status and job logs come
+with hosted sites and jobs. It counts against the same limit of 10 open views per person.
+Watching one's own igloos is not audited. When the WebSocket cannot open, the page says
+so and keeps its charts, which refresh every minute.
+
 ## Audit
 
 Opening the console is recorded once per session as `live.open`, with what the role

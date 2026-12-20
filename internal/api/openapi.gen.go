@@ -4011,6 +4011,9 @@ type ServerInterface interface {
 	// GetUnsavedWork Repositories in a running igloo holding work on no remote.
 	// (GET /api/igloos/{id}/unsaved-work)
 	GetUnsavedWork(w http.ResponseWriter, r *http.Request, id IglooId)
+	// GetOwnLiveSocket The owner's live view of their own igloos (WebSocket).
+	// (GET /api/live)
+	GetOwnLiveSocket(w http.ResponseWriter, r *http.Request)
 	// GetMe The signed-in person.
 	// (GET /api/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -7618,6 +7621,20 @@ func (siw *ServerInterfaceWrapper) GetUnsavedWork(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetOwnLiveSocket operation middleware
+func (siw *ServerInterfaceWrapper) GetOwnLiveSocket(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOwnLiveSocket(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
 
@@ -8485,6 +8502,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{id}/message", wrapper.SendIglooMessage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{id}/workspace-logs", wrapper.StreamWorkspaceLogs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/orphans", wrapper.ListIglooOrphans)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/live", wrapper.GetOwnLiveSocket)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/live", wrapper.GetLiveSocket)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/logs/platform", wrapper.ListPlatformLogs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/logs/egress", wrapper.ListEgressLogs)
@@ -17192,6 +17210,77 @@ func (response GetUnsavedWork404JSONResponse) VisitGetUnsavedWorkResponse(w http
 	return err
 }
 
+type GetOwnLiveSocketRequestObject struct {
+}
+
+type GetOwnLiveSocketResponseObject interface {
+	VisitGetOwnLiveSocketResponse(w http.ResponseWriter) error
+}
+
+type GetOwnLiveSocket101Response struct {
+}
+
+func (response GetOwnLiveSocket101Response) VisitGetOwnLiveSocketResponse(w http.ResponseWriter) error {
+	w.WriteHeader(101)
+	return nil
+}
+
+type GetOwnLiveSocket401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetOwnLiveSocket401JSONResponse) VisitGetOwnLiveSocketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOwnLiveSocket403JSONResponse Error
+
+func (response GetOwnLiveSocket403JSONResponse) VisitGetOwnLiveSocketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOwnLiveSocket429JSONResponse Error
+
+func (response GetOwnLiveSocket429JSONResponse) VisitGetOwnLiveSocketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOwnLiveSocket503JSONResponse Error
+
+func (response GetOwnLiveSocket503JSONResponse) VisitGetOwnLiveSocketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMeRequestObject struct {
 }
 
@@ -19022,6 +19111,9 @@ type StrictServerInterface interface {
 	// GetUnsavedWork Repositories in a running igloo holding work on no remote.
 	// (GET /api/igloos/{id}/unsaved-work)
 	GetUnsavedWork(ctx context.Context, request GetUnsavedWorkRequestObject) (GetUnsavedWorkResponseObject, error)
+	// GetOwnLiveSocket The owner's live view of their own igloos (WebSocket).
+	// (GET /api/live)
+	GetOwnLiveSocket(ctx context.Context, request GetOwnLiveSocketRequestObject) (GetOwnLiveSocketResponseObject, error)
 	// GetMe The signed-in person.
 	// (GET /api/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -22491,6 +22583,30 @@ func (sh *strictHandler) GetUnsavedWork(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetUnsavedWorkResponseObject); ok {
 		if err := validResponse.VisitGetUnsavedWorkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOwnLiveSocket operation middleware
+func (sh *strictHandler) GetOwnLiveSocket(w http.ResponseWriter, r *http.Request) {
+	var request GetOwnLiveSocketRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetOwnLiveSocket(ctx, request.(GetOwnLiveSocketRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOwnLiveSocket")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOwnLiveSocketResponseObject); ok {
+		if err := validResponse.VisitGetOwnLiveSocketResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

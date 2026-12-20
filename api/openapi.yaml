@@ -1854,6 +1854,31 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/live:
+    get:
+      operationId: getOwnLiveSocket
+      summary: The owner's live view of their own igloos (WebSocket).
+      description: |
+        The igloo page's live figures (spec §19.5): the same protocol as
+        `/api/admin/live`, for any signed-in person, scoped to the igloos
+        they own. The snapshot and deltas carry only their igloos, with no
+        host header, node or address. Topics are `igloos` and `events`
+        (site status and job logs arrive with sites and jobs). Needs the
+        session cookie and an `Origin` naming this server. Counts against
+        the same 10 per person and 100 in all; closes with 1008 when the
+        session ends.
+      tags: [igloos]
+      responses:
+        "101":
+          description: Switched to the WebSocket protocol.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
   /api/admin/live:
     get:
       operationId: getLiveSocket
