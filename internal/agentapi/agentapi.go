@@ -125,12 +125,22 @@ type PackageFile struct {
 	Content string `json:"content"`
 }
 
-// PackagePaths are the only paths a PackageFile may name (spec §9.3).
+// GradleInit is the Gradle init script. Gradle reads init scripts only from
+// the Gradle user home and an installed distribution, never a wrapper's,
+// so it goes in dev's (spec §9.3).
+const GradleInit = "/home/dev/.gradle/init.d/iglu.init.gradle"
+
+// PackagePaths are the only paths a PackageFile may name (spec §9.3). cargo
+// reads /.cargo/config.toml for any project, walking up from it, and NuGet
+// its computer-level file in /etc/opt/NuGet/Config.
 var PackagePaths = []string{
 	"/etc/pip.conf", "/etc/uv/uv.toml", "/etc/npmrc", "/etc/apt/sources.list.d/iglu.sources",
-	"/etc/conda/.condarc", "/etc/maven/settings.xml", "/etc/gradle/init.d/iglu.gradle",
-	"/etc/nuget/NuGet.Config", "/etc/profile.d/iglu-go.sh", "/etc/cargo/config.toml",
+	"/etc/conda/.condarc", "/etc/maven/settings.xml", GradleInit,
+	"/etc/opt/NuGet/Config/NuGet.Config", "/etc/profile.d/iglu-go.sh", "/.cargo/config.toml",
 	"/usr/lib/R/etc/Rprofile.site", "/etc/iglu/packages.env",
+	// Where earlier agents wrote, though no tool reads there: never sent,
+	// so the agent removes them.
+	"/etc/gradle/init.d/iglu.gradle", "/etc/nuget/NuGet.Config", "/etc/cargo/config.toml",
 }
 
 // CADir is where CA bundles' certificates go, one per file, for

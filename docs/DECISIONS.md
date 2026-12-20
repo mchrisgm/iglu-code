@@ -4359,6 +4359,17 @@ with §18 (P2), which is what it serves.
   since cargo would send a header line as the token. The registry must declare
   `auth-required: true` for cargo to send it on downloads (checked: cargo's registry
   index page).
+- **Fix to 3c1's paths** (found while checking 4e3): three files were written where
+  their tools never look. Gradle reads init scripts only from `$GRADLE_USER_HOME`
+  and an installed distribution's `init.d`, and only `*.init.gradle` there (checked:
+  Gradle's init-scripts page), so the script is now
+  `/home/dev/.gradle/init.d/iglu.init.gradle`, its folders made as `dev`'s because
+  Gradle keeps caches there. cargo reads no `/etc` file but walks up from the
+  project to `/.cargo/config.toml` (checked: cargo's config page), so that is the
+  file; `~/.cargo/config.toml` is nearer and still wins, as user overrides should.
+  NuGet's computer-level file on Linux is in `/etc/opt/NuGet/Config` (checked:
+  NuGet's configuring-behaviour page). The old paths stay on the agent's list, never
+  sent, so the agent removes what earlier versions left.
 
 ## D-200: Migrations may land out of number order (§15.4, §27)
 
