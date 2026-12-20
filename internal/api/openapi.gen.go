@@ -1254,6 +1254,7 @@ const (
 	ExportConfigParamsKindsCaBundles         ExportConfigParamsKinds = "ca_bundles"
 	ExportConfigParamsKindsEgressSets        ExportConfigParamsKinds = "egress_sets"
 	ExportConfigParamsKindsGroups            ExportConfigParamsKinds = "groups"
+	ExportConfigParamsKindsIgloos            ExportConfigParamsKinds = "igloos"
 	ExportConfigParamsKindsPackageProfiles   ExportConfigParamsKinds = "package_profiles"
 	ExportConfigParamsKindsPackageRegistries ExportConfigParamsKinds = "package_registries"
 	ExportConfigParamsKindsPolicies          ExportConfigParamsKinds = "policies"
@@ -1273,6 +1274,8 @@ func (e ExportConfigParamsKinds) Valid() bool {
 	case ExportConfigParamsKindsEgressSets:
 		return true
 	case ExportConfigParamsKindsGroups:
+		return true
+	case ExportConfigParamsKindsIgloos:
 		return true
 	case ExportConfigParamsKindsPackageProfiles:
 		return true
@@ -1623,6 +1626,24 @@ func (e ListUsersParamsStatus) Valid() bool {
 	}
 }
 
+// Defines values for ExportIglooSettingsParamsFormat.
+const (
+	ExportIglooSettingsParamsFormatJson ExportIglooSettingsParamsFormat = "json"
+	ExportIglooSettingsParamsFormatYaml ExportIglooSettingsParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportIglooSettingsParamsFormat enum.
+func (e ExportIglooSettingsParamsFormat) Valid() bool {
+	switch e {
+	case ExportIglooSettingsParamsFormatJson:
+		return true
+	case ExportIglooSettingsParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetIglooGraphsParamsTimeframe.
 const (
 	GetIglooGraphsParamsTimeframeDay  GetIglooGraphsParamsTimeframe = "day"
@@ -1638,6 +1659,24 @@ func (e GetIglooGraphsParamsTimeframe) Valid() bool {
 	case GetIglooGraphsParamsTimeframeHour:
 		return true
 	case GetIglooGraphsParamsTimeframeWeek:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportMyConfigurationParamsFormat.
+const (
+	ExportMyConfigurationParamsFormatJson ExportMyConfigurationParamsFormat = "json"
+	ExportMyConfigurationParamsFormatYaml ExportMyConfigurationParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportMyConfigurationParamsFormat enum.
+func (e ExportMyConfigurationParamsFormat) Valid() bool {
+	switch e {
+	case ExportMyConfigurationParamsFormatJson:
+		return true
+	case ExportMyConfigurationParamsFormatYaml:
 		return true
 	default:
 		return false
@@ -5010,6 +5049,14 @@ type CloneIntoIglooParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// ExportIglooSettingsParams defines parameters for ExportIglooSettings.
+type ExportIglooSettingsParams struct {
+	Format *ExportIglooSettingsParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportIglooSettingsParamsFormat defines parameters for ExportIglooSettings.
+type ExportIglooSettingsParamsFormat string
+
 // FinishIglooJSONBody defines body for FinishIgloo for application/json ContentType.
 type FinishIglooJSONBody struct {
 	// Note Shown beside the save point.
@@ -5121,6 +5168,14 @@ type CreateAccessRequestJSONBody struct {
 	// Value The value asked for.
 	Value any `json:"value"`
 }
+
+// ExportMyConfigurationParams defines parameters for ExportMyConfiguration.
+type ExportMyConfigurationParams struct {
+	Format *ExportMyConfigurationParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportMyConfigurationParamsFormat defines parameters for ExportMyConfiguration.
+type ExportMyConfigurationParamsFormat string
 
 // ActivateMyRoleJSONBody defines body for ActivateMyRole for application/json ContentType.
 type ActivateMyRoleJSONBody struct {
@@ -5711,6 +5766,9 @@ type ServerInterface interface {
 	// GetIglooDiskUsage How much of a running igloo's disk its work folder's largest folders take.
 	// (GET /api/igloos/{id}/disk-usage)
 	GetIglooDiskUsage(w http.ResponseWriter, r *http.Request, id IglooId)
+	// ExportIglooSettings Export an igloo's configuration as YAML.
+	// (GET /api/igloos/{id}/export-settings)
+	ExportIglooSettings(w http.ResponseWriter, r *http.Request, id IglooId, params ExportIglooSettingsParams)
 	// FinishIgloo Finish work - save a running igloo and stop it.
 	// (POST /api/igloos/{id}/finish)
 	FinishIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params FinishIglooParams)
@@ -5765,6 +5823,9 @@ type ServerInterface interface {
 	// WithdrawAccessRequest Withdraw one's own open request.
 	// (POST /api/me/access-requests/{id}/withdraw)
 	WithdrawAccessRequest(w http.ResponseWriter, r *http.Request, id AccessRequestId)
+	// ExportMyConfiguration Export my igloo configurations and presets as a signed bundle.
+	// (GET /api/me/export)
+	ExportMyConfiguration(w http.ResponseWriter, r *http.Request, params ExportMyConfigurationParams)
 	// RefreshMyGroups Ask the provider now which groups the signed-in person holds.
 	// (POST /api/me/groups/refresh)
 	RefreshMyGroups(w http.ResponseWriter, r *http.Request)
@@ -11054,6 +11115,48 @@ func (siw *ServerInterfaceWrapper) GetIglooDiskUsage(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ExportIglooSettings operation middleware
+func (siw *ServerInterfaceWrapper) ExportIglooSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportIglooSettingsParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportIglooSettings(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // FinishIgloo operation middleware
 func (siw *ServerInterfaceWrapper) FinishIgloo(w http.ResponseWriter, r *http.Request) {
 
@@ -11687,6 +11790,39 @@ func (siw *ServerInterfaceWrapper) WithdrawAccessRequest(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.WithdrawAccessRequest(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportMyConfiguration operation middleware
+func (siw *ServerInterfaceWrapper) ExportMyConfiguration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportMyConfigurationParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportMyConfiguration(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12491,6 +12627,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/graphs", wrapper.GetIglooGraphs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/timeline", wrapper.GetIglooTimeline)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/disk-usage", wrapper.GetIglooDiskUsage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/export-settings", wrapper.ExportIglooSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/finish", wrapper.FinishIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/restore", wrapper.RestoreIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/reset", wrapper.ResetIgloo)
@@ -12499,6 +12636,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/restart", wrapper.RestartIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/clone", wrapper.CloneIntoIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/validate-settings", wrapper.ValidateSettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/export", wrapper.ExportMyConfiguration)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/link/{provider}", wrapper.StartLink)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/identities/{id}", wrapper.UnlinkIdentity)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/groups/refresh", wrapper.RefreshMyGroups)
@@ -21782,6 +21920,103 @@ func (response GetIglooDiskUsage404JSONResponse) VisitGetIglooDiskUsageResponse(
 	return err
 }
 
+type ExportIglooSettingsRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params ExportIglooSettingsParams
+}
+
+type ExportIglooSettingsResponseObject interface {
+	VisitExportIglooSettingsResponse(w http.ResponseWriter) error
+}
+
+type ExportIglooSettings200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type ExportIglooSettings200JSONResponse struct {
+	Body    openapi_types.File
+	Headers ExportIglooSettings200ResponseHeaders
+}
+
+func (response ExportIglooSettings200JSONResponse) VisitExportIglooSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportIglooSettings200ApplicationyamlResponse struct {
+	Body          io.Reader
+	Headers       ExportIglooSettings200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportIglooSettings200ApplicationyamlResponse) VisitExportIglooSettingsResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportIglooSettings401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportIglooSettings401JSONResponse) VisitExportIglooSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportIglooSettings404JSONResponse Error
+
+func (response ExportIglooSettings404JSONResponse) VisitExportIglooSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type FinishIglooRequestObject struct {
 	Id     IglooId `json:"id"`
 	Params FinishIglooParams
@@ -23161,6 +23396,62 @@ func (response WithdrawAccessRequest404JSONResponse) VisitWithdrawAccessRequestR
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportMyConfigurationRequestObject struct {
+	Params ExportMyConfigurationParams
+}
+
+type ExportMyConfigurationResponseObject interface {
+	VisitExportMyConfigurationResponse(w http.ResponseWriter) error
+}
+
+type ExportMyConfiguration200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type ExportMyConfiguration200ApplicationzipResponse struct {
+	Body          io.Reader
+	Headers       ExportMyConfiguration200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportMyConfiguration200ApplicationzipResponse) VisitExportMyConfigurationResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/zip")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportMyConfiguration401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportMyConfiguration401JSONResponse) VisitExportMyConfigurationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -24909,6 +25200,9 @@ type StrictServerInterface interface {
 	// GetIglooDiskUsage How much of a running igloo's disk its work folder's largest folders take.
 	// (GET /api/igloos/{id}/disk-usage)
 	GetIglooDiskUsage(ctx context.Context, request GetIglooDiskUsageRequestObject) (GetIglooDiskUsageResponseObject, error)
+	// ExportIglooSettings Export an igloo's configuration as YAML.
+	// (GET /api/igloos/{id}/export-settings)
+	ExportIglooSettings(ctx context.Context, request ExportIglooSettingsRequestObject) (ExportIglooSettingsResponseObject, error)
 	// FinishIgloo Finish work - save a running igloo and stop it.
 	// (POST /api/igloos/{id}/finish)
 	FinishIgloo(ctx context.Context, request FinishIglooRequestObject) (FinishIglooResponseObject, error)
@@ -24963,6 +25257,9 @@ type StrictServerInterface interface {
 	// WithdrawAccessRequest Withdraw one's own open request.
 	// (POST /api/me/access-requests/{id}/withdraw)
 	WithdrawAccessRequest(ctx context.Context, request WithdrawAccessRequestRequestObject) (WithdrawAccessRequestResponseObject, error)
+	// ExportMyConfiguration Export my igloo configurations and presets as a signed bundle.
+	// (GET /api/me/export)
+	ExportMyConfiguration(ctx context.Context, request ExportMyConfigurationRequestObject) (ExportMyConfigurationResponseObject, error)
 	// RefreshMyGroups Ask the provider now which groups the signed-in person holds.
 	// (POST /api/me/groups/refresh)
 	RefreshMyGroups(ctx context.Context, request RefreshMyGroupsRequestObject) (RefreshMyGroupsResponseObject, error)
@@ -28492,6 +28789,33 @@ func (sh *strictHandler) GetIglooDiskUsage(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// ExportIglooSettings operation middleware
+func (sh *strictHandler) ExportIglooSettings(w http.ResponseWriter, r *http.Request, id IglooId, params ExportIglooSettingsParams) {
+	var request ExportIglooSettingsRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportIglooSettings(ctx, request.(ExportIglooSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportIglooSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportIglooSettingsResponseObject); ok {
+		if err := validResponse.VisitExportIglooSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // FinishIgloo operation middleware
 func (sh *strictHandler) FinishIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params FinishIglooParams) {
 	var request FinishIglooRequestObject
@@ -28996,6 +29320,32 @@ func (sh *strictHandler) WithdrawAccessRequest(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(WithdrawAccessRequestResponseObject); ok {
 		if err := validResponse.VisitWithdrawAccessRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportMyConfiguration operation middleware
+func (sh *strictHandler) ExportMyConfiguration(w http.ResponseWriter, r *http.Request, params ExportMyConfigurationParams) {
+	var request ExportMyConfigurationRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportMyConfiguration(ctx, request.(ExportMyConfigurationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportMyConfiguration")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportMyConfigurationResponseObject); ok {
+		if err := validResponse.VisitExportMyConfigurationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

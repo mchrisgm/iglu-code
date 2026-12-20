@@ -129,3 +129,62 @@ func exportRefusal(err error) (refused, bool) {
 	}
 	return refused{}, false
 }
+
+// ExportIglooSettings answers with one igloo's configuration as a file
+// (spec §13.4), to whoever may see the igloo.
+func (s *Server) ExportIglooSettings(ctx context.Context, request ExportIglooSettingsRequestObject) (ExportIglooSettingsResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return ExportIglooSettings401JSONResponse{unauthenticated}, nil
+	}
+	_, see, _, err := s.iglooFor(ctx, session, request.Id.String(), "igloos.control")
+	if err != nil {
+		return nil, err
+	}
+	if !see {
+		return ExportIglooSettings404JSONResponse(noIgloo.body), nil
+	}
+	format := "yaml"
+	if request.Params.Format != nil {
+		format = string(*request.Params.Format)
+	}
+	name, body, err := s.export.IglooSettings(ctx, request.Id.String(), format)
+	if r, ok := exportRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.record(ctx, audit.Event{Action: "igloo.export_settings", Outcome: audit.Success, Details: map[string]any{
+		"igloo_id": request.Id.String(), "format": format}})
+	return objectFile{format: format, name: name, body: body}, nil
+}
+
+// ExportMyConfiguration answers with a signed bundle of the caller's igloo
+// configurations and presets (spec §13.4).
+func (s *Server) ExportMyConfiguration(ctx context.Context, request ExportMyConfigurationRequestObject) (ExportMyConfigurationResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return ExportMyConfiguration401JSONResponse{unauthenticated}, nil
+	}
+	format := "yaml"
+	if request.Params.Format != nil {
+		format = string(*request.Params.Format)
+	}
+	bundle, m, err := s.export.Personal(ctx, session.UserID, format, configio.Person{Name: session.DisplayName, UPN: session.Email})
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(bundle)
+	s.record(ctx, audit.Event{Action: "config.export_personal", Outcome: audit.Success, Details: map[string]any{
+		"format": format, "counts": m.Counts, "sha256": hex.EncodeToString(sum[:]), "key_id": m.Signature.KeyID}})
+	name := `attachment; filename="iglu-my-config-` + m.ExportedAt.Format("20060102-150405") + `.zip"`
+	return ExportMyConfiguration200ApplicationzipResponse{Body: bytes.NewReader(bundle), ContentLength: int64(len(bundle)),
+		Headers: ExportMyConfiguration200ResponseHeaders{ContentDisposition: &name}}, nil
+}
+
+func (f objectFile) VisitExportIglooSettingsResponse(w http.ResponseWriter) error {
+	return f.VisitExportConfigObjectResponse(w)
+}
+
+func (r refused) VisitExportIglooSettingsResponse(w http.ResponseWriter) error { return r.write(w) }

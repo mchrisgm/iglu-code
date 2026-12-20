@@ -7,6 +7,8 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
 func TestAnAuditorExportsTheConfigurationAsASignedBundle(t *testing.T) {
@@ -115,5 +117,34 @@ func TestAScopedAdminExportsOnlyTheirGroups(t *testing.T) {
 	}
 	if rec := call(s, http.MethodGet, "/api/admin/config/objects/policies/x", dave); rec.Code != http.StatusForbidden {
 		t.Fatalf("a policy from a scoped admin = %d", rec.Code)
+	}
+}
+
+func TestAPersonExportsTheirOwnIglooSettings(t *testing.T) {
+	s, pool := authServer(t)
+	dave := signIn(t, s, "microsoft", "dave")
+	nina := signIn(t, s, "microsoft", "nina")
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	var igloo string
+	if err := pool.QueryRow(t.Context(), `INSERT INTO igloos (owner_id, name, template_id, settings_json) VALUES ($1, 'daves-lab', 'base', '{"igloos.cores": 2}') RETURNING id::text`,
+		userID(t, pool, "Dave Diaz")).Scan(&igloo); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/igloos/" + igloo + "/export-settings"
+	rec := call(s, http.MethodGet, path, dave)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Disposition") != `attachment; filename=daves-lab.yaml` ||
+		!strings.Contains(rec.Body.String(), "version: 1") || !strings.Contains(rec.Body.String(), "cores: 2") {
+		t.Fatalf("own igloo = %d %v %s", rec.Code, rec.Header(), rec.Body)
+	}
+	if rec := call(s, http.MethodGet, path, nina); rec.Code != http.StatusNotFound {
+		t.Fatalf("someone else's igloo = %d", rec.Code)
+	}
+	rec = call(s, http.MethodGet, "/api/me/export", dave)
+	m, files, signed, err := configio.Read(rec.Body.Bytes())
+	if rec.Code != http.StatusOK || err != nil || !signed || m.Counts["igloos"] != 1 || files["igloos/dave-firm-example/daves-lab.yaml"] == nil {
+		t.Fatalf("my export = %d %v, manifest %+v", rec.Code, err, m)
+	}
+	if rec := call(s, http.MethodGet, "/api/me/export"); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("signed out = %d", rec.Code)
 	}
 }

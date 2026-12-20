@@ -16,3 +16,16 @@ FROM users u;
 -- name: TemplateMetadata :many
 -- What a bundle carries of each template version: never its disk, keys or scans.
 SELECT id, version, name, description, flavour, status, min_role, built_at FROM templates ORDER BY id, version;
+
+-- name: IglooConfigurations :many
+-- What a bundle carries of each igloo (spec §13.4): its settings and names,
+-- never its disk, agent or address. Everyone's, or one person's.
+SELECT id, owner_id, name, description, workspace_kind, template_id, settings_json FROM igloos
+WHERE sqlc.narg(owner_id)::uuid IS NULL OR owner_id = sqlc.narg(owner_id)
+ORDER BY owner_id, name, id;
+
+-- name: PresetConfigurations :many
+-- Everyone's new-igloo presets, or one person's.
+SELECT id, user_id, name, template_id, settings FROM igloo_presets
+WHERE sqlc.narg(owner_id)::uuid IS NULL OR user_id = sqlc.narg(owner_id)
+ORDER BY user_id, name;

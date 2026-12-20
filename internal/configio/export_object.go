@@ -44,7 +44,7 @@ func (e *Exporter) Object(ctx context.Context, kind, id string, o ObjectOptions)
 		files, err = e.settingFiles(ctx, []string{id})
 	case kind == "policies":
 		files, err = e.policyFiles(ctx, o.PolicyVersions, id)
-	case slices.Contains(Kinds, kind):
+	case slices.Contains(Kinds, kind) && kind != "igloos": // an igloo exports from its own page (IglooSettings)
 		var r refs
 		if r, err = e.refs(ctx); err != nil {
 			return "", nil, err

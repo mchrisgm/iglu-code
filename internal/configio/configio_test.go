@@ -446,7 +446,7 @@ func TestOneObjectExportsAsItsBundleFile(t *testing.T) {
 		}
 	}
 	var problem *Problem
-	if _, _, err := e.Object(ctx, "igloos", "x", ObjectOptions{Format: "yaml"}); !errors.As(err, &problem) {
+	if _, _, err := e.Object(ctx, "nope", "x", ObjectOptions{Format: "yaml"}); !errors.As(err, &problem) {
 		t.Errorf("unknown kind: err = %v", err)
 	}
 }
@@ -513,6 +513,18 @@ func TestAScopedExportHoldsOnlyWhatTheScopeCovers(t *testing.T) {
 	if _, _, err := e.Object(ctx, "groups", quants.ID, ObjectOptions{Format: "yaml", Within: within}); err != nil {
 		t.Errorf("a group in scope: %v", err)
 	}
+	if _, err := e.Pool.Exec(ctx, `INSERT INTO igloos (owner_id, name, template_id) VALUES ($1, 'olgas-box', 'base')`, olga); err != nil {
+		t.Fatal(err)
+	}
+	if _, m, err := e.Export(ctx, Selection{Kinds: []string{"igloos"}}, "yaml", Person{Name: "Gail"}, within); err != nil || m.Counts["igloos"] != 0 {
+		t.Fatalf("an igloo whose owner is outside the scope: %+v, %v", m, err)
+	}
+	if err := e.Groups.AddMembers(ctx, quants.ID, olga, []string{olga}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, m, err := e.Export(ctx, Selection{Kinds: []string{"igloos"}}, "yaml", Person{Name: "Gail"}, within); err != nil || m.Counts["igloos"] != 1 {
+		t.Fatalf("an igloo whose owner is inside the scope: %+v, %v", m, err)
+	}
 	all, _ := e.Groups.List(ctx)
 	for _, g := range all {
 		if g.ID != quants.ID {
@@ -520,5 +532,64 @@ func TestAScopedExportHoldsOnlyWhatTheScopeCovers(t *testing.T) {
 				t.Errorf("group %s outside the scope: err = %v", g.Name, err)
 			}
 		}
+	}
+}
+
+func TestIglooConfigurationsExportAsStartingIgluYml(t *testing.T) {
+	e, _ := newExporter(t)
+	ctx := t.Context()
+	person := func(name, upn string) string {
+		t.Helper()
+		var id string
+		if err := e.Pool.QueryRow(ctx, `INSERT INTO users (display_name, email) VALUES ($1, $2) RETURNING id::text`, name, upn).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	olga, mia := person("Olga", "olga@firm.example"), person("Mia", "mia@firm.example")
+	var igloo string
+	if err := e.Pool.QueryRow(ctx, `INSERT INTO igloos (owner_id, name, template_id, settings_json) VALUES
+		($1, 'quant-lab', 'python-data', '{"igloos.cores": 2, "igloos.memory_mb": 4096, "igloos.disk_gb": 20, "network.egress_sets": ["python-docs"],
+		  "packages.package_profiles": [], "secrets.secret_names": ["MARKET_TOKEN"], "features.sudo": false}') RETURNING id::text`, olga).Scan(&igloo); err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{
+		`INSERT INTO igloos (owner_id, name, template_id) VALUES ('` + mia + `', 'mias-box', 'base')`,
+		`INSERT INTO igloo_presets (user_id, name, template_id, settings) VALUES ('` + olga + `', 'Big box', 'base', '{"igloos.cores": 8}')`,
+	} {
+		if _, err := e.Pool.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	name, body, err := e.IglooSettings(ctx, igloo, "yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f iglooFile
+	if err := yaml.Unmarshal(body, &f); err != nil || name != "quant-lab.yaml" || f.Version != 1 || f.Template != "python-data" ||
+		f.Size == nil || f.Size.Cores != 2 || f.Network == nil || !slices.Equal(f.Network.EgressSets, []string{"python-docs"}) || f.Packages != nil ||
+		!slices.Equal(f.Secrets, []string{"MARKET_TOKEN"}) || f.Owner != "olga@firm.example" || f.Settings["features.sudo"] != false {
+		t.Fatalf("%s = %s, %v", name, body, err)
+	}
+	if bytes.Contains(body, []byte("vmid")) || bytes.Contains(body, []byte("agent")) {
+		t.Fatalf("an igloo file holds no machine details: %s", body)
+	}
+
+	bundle, m, err := e.Personal(ctx, olga, "yaml", Person{Name: "Olga", UPN: "olga@firm.example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, files, signed, err := Read(bundle)
+	if err != nil || !signed || m.Selection.Owner != "olga@firm.example" || m.Counts["igloos"] != 1 || m.Counts["presets"] != 1 ||
+		files["igloos/olga-firm-example/quant-lab.yaml"] == nil || files["presets/olga-firm-example/big-box.yaml"] == nil {
+		t.Fatalf("personal bundle: manifest %+v, files %v, %v", m, keys(files), err)
+	}
+	_, m, err = e.Export(ctx, Selection{Kinds: []string{"igloos"}}, "yaml", Person{Name: "Carol"}, nil)
+	if err != nil || m.Counts["igloos"] != 2 || m.Selection.Owner != "" {
+		t.Fatalf("everyone's igloos: %+v, %v", m, err)
+	}
+	if _, _, err := e.IglooSettings(ctx, "00000000-0000-0000-0000-000000000000", "yaml"); !errors.Is(err, ErrNoObject) {
+		t.Fatalf("a missing igloo: %v", err)
 	}
 }

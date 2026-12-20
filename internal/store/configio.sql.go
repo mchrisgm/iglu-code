@@ -28,6 +28,52 @@ func (q *Queries) CurrentSigningKey(ctx context.Context) (ConfigSigningKey, erro
 	return i, err
 }
 
+const iglooConfigurations = `-- name: IglooConfigurations :many
+SELECT id, owner_id, name, description, workspace_kind, template_id, settings_json FROM igloos
+WHERE $1::uuid IS NULL OR owner_id = $1
+ORDER BY owner_id, name, id
+`
+
+type IglooConfigurationsRow struct {
+	ID            pgtype.UUID
+	OwnerID       pgtype.UUID
+	Name          string
+	Description   string
+	WorkspaceKind string
+	TemplateID    string
+	SettingsJson  []byte
+}
+
+// What a bundle carries of each igloo (spec §13.4): its settings and names,
+// never its disk, agent or address. Everyone's, or one person's.
+func (q *Queries) IglooConfigurations(ctx context.Context, ownerID pgtype.UUID) ([]IglooConfigurationsRow, error) {
+	rows, err := q.db.Query(ctx, iglooConfigurations, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IglooConfigurationsRow
+	for rows.Next() {
+		var i IglooConfigurationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.Name,
+			&i.Description,
+			&i.WorkspaceKind,
+			&i.TemplateID,
+			&i.SettingsJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertSigningKey = `-- name: InsertSigningKey :exec
 INSERT INTO config_signing_keys (id, public_key, private_key_sealed) VALUES ($1, $2, $3)
 ON CONFLICT DO NOTHING
@@ -44,6 +90,47 @@ type InsertSigningKeyParams struct {
 func (q *Queries) InsertSigningKey(ctx context.Context, arg InsertSigningKeyParams) error {
 	_, err := q.db.Exec(ctx, insertSigningKey, arg.ID, arg.PublicKey, arg.PrivateKeySealed)
 	return err
+}
+
+const presetConfigurations = `-- name: PresetConfigurations :many
+SELECT id, user_id, name, template_id, settings FROM igloo_presets
+WHERE $1::uuid IS NULL OR user_id = $1
+ORDER BY user_id, name
+`
+
+type PresetConfigurationsRow struct {
+	ID         pgtype.UUID
+	UserID     pgtype.UUID
+	Name       string
+	TemplateID string
+	Settings   []byte
+}
+
+// Everyone's new-igloo presets, or one person's.
+func (q *Queries) PresetConfigurations(ctx context.Context, ownerID pgtype.UUID) ([]PresetConfigurationsRow, error) {
+	rows, err := q.db.Query(ctx, presetConfigurations, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PresetConfigurationsRow
+	for rows.Next() {
+		var i PresetConfigurationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Name,
+			&i.TemplateID,
+			&i.Settings,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const templateMetadata = `-- name: TemplateMetadata :many

@@ -18,6 +18,7 @@ type refs struct {
 	people                  map[string]string // user id → UPN
 	centres                 map[string]string // group id → cost centre
 	within                  Within            // nil: the whole organisation
+	owner                   string            // a personal export's person
 }
 
 func (e *Exporter) refs(ctx context.Context) (refs, error) {

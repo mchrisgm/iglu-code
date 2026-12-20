@@ -778,6 +778,45 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/export-settings:
+    get:
+      operationId: exportIglooSettings
+      summary: Export an igloo's configuration as YAML.
+      description: |
+        Open to whoever may see the igloo (spec §13.4). Its template, size,
+        egress sets, package profiles, AI providers and secret names under the
+        keys `.iglu.yml` uses (§11.1), so the file works as a starting one,
+        then its name, owner and every igloo setting. Never its disk, agent or
+        address; sensitive values are `<redacted>`.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [yaml, json]
+            default: yaml
+      responses:
+        "200":
+          description: The igloo's file, to save.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/yaml:
+              schema:
+                type: string
+                format: binary
+            application/json:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/finish:
     post:
       operationId: finishIgloo
@@ -1106,6 +1145,37 @@ paths:
                 $ref: "#/components/schemas/SettingsChecked"
         "400":
           $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/me/export:
+    get:
+      operationId: exportMyConfiguration
+      summary: Export my igloo configurations and presets as a signed bundle.
+      description: |
+        Spec §13.4: a zip like an admin's configuration bundle, holding only
+        the caller's igloo configurations (`igloos/<owner>/<name>.yaml`) and
+        new-igloo presets (`presets/<owner>/<name>.yaml`), with a signed
+        manifest whose selection names the owner.
+      tags: [me]
+      parameters:
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [yaml, json]
+            default: yaml
+      responses:
+        "200":
+          description: The bundle, as a file to save.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
         "401":
           $ref: "#/components/responses/Error"
   /api/me/link/{provider}:
@@ -2434,7 +2504,7 @@ paths:
             maxItems: 20
             items:
               type: string
-              enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, templates, access_reviews]
+              enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, templates, access_reviews, igloos]
         - name: group_members
           in: query
           description: With `groups`, add each group's members added by hand.

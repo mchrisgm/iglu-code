@@ -39,3 +39,15 @@ test('an auditor exports one group, with its entitlements, and a settings catego
   if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/export-settings-category-${project.name}.png` })
   expect((await page.request.get('/api/admin/config/objects/settings/config_export_import')).status()).toBe(200)
 })
+
+test('a person exports their own configuration from Profile', async ({ page }, { project }) => {
+  await signInAs(page, 'Microsoft', 'Pete Park')
+  await page.goto('/profile')
+  const button = page.getByRole('link', { name: 'Export my configuration' })
+  await button.scrollIntoViewIfNeeded()
+  await expect(button).toBeVisible()
+  if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/export-my-configuration-${project.name}.png` })
+  const bundle = await page.request.get('/api/me/export')
+  expect(bundle.status()).toBe(200)
+  expect((await bundle.body()).includes('manifest.sig')).toBe(true)
+})

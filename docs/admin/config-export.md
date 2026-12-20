@@ -95,8 +95,23 @@ the object types above or `settings` with a category id, and optional
 
 Someone who holds `config.export` for only some groups or cost centres
 exports only what sits inside them: the groups their scope covers, the role
-assignments whose scope lies wholly inside theirs, and access reviews whose
-groups are all inside it. The bundle's manifest says `scoped: true`.
-Settings, policies, roles and the catalogues belong to the whole
-organisation, so asking for them is refused, and a group outside the scope
+assignments whose scope lies wholly inside theirs, access reviews whose
+groups are all inside it, and the igloos of people inside it. The bundle's manifest says `scoped: true`.
+An igloo is inside when its owner is. Settings, policies, roles and the
+catalogues belong to the whole organisation, so asking for them is refused, and a group outside the scope
 is not found.
+
+## Igloo configurations
+
+The `igloos` object type exports every igloo's configuration
+(`igloos/<owner>/<name>.yaml`) and every new-igloo preset
+(`presets/<owner>/<name>.yaml`). An igloo's file starts with the keys
+`.iglu.yml` uses (`version`, `template`, `size`, `network`, `packages`,
+`ai_providers`, `secrets`), so it works as a starting `.iglu.yml`; then come
+its name, owner and every igloo setting. Disks, agents, addresses and tokens
+are never exported.
+
+Anyone can export their own: **Export settings** on an igloo's page
+(`GET /api/igloos/{id}/export-settings`) gives that igloo's file, and
+**Export my configuration** on Profile (`GET /api/me/export`) a signed bundle
+of their igloos and presets, its manifest naming them as `owner`.

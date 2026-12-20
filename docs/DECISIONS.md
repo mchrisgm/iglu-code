@@ -5256,3 +5256,28 @@ Slice 8d2, on top of D-217.
 - **The Export as YAML buttons show for anyone holding `config.export`**,
   since the session's permission list does not say where it is held; the
   server refuses what is outside, as it does for every screen.
+
+## D-219: Igloo configurations and personal exports (§13.4)
+
+Slice 8d3, on top of D-218.
+
+- **An igloo's file leads with `.iglu.yml` keys.** `.iglu.yml` is a P2 row
+  (§11.1) with no schema file yet, so the file follows the spec's example:
+  `version: 1`, `template`, `size`, `network.egress_sets`,
+  `packages.profiles`, `ai_providers` and `secrets`, taken from the igloo's
+  settings. Then `name`, `owner` (UPN), `workspace_kind` and `settings`, every
+  igloo setting with sensitive ones redacted, which `.iglu.yml` would warn
+  about and ignore and an import reads. Data attachments and runtimes stay in
+  `settings` only, since their `.iglu.yml` shapes (requests, versions) differ
+  from what an igloo holds. Hosted sites, jobs and projects join as their
+  rows land.
+- **One object type, `igloos`, holds igloos and presets**, as the spec lists
+  presets under igloo configurations; the manifest counts them apart
+  (`igloos`, `presets`). Paths are `igloos/<owner>/<name>` and
+  `presets/<owner>/<name>`, the owner as the slug of their UPN.
+- **An igloo's own export is open to whoever may see the igloo**, the same
+  test as its page, and is unsigned like Export as YAML. **A person's own
+  bundle is signed** with the same key, its selection naming the owner, so
+  an import can tell a personal bundle from an admin's.
+- **A scoped export holds the igloos of people its scope covers.**
+- The admin object endpoint refuses `igloos`; an igloo exports from its page.

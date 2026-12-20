@@ -34,6 +34,10 @@ test('the igloo page shows usage charts, disk usage by folder and events', async
   await card.getByRole('link', { name, exact: true }).click()
 
   await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+  // Its settings export as a file that also starts an .iglu.yml (spec §13.4).
+  const exported = await page.request.get((await page.getByRole('link', { name: 'Export settings' }).getAttribute('href')) ?? '')
+  expect(exported.headers()['content-disposition']).toBe(`attachment; filename=${name}.yaml`)
+  expect(await exported.text()).toMatch(/^version: 1\ntemplate: base\n/)
   for (const chart of ['CPU', 'Memory', 'Disk', 'Network']) await expect(page.getByRole('heading', { name: chart, exact: true })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Time range' }).getByRole('button', { name: 'Hour' })).toHaveAttribute('aria-pressed', 'true')
 

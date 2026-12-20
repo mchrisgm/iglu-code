@@ -553,6 +553,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/export-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export an igloo's configuration as YAML.
+         * @description Open to whoever may see the igloo (spec §13.4). Its template, size,
+         *     egress sets, package profiles, AI providers and secret names under the
+         *     keys `.iglu.yml` uses (§11.1), so the file works as a starting one,
+         *     then its name, owner and every igloo setting. Never its disk, agent or
+         *     address; sensitive values are `<redacted>`.
+         */
+        get: operations["exportIglooSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/finish": {
         parameters: {
             query?: never;
@@ -765,6 +789,29 @@ export interface paths {
          *     estimates join the answer with those features.
          */
         post: operations["validateSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export my igloo configurations and presets as a signed bundle.
+         * @description Spec §13.4: a zip like an admin's configuration bundle, holding only
+         *     the caller's igloo configurations (`igloos/<owner>/<name>.yaml`) and
+         *     new-igloo presets (`presets/<owner>/<name>.yaml`), with a signed
+         *     manifest whose selection names the owner.
+         */
+        get: operations["exportMyConfiguration"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5839,6 +5886,34 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    exportIglooSettings: {
+        parameters: {
+            query?: {
+                format?: "yaml" | "json";
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo's file, to save. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/yaml": string;
+                    "application/json": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
     finishIgloo: {
         parameters: {
             query?: never;
@@ -6135,6 +6210,30 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+        };
+    };
+    exportMyConfiguration: {
+        parameters: {
+            query?: {
+                format?: "yaml" | "json";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bundle, as a file to save. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
             401: components["responses"]["Error"];
         };
     };
@@ -7173,7 +7272,7 @@ export interface operations {
                 /** @description Settings categories to include, by id, or `all`. */
                 settings?: string[];
                 /** @description Object types to include. */
-                kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "templates" | "access_reviews")[];
+                kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "templates" | "access_reviews" | "igloos")[];
                 /** @description With `groups`, add each group's members added by hand. */
                 group_members?: boolean;
                 /** @description Each policy's current version only, or its whole history. */

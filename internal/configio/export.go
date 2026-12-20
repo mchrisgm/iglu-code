@@ -27,7 +27,7 @@ import (
 
 // Kinds are the object types a bundle can hold, besides settings.
 var Kinds = []string{"policies", "groups", "roles", "role_assignments", "egress_sets", "package_registries", "package_profiles",
-	"ca_bundles", "secrets", "templates", "access_reviews"}
+	"ca_bundles", "secrets", "templates", "access_reviews", "igloos"}
 
 // Selection is what to export.
 type Selection struct {
@@ -41,6 +41,8 @@ type Selection struct {
 	// Scoped marks a bundle that holds only the exporter's part of the
 	// organisation (spec §13.4, scoped admins).
 	Scoped bool `json:"scoped,omitempty" yaml:"scoped,omitempty"`
+	// Owner is the person a personal export is of, by UPN.
+	Owner string `json:"owner,omitempty" yaml:"owner,omitempty"`
 }
 
 // Within says whether the exporter's scope covers a part of the
@@ -50,14 +52,14 @@ type Within func(roles.Resource) bool
 // ScopedKinds are what an export limited to part of the organisation can
 // hold; everything else (settings, policies, roles, the catalogues) belongs
 // to the whole organisation.
-var ScopedKinds = []string{"groups", "role_assignments", "access_reviews"}
+var ScopedKinds = []string{"groups", "role_assignments", "access_reviews", "igloos"}
 
 // Outside is an export that reaches beyond the exporter's scope.
 type Outside struct{ Message string }
 
 func (o *Outside) Error() string { return "configio: " + o.Message }
 
-const outsideScope = "Your config.export covers only part of the organisation, so you can export only groups, role assignments and access reviews inside it."
+const outsideScope = "Your config.export covers only part of the organisation, so you can export only groups, role assignments, access reviews and igloo configurations inside it."
 
 // Redacted stands for a sensitive value, which is never exported; it must
 // be filled in on import.
@@ -94,6 +96,12 @@ func (p *Problem) Error() string { return "configio: " + p.Message }
 // within limits it to the exporter's scope: objects outside it are left
 // out, and a selection that needs the whole organisation is refused.
 func (e *Exporter) Export(ctx context.Context, sel Selection, format string, by Person, within Within) ([]byte, Manifest, error) {
+	sel.Owner = ""
+	return e.export(ctx, sel, format, by, within, "")
+}
+
+// export is Export, of owner's igloos only when owner is set.
+func (e *Exporter) export(ctx context.Context, sel Selection, format string, by Person, within Within, owner string) ([]byte, Manifest, error) {
 	sel, err := check(sel)
 	if err != nil {
 		return nil, Manifest{}, err
@@ -124,7 +132,7 @@ func (e *Exporter) Export(ctx context.Context, sel Selection, format string, by 
 		if err != nil {
 			return nil, Manifest{}, err
 		}
-		r.within = within
+		r.within, r.owner = within, owner
 		for _, k := range sel.Kinds {
 			var f []file
 			switch k {
@@ -134,6 +142,8 @@ func (e *Exporter) Export(ctx context.Context, sel Selection, format string, by 
 				f, err = e.roleFiles(ctx, r, "")
 			case "role_assignments":
 				f, err = e.assignmentFiles(ctx, r, "")
+			case "igloos":
+				f, err = e.iglooFiles(ctx, r, "")
 			case "policies":
 			default:
 				f, err = e.catalogueFiles(ctx, k, r, "")
@@ -345,13 +355,18 @@ func Slugs(names []string) []string {
 	used := map[string]bool{}
 	out := make([]string, len(names))
 	for i, n := range names {
-		base := Slug(n)
-		s := base
-		for k := 2; used[s]; k++ {
-			s = fmt.Sprintf("%s-%d", base, k)
-		}
-		used[s] = true
-		out[i] = s
+		out[i] = next(used, n)
 	}
 	return out
+}
+
+// next is name's slug, with -2, -3 … when used holds it already; it adds it to used.
+func next(used map[string]bool, name string) string {
+	base := Slug(name)
+	s := base
+	for k := 2; used[s]; k++ {
+		s = fmt.Sprintf("%s-%d", base, k)
+	}
+	used[s] = true
+	return s
 }
