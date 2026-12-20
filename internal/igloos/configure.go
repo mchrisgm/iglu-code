@@ -29,6 +29,8 @@ type Agent interface {
 	LogStream(ctx context.Context, unit string, since time.Time, follow bool, fn func(agentapi.LogLine) error) error
 	StatsStream(ctx context.Context, fn func(agentapi.StatsSample) error) error
 	Processes(ctx context.Context) (agentapi.Processes, error)
+	// Rotate gives the agent a new agent token and control token (§12.3).
+	Rotate(ctx context.Context, creds agentapi.Credentials) error
 }
 
 // Dialer reaches the agent at addr, trusting the certificate with the

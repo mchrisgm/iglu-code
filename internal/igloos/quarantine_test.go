@@ -1,6 +1,7 @@
 package igloos
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"strings"
@@ -18,6 +19,13 @@ func TestQuarantineCutsClearsSnapshotsHoldsAndReleasesToSaved(t *testing.T) {
 	id := f.built(t, d)
 	d.secrets = nil
 	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+	tokenHash := func() (h []byte) {
+		if err := f.pool.QueryRow(ctx, "SELECT agent_token_hash FROM igloos WHERE id = $1", id).Scan(&h); err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	before := tokenHash()
 
 	ig, err := f.Quarantine(ctx, id.String(), "Beaconing to a known C2 host", true, by)
 	if err != nil {
@@ -26,6 +34,9 @@ func TestQuarantineCutsClearsSnapshotsHoldsAndReleasesToSaved(t *testing.T) {
 	q := QuarantineOf(ig)
 	if ig.Status != "quarantined" || !ig.LegalHold || q == nil || q.Was != "running" || !q.SecretsCleared || len(q.Problems) != 0 {
 		t.Fatalf("after quarantine: %s hold %v %+v", ig.Status, ig.LegalHold, q)
+	}
+	if !q.TokenRevoked || bytes.Equal(tokenHash(), before) {
+		t.Error("the agent token was not revoked")
 	}
 	if len(d.secrets) != 1 || len(d.secrets[0].Secrets) != 0 {
 		t.Errorf("the agent was not told to drop its secrets: %+v", d.secrets)
@@ -64,11 +75,9 @@ func TestQuarantineCutsClearsSnapshotsHoldsAndReleasesToSaved(t *testing.T) {
 		t.Errorf("an excluded igloo still counts: %+v", n)
 	}
 
-	rotated := 0
-	f.Rotate = func(context.Context, Igloo) error { rotated++; return nil }
 	ig, err = f.Release(ctx, id.String(), "False positive", by)
-	if err != nil || ig.Status != "saved" || !ig.LegalHold || QuarantineOf(ig) != nil || ig.NetworkCutAt.Valid || rotated != 1 {
-		t.Fatalf("release = %s hold %v cut %v rotated %d, %v", ig.Status, ig.LegalHold, ig.NetworkCutAt.Valid, rotated, err)
+	if err != nil || ig.Status != "saved" || !ig.LegalHold || QuarantineOf(ig) != nil || ig.NetworkCutAt.Valid {
+		t.Fatalf("release = %s hold %v cut %v, %v", ig.Status, ig.LegalHold, ig.NetworkCutAt.Valid, err)
 	}
 	if points := f.points(t, id.String()); !strings.Contains(strings.Join(points, " "), "forensic-") {
 		t.Errorf("the forensic snapshots went: %v", points)

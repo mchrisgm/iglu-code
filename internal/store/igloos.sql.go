@@ -1431,6 +1431,45 @@ func (q *Queries) RestoreIglooNetwork(ctx context.Context, id pgtype.UUID) (int6
 	return result.RowsAffected(), nil
 }
 
+const revokeAgentToken = `-- name: RevokeAgentToken :exec
+UPDATE igloos SET agent_token_hash = $1 WHERE id = $2 AND agent_token_hash IS NOT NULL
+`
+
+type RevokeAgentTokenParams struct {
+	TokenHash []byte
+	ID        pgtype.UUID
+}
+
+func (q *Queries) RevokeAgentToken(ctx context.Context, arg RevokeAgentTokenParams) error {
+	_, err := q.db.Exec(ctx, revokeAgentToken, arg.TokenHash, arg.ID)
+	return err
+}
+
+const rotateAgentTokens = `-- name: RotateAgentTokens :execrows
+UPDATE igloos SET agent_token_hash = $1, agent_control_sealed = $2
+WHERE id = $3 AND agent_control_sealed = $4
+`
+
+type RotateAgentTokensParams struct {
+	TokenHash     []byte
+	ControlSealed []byte
+	ID            pgtype.UUID
+	Was           []byte
+}
+
+func (q *Queries) RotateAgentTokens(ctx context.Context, arg RotateAgentTokensParams) (int64, error) {
+	result, err := q.db.Exec(ctx, rotateAgentTokens,
+		arg.TokenHash,
+		arg.ControlSealed,
+		arg.ID,
+		arg.Was,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setIglooAgentVersion = `-- name: SetIglooAgentVersion :exec
 UPDATE igloos SET agent_version = $1 WHERE id = $2
 `

@@ -18,6 +18,9 @@ type Fake struct {
 // ApplyConfig implements the agent's POST /apply-config.
 func (f Fake) ApplyConfig(context.Context, Config) (Applied, error) { return Applied{}, nil }
 
+// Rotate implements the agent's POST /rotate.
+func (f Fake) Rotate(context.Context, Credentials) error { return nil }
+
 // ApplySecrets implements the agent's POST /apply-secrets.
 func (f Fake) ApplySecrets(context.Context, Secrets) error { return nil }
 

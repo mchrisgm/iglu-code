@@ -316,6 +316,13 @@ func (c *Client) ApplySecrets(ctx context.Context, s Secrets) error {
 	return c.do(ctx, http.MethodPost, "/apply-secrets", s, nil)
 }
 
+// Rotate implements POST /rotate: the agent keeps the new agent token and,
+// once it answers, accepts only the new control token. This client still
+// presents the old one; dial again with the new one.
+func (c *Client) Rotate(ctx context.Context, creds Credentials) error {
+	return c.do(ctx, http.MethodPost, "/rotate", creds, nil)
+}
+
 // Sync implements POST /sync: the agent flushes the igloo's disks.
 func (c *Client) Sync(ctx context.Context) error {
 	return c.do(ctx, http.MethodPost, "/sync", nil, nil)

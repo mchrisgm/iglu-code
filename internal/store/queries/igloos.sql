@@ -366,3 +366,10 @@ UPDATE igloos SET legal_hold = @legal_hold WHERE id = @id AND legal_hold <> @leg
 SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.legal_hold, i.quarantine_json, i.status_at
 FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE i.status = 'quarantined' ORDER BY i.status_at DESC;
+
+-- name: RotateAgentTokens :execrows
+UPDATE igloos SET agent_token_hash = @token_hash, agent_control_sealed = @control_sealed
+WHERE id = @id AND agent_control_sealed = @was;
+
+-- name: RevokeAgentToken :exec
+UPDATE igloos SET agent_token_hash = @token_hash WHERE id = @id AND agent_token_hash IS NOT NULL;

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"time"
@@ -31,6 +30,8 @@ type Quarantine struct {
 	// SecretsCleared is false when the agent could not be asked to delete
 	// them; tmpfs empties at the next stop.
 	SecretsCleared bool `json:"secrets_cleared"`
+	// TokenRevoked says the agent token no longer works (spec §12.3).
+	TokenRevoked bool `json:"token_revoked"`
 	// Problems are the steps that did not work; the quarantine holds anyway.
 	Problems []string `json:"problems,omitempty"`
 	// QuotaExcluded is set when an admin stops it counting toward the
@@ -69,6 +70,11 @@ func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, 
 	cut.Details = map[string]any{"reason": reason, "quarantine": true}
 	if err := s.cutNetwork(ctx, id, cut); err != nil {
 		problem("firewall", err)
+	}
+	if err := revokeAgentToken(ctx, store.New(s.pool), ig); err != nil {
+		problem("agent token", err)
+	} else {
+		q.TokenRevoked = true
 	}
 	running := ig.Status == "running"
 	if running {
@@ -124,7 +130,7 @@ func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, 
 		}
 		given := by.Details
 		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.quarantine", "igloo", ig.ID.String(), audit.Success
-		by.Details = map[string]any{"owner": ig.OwnerID.String(), "from": q.Was, "reason": reason, "snapshots": q.Snapshots, "secrets_cleared": q.SecretsCleared, "problems": q.Problems}
+		by.Details = map[string]any{"owner": ig.OwnerID.String(), "from": q.Was, "reason": reason, "snapshots": q.Snapshots, "secrets_cleared": q.SecretsCleared, "token_revoked": q.TokenRevoked, "problems": q.Problems}
 		maps.Copy(by.Details, given)
 		return s.audit.Record(ctx, tx, by)
 	})
@@ -136,8 +142,9 @@ func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, 
 
 // Release ends a quarantine (spec §15.2): the igloo stops if it still runs
 // and becomes saved, never running, with its network cut lifted for its next
-// start. Its forensic snapshots and its legal hold stay. Rotate, if set, gives
-// the agent a new control token first, so whoever held the old one is shut out.
+// start. Its forensic snapshots and its legal hold stay. The agent token,
+// revoked by the quarantine, is re-issued with a new control token by that
+// start, as every start does, before anything else talks to the agent.
 func (s *Service) Release(ctx context.Context, id, reason string, by audit.Event) (Igloo, error) {
 	ig, err := s.Get(ctx, id)
 	if err != nil {
@@ -147,11 +154,6 @@ func (s *Service) Release(ctx context.Context, id, reason string, by audit.Event
 		return Igloo{}, &Refusal{"not_quarantined", "This igloo is not quarantined."}
 	}
 	if ig.Vmid.Valid && ig.Node != "" {
-		if s.Rotate != nil {
-			if err := s.Rotate(ctx, ig); err != nil {
-				return Igloo{}, fmt.Errorf("the agent token was not re-issued: %w", err)
-			}
-		}
 		if err := s.stopIfRunning(ctx, ig); err != nil {
 			return Igloo{}, err
 		}
@@ -169,7 +171,7 @@ func (s *Service) Release(ctx context.Context, id, reason string, by audit.Event
 			return err
 		}
 		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.release", "igloo", ig.ID.String(), audit.Success
-		by.Details = map[string]any{"owner": ig.OwnerID.String(), "reason": reason, "token_rotated": s.Rotate != nil}
+		by.Details = map[string]any{"owner": ig.OwnerID.String(), "reason": reason, "new_token": "at the next start"}
 		return s.audit.Record(ctx, tx, by)
 	})
 	if err != nil {

@@ -5727,8 +5727,9 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   that fails is kept in `problems` and the quarantine holds anyway: stopping half way
   would leave the igloo open.
 - **Release** restores to saved, never running: a running igloo is stopped first. It
-  re-issues the agent token through the `Rotate` hook (14e) and keeps the forensic save
-  points (legal hold stays until removed).
+  keeps the forensic save points (legal hold stays until removed). The new agent token
+  is issued by the next start, as every start does (D-327), before anything else talks
+  to the agent; a saved igloo has no running agent to give it to sooner.
 - **Removing a legal hold always waits for a second admin.** The governed operation has
   `always`: it is four-eyes even where change approval is off or in bootstrap, and it can
   never be an emergency change (403), so destroy can't skip the second person.
@@ -5740,3 +5741,24 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **Where admins act.** Quarantine one igloo from its row in the live console's drawer;
   the Operations page lists the quarantined igloos with release, hold, quota and destroy
   controls, and quarantines all of one person's igloos.
+
+## D-327: agent token rotation and revocation (§12.3, D-122)
+
+- **Rotated on every start.** §12.3 rotates the tokens "on every resume". Every start
+  (start, resume, restart, restore) asks `/status`, then sends `POST /rotate` with a new
+  agent token and control token over the channel the old control token authenticates,
+  and dials again with the new one before the config and secrets go. Both tokens are
+  new: rotating only the agent token would leave the control token, the one that opens
+  the agent, valid for the igloo's whole life.
+- **Neither side is stranded.** Iglu writes the new hash and sealed control token in a
+  transaction (a CAS on the old sealed value, so `rotate-keys` cannot race it) and
+  commits only after the agent answers 204. The agent writes the token, then the
+  control hash, then swaps its in-memory hash under a lock: a crash before the swap
+  leaves the old pair on both sides. If the commit itself fails after the agent took
+  the new pair, Iglu cannot reach it again and says so: rebuild the igloo.
+- **Revoked on quarantine** by replacing the agent token's hash with the hash of a token
+  nobody holds. The control token stays, because a quarantined igloo keeps agent access
+  (§15.2 step 1) for the secrets wipe and the forensic work; the next start after a
+  release issues a fresh pair. Nothing on Iglu's side accepts the agent token yet
+  besides enrolment; any later agent-to-Iglu call checks it against this hash.
+- **The mock agent** accepts any rotation (spec §30).

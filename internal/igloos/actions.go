@@ -126,6 +126,9 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 	if err := s.awaitAgent(ctx, ig.ID, agent); err != nil {
 		return fmt.Errorf("the agent did not answer after the start: %w", err)
 	}
+	if agent, err = s.rotateAgent(ctx, ig, agent); err != nil {
+		return err
+	}
 	// Entitlements may have changed while it was stopped (spec §12.8, Resume);
 	// the reconciler brings the firewall and anything else back in line.
 	now, err := s.Get(ctx, ig.ID.String())

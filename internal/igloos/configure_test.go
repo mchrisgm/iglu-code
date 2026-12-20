@@ -33,6 +33,15 @@ type dialled struct {
 	repos         []agentapi.RepoStatus
 	drift         []string
 	secrets       []agentapi.Secrets
+	rotations     []agentapi.Credentials
+}
+
+func (d *dialled) Rotate(_ context.Context, creds agentapi.Credentials) error {
+	if d.down {
+		return errors.New("connection refused")
+	}
+	d.rotations = append(d.rotations, creds)
+	return nil
 }
 
 func (d *dialled) Sync(context.Context) error {
