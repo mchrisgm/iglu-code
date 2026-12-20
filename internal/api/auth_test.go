@@ -32,6 +32,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
@@ -82,6 +83,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		EgressSets:     egress.NewSets(pool),
 		Registries:     packages.NewRegistries(pool),
 		CABundles:      packages.NewCABundles(pool),
+		SecretsCatalog: secrets.NewCatalog(pool),
 		Profiles:       packages.NewProfiles(pool),
 		Overrides:      overrides.New(pool),
 		AccessRequests: accessrequests.New(pool),

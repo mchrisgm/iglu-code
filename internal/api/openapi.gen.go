@@ -525,6 +525,30 @@ func (e SavePointKind) Valid() bool {
 	}
 }
 
+// Defines values for SecretClassification.
+const (
+	SecretConfidential SecretClassification = "confidential"
+	SecretInternal     SecretClassification = "internal"
+	SecretPublic       SecretClassification = "public"
+	SecretRestricted   SecretClassification = "restricted"
+)
+
+// Valid indicates whether the value is a known member of the SecretClassification enum.
+func (e SecretClassification) Valid() bool {
+	switch e {
+	case SecretConfidential:
+		return true
+	case SecretInternal:
+		return true
+	case SecretPublic:
+		return true
+	case SecretRestricted:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SessionProvider.
 const (
 	SessionProviderBreakglass SessionProvider = "breakglass"
@@ -1187,6 +1211,42 @@ type CACertificate struct {
 	NotAfter    time.Time `json:"not_after"`
 	NotBefore   time.Time `json:"not_before"`
 	Subject     string    `json:"subject"`
+}
+
+// CatalogSecret A Key Vault secret Iglu may hand to igloos, by name only (spec §12.10).
+type CatalogSecret struct {
+	Classification SecretClassification `json:"classification"`
+	Description    string               `json:"description"`
+
+	// EnvVar The environment variable igloos get the value under.
+	EnvVar             string `json:"env_var"`
+	Id                 string `json:"id"`
+	KeyvaultSecretName string `json:"keyvault_secret_name"`
+	Name               string `json:"name"`
+
+	// Owner The user id of the person answerable for the secret; empty for none.
+	Owner     string    `json:"owner"`
+	OwnerName string    `json:"owner_name"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Version   int       `json:"version"`
+}
+
+// CatalogSecretDraft defines model for CatalogSecretDraft.
+type CatalogSecretDraft struct {
+	Classification *SecretClassification `json:"classification,omitempty"`
+	Description    *string               `json:"description,omitempty"`
+
+	// EnvVar 2 to 64 capital letters, digits and underscores; not one the igloo sets itself.
+	EnvVar string `json:"env_var"`
+
+	// KeyvaultSecretName 1 to 127 letters, digits and dashes, as Key Vault names secrets.
+	KeyvaultSecretName string `json:"keyvault_secret_name"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// Owner A user id; empty or absent for none.
+	Owner *string `json:"owner,omitempty"`
 }
 
 // CloneRequest defines model for CloneRequest.
@@ -2316,6 +2376,9 @@ type SavePoint struct {
 // SavePointKind defines model for SavePoint.Kind.
 type SavePointKind string
 
+// SecretClassification defines model for SecretClassification.
+type SecretClassification string
+
 // SessionInfo defines model for SessionInfo.
 type SessionInfo struct {
 	AuthProvider ProviderID `json:"auth_provider"`
@@ -2508,6 +2571,15 @@ type SettingsRegistry struct {
 	Settings   []SettingDefinition `json:"settings"`
 }
 
+// SeverityCounts defines model for SeverityCounts.
+type SeverityCounts struct {
+	Critical int `json:"critical"`
+	High     int `json:"high"`
+	Low      int `json:"low"`
+	Medium   int `json:"medium"`
+	Unknown  int `json:"unknown"`
+}
+
 // SourceProvider defines model for SourceProvider.
 type SourceProvider string
 
@@ -2542,6 +2614,18 @@ type SystemWorker struct {
 
 	// OkAt When a run last succeeded.
 	OkAt *time.Time `json:"ok_at,omitempty"`
+}
+
+// TemplateCVE defines model for TemplateCVE.
+type TemplateCVE struct {
+	// Fixed The version that fixes it; empty when there is none yet.
+	Fixed     string `json:"fixed"`
+	Id        string `json:"id"`
+	Installed string `json:"installed"`
+	Package   string `json:"package"`
+
+	// Severity One of `critical`, `high`, `medium`, `low` and `unknown`.
+	Severity string `json:"severity"`
 }
 
 // TemplateChoice defines model for TemplateChoice.
@@ -2582,13 +2666,31 @@ type TemplateVersion struct {
 	Id          string     `json:"id"`
 
 	// Igloos How many igloos were built from this version.
-	Igloos  int            `json:"igloos"`
-	Name    string         `json:"name"`
-	Status  TemplateStatus `json:"status"`
-	Version string         `json:"version"`
+	Igloos int    `json:"igloos"`
+	Name   string `json:"name"`
+
+	// ScannedAt When the newest vulnerability scan was imported; absent until one is.
+	ScannedAt *time.Time     `json:"scanned_at,omitempty"`
+	Status    TemplateStatus `json:"status"`
+	Version   string         `json:"version"`
 
 	// Vmid The template container on Proxmox.
 	Vmid int `json:"vmid"`
+
+	// Vulnerabilities The newest vulnerability scan of a template version (spec §12.7):
+	// findings by severity, how many of those have a fix available, and the
+	// worst twenty. Absent until a scan is imported.
+	Vulnerabilities *TemplateVulnerabilities `json:"vulnerabilities,omitempty"`
+}
+
+// TemplateVulnerabilities The newest vulnerability scan of a template version (spec §12.7):
+// findings by severity, how many of those have a fix available, and the
+// worst twenty. Absent until a scan is imported.
+type TemplateVulnerabilities struct {
+	Counts  SeverityCounts `json:"counts"`
+	Fixable SeverityCounts `json:"fixable"`
+	Scanner string         `json:"scanner"`
+	Top     []TemplateCVE  `json:"top"`
 }
 
 // TimelineEvent One event. Only the fields its kind carries are present.
@@ -2990,6 +3092,48 @@ type GetRoleImpactParams struct {
 	Parents     *[]openapi_types.UUID `form:"parents,omitempty" json:"parents,omitempty"`
 }
 
+// CreateCatalogSecretJSONBody defines body for CreateCatalogSecret for application/json ContentType.
+type CreateCatalogSecretJSONBody struct {
+	Classification *SecretClassification `json:"classification,omitempty"`
+	Description    *string               `json:"description,omitempty"`
+
+	// EnvVar 2 to 64 capital letters, digits and underscores; not one the igloo sets itself.
+	EnvVar string `json:"env_var"`
+
+	// Id 2 to 64 lower-case letters, digits and dashes.
+	Id string `json:"id"`
+
+	// KeyvaultSecretName 1 to 127 letters, digits and dashes, as Key Vault names secrets.
+	KeyvaultSecretName string `json:"keyvault_secret_name"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// Owner A user id; empty or absent for none.
+	Owner *string `json:"owner,omitempty"`
+}
+
+// ChangeCatalogSecretJSONBody defines body for ChangeCatalogSecret for application/json ContentType.
+type ChangeCatalogSecretJSONBody struct {
+	Classification *SecretClassification `json:"classification,omitempty"`
+	Description    *string               `json:"description,omitempty"`
+
+	// EnvVar 2 to 64 capital letters, digits and underscores; not one the igloo sets itself.
+	EnvVar string `json:"env_var"`
+
+	// KeyvaultSecretName 1 to 127 letters, digits and dashes, as Key Vault names secrets.
+	KeyvaultSecretName string `json:"keyvault_secret_name"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// Owner A user id; empty or absent for none.
+	Owner *string `json:"owner,omitempty"`
+
+	// Version The entry's version when it was read.
+	Version int `json:"version"`
+}
+
 // ListSettingsParams defines parameters for ListSettings.
 type ListSettingsParams struct {
 	// Category A category id; without it, every setting.
@@ -3308,6 +3452,12 @@ type CreateRoleJSONRequestBody = RoleDraft
 // ChangeRoleJSONRequestBody defines body for ChangeRole for application/json ContentType.
 type ChangeRoleJSONRequestBody = RoleChange
 
+// CreateCatalogSecretJSONRequestBody defines body for CreateCatalogSecret for application/json ContentType.
+type CreateCatalogSecretJSONRequestBody CreateCatalogSecretJSONBody
+
+// ChangeCatalogSecretJSONRequestBody defines body for ChangeCatalogSecret for application/json ContentType.
+type ChangeCatalogSecretJSONRequestBody ChangeCatalogSecretJSONBody
+
 // ChangeSettingsJSONRequestBody defines body for ChangeSettings for application/json ContentType.
 type ChangeSettingsJSONRequestBody ChangeSettingsJSONBody
 
@@ -3580,6 +3730,21 @@ type ServerInterface interface {
 	// GetRoleImpact What a change to a custom role would do.
 	// (GET /api/admin/roles/{id}/impact)
 	GetRoleImpact(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params GetRoleImpactParams)
+	// ListCatalogSecrets List the secrets catalogue.
+	// (GET /api/admin/secrets)
+	ListCatalogSecrets(w http.ResponseWriter, r *http.Request)
+	// CreateCatalogSecret Add a secret to the catalogue.
+	// (POST /api/admin/secrets)
+	CreateCatalogSecret(w http.ResponseWriter, r *http.Request)
+	// DeleteCatalogSecret Remove a catalogue entry.
+	// (DELETE /api/admin/secrets/{secret})
+	DeleteCatalogSecret(w http.ResponseWriter, r *http.Request, secret string)
+	// GetCatalogSecret One catalogue entry.
+	// (GET /api/admin/secrets/{secret})
+	GetCatalogSecret(w http.ResponseWriter, r *http.Request, secret string)
+	// ChangeCatalogSecret Replace a catalogue entry.
+	// (PUT /api/admin/secrets/{secret})
+	ChangeCatalogSecret(w http.ResponseWriter, r *http.Request, secret string)
 	// ListSettings The global value of every setting, or of one category's.
 	// (GET /api/admin/settings)
 	ListSettings(w http.ResponseWriter, r *http.Request, params ListSettingsParams)
@@ -5699,6 +5864,112 @@ func (siw *ServerInterfaceWrapper) GetRoleImpact(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListCatalogSecrets operation middleware
+func (siw *ServerInterfaceWrapper) ListCatalogSecrets(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCatalogSecrets(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateCatalogSecret operation middleware
+func (siw *ServerInterfaceWrapper) CreateCatalogSecret(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateCatalogSecret(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteCatalogSecret operation middleware
+func (siw *ServerInterfaceWrapper) DeleteCatalogSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "secret" -------------
+	var secret string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "secret", r.PathValue("secret"), &secret, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "secret", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteCatalogSecret(w, r, secret)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCatalogSecret operation middleware
+func (siw *ServerInterfaceWrapper) GetCatalogSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "secret" -------------
+	var secret string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "secret", r.PathValue("secret"), &secret, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "secret", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCatalogSecret(w, r, secret)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeCatalogSecret operation middleware
+func (siw *ServerInterfaceWrapper) ChangeCatalogSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "secret" -------------
+	var secret string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "secret", r.PathValue("secret"), &secret, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "secret", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeCatalogSecret(w, r, secret)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListSettings operation middleware
 func (siw *ServerInterfaceWrapper) ListSettings(w http.ResponseWriter, r *http.Request) {
 
@@ -7804,6 +8075,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/ca-bundles/{bundle}", wrapper.DeleteCABundle)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ca-bundles/{bundle}", wrapper.GetCABundle)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/ca-bundles/{bundle}", wrapper.ChangeCABundle)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/secrets", wrapper.ListCatalogSecrets)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/secrets", wrapper.CreateCatalogSecret)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/secrets/{secret}", wrapper.DeleteCatalogSecret)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/secrets/{secret}", wrapper.GetCatalogSecret)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/secrets/{secret}", wrapper.ChangeCatalogSecret)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries", wrapper.ListPackageRegistries)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/package-registries", wrapper.CreatePackageRegistry)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/package-registries/{registry}/test", wrapper.TestPackageRegistry)
@@ -12892,6 +13168,350 @@ func (response GetRoleImpact422JSONResponse) VisitGetRoleImpactResponse(w http.R
 	return err
 }
 
+type ListCatalogSecretsRequestObject struct {
+}
+
+type ListCatalogSecretsResponseObject interface {
+	VisitListCatalogSecretsResponse(w http.ResponseWriter) error
+}
+
+type ListCatalogSecrets200JSONResponse struct {
+	Secrets []CatalogSecret `json:"secrets"`
+}
+
+func (response ListCatalogSecrets200JSONResponse) VisitListCatalogSecretsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCatalogSecrets401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListCatalogSecrets401JSONResponse) VisitListCatalogSecretsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCatalogSecrets403JSONResponse Error
+
+func (response ListCatalogSecrets403JSONResponse) VisitListCatalogSecretsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCatalogSecretRequestObject struct {
+	Body *CreateCatalogSecretJSONRequestBody
+}
+
+type CreateCatalogSecretResponseObject interface {
+	VisitCreateCatalogSecretResponse(w http.ResponseWriter) error
+}
+
+type CreateCatalogSecret201JSONResponse CatalogSecret
+
+func (response CreateCatalogSecret201JSONResponse) VisitCreateCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCatalogSecret401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateCatalogSecret401JSONResponse) VisitCreateCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCatalogSecret403JSONResponse Error
+
+func (response CreateCatalogSecret403JSONResponse) VisitCreateCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCatalogSecret409JSONResponse Error
+
+func (response CreateCatalogSecret409JSONResponse) VisitCreateCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCatalogSecret422JSONResponse Error
+
+func (response CreateCatalogSecret422JSONResponse) VisitCreateCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCatalogSecretRequestObject struct {
+	Secret string `json:"secret"`
+}
+
+type DeleteCatalogSecretResponseObject interface {
+	VisitDeleteCatalogSecretResponse(w http.ResponseWriter) error
+}
+
+type DeleteCatalogSecret204Response struct {
+}
+
+func (response DeleteCatalogSecret204Response) VisitDeleteCatalogSecretResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteCatalogSecret401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteCatalogSecret401JSONResponse) VisitDeleteCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCatalogSecret403JSONResponse Error
+
+func (response DeleteCatalogSecret403JSONResponse) VisitDeleteCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCatalogSecret404JSONResponse Error
+
+func (response DeleteCatalogSecret404JSONResponse) VisitDeleteCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCatalogSecretRequestObject struct {
+	Secret string `json:"secret"`
+}
+
+type GetCatalogSecretResponseObject interface {
+	VisitGetCatalogSecretResponse(w http.ResponseWriter) error
+}
+
+type GetCatalogSecret200JSONResponse CatalogSecret
+
+func (response GetCatalogSecret200JSONResponse) VisitGetCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCatalogSecret401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetCatalogSecret401JSONResponse) VisitGetCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCatalogSecret403JSONResponse Error
+
+func (response GetCatalogSecret403JSONResponse) VisitGetCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCatalogSecret404JSONResponse Error
+
+func (response GetCatalogSecret404JSONResponse) VisitGetCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCatalogSecretRequestObject struct {
+	Secret string `json:"secret"`
+	Body   *ChangeCatalogSecretJSONRequestBody
+}
+
+type ChangeCatalogSecretResponseObject interface {
+	VisitChangeCatalogSecretResponse(w http.ResponseWriter) error
+}
+
+type ChangeCatalogSecret200JSONResponse CatalogSecret
+
+func (response ChangeCatalogSecret200JSONResponse) VisitChangeCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCatalogSecret401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeCatalogSecret401JSONResponse) VisitChangeCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCatalogSecret403JSONResponse Error
+
+func (response ChangeCatalogSecret403JSONResponse) VisitChangeCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCatalogSecret404JSONResponse Error
+
+func (response ChangeCatalogSecret404JSONResponse) VisitChangeCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCatalogSecret409JSONResponse Error
+
+func (response ChangeCatalogSecret409JSONResponse) VisitChangeCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCatalogSecret422JSONResponse Error
+
+func (response ChangeCatalogSecret422JSONResponse) VisitChangeCatalogSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListSettingsRequestObject struct {
 	Params ListSettingsParams
 }
@@ -17403,6 +18023,21 @@ type StrictServerInterface interface {
 	// GetRoleImpact What a change to a custom role would do.
 	// (GET /api/admin/roles/{id}/impact)
 	GetRoleImpact(ctx context.Context, request GetRoleImpactRequestObject) (GetRoleImpactResponseObject, error)
+	// ListCatalogSecrets List the secrets catalogue.
+	// (GET /api/admin/secrets)
+	ListCatalogSecrets(ctx context.Context, request ListCatalogSecretsRequestObject) (ListCatalogSecretsResponseObject, error)
+	// CreateCatalogSecret Add a secret to the catalogue.
+	// (POST /api/admin/secrets)
+	CreateCatalogSecret(ctx context.Context, request CreateCatalogSecretRequestObject) (CreateCatalogSecretResponseObject, error)
+	// DeleteCatalogSecret Remove a catalogue entry.
+	// (DELETE /api/admin/secrets/{secret})
+	DeleteCatalogSecret(ctx context.Context, request DeleteCatalogSecretRequestObject) (DeleteCatalogSecretResponseObject, error)
+	// GetCatalogSecret One catalogue entry.
+	// (GET /api/admin/secrets/{secret})
+	GetCatalogSecret(ctx context.Context, request GetCatalogSecretRequestObject) (GetCatalogSecretResponseObject, error)
+	// ChangeCatalogSecret Replace a catalogue entry.
+	// (PUT /api/admin/secrets/{secret})
+	ChangeCatalogSecret(ctx context.Context, request ChangeCatalogSecretRequestObject) (ChangeCatalogSecretResponseObject, error)
 	// ListSettings The global value of every setting, or of one category's.
 	// (GET /api/admin/settings)
 	ListSettings(ctx context.Context, request ListSettingsRequestObject) (ListSettingsResponseObject, error)
@@ -19631,6 +20266,146 @@ func (sh *strictHandler) GetRoleImpact(w http.ResponseWriter, r *http.Request, i
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRoleImpactResponseObject); ok {
 		if err := validResponse.VisitGetRoleImpactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListCatalogSecrets operation middleware
+func (sh *strictHandler) ListCatalogSecrets(w http.ResponseWriter, r *http.Request) {
+	var request ListCatalogSecretsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCatalogSecrets(ctx, request.(ListCatalogSecretsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCatalogSecrets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCatalogSecretsResponseObject); ok {
+		if err := validResponse.VisitListCatalogSecretsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateCatalogSecret operation middleware
+func (sh *strictHandler) CreateCatalogSecret(w http.ResponseWriter, r *http.Request) {
+	var request CreateCatalogSecretRequestObject
+
+	var body CreateCatalogSecretJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateCatalogSecret(ctx, request.(CreateCatalogSecretRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateCatalogSecret")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateCatalogSecretResponseObject); ok {
+		if err := validResponse.VisitCreateCatalogSecretResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteCatalogSecret operation middleware
+func (sh *strictHandler) DeleteCatalogSecret(w http.ResponseWriter, r *http.Request, secret string) {
+	var request DeleteCatalogSecretRequestObject
+
+	request.Secret = secret
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteCatalogSecret(ctx, request.(DeleteCatalogSecretRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteCatalogSecret")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteCatalogSecretResponseObject); ok {
+		if err := validResponse.VisitDeleteCatalogSecretResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCatalogSecret operation middleware
+func (sh *strictHandler) GetCatalogSecret(w http.ResponseWriter, r *http.Request, secret string) {
+	var request GetCatalogSecretRequestObject
+
+	request.Secret = secret
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCatalogSecret(ctx, request.(GetCatalogSecretRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCatalogSecret")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCatalogSecretResponseObject); ok {
+		if err := validResponse.VisitGetCatalogSecretResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeCatalogSecret operation middleware
+func (sh *strictHandler) ChangeCatalogSecret(w http.ResponseWriter, r *http.Request, secret string) {
+	var request ChangeCatalogSecretRequestObject
+
+	request.Secret = secret
+
+	var body ChangeCatalogSecretJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeCatalogSecret(ctx, request.(ChangeCatalogSecretRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeCatalogSecret")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeCatalogSecretResponseObject); ok {
+		if err := validResponse.VisitChangeCatalogSecretResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
