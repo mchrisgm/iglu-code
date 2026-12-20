@@ -47,6 +47,10 @@ changes nothing and records nothing, except a refused sign-in.
 | `policy.attach`, `policy.detach` | group | A policy is put on, or taken off, a group. | `policy` |
 | `policy.group_value.set` | policy | A per-group value is set from Settings. | as `policy.change`, plus `group`, `key` |
 | `override.set`, `override.delete` | user | A person's override is set or removed. | `fields`, `reason`, `expires_at`, `version` |
+| `change_request.propose` | change_request | A governed change waits for a second person (spec §13.1). The change itself is recorded under its own action when it applies. | `kind`, `target`, `operation`, `mode` |
+| `change_request.approve` | change_request | An approver approves it; it applies in the same transaction, recorded under its own action with its author as the actor. | `kind`, `target`, `operation`, `mode` |
+| `change_request.reject` | change_request | An approver rejects it. | `kind`, `target`, `operation`, `mode` |
+| `change_request.withdraw` | change_request | Its author takes it back. | `kind`, `target`, `operation`, `mode` |
 | `access_request.create` | access_request | Someone asks for access. | `field`, `value`, `days`, `justification` |
 | `access_request.withdraw` | access_request | They withdraw it. | |
 | `access_request.decide` | access_request | An owner or helpdesk approves or denies it; an approval is the grant. | `status`, `field`, `value`, `days`, `note`, `grant_expires_at` |

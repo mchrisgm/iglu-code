@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, getJSON } from '../api/client'
+import type { LogBatch } from './liveLogs'
 import { applyDelta, type Delta, type LiveEvent, type Snapshot } from './liveView'
 
 export type Transport = 'websocket' | 'stream' | 'polling'
@@ -12,7 +13,18 @@ export type LiveState = {
   error?: ApiError
   /** Set while the statistics cannot be read; the last snapshot stays on screen. */
   stale?: string
+  /** The log topics: choose them, and hear their lines. */
+  logs: LogChannel
 }
+
+/** What a log listener hears: a batch of lines, or that a topic was refused. */
+export type LogNews = { batch: LogBatch } | { refused: string }
+export type LogChannel = {
+  topics: (logTopics: string[]) => void
+  listen: (fn: (news: LogNews) => void) => () => void
+}
+
+const defaultTopics = ['igloos', 'host', 'events']
 
 /** Events kept in the feed. */
 const eventsKept = 200
@@ -26,7 +38,23 @@ type Message = { type: string; data: unknown }
  * then sends every 15 seconds.
  */
 export function useLive(attempt: number): LiveState {
-  const [state, setState] = useState<LiveState>({ events: [], transport: 'websocket' })
+  const [state, setState] = useState<Omit<LiveState, 'logs'>>({ events: [], transport: 'websocket' })
+  const logTopics = useRef<string[]>([])
+  const listeners = useRef(new Set<(news: LogNews) => void>())
+  const resubscribe = useRef<() => void>(undefined)
+  const logs = useMemo<LogChannel>(
+    () => ({
+      topics: (t) => {
+        logTopics.current = t
+        resubscribe.current?.()
+      },
+      listen: (fn) => {
+        listeners.current.add(fn)
+        return () => listeners.current.delete(fn)
+      },
+    }),
+    [],
+  )
 
   useEffect(() => {
     let stopped = false
@@ -37,6 +65,12 @@ export function useLive(attempt: number): LiveState {
 
     const receive = ({ type, data }: Message) => {
       if (stopped) return
+      const topic = (data as { topic?: string } | null)?.topic
+      if (type === 'log' || (type === 'error' && topic)) {
+        const news: LogNews = type === 'log' ? { batch: data as LogBatch } : { refused: topic! }
+        listeners.current.forEach((fn) => fn(news))
+        return
+      }
       setState((s) => {
         switch (type) {
           case 'snapshot':
@@ -76,8 +110,11 @@ export function useLive(attempt: number): LiveState {
     const openStream = () => {
       setState((s) => ({ ...s, transport: 'stream' }))
       let heard = false
-      stream = new EventSource(`/api/admin/live/stream${document.hidden ? '?hidden=true' : ''}`)
-      for (const type of ['snapshot', 'delta', 'event', 'error', 'heartbeat']) {
+      const params = new URLSearchParams()
+      if (document.hidden) params.set('hidden', 'true')
+      if (logTopics.current.length) params.set('topics', [...defaultTopics, ...logTopics.current].join(','))
+      stream = new EventSource(`/api/admin/live/stream${params.size ? `?${params}` : ''}`)
+      for (const type of ['snapshot', 'delta', 'event', 'error', 'heartbeat', 'log']) {
         stream.addEventListener(type, (e) => {
           // The stream's own failures are also "error" events, without data.
           if (!(e instanceof MessageEvent) || typeof e.data !== 'string') return
@@ -89,6 +126,7 @@ export function useLive(attempt: number): LiveState {
       stream.onerror = () => {
         if (!heard) {
           stream?.close()
+          stream = undefined
           if (!stopped) poll()
         }
       }
@@ -100,6 +138,7 @@ export function useLive(attempt: number): LiveState {
       socket.onopen = () => {
         opened = true
         if (document.hidden) socket?.send(JSON.stringify({ type: 'visibility', hidden: true }))
+        if (logTopics.current.length) subscribe()
       }
       socket.onmessage = (e: MessageEvent<string>) => receive(JSON.parse(e.data) as Message)
       socket.onclose = (e) => {
@@ -109,6 +148,15 @@ export function useLive(attempt: number): LiveState {
         timer = setTimeout(() => openSocket(retry + 1), Math.min(30000, 1000 * 2 ** retry))
       }
     }
+
+    const subscribe = () => {
+      if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'subscribe', topics: [...defaultTopics, ...logTopics.current] }))
+      else if (stream) {
+        stream.close()
+        openStream()
+      }
+    }
+    resubscribe.current = subscribe
 
     // The first answer comes over plain HTTP, so a refusal shows its reason.
     getJSON<Snapshot>('/api/admin/live/snapshot').then(
@@ -129,6 +177,7 @@ export function useLive(attempt: number): LiveState {
     document.addEventListener('visibilitychange', visibility)
     return () => {
       stopped = true
+      resubscribe.current = undefined
       document.removeEventListener('visibilitychange', visibility)
       clearTimeout(timer)
       socket?.close()
@@ -136,5 +185,5 @@ export function useLive(attempt: number): LiveState {
     }
   }, [attempt])
 
-  return state
+  return { ...state, logs }
 }

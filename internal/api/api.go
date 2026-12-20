@@ -15,6 +15,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
@@ -24,6 +25,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
+	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
@@ -82,6 +84,9 @@ type Config struct {
 	Profiles *packages.Profiles
 	// Overrides reads and changes user overrides (spec §5.1).
 	Overrides *overrides.Service
+	// Changes keeps change requests (spec §13.1). Nil means governed
+	// operations apply at once and leave no request, as before P1.
+	Changes *changes.Service
 	// AccessRequests keeps access requests and temporary grants (spec §5.5).
 	AccessRequests *accessrequests.Service
 	// Entitlements works out what a person may do (spec §5.3).
@@ -90,6 +95,11 @@ type Config struct {
 	Audit *audit.Log
 	// Notify keeps in-app notifications (spec §22).
 	Notify *notify.Service
+	// PlatformLogs is Iglu's own recent log lines for the live console
+	// (spec §19.5). Nil leaves the Platform source empty.
+	PlatformLogs *platformlog.Archive
+	// EgressLogs is the egress proxy's recent decisions, sampled (spec §19.5).
+	EgressLogs *platformlog.Ring
 	// Igloos keeps igloo records in step with Proxmox (spec §12). Nil while
 	// Proxmox is not connected.
 	Igloos *igloos.Service
@@ -141,10 +151,13 @@ type Server struct {
 	secretsCatalog *secrets.Catalog
 	profiles       *packages.Profiles
 	overrides      *overrides.Service
+	changes        *changes.Service
 	accessRequests *accessrequests.Service
 	entitlements   *entitlements.Service
 	audit          *audit.Log
 	notify         *notify.Service
+	platformLogs   *platformlog.Archive
+	egressLogs     *platformlog.Ring
 	igloos         *igloos.Service
 	source         *source.Service
 	workspace      *workspace.Service
@@ -187,10 +200,13 @@ func New(cfg Config) *Server {
 		secretsCatalog: cfg.SecretsCatalog,
 		profiles:       cfg.Profiles,
 		overrides:      cfg.Overrides,
+		changes:        cfg.Changes,
 		accessRequests: cfg.AccessRequests,
 		entitlements:   cfg.Entitlements,
 		audit:          cfg.Audit,
 		notify:         cfg.Notify,
+		platformLogs:   cfg.PlatformLogs,
+		egressLogs:     cfg.EgressLogs,
 		igloos:         cfg.Igloos,
 		source:         cfg.Source,
 		workspace:      cfg.Workspace,

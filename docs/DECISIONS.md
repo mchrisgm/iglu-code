@@ -4396,6 +4396,55 @@ has some forty admin operations in scope, each with its own validation and refus
   the direct path. **Rejected: validating only at approval.** The author would learn
   of a mistake from the approver, days later.
 
+## D-202: Change requests (§13.1)
+
+Slice 7b, on top of D-201.
+
+- **Saving answers 202 with the change request** (`components/responses/ChangeProposed`)
+  on every governed operation, while four-eyes approval is on and bootstrap mode is
+  over. Clients that already handle 2xx keep working; the screens learn to show it
+  in 7e. The request is tried first in a transaction that is rolled back, so a change
+  Iglu would refuse gets the operation's usual refusal and stores nothing.
+- **The reason travels in a header, `Iglu-Change-Reason`** (percent-encoded), so no
+  request body changes shape. It is needed when the change will wait; a change that
+  applies at once keeps it if given.
+- **The governed list is a table in `internal/api/changes.go`**, with every other admin
+  operation that changes something named, with its reason, in a second table. A test
+  fails when an operation is in neither. Settings changes wait only when one of their
+  settings is four-eyes or they change a ceiling, and then wait whole (D-067).
+  Creating a group waits only when it names parents; changing one only when its
+  parents change. Members wait only with `admins.membership_changes_need_approval`.
+- **Approval runs the stored request in its author's name**, not the approver's:
+  the author's permissions decided what they could propose, and the change records
+  them as its maker (`created_by`, audit actor). Their eligible roles count as
+  activated for it (`roles.AsActivated`), because approval may take longer than an
+  activation lasts. The approver's own check is `changes.approve` for the whole
+  organisation.
+- **Stale requests.** Applying a change marks the other open requests with the same
+  kind and target stale. At approval Iglu also compares the object now with the
+  request's "before": if a part the request changes no longer has its before value,
+  the request is stale. So is one Iglu now refuses (the refusal is in
+  `details.refusal`) and one whose author is no longer active. A stale request can be
+  rejected or withdrawn, not approved.
+- **Never the author, never the beneficiary.** The author cannot approve or reject;
+  nobody approves a role assignment naming themselves (§4.1).
+- **Bootstrap mode** counts the people who can approve now (`roles.Holders`, so an
+  eligible approver counts while activated). It ends for good, recorded in
+  `change_approval_state`, the first time two can. Changes in bootstrap mode, or with
+  `admins.require_four_eyes` off, apply at once and are stored as applied requests
+  with that mode, which 7c's retrospective review reads.
+- **New settings** in Admins & roles (so four-eyes themselves): `admins.require_four_eyes`
+  (seed `REQUIRE_FOUR_EYES`, default true; read failing closed),
+  `admins.change_request_expiry_days` (7) and
+  `admins.membership_changes_need_approval` (false).
+- **Expiry** is a 15-minute worker that marks pending requests past their time expired
+  and tells their authors. Deciding one also checks the time.
+- **Who sees requests:** `policies.read` everywhere shows every request; anyone else
+  with an admin screen sees their own. Withdrawing is the author's.
+- **Account merge** moves a merged person's requests to the account kept.
+- **Browser tests start the server with `REQUIRE_FOUR_EYES=false`** until the screens
+  arrive (7e), since they exercise direct editing.
+
 ## D-301: counters and histograms (§19.2)
 
 - **Counted where it happens, in process-wide collectors** (`internal/metrics/events.go`).
@@ -4666,6 +4715,87 @@ has some forty admin operations in scope, each with its own validation and refus
   come with 26c2 and 26d. Quarantine, legal hold, support access and site or tunnel
   actions come with rows 14, P2 §12.14 and 24.
 - **The drawer's e2e test plays back its data**, for the reason in D-310.
+
+## D-313: live log sources (§19.5)
+
+- **The platform log is a ring in the server's memory** (50,000 lines, as §19.5 says),
+  filled by teeing the server's slog JSON output. A worker copies new lines to
+  `platform_logs` every 5 seconds and deletes rows older than 7 days once an hour. Lines
+  pushed out of the ring before a copy (more than 50,000 in 5 seconds) are lost.
+  shortcut: the live tail reads this server's ring only; P1 runs one server, so when
+  server HA arrives the tail must read the table or a shared stream.
+- **Log topics need a global grant**: `logs:platform` needs `ops.logs.read` and
+  `logs:audit` needs `audit.read`, both unscoped, because these logs are not about one
+  group. A refused topic gets one `error` message; the rest of the connection carries on.
+- **Tails start at the moment of subscribing**; older lines come from the history
+  endpoints (`/api/admin/logs/platform`, `/api/admin/logs/audit`), newest first. Each
+  tick sends at most 400 lines per topic and counts the rest as skipped, so a burst
+  cannot stall the console.
+- **Audit lines leave out the IP address and user agent**: the console shows what
+  happened; the audit page with `audit.read` already shows the full event.
+- **The level filter is a minimum** (WARN means WARN and ERROR) and search is a
+  case-insensitive substring of the message, escaped for `LIKE`.
+- Egress (≤200 lines/s), provisioning and the viewer's controls come in 26d2 and 26d3.
+
+## D-314: the live console's log viewer (§19.5)
+
+- **Logs is a section of the Live page**, below the igloos, rather than a tab: the
+  console has one view, and a section keeps the igloos and logs on screen together. The
+  drawer's Logs tab comes with workspace logs (26e).
+- **Sources are offered from the session's organisation-wide permissions** (`/api/me`),
+  matching the server's global-only rule (D-313); the server still refuses a topic the
+  role does not grant, and the viewer says so.
+- **The viewer keeps 2,000 lines** in the browser. Older lines are read on request
+  (Load older, Jump to), so the page stays light while following all day.
+- **Pause holds lines instead of dropping them**, and Follow after a jump reloads the
+  newest page, since lines between the jump and now are not in the buffer.
+- **Copy and download give JSON lines of what is shown** (filters applied), each object
+  as Iglu wrote it plus its source. Only `audit.export` holders see the buttons; the
+  lines were already readable on screen, so there is no server-side export to audit.
+- **When the page polls** (no WebSocket or stream), the viewer reads the newest page
+  every 5 seconds instead of following.
+- **The e2e test plays back lines and permissions**: no mock person holds
+  `ops.live.view`, `audit.read` and `audit.export` together. A second test follows the
+  real server's platform log as Harry.
+
+## D-315: egress and provisioning log sources (§19.5)
+
+- **Egress decisions are sampled where they are written**: one limiter (200 a second,
+  bursts of 200) in front of a 10,000-line memory ring of its own, so every console sees
+  the same lines and a flood of refusals costs nothing past the limit. Lines over the
+  limit are not kept anywhere for the console; refusals are still audited one by one
+  (D-155, `egress.deny`) and counted in `iglu_egress_requests_total`.
+- **Egress lines are not saved to a table**: §19.5 gives the table to platform lines
+  only. Older egress lines come from the ring, by line number or by time.
+- **Provisioning is the platform log filtered to `provision.*` events**, not a store of
+  its own: each step now logs its start (`provision.step_started`, with the step's
+  description) and finish (`provision.step_done`, with its duration), and failures
+  already log `provision.failed`. History reads the platform ring and table with an
+  event prefix (`event=provision.`), so the 7 days apply.
+- **Per-igloo egress** (§19.5 "per igloo or all") is a search on the igloo's id for
+  now; the drawer's Logs tab (26e) will filter to its igloo.
+- The generated server does not check query patterns or lengths, so the log endpoints
+  check the search (200 characters) and event (64, `[a-z0-9_.]`) themselves.
+
+## D-316: the agent's log stream (§19.5, §12.3)
+
+- **`GET /logs/stream` runs `journalctl --no-pager --output=json --unit=<unit>.service`**
+  with `--since=@<epoch seconds>` or `--lines=200`, and `--follow` when asked. The flags
+  and the JSON form (MESSAGE as a string, a byte array when not printable UTF-8, null
+  when over 4,096 bytes; `__REALTIME_TIMESTAMP` in microseconds) were checked against
+  journalctl(1) and systemd's Journal JSON Format. Iglu never names a flag; the agent
+  builds them.
+- **Units are one fixed list** (`agentapi.LogUnit`): `iglu-agent`, `code-server`,
+  `iglu-static`, `iglu-site-<name>` and `iglu-job-<name>`, names in `[a-z0-9-]`, so no
+  glob or other unit can be asked for. Both sides share the pattern.
+- **Levels come from syslog priorities**: 0-3 ERROR, 4 WARN, 5-6 INFO, 7 DEBUG.
+- **Masking happens in the igloo**: every value in the secrets file (re-read per stream,
+  so a new secret is masked at once; values under 4 characters are left, as masking
+  them would hide ordinary words), then JWTs, AWS access key IDs, `password=`/`pwd=`
+  values and a URL's `user:password@`. Messages are cut at 16 KiB.
+- **Lines that are not JSON, or carry several messages, are skipped** rather than shown
+  half-read.
+- The relay, the reason per session, the audit and the owner's notice come in 26e2.
 
 ## D-400: template versions, slices and the status API (§12.7)
 

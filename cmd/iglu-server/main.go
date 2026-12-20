@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -28,6 +29,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/entra"
@@ -44,6 +46,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
+	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/reminders"
@@ -372,17 +375,26 @@ func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor) 
 }
 
 func main() {
-	slog.SetDefault(api.NewLogger(os.Stdout))
+	// The live console's Platform source reads the newest lines from here (spec §19.5).
+	ring := platformlog.New(platformlog.Size)
+	slog.SetDefault(api.NewLogger(io.MultiWriter(os.Stdout, ring)))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := run(ctx); err != nil {
+	if err := run(ctx, ring); err != nil {
 		slog.Error("server stopped", "event", "server.stopped", "error", err.Error())
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context) error {
+// The live console's Egress source keeps this many lines, written at most
+// egressLogRate a second (spec §19.5).
+const (
+	egressLogLines = 10_000
+	egressLogRate  = 200
+)
+
+func run(ctx context.Context, ring *platformlog.Ring) error {
 	cfg, problems := loadConfig(os.Getenv)
 	if len(problems) > 0 {
 		return fmt.Errorf("configuration problems: %s", strings.Join(problems, "; "))
@@ -439,6 +451,10 @@ func run(ctx context.Context) error {
 	// Every background worker beats here, for /readyz and System status (spec §19.1).
 	monitor := workers.New()
 	go monitor.Every(ctx, "settings", settingsReload, nil, config.Load)
+	platformLogs := platformlog.NewArchive(ring, pool)
+	// The egress proxy's decisions, for the live console only (spec §19.5).
+	egressLogs := platformlog.New(egressLogLines)
+	go monitor.Every(ctx, "platform-logs", 5*time.Second, nil, platformLogs.Flush)
 	pve, err := connectProxmox(ctx, cfg.mock, cfg.pveTokenSecret, config.Decode)
 	if err != nil {
 		return err
@@ -499,6 +515,30 @@ func run(ctx context.Context) error {
 	// Timed notices: roles and grants about to end, requests owners left (spec §22).
 	go monitor.Every(ctx, "reminders", 15*time.Minute, nil, reminders.New(pool, notices, access).Once)
 	go monitor.Every(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx, cfg.auditRetention) })
+	// Change approval (spec §13.1): four-eyes unless switched off, bootstrap
+	// mode until two people can approve, and requests that expire unanswered.
+	changeRequests := changes.New(pool)
+	changeRequests.RequireFourEyes = func() bool {
+		on := true // fail closed: unreadable means a second person is needed
+		if err := config.Decode("admins.require_four_eyes", &on); err != nil {
+			slog.Error("cannot read a setting; requiring approval", "event", "settings.read_failed", "key", "admins.require_four_eyes", "error", err.Error())
+			return true
+		}
+		return on
+	}
+	changeRequests.ExpiryDays = func() int {
+		days := 7
+		if err := config.Decode("admins.change_request_expiry_days", &days); err != nil {
+			slog.Error("cannot read a setting; using the default", "event", "settings.read_failed", "key", "admins.change_request_expiry_days", "error", err.Error())
+			return 7
+		}
+		return days
+	}
+	changeRequests.Approvers = func(ctx context.Context) (int, error) {
+		holders, err := access.Holders(ctx, "changes.approve")
+		return len(holders), err
+	}
+	go monitor.Every(ctx, "change-expiry", 15*time.Minute, nil, expireChanges(changeRequests, notices))
 	var iglooRecords *igloos.Service
 	var liveConsole *live.Sampler
 	// startIgloos starts the igloo workers once the service is complete
@@ -556,6 +596,7 @@ func run(ctx context.Context) error {
 		}
 		usage := &egress.Usage{}
 		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents), Denied: egress.AuditDenied(auditLog), Usage: usage,
+			Decided:  egress.DecisionLog(api.NewLogger(egressLogs), egressLogRate),
 			MaxConns: cfg.egressMaxConns, BytesPerSecond: cfg.egressBytesPerSecond}
 		flushUsage := usage.Flush(egress.WriteUsage(store.New(pool)))
 		go func() {
@@ -755,11 +796,14 @@ func run(ctx context.Context) error {
 		SecretsCatalog: secrets.NewCatalog(pool),
 		Profiles:       packages.NewProfiles(pool),
 		Overrides:      overrides.New(pool),
+		Changes:        changeRequests,
 		AccessRequests: requests,
 		Audit:          auditLog,
 		Igloos:         iglooRecords,
 		Source:         repos,
 		Notify:         notices,
+		PlatformLogs:   platformLogs,
+		EgressLogs:     egressLogs,
 		Entitlements:   ents,
 		StepUpWindow:   func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
 		Providers:      providers,
@@ -899,4 +943,26 @@ func serve(ctx context.Context, ln net.Listener, handler http.Handler) error {
 		return err
 	}
 	return nil
+}
+
+// expireChanges marks the change requests nobody decided in time as expired
+// and tells their authors (spec §13.1).
+func expireChanges(c *changes.Service, notices *notify.Service) func(context.Context) error {
+	return func(ctx context.Context) error {
+		expired, err := c.Expire(ctx)
+		if err != nil {
+			return err
+		}
+		for _, r := range expired {
+			if r.AuthorID == "" {
+				continue
+			}
+			if _, err := notices.Send(ctx, []string{r.AuthorID}, notify.Notice{Kind: notify.ChangeRequestDecided,
+				Title: "Your change request expired", Body: "Nobody approved it in time, so nothing was applied. Propose it again if it is still needed.",
+				Link: "/admin/changes", Severity: "warning"}); err != nil {
+				slog.ErrorContext(ctx, "notice not sent", "event", "changes.expiry_notice_failed", "kind", notify.ChangeRequestDecided, "error", err.Error())
+			}
+		}
+		return nil
+	}
 }
