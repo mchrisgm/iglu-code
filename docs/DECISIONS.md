@@ -6490,3 +6490,23 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   log adds `source: editor` to every event the request records. A user could
   send the header by hand, but it only labels their own actions.
 - **Report a problem** (§13.5) has no link until that feature exists.
+
+## D-439: The VS Code extension's build and shape (§12.20)
+
+- **Plain TypeScript, no bundler.** `tsc` compiles to `out/`, and `vsce package
+  --no-dependencies` makes the `.vsix`. The extension has no runtime dependencies,
+  only Node's `http` over the socket (`socketPath`), so nothing is bundled.
+- **The logic is testable without VS Code.** `src/view.ts` and `src/socket.ts` import no
+  `vscode`, and `node --test` covers them, including a real Unix-socket server. The
+  `vscode` glue in `src/extension.ts` is thin. `make test` runs the tests, and
+  `make audit` audits the extension's npm tree. `minimatch` is overridden to 11.0.19
+  because `@vscode/vsce` 4.1.1 pins a version with advisories GHSA-g3hv-75wg-m249
+  and GHSA-c859-jr93-m5j4. The override is a dev dependency of packaging only.
+- **Engine** `^1.100.0` with `@types/vscode` 1.100.0. code-server 4.151.0 in the
+  templates is far newer.
+- **Polling**: the extension asks the socket every 30 seconds. That is cheap (a local
+  socket), and the idle warning has ten minutes of room.
+- **Formatter defaults** use `configurationDefaults` per language. Users and
+  workspaces can still override them. The ruff and prettier extensions themselves
+  come with the code-quality row (§12.21).
+- Not yet run inside a real code-server: that comes with the template build (22f).

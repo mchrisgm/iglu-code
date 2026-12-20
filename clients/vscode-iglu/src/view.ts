@@ -1,0 +1,85 @@
+import type { EditorInfo } from './info'
+
+/** How long before an idle stop the editor warns, as Iglu's notice does (spec §12.20). */
+export const warnBefore = 10 * 60_000
+
+/** One row of an Iglu panel. `context` names what the row's inline actions are. */
+export type Row = { label: string; description?: string; tooltip?: string; command?: { id: string; args?: unknown[] }; context?: string; icon?: string }
+
+const appNames: Record<string, string> = { vscode: 'VS Code', jupyterlab: 'JupyterLab', rstudio: 'RStudio', terminal: 'Terminal' }
+
+/** Minutes until the idle stop, rounded up; undefined when idle stop is off. */
+export function idleMinutes(info: EditorInfo, now: number): number | undefined {
+  if (!info.idle_stop_at) return undefined
+  return Math.max(0, Math.ceil((Date.parse(info.idle_stop_at) - now) / 60_000))
+}
+
+/** "risk-model · idle stop in 25 min" for the status bar. */
+export function statusText(info: EditorInfo, now: number): string {
+  const mins = idleMinutes(info, now)
+  return mins === undefined ? info.name : `${info.name} · idle stop in ${mins} min`
+}
+
+/** Whether to warn now about the idle stop: inside the last ten minutes, once per stop time. */
+export function shouldWarn(info: EditorInfo, now: number, warnedFor: string | undefined): boolean {
+  if (!info.idle_stop_at || info.idle_stop_at === warnedFor) return false
+  const left = Date.parse(info.idle_stop_at) - now
+  return left > 0 && left <= warnBefore
+}
+
+const size = (i: EditorInfo) => `${i.cores} cores · ${Math.round(i.memory_mb / 1024)} GB memory · ${i.disk_gb} GB disk`
+
+/** The Igloo panel: apps, size, template version and update, and the links into Iglu. */
+export function iglooRows(info: EditorInfo): Row[] {
+  return [
+    { label: 'Apps', description: info.apps.map((a) => appNames[a] ?? a).join(', '), icon: 'window' },
+    { label: 'Size', description: size(info), icon: 'server' },
+    {
+      label: 'Template',
+      description: `${info.template} ${info.template_version}` + (info.template_update ? ` · ${info.template_update} available` : ''),
+      tooltip: info.template_update ? `A newer version, ${info.template_update}, is available. Move to it from the igloo in Iglu.` : undefined,
+      icon: info.template_update ? 'arrow-circle-up' : 'package',
+    },
+    { label: 'Finish…', tooltip: 'Save the igloo and stop it, in Iglu', command: { id: 'iglu.finish' }, icon: 'check' },
+    { label: 'Settings', tooltip: 'Change the igloo’s settings, in Iglu', command: { id: 'iglu.settings' }, icon: 'settings-gear' },
+    { label: 'Save points', tooltip: 'See and use the igloo’s save points, in Iglu', command: { id: 'iglu.savePoints' }, icon: 'history' },
+  ]
+}
+
+/** The Data panel: each attached source with its environment, mode and status. */
+export function dataRows(info: EditorInfo): Row[] {
+  if (info.sources.length === 0) return [{ label: 'No data sources are attached to this igloo.' }]
+  return info.sources.map((s, i) => ({
+    label: s.name,
+    description: `${s.environment} · ${s.mode} · ${s.status}`,
+    tooltip: `${s.kind}. Environment variables: ${s.env_vars.join(', ') || 'none'}`,
+    context: 'iglu.source',
+    command: { id: 'iglu.copySnippet', args: [i] },
+    icon: 'database',
+  }))
+}
+
+/** The Hosting panel: detected ports, then the igloo's sites. */
+export function hostingRows(info: EditorInfo): Row[] {
+  const rows: Row[] = info.ports.map((p) => ({ label: `Port ${p.port}`, description: p.process, icon: 'plug' }))
+  rows.push(...info.sites.map((s, i) => ({ label: s.name, description: s.state, context: 'iglu.site', command: { id: 'iglu.openSite', args: [i] }, icon: 'globe' })))
+  return rows.length > 0 ? rows : [{ label: 'Nothing is listening and the igloo has no sites.' }]
+}
+
+/** The Jobs panel. */
+export function jobRows(info: EditorInfo, format: (iso: string) => string): Row[] {
+  if (info.jobs.length === 0) return [{ label: 'This igloo has no jobs.' }]
+  return info.jobs.map((j) => ({ label: j.name, description: [j.next_run && `next ${format(j.next_run)}`, j.last_result && `last: ${j.last_result}`].filter(Boolean).join(' · '), icon: 'clock' }))
+}
+
+/** The Learn panel: the walkthrough, then the owner's tutorials, required ones first. */
+export function learnRows(info: EditorInfo): Row[] {
+  const tutorials = [...info.tutorials].sort((a, b) => Number(b.required) - Number(a.required))
+  return [
+    { label: 'Get started in your igloo', command: { id: 'workbench.action.openWalkthrough', args: ['iglu.iglu#iglu.start'] }, icon: 'mortar-board' },
+    ...tutorials.map((t) => ({ label: t.title, description: [t.required && 'required', t.done && 'done'].filter(Boolean).join(' · '), icon: t.done ? 'pass' : 'circle-large-outline' })),
+  ]
+}
+
+/** Snippet languages in the order the picker offers them. */
+export const snippetLanguages = ['python', 'r', 'sql'] as const

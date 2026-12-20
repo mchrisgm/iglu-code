@@ -43,3 +43,32 @@ details of every audit event the request writes. No other value is accepted.
 The action runs in the browser under the signed-in user's own session, with
 all the normal checks, so a collaboration guest in the same container cannot
 finish or publish as the owner through the editor.
+
+## The VS Code extension
+
+`clients/vscode-iglu` is Iglu's extension for code-server. `npm run package` there
+builds `iglu.vsix`. It adds:
+
+- **Status bar**: the igloo's name and "idle stop in 25 min". Ten minutes before an
+  idle stop it warns once, with **Keep working**, which counts as use.
+- **Iglu view** in the activity bar:
+  - **Igloo**: apps, size, template version and any newer version, and Finish…,
+    Settings and Save points (deep links).
+  - **Data**: the attached sources with environment, mode and status; Copy snippet
+    (Python, R, SQL) and Copy environment variable names.
+  - **Hosting**: detected ports with their process, and the igloo's sites with Open.
+  - **Jobs**: each job's next run and last result.
+  - **Learn**: the "Get started in your igloo" walkthrough and the owner's tutorials,
+    required ones first.
+  - **Help**: keyboard shortcuts and a link to the igloo in Iglu.
+- **Commands**: "Iglu: Finish…", "Iglu: Insert data snippet", "Iglu: Keep working",
+  "Iglu: Settings", "Iglu: Save points", "Iglu: Open the igloo in Iglu".
+- **Formatters**: ruff for Python, prettier for JavaScript, TypeScript, JSON, CSS,
+  Markdown and YAML (spec §12.21), as defaults the user can change.
+
+Panels follow the editor theme and are VS Code tree views, so they work from the
+keyboard and with screen readers.
+
+Not yet in it: Test connection and Request access (data sources, §8), Name this port
+(hosting, §24), Run now (jobs), Report a problem (§13.5), and the walkthroughs for
+`iglu-data` and sites. Each comes with its feature.

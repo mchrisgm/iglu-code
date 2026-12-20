@@ -11,6 +11,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Iglu's VS Code extension (`clients/vscode-iglu`): the igloo in the status bar, an idle-stop
+  warning with Keep working, and an Iglu view with the igloo, data, hosting, jobs, learning
+  and help panels.
 - Editor deep links open Finish, Edit settings or Save points on the igloo's card, and
   the actions taken there are audited with `source: editor`.
 - The igloo agent serves a local socket for Iglu's editor extensions with the igloo's

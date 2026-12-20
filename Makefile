@@ -13,7 +13,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 TEST_DB_DEFAULT := postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable
 export IGLU_TEST_DATABASE_URL ?= $(TEST_DB_DEFAULT)
 
-.PHONY: build lint test audit generate db-up db-down web-deps web-build demo
+.PHONY: build lint test audit generate db-up db-down web-deps web-build demo clients-deps
 
 build: web-build ## Static binaries in ./bin, with the web app embedded
 	go build $(GOFLAGS_BUILD) -o bin/ ./cmd/...
@@ -33,6 +33,12 @@ web/node_modules/.package-lock.json: web/package-lock.json
 	npm --prefix web ci
 
 # The Go code embeds this build, so anything that compiles Go needs it first.
+# The editor extensions (spec §12.20) live in clients/.
+VSCODE_IGLU := clients/vscode-iglu
+clients-deps: $(VSCODE_IGLU)/node_modules/.package-lock.json
+$(VSCODE_IGLU)/node_modules/.package-lock.json: $(VSCODE_IGLU)/package-lock.json
+	npm --prefix $(VSCODE_IGLU) ci
+
 web-build: web-deps ## Compile web/ into internal/webui/dist
 	npm --prefix web run build
 
@@ -57,13 +63,15 @@ db-down: ## Stop the development Postgres and discard its data
 ifeq ($(IGLU_TEST_DATABASE_URL),$(TEST_DB_DEFAULT))
 test: db-up
 endif
-test: build ## Go tests with the race detector (which needs cgo) against real Postgres, then Vitest, then Playwright against the built server in mock mode
+test: build clients-deps ## Go tests with the race detector (which needs cgo) against real Postgres, then Vitest, then Playwright against the built server in mock mode
 	CGO_ENABLED=1 go test -race ./...
 	npm --prefix web test
 	npm --prefix web run e2e
+	npm --prefix $(VSCODE_IGLU) test
 
-audit: web-deps ## Known vulnerabilities: reachable ones in Go, any in the npm tree
+audit: web-deps clients-deps ## Known vulnerabilities: reachable ones in Go, any in the npm tree
 	@# Build govulncheck with this module's Go, or it cannot load our packages.
 	GOTOOLCHAIN=$$(go env GOVERSION) go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 	npm --prefix web audit
 	npm --prefix web/apitypes audit
+	npm --prefix $(VSCODE_IGLU) audit

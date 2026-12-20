@@ -1,0 +1,74 @@
+import { strict as assert } from 'node:assert'
+import { createServer } from 'node:http'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import type { EditorInfo } from '../src/info'
+import { keepWorking, readIgloo } from '../src/socket'
+import { dataRows, hostingRows, iglooRows, learnRows, shouldWarn, statusText } from '../src/view'
+
+const now = Date.parse('2026-12-20T12:00:00Z')
+const info: EditorInfo = {
+  igloo_id: 'ig-1', name: 'risk-model', template: 'python-data', template_version: '2026.12.1', template_update: '2026.12.2',
+  apps: ['jupyterlab', 'vscode'], cores: 2, memory_mb: 4096, disk_gb: 20, idle_stop_at: '2026-12-20T12:25:00Z',
+  links: { igloo: 'https://iglu.example/igloos/ig-1?source=editor', finish: 'f', settings: 's', save_points: 'p' },
+  sources: [], ports: [], sites: [], jobs: [], tutorials: [],
+}
+
+test('the status bar names the igloo and the idle stop', () => {
+  assert.equal(statusText(info, now), 'risk-model · idle stop in 25 min')
+  assert.equal(statusText({ ...info, idle_stop_at: undefined }, now), 'risk-model')
+})
+
+test('the idle warning comes in the last ten minutes, once per stop time', () => {
+  assert.equal(shouldWarn(info, now, undefined), false)
+  const soon = now + 16 * 60_000
+  assert.equal(shouldWarn(info, soon, undefined), true)
+  assert.equal(shouldWarn(info, soon, info.idle_stop_at), false)
+  assert.equal(shouldWarn(info, Date.parse(info.idle_stop_at!) + 1, undefined), false)
+})
+
+test('the igloo panel shows apps, size and the update, and links into Iglu', () => {
+  const rows = iglooRows(info)
+  assert.equal(rows[0].description, 'JupyterLab, VS Code')
+  assert.equal(rows[1].description, '2 cores · 4 GB memory · 20 GB disk')
+  assert.equal(rows[2].description, 'python-data 2026.12.1 · 2026.12.2 available')
+  assert.deepEqual(rows.filter((r) => r.command).map((r) => r.command!.id), ['iglu.finish', 'iglu.settings', 'iglu.savePoints'])
+})
+
+test('empty panels say so, and sources carry their actions', () => {
+  assert.equal(dataRows(info)[0].label, 'No data sources are attached to this igloo.')
+  assert.equal(hostingRows(info)[0].label, 'Nothing is listening and the igloo has no sites.')
+  const withSource = { ...info, sources: [{ name: 'demo', kind: 'postgres', environment: 'dev', mode: 'read', status: 'ok', env_vars: ['DEMO_URL'], snippets: { sql: 'select 1' } }] }
+  assert.deepEqual(dataRows(withSource)[0], {
+    label: 'demo', description: 'dev · read · ok', tooltip: 'postgres. Environment variables: DEMO_URL', context: 'iglu.source', command: { id: 'iglu.copySnippet', args: [0] }, icon: 'database',
+  })
+  const tutorials = learnRows({ ...info, tutorials: [{ id: 'a', title: 'Optional', required: false, done: true }, { id: 'b', title: 'Required', required: true, done: false }] })
+  assert.deepEqual(tutorials.map((r) => r.label), ['Get started in your igloo', 'Required', 'Optional'])
+})
+
+test('the socket client reads the igloo and keeps it working', async () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'iglu-')), 'agent.sock')
+  let ready = false
+  let kept = 0
+  const server = createServer((req, res) => {
+    if (req.method === 'GET' && req.url === '/v1/igloo') {
+      res.writeHead(ready ? 200 : 503, { 'Content-Type': 'application/json' }).end(ready ? JSON.stringify(info) : '{"error":"not_ready"}')
+    } else if (req.method === 'POST' && req.url === '/v1/keep-working') {
+      kept++
+      res.writeHead(204).end()
+    } else res.writeHead(404).end()
+  })
+  await new Promise<void>((resolve) => server.listen(path, resolve))
+  try {
+    assert.equal(await readIgloo(path), undefined)
+    ready = true
+    assert.equal((await readIgloo(path))?.name, 'risk-model')
+    await keepWorking(path)
+    assert.equal(kept, 1)
+    await assert.rejects(readIgloo(join(tmpdir(), 'no-such-agent.sock')))
+  } finally {
+    server.close()
+  }
+})
