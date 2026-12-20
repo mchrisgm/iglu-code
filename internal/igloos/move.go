@@ -2,8 +2,10 @@ package igloos
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -12,6 +14,10 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
+
+// movable are the statuses an igloo may move from: running, or stopped with
+// its container in place.
+var movable = []string{"running", "stopped", "saved"}
 
 // gb is a gigabyte, as the igloos.migrate_max_gb cap counts.
 const gb = 1 << 30
@@ -22,11 +28,10 @@ const MoveTimeout = 2 * time.Hour
 
 // MoveCheck says whether a person may move an igloo to its template's newer
 // version (spec §12.7 "Move to new template") and returns it: only the
-// owner may, only from a running igloo (its agent sends the work folder),
-// only when a newer version exists, and only when the work folder fits
-// igloos.migrate_max_gb. Nothing changes.
-// shortcut: a stopped igloo must be started first, which a blocked igloo
-// past its grace period cannot be; moving one that is stopped is STATUS row 13g3.
+// owner may, only from a running, stopped or saved igloo, only when a newer
+// version exists, and only when the work folder fits igloos.migrate_max_gb.
+// A stopped igloo's folder is measured when the copy starts, since its agent
+// is not up. Nothing changes.
 func (s *Service) MoveCheck(ctx context.Context, id, user string) (Igloo, error) {
 	ig, err := s.Get(ctx, id)
 	if err != nil {
@@ -35,7 +40,7 @@ func (s *Service) MoveCheck(ctx context.Context, id, user string) (Igloo, error)
 	if ig.OwnerID.String() != user {
 		return Igloo{}, &Refusal{"owner_only", "Only the igloo's owner can move it: the new igloo is theirs."}
 	}
-	if ig.Status != "running" {
+	if !slices.Contains(movable, ig.Status) {
 		return Igloo{}, &Busy{Status: ig.Status}
 	}
 	notes, err := s.TemplateNotes(ctx)
@@ -44,6 +49,9 @@ func (s *Service) MoveCheck(ctx context.Context, id, user string) (Igloo, error)
 	}
 	if notes(ig.TemplateID, ig.TemplateVersion).Update == "" {
 		return Igloo{}, &Refusal{"no_update", ig.Name + " already uses the newest version of its template."}
+	}
+	if ig.Status != "running" {
+		return ig, nil
 	}
 	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
 	if err != nil {
@@ -97,11 +105,25 @@ func (s *Service) moveWork(ctx context.Context, id, owner pgtype.UUID, name stri
 	return err
 }
 
-func (s *Service) copyWork(ctx context.Context, old Igloo, to Agent, detail func(string) error) (agentapi.Restored, error) {
+func (s *Service) copyWork(ctx context.Context, old Igloo, to Agent, detail func(string) error) (_ agentapi.Restored, err error) {
 	ctx, cancel := context.WithTimeout(ctx, MoveTimeout)
 	defer cancel()
-	if old.Status != "running" {
-		return agentapi.Restored{}, fmt.Errorf("%s is %s, not running", old.Name, old.Status)
+	switch old.Status {
+	case "running":
+	case "stopped", "saved":
+		// Its container runs only for the copy, even when a rule keeps the
+		// igloo stopped (a template blocked past its grace period): nothing in
+		// it is opened to anyone, and it is stopped again after.
+		if err := s.wake(ctx, old); err != nil {
+			return agentapi.Restored{}, err
+		}
+		defer func() {
+			if serr := s.sleep(context.WithoutCancel(ctx), old); serr != nil && err == nil {
+				err = serr
+			}
+		}()
+	default:
+		return agentapi.Restored{}, fmt.Errorf("%s is %s, so its work folder cannot be read", old.Name, old.Status)
 	}
 	from, err := s.agent(old.ID, old.Ip, old.AgentCertFingerprint, old.AgentControlSealed)
 	if err != nil {
@@ -113,9 +135,52 @@ func (s *Service) copyWork(ctx context.Context, old Igloo, to Agent, detail func
 	}
 	defer func() { _ = tarball.Close() }()
 	if limit := s.days("igloos.migrate_max_gb"); size > int64(limit)*gb {
-		return agentapi.Restored{}, fmt.Errorf("the work folder now holds %s, over the %d GB a move carries", amount(size), limit)
+		return agentapi.Restored{}, fmt.Errorf("the work folder holds %s, over the %d GB a move carries", amount(size), limit)
 	}
 	return to.RestoreWork(ctx, &progress{r: tarball, total: size, detail: detail, every: 2 * time.Second})
+}
+
+// wake starts a stopped igloo's container for a move's copy. The igloo shows
+// starting meanwhile, which also keeps every other action off it.
+func (s *Service) wake(ctx context.Context, ig Igloo) error {
+	q := store.New(s.pool)
+	n, err := q.MoveIglooStatus(ctx, store.MoveIglooStatusParams{ID: ig.ID, Status: "starting", Detail: "Starting to copy its work folder", ExpectedStatus: ig.Status})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("%s changed status, so its work folder was not read", ig.Name)
+	}
+	if err := s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) }); err != nil {
+		return errors.Join(fmt.Errorf("%s did not start: %w", ig.Name, err), s.settle(ctx, ig, "starting"))
+	}
+	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+	if err == nil {
+		err = s.awaitAgent(ctx, ig.ID, agent)
+	}
+	if err != nil {
+		return errors.Join(fmt.Errorf("%s's agent did not answer: %w", ig.Name, err), s.sleep(ctx, ig))
+	}
+	return q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: ig.ID, Status: "starting", Detail: "Sending its work folder"})
+}
+
+// sleep stops the container wake started and puts the igloo back as it was.
+func (s *Service) sleep(ctx context.Context, ig Igloo) error {
+	q := store.New(s.pool)
+	if _, err := q.MoveIglooStatus(ctx, store.MoveIglooStatusParams{ID: ig.ID, Status: "stopping", Detail: "Shutting down", ExpectedStatus: "starting"}); err != nil {
+		return err
+	}
+	if err := s.stopWork(ctx, ig); err != nil {
+		_, merr := q.MarkIglooError(ctx, store.MarkIglooErrorParams{ID: ig.ID, Error: err.Error(), ExpectedStatus: "stopping"})
+		return errors.Join(err, merr)
+	}
+	return s.settle(ctx, ig, "stopping")
+}
+
+// settle puts the igloo back in the status it had before wake.
+func (s *Service) settle(ctx context.Context, ig Igloo, from string) error {
+	_, err := store.New(s.pool).MoveIglooStatus(ctx, store.MoveIglooStatusParams{ID: ig.ID, Status: ig.Status, ExpectedStatus: from})
+	return err
 }
 
 // progress tells detail how far a copy has got, at most once per every.

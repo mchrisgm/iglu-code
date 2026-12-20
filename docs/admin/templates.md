@@ -88,8 +88,8 @@ template's next build carries the updates for new igloos.
 
 ## Move to new template
 
-A running igloo whose template has a newer current version shows **Move to new
-version**. Its owner names the new igloo (the old name with `-2` is suggested), and
+A running, stopped or saved igloo whose template has a newer current version shows
+**Move to new version**. Its owner names the new igloo (the old name with `-2` is suggested), and
 Iglu makes it from the newer version with the same description, settings and
 repository list, checked against what the owner may have now. When the new igloo is
 first configured, Iglu copies `/home/dev/work` from the old igloo into it, as a tar
@@ -104,8 +104,11 @@ usual typed-name confirmation; Iglu never deletes it on its own. If the copy fai
 the new igloo is running and empty, the old one is untouched, and the owner is told
 why.
 
-Only the owner can move an igloo, and only while it runs. Moving a stopped igloo is
-not there yet (STATUS row 13g3).
+Only the owner can move an igloo. A stopped or saved one moves too, including one
+whose template version is blocked past its grace period and so cannot start: Iglu
+starts its container only for the copy (it shows "Starting"), with nothing opened to
+anyone, and stops it again after. A stopped igloo's folder is measured when the copy
+starts, so one over the cap gives a new, empty igloo and a notice saying why.
 
 ## Current, deprecated and blocked
 
@@ -113,7 +116,7 @@ not there yet (STATUS row 13g3).
 |---|---|---|
 | `current` | allowed | nothing changes |
 | `deprecated` | allowed, with a warning | nothing changes |
-| `blocked` | refused | the owner is warned, and after `igloos.blocked_template_grace_days` (default 14) the igloo is saved and stopped and cannot start until it moves to a newer version |
+| `blocked` | refused | the owner is warned, and after `igloos.blocked_template_grace_days` (default 14) the igloo is saved and stopped and cannot start; it can still move to a newer version |
 
 Set it with `PUT /api/admin/templates/{template}/versions/{version}/status` and a body
 such as `{"status": "deprecated"}`. It needs `catalog.templates.manage` and a sign-in

@@ -4484,7 +4484,7 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   so it must be up; the new igloo is the owner's, so an admin's `igloos.control`
   does not reach. A move is offered only when a newer current version exists.
   Moving a stopped igloo (including one blocked past its grace period, which cannot
-  start) is row 13g3.
+  start) is row 13g3 (D-411).
 - **The cap is checked twice.** Before anything is made (the old agent's size
   header, then the stream is closed) and again when the copy starts, since the
   folder may have grown.
@@ -4504,4 +4504,23 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **Not carried yet:** data attachments, drives and secrets (spec: "re-attached, not
   copied") do not exist yet; their features re-attach them when they arrive (§8.5,
   §11).
+
+## D-411: Move to new template from a stopped igloo (§12.7)
+
+- **Iglu starts the old container for the copy only.** A blocked igloo past its grace
+  period "cannot start until it moves to a newer version", so the move cannot ask the
+  owner to start it. The copy step starts the container itself, bypassing the start
+  rules (suspended owner aside: a suspended owner cannot sign in to ask), reads the
+  work folder through the agent and shuts the container down again, whatever the
+  copy's outcome.
+- **The old igloo shows `starting` meanwhile** ("Starting to copy its work folder",
+  then "Sending its work folder"), then `stopping`, then the status it had. Being in a
+  transitional status keeps every other action off it, and a crash part way is found
+  by recovery as for any start. Its configuration is not re-applied and its egress
+  stays shut: only Iglu talks to it.
+- **The cap is checked at the copy** for a stopped igloo, since its agent is not up
+  when the move is asked for. One over the cap gives a new, empty igloo and a notice
+  saying why; the owner can delete it.
+- **Archived igloos do not move**: their container is gone. Restoring one first is
+  the way (§12.8).
 

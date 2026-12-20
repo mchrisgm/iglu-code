@@ -114,7 +114,7 @@ export const deletable = (k: SavePoint['kind']) => k === 'save' || k === 'auto'
 /** The warning on an igloo whose template version is blocked (spec §12.7). */
 export function blockedText(until: string, now: Date): string {
   const end = new Date(until)
-  if (end <= now) return 'Its template version is blocked, so it stays stopped. Make a new igloo from a newer template.'
+  if (end <= now) return 'Its template version is blocked, so it stays stopped. Move it to a newer version.'
   const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(end)
   return `Its template version is blocked. It will be saved and stopped on ${day}. Move it to a newer version before then.`
 }

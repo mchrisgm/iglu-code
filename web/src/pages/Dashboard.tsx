@@ -229,7 +229,7 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved }: CardProps) {
             Patch now
           </Button>
         )}
-        {igloo.status === 'running' && igloo.template_update && (
+        {['running', 'stopped', 'saved'].includes(igloo.status) && igloo.template_update && (
           <Button variant="ghost" onClick={() => setMoving(true)} data-tour="igloo-move">
             Move to new version
           </Button>
@@ -353,7 +353,10 @@ function MoveIgloo({ igloo, taken, onClose, onMoved }: { igloo: Igloo; taken: st
         files outside the work folder don’t move.
       </p>
       <p>
-        Keep {igloo.name} running until the copy is done: changes you make meanwhile may be left behind. {igloo.name} stays as it is until you delete it.
+        {igloo.status === 'running'
+          ? `Keep ${igloo.name} running until the copy is done: changes you make meanwhile may be left behind.`
+          : `Iglu starts ${igloo.name} only to copy its work folder, then stops it again.`}{' '}
+        {igloo.name} stays as it is until you delete it.
       </p>
       <TextField label="Name of the new igloo" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" spellCheck={false} />
       {problem && (

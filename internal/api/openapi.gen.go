@@ -3329,7 +3329,7 @@ type ServerInterface interface {
 	// FinishIgloo Finish work - save a running igloo and stop it.
 	// (POST /api/igloos/{id}/finish)
 	FinishIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params FinishIglooParams)
-	// MoveIgloo Move a running igloo to its template's newer version.
+	// MoveIgloo Move an igloo to its template's newer version.
 	// (POST /api/igloos/{id}/move)
 	MoveIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params MoveIglooParams)
 	// OpenIgloo Open a running igloo's workspace.
@@ -16725,7 +16725,7 @@ type StrictServerInterface interface {
 	// FinishIgloo Finish work - save a running igloo and stop it.
 	// (POST /api/igloos/{id}/finish)
 	FinishIgloo(ctx context.Context, request FinishIglooRequestObject) (FinishIglooResponseObject, error)
-	// MoveIgloo Move a running igloo to its template's newer version.
+	// MoveIgloo Move an igloo to its template's newer version.
 	// (POST /api/igloos/{id}/move)
 	MoveIgloo(ctx context.Context, request MoveIglooRequestObject) (MoveIglooResponseObject, error)
 	// OpenIgloo Open a running igloo's workspace.

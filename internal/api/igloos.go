@@ -152,7 +152,7 @@ func (s *Server) moveIgloo(ctx context.Context, session identity.Session, id, na
 		return refusedAnswer(noIgloo)
 	case errors.As(err, &busy):
 		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "busy",
-			Message: "The igloo is " + busy.Status + ". Start it first: its work folder is copied from it while it runs."}})
+			Message: "The igloo is " + busy.Status + ", so it cannot move now. An igloo moves while running, stopped or saved."}})
 	case errors.As(err, &no):
 		status := http.StatusConflict
 		if no.Code == "owner_only" {

@@ -680,7 +680,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Move a running igloo to its template's newer version.
+         * Move an igloo to its template's newer version.
          * @description "Move to new template" (spec §12.7): makes a new igloo, called
          *     `name`, from the newest version of the igloo's template, with the
          *     same description, settings and repository list, and answers 202 with
@@ -690,10 +690,14 @@ export interface paths {
          *     `status_detail`. The owner gets an `igloo.moved` notice; once the
          *     copy is done the new igloo carries `moved_from`, and the old igloo is
          *     theirs to delete. A copy that fails leaves the new igloo running and
-         *     empty, and the old one as it was. Only the owner may (403). 409 when
-         *     the igloo is not running, already uses the newest version, or its
+         *     empty, and the old one as it was. A stopped or saved igloo moves too,
+         *     even one whose template is blocked past its grace period: Iglu starts
+         *     its container only for the copy (it shows `starting`) and stops it
+         *     again after. Only the owner may (403). 409 when the igloo is not
+         *     running, stopped or saved, already uses the newest version, or its
          *     work folder is over `igloos.migrate_max_gb` (checked before anything
-         *     is made), and for the refusals of creating an igloo: its settings
+         *     is made for a running igloo, and at the copy for every igloo), and
+         *     for the refusals of creating an igloo: its settings
          *     are checked against the owner's entitlements as for a new igloo
          *     (422). `Idempotency-Key` as for start.
          */

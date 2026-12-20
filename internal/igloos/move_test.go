@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -67,12 +68,20 @@ func TestMoveCheckRefusesWhatCannotMove(t *testing.T) {
 	if ig, err := f.MoveCheck(ctx, id.String(), f.owner); err != nil || ig.ID != id {
 		t.Errorf("MoveCheck = %v, %v", ig.ID, err)
 	}
+	// A stopped igloo moves too; its folder is measured at the copy.
+	d.workSize = 21 * gb
 	if _, err := f.pool.Exec(ctx, "UPDATE igloos SET status = 'stopped' WHERE id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.MoveCheck(ctx, id.String(), f.owner); err != nil {
+		t.Errorf("a stopped igloo: %v", err)
+	}
+	if _, err := f.pool.Exec(ctx, "UPDATE igloos SET status = 'archived' WHERE id = $1", id); err != nil {
 		t.Fatal(err)
 	}
 	var busy *Busy
 	if _, err := f.MoveCheck(ctx, id.String(), f.owner); !errors.As(err, &busy) {
-		t.Errorf("a stopped igloo: %v", err)
+		t.Errorf("an archived igloo: %v", err)
 	}
 }
 
@@ -105,19 +114,63 @@ func TestMoveWorkCopiesTheFolderAndTellsTheOwner(t *testing.T) {
 		t.Errorf("notice %q %q, %v", title, body, err)
 	}
 
-	// The old igloo stopped meanwhile: the new one is told, and offers no delete.
-	if _, err := f.pool.Exec(ctx, "UPDATE igloos SET status = 'stopped' WHERE id = $1", old); err != nil {
+	// The old igloo is deleting meanwhile: the new one is told, and offers no delete.
+	if _, err := f.pool.Exec(ctx, "UPDATE igloos SET status = 'deleting' WHERE id = $1", old); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.moveWork(ctx, next, owner, "next", old, d, func(string) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.events(t, next, "move.failed"); len(got) != 1 || got[0]["error"] != "enrolling is stopped, not running" {
+	if got := f.events(t, next, "move.failed"); len(got) != 1 || got[0]["error"] != "enrolling is deleting, so its work folder cannot be read" {
 		t.Errorf("move.failed events %v", got)
 	}
 	var cleared bool
 	if err := f.pool.QueryRow(ctx, "SELECT moved_from IS NULL FROM igloos WHERE id = $1", next).Scan(&cleared); err != nil || !cleared {
 		t.Errorf("moved_from cleared %v, %v", cleared, err)
+	}
+}
+
+func TestMoveWorkStartsAStoppedIglooForTheCopyOnly(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	d := &dialled{}
+	old := f.built(t, d)
+	if _, err := f.Stop(ctx, old.String(), audit.Event{Actor: audit.Actor{UserID: f.owner}}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	// Its template is blocked past the grace period, so it could not start on its own.
+	if _, err := f.pool.Exec(ctx, "UPDATE templates SET status = 'blocked', blocked_at = now() - interval '30 days'"); err != nil {
+		t.Fatal(err)
+	}
+	next := f.queue(t, "next", "2026.12.1", size(1, 2048, 10, false))
+	var owner pgtype.UUID
+	if err := owner.Scan(f.owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.moveWork(ctx, next, owner, "next", old, d, func(string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.events(t, next, "move.done"); len(got) != 1 {
+		t.Errorf("move.done events %v, failed %v", got, f.events(t, next, "move.failed"))
+	}
+	if status, reason := f.statusOf(t, old); status != "stopped" {
+		t.Errorf("the old igloo is %s (%s), want stopped again", status, reason)
+	}
+	if c, _ := f.fake.Container(f.vmidOf(t, old)); c.Status != "stopped" {
+		t.Errorf("the old container is %s", c.Status)
+	}
+
+	// Too big now: the copy is refused, and the old igloo is stopped again all the same.
+	d.workSize = 21 * gb
+	if err := f.moveWork(ctx, next, owner, "next", old, d, func(string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.events(t, next, "move.failed"); len(got) != 1 || !strings.Contains(got[0]["error"].(string), "over the 20 GB a move carries") {
+		t.Errorf("move.failed events %v", got)
+	}
+	if status, _ := f.statusOf(t, old); status != "stopped" {
+		t.Errorf("after the refused copy the old igloo is %s", status)
 	}
 }
 
@@ -141,7 +194,7 @@ func TestAMovedIglooCopiesInsteadOfCloning(t *testing.T) {
 	d := &dialled{}
 	id, _, p := f.enrolled(t, d)
 	// The fixture has one agent, so the igloo moves from itself;
-	// it is configuring, not running, so the copy fails and says so.
+	// it is configuring, so the copy fails and says so.
 	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET moved_from = id,
 		repo_refs_json = '[{"provider":"github","repo":"firm/app"}]' WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
@@ -155,7 +208,7 @@ func TestAMovedIglooCopiesInsteadOfCloning(t *testing.T) {
 	if len(d.cloned) != 0 {
 		t.Errorf("a moved igloo cloned %v", d.cloned)
 	}
-	if got := f.events(t, id, "move.failed"); len(got) != 1 || got[0]["error"] != "enrolling is configuring, not running" {
+	if got := f.events(t, id, "move.failed"); len(got) != 1 || got[0]["error"] != "enrolling is configuring, so its work folder cannot be read" {
 		t.Errorf("move.failed events %v", got)
 	}
 }

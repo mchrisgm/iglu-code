@@ -89,7 +89,7 @@ describe('blockedText', () => {
     expect(blockedText('2027-01-03T00:00:00Z', now)).toMatch(/^Its template version is blocked\. It will be saved and stopped on .*2027.*\. Move it to a newer version before then\.$/)
   })
   it('says it stays stopped once the grace period is over', () => {
-    expect(blockedText('2026-12-19T00:00:00Z', now)).toBe('Its template version is blocked, so it stays stopped. Make a new igloo from a newer template.')
+    expect(blockedText('2026-12-19T00:00:00Z', now)).toBe('Its template version is blocked, so it stays stopped. Move it to a newer version.')
   })
 })
 
