@@ -4305,6 +4305,18 @@ pushing; 5d the igloo side (`git-credential-iglu`, git's configuration, the temp
   credentials through a helper (bearer needs git 2.46; bookworm-backports has no newer
   git, checked in the archive's package list). So the answer is a user name (`iglu`,
   which Azure DevOps ignores) and the token as password, for both providers.
+- **5d, the helper asks the agent**: the agent token is root's (0600), and the
+  helper runs as `dev`, so the helper never sees it. `git-credential-iglu` (a two-line
+  script calling `iglu-agent git-credential`, so the template ships one binary) asks
+  the agent on the unix socket `/run/iglu/git.sock` (root:dev 0660); the agent reads
+  its token afresh each time (Iglu rotates it on resume) and asks the broker. Only
+  `get` does anything: git never stores or erases Iglu's credentials. A refusal is
+  printed and answered with `quit=1`, so git does not prompt for a password. Checked
+  end to end with git 2.43 `git credential fill` against the helper; git 2.39
+  ignores `password_expiry_utc`, so it simply asks again on the next operation.
+- **5d, scoped to the providers**: `credential.<url>.helper` and `useHttpPath` are set
+  for `https://github.com` and `https://dev.azure.com` only, so other hosts' prompts
+  are untouched.
 - **5a, 60 an hour**: counted in `git_credential_issues` (migration 00046), so every
   instance sees the same count. The igloo's row is locked in its own statement first,
   so the count that follows sees other instances' inserts. Rows older than an hour go

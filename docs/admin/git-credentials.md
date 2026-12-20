@@ -2,8 +2,20 @@
 
 Igloos hold no long-lived git secrets (spec §10). When git in an igloo needs to
 reach a repository, its credential helper asks Iglu, and Iglu answers with a token
-that acts as the igloo's owner, for that one request. This page grows as the
-broker lands (STATUS row 5); today it covers what Iglu checks.
+that acts as the igloo's owner, for that one request.
+
+## Inside the igloo
+
+The template sets git's credential helper to `git-credential-iglu` for
+`https://github.com` and `https://dev.azure.com` only, in `/etc/gitconfig`, with
+`credential.useHttpPath` so git names the repository it wants. The helper asks the
+Iglu agent on `/run/iglu/git.sock` (root and the `dev` group only). The agent adds
+the igloo's token, which only root can read, and asks Iglu. So `git clone`, `fetch`
+and `push` just work, and nothing a user or a program in the igloo can read would
+let them reach a repository later.
+
+When Iglu refuses, git shows the reason (for example `iglu: firm/secret is not a
+repository you may use.`) and stops, rather than asking for a password.
 
 ## What Iglu checks
 

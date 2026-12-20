@@ -68,8 +68,8 @@ fetch "https://github.com/jdx/mise/releases/download/v$MISE_VERSION/mise-v$MISE_
 chmod 0755 /usr/local/bin/mise
 # shortcut: mise is installed with no runtimes; the default runtimes come with
 # the runtime store (STATUS.md P1 row 20). The editor integrations (row 22),
-# code-quality tools (row 23), credential helper (row 5) and iglu-data
-# helpers (row 6) join this script with those rows.
+# code-quality tools (row 23) and iglu-data helpers (row 6) join this script
+# with those rows.
 
 # The non-root user, without sudo; the agent adds a sudoers entry only when
 # the igloo's features.sudo is on.
@@ -117,6 +117,20 @@ RestartSec=5
 WantedBy=multi-user.target
 UNIT
 systemctl enable iglu-agent.service code-server.service
+
+# git-credential-iglu (spec §10): git asks the agent, which asks Iglu's
+# credential broker with the igloo's token, for a short-lived credential for
+# the one repository; useHttpPath sends git's repository path along. The
+# helper is set system-wide for the two providers only.
+cat >/usr/local/bin/git-credential-iglu <<'HELPER'
+#!/bin/sh
+exec /usr/local/bin/iglu-agent git-credential "$@"
+HELPER
+chmod 0755 /usr/local/bin/git-credential-iglu
+for host in https://github.com https://dev.azure.com; do
+	git config --system "credential.$host.helper" iglu
+	git config --system "credential.$host.useHttpPath" true
+done
 
 for f in proxy packages; do
 	printf 'set -a; [ -r /etc/iglu/%s.env ] && . /etc/iglu/%s.env; set +a\n' "$f" "$f" >/etc/profile.d/iglu-$f.sh

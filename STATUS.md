@@ -416,7 +416,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 5a | The broker on the server: `POST /internal/git-credential`, its checks, 60 an hour, audit | §10 | in review |
 | 5b | GitHub tokens for the broker | §10 | |
 | 5c | The Azure DevOps write scope for pushing | §10 | |
-| 5d | `git-credential-iglu`, git's configuration and the template | §10 | |
+| 5d | `git-credential-iglu`, git's configuration and the template | §10 | in review |
 | 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) | §8 | |
 | 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | in progress (D-201) |
 | 7a | A change can run inside a caller's transaction, so it can be tried and rolled back, and applied in one piece | §13.1 | merged (#180) |
