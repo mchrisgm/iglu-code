@@ -112,3 +112,55 @@ func TestARequestIsDecidedByOwnersAndTheManagerThenGranted(t *testing.T) {
 		t.Errorf("mine %+v", mine)
 	}
 }
+
+func TestAnOwnerGrantsDirectlyOnlyWhereTheSourceAllowsIt(t *testing.T) {
+	ctx := context.Background()
+	pool, person := accessDB(t)
+	olga, rita, nemo := person("olga", ""), person("rita", ""), person("nemo", "")
+	c := NewCatalog(pool, func() []netip.Prefix { return nil })
+	src, err := c.Create(ctx, "trades-prod", Draft{Name: "Trades", Type: "postgres", Environment: "prod", Classification: "confidential",
+		Owners: []string{olga}, Config: Config{Host: "trades.db.firm.example", Database: "t"}, AuthModes: []string{"service", "user_password"}, Secrets: SecretRefs{Read: "trades-ro"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := NewAccess(pool)
+	safe := Guardrails{ProdRequiresApproval: true, ProdDenyOpenNetwork: true}
+	draft := OwnerGrantDraft{UserID: rita, Mode: "read", Days: 7, Reason: "Month-end close"}
+
+	_, err = a.Grant(ctx, olga, src, draft, safe)
+	problem(t, err, "not_allowed", "")
+	src.OwnerCanGrant = true
+	_, err = a.Grant(ctx, nemo, src, draft, safe)
+	problem(t, err, "forbidden", "")
+	self := draft
+	self.UserID = olga
+	_, err = a.Grant(ctx, olga, src, self, safe)
+	problem(t, err, "forbidden", "")
+	rw := draft
+	rw.Mode = "read_write"
+	_, err = a.Grant(ctx, olga, src, rw, safe)
+	problem(t, err, "invalid", "mode")
+	odd := draft
+	odd.AuthMode = "entra_token"
+	_, err = a.Grant(ctx, olga, src, odd, safe)
+	problem(t, err, "invalid", "auth_mode")
+	_, err = a.Grant(ctx, olga, src, OwnerGrantDraft{UserID: rita, Mode: "read", Days: 7}, safe)
+	problem(t, err, "invalid", "reason")
+
+	g, err := a.Grant(ctx, olga, src, draft, safe)
+	if err != nil || g.Rule != nil || g.AuthMode != "service" || g.ApprovedBy[0] != olga || g.ExpiresAt.Sub(g.ApprovedAt).Hours() != 7*24 {
+		t.Fatalf("grant %+v (%v)", g, err)
+	}
+	held, err := a.Holders(ctx, src)
+	if err != nil || len(held) != 1 || held[0].UserID != rita {
+		t.Fatalf("holders %+v (%v)", held, err)
+	}
+	if _, err := a.Revoke(ctx, src, g.ID, olga); err != nil {
+		t.Fatal(err)
+	}
+	_, err = a.Revoke(ctx, src, g.ID, olga)
+	problem(t, err, "not_found", "")
+	if held, _ := a.Holders(ctx, src); len(held) != 0 {
+		t.Errorf("after revoking %+v", held)
+	}
+}

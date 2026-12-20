@@ -74,3 +74,16 @@ RETURNING *;
 -- name: DataGrantsOf :many
 -- A person's grants in force.
 SELECT * FROM data_access_grants WHERE user_id = @user_id AND revoked_at IS NULL AND expires_at > now() ORDER BY approved_at;
+
+-- name: DataGrantsOn :many
+-- The grants in force on a source.
+SELECT * FROM data_access_grants WHERE source_id = @source_id AND revoked_at IS NULL AND expires_at > now() ORDER BY approved_at;
+
+-- name: RevokeDataGrant :one
+UPDATE data_access_grants SET revoked_at = now(), revoked_by = @revoked_by
+WHERE id = @id AND source_id = @source_id AND revoked_at IS NULL AND expires_at > now()
+RETURNING *;
+
+-- name: InGroup :one
+-- Whether person is in group, directly, through a group below it or a linked one.
+SELECT EXISTS (SELECT 1 FROM member_groups_of(sqlc.arg(person)::uuid) AS g WHERE g = sqlc.arg(group_id)::uuid);

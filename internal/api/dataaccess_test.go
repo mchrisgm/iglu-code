@@ -90,3 +90,77 @@ func TestADataRequestIsAskedForDecidedByTheOwnerAndShownAsAGrant(t *testing.T) {
 		t.Errorf("%d notices, want one to the owner and one to the requester", told)
 	}
 }
+
+func TestOwnersSeeWhoHasAccessGrantDirectlyAndRevoke(t *testing.T) {
+	s, pool := changeServer(t)
+	frank := signIn(t, s, "microsoft", "frank")
+	dave := signIn(t, s, "microsoft", "dave")
+	erin := signIn(t, s, "microsoft", "erin") // auditor: reads policies
+	owner := signIn(t, s, "microsoft", "carol")
+	signIn(t, s, "microsoft", "fiona")
+	for _, q := range []string{
+		`INSERT INTO settings (key, value_json) VALUES ('admins.require_four_eyes', 'false')`,
+		`WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('UAT data', 'grant',
+			'{"data.data_access": [{"source": "env:uat", "mode": "read"}]}') RETURNING id)
+		 INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`,
+	} {
+		if _, err := pool.Exec(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.settings.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	carol, daveID := userID(t, pool, "Carol Clark"), userID(t, pool, "Dave Diaz")
+	const src = `{"slug":"%s","name":"Trades %s","type":"postgres","environment":"%s","classification":"confidential","owner_can_grant":true,
+		"owners":[%q],"config":{"host":"trades.db.firm.example","database":"trades"},"auth_modes":["service"],"secrets":{"read":"trades-ro"}}`
+	for _, env := range []string{"uat", "prod"} {
+		if rec := send(s, http.MethodPost, "/api/admin/data-sources", fmt.Sprintf(src, "trades-"+env, env, env, carol), frank); rec.Code != http.StatusCreated {
+			t.Fatalf("source = %d %s", rec.Code, rec.Body)
+		}
+	}
+	expect := func(what, method, p, body string, who *http.Cookie, status int, code string) {
+		t.Helper()
+		rec := send(s, method, p, body, who)
+		if rec.Code != status || (code != "" && decode[Error](t, rec).Error != code) {
+			t.Errorf("%s: %s %s = %d %s, want %d %s", what, method, p, rec.Code, rec.Body, status, code)
+		}
+	}
+	expect("someone with no part in it", http.MethodGet, "/api/data-sources/trades-uat/access", "", dave, http.StatusNotFound, "not_found")
+	uat := decode[GetDataSourceAccess200JSONResponse](t, send(s, http.MethodGet, "/api/data-sources/trades-uat/access", "", erin))
+	if len(uat.People) < 5 || uat.People[0].Via != "rule" || uat.People[0].Rule.Policy != "UAT data" {
+		t.Fatalf("UAT: everyone through the policy %+v", uat)
+	}
+
+	grant := fmt.Sprintf(`{"user_id":%q,"mode":"read","days":5,"reason":"Quarter-end reconciliation"}`, daveID)
+	expect("a non-owner grants", http.MethodPost, "/api/data-sources/trades-prod/grants", grant, frank, http.StatusForbidden, "forbidden")
+	expect("read-write on production", http.MethodPost, "/api/data-sources/trades-prod/grants", strings.Replace(grant, `"read"`, `"read_write"`, 1), owner, http.StatusUnprocessableEntity, "invalid")
+	rec := send(s, http.MethodPost, "/api/data-sources/trades-prod/grants", grant, owner)
+	g := decode[DataGrant](t, rec)
+	if rec.Code != http.StatusCreated || g.Mode != "read" {
+		t.Fatalf("grant = %d %s", rec.Code, rec.Body)
+	}
+	prod := decode[GetDataSourceAccess200JSONResponse](t, send(s, http.MethodGet, "/api/data-sources/trades-prod/access", "", owner))
+	if len(prod.People) != 1 || prod.People[0].Via != "owner_grant" || prod.People[0].Person.Name != "Dave Diaz" || prod.People[0].ApprovedBy[0].Name != "Carol Clark" {
+		t.Fatalf("production: only the grant %+v", prod)
+	}
+	mine := decode[ListMyDataSources200JSONResponse](t, send(s, http.MethodGet, "/api/data-sources", "", dave))
+	if len(mine.Sources) != 2 || mine.Sources[0].Slug != "trades-prod" || mine.Sources[0].Grant == nil {
+		t.Fatalf("Dave's sources %+v", mine)
+	}
+
+	revoke := "/api/data-sources/trades-prod/grants/" + g.Id.String()
+	expect("dave revokes", http.MethodDelete, revoke, "", dave, http.StatusForbidden, "forbidden")
+	expect("the owner revokes", http.MethodDelete, revoke, "", owner, http.StatusNoContent, "")
+	expect("revoked twice", http.MethodDelete, revoke, "", owner, http.StatusNotFound, "not_found")
+	if prod := decode[GetDataSourceAccess200JSONResponse](t, send(s, http.MethodGet, "/api/data-sources/trades-prod/access", "", owner)); len(prod.People) != 0 {
+		t.Errorf("after revoking %+v", prod)
+	}
+	var actions string
+	if err := pool.QueryRow(t.Context(), `SELECT string_agg(action, ',' ORDER BY id) FROM audit_events WHERE action LIKE 'data_grant.%'`).Scan(&actions); err != nil {
+		t.Fatal(err)
+	}
+	if actions != "data_grant.create,data_grant.revoke" {
+		t.Errorf("audited %q", actions)
+	}
+}

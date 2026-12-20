@@ -70,3 +70,16 @@ sign-in.
 An approved request becomes a grant that ends after the days asked. It also stops
 counting as soon as no policy rule would let the person ask for it again, so
 removing a policy removes the access it gave.
+
+## Who has access, and direct grants
+
+`GET /api/data-sources/{slug}/access` lists everyone who may use a source now and
+how: through a policy rule that needs no approval, through an approved request, or
+through an owner's direct grant. Owners, the steward group and admins who read
+policies can see it.
+
+When a source has **Owners can grant directly** on, its owners can give a person
+access without a policy (`POST /api/data-sources/{slug}/grants`) for up to a year,
+with a reason that goes in the audit log. Owners cannot grant themselves access.
+Owners and data catalogue admins revoke grants with
+`DELETE /api/data-sources/{slug}/grants/{id}`.

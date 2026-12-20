@@ -5979,6 +5979,93 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/data-sources/{source}/access:
+    get:
+      operationId: getDataSourceAccess
+      summary: Who has access to a source, and how.
+      description: |
+        For the source's owners, members of its steward group, and holders of
+        `catalog.data.manage` or `policies.read` (spec §8.1). Each person who
+        may use the source now, once for each way: a policy rule that needs no
+        approval (with every limit and guardrail applied), or a grant in force
+        from an approved request or from an owner. Igloos attached and the
+        last credential issued are filled in once sources are attached and
+        brokered. 404 `not_found` for anyone else.
+      tags: [data]
+      parameters:
+        - {name: source, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: The people, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [people]
+                properties:
+                  people:
+                    type: array
+                    items: {$ref: "#/components/schemas/DataAccessHolder"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/data-sources/{source}/grants:
+    post:
+      operationId: grantDataAccess
+      summary: An owner grants a person access directly.
+      description: |
+        Only when the source allows owners to grant directly
+        (`owner_can_grant`, 409 `not_allowed` otherwise), and only by one of
+        its owners (403 `forbidden`), never to themselves. Needs a recent
+        sign-in (403 `step_up_required`). The grant stands without a policy
+        rule and ends after `days`; read-write on production follows the firm
+        guardrail.
+      tags: [data]
+      parameters:
+        - {name: source, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/DataOwnerGrantDraft"}
+      responses:
+        "201":
+          description: The grant.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DataGrant"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/data-sources/{source}/grants/{id}:
+    delete:
+      operationId: revokeDataGrant
+      summary: Revoke a grant in force.
+      description: |
+        By an owner of the source or a holder of `catalog.data.manage`, with a
+        recent sign-in. The person is told. 404 `not_found` when there is no
+        such grant in force.
+      tags: [data]
+      parameters:
+        - {name: source, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204":
+          description: Revoked.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/access-requests:
     get:
       operationId: listAccessRequestsToDecide
@@ -10811,6 +10898,30 @@ components:
         subpaths: {type: array, items: {type: string}}
         approved_at: {type: string, format: date-time}
         expires_at: {type: string, format: date-time}
+    DataAccessHolder:
+      type: object
+      required: [person, via, mode, auth_mode, approved_by, igloos]
+      properties:
+        person: {$ref: "#/components/schemas/PersonRef"}
+        via: {type: string, enum: [rule, request, owner_grant], description: "A rule needing no approval, a grant from an approved request, or a direct owner grant."}
+        mode: {type: string, enum: [read, read_write]}
+        auth_mode: {$ref: "#/components/schemas/DataAuthMode"}
+        rule: {$ref: "#/components/schemas/DataRuleOrigin"}
+        grant_id: {type: string, format: uuid}
+        approved_by: {type: array, items: {$ref: "#/components/schemas/PersonRef"}}
+        expires_at: {type: string, format: date-time}
+        igloos: {type: array, items: {type: string, format: uuid}, description: Igloos it is attached to now.}
+        last_credential_at: {type: string, format: date-time, description: When a credential for it was last issued to the person.}
+    DataOwnerGrantDraft:
+      type: object
+      required: [user_id, mode, days, reason]
+      properties:
+        user_id: {type: string, format: uuid}
+        mode: {type: string, enum: [read, read_write]}
+        auth_mode: {$ref: "#/components/schemas/DataAuthMode"}
+        subpaths: {type: array, items: {type: string}, description: "Drives only: narrower paths."}
+        days: {type: integer, minimum: 1, maximum: 365}
+        reason: {type: string, maxLength: 500, description: Kept in the audit log.}
     PersonRef:
       type: object
       required: [id, name]

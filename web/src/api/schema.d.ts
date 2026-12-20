@@ -3461,6 +3461,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/data-sources/{source}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who has access to a source, and how.
+         * @description For the source's owners, members of its steward group, and holders of
+         *     `catalog.data.manage` or `policies.read` (spec §8.1). Each person who
+         *     may use the source now, once for each way: a policy rule that needs no
+         *     approval (with every limit and guardrail applied), or a grant in force
+         *     from an approved request or from an owner. Igloos attached and the
+         *     last credential issued are filled in once sources are attached and
+         *     brokered. 404 `not_found` for anyone else.
+         */
+        get: operations["getDataSourceAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-sources/{source}/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An owner grants a person access directly.
+         * @description Only when the source allows owners to grant directly
+         *     (`owner_can_grant`, 409 `not_allowed` otherwise), and only by one of
+         *     its owners (403 `forbidden`), never to themselves. Needs a recent
+         *     sign-in (403 `step_up_required`). The grant stands without a policy
+         *     rule and ends after `days`; read-write on production follows the firm
+         *     guardrail.
+         */
+        post: operations["grantDataAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-sources/{source}/grants/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a grant in force.
+         * @description By an owner of the source or a holder of `catalog.data.manage`, with a
+         *     recent sign-in. The person is told. 404 `not_found` when there is no
+         *     such grant in force.
+         */
+        delete: operations["revokeDataGrant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/access-requests": {
         parameters: {
             query?: never;
@@ -6414,6 +6487,42 @@ export interface components {
             approved_at: string;
             /** Format: date-time */
             expires_at: string;
+        };
+        DataAccessHolder: {
+            person: components["schemas"]["PersonRef"];
+            /**
+             * @description A rule needing no approval, a grant from an approved request, or a direct owner grant.
+             * @enum {string}
+             */
+            via: "rule" | "request" | "owner_grant";
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode: components["schemas"]["DataAuthMode"];
+            rule?: components["schemas"]["DataRuleOrigin"];
+            /** Format: uuid */
+            grant_id?: string;
+            approved_by: components["schemas"]["PersonRef"][];
+            /** Format: date-time */
+            expires_at?: string;
+            /** @description Igloos it is attached to now. */
+            igloos: string[];
+            /**
+             * Format: date-time
+             * @description When a credential for it was last issued to the person.
+             */
+            last_credential_at?: string;
+        };
+        DataOwnerGrantDraft: {
+            /** Format: uuid */
+            user_id: string;
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode?: components["schemas"]["DataAuthMode"];
+            /** @description Drives only: narrower paths. */
+            subpaths?: string[];
+            days: number;
+            /** @description Kept in the audit log. */
+            reason: string;
         };
         PersonRef: {
             /** Format: uuid */
@@ -12371,6 +12480,87 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getDataSourceAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        people: components["schemas"]["DataAccessHolder"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    grantDataAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataOwnerGrantDraft"];
+            };
+        };
+        responses: {
+            /** @description The grant. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataGrant"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    revokeDataGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listAccessRequestsToDecide: {

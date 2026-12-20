@@ -435,3 +435,136 @@ func (a *Access) Names(ctx context.Context, ids []string) (map[string]string, er
 	}
 	return out, nil
 }
+
+// OwnerGrantDraft is an owner's direct grant to a person (spec §8.3).
+type OwnerGrantDraft struct {
+	UserID   string   `json:"user_id"`
+	Mode     string   `json:"mode"`
+	AuthMode string   `json:"auth_mode"` // the source's service sign-in when it allows one, else its first
+	Subpaths []string `json:"subpaths"`
+	Days     int      `json:"days"`
+	Reason   string   `json:"reason"`
+}
+
+// Grant makes owner's standalone grant on src: no policy rule stands behind
+// it, so it is allowed only where the source lets owners grant directly.
+func (a *Access) Grant(ctx context.Context, owner string, src Source, d OwnerGrantDraft, g Guardrails) (Grant, error) {
+	d.Reason = strings.TrimSpace(d.Reason)
+	switch {
+	case !src.OwnerCanGrant:
+		return Grant{}, &Problem{Code: "not_allowed", Message: "This source does not let its owners grant access directly. People ask through their policies."}
+	case !slices.Contains(src.Owners, owner):
+		return Grant{}, &Problem{Code: "forbidden", Message: "Only the source's owners grant access to it."}
+	case d.UserID == owner:
+		return Grant{}, &Problem{Code: "forbidden", Message: "Ask another owner to grant you access."}
+	case !slices.Contains([]string{"read", "read_write"}, d.Mode):
+		return Grant{}, invalid("mode", "Choose read or read-write.")
+	case d.Mode == "read_write" && src.Environment == "prod" && !g.RWOnProdAllowed:
+		return Grant{}, invalid("mode", "The firm allows only read access to production data.")
+	case d.Days < 1 || d.Days > 365:
+		return Grant{}, invalid("days", "Grant 1 to 365 days.")
+	case d.Reason == "" || len(d.Reason) > 500:
+		return Grant{}, invalid("reason", "Say why, in up to 500 characters. It is kept in the audit log.")
+	}
+	if d.AuthMode == "" {
+		d.AuthMode = src.AuthModes[0]
+		if slices.Contains(src.AuthModes, "service") {
+			d.AuthMode = "service"
+		}
+	}
+	if !slices.Contains(src.AuthModes, d.AuthMode) {
+		return Grant{}, invalid("auth_mode", "Choose one of the sign-ins the source allows: "+strings.Join(src.AuthModes, ", ")+".")
+	}
+	if p := subpathsWithin(src, src.Config.SubpathsAllowed, d.Subpaths); p != nil {
+		return Grant{}, p
+	}
+	p := store.InsertDataGrantParams{Mode: d.Mode, AuthMode: d.AuthMode, Subpaths: d.Subpaths, ApprovedBy: make([]pgtype.UUID, 1)}
+	if p.Subpaths == nil {
+		p.Subpaths = []string{}
+	}
+	if p.UserID.Scan(d.UserID) != nil {
+		return Grant{}, invalid("user_id", "Choose the person from Iglu's people.")
+	}
+	if err := errors.Join(p.SourceID.Scan(src.ID), p.ApprovedBy[0].Scan(owner)); err != nil {
+		return Grant{}, err
+	}
+	q := store.New(a.pool)
+	if active, err := q.ActiveUsersAmong(ctx, []pgtype.UUID{p.UserID}); err != nil {
+		return Grant{}, fmt.Errorf("datasources: grant: %w", err)
+	} else if len(active) == 0 {
+		return Grant{}, invalid("user_id", "Choose an active person from Iglu's people.")
+	}
+	now := time.Now()
+	p.ApprovedAt = pgtype.Timestamptz{Time: now, Valid: true}
+	p.ExpiresAt = pgtype.Timestamptz{Time: now.AddDate(0, 0, d.Days), Valid: true}
+	row, err := q.InsertDataGrant(ctx, p)
+	if err != nil {
+		return Grant{}, fmt.Errorf("datasources: grant: %w", err)
+	}
+	return grantOf(row, src.Slug)
+}
+
+// Revoke ends a grant in force on src; who may is the caller's to check.
+func (a *Access) Revoke(ctx context.Context, src Source, grantID, by string) (Grant, error) {
+	var p store.RevokeDataGrantParams
+	if p.ID.Scan(grantID) != nil {
+		return Grant{}, errNoGrant
+	}
+	if err := errors.Join(p.SourceID.Scan(src.ID), p.RevokedBy.Scan(by)); err != nil {
+		return Grant{}, err
+	}
+	row, err := store.New(a.pool).RevokeDataGrant(ctx, p)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Grant{}, errNoGrant
+	}
+	if err != nil {
+		return Grant{}, fmt.Errorf("datasources: revoke: %w", err)
+	}
+	return grantOf(row, src.Slug)
+}
+
+var errNoGrant = &Problem{Code: "not_found", Message: "There is no such grant in force."}
+
+// Holders returns the grants in force on src, whether or not a rule still
+// stands behind them: the caller checks that with Usable.
+func (a *Access) Holders(ctx context.Context, src Source) ([]Grant, error) {
+	var id pgtype.UUID
+	if err := id.Scan(src.ID); err != nil {
+		return nil, err
+	}
+	rows, err := store.New(a.pool).DataGrantsOn(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("datasources: holders: %w", err)
+	}
+	out := make([]Grant, 0, len(rows))
+	for _, r := range rows {
+		g, err := grantOf(r, src.Slug)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, g)
+	}
+	return out, nil
+}
+
+// Steward reports whether person is in src's steward group.
+func (a *Access) Steward(ctx context.Context, src Source, person string) (bool, error) {
+	var p store.InGroupParams
+	if src.Steward == "" || p.Person.Scan(person) != nil || p.GroupID.Scan(src.Steward) != nil {
+		return false, nil
+	}
+	return store.New(a.pool).InGroup(ctx, p)
+}
+
+// Active returns the ids of every active person.
+func (a *Access) Active(ctx context.Context) ([]string, error) {
+	rows, err := store.New(a.pool).ImpactPeople(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("datasources: people: %w", err)
+	}
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = r.ID.String()
+	}
+	return out, nil
+}

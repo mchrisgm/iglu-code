@@ -5726,6 +5726,16 @@ reporting and activity; 6j the admin pages.
   `/api/data-access-requests` (`mine` and `to_decide`; POST asks),
   `DELETE …/{id}` withdraws, `POST …/{id}/decision` decides. Owners and the
   manager are notified of a new request, the requester of the outcome.
+- **6d, Who has access** (`GET /api/data-sources/{source}/access`) is for the
+  source's owners, its steward group, and holders of `catalog.data.manage` or
+  `policies.read`; anyone else gets 404. It works out each active person's
+  rules with the same engine as the dialog, so restrictions and guardrails are
+  applied, and lists one row per way: a rule needing no approval, a grant from
+  a request, or an owner grant. Grants whose rule has gone are not listed.
+- **6d, owner grants** need the source's `owner_can_grant`, come from one of
+  its owners, never to themselves, need a recent sign-in, take a reason for
+  the audit log, and follow the read-write-on-production guardrail. Owners and
+  catalogue admins revoke; the person is told either way.
 
 ## D-408: Patch now (§12.7)
 

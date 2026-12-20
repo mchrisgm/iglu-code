@@ -74,6 +74,45 @@ func (q *Queries) DataGrantsOf(ctx context.Context, userID pgtype.UUID) ([]DataA
 	return items, nil
 }
 
+const dataGrantsOn = `-- name: DataGrantsOn :many
+SELECT id, user_id, source_id, mode, auth_mode, subpaths, approved_by, approved_at, expires_at, request_id, rule_ref, revoked_at, revoked_by FROM data_access_grants WHERE source_id = $1 AND revoked_at IS NULL AND expires_at > now() ORDER BY approved_at
+`
+
+// The grants in force on a source.
+func (q *Queries) DataGrantsOn(ctx context.Context, sourceID pgtype.UUID) ([]DataAccessGrant, error) {
+	rows, err := q.db.Query(ctx, dataGrantsOn, sourceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DataAccessGrant
+	for rows.Next() {
+		var i DataAccessGrant
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.SourceID,
+			&i.Mode,
+			&i.AuthMode,
+			&i.Subpaths,
+			&i.ApprovedBy,
+			&i.ApprovedAt,
+			&i.ExpiresAt,
+			&i.RequestID,
+			&i.RuleRef,
+			&i.RevokedAt,
+			&i.RevokedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const dataRequest = `-- name: DataRequest :one
 SELECT id, user_id, source_id, mode, auth_mode, subpaths, justification, days, igloo_ids, approval, manager_id, rule_ref, status, owner_decided_by, manager_decided_by, decided_at, note, created_at FROM data_access_requests WHERE id = $1
 `
@@ -384,6 +423,23 @@ func (q *Queries) DeleteDataSource(ctx context.Context, slug string) (int64, err
 	return result.RowsAffected(), nil
 }
 
+const inGroup = `-- name: InGroup :one
+SELECT EXISTS (SELECT 1 FROM member_groups_of($1::uuid) AS g WHERE g = $2::uuid)
+`
+
+type InGroupParams struct {
+	Person  pgtype.UUID
+	GroupID pgtype.UUID
+}
+
+// Whether person is in group, directly, through a group below it or a linked one.
+func (q *Queries) InGroup(ctx context.Context, arg InGroupParams) (bool, error) {
+	row := q.db.QueryRow(ctx, inGroup, arg.Person, arg.GroupID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertDataGrant = `-- name: InsertDataGrant :one
 INSERT INTO data_access_grants (user_id, source_id, mode, auth_mode, subpaths, approved_by, approved_at, expires_at, request_id, rule_ref)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -609,6 +665,39 @@ func (q *Queries) PeopleNamed(ctx context.Context, ids []pgtype.UUID) ([]PeopleN
 		return nil, err
 	}
 	return items, nil
+}
+
+const revokeDataGrant = `-- name: RevokeDataGrant :one
+UPDATE data_access_grants SET revoked_at = now(), revoked_by = $1
+WHERE id = $2 AND source_id = $3 AND revoked_at IS NULL AND expires_at > now()
+RETURNING id, user_id, source_id, mode, auth_mode, subpaths, approved_by, approved_at, expires_at, request_id, rule_ref, revoked_at, revoked_by
+`
+
+type RevokeDataGrantParams struct {
+	RevokedBy pgtype.UUID
+	ID        pgtype.UUID
+	SourceID  pgtype.UUID
+}
+
+func (q *Queries) RevokeDataGrant(ctx context.Context, arg RevokeDataGrantParams) (DataAccessGrant, error) {
+	row := q.db.QueryRow(ctx, revokeDataGrant, arg.RevokedBy, arg.ID, arg.SourceID)
+	var i DataAccessGrant
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.SourceID,
+		&i.Mode,
+		&i.AuthMode,
+		&i.Subpaths,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.ExpiresAt,
+		&i.RequestID,
+		&i.RuleRef,
+		&i.RevokedAt,
+		&i.RevokedBy,
+	)
+	return i, err
 }
 
 const updateDataSource = `-- name: UpdateDataSource :one

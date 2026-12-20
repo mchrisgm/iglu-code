@@ -396,6 +396,45 @@ func (e ChangeRequestStatus) Valid() bool {
 	}
 }
 
+// Defines values for DataAccessHolderMode.
+const (
+	DataAccessHolderModeRead      DataAccessHolderMode = "read"
+	DataAccessHolderModeReadWrite DataAccessHolderMode = "read_write"
+)
+
+// Valid indicates whether the value is a known member of the DataAccessHolderMode enum.
+func (e DataAccessHolderMode) Valid() bool {
+	switch e {
+	case DataAccessHolderModeRead:
+		return true
+	case DataAccessHolderModeReadWrite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DataAccessHolderVia.
+const (
+	DataAccessHolderViaOwnerGrant DataAccessHolderVia = "owner_grant"
+	DataAccessHolderViaRequest    DataAccessHolderVia = "request"
+	DataAccessHolderViaRule       DataAccessHolderVia = "rule"
+)
+
+// Valid indicates whether the value is a known member of the DataAccessHolderVia enum.
+func (e DataAccessHolderVia) Valid() bool {
+	switch e {
+	case DataAccessHolderViaOwnerGrant:
+		return true
+	case DataAccessHolderViaRequest:
+		return true
+	case DataAccessHolderViaRule:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DataAccessRequestApproval.
 const (
 	DataAccessRequestApprovalOwner           DataAccessRequestApproval = "owner"
@@ -612,6 +651,24 @@ func (e DataOptionRequiresApproval) Valid() bool {
 	case DataOptionRequiresApprovalOwner:
 		return true
 	case DataOptionRequiresApprovalOwnerAndManager:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DataOwnerGrantDraftMode.
+const (
+	DataOwnerGrantDraftModeRead      DataOwnerGrantDraftMode = "read"
+	DataOwnerGrantDraftModeReadWrite DataOwnerGrantDraftMode = "read_write"
+)
+
+// Valid indicates whether the value is a known member of the DataOwnerGrantDraftMode enum.
+func (e DataOwnerGrantDraftMode) Valid() bool {
+	switch e {
+	case DataOwnerGrantDraftModeRead:
+		return true
+	case DataOwnerGrantDraftModeReadWrite:
 		return true
 	default:
 		return false
@@ -3091,6 +3148,36 @@ type CloneRequest struct {
 	Shallow *bool `json:"shallow,omitempty"`
 }
 
+// DataAccessHolder defines model for DataAccessHolder.
+type DataAccessHolder struct {
+	ApprovedBy []PersonRef `json:"approved_by"`
+
+	// AuthMode How a source's connections authenticate (spec §8.2). Kerberos is not offered.
+	AuthMode  DataAuthMode        `json:"auth_mode"`
+	ExpiresAt *time.Time          `json:"expires_at,omitempty"`
+	GrantId   *openapi_types.UUID `json:"grant_id,omitempty"`
+
+	// Igloos Igloos it is attached to now.
+	Igloos []openapi_types.UUID `json:"igloos"`
+
+	// LastCredentialAt When a credential for it was last issued to the person.
+	LastCredentialAt *time.Time           `json:"last_credential_at,omitempty"`
+	Mode             DataAccessHolderMode `json:"mode"`
+	Person           PersonRef            `json:"person"`
+
+	// Rule The policy a rule came from.
+	Rule *DataRuleOrigin `json:"rule,omitempty"`
+
+	// Via A rule needing no approval, a grant from an approved request, or a direct owner grant.
+	Via DataAccessHolderVia `json:"via"`
+}
+
+// DataAccessHolderMode defines model for DataAccessHolder.Mode.
+type DataAccessHolderMode string
+
+// DataAccessHolderVia A rule needing no approval, a grant from an approved request, or a direct owner grant.
+type DataAccessHolderVia string
+
 // DataAccessRequest defines model for DataAccessRequest.
 type DataAccessRequest struct {
 	Approval DataAccessRequestApproval `json:"approval"`
@@ -3213,6 +3300,24 @@ type DataOptionMode string
 
 // DataOptionRequiresApproval defines model for DataOption.RequiresApproval.
 type DataOptionRequiresApproval string
+
+// DataOwnerGrantDraft defines model for DataOwnerGrantDraft.
+type DataOwnerGrantDraft struct {
+	// AuthMode How a source's connections authenticate (spec §8.2). Kerberos is not offered.
+	AuthMode *DataAuthMode           `json:"auth_mode,omitempty"`
+	Days     int                     `json:"days"`
+	Mode     DataOwnerGrantDraftMode `json:"mode"`
+
+	// Reason Kept in the audit log.
+	Reason string `json:"reason"`
+
+	// Subpaths Drives only: narrower paths.
+	Subpaths *[]string          `json:"subpaths,omitempty"`
+	UserId   openapi_types.UUID `json:"user_id"`
+}
+
+// DataOwnerGrantDraftMode defines model for DataOwnerGrantDraft.Mode.
+type DataOwnerGrantDraftMode string
 
 // DataRuleOrigin The policy a rule came from.
 type DataRuleOrigin struct {
@@ -7200,6 +7305,9 @@ type CreateDataAccessRequestJSONRequestBody = DataAccessRequestDraft
 // DecideDataAccessRequestJSONRequestBody defines body for DecideDataAccessRequest for application/json ContentType.
 type DecideDataAccessRequestJSONRequestBody DecideDataAccessRequestJSONBody
 
+// GrantDataAccessJSONRequestBody defines body for GrantDataAccess for application/json ContentType.
+type GrantDataAccessJSONRequestBody = DataOwnerGrantDraft
+
 // CreateIglooJSONRequestBody defines body for CreateIgloo for application/json ContentType.
 type CreateIglooJSONRequestBody = NewIgloo
 
@@ -7694,6 +7802,15 @@ type ServerInterface interface {
 	// ListMyDataSources The data sources the signed-in person may use or ask for.
 	// (GET /api/data-sources)
 	ListMyDataSources(w http.ResponseWriter, r *http.Request)
+	// GetDataSourceAccess Who has access to a source, and how.
+	// (GET /api/data-sources/{source}/access)
+	GetDataSourceAccess(w http.ResponseWriter, r *http.Request, source string)
+	// GrantDataAccess An owner grants a person access directly.
+	// (POST /api/data-sources/{source}/grants)
+	GrantDataAccess(w http.ResponseWriter, r *http.Request, source string)
+	// RevokeDataGrant Revoke a grant in force.
+	// (DELETE /api/data-sources/{source}/grants/{id})
+	RevokeDataGrant(w http.ResponseWriter, r *http.Request, source string, id openapi_types.UUID)
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(w http.ResponseWriter, r *http.Request)
@@ -13821,6 +13938,93 @@ func (siw *ServerInterfaceWrapper) ListMyDataSources(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// GetDataSourceAccess operation middleware
+func (siw *ServerInterfaceWrapper) GetDataSourceAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "source" -------------
+	var source string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "source", r.PathValue("source"), &source, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDataSourceAccess(w, r, source)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GrantDataAccess operation middleware
+func (siw *ServerInterfaceWrapper) GrantDataAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "source" -------------
+	var source string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "source", r.PathValue("source"), &source, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GrantDataAccess(w, r, source)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeDataGrant operation middleware
+func (siw *ServerInterfaceWrapper) RevokeDataGrant(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "source" -------------
+	var source string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "source", r.PathValue("source"), &source, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeDataGrant(w, r, source, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetEntitlements operation middleware
 func (siw *ServerInterfaceWrapper) GetEntitlements(w http.ResponseWriter, r *http.Request) {
 
@@ -16057,6 +16261,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/data-access-requests", wrapper.CreateDataAccessRequest)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/data-access-requests/{id}", wrapper.WithdrawDataAccessRequest)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/data-access-requests/{id}/decision", wrapper.DecideDataAccessRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/data-sources/{source}/access", wrapper.GetDataSourceAccess)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/data-sources/{source}/grants", wrapper.GrantDataAccess)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/data-sources/{source}/grants/{id}", wrapper.RevokeDataGrant)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/access-requests", wrapper.ListAccessRequestsToDecide)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/access-requests/{id}/decision", wrapper.DecideAccessRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/reviews/mine", wrapper.ListMyReviews)
@@ -27631,6 +27838,210 @@ func (response ListMyDataSources401JSONResponse) VisitListMyDataSourcesResponse(
 	return err
 }
 
+type GetDataSourceAccessRequestObject struct {
+	Source string `json:"source"`
+}
+
+type GetDataSourceAccessResponseObject interface {
+	VisitGetDataSourceAccessResponse(w http.ResponseWriter) error
+}
+
+type GetDataSourceAccess200JSONResponse struct {
+	People []DataAccessHolder `json:"people"`
+}
+
+func (response GetDataSourceAccess200JSONResponse) VisitGetDataSourceAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDataSourceAccess401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetDataSourceAccess401JSONResponse) VisitGetDataSourceAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDataSourceAccess404JSONResponse Error
+
+func (response GetDataSourceAccess404JSONResponse) VisitGetDataSourceAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrantDataAccessRequestObject struct {
+	Source string `json:"source"`
+	Body   *GrantDataAccessJSONRequestBody
+}
+
+type GrantDataAccessResponseObject interface {
+	VisitGrantDataAccessResponse(w http.ResponseWriter) error
+}
+
+type GrantDataAccess201JSONResponse DataGrant
+
+func (response GrantDataAccess201JSONResponse) VisitGrantDataAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrantDataAccess401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GrantDataAccess401JSONResponse) VisitGrantDataAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrantDataAccess403JSONResponse Error
+
+func (response GrantDataAccess403JSONResponse) VisitGrantDataAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrantDataAccess404JSONResponse Error
+
+func (response GrantDataAccess404JSONResponse) VisitGrantDataAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrantDataAccess409JSONResponse Error
+
+func (response GrantDataAccess409JSONResponse) VisitGrantDataAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrantDataAccess422JSONResponse Error
+
+func (response GrantDataAccess422JSONResponse) VisitGrantDataAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeDataGrantRequestObject struct {
+	Source string             `json:"source"`
+	Id     openapi_types.UUID `json:"id"`
+}
+
+type RevokeDataGrantResponseObject interface {
+	VisitRevokeDataGrantResponse(w http.ResponseWriter) error
+}
+
+type RevokeDataGrant204Response struct {
+}
+
+func (response RevokeDataGrant204Response) VisitRevokeDataGrantResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeDataGrant401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RevokeDataGrant401JSONResponse) VisitRevokeDataGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeDataGrant403JSONResponse Error
+
+func (response RevokeDataGrant403JSONResponse) VisitRevokeDataGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeDataGrant404JSONResponse Error
+
+func (response RevokeDataGrant404JSONResponse) VisitRevokeDataGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetEntitlementsRequestObject struct {
 }
 
@@ -32436,6 +32847,15 @@ type StrictServerInterface interface {
 	// ListMyDataSources The data sources the signed-in person may use or ask for.
 	// (GET /api/data-sources)
 	ListMyDataSources(ctx context.Context, request ListMyDataSourcesRequestObject) (ListMyDataSourcesResponseObject, error)
+	// GetDataSourceAccess Who has access to a source, and how.
+	// (GET /api/data-sources/{source}/access)
+	GetDataSourceAccess(ctx context.Context, request GetDataSourceAccessRequestObject) (GetDataSourceAccessResponseObject, error)
+	// GrantDataAccess An owner grants a person access directly.
+	// (POST /api/data-sources/{source}/grants)
+	GrantDataAccess(ctx context.Context, request GrantDataAccessRequestObject) (GrantDataAccessResponseObject, error)
+	// RevokeDataGrant Revoke a grant in force.
+	// (DELETE /api/data-sources/{source}/grants/{id})
+	RevokeDataGrant(ctx context.Context, request RevokeDataGrantRequestObject) (RevokeDataGrantResponseObject, error)
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(ctx context.Context, request GetEntitlementsRequestObject) (GetEntitlementsResponseObject, error)
@@ -36775,6 +37195,92 @@ func (sh *strictHandler) ListMyDataSources(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListMyDataSourcesResponseObject); ok {
 		if err := validResponse.VisitListMyDataSourcesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDataSourceAccess operation middleware
+func (sh *strictHandler) GetDataSourceAccess(w http.ResponseWriter, r *http.Request, source string) {
+	var request GetDataSourceAccessRequestObject
+
+	request.Source = source
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDataSourceAccess(ctx, request.(GetDataSourceAccessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDataSourceAccess")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDataSourceAccessResponseObject); ok {
+		if err := validResponse.VisitGetDataSourceAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GrantDataAccess operation middleware
+func (sh *strictHandler) GrantDataAccess(w http.ResponseWriter, r *http.Request, source string) {
+	var request GrantDataAccessRequestObject
+
+	request.Source = source
+
+	var body GrantDataAccessJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GrantDataAccess(ctx, request.(GrantDataAccessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GrantDataAccess")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GrantDataAccessResponseObject); ok {
+		if err := validResponse.VisitGrantDataAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeDataGrant operation middleware
+func (sh *strictHandler) RevokeDataGrant(w http.ResponseWriter, r *http.Request, source string, id openapi_types.UUID) {
+	var request RevokeDataGrantRequestObject
+
+	request.Source = source
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeDataGrant(ctx, request.(RevokeDataGrantRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeDataGrant")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeDataGrantResponseObject); ok {
+		if err := validResponse.VisitRevokeDataGrantResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
