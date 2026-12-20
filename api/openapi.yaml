@@ -698,9 +698,21 @@ paths:
         cookie. Anyone else, or an igloo that is not running, gets 404. 409
         `no_workspace_origin` when Iglu has neither a workspace domain nor
         path workspaces. Audited as `igloo.open`.
+
+        `app` opens one of the igloo's workspace apps (spec §12.15) on its
+        own host, `https://<short id>--<app>.<IGLU_WORKSPACE_DOMAIN>/`
+        (`jupyter`, `rstudio` or `terminal`; code-server keeps the igloo's
+        own host), with its own ticket and cookie. Without it, the igloo's
+        default app opens. 409 `no_app` when the igloo does not run it.
       tags: [igloos]
       parameters:
         - $ref: "#/components/parameters/IglooId"
+        - name: app
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [vscode, jupyterlab, rstudio, terminal]
       responses:
         "303":
           description: Go to the workspace host with the ticket.
@@ -8385,10 +8397,33 @@ components:
           type: string
           format: date-time
           description: Absent when Proxmox does not say.
+    IglooApp:
+      type: object
+      additionalProperties: false
+      required: [app, state]
+      properties:
+        app:
+          type: string
+          enum: [vscode, jupyterlab, rstudio, terminal]
+        state:
+          type: string
+          enum: [running, down, not_reported]
+        error:
+          type: string
+          description: Why it is down, in the agent's words.
     Igloo:
       type: object
-      required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings, policy_versions]
+      required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings, policy_versions, apps]
       properties:
+        apps:
+          type: array
+          description: |
+            The workspace apps the igloo runs, its default first (spec
+            §12.15), as its agent was last asked: code-server before the
+            first push. `state` is what systemd last reported in the igloo:
+            `not_reported` until the agent answers.
+          items:
+            $ref: "#/components/schemas/IglooApp"
         policy_versions:
           type: array
           description: |

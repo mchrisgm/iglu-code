@@ -509,7 +509,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 21 | Workspace apps (JupyterLab, RStudio) | §12.15 | in progress (D-432) |
 | 21a | Templates declare their apps; the igloo's apps from policy, template and `features.terminal`; the dialog offers only those | §12.15 | built on the row branch (D-432) |
 | 21b | Agent `POST /apps/apply`: each app a systemd unit as dev, health; live add and remove from Edit settings; audit | §12.15 | built on the row branch (D-433) |
-| 21c | `https://<short>--<app>.ws…/` with the ticket handshake; Open menu on the card; app sessions audited | §12.15, §20 | |
+| 21c | `https://<short>--<app>.ws…/` with the ticket handshake; Open menu on the card; app sessions audited | §12.15, §20 | built on the row branch (D-434) |
 | 21d | Per-app download and upload controls (JupyterLab ContentsManager hook and proxy blocking, RStudio `rsession.conf`) | §12.15 | |
 | 21e | Templates ship JupyterLab with collaboration, RStudio Server and ttyd; mock, docs and screenshots | §12.15 | |
 | 22 | Iglu VS Code extension and JupyterLab sidebar | §12.20 | |

@@ -6104,3 +6104,19 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   packaged root unit would make sessions run as root. Posit documents single-user mode
   (systemd `User=`, `auth-none=1`). Not yet tested in a real igloo.
 
+
+## D-434: Each workspace app has its own address (§12.15, §20)
+
+- **One host per app**: `<short>--<label>` under the workspace domain, where the label is
+  `jupyter`, `rstudio` or `terminal`. code-server keeps the plain `<short>` host, so links
+  people already have keep working. `--` cannot occur in a short id, so the split is
+  unambiguous. A separate origin per app keeps each app's cookies, storage and service
+  workers apart, which a path prefix would not.
+- **Tickets and sessions carry the app.** A ticket minted for one app is refused on
+  another app's host, and so is a session cookie; each cookie name includes the host
+  label. An unknown label, or an app the igloo does not run, answers 404.
+- **Session audit**: `igloo.app.session_start` when the ticket is exchanged,
+  `igloo.app.session_end` when the expiry sweep removes the session. Sessions removed by
+  sign-out are not logged one by one; the sign-out event covers them.
+- The download and session-tail refusals that read code-server URLs stay code-server
+  only. Per-app download controls come in 21d.

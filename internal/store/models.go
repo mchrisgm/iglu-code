@@ -649,6 +649,7 @@ type WorkspaceSession struct {
 	SessionHash []byte
 	IglooID     pgtype.UUID
 	ExpiresAt   pgtype.Timestamptz
+	App         string
 }
 
 type WorkspaceTicket struct {
@@ -658,4 +659,5 @@ type WorkspaceTicket struct {
 	IglooID     pgtype.UUID
 	AgentHash   []byte
 	ExpiresAt   pgtype.Timestamptz
+	App         string
 }

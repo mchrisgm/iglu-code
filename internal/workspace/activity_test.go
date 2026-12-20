@@ -66,7 +66,7 @@ func TestOnlyDataFramesBeyondHeartbeatsCountAsActivity(t *testing.T) {
 // enter signs session into its igloo's workspace and returns the cookie.
 func (f *fixture) enter(t *testing.T, s identity.Session, id string) *http.Cookie {
 	t.Helper()
-	link, err := f.Open(context.Background(), s, id, browser)
+	link, err := f.Open(context.Background(), s, id, browser, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func TestWebSocketMessagesMarkTheIglooActiveButHeartbeatsDoNot(t *testing.T) {
 	}))
 	defer backend.Close()
 	target, _ := url.Parse(backend.URL)
-	f.Upstream = func(ig store.Igloo) http.Handler { return proxyTo(target, ig) }
+	f.Upstream = func(ig store.Igloo, _ string) http.Handler { return proxyTo(target, ig) }
 	front := httptest.NewServer(f.Service)
 	defer front.Close()
 
@@ -231,7 +231,7 @@ func TestAnOpenWebSocketClosesWhenTheSessionEnds(t *testing.T) {
 	}))
 	defer backend.Close()
 	target, _ := url.Parse(backend.URL)
-	f.Upstream = func(ig store.Igloo) http.Handler { return proxyTo(target, ig) }
+	f.Upstream = func(ig store.Igloo, _ string) http.Handler { return proxyTo(target, ig) }
 	front := httptest.NewServer(f.Service)
 	defer front.Close()
 

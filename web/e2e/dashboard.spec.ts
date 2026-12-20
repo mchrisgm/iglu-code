@@ -23,7 +23,11 @@ test('an igloo shows as a card that can be stopped, started and deleted', async 
     const res = await fetch('/api/igloos', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'risk-model', description: 'Credit risk model', template_id: 'base', settings: { 'igloos.cores': 2, 'igloos.memory_mb': 4096, 'igloos.disk_gb': 20, 'secrets.secret_names': ['market-data'] } }),
+      body: JSON.stringify({ name: 'risk-model', description: 'Credit risk model', template_id: 'base', settings: {
+          'igloos.cores': 2, 'igloos.memory_mb': 4096, 'igloos.disk_gb': 20, 'secrets.secret_names': ['market-data'],
+          'workspace.apps': ['vscode', 'jupyterlab'], 'workspace.default_app': 'jupyterlab',
+        },
+      }),
     })
     return res.status
   })
@@ -45,12 +49,21 @@ test('an igloo shows as a card that can be stopped, started and deleted', async 
   await expect(card.getByText('Secrets refreshed. New terminals get the new values.')).toHaveRole('status')
   await shot(page, 'dashboard-refresh-secrets', project)
 
-  // Open takes the owner to the workspace, on its own address, in a new tab.
-  const [workspace] = await Promise.all([page.waitForEvent('popup'), card.getByRole('link', { name: 'Open risk-model in a new tab' }).click()])
+  // Open takes the owner to the default app, JupyterLab, on its own address, in a new tab (spec §12.15).
+  const [workspace] = await Promise.all([page.waitForEvent('popup'), card.getByRole('link', { name: 'Open risk-model in JupyterLab in a new tab' }).click()])
   await expect(workspace.getByRole('heading', { name: 'risk-model' })).toBeVisible()
-  expect(new URL(workspace.url()).pathname).toMatch(/^\/w\/[a-z2-7]{12}\/$/)
+  await expect(workspace.getByText('A real igloo shows its JupyterLab at this address.')).toBeVisible()
+  expect(new URL(workspace.url()).pathname).toMatch(/^\/w\/[a-z2-7]{12}--jupyter\/$/)
   expect((await scan(workspace)).violations).toEqual([])
   await shot(workspace, 'workspace-mock', project)
+  // The other apps are a menu away, each on its own address.
+  await card.getByText('Other apps').click()
+  await shot(page, 'dashboard-open-apps', project)
+  const [editor] = await Promise.all([page.waitForEvent('popup'), card.getByRole('link', { name: 'VS Code' }).click()])
+  await expect(editor.getByText('A real igloo shows its code-server at this address.')).toBeVisible()
+  expect(new URL(editor.url()).pathname).toMatch(/^\/w\/[a-z2-7]{12}\/$/)
+  await editor.close()
+  await card.getByText('Other apps').click()
 
   await card.getByRole('button', { name: 'Stop' }).click()
   await expect(card).toContainText('Stopped', { timeout: 20_000 })
@@ -136,7 +149,7 @@ test('an igloo on an old template version shows the update and the blocked warni
   const igloo = (name: string, extra: object) => ({
     id: name === 'pricing' ? '00000000-0000-4000-8000-000000000001' : '00000000-0000-4000-8000-000000000002', owner_id: '00000000-0000-4000-8000-000000000003',
     name, description: '', status: 'stopped', status_detail: '', error: '', template_id: 'base', template_version: '2026.11.1',
-    created_at: new Date().toISOString(), status_at: new Date().toISOString(), repos: [], settings: {}, policy_versions: [], ...extra,
+    created_at: new Date().toISOString(), status_at: new Date().toISOString(), repos: [], settings: {}, policy_versions: [], apps: [{ app: 'vscode', state: 'running', error: '' }], ...extra,
   })
   // Made-up igloos: the mock builds new ones from the current version only.
   await page.route('**/api/igloos', (route) =>
@@ -160,7 +173,7 @@ test('moving an igloo to its template’s newer version, then deleting the old o
   const ids = { pricing: '00000000-0000-4000-8000-000000000011', 'pricing-2': '00000000-0000-4000-8000-000000000012' }
   const igloo = (name: keyof typeof ids, extra: object) => ({
     id: ids[name], owner_id: '00000000-0000-4000-8000-000000000003', name, description: '', status: 'running', status_detail: '', error: '',
-    template_id: 'base', template_version: '2026.11.1', created_at: new Date().toISOString(), status_at: new Date().toISOString(), repos: [], settings: {}, policy_versions: [], ...extra,
+    template_id: 'base', template_version: '2026.11.1', created_at: new Date().toISOString(), status_at: new Date().toISOString(), repos: [], settings: {}, policy_versions: [], apps: [{ app: 'vscode', state: 'running', error: '' }], ...extra,
   })
   // Made-up igloos: the mock builds new ones from the current version only, so it has nothing to move.
   let moved = false

@@ -13,7 +13,7 @@ import (
 
 const burnWorkspaceTicket = `-- name: BurnWorkspaceTicket :one
 DELETE FROM workspace_tickets WHERE hash = $1 AND expires_at > $2
-RETURNING user_id, session_hash, igloo_id, agent_hash
+RETURNING user_id, session_hash, igloo_id, agent_hash, app
 `
 
 type BurnWorkspaceTicketParams struct {
@@ -26,6 +26,7 @@ type BurnWorkspaceTicketRow struct {
 	SessionHash []byte
 	IglooID     pgtype.UUID
 	AgentHash   []byte
+	App         string
 }
 
 // A ticket works once, before it expires (spec §20).
@@ -37,17 +38,47 @@ func (q *Queries) BurnWorkspaceTicket(ctx context.Context, arg BurnWorkspaceTick
 		&i.SessionHash,
 		&i.IglooID,
 		&i.AgentHash,
+		&i.App,
 	)
 	return i, err
 }
 
-const deleteExpiredWorkspaceSessions = `-- name: DeleteExpiredWorkspaceSessions :exec
+const deleteExpiredWorkspaceSessions = `-- name: DeleteExpiredWorkspaceSessions :many
 DELETE FROM workspace_sessions WHERE expires_at <= $1
+RETURNING user_id, igloo_id, app, expires_at
 `
 
-func (q *Queries) DeleteExpiredWorkspaceSessions(ctx context.Context, now pgtype.Timestamptz) error {
-	_, err := q.db.Exec(ctx, deleteExpiredWorkspaceSessions, now)
-	return err
+type DeleteExpiredWorkspaceSessionsRow struct {
+	UserID    pgtype.UUID
+	IglooID   pgtype.UUID
+	App       string
+	ExpiresAt pgtype.Timestamptz
+}
+
+// Ended app sessions, for the audit log (spec §12.15).
+func (q *Queries) DeleteExpiredWorkspaceSessions(ctx context.Context, now pgtype.Timestamptz) ([]DeleteExpiredWorkspaceSessionsRow, error) {
+	rows, err := q.db.Query(ctx, deleteExpiredWorkspaceSessions, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeleteExpiredWorkspaceSessionsRow
+	for rows.Next() {
+		var i DeleteExpiredWorkspaceSessionsRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.IglooID,
+			&i.App,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteExpiredWorkspaceTickets = `-- name: DeleteExpiredWorkspaceTickets :exec
@@ -111,8 +142,8 @@ func (q *Queries) IglooByShortID(ctx context.Context, shortID pgtype.Text) (Iglo
 }
 
 const insertWorkspaceSession = `-- name: InsertWorkspaceSession :exec
-INSERT INTO workspace_sessions (hash, user_id, session_hash, igloo_id, expires_at)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO workspace_sessions (hash, user_id, session_hash, igloo_id, expires_at, app)
+VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type InsertWorkspaceSessionParams struct {
@@ -121,6 +152,7 @@ type InsertWorkspaceSessionParams struct {
 	SessionHash []byte
 	IglooID     pgtype.UUID
 	ExpiresAt   pgtype.Timestamptz
+	App         string
 }
 
 func (q *Queries) InsertWorkspaceSession(ctx context.Context, arg InsertWorkspaceSessionParams) error {
@@ -130,13 +162,14 @@ func (q *Queries) InsertWorkspaceSession(ctx context.Context, arg InsertWorkspac
 		arg.SessionHash,
 		arg.IglooID,
 		arg.ExpiresAt,
+		arg.App,
 	)
 	return err
 }
 
 const insertWorkspaceTicket = `-- name: InsertWorkspaceTicket :exec
-INSERT INTO workspace_tickets (hash, user_id, session_hash, igloo_id, agent_hash, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO workspace_tickets (hash, user_id, session_hash, igloo_id, agent_hash, expires_at, app)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type InsertWorkspaceTicketParams struct {
@@ -146,6 +179,7 @@ type InsertWorkspaceTicketParams struct {
 	IglooID     pgtype.UUID
 	AgentHash   []byte
 	ExpiresAt   pgtype.Timestamptz
+	App         string
 }
 
 func (q *Queries) InsertWorkspaceTicket(ctx context.Context, arg InsertWorkspaceTicketParams) error {
@@ -156,6 +190,7 @@ func (q *Queries) InsertWorkspaceTicket(ctx context.Context, arg InsertWorkspace
 		arg.IglooID,
 		arg.AgentHash,
 		arg.ExpiresAt,
+		arg.App,
 	)
 	return err
 }
@@ -177,7 +212,7 @@ func (q *Queries) MarkIglooActive(ctx context.Context, arg MarkIglooActiveParams
 }
 
 const workspaceSession = `-- name: WorkspaceSession :one
-SELECT user_id, session_hash, igloo_id, expires_at FROM workspace_sessions WHERE hash = $1 AND expires_at > $2
+SELECT user_id, session_hash, igloo_id, expires_at, app FROM workspace_sessions WHERE hash = $1 AND expires_at > $2
 `
 
 type WorkspaceSessionParams struct {
@@ -190,6 +225,7 @@ type WorkspaceSessionRow struct {
 	SessionHash []byte
 	IglooID     pgtype.UUID
 	ExpiresAt   pgtype.Timestamptz
+	App         string
 }
 
 func (q *Queries) WorkspaceSession(ctx context.Context, arg WorkspaceSessionParams) (WorkspaceSessionRow, error) {
@@ -200,6 +236,7 @@ func (q *Queries) WorkspaceSession(ctx context.Context, arg WorkspaceSessionPara
 		&i.SessionHash,
 		&i.IglooID,
 		&i.ExpiresAt,
+		&i.App,
 	)
 	return i, err
 }

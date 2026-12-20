@@ -11,6 +11,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Each workspace app opens at its own address, from Open or the Other apps menu on the
+  igloo card. App sessions are audited when they start and end.
 - Igloos run their chosen workspace apps (code-server, JupyterLab, RStudio Server, a
   browser terminal) as services, and Edit settings adds or removes them without a restart.
 - Templates declare the workspace apps they ship. The new-igloo dialog offers only those

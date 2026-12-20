@@ -54,6 +54,26 @@ RStudio downloads and uploads follow `features.file_download` and
 `features.file_upload` and are on only when the setting is fully `on`. These settings
 cover the Files pane only.
 
+## Opening apps
+
+Each app has its own address under the workspace domain, so cookies and pages of one app
+never reach another:
+
+| App | Address |
+|---|---|
+| `vscode` | `https://<short>.<workspace domain>/` |
+| `jupyterlab` | `https://<short>--jupyter.<workspace domain>/` |
+| `rstudio` | `https://<short>--rstudio.<workspace domain>/` |
+| `terminal` | `https://<short>--terminal.<workspace domain>/` |
+
+**Open** on the igloo card opens the default app (the first in the list). **Other apps**
+lists the rest, and marks those that are not running. Both go through
+`GET /api/igloos/{id}/open?app=<app>`, which mints a one-time ticket for that app only. A
+ticket or session cookie for one app is refused on another app's address, and an address
+for an app the igloo does not run answers 404. Opening is audited as `igloo.open` with the
+app, the start of the app session as `igloo.app.session_start` and its end as
+`igloo.app.session_end`.
+
 ## Mock mode
 
 The mock `base` template ships code-server, JupyterLab, RStudio Server and the terminal.

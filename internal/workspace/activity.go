@@ -173,7 +173,10 @@ func polls(p string) bool {
 // refusal is why a workspace request is not passed on, if it is not:
 // previewed ports need hosting, and reading files through code-server needs
 // downloads to be on (spec §20).
-func (s *Service) refusal(ctx context.Context, ig store.Igloo, rest string, query url.Values) string {
+func (s *Service) refusal(ctx context.Context, ig store.Igloo, app, rest string, query url.Values) string {
+	if app != "vscode" {
+		return ""
+	}
 	p := strings.ToLower(path.Clean("/" + rest))
 	if strings.HasPrefix(p, "/proxy/") || strings.HasPrefix(p, "/absproxy/") {
 		if s.Hosting == nil || !s.Hosting(ctx, ig.OwnerID.String()) {

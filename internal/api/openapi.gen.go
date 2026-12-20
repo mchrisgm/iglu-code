@@ -615,6 +615,51 @@ func (e IglooStatus) Valid() bool {
 	}
 }
 
+// Defines values for IglooAppApp.
+const (
+	IglooAppAppJupyterlab IglooAppApp = "jupyterlab"
+	IglooAppAppRstudio    IglooAppApp = "rstudio"
+	IglooAppAppTerminal   IglooAppApp = "terminal"
+	IglooAppAppVscode     IglooAppApp = "vscode"
+)
+
+// Valid indicates whether the value is a known member of the IglooAppApp enum.
+func (e IglooAppApp) Valid() bool {
+	switch e {
+	case IglooAppAppJupyterlab:
+		return true
+	case IglooAppAppRstudio:
+		return true
+	case IglooAppAppTerminal:
+		return true
+	case IglooAppAppVscode:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IglooAppState.
+const (
+	IglooAppStateDown        IglooAppState = "down"
+	IglooAppStateNotReported IglooAppState = "not_reported"
+	IglooAppStateRunning     IglooAppState = "running"
+)
+
+// Valid indicates whether the value is a known member of the IglooAppState enum.
+func (e IglooAppState) Valid() bool {
+	switch e {
+	case IglooAppStateDown:
+		return true
+	case IglooAppStateNotReported:
+		return true
+	case IglooAppStateRunning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IglooGraphsTimeframe.
 const (
 	IglooGraphsTimeframeDay  IglooGraphsTimeframe = "day"
@@ -1226,25 +1271,25 @@ func (e StatusState) Valid() bool {
 
 // Defines values for TemplateChoiceApps.
 const (
-	Desktop    TemplateChoiceApps = "desktop"
-	Jupyterlab TemplateChoiceApps = "jupyterlab"
-	Rstudio    TemplateChoiceApps = "rstudio"
-	Terminal   TemplateChoiceApps = "terminal"
-	Vscode     TemplateChoiceApps = "vscode"
+	TemplateChoiceAppsDesktop    TemplateChoiceApps = "desktop"
+	TemplateChoiceAppsJupyterlab TemplateChoiceApps = "jupyterlab"
+	TemplateChoiceAppsRstudio    TemplateChoiceApps = "rstudio"
+	TemplateChoiceAppsTerminal   TemplateChoiceApps = "terminal"
+	TemplateChoiceAppsVscode     TemplateChoiceApps = "vscode"
 )
 
 // Valid indicates whether the value is a known member of the TemplateChoiceApps enum.
 func (e TemplateChoiceApps) Valid() bool {
 	switch e {
-	case Desktop:
+	case TemplateChoiceAppsDesktop:
 		return true
-	case Jupyterlab:
+	case TemplateChoiceAppsJupyterlab:
 		return true
-	case Rstudio:
+	case TemplateChoiceAppsRstudio:
 		return true
-	case Terminal:
+	case TemplateChoiceAppsTerminal:
 		return true
-	case Vscode:
+	case TemplateChoiceAppsVscode:
 		return true
 	default:
 		return false
@@ -2010,6 +2055,30 @@ func (e GetIglooGraphsParamsTimeframe) Valid() bool {
 	case GetIglooGraphsParamsTimeframeHour:
 		return true
 	case GetIglooGraphsParamsTimeframeWeek:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OpenIglooParamsApp.
+const (
+	OpenIglooParamsAppJupyterlab OpenIglooParamsApp = "jupyterlab"
+	OpenIglooParamsAppRstudio    OpenIglooParamsApp = "rstudio"
+	OpenIglooParamsAppTerminal   OpenIglooParamsApp = "terminal"
+	OpenIglooParamsAppVscode     OpenIglooParamsApp = "vscode"
+)
+
+// Valid indicates whether the value is a known member of the OpenIglooParamsApp enum.
+func (e OpenIglooParamsApp) Valid() bool {
+	switch e {
+	case OpenIglooParamsAppJupyterlab:
+		return true
+	case OpenIglooParamsAppRstudio:
+		return true
+	case OpenIglooParamsAppTerminal:
+		return true
+	case OpenIglooParamsAppVscode:
 		return true
 	default:
 		return false
@@ -3042,8 +3111,13 @@ type Identity struct {
 
 // Igloo defines model for Igloo.
 type Igloo struct {
-	CreatedAt   time.Time `json:"created_at"`
-	Description string    `json:"description"`
+	// Apps The workspace apps the igloo runs, its default first (spec
+	// §12.15), as its agent was last asked: code-server before the
+	// first push. `state` is what systemd last reported in the igloo:
+	// `not_reported` until the agent answers.
+	Apps        []IglooApp `json:"apps"`
+	CreatedAt   time.Time  `json:"created_at"`
+	Description string     `json:"description"`
 
 	// Error Why the igloo is in error; empty otherwise.
 	Error string             `json:"error"`
@@ -3083,6 +3157,21 @@ type Igloo struct {
 
 // IglooStatus defines model for Igloo.Status.
 type IglooStatus string
+
+// IglooApp defines model for IglooApp.
+type IglooApp struct {
+	App IglooAppApp `json:"app"`
+
+	// Error Why it is down, in the agent's words.
+	Error *string       `json:"error,omitempty"`
+	State IglooAppState `json:"state"`
+}
+
+// IglooAppApp defines model for IglooApp.App.
+type IglooAppApp string
+
+// IglooAppState defines model for IglooApp.State.
+type IglooAppState string
 
 // IglooChoices defines model for IglooChoices.
 type IglooChoices struct {
@@ -5933,6 +6022,14 @@ type MoveIglooParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// OpenIglooParams defines parameters for OpenIgloo.
+type OpenIglooParams struct {
+	App *OpenIglooParamsApp `form:"app,omitempty" json:"app,omitempty"`
+}
+
+// OpenIglooParamsApp defines parameters for OpenIgloo.
+type OpenIglooParamsApp string
+
 // PatchIglooParams defines parameters for PatchIgloo.
 type PatchIglooParams struct {
 	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
@@ -6748,7 +6845,7 @@ type ServerInterface interface {
 	MoveIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params MoveIglooParams)
 	// OpenIgloo Open a running igloo's workspace.
 	// (GET /api/igloos/{id}/open)
-	OpenIgloo(w http.ResponseWriter, r *http.Request, id IglooId)
+	OpenIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params OpenIglooParams)
 	// PatchIgloo Install a running igloo's security updates.
 	// (POST /api/igloos/{id}/patch)
 	PatchIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params PatchIglooParams)
@@ -12986,8 +13083,24 @@ func (siw *ServerInterfaceWrapper) OpenIgloo(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params OpenIglooParams
+
+	// ------------- Optional query parameter "app" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "app", r.URL.Query(), &params.App, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "app"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "app", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.OpenIgloo(w, r, id)
+		siw.Handler.OpenIgloo(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -26662,7 +26775,8 @@ func (response MoveIgloo422JSONResponse) VisitMoveIglooResponse(w http.ResponseW
 }
 
 type OpenIglooRequestObject struct {
-	Id IglooId `json:"id"`
+	Id     IglooId `json:"id"`
+	Params OpenIglooParams
 }
 
 type OpenIglooResponseObject interface {
@@ -34839,10 +34953,11 @@ func (sh *strictHandler) MoveIgloo(w http.ResponseWriter, r *http.Request, id Ig
 }
 
 // OpenIgloo operation middleware
-func (sh *strictHandler) OpenIgloo(w http.ResponseWriter, r *http.Request, id IglooId) {
+func (sh *strictHandler) OpenIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params OpenIglooParams) {
 	var request OpenIglooRequestObject
 
 	request.Id = id
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.OpenIgloo(ctx, request.(OpenIglooRequestObject))

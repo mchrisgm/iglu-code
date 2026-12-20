@@ -5,7 +5,7 @@ import type { components } from '../api/schema'
 import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { NewIgloo } from './NewIgloo'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
-import { actions, blockedText, busy, lifetimeText, moveName, policyText, repoText, sizeText, startLabel, statusLabel, statusTone, type Igloo } from './iglooView'
+import { actions, appName, blockedText, busy, lifetimeText, moveName, policyText, repoText, sizeText, startLabel, statusLabel, statusTone, type Igloo } from './iglooView'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
@@ -230,11 +230,26 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved }: CardProps) {
             href={`/api/igloos/${igloo.id}/open`}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={`Open ${igloo.name} in a new tab`}
+            aria-label={`Open ${igloo.name} in ${appName(igloo.apps[0]?.app ?? 'vscode')} in a new tab`}
             data-tour="igloo-open"
           >
             Open
           </ButtonLink>
+        )}
+        {can.open && igloo.apps.length > 1 && (
+          <details className="igloo__apps" data-tour="igloo-open-apps">
+            <summary className="btn btn--ghost">Other apps</summary>
+            <ul aria-label={`Other apps in ${igloo.name}`}>
+              {igloo.apps.slice(1).map((a) => (
+                <li key={a.app}>
+                  <a href={`/api/igloos/${igloo.id}/open?app=${a.app}`} target="_blank" rel="noopener noreferrer">
+                    {appName(a.app)}
+                    {a.state === 'down' && <span className="igloo__app-down"> (not running)</span>}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
         {can.finish && (
           <Button icon="check" onClick={() => setFinishing(true)} data-tour="igloo-finish">
