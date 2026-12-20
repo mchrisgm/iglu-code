@@ -8,7 +8,6 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 ## Open pull requests
 
-- Row 3e3: the CA bundles pages (§9.1).
 - Row 4a: the secrets catalogue and its admin API (§12.10).
 
 ## Merged pull requests
@@ -177,6 +176,8 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#183](https://github.com/mchrisgm/iglu-code/pull/183) The registry profiles pages, with the file preview (§9.2).
 - [#186](https://github.com/mchrisgm/iglu-code/pull/186) The CA bundle catalogue and a registry's bundle (§9.1).
 - [#190](https://github.com/mchrisgm/iglu-code/pull/190) CA bundles installed in igloos (§9.1, §9.3).
+- [#191](https://github.com/mchrisgm/iglu-code/pull/191) The CA bundles pages (§9.1).
+- [#194](https://github.com/mchrisgm/iglu-code/pull/194) Test connection (§9.1).
 
 ## P0 order of work
 
@@ -397,8 +398,8 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 3d2 | The registry profiles pages, with the file preview | §9.2 | done (#183) |
 | 3e1 | The CA bundle catalogue and a registry's bundle | §9.1 | done (#186) |
 | 3e2 | CA bundles installed in igloos, and each tool pointed at them | §9.1, §9.3 | done (#190) |
-| 3e3 | The CA bundles pages, and the bundle on a registry's page | §9.1 | in review |
-| 3e4 | Test connection | §9.1 | |
+| 3e3 | The CA bundles pages, and the bundle on a registry's page | §9.1 | done (#191) |
+| 3e4 | Test connection | §9.1 | done (#194) |
 | 3e5 | The apt signing key | §9.2, §9.3 | |
 | 3e6 | Locked settings: user-level overrides and their drift check | §9.3 | |
 | 4 | Key Vault secrets and personal secrets (D-168) | §12.10 | in progress |

@@ -3145,6 +3145,36 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/package-registries/{registry}/test:
+    post:
+      operationId: testPackageRegistry
+      summary: Test a registry's connection.
+      description: |
+        Needs `catalog.registries.manage`; no recent sign-in, because it changes
+        nothing. Iglu, the igloos' gateway, asks the registry's index for a known
+        address (pip `pip/`, npm `-/ping`, cargo `config.json`, …), without
+        credentials and without following redirects, trusting the system CAs
+        and the registry's CA bundle. Audited as `package_registry.test`.
+      tags: [admin]
+      parameters:
+        - name: registry
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: What the test found; a failed test is still a 200.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistryTest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/package-registries/{registry}:
     get:
       operationId: getPackageRegistry
@@ -6350,6 +6380,49 @@ components:
           description: A user id; empty or absent for none.
         classification:
           $ref: "#/components/schemas/SecretClassification"
+    RegistryTest:
+      type: object
+      description: What test connection found (spec §9.1).
+      required: [url, reachable, status, latency_ms, error]
+      properties:
+        url:
+          type: string
+          description: The address asked for.
+        reachable:
+          type: boolean
+          description: The registry answered over HTTP.
+        status:
+          type: integer
+          description: The HTTP status, 0 when there was no answer.
+        latency_ms:
+          type: integer
+        error:
+          type: string
+          description: Why there was no answer; empty when there was one.
+        tls:
+          $ref: "#/components/schemas/RegistryTLS"
+    RegistryTLS:
+      type: object
+      description: The registry's certificate, absent over plain http.
+      required: [version, cipher, subject, issuer, not_after, verified, problem]
+      properties:
+        version:
+          type: string
+        cipher:
+          type: string
+        subject:
+          type: string
+        issuer:
+          type: string
+        not_after:
+          type: string
+          format: date-time
+        verified:
+          type: boolean
+          description: The certificate chains to a system CA or the registry's CA bundle, for its host.
+        problem:
+          type: string
+          description: Why it is not trusted; empty when it is.
     PackageRegistry:
       type: object
       description: A package source igloos use through registry profiles (spec §9.1).
