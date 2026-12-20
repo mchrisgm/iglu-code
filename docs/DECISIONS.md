@@ -4148,6 +4148,22 @@ with §18 (P2), which is what it serves.
   the API returns each certificate's subject, issuer, dates, fingerprint and CA flag
   so the page can show both.
 - **The audit record holds fingerprints**, not the PEM.
+- **3e2, installing bundles**: the bundles of the enabled registries a profile uses
+  (entries and npm scopes) become package files at
+  `/usr/local/share/ca-certificates/iglu/<bundle>-<n>.crt`, one certificate per file,
+  because `openssl rehash` reads only a file's first certificate (checked in Ubuntu
+  24.04's `update-ca-certificates`, which finds `.crt` files in subdirectories and
+  appends whole files to the bundle). They show in the profile preview like any file.
+- **The agent runs `update-ca-certificates --fresh`** when that directory changed, so a
+  removed certificate leaves no link behind, and restarts code-server so Node reads the
+  store again. It owns the directory and removes what it was not sent. It checks each
+  file is only parseable certificates before writing anything.
+- **Tools are pointed at the system store**, not at the bundle alone, so public
+  registries keep working where allowed: `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`,
+  `PIP_CERT`, `CURL_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, `CARGO_HTTP_CAINFO` in
+  `packages.env`, only when a bundle is written. apt, Go, .NET and R read the store
+  already; Java needs `ca-certificates-java` in the template.
+- **apply-config takes up to 4 MB** (was 64 KB), since one bundle may be 64 KB.
 
 ## D-200: Migrations may land out of number order (§15.4, §27)
 

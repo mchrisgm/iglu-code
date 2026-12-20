@@ -17,6 +17,7 @@ import (
 	"io"
 	"net/http"
 	"net/netip"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -104,6 +105,7 @@ type Config struct {
 	// profiles (spec §9.3), each at one of PackagePaths; a path not sent
 	// is removed. AptDefaultsOff turns Debian's own apt sources off, when
 	// public registries are blocked and a profile gives apt a registry.
+	// A PackageFile may also be a CA certificate at a CAPath.
 	Packages       []PackageFile `json:"packages"`
 	AptDefaultsOff bool          `json:"apt_defaults_off"`
 }
@@ -121,6 +123,15 @@ var PackagePaths = []string{
 	"/etc/nuget/NuGet.Config", "/etc/profile.d/iglu-go.sh", "/etc/cargo/config.toml",
 	"/usr/lib/R/etc/Rprofile.site", "/etc/iglu/packages.env",
 }
+
+// CADir is where CA bundles' certificates go, one per file, for
+// update-ca-certificates to add to the system trust store (spec §9.1). Iglu
+// owns the directory: a certificate there that was not sent is removed.
+const CADir = "/usr/local/share/ca-certificates/iglu/"
+
+// CAPath is what a PackageFile in CADir must look like: a bundle's id and
+// the certificate's place in it.
+var CAPath = regexp.MustCompile(`^/usr/local/share/ca-certificates/iglu/[a-z0-9][a-z0-9-]{0,62}[a-z0-9]-[0-9]{1,4}\.crt$`)
 
 // Applied is the answer to POST /apply-config: the services the agent
 // restarted because their configuration changed.
