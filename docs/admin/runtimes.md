@@ -6,10 +6,34 @@ side, and switch between them with mise (spec §12.22). Which versions exist is 
 Runtimes; which ones a person's igloos may use is the policy field `runtimes.allowed`,
 with `runtimes.defaults` picked first and `runtimes.auto_patch` for patch releases.
 
-This page grows as the feature does. Today the catalogue, its API, the statuses below
-importing with checksum and signature checks and a scan, and checking upstream for new
-versions are there, the admin page and installing in igloos
-follow (STATUS row 20).
+This page grows as the feature does. Today the catalogue, its API, the statuses below,
+importing with checksum and signature checks and a scan, checking upstream for new
+versions and the admin page are there; the report and installing in igloos follow
+(STATUS row 20).
+
+## The admin page
+
+**Admin → Runtimes** shows the catalogue to anyone with `policies.read`, one section per
+language or tool, newest version first. Each version shows its status (or **Not
+published** after an import), how many igloos have it, upstream's end-of-life date
+(in bold with the days left once it is 90 days away or less, and "Ended" after it),
+whether upstream's signature checked out, its scan and its notes.
+
+With `settings.manage` the page also has:
+
+- **Check for updates**, which lists what upstream offers that the catalogue lacks,
+  with the end-of-life date, release notes and whether upstream signs and publishes a
+  checksum. Indexes that could not be read are named above the list.
+- **Import** on each offer: the dialog shows the download address and upstream's
+  checksum, which can be replaced with one from a source you trust more. R has none
+  upstream, so paste its SHA-256 (from the firm's Artifactory, say). A SHA-256 is 64
+  hexadecimal characters and a SHA-512 128; the page tells them apart.
+- **Publish as current / supported**, **Make current / supported**, **Deprecate** and
+  **Block** on each version, each confirmed in a dialog that says what changes.
+  Publishing refuses a version whose scan has a fixable finding at or above
+  `templates.vuln_block_severity`, with the server's reason in the dialog.
+
+Each change asks for a recent sign-in first, like other admin changes.
 
 ## The catalogue
 

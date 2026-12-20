@@ -4676,3 +4676,18 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **CRAN's own R source tarballs** were not chosen: they would have to be compiled
   for every igloo, where the other languages install a prebuilt build.
 
+## D-418: The admin Runtimes page (§12.22)
+
+- **Where**: its own entry in the admin navigation, after Templates, at
+  `/admin/runtimes`. The spec names it both "Admin → Settings → Languages, tools & code
+  quality → Runtimes" and "Admin → Runtimes → Report"; the settings pages are generic
+  registry forms, and a catalogue with actions reads better as a page of its own, like
+  Templates. The store and download-host settings stay in that settings category.
+- **Who sees what**: the list needs `policies.read` (as the API); checking, importing
+  and status changes need `settings.manage`, so a policy editor or auditor sees no
+  buttons.
+- **Checksum field**: prefilled with upstream's checksum and editable, so an admin can
+  give one from the firm's Artifactory; the page sends `sha256` or `sha512` by length.
+- **End of life**: the 90-day warning is bold text with the days left, not a colour
+  alone. The report (versions by group, deprecated and blocked use) is 20d2.
+

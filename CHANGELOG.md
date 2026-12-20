@@ -395,4 +395,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   with a scan that has no fixable finding at `templates.vuln_block_severity`.
   **Check for updates** lists the newer Python, Node.js, Java, Go, R, .NET and Rust
   builds upstream offers, ready to import (.NET with its SHA-512, which imports
-  accept; R without a checksum, since Posit publishes none).
+  accept; R without a checksum, since Posit publishes none). The **Admin → Runtimes**
+  page shows the catalogue with end-of-life warnings and scans, checks upstream,
+  imports and publishes.

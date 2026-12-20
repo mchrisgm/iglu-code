@@ -1,0 +1,64 @@
+import type { AvailableRuntime, RuntimeStatus, RuntimeVersion } from '../api/client'
+
+const names: Record<string, string> = { python: 'Python', node: 'Node.js', java: 'Java (Temurin)', go: 'Go', r: 'R', dotnet: '.NET', rust: 'Rust' }
+
+/** How a language or tool is named on the page; tools keep their own name. */
+export const langName = (lang: string) => names[lang] ?? lang
+
+/** One language or tool and its versions, in the order the server lists them. */
+export type RuntimeGroup = { lang: string; kind: RuntimeVersion['kind']; versions: RuntimeVersion[] }
+
+export function byLang(versions: RuntimeVersion[]): RuntimeGroup[] {
+  const groups = new Map<string, RuntimeGroup>()
+  for (const v of versions) {
+    const group = groups.get(v.lang)
+    if (group) group.versions.push(v)
+    else groups.set(v.lang, { lang: v.lang, kind: v.kind, versions: [v] })
+  }
+  return [...groups.values()]
+}
+
+export const statusLabel: Record<RuntimeStatus, string> = { current: 'Current', supported: 'Supported', deprecated: 'Deprecated', blocked: 'Blocked' }
+export const statusTone = { current: 'info', supported: 'neutral', deprecated: 'neutral', blocked: 'danger' } as const satisfies Record<RuntimeStatus, string>
+
+/**
+ * The status changes an admin can make. An unpublished version can only be
+ * published (current or supported) or blocked; a published one can move to
+ * any other status.
+ */
+export function changesFrom(v: Pick<RuntimeVersion, 'status' | 'published'>): RuntimeStatus[] {
+  const all = ['current', 'supported', 'deprecated', 'blocked'] as const
+  if (!v.published) return all.filter((s) => s !== 'deprecated')
+  return all.filter((s) => s !== v.status)
+}
+
+const dayMs = 24 * 60 * 60 * 1000
+
+/** Days until upstream's end of life (negative once past), or undefined when unknown. */
+export function daysToEOL(eol: string | undefined, now: Date): number | undefined {
+  if (!eol) return undefined
+  const [y, m, d] = eol.split('-').map(Number)
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+  return Math.round((Date.UTC(y, m - 1, d) - today) / dayMs)
+}
+
+/** The spec's 90-day end-of-life warning (§12.22). */
+export const eolSoon = (days: number | undefined) => days !== undefined && days <= 90
+
+/** The checksum an offer brings, as the import takes it; R brings none. */
+export function offeredChecksum(a: AvailableRuntime): { sha256?: string; sha512?: string } {
+  if (a.sha256) return { sha256: a.sha256 }
+  if (a.sha512) return { sha512: a.sha512 }
+  return {}
+}
+
+const hex = /^[0-9a-fA-F]+$/
+
+/** Reads a pasted checksum as the import wants it: 64 hex characters is SHA-256, 128 is SHA-512. */
+export function readChecksum(text: string): { sha256: string } | { sha512: string } | undefined {
+  const t = text.trim()
+  if (!hex.test(t)) return undefined
+  if (t.length === 64) return { sha256: t.toLowerCase() }
+  if (t.length === 128) return { sha512: t.toLowerCase() }
+  return undefined
+}

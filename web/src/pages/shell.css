@@ -823,3 +823,34 @@
 .templates__package {
   color: var(--color-text-secondary);
 }
+
+/* Admin → Runtimes (spec §12.22): reuses the template rows, plus the upstream check. */
+.runtimes__updates {
+  margin-bottom: var(--space-6);
+}
+
+.runtimes__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.runtimes__problems {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
+}
+
+/* Within the 90-day end-of-life warning. */
+.runtimes__eol--soon {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.runtimes__url {
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}

@@ -17,6 +17,9 @@ export function byTemplate(versions: TemplateVersion[]): TemplateGroup[] {
 export const statusLabel: Record<TemplateStatus, string> = { current: 'Current', deprecated: 'Deprecated', blocked: 'Blocked' }
 export const statusTone = { current: 'info', deprecated: 'neutral', blocked: 'danger' } as const satisfies Record<TemplateStatus, string>
 
+/** Anything with a scan summary: a template version or a runtime version. */
+type Scanned = Pick<TemplateVersion, 'vulnerabilities'>
+
 const worstFirst = ['critical', 'high', 'medium', 'low', 'unknown'] as const
 
 /** Counts worst first and without zeros, such as "2 critical (2 fixable), 5 high". */
@@ -31,10 +34,10 @@ export function severityText(counts: SeverityCounts, fixable?: SeverityCounts): 
 }
 
 /** A version's newest scan, as severityText says it. */
-export const findings = (v: TemplateVersion): string => (v.vulnerabilities ? severityText(v.vulnerabilities.counts, v.vulnerabilities.fixable) : 'Not scanned yet')
+export const findings = (v: Scanned): string => (v.vulnerabilities ? severityText(v.vulnerabilities.counts, v.vulnerabilities.fixable) : 'Not scanned yet')
 
 /** Whether the scan found anything critical or high: the version needs a look. */
-export const serious = (v: TemplateVersion) => !!v.vulnerabilities && v.vulnerabilities.counts.critical + v.vulnerabilities.counts.high > 0
+export const serious = (v: Scanned) => !!v.vulnerabilities && v.vulnerabilities.counts.critical + v.vulnerabilities.counts.high > 0
 
 /** The status changes an admin can make: every status but the one it has. */
 export const changesFrom = (status: TemplateStatus): TemplateStatus[] => (['current', 'deprecated', 'blocked'] as const).filter((s) => s !== status)

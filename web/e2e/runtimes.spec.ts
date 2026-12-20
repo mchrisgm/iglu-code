@@ -1,0 +1,66 @@
+import { createHash } from 'node:crypto'
+import type { Page } from '@playwright/test'
+import { expect, overflow, scan, settled, signInAs, test } from './helpers'
+
+const shot = async (page: Page, name: string, project: string) => {
+  if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/${name}-${project}.png`, fullPage: true })
+}
+
+const versions = (page: Page, lang: string) => page.getByRole('list', { name: `Versions of ${lang}` })
+const versionRow = (page: Page, lang: string, version: string) => versions(page, lang).getByRole('listitem').filter({ hasText: new RegExp(`^${version.replaceAll('.', '\\.')}`) })
+
+test('an admin reads the runtime catalogue, checks upstream and imports R with its own checksum', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.getByRole('link', { name: 'Admin', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Runtimes' }).click()
+  await expect(page.getByRole('heading', { name: 'Runtimes', level: 1 })).toBeVisible()
+
+  // The mock seeds Python 3.12.7 blocked by a critical finding and Node 20 past its end of life.
+  await expect(versionRow(page, 'Python', '3.12.8')).toContainText('Current')
+  await expect(versionRow(page, 'Python', '3.12.7')).toContainText('Blocked')
+  await expect(versionRow(page, 'Python', '3.12.7')).toContainText('critical')
+  await expect(versionRow(page, 'Python', '3.14.0')).toContainText('Not published')
+  await expect(versionRow(page, 'Node.js', '20.18.1')).toContainText('Ended')
+  await expect(versions(page, 'ruff')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Check for updates' }).click()
+  const upstream = page.getByRole('list', { name: 'New versions upstream' })
+  await expect(upstream).toContainText('Node.js 24.24.0')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  await shot(page, 'runtimes', project)
+
+  // One project imports and publishes, so the two never race over the shared mock.
+  if (project !== 'desktop') return
+  if ((await versions(page, 'R').count()) === 0 || (await versionRow(page, 'R', '4.6.2').count()) === 0) {
+    await upstream.getByRole('button', { name: 'Import R 4.6.2' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Import R 4.6.2?' })
+    await expect(dialog).toContainText('Upstream publishes none')
+    await dialog.getByRole('button', { name: 'Import' }).click()
+    await expect(dialog).toContainText('Paste a SHA-256')
+    const link = 'https://cdn.posit.co/r/manylinux_2_34/R-4.6.2-manylinux_2_34.tar.gz'
+    await dialog.getByLabel('Published checksum').fill(createHash('sha256').update(`iglu mock runtime ${link}`).digest('hex'))
+    await settled(page)
+    expect((await scan(page)).violations).toEqual([])
+    await shot(page, 'runtime-import', project)
+    await dialog.getByRole('button', { name: 'Import' }).click()
+    await expect(dialog).toBeHidden()
+  }
+  const r = versionRow(page, 'R', '4.6.2')
+  await expect(r).toBeVisible()
+  if ((await r.textContent())?.includes('Not published')) {
+    await r.getByRole('button', { name: 'Publish as supported R 4.6.2' }).click()
+    await page.getByRole('dialog', { name: 'Publish as supported R 4.6.2?' }).getByRole('button', { name: 'Publish as supported' }).click()
+  }
+  await expect(r).toContainText('Supported')
+  await expect(r).toContainText('No known vulnerabilities')
+})
+
+test('an auditor reads runtimes but cannot change or import them', async ({ page }) => {
+  await signInAs(page, 'Microsoft', 'Erin Evans')
+  await page.goto('/admin/runtimes')
+  await expect(versionRow(page, 'Python', '3.12.8')).toContainText('Current')
+  await expect(page.getByRole('button', { name: /^(Block|Deprecate|Make|Publish|Check for updates)/ })).toHaveCount(0)
+})
