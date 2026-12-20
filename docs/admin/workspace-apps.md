@@ -31,6 +31,29 @@ An igloo runs the apps that all of these allow:
 An igloo with no apps chosen runs code-server, as igloos did before apps could be chosen
 (D-432).
 
+## Running them
+
+The igloo's agent runs each app as a systemd unit as `dev`, enabled so it starts at boot
+(`POST /apps/apply`):
+
+| App | Unit | Configuration the agent writes |
+|---|---|---|
+| `vscode` | `code-server.service` (from the template) | `/etc/iglu/code-server.yaml` |
+| `jupyterlab` | `iglu-jupyterlab.service` | `/etc/iglu/jupyter/jupyter_server_config.json`: all addresses, port 8082, `base_url` `/`, no token (`IdentityProvider.token`), remote access allowed |
+| `rstudio` | `iglu-rstudio.service`, `rserver` in single-user mode as `dev` | `/etc/rstudio/rserver.conf`: `www-port=8083`, `www-address=0.0.0.0`, `auth-none=1`, `server-user=dev`; `/etc/rstudio/rsession.conf`: `allow-file-downloads`, `allow-file-uploads` |
+| `terminal` | `iglu-terminal.service` | `ttyd --port 8084 --interface eth0 --writable bash -l` |
+
+Apps that are not chosen are stopped and disabled. Iglu pushes the list when an igloo is
+built and at each start. The reconcile loop pushes it whenever Edit settings, the
+template or the policy changes it, so adding or removing an app needs no restart. Each
+change is audited as `igloo.app.add` or `igloo.app.remove`. Each pass also records every
+app's health as systemd reports it. An app that is not running is logged with the event
+`igloo.app_down`.
+
+RStudio downloads and uploads follow `features.file_download` and
+`features.file_upload` and are on only when the setting is fully `on`. These settings
+cover the Files pane only.
+
 ## Mock mode
 
 The mock `base` template ships code-server, JupyterLab, RStudio Server and the terminal.

@@ -1,0 +1,183 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+)
+
+// Apps runs the igloo's workspace apps as systemd units (spec §12.15).
+type Apps struct {
+	// Root prefixes every path; "/" in an igloo, a scratch folder in tests.
+	Root string
+	// Systemctl runs systemctl with args: daemon-reload, enable, disable,
+	// restart and is-active, on the units below only.
+	Systemctl func(ctx context.Context, args ...string) ([]byte, error)
+}
+
+// DefaultApps runs the real systemctl.
+func DefaultApps() Apps {
+	return Apps{Root: "/", Systemctl: func(ctx context.Context, args ...string) ([]byte, error) {
+		return exec.CommandContext(ctx, "systemctl", args...).CombinedOutput() //nolint:gosec // fixed verbs and unit names
+	}}
+}
+
+// appUnits are each app's unit. code-server's comes with the template; the
+// agent writes the others, all running as dev.
+var appUnits = map[string]string{
+	"vscode": "code-server.service", "jupyterlab": "iglu-jupyterlab.service",
+	"rstudio": "iglu-rstudio.service", "terminal": "iglu-terminal.service",
+}
+
+// appsState is where the last request is kept, so /status can report on it.
+const appsState = "etc/iglu/apps.json"
+
+// appFile is one file an app needs, rewritten when its content changes.
+type appFile struct {
+	app, path string
+	content   []byte
+}
+
+// appFiles are the files the request calls for. JupyterLab listens on all
+// addresses without a token behind Iglu's sign-in (only Iglu's host can reach
+// 8082); RStudio runs in single-user mode as dev, the user auth-none signs
+// people in as; ttyd writes to a login shell on eth0.
+func appFiles(req agentapi.AppsRequest) []appFile {
+	onOff := map[bool]string{true: "1", false: "0"}
+	jupyter, _ := json.MarshalIndent(map[string]any{
+		"ServerApp": map[string]any{
+			"ip": "0.0.0.0", "port": agentapi.AppPorts["jupyterlab"], "base_url": "/", "allow_remote_access": true,
+			"open_browser": false, "root_dir": "/home/dev/work",
+		},
+		"IdentityProvider": map[string]any{"token": ""},
+	}, "", "  ")
+	unit := func(desc, exec string, extra ...string) []byte {
+		var b strings.Builder
+		fmt.Fprintf(&b, "# Written by iglu-agent (spec §12.15); changes here are replaced.\n[Unit]\nDescription=%s\nAfter=network-online.target\n\n[Service]\n", desc)
+		b.WriteString("User=dev\nGroup=dev\nWorkingDirectory=/home/dev/work\nEnvironmentFile=-/etc/iglu/proxy.env\nEnvironment=HOME=/home/dev USER=dev\n")
+		for _, e := range extra {
+			b.WriteString(e + "\n")
+		}
+		fmt.Fprintf(&b, "ExecStart=%s\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=multi-user.target\n", exec)
+		return []byte(b.String())
+	}
+	return []appFile{
+		{"jupyterlab", "etc/iglu/jupyter/jupyter_server_config.json", append(jupyter, '\n')},
+		{"jupyterlab", "etc/systemd/system/iglu-jupyterlab.service", unit("JupyterLab for the dev user",
+			"/usr/local/bin/jupyter lab --config=/etc/iglu/jupyter/jupyter_server_config.json")},
+		{"rstudio", "etc/rstudio/rserver.conf", []byte(fmt.Sprintf("# Written by iglu-agent (spec §12.15).\nwww-port=%d\nwww-address=0.0.0.0\nauth-none=1\nserver-user=dev\n", agentapi.AppPorts["rstudio"]))},
+		{"rstudio", "etc/rstudio/rsession.conf", []byte("# Written by iglu-agent (spec §12.15).\nallow-file-downloads=" + onOff[req.FileDownloads] +
+			"\nallow-file-uploads=" + onOff[req.FileUploads] + "\n")},
+		{"rstudio", "etc/systemd/system/iglu-rstudio.service", unit("RStudio Server for the dev user (single-user mode)",
+			// shortcut: single-user mode is untested in an igloo (D-433); check rserver's pid and data folders on the first real build.
+			"/usr/lib/rstudio-server/bin/rserver")},
+		{"terminal", "etc/systemd/system/iglu-terminal.service", unit("A browser terminal for the dev user",
+			fmt.Sprintf("/usr/local/bin/ttyd --port %d --interface eth0 --writable bash -l", agentapi.AppPorts["terminal"]))},
+	}
+}
+
+func (s *Server) applyApps(w http.ResponseWriter, r *http.Request) {
+	var req agentapi.AppsRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		http.Error(w, "the request cannot be read", http.StatusBadRequest)
+		return
+	}
+	got, err := s.Apps.apply(r.Context(), req)
+	if err != nil {
+		slog.Error("the workspace apps were not applied", "error", err.Error())
+		http.Error(w, "the workspace apps were not applied", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(got)
+}
+
+// apply writes the apps' files, starts and enables the apps asked for,
+// restarting those whose files changed, and stops and disables the rest.
+func (a Apps) apply(ctx context.Context, req agentapi.AppsRequest) (agentapi.AppsApplied, error) {
+	for i, app := range req.Apps {
+		if appUnits[app] == "" || slices.Contains(req.Apps[:i], app) {
+			return agentapi.AppsApplied{}, fmt.Errorf("%q is not a Linux workspace app, or is named twice", app)
+		}
+	}
+	changed, units := map[string]bool{}, false
+	for _, f := range appFiles(req) {
+		did, err := replace(filepath.Join(a.Root, f.path), f.content, 0o644)
+		if err != nil {
+			return agentapi.AppsApplied{}, err
+		}
+		changed[f.app] = changed[f.app] || did
+		units = units || did && strings.HasSuffix(f.path, ".service")
+	}
+	if units {
+		if out, err := a.Systemctl(ctx, "daemon-reload"); err != nil {
+			return agentapi.AppsApplied{}, fmt.Errorf("systemctl daemon-reload: %w: %s", err, out)
+		}
+	}
+	raw, err := json.Marshal(req)
+	if err != nil {
+		return agentapi.AppsApplied{}, err
+	}
+	if _, err := replace(filepath.Join(a.Root, appsState), raw, 0o600); err != nil {
+		return agentapi.AppsApplied{}, err
+	}
+	var errs []error
+	for _, app := range slices.Sorted(maps.Keys(appUnits)) {
+		unit := appUnits[app]
+		var steps [][]string
+		switch {
+		case !slices.Contains(req.Apps, app):
+			steps = [][]string{{"disable", "--now", unit}}
+		case changed[app]:
+			steps = [][]string{{"enable", unit}, {"restart", unit}}
+		default:
+			steps = [][]string{{"enable", "--now", unit}}
+		}
+		for _, args := range steps {
+			if out, err := a.Systemctl(ctx, args...); err != nil && args[0] != "disable" { // an app the template lacks has no unit to disable
+				errs = append(errs, fmt.Errorf("systemctl %s: %w: %s", strings.Join(args, " "), err, out))
+			}
+		}
+	}
+	if len(errs) > 0 {
+		slog.Warn("some workspace apps did not start", "error", errors.Join(errs...).Error())
+	}
+	return agentapi.AppsApplied{Apps: a.states(ctx, req.Apps)}, nil
+}
+
+// states asks systemd whether each app is running.
+func (a Apps) states(ctx context.Context, apps []string) []agentapi.AppState {
+	out := []agentapi.AppState{}
+	for _, app := range apps {
+		state, _ := a.Systemctl(ctx, "is-active", appUnits[app]) // non-zero exit when not active
+		st := agentapi.AppState{App: app, Active: strings.TrimSpace(string(state)) == "active"}
+		if !st.Active {
+			st.Error = "systemd reports it " + strings.TrimSpace(string(state))
+		}
+		out = append(out, st)
+	}
+	return out
+}
+
+// lastStates are the states of the apps last asked for, for /status.
+func (a Apps) lastStates(ctx context.Context) []agentapi.AppState {
+	raw, err := os.ReadFile(filepath.Join(a.Root, appsState)) //nolint:gosec // the agent's own file
+	var req agentapi.AppsRequest
+	if a.Systemctl == nil || err != nil || json.Unmarshal(raw, &req) != nil {
+		return nil
+	}
+	return a.states(ctx, req.Apps)
+}

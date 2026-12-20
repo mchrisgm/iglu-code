@@ -515,6 +515,27 @@ func (q *Queries) IdempotencyKey(ctx context.Context, arg IdempotencyKeyParams) 
 	return i, err
 }
 
+const iglooApps = `-- name: IglooApps :one
+SELECT coalesce(t.apps, '{vscode}')::text[] AS template_apps, i.apps_json, i.owner_id
+FROM igloos i LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
+WHERE i.id = $1
+`
+
+type IglooAppsRow struct {
+	TemplateApps []string
+	AppsJson     []byte
+	OwnerID      pgtype.UUID
+}
+
+// The apps an igloo's template ships and what its agent last applied
+// (spec §12.15).
+func (q *Queries) IglooApps(ctx context.Context, id pgtype.UUID) (IglooAppsRow, error) {
+	row := q.db.QueryRow(ctx, iglooApps, id)
+	var i IglooAppsRow
+	err := row.Scan(&i.TemplateApps, &i.AppsJson, &i.OwnerID)
+	return i, err
+}
+
 const iglooByID = `-- name: IglooByID :one
 SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, moved_from, runtimes_json FROM igloos WHERE id = $1
 `
@@ -1203,8 +1224,7 @@ func (q *Queries) ReclampIglooSettings(ctx context.Context, arg ReclampIglooSett
 const reconcileTargets = `-- name: ReconcileTargets :many
 SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent_control_sealed, i.settings_json, i.settings_hash,
        i.created_at, i.status_at, i.last_active_at, u.status AS owner_status, i.policy_versions_json,
-       (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at,
-       coalesce(t.apps, '{vscode}')::text[] AS template_apps, i.apps_json
+       (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at
 FROM igloos i JOIN users u ON u.id = i.owner_id
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE i.status = 'running' AND i.vmid IS NOT NULL AND i.ip IS NOT NULL AND i.node <> ''
@@ -1227,8 +1247,6 @@ type ReconcileTargetsRow struct {
 	OwnerStatus          string
 	PolicyVersionsJson   []byte
 	TemplateBlockedAt    pgtype.Timestamptz
-	TemplateApps         []string
-	AppsJson             []byte
 }
 
 // Running igloos, for the reconcile loop (spec §12.5).
@@ -1257,8 +1275,6 @@ func (q *Queries) ReconcileTargets(ctx context.Context) ([]ReconcileTargetsRow, 
 			&i.OwnerStatus,
 			&i.PolicyVersionsJson,
 			&i.TemplateBlockedAt,
-			&i.TemplateApps,
-			&i.AppsJson,
 		); err != nil {
 			return nil, err
 		}
@@ -1343,6 +1359,20 @@ type SetIglooAgentVersionParams struct {
 
 func (q *Queries) SetIglooAgentVersion(ctx context.Context, arg SetIglooAgentVersionParams) error {
 	_, err := q.db.Exec(ctx, setIglooAgentVersion, arg.AgentVersion, arg.ID)
+	return err
+}
+
+const setIglooApps = `-- name: SetIglooApps :exec
+UPDATE igloos SET apps_json = $1 WHERE id = $2
+`
+
+type SetIglooAppsParams struct {
+	AppsJson []byte
+	ID       pgtype.UUID
+}
+
+func (q *Queries) SetIglooApps(ctx context.Context, arg SetIglooAppsParams) error {
+	_, err := q.db.Exec(ctx, setIglooApps, arg.AppsJson, arg.ID)
 	return err
 }
 

@@ -11,6 +11,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Igloos run their chosen workspace apps (code-server, JupyterLab, RStudio Server, a
+  browser terminal) as services, and Edit settings adds or removes them without a restart.
 - Templates declare the workspace apps they ship. The new-igloo dialog offers only those
   the policy allows and the template has, and the default app goes first.
 - Status page (§19.6): `/status` and `/status.json` show whether each part of Iglu is

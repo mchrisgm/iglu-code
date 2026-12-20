@@ -6081,3 +6081,26 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **Creating an igloo with an app the template lacks is refused** (`app_not_shipped`),
   not silently trimmed, so the person learns why. The dialog only offers shipped apps.
 
+## D-433: How the agent runs workspace apps (§12.15)
+
+- **The agent writes the units.** JupyterLab, RStudio and ttyd units are written by the
+  agent, not the template, so the flags that carry policy (downloads, uploads) and the
+  port live in one place that tests cover. code-server keeps its template unit.
+- **Health** comes from `systemctl is-active`. It is returned by `POST /apps/apply`, and
+  by `GET /status` for the last request, which the agent keeps in `/etc/iglu/apps.json`.
+  The reconciler now reads the status once per pass, because locked-package drift is
+  reported only once per read.
+- **Verified** (2026-12-20):
+  - JupyterLab: `IdentityProvider.token` replaces the deprecated `ServerApp.token` in
+    jupyter_server 2.x (jupyter-server.readthedocs.io full-config).
+  - ttyd 1.7.7: `-W` is needed since 1.7.4 made terminals read-only, and the default bind
+    moved to 127.0.0.1, so the unit names `eth0`. The ttyd man page.
+  - RStudio: `www-port`, `www-address`, `auth-none` and `server-user` in `rserver.conf`,
+    and `allow-file-downloads`/`allow-file-uploads` in `rsession.conf`. These come from
+    Posit's 2026.12 admin reference, which covers Workbench. The options carry no
+    Workbench-only mark.
+- **RStudio runs in single-user mode as `dev`.** With `auth-none`, rserver signs people
+  in as the `$USER` of its own process (RStudio source, `ServerPAMAuth.cpp`). The
+  packaged root unit would make sessions run as root. Posit documents single-user mode
+  (systemd `User=`, `auth-none=1`). Not yet tested in a real igloo.
+
