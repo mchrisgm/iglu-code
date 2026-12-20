@@ -459,7 +459,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 8g | Admin → Settings → Configuration export & import page: export picker, upload, dry-run review, mappings, strategy, mirror mode, propose (D-225) | §13.4 | done (#277) |
 | 8g2 | Saved definitions on the Dashboard (provision, delete) and "Import an igloo file" on Profile (D-224) | §13.4 | done (#277) |
 | 8h | Nightly signed backup bundle to `configio.backup_path`, pruned after `configio.backup_retention_days` (D-226) | §13.4 | done (#277) |
-| 9 | Information barriers | §5.9 | in progress (approval thread, D-227) |
+| 9 | Information barriers | §5.9 | in review (approval thread, D-227 to D-233) |
 | 9a | Barrier definitions: `barriers`, sides, crossings and events tables; `GET/POST/PATCH /api/admin/barriers`; governed with history (D-227) | §5.9 | done (row-9 branch) |
 | 9b | `barrier_check` in authorization: approvals routing, people pickers, admin inspection; blocked attempts audited (D-228) | §5.9 | done (row-9 branch) |
 | 9c | Group conflicts refused with the barrier named; compliance override with a reason (D-229) | §5.9 | done (row-9 branch) |
