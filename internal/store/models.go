@@ -55,6 +55,16 @@ type BreakGlass struct {
 	LastStep      int64
 }
 
+type CaBundle struct {
+	ID        string
+	Name      string
+	Pem       string
+	Notes     string
+	Version   int32
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
 type ChangeApprovalState struct {
 	One              bool
 	BootstrapEndedAt pgtype.Timestamptz
@@ -320,6 +330,7 @@ type PackageRegistry struct {
 	Version          int32
 	CreatedAt        pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
+	CaBundleName     pgtype.Text
 }
 
 type Policy struct {

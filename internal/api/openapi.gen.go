@@ -1081,6 +1081,42 @@ type BreakGlassSignIn struct {
 	Password string `json:"password"`
 }
 
+// CABundle Certificates of private CAs that igloos trust for internal registries (spec §9.1).
+type CABundle struct {
+	Certificates []CACertificate `json:"certificates"`
+	Id           string          `json:"id"`
+	Name         string          `json:"name"`
+	Notes        string          `json:"notes"`
+
+	// Pem The certificates, PEM-encoded, as Iglu keeps them.
+	Pem       string    `json:"pem"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Version   int       `json:"version"`
+}
+
+// CABundleDraft defines model for CABundleDraft.
+type CABundleDraft struct {
+	// Name 1 to 100 characters, unique whatever the case.
+	Name  string  `json:"name"`
+	Notes *string `json:"notes,omitempty"`
+
+	// Pem One or more PEM certificates, at most 64 KB; nothing else, and never a key.
+	Pem string `json:"pem"`
+}
+
+// CACertificate What one certificate in a bundle says about itself.
+type CACertificate struct {
+	// Ca The certificate says it may sign others.
+	Ca bool `json:"ca"`
+
+	// Fingerprint SHA-256 of the certificate, in hex.
+	Fingerprint string    `json:"fingerprint"`
+	Issuer      string    `json:"issuer"`
+	NotAfter    time.Time `json:"not_after"`
+	NotBefore   time.Time `json:"not_before"`
+	Subject     string    `json:"subject"`
+}
+
 // ChangeImpact What a change does, worked out by trying it when it was made (spec
 // §13.1): the people, groups and igloos it reaches, the entitlements and
 // permissions it moves, and the running igloos it tightens. Missing on a
@@ -1850,9 +1886,12 @@ type PackageProfileOptions map[string]map[string]any
 
 // PackageRegistry A package source igloos use through registry profiles (spec §9.1).
 type PackageRegistry struct {
-	Auth      PackageRegistryAuth `json:"auth"`
-	Ecosystem PackageEcosystem    `json:"ecosystem"`
-	Enabled   bool                `json:"enabled"`
+	Auth PackageRegistryAuth `json:"auth"`
+
+	// CaBundle The id of the CA bundle igloos trust for this registry; empty for none.
+	CaBundle  string           `json:"ca_bundle"`
+	Ecosystem PackageEcosystem `json:"ecosystem"`
+	Enabled   bool             `json:"enabled"`
 
 	// Host The address's host, which igloos using the registry may reach.
 	Host           string `json:"host"`
@@ -1874,9 +1913,12 @@ type PackageRegistryAuth string
 
 // PackageRegistryDraft defines model for PackageRegistryDraft.
 type PackageRegistryDraft struct {
-	Auth      *PackageRegistryAuth `json:"auth,omitempty"`
-	Ecosystem PackageEcosystem     `json:"ecosystem"`
-	Enabled   *bool                `json:"enabled,omitempty"`
+	Auth *PackageRegistryAuth `json:"auth,omitempty"`
+
+	// CaBundle The id of a CA bundle, for a registry whose certificate a private CA signed.
+	CaBundle  *string          `json:"ca_bundle,omitempty"`
+	Ecosystem PackageEcosystem `json:"ecosystem"`
+	Enabled   *bool            `json:"enabled,omitempty"`
 
 	// Name 1 to 100 characters, unique whatever the case.
 	Name  string  `json:"name"`
@@ -2521,6 +2563,80 @@ type ExportAuditEventsParamsFormat string
 // ExportAuditEventsParamsOutcome defines parameters for ExportAuditEvents.
 type ExportAuditEventsParamsOutcome string
 
+// CreateCABundleJSONBody defines body for CreateCABundle for application/json ContentType.
+type CreateCABundleJSONBody struct {
+	// Id 2 to 64 lower-case letters, digits and dashes; registries name the bundle by it.
+	Id string `json:"id"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name  string  `json:"name"`
+	Notes *string `json:"notes,omitempty"`
+
+	// Pem One or more PEM certificates, at most 64 KB; nothing else, and never a key.
+	Pem string `json:"pem"`
+}
+
+// CreateCABundleParams defines parameters for CreateCABundle.
+type CreateCABundleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// DeleteCABundleParams defines parameters for DeleteCABundle.
+type DeleteCABundleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeCABundleJSONBody defines body for ChangeCABundle for application/json ContentType.
+type ChangeCABundleJSONBody struct {
+	// Name 1 to 100 characters, unique whatever the case.
+	Name  string  `json:"name"`
+	Notes *string `json:"notes,omitempty"`
+
+	// Pem One or more PEM certificates, at most 64 KB; nothing else, and never a key.
+	Pem string `json:"pem"`
+
+	// Version The bundle's version when it was read.
+	Version int `json:"version"`
+}
+
+// ChangeCABundleParams defines parameters for ChangeCABundle.
+type ChangeCABundleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
 // ListChangeRequestsParams defines parameters for ListChangeRequests.
 type ListChangeRequestsParams struct {
 	Queue *ListChangeRequestsParamsQueue `form:"queue,omitempty" json:"queue,omitempty"`
@@ -2957,9 +3073,12 @@ type ChangePackageProfileParams struct {
 
 // CreatePackageRegistryJSONBody defines body for CreatePackageRegistry for application/json ContentType.
 type CreatePackageRegistryJSONBody struct {
-	Auth      *PackageRegistryAuth `json:"auth,omitempty"`
-	Ecosystem PackageEcosystem     `json:"ecosystem"`
-	Enabled   *bool                `json:"enabled,omitempty"`
+	Auth *PackageRegistryAuth `json:"auth,omitempty"`
+
+	// CaBundle The id of a CA bundle, for a registry whose certificate a private CA signed.
+	CaBundle  *string          `json:"ca_bundle,omitempty"`
+	Ecosystem PackageEcosystem `json:"ecosystem"`
+	Enabled   *bool            `json:"enabled,omitempty"`
 
 	// Id 2 to 64 lower-case letters, digits and dashes; profiles name the registry by it.
 	Id string `json:"id"`
@@ -3015,9 +3134,12 @@ type DeletePackageRegistryParams struct {
 
 // ChangePackageRegistryJSONBody defines body for ChangePackageRegistry for application/json ContentType.
 type ChangePackageRegistryJSONBody struct {
-	Auth      *PackageRegistryAuth `json:"auth,omitempty"`
-	Ecosystem PackageEcosystem     `json:"ecosystem"`
-	Enabled   *bool                `json:"enabled,omitempty"`
+	Auth *PackageRegistryAuth `json:"auth,omitempty"`
+
+	// CaBundle The id of a CA bundle, for a registry whose certificate a private CA signed.
+	CaBundle  *string          `json:"ca_bundle,omitempty"`
+	Ecosystem PackageEcosystem `json:"ecosystem"`
+	Enabled   *bool            `json:"enabled,omitempty"`
 
 	// Name 1 to 100 characters, unique whatever the case.
 	Name  string  `json:"name"`
@@ -3475,6 +3597,12 @@ type StartLoginParams struct {
 // DecideAccessRequestJSONRequestBody defines body for DecideAccessRequest for application/json ContentType.
 type DecideAccessRequestJSONRequestBody DecideAccessRequestJSONBody
 
+// CreateCABundleJSONRequestBody defines body for CreateCABundle for application/json ContentType.
+type CreateCABundleJSONRequestBody CreateCABundleJSONBody
+
+// ChangeCABundleJSONRequestBody defines body for ChangeCABundle for application/json ContentType.
+type ChangeCABundleJSONRequestBody ChangeCABundleJSONBody
+
 // ApproveChangeRequestJSONRequestBody defines body for ApproveChangeRequest for application/json ContentType.
 type ApproveChangeRequestJSONRequestBody ApproveChangeRequestJSONBody
 
@@ -3618,6 +3746,21 @@ type ServerInterface interface {
 	// VerifyAuditChain Check the audit chain.
 	// (GET /api/admin/audit/verify)
 	VerifyAuditChain(w http.ResponseWriter, r *http.Request)
+	// ListCABundles List CA bundles.
+	// (GET /api/admin/ca-bundles)
+	ListCABundles(w http.ResponseWriter, r *http.Request)
+	// CreateCABundle Create a CA bundle.
+	// (POST /api/admin/ca-bundles)
+	CreateCABundle(w http.ResponseWriter, r *http.Request, params CreateCABundleParams)
+	// DeleteCABundle Delete a CA bundle.
+	// (DELETE /api/admin/ca-bundles/{bundle})
+	DeleteCABundle(w http.ResponseWriter, r *http.Request, bundle string, params DeleteCABundleParams)
+	// GetCABundle One CA bundle.
+	// (GET /api/admin/ca-bundles/{bundle})
+	GetCABundle(w http.ResponseWriter, r *http.Request, bundle string)
+	// ChangeCABundle Replace a CA bundle.
+	// (PUT /api/admin/ca-bundles/{bundle})
+	ChangeCABundle(w http.ResponseWriter, r *http.Request, bundle string, params ChangeCABundleParams)
 	// ListChangeRequests Change requests, newest first (spec §13.1).
 	// (GET /api/admin/change-requests)
 	ListChangeRequests(w http.ResponseWriter, r *http.Request, params ListChangeRequestsParams)
@@ -4405,6 +4548,244 @@ func (siw *ServerInterfaceWrapper) VerifyAuditChain(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.VerifyAuditChain(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCABundles operation middleware
+func (siw *ServerInterfaceWrapper) ListCABundles(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCABundles(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateCABundle operation middleware
+func (siw *ServerInterfaceWrapper) CreateCABundle(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateCABundleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateCABundle(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteCABundle operation middleware
+func (siw *ServerInterfaceWrapper) DeleteCABundle(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bundle" -------------
+	var bundle string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bundle", r.PathValue("bundle"), &bundle, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bundle", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteCABundleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteCABundle(w, r, bundle, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCABundle operation middleware
+func (siw *ServerInterfaceWrapper) GetCABundle(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bundle" -------------
+	var bundle string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bundle", r.PathValue("bundle"), &bundle, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bundle", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCABundle(w, r, bundle)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeCABundle operation middleware
+func (siw *ServerInterfaceWrapper) ChangeCABundle(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bundle" -------------
+	var bundle string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bundle", r.PathValue("bundle"), &bundle, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bundle", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeCABundleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeCABundle(w, r, bundle, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9157,6 +9538,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{profile}", wrapper.GetPackageProfile)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/package-profiles/{profile}", wrapper.ChangePackageProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{profile}/files", wrapper.GetPackageProfileFiles)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ca-bundles", wrapper.ListCABundles)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/ca-bundles", wrapper.CreateCABundle)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/ca-bundles/{bundle}", wrapper.DeleteCABundle)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ca-bundles/{bundle}", wrapper.GetCABundle)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/ca-bundles/{bundle}", wrapper.ChangeCABundle)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries", wrapper.ListPackageRegistries)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/package-registries", wrapper.CreatePackageRegistry)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.DeletePackageRegistry)
@@ -9662,6 +10048,409 @@ func (response VerifyAuditChain403JSONResponse) VisitVerifyAuditChainResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCABundlesRequestObject struct {
+}
+
+type ListCABundlesResponseObject interface {
+	VisitListCABundlesResponse(w http.ResponseWriter) error
+}
+
+type ListCABundles200JSONResponse struct {
+	Bundles []CABundle `json:"bundles"`
+}
+
+func (response ListCABundles200JSONResponse) VisitListCABundlesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCABundles401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListCABundles401JSONResponse) VisitListCABundlesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCABundles403JSONResponse Error
+
+func (response ListCABundles403JSONResponse) VisitListCABundlesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCABundleRequestObject struct {
+	Params CreateCABundleParams
+	Body   *CreateCABundleJSONRequestBody
+}
+
+type CreateCABundleResponseObject interface {
+	VisitCreateCABundleResponse(w http.ResponseWriter) error
+}
+
+type CreateCABundle201JSONResponse CABundle
+
+func (response CreateCABundle201JSONResponse) VisitCreateCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCABundle202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateCABundle202JSONResponse) VisitCreateCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCABundle401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateCABundle401JSONResponse) VisitCreateCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCABundle403JSONResponse Error
+
+func (response CreateCABundle403JSONResponse) VisitCreateCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCABundle409JSONResponse Error
+
+func (response CreateCABundle409JSONResponse) VisitCreateCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCABundle422JSONResponse Error
+
+func (response CreateCABundle422JSONResponse) VisitCreateCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCABundleRequestObject struct {
+	Bundle string `json:"bundle"`
+	Params DeleteCABundleParams
+}
+
+type DeleteCABundleResponseObject interface {
+	VisitDeleteCABundleResponse(w http.ResponseWriter) error
+}
+
+type DeleteCABundle202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeleteCABundle202JSONResponse) VisitDeleteCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCABundle204Response struct {
+}
+
+func (response DeleteCABundle204Response) VisitDeleteCABundleResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteCABundle401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteCABundle401JSONResponse) VisitDeleteCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCABundle403JSONResponse Error
+
+func (response DeleteCABundle403JSONResponse) VisitDeleteCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCABundle404JSONResponse Error
+
+func (response DeleteCABundle404JSONResponse) VisitDeleteCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCABundle409JSONResponse Error
+
+func (response DeleteCABundle409JSONResponse) VisitDeleteCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCABundleRequestObject struct {
+	Bundle string `json:"bundle"`
+}
+
+type GetCABundleResponseObject interface {
+	VisitGetCABundleResponse(w http.ResponseWriter) error
+}
+
+type GetCABundle200JSONResponse CABundle
+
+func (response GetCABundle200JSONResponse) VisitGetCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCABundle401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetCABundle401JSONResponse) VisitGetCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCABundle403JSONResponse Error
+
+func (response GetCABundle403JSONResponse) VisitGetCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCABundle404JSONResponse Error
+
+func (response GetCABundle404JSONResponse) VisitGetCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCABundleRequestObject struct {
+	Bundle string `json:"bundle"`
+	Params ChangeCABundleParams
+	Body   *ChangeCABundleJSONRequestBody
+}
+
+type ChangeCABundleResponseObject interface {
+	VisitChangeCABundleResponse(w http.ResponseWriter) error
+}
+
+type ChangeCABundle200JSONResponse CABundle
+
+func (response ChangeCABundle200JSONResponse) VisitChangeCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCABundle202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeCABundle202JSONResponse) VisitChangeCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCABundle401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeCABundle401JSONResponse) VisitChangeCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCABundle403JSONResponse Error
+
+func (response ChangeCABundle403JSONResponse) VisitChangeCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCABundle404JSONResponse Error
+
+func (response ChangeCABundle404JSONResponse) VisitChangeCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCABundle409JSONResponse Error
+
+func (response ChangeCABundle409JSONResponse) VisitChangeCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCABundle422JSONResponse Error
+
+func (response ChangeCABundle422JSONResponse) VisitChangeCABundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -18520,6 +19309,21 @@ type StrictServerInterface interface {
 	// VerifyAuditChain Check the audit chain.
 	// (GET /api/admin/audit/verify)
 	VerifyAuditChain(ctx context.Context, request VerifyAuditChainRequestObject) (VerifyAuditChainResponseObject, error)
+	// ListCABundles List CA bundles.
+	// (GET /api/admin/ca-bundles)
+	ListCABundles(ctx context.Context, request ListCABundlesRequestObject) (ListCABundlesResponseObject, error)
+	// CreateCABundle Create a CA bundle.
+	// (POST /api/admin/ca-bundles)
+	CreateCABundle(ctx context.Context, request CreateCABundleRequestObject) (CreateCABundleResponseObject, error)
+	// DeleteCABundle Delete a CA bundle.
+	// (DELETE /api/admin/ca-bundles/{bundle})
+	DeleteCABundle(ctx context.Context, request DeleteCABundleRequestObject) (DeleteCABundleResponseObject, error)
+	// GetCABundle One CA bundle.
+	// (GET /api/admin/ca-bundles/{bundle})
+	GetCABundle(ctx context.Context, request GetCABundleRequestObject) (GetCABundleResponseObject, error)
+	// ChangeCABundle Replace a CA bundle.
+	// (PUT /api/admin/ca-bundles/{bundle})
+	ChangeCABundle(ctx context.Context, request ChangeCABundleRequestObject) (ChangeCABundleResponseObject, error)
 	// ListChangeRequests Change requests, newest first (spec §13.1).
 	// (GET /api/admin/change-requests)
 	ListChangeRequests(ctx context.Context, request ListChangeRequestsRequestObject) (ListChangeRequestsResponseObject, error)
@@ -19118,6 +19922,150 @@ func (sh *strictHandler) VerifyAuditChain(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(VerifyAuditChainResponseObject); ok {
 		if err := validResponse.VisitVerifyAuditChainResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListCABundles operation middleware
+func (sh *strictHandler) ListCABundles(w http.ResponseWriter, r *http.Request) {
+	var request ListCABundlesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCABundles(ctx, request.(ListCABundlesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCABundles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCABundlesResponseObject); ok {
+		if err := validResponse.VisitListCABundlesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateCABundle operation middleware
+func (sh *strictHandler) CreateCABundle(w http.ResponseWriter, r *http.Request, params CreateCABundleParams) {
+	var request CreateCABundleRequestObject
+
+	request.Params = params
+
+	var body CreateCABundleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateCABundle(ctx, request.(CreateCABundleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateCABundle")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateCABundleResponseObject); ok {
+		if err := validResponse.VisitCreateCABundleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteCABundle operation middleware
+func (sh *strictHandler) DeleteCABundle(w http.ResponseWriter, r *http.Request, bundle string, params DeleteCABundleParams) {
+	var request DeleteCABundleRequestObject
+
+	request.Bundle = bundle
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteCABundle(ctx, request.(DeleteCABundleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteCABundle")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteCABundleResponseObject); ok {
+		if err := validResponse.VisitDeleteCABundleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCABundle operation middleware
+func (sh *strictHandler) GetCABundle(w http.ResponseWriter, r *http.Request, bundle string) {
+	var request GetCABundleRequestObject
+
+	request.Bundle = bundle
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCABundle(ctx, request.(GetCABundleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCABundle")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCABundleResponseObject); ok {
+		if err := validResponse.VisitGetCABundleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeCABundle operation middleware
+func (sh *strictHandler) ChangeCABundle(w http.ResponseWriter, r *http.Request, bundle string, params ChangeCABundleParams) {
+	var request ChangeCABundleRequestObject
+
+	request.Bundle = bundle
+	request.Params = params
+
+	var body ChangeCABundleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeCABundle(ctx, request.(ChangeCABundleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeCABundle")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeCABundleResponseObject); ok {
+		if err := validResponse.VisitChangeCABundleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

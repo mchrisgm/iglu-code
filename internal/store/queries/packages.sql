@@ -5,14 +5,14 @@ SELECT * FROM package_registries ORDER BY lower(name);
 SELECT * FROM package_registries WHERE id = @id;
 
 -- name: InsertPackageRegistry :one
-INSERT INTO package_registries (id, name, ecosystem, url, auth_type, auth_secret_name, trusted_host, is_public_upstream, notes, enabled)
-VALUES (@id, @name, @ecosystem, @url, @auth_type, @auth_secret_name, @trusted_host, @is_public_upstream, @notes, @enabled)
+INSERT INTO package_registries (id, name, ecosystem, url, auth_type, auth_secret_name, ca_bundle_name, trusted_host, is_public_upstream, notes, enabled)
+VALUES (@id, @name, @ecosystem, @url, @auth_type, @auth_secret_name, sqlc.narg(ca_bundle_name), @trusted_host, @is_public_upstream, @notes, @enabled)
 RETURNING id;
 
 -- name: UpdatePackageRegistry :one
 -- Changes a registry only at the version the caller read.
 UPDATE package_registries SET name = @name, ecosystem = @ecosystem, url = @url, auth_type = @auth_type,
-    auth_secret_name = @auth_secret_name, trusted_host = @trusted_host, is_public_upstream = @is_public_upstream,
+    auth_secret_name = @auth_secret_name, ca_bundle_name = sqlc.narg(ca_bundle_name), trusted_host = @trusted_host, is_public_upstream = @is_public_upstream,
     notes = @notes, enabled = @enabled, version = version + 1, updated_at = now()
 WHERE id = @id AND version = @version
 RETURNING id;
@@ -58,3 +58,22 @@ WHERE r.enabled AND EXISTS (SELECT 1 FROM package_profiles p WHERE p.id = ANY(@i
 UNION
 SELECT c.value::text FROM package_profiles p, jsonb_each_text(coalesce(p.extra_config_json->'conda'->'custom_channels', '{}')) c
 WHERE p.id = ANY(@ids::text[]);
+
+-- name: CABundles :many
+SELECT * FROM ca_bundles ORDER BY lower(name);
+
+-- name: CABundle :one
+SELECT * FROM ca_bundles WHERE id = @id;
+
+-- name: InsertCABundle :one
+INSERT INTO ca_bundles (id, name, pem, notes) VALUES (@id, @name, @pem, @notes) RETURNING id;
+
+-- name: UpdateCABundle :one
+-- Changes a bundle only at the version the caller read.
+UPDATE ca_bundles SET name = @name, pem = @pem, notes = @notes, version = version + 1, updated_at = now()
+WHERE id = @id AND version = @version
+RETURNING id;
+
+-- name: DeleteCABundle :execrows
+-- A registry that points at the bundle stops this with a foreign key error.
+DELETE FROM ca_bundles WHERE id = @id;

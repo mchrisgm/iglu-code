@@ -3,7 +3,7 @@
 Iglu keeps a second pair of eyes on changes to its control plane (spec §13.1). A
 change to a policy, a role, a role assignment, a group's parents or external links,
 a person's override, a setting marked for it, or a catalogue (egress sets, package
-registries and profiles) does not apply when it is saved. It waits as a **change
+registries, their CA bundles and profiles) does not apply when it is saved. It waits as a **change
 request** until someone else who holds `changes.approve` (the `approver` and `admin`
 roles) approves it.
 
