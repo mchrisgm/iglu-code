@@ -206,6 +206,7 @@ const adminSections = [
   { name: 'Change requests', to: '/admin/changes', needs: 'policies.read', under: '/admin/changes' },
   { name: 'Access reviews', to: '/admin/access-reviews', needs: 'reviews.manage', under: '/admin/access-reviews' },
   { name: 'Settings', to: '/admin/settings', needs: 'system.read', under: '/admin/settings' },
+  { name: 'Live', to: '/admin/live', needs: 'ops.live.view', under: '/admin/live' },
   { name: 'System status', to: '/admin/system', needs: 'system.read', under: '/admin/system' },
   { name: 'Audit log', to: '/admin/audit', needs: 'audit.read', under: '/admin/audit' },
 ]

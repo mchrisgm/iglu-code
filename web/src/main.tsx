@@ -29,6 +29,7 @@ import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
 import { PackageRegistries, PackageRegistryPage } from './pages/PackageRegistries'
 import { OverridePage, Overrides } from './pages/Overrides'
 import { Audit } from './pages/Audit'
+import { Live } from './pages/Live'
 import { SystemStatus } from './pages/SystemStatus'
 import { Settings } from './pages/Settings'
 import { Dashboard } from './pages/Dashboard'
@@ -88,6 +89,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/overrides/:user/history" element={<HistoryPage kind="override" />} />
           <Route path="admin/audit" element={<Audit />} />
           <Route path="admin/system" element={<SystemStatus />} />
+          <Route path="admin/live" element={<Live />} />
           <Route path="admin/settings" element={<Settings />} />
           <Route path="admin/settings/:category" element={<Settings />} />
           <Route path="admin/settings/history/:key" element={<HistoryPage kind="setting" />} />

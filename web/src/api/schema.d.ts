@@ -1139,6 +1139,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/igloos/{id}/message": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send an igloo's owner an in-app message.
+         * @description A row action of the live console (spec §19.5). Needs `igloos.control`
+         *     for the owner's part of the organisation. The owner gets a notice
+         *     linking to the igloo, with the text as written and the sender's name;
+         *     `delivered` is false when they muted these messages or cannot sign
+         *     in. Audited as `igloo.message` with the text.
+         */
+        post: operations["sendIglooMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/igloos/orphans": {
         parameters: {
             query?: never;
@@ -1154,6 +1178,60 @@ export interface paths {
          *     Proxmox. Empty while Proxmox is not connected.
          */
         get: operations["listIglooOrphans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The live operations console's WebSocket.
+         * @description Needs `ops.live.view` (spec §19.5), the session cookie, and an
+         *     `Origin` naming this server (a request without one is refused). On
+         *     connect the server sends `{"type":"snapshot","data":LiveSnapshot}`,
+         *     then `delta` messages with only the changed fields every 2 seconds
+         *     (every 15 seconds while the tab is hidden), `event` messages as
+         *     igloos change status, `error` when Proxmox cannot be read, and a
+         *     `heartbeat` after 30 quiet seconds. The client sends
+         *     `{"type":"subscribe","topics":[...]}` (topics `igloos`, `host`,
+         *     `events`; alerts and logs arrive with their features) and
+         *     `{"type":"visibility","hidden":true|false}`. At most 10 consoles per
+         *     person and 100 in all. The server rechecks the session and the
+         *     permission every minute and closes with 1008 when either is gone.
+         */
+        get: operations["getLiveSocket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/live/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The live console as Server-Sent Events, the WebSocket's fallback.
+         * @description Needs `ops.live.view`. The same messages as the WebSocket, each as an
+         *     event named by its type with its data as JSON. Topics and visibility
+         *     are chosen in the query; to change them, reconnect. Counts against
+         *     the same limits as the WebSocket.
+         */
+        get: operations["getLiveStream"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3265,6 +3343,12 @@ export interface components {
             owner: string;
             /** Format: uuid */
             ownerId: string;
+            /** @description The owner's groups, primary first (direct memberships by when they began, then groups held through Entra or GitHub by name). Built-in groups are left out. */
+            groups: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            }[];
             template: string;
             version: string;
             node: string;
@@ -6488,6 +6572,40 @@ export interface operations {
             429: components["responses"]["Error"];
         };
     };
+    sendIglooMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The message was sent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        delivered: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
     listIglooOrphans: {
         parameters: {
             query?: never;
@@ -6510,6 +6628,58 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    getLiveSocket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Switched to the WebSocket protocol. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    getLiveStream: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated topics; igloos, host and events when left out. */
+                topics?: string;
+                /** @description Send deltas every 15 seconds instead of every 2. */
+                hidden?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
     getLiveSnapshot: {
