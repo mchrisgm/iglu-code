@@ -20,6 +20,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
@@ -106,6 +107,9 @@ type Config struct {
 	// Workspace opens igloos' workspaces (spec §20). Nil means none can be
 	// opened.
 	Workspace *workspace.Service
+	// Live samples what the live operations console shows (spec §19.5). Nil
+	// while Proxmox is not connected.
+	Live *live.Sampler
 	// Mock is true when every external system is simulated (spec §30).
 	Mock bool
 }
@@ -138,6 +142,8 @@ type Server struct {
 	igloos         *igloos.Service
 	source         *source.Service
 	workspace      *workspace.Service
+	live           *live.Sampler
+	liveOpened     openedConsoles
 	providers      map[identity.Provider]identity.Authenticator
 	allowed        func() []identity.Provider
 	mock           bool
@@ -177,6 +183,7 @@ func New(cfg Config) *Server {
 		igloos:         cfg.Igloos,
 		source:         cfg.Source,
 		workspace:      cfg.Workspace,
+		live:           cfg.Live,
 		environment:    cfg.Environment,
 		stepUpWindow:   cfg.StepUpWindow,
 		providers:      cfg.Providers,

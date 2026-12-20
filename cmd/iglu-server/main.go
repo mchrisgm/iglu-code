@@ -23,6 +23,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/audit"
@@ -35,6 +37,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/internalapi"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/network"
@@ -339,6 +342,24 @@ func metricsState(records *igloos.Service, monitor *workers.Monitor, checks map[
 	}
 }
 
+// liveSampler reads what the live operations console shows (spec §19.5):
+// containers from Proxmox, igloos and sign-ins from the database, workers
+// and egress denials from this process's memory.
+func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor) *live.Sampler {
+	return live.NewSampler(live.Sources{
+		Resources: pve.Resources,
+		Workers: func() []live.Worker {
+			now := time.Now()
+			var out []live.Worker
+			for _, w := range monitor.List() {
+				out = append(out, live.Worker{Name: w.Name, State: w.State(now)})
+			}
+			return out
+		},
+		EgressDenies: func() float64 { return metrics.Sum(metrics.EgressRequests, "decision", "deny") },
+	}.WithDatabase(store.New(pool)))
+}
+
 func main() {
 	slog.SetDefault(api.NewLogger(os.Stdout))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -468,6 +489,7 @@ func run(ctx context.Context) error {
 	go monitor.Every(ctx, "reminders", 15*time.Minute, nil, reminders.New(pool, notices, access).Once)
 	go monitor.Every(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx, cfg.auditRetention) })
 	var iglooRecords *igloos.Service
+	var liveConsole *live.Sampler
 	// startIgloos starts the igloo workers once the service is complete
 	// (its repository source is made below, with sign-in).
 	startIgloos := func() {}
@@ -479,6 +501,7 @@ func run(ctx context.Context) error {
 		first, last, _ := proxmox.ParseVMIDRange(vmids) // checked by connectProxmox
 		iglooRecords = igloos.New(pool, pve, auditLog, cfg.keys, first, last)
 		iglooRecords.Settings = config
+		liveConsole = liveSampler(pool, pve, monitor)
 		iglooRecords.Internal = iglooNet.Internal
 		var pvePool, storage string
 		if err := errors.Join(config.Decode("cluster.pve_pool", &pvePool), config.Decode("cluster.pve_storage", &storage)); err != nil {
@@ -722,6 +745,7 @@ func run(ctx context.Context) error {
 			return allowed
 		},
 		Workspace: workspaces,
+		Live:      liveConsole,
 		Mock:      cfg.mock,
 	})
 	// Workspace hosts never reach the API's routes, only the edge of its

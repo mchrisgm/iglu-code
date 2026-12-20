@@ -294,6 +294,27 @@ func (e IglooGraphsTimeframe) Valid() bool {
 	}
 }
 
+// Defines values for LiveWorkerState.
+const (
+	LiveWorkerStateFailing LiveWorkerState = "failing"
+	LiveWorkerStateOk      LiveWorkerState = "ok"
+	LiveWorkerStateSilent  LiveWorkerState = "silent"
+)
+
+// Valid indicates whether the value is a known member of the LiveWorkerState enum.
+func (e LiveWorkerState) Valid() bool {
+	switch e {
+	case LiveWorkerStateFailing:
+		return true
+	case LiveWorkerStateOk:
+		return true
+	case LiveWorkerStateSilent:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NotificationSeverity.
 const (
 	Critical NotificationSeverity = "critical"
@@ -1662,6 +1683,98 @@ type IglooTimeline struct {
 	// NextBefore Present when there may be older events.
 	NextBefore *int64 `json:"nextBefore,omitempty"`
 }
+
+// LiveHeader defines model for LiveHeader.
+type LiveHeader struct {
+	EgressDeniesPerMinute float64     `json:"egressDeniesPerMinute"`
+	LoginsLastHour        int         `json:"loginsLastHour"`
+	Nodes                 *[]LiveNode `json:"nodes"`
+
+	// Queue Igloos waiting in the provisioning queue.
+	Queue   int           `json:"queue"`
+	Workers *[]LiveWorker `json:"workers"`
+}
+
+// LiveHistory defines model for LiveHistory.
+type LiveHistory struct {
+	Cpu    *[]float64 `json:"cpu"`
+	Memory *[]int64   `json:"memory"`
+}
+
+// LiveIgloo One row of the console's igloos table. Usage is null while the container is not running.
+type LiveIgloo struct {
+	// Cpu Share of the igloo's cores in use, 0 to 1.
+	Cpu *float64 `json:"cpu"`
+
+	// Disk Share of the disk in use, 0 to 1.
+	Disk *float64           `json:"disk"`
+	Id   openapi_types.UUID `json:"id"`
+
+	// Idle Seconds since the owner last used a workspace app.
+	Idle      int64  `json:"idle"`
+	Ip        string `json:"ip"`
+	Kind      string `json:"kind"`
+	LegalHold bool   `json:"legalHold"`
+	Memory    *int64 `json:"memory"`
+	MemoryMax *int64 `json:"memoryMax"`
+	Name      string `json:"name"`
+
+	// NetIn Bytes a second received, since the last sample.
+	NetIn *float64 `json:"netIn"`
+
+	// NetOut Bytes a second sent, since the last sample.
+	NetOut      *float64           `json:"netOut"`
+	Node        string             `json:"node"`
+	Owner       string             `json:"owner"`
+	OwnerId     openapi_types.UUID `json:"ownerId"`
+	Quarantined bool               `json:"quarantined"`
+	Status      string             `json:"status"`
+	Template    string             `json:"template"`
+
+	// Uptime Seconds since the container started.
+	Uptime  int64  `json:"uptime"`
+	Version string `json:"version"`
+}
+
+// LiveNode defines model for LiveNode.
+type LiveNode struct {
+	Cores float64 `json:"cores"`
+
+	// Cpu Share of the node's cores in use, 0 to 1.
+	Cpu       float64 `json:"cpu"`
+	Disk      int64   `json:"disk"`
+	DiskMax   int64   `json:"diskMax"`
+	Memory    int64   `json:"memory"`
+	MemoryMax int64   `json:"memoryMax"`
+	Name      string  `json:"name"`
+
+	// Running Igloos running on the node.
+	Running int `json:"running"`
+
+	// Status Proxmox's node status, such as online or offline.
+	Status string `json:"status"`
+}
+
+// LiveSnapshot defines model for LiveSnapshot.
+type LiveSnapshot struct {
+	Header LiveHeader `json:"header"`
+
+	// History Each igloo's last ten minutes of samples, by igloo id.
+	History map[string]LiveHistory `json:"history"`
+	Igloos  []LiveIgloo            `json:"igloos"`
+
+	// SampledAt When Proxmox was last asked.
+	SampledAt time.Time `json:"sampledAt"`
+}
+
+// LiveWorker defines model for LiveWorker.
+type LiveWorker struct {
+	Name  string          `json:"name"`
+	State LiveWorkerState `json:"state"`
+}
+
+// LiveWorkerState defines model for LiveWorker.State.
+type LiveWorkerState string
 
 // Me defines model for Me.
 type Me struct {
@@ -3259,6 +3372,9 @@ type ServerInterface interface {
 	// ListIglooOrphans Containers tagged iglu that no igloo owns.
 	// (GET /api/admin/igloos/orphans)
 	ListIglooOrphans(w http.ResponseWriter, r *http.Request)
+	// GetLiveSnapshot Everything the live operations console shows, now.
+	// (GET /api/admin/live/snapshot)
+	GetLiveSnapshot(w http.ResponseWriter, r *http.Request)
 	// ListOverrides Every user override.
 	// (GET /api/admin/overrides)
 	ListOverrides(w http.ResponseWriter, r *http.Request)
@@ -4636,6 +4752,20 @@ func (siw *ServerInterfaceWrapper) ListIglooOrphans(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListIglooOrphans(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetLiveSnapshot operation middleware
+func (siw *ServerInterfaceWrapper) GetLiveSnapshot(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLiveSnapshot(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7389,6 +7519,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/role-assignments/people", wrapper.FindPeopleForRoles)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/role-assignments/{id}", wrapper.DeleteRoleAssignment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/orphans", wrapper.ListIglooOrphans)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/live/snapshot", wrapper.GetLiveSnapshot)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/admins", wrapper.ListAdmins)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/warnings", wrapper.ListAdminWarnings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/system-status", wrapper.GetSystemStatus)
@@ -9941,6 +10072,69 @@ func (response ListIglooOrphans403JSONResponse) VisitListIglooOrphansResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveSnapshotRequestObject struct {
+}
+
+type GetLiveSnapshotResponseObject interface {
+	VisitGetLiveSnapshotResponse(w http.ResponseWriter) error
+}
+
+type GetLiveSnapshot200JSONResponse LiveSnapshot
+
+func (response GetLiveSnapshot200JSONResponse) VisitGetLiveSnapshotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveSnapshot401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetLiveSnapshot401JSONResponse) VisitGetLiveSnapshotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveSnapshot403JSONResponse Error
+
+func (response GetLiveSnapshot403JSONResponse) VisitGetLiveSnapshotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveSnapshot503JSONResponse Error
+
+func (response GetLiveSnapshot503JSONResponse) VisitGetLiveSnapshotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -16459,6 +16653,9 @@ type StrictServerInterface interface {
 	// ListIglooOrphans Containers tagged iglu that no igloo owns.
 	// (GET /api/admin/igloos/orphans)
 	ListIglooOrphans(ctx context.Context, request ListIglooOrphansRequestObject) (ListIglooOrphansResponseObject, error)
+	// GetLiveSnapshot Everything the live operations console shows, now.
+	// (GET /api/admin/live/snapshot)
+	GetLiveSnapshot(ctx context.Context, request GetLiveSnapshotRequestObject) (GetLiveSnapshotResponseObject, error)
 	// ListOverrides Every user override.
 	// (GET /api/admin/overrides)
 	ListOverrides(ctx context.Context, request ListOverridesRequestObject) (ListOverridesResponseObject, error)
@@ -17779,6 +17976,30 @@ func (sh *strictHandler) ListIglooOrphans(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListIglooOrphansResponseObject); ok {
 		if err := validResponse.VisitListIglooOrphansResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetLiveSnapshot operation middleware
+func (sh *strictHandler) GetLiveSnapshot(w http.ResponseWriter, r *http.Request) {
+	var request GetLiveSnapshotRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetLiveSnapshot(ctx, request.(GetLiveSnapshotRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetLiveSnapshot")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetLiveSnapshotResponseObject); ok {
+		if err := validResponse.VisitGetLiveSnapshotResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

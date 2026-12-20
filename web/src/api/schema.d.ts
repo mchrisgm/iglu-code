@@ -1162,6 +1162,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/live/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Everything the live operations console shows, now.
+         * @description Needs `ops.live.view` (spec §19.5). A role limited to some cost
+         *     centres or groups sees only the igloos of people inside them; the
+         *     header has no people in it and is whole. The snapshot is at most
+         *     5 seconds old: one Proxmox call for every container serves every
+         *     console, and nothing is sampled while no console asks. This is the
+         *     polling fallback of the console's WebSocket; opening the console is
+         *     audited once per session (`live.open`).
+         */
+        get: operations["getLiveSnapshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/admins": {
         parameters: {
             query?: never;
@@ -2628,6 +2654,110 @@ export interface components {
             /** @description Set for a saved igloo, whose container is stopped. Only the disk values are given. */
             storageOnly: boolean;
             points: components["schemas"]["GraphPoint"][];
+        };
+        LiveSnapshot: {
+            /**
+             * Format: date-time
+             * @description When Proxmox was last asked.
+             */
+            sampledAt: string;
+            header: components["schemas"]["LiveHeader"];
+            igloos: components["schemas"]["LiveIgloo"][];
+            /** @description Each igloo's last ten minutes of samples, by igloo id. */
+            history: {
+                [key: string]: components["schemas"]["LiveHistory"];
+            };
+        };
+        LiveHeader: {
+            nodes: components["schemas"]["LiveNode"][] | null;
+            /** @description Igloos waiting in the provisioning queue. */
+            queue: number;
+            workers: components["schemas"]["LiveWorker"][] | null;
+            /** Format: double */
+            egressDeniesPerMinute: number;
+            loginsLastHour: number;
+        };
+        LiveNode: {
+            name: string;
+            /** @description Proxmox's node status, such as online or offline. */
+            status: string;
+            /**
+             * Format: double
+             * @description Share of the node's cores in use, 0 to 1.
+             */
+            cpu: number;
+            /** Format: double */
+            cores: number;
+            /** Format: int64 */
+            memory: number;
+            /** Format: int64 */
+            memoryMax: number;
+            /** Format: int64 */
+            disk: number;
+            /** Format: int64 */
+            diskMax: number;
+            /** @description Igloos running on the node. */
+            running: number;
+        };
+        LiveWorker: {
+            name: string;
+            /** @enum {string} */
+            state: "ok" | "failing" | "silent";
+        };
+        LiveHistory: {
+            cpu: number[] | null;
+            memory: number[] | null;
+        };
+        /** @description One row of the console's igloos table. Usage is null while the container is not running. */
+        LiveIgloo: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            status: string;
+            kind: string;
+            owner: string;
+            /** Format: uuid */
+            ownerId: string;
+            template: string;
+            version: string;
+            node: string;
+            ip: string;
+            /**
+             * Format: int64
+             * @description Seconds since the container started.
+             */
+            uptime: number;
+            /**
+             * Format: int64
+             * @description Seconds since the owner last used a workspace app.
+             */
+            idle: number;
+            /**
+             * Format: double
+             * @description Share of the igloo's cores in use, 0 to 1.
+             */
+            cpu: number | null;
+            /** Format: int64 */
+            memory: number | null;
+            /** Format: int64 */
+            memoryMax: number | null;
+            /**
+             * Format: double
+             * @description Bytes a second received, since the last sample.
+             */
+            netIn: number | null;
+            /**
+             * Format: double
+             * @description Bytes a second sent, since the last sample.
+             */
+            netOut: number | null;
+            /**
+             * Format: double
+             * @description Share of the disk in use, 0 to 1.
+             */
+            disk: number | null;
+            quarantined: boolean;
+            legalHold: boolean;
         };
         /** @description One sample, averaged over its period. Null where nothing was recorded. */
         GraphPoint: {
@@ -5448,6 +5578,29 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    getLiveSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The snapshot. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveSnapshot"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
     listAdmins: {

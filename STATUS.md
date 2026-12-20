@@ -437,7 +437,14 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 25d | The igloo page (`/igloos/{id}`, Overview): charts (in-house SVG) for hour, day and week, disk usage with the clean-up hint, events (D-305) | §19.3 | in review |
 | 25e1 | `deploy/grafana/iglu-dashboard.json`, `deploy/prometheus/alerts.yml` (with promtool unit tests), `iglu_ready{check}` (D-306) | §19.4 | in review |
 | 25e2 | Log fields: `ts`, `level`, `request_id`, `user_id`, `igloo_id`, `event`, `msg` on every line (D-307) | §19.4 | in review |
-| 26 | The live operations console | §19.5 | |
+| 26 | The live operations console | §19.5 | in progress (D-308) |
+| 26a1 | The fast sampler (one Proxmox call for every container, only while asked), snapshot and delta model, `GET /api/admin/live/snapshot` (scoped, audited once per session) | §19.5 | in review |
+| 26a2 | `wss://…/api/admin/live`: session and Origin checked, snapshot then 2 s deltas, topics, hidden tabs at 15 s, 10 consoles per admin and 100 in all; Server-Sent Events fallback | §19.5 | |
+| 26b | The Live page: header strip, virtualised igloos table (sort, filters, search, saved views, column chooser, CSV), events feed | §19.5, §29 | |
+| 26c | Row actions and the detail drawer: agent `/stats/stream` and `/ps` (redacted), ports, sessions, events | §19.5 | |
+| 26d | Live logs: platform (50,000-line ring and `platform_logs`, 7 days), audit, egress (≤200 lines/s), provisioning; viewer controls | §19.5 | |
+| 26e | Workspace logs through the agent's `/logs/stream`, with a reason per session and the owner told | §19.5 | |
+| 26f | Owners' own live view, `wss://…/api/live`, scoped to their igloos | §19.5 | |
 | 27 | The status page | §19.6 | |
 | 28 | Privacy and retention tooling | §21.1 | |
 | 29 | Onboarding, tutorials with practice igloos, global search; the `data-tour` check ([#1](https://github.com/mchrisgm/iglu-code/issues/1)) | §29.1–29.3 | |

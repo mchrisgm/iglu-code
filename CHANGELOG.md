@@ -379,3 +379,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Every server log line is JSON with `ts`, `level`, `msg` and a stable `event` name, plus
   `request_id`, `user_id` and `igloo_id` when it belongs to a request, a person or an
   igloo ([Logs](docs/admin/logs.md)).
+- `GET /api/admin/live/snapshot` (`ops.live.view`): every igloo with live CPU, memory,
+  network and disk, ten-minute history, and a header of nodes, queue, workers, egress
+  denies a minute and sign-ins in the last hour. One Proxmox call serves every console,
+  and nothing is sampled while no console asks
+  ([Live console](docs/admin/live-console.md)).

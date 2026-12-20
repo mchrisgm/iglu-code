@@ -4409,3 +4409,31 @@ has some forty admin operations in scope, each with its own validation and refus
 - **The agent and `iglu-hostd` keep plain text to journald**: they run on their own
   machines, where journald adds its own timestamp and unit, and §19.4 describes the
   server's log.
+
+## D-308: the live console's sampler and slices (§19.5)
+
+- **Row 26 ships in slices**: 26a1 the sampler, the snapshot and delta model and the
+  polling endpoint; 26a2 the WebSocket and Server-Sent Events transports; 26b the Live
+  page; 26c row actions and the detail drawer; 26d live logs; 26e workspace logs; 26f the
+  owners' own view. Header items whose features are not built yet (alerts, freeze and
+  kill switch, sessions, tunnels, hosted sites, GPUs, drain) join the header with their
+  rows.
+- **The sampler runs on demand, not on a timer.** A console (or the polling fallback)
+  asks for a snapshot; the sampler asks Proxmox only when the last one is older than 5
+  seconds. Many consoles cost one `GET /cluster/resources?type=vm` per 5 seconds, and
+  with no console open nothing is asked. Nodes and the sign-in count are read once a
+  minute, like the metering sampler.
+- **Network rates come from Proxmox's cumulative counters** (`netin`, `netout` since the
+  container started, verified in pve-manager's `PVE/API2/Cluster.pm`) against the
+  previous sample. A counter that went backwards (a restart) gives no rate that tick.
+- **Deltas carry only changed fields**, found by comparing each field's JSON, so a field
+  added to a row is diffed with no new code.
+- **Scope is applied per request**: a role limited to cost centres or groups gets the
+  igloos of the owners inside them (the same rule as the users list); the header holds no
+  people and stays whole.
+- **`live.open` is audited once per session**, remembered in memory by session for a day;
+  a restart of the server can log a session's opening again.
+- **The polling endpoint writes the live package's JSON directly**; a test decodes it into
+  the generated `LiveSnapshot` type with unknown fields refused, so the schema and the
+  code cannot drift apart.
+
