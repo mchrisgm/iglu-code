@@ -1873,9 +1873,15 @@ type Igloo struct {
 	StatusAt time.Time `json:"status_at"`
 
 	// StatusDetail What the igloo is doing within its status; empty when nothing.
-	StatusDetail    string `json:"status_detail"`
-	TemplateId      string `json:"template_id"`
-	TemplateVersion string `json:"template_version"`
+	StatusDetail string `json:"status_detail"`
+
+	// TemplateBlockedUntil Its template version is blocked; when the grace period ends and it is saved and stopped (spec §12.7). Absent unless blocked.
+	TemplateBlockedUntil *time.Time `json:"template_blocked_until,omitempty"`
+	TemplateId           string     `json:"template_id"`
+
+	// TemplateUpdate A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
+	TemplateUpdate  *string `json:"template_update,omitempty"`
+	TemplateVersion string  `json:"template_version"`
 }
 
 // IglooStatus defines model for Igloo.Status.
