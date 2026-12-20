@@ -52,6 +52,12 @@ type Server struct {
 	Work Work
 	// Runtimes installs language versions from the runtime store.
 	Runtimes Runtimes
+	// ProcRoot and CgroupRoot are where /proc and the container's cgroup
+	// are mounted ("/proc" and "/sys/fs/cgroup" when empty; tests set them).
+	ProcRoot, CgroupRoot string
+	// StatsEvery and PsWindow override agentapi.StatsEvery and the second
+	// GET /ps measures over (tests).
+	StatsEvery, PsWindow time.Duration
 
 	locks lockState
 }
@@ -75,6 +81,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /runtimes/apply", s.applyRuntimes)
 	mux.HandleFunc("GET /work-archive", s.archive)
 	mux.HandleFunc("POST /work-archive", s.restore)
+	mux.HandleFunc("GET /stats/stream", s.statsStream)
+	mux.HandleFunc("GET /ps", s.ps)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if reason := agentapi.Authorize(r, s.Iglu, s.ControlHash, s.Now()); reason != "" {
 			slog.Warn("a call to the agent was refused", "from", r.RemoteAddr, "path", r.URL.Path, "reason", reason)

@@ -4793,6 +4793,26 @@ Slice 7b, on top of D-201.
 - **The page shows a Now row and a live status**, and reads its events again when the
   igloo's status changes, rather than drawing 2-second points into the minute charts.
 
+## D-319: the agent's stats and processes (§19.5, §12.3)
+
+- **`GET /stats/stream` reads the container's own cgroup v2** (`cpu.stat`, `cpu.max`,
+  `memory.current`, `memory.max`, `io.stat`) and `/proc/net/dev` without `lo`, and sends
+  a JSON line every 5 seconds with the use since the last one. CPU is a share of the
+  cores `cpu.max` allows (all host cores when it says `max`); a counter that went
+  backwards counts as 0.
+- **`GET /ps` measures over one second**: `/proc/PID/stat` CPU ticks twice, then the 15
+  busiest (ties by memory), with the user name, resident memory and the command line.
+  `USER_HZ` is taken as 100, which every Linux build the images use sets.
+- **Command lines are masked like workspace logs** (the igloo's secret values, JWTs, AWS
+  keys, `password=`, a URL's password), then by the command-audit rules: `password`,
+  `passwd`, `pwd`, `token`, `secret`, `api-key` and `access-key` as `name=value` or
+  `--name value`. They are built in until command auditing (§12.13, P2) makes the rules
+  admin-editable. Lines are cut to 120 characters; a kernel thread shows `[name]`.
+- **Listening ports come with `/ps`**: `/proc/net/tcp` and `tcp6` sockets in LISTEN,
+  matched to processes through `/proc/PID/fd` socket inodes. The drawer shows both
+  together, so one call answers it.
+- The relay and the drawer come in 26c2b.
+
 ## D-400: template versions, slices and the status API (§12.7)
 
 Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1

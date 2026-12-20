@@ -1,13 +1,13 @@
 package agentapi
 
 import (
-	"context"
-	"fmt"
-	"time"
 	"archive/tar"
 	"bytes"
+	"context"
 	"errors"
+	"fmt"
 	"io"
+	"time"
 )
 
 // Fake is the mock agent (spec §30): it answers as an enrolled agent in a

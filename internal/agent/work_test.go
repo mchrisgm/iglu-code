@@ -33,7 +33,7 @@ func serveWork(t *testing.T, dir string) *agentapi.Client {
 	return agentapi.NewClient(netip.MustParseAddrPort(ts.Listener.Addr().String()), agentapi.Fingerprint(cert.Certificate[0]), control)
 }
 
-func write(t *testing.T, path, body string, mode os.FileMode) {
+func putFile(t *testing.T, path, body string, mode os.FileMode) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		t.Fatal(err)
@@ -45,8 +45,8 @@ func write(t *testing.T, path, body string, mode os.FileMode) {
 
 func TestWorkArchiveMovesTheFolderToAnotherIgloo(t *testing.T) {
 	src := t.TempDir()
-	write(t, filepath.Join(src, "notes.md"), "hello", 0o644)
-	write(t, filepath.Join(src, "repo", "run.sh"), "#!/bin/sh\necho hi\n", 0o755)
+	putFile(t, filepath.Join(src, "notes.md"), "hello", 0o644)
+	putFile(t, filepath.Join(src, "repo", "run.sh"), "#!/bin/sh\necho hi\n", 0o755)
 	if err := os.Symlink("repo/run.sh", filepath.Join(src, "run")); err != nil {
 		t.Fatal(err)
 	}

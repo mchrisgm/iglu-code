@@ -393,3 +393,94 @@ func (c *Client) send(ctx context.Context, hc *http.Client, method, path, conten
 	return nil, fmt.Errorf("the agent answered %s to %s %s", resp.Status, method, path)
 }
 
+// StatsEvery is how often GET /stats/stream sends a sample (spec §19.5).
+const StatsEvery = 5 * time.Second
+
+// StatsSample is one line of GET /stats/stream: the igloo's use over the
+// last StatsEvery, from its cgroup and network counters.
+type StatsSample struct {
+	TS time.Time `json:"ts"`
+	// CPU is the share of Cores in use; Cores what the cgroup allows.
+	CPU   float64 `json:"cpu"`
+	Cores float64 `json:"cores"`
+	// Memory and MemoryMax are bytes; MemoryMax is 0 without a limit.
+	Memory    uint64 `json:"memory"`
+	MemoryMax uint64 `json:"memory_max"`
+	// The rates are bytes a second.
+	NetIn     float64 `json:"net_in"`
+	NetOut    float64 `json:"net_out"`
+	DiskRead  float64 `json:"disk_read"`
+	DiskWrite float64 `json:"disk_write"`
+}
+
+// TopProcesses is how many processes GET /ps lists, busiest first.
+const TopProcesses = 15
+
+// MaxCommand is the longest command line GET /ps sends, in characters.
+const MaxCommand = 120
+
+// Processes is GET /ps (spec §19.5): the busiest processes and the
+// listening ports.
+type Processes struct {
+	Processes []Process  `json:"processes"`
+	Ports     []Listener `json:"ports"`
+}
+
+// Process is one process, its command line redacted and cut to MaxCommand.
+type Process struct {
+	PID  int    `json:"pid"`
+	User string `json:"user"`
+	// CPU is the share of one core it used over the last second.
+	CPU     float64 `json:"cpu"`
+	Memory  uint64  `json:"memory"`
+	Command string  `json:"command"`
+}
+
+// Listener is a listening TCP port and the process holding it.
+type Listener struct {
+	Port    int    `json:"port"`
+	Address string `json:"address"`
+	PID     int    `json:"pid,omitempty"`
+	Process string `json:"process,omitempty"`
+}
+
+// Processes asks the agent for GET /ps.
+func (c *Client) Processes(ctx context.Context) (Processes, error) {
+	var p Processes
+	err := c.do(ctx, http.MethodGet, "/ps", nil, &p)
+	return p, err
+}
+
+// StatsStream follows GET /stats/stream, calling fn with each sample until
+// ctx ends, the agent ends the stream or fn fails.
+func (c *Client) StatsStream(ctx context.Context, fn func(StatsSample) error) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/stats/stream", nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.control)
+	req.Header.Set(TimeHeader, strconv.FormatInt(c.Now().Unix(), 10))
+	stream := *c.hc
+	stream.Timeout = 0 // a stream lasts as long as ctx
+	resp, err := stream.Do(req)
+	if err != nil {
+		return fmt.Errorf("the agent cannot be reached: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("the agent answered %s to GET /stats/stream", resp.Status)
+	}
+	dec := json.NewDecoder(resp.Body)
+	for {
+		var s StatsSample
+		if err := dec.Decode(&s); err != nil {
+			if ctx.Err() != nil || errors.Is(err, io.EOF) {
+				return nil
+			}
+			return fmt.Errorf("the agent sent a sample that is not JSON: %w", err)
+		}
+		if err := fn(s); err != nil {
+			return err
+		}
+	}
+}
