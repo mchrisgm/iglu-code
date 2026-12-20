@@ -60,6 +60,9 @@ type Service struct {
 	Settings interface {
 		Decode(key string, into any) error
 	}
+	// Entitlements, if set, gives owners' entitlements for the agent
+	// configuration; unset, their defaults apply.
+	Entitlements Entitlements
 	// Repos, if set, says which repositories an owner may clone and how.
 	Repos RepoSource
 	// Notices, if set, tells owners about igloos that are ready or broke,

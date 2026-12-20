@@ -128,7 +128,7 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 	if err != nil {
 		return err
 	}
-	return s.applyConfig(ctx, ig.ID, agent, now.SettingsJson)
+	return s.applyConfig(ctx, ig.ID, now.OwnerID, agent, now.SettingsJson)
 }
 
 // resize gives the stopped container the cores, memory and docker its

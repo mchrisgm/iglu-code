@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/network"
@@ -131,8 +132,14 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	if err != nil {
 		return err
 	}
-	if err := r.agentConfig(ctx, t, settings); err != nil {
+	cfg, err := r.agentConfig(ctx, t, settings)
+	if err != nil {
 		return err
+	}
+	if cfg.PackagesLocked {
+		if err := r.packageDrift(ctx, t); err != nil {
+			return err
+		}
 	}
 	changed, err := network.Apply(ctx, r.svc.pve, t.Node, int(t.Vmid.Int32), network.Baseline(r.network, t.ID))
 	if err != nil {
@@ -300,26 +307,44 @@ func (r *Reconciler) reclamp(ctx context.Context, t store.ReconcileTargetsRow) (
 
 // agentConfig pushes the configuration the settings call for, if the agent
 // last applied something else.
-func (r *Reconciler) agentConfig(ctx context.Context, t store.ReconcileTargetsRow, settings []byte) error {
-	cfg, err := r.svc.agentConfig(ctx, settings)
+func (r *Reconciler) agentConfig(ctx context.Context, t store.ReconcileTargetsRow, settings []byte) (agentapi.Config, error) {
+	cfg, err := r.svc.agentConfig(ctx, t.OwnerID, settings)
 	if err != nil {
-		return err
+		return cfg, err
 	}
 	hash := ConfigHash(cfg)
 	if hash == t.SettingsHash {
-		return nil
+		return cfg, nil
 	}
+	agent, err := r.svc.agent(t.ID, t.Ip, t.AgentCertFingerprint, t.AgentControlSealed)
+	if err != nil {
+		return cfg, err
+	}
+	if _, err := agent.ApplyConfig(ctx, cfg); err != nil {
+		return cfg, fmt.Errorf("agent: %w", err)
+	}
+	if err := store.New(r.svc.pool).SetIglooSettingsHash(ctx, store.SetIglooSettingsHashParams{ID: t.ID, SettingsHash: hash}); err != nil {
+		return cfg, err
+	}
+	return cfg, r.fixed(ctx, t, "agent_config", map[string]any{"before": t.SettingsHash, "after": hash})
+}
+
+// packageDrift records the locked package files the agent found changed
+// and put back since the last pass (spec §9.3: the agent rechecks every
+// five minutes).
+func (r *Reconciler) packageDrift(ctx context.Context, t store.ReconcileTargetsRow) error {
 	agent, err := r.svc.agent(t.ID, t.Ip, t.AgentCertFingerprint, t.AgentControlSealed)
 	if err != nil {
 		return err
 	}
-	if _, err := agent.ApplyConfig(ctx, cfg); err != nil {
+	st, err := agent.Status(ctx)
+	if err != nil {
 		return fmt.Errorf("agent: %w", err)
 	}
-	if err := store.New(r.svc.pool).SetIglooSettingsHash(ctx, store.SetIglooSettingsHashParams{ID: t.ID, SettingsHash: hash}); err != nil {
-		return err
+	if len(st.PackageDrift) == 0 {
+		return nil
 	}
-	return r.fixed(ctx, t, "agent_config", map[string]any{"before": t.SettingsHash, "after": hash})
+	return r.fixed(ctx, t, "package_config", map[string]any{"paths": st.PackageDrift})
 }
 
 // fixed records one correction as an igloo event and in the audit log.

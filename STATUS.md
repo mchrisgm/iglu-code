@@ -403,7 +403,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 3e3 | The CA bundles pages, and the bundle on a registry's page | §9.1 | done (#191) |
 | 3e4 | Test connection | §9.1 | done (#194) |
 | 3e5 | The apt signing key | §9.2, §9.3 | done (#199) |
-| 3e6 | Locked settings: user-level overrides and their drift check | §9.3 | |
+| 3e6 | Locked settings: user-level overrides and their drift check | §9.3 | in review |
 | 4 | Key Vault secrets and personal secrets (D-168) | §12.10 | in progress |
 | 4a | The secrets catalogue and its admin API | §12.10 | in review |
 | 4b | The Key Vault client, and a fake vault for mock mode | §12.10 | |
