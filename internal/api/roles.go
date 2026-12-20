@@ -97,6 +97,12 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ListOverrides":             "policies.read",
 	"GetOverride":               "policies.read",
 	"PutOverride":               "policies.propose",
+	"SetStatusOverride":         "status.manage",
+	"ListStatusOverrides":       "status.manage",
+	"ListStatusIncidents":       "status.manage",
+	"CreateStatusIncident":      "status.manage",
+	"ChangeStatusIncident":      "status.manage",
+	"ClearStatusOverride":       "status.manage",
 	"DeleteOverride":            "policies.propose",
 	"SetGroupValue":             "policies.propose",
 

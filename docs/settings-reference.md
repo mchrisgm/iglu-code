@@ -2536,3 +2536,35 @@ Trusted reverse proxies. Networks of the reverse proxies in front of Iglu. Only 
 | Sensitive | no |
 | Since | 0.1.0 |
 | First-start value from | the `TRUSTED_PROXY_CIDRS` environment variable |
+
+### `status.public_on_lan`
+
+Status page open to everyone on the LAN. When on, anyone who can reach Iglu sees /status, /status.json and the status feed without signing in. The page names only components and numbered compute nodes, never people, igloos or addresses. When off, only signed-in people see it.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `true` |
+| Subcategory | Status page |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `status.static_export_path`
+
+Static copy of the status page. A folder on the Iglu server, such as a share another web server publishes. Every minute Iglu writes status.html, status.json and feed.atom there, so the last known status and posts made with `iglu-admin status post` stay reachable while Iglu is down. Leave empty to write no copy. Iglu writes only those three files, replacing each whole.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Status page |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |

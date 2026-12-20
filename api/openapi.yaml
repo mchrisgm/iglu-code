@@ -72,6 +72,62 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /status:
+    get:
+      operationId: getStatusPage
+      summary: The status page. Whether Iglu is working, component by component.
+      description: |
+        Open to anyone on the LAN while `status.public_on_lan` is on (the
+        default); otherwise only to signed-in people (401). It names only
+        components and numbered compute nodes, never people, igloos or
+        addresses (spec §19.6). Worked out at most every 15 seconds.
+      tags: [health]
+      security: []
+      responses:
+        "200":
+          description: The page.
+          content:
+            text/html:
+              schema:
+                type: string
+        "401":
+          description: The page is for signed-in people only.
+          content:
+            text/html:
+              schema:
+                type: string
+  /status.json:
+    get:
+      operationId: getStatus
+      summary: The status page as JSON, for the firm's monitoring.
+      description: Open to the same callers as `/status`.
+      tags: [health]
+      security: []
+      responses:
+        "200":
+          description: The state of Iglu and of each component.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusPage"
+        "401":
+          $ref: "#/components/responses/Error"
+  /status/feed.atom:
+    get:
+      operationId: getStatusFeed
+      summary: Incidents and maintenance as an Atom feed, for monitoring and chat channels.
+      description: Open to the same callers as `/status`. Newest change first.
+      tags: [health]
+      security: []
+      responses:
+        "200":
+          description: The feed.
+          content:
+            application/atom+xml:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Error"
   /auth/providers:
     get:
       operationId: getAuthProviders
@@ -6425,6 +6481,181 @@ paths:
                       $ref: "#/components/schemas/MockPerson"
         "404":
           $ref: "#/components/responses/Error"
+  /api/admin/status/overrides:
+    get:
+      operationId: listStatusOverrides
+      summary: The status page's overrides in force.
+      description: Needs `status.manage`.
+      tags: [admin]
+      responses:
+        "200":
+          description: Each override, by component.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [overrides]
+                properties:
+                  overrides:
+                    type: array
+                    items:
+                      type: object
+                      required: [component, state, message]
+                      properties:
+                        component:
+                          type: string
+                        state:
+                          $ref: "#/components/schemas/StatusState"
+                        message:
+                          type: string
+                        expires_at:
+                          type: string
+                          format: date-time
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/status/incidents:
+    get:
+      operationId: listStatusIncidents
+      summary: Incidents and scheduled maintenance, open, upcoming or from the last 90 days.
+      description: Needs `status.manage`. Newest start first.
+      tags: [admin]
+      responses:
+        "200":
+          description: The posts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [incidents]
+                properties:
+                  incidents:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/StatusIncident"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createStatusIncident
+      summary: Post an incident or schedule maintenance on the status page.
+      description: |
+        Needs `status.manage` and a sign-in from the last few minutes. The
+        title and body are public: no names, igloos or addresses. An open
+        incident sets its components to its impact; maintenance sets them to
+        `maintenance` between its start and end. 400 `invalid` names the
+        field. Audited as `status.incident_create`.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StatusIncidentDraft"
+      responses:
+        "201":
+          description: The post.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusIncident"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/status/incidents/{incident}:
+    patch:
+      operationId: changeStatusIncident
+      summary: Change a post, add an update to it, or resolve it.
+      description: |
+        Needs `status.manage` and a sign-in from the last few minutes. Fields
+        left out keep their value. `update` adds a note shown under the post;
+        `resolve` ends it now (a resolved post cannot be reopened). 409
+        `stale` when it changed since `version` was read. Audited as
+        `status.incident_change`.
+      tags: [admin]
+      parameters:
+        - name: incident
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StatusIncidentChange"
+      responses:
+        "200":
+          description: The post after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusIncident"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/status/components/{component}/override:
+    put:
+      operationId: setStatusOverride
+      summary: Set a component's state on the status page by hand.
+      description: |
+        Needs `status.manage` and a sign-in from the last few minutes. The
+        state and message show on the page until `expires_at`, or until the
+        override is cleared. The message is public: no names, igloos or
+        addresses. 404 `not_found` for a component that does not exist.
+        Audited as `status.override_set`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/StatusComponentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StatusOverride"
+      responses:
+        "204":
+          description: The override is in force.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: clearStatusOverride
+      summary: Go back to the worked-out state for a component.
+      description: |
+        Needs `status.manage` and a sign-in from the last few minutes.
+        Audited as `status.override_cleared`. 404 when no override is set.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/StatusComponentId"
+      responses:
+        "204":
+          description: The override is gone.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
 components:
   securitySchemes:
     session:
@@ -6435,6 +6666,14 @@ components:
         The server-side session (spec §4). Requests that change something must
         also carry an `Origin` header naming this server, and JSON bodies.
   parameters:
+    StatusComponentId:
+      name: component
+      in: path
+      required: true
+      description: A component's id, such as `egress` or `node-2`.
+      schema:
+        type: string
+        pattern: "^[a-z0-9-]{1,40}$"
     ExportSlug:
       name: slug
       in: path
@@ -9703,6 +9942,193 @@ components:
         status:
           type: string
           enum: [ok]
+    StatusState:
+      type: string
+      enum: [operational, degraded, outage, maintenance]
+    StatusComponent:
+      type: object
+      required: [id, name, state]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        state:
+          $ref: "#/components/schemas/StatusState"
+        message:
+          type: string
+          description: An admin's note, set with an override.
+        uptime:
+          type: number
+          format: double
+          description: Percent of the last 90 days it was not out; missing before it was first measured.
+        history:
+          type: array
+          description: The last 90 days, oldest first, each with its worst state; no state when not measured.
+          items:
+            $ref: "#/components/schemas/StatusDay"
+    StatusDay:
+      type: object
+      required: [date]
+      properties:
+        date:
+          type: string
+          format: date
+        state:
+          $ref: "#/components/schemas/StatusState"
+    StatusPage:
+      type: object
+      required: [status, updated_at, components, incidents]
+      properties:
+        status:
+          $ref: "#/components/schemas/StatusState"
+        updated_at:
+          type: string
+          format: date-time
+        components:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatusComponent"
+        incidents:
+          type: object
+          required: [active, upcoming, past]
+          properties:
+            active:
+              type: array
+              items:
+                $ref: "#/components/schemas/StatusIncident"
+            upcoming:
+              type: array
+              items:
+                $ref: "#/components/schemas/StatusIncident"
+            past:
+              type: array
+              items:
+                $ref: "#/components/schemas/StatusIncident"
+    StatusIncident:
+      type: object
+      required: [id, kind, title, body, components, impact, starts_at, updates, version, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [incident, maintenance]
+        title:
+          type: string
+        body:
+          type: string
+          description: Markdown, shown sanitised on the page.
+        components:
+          type: array
+          items:
+            type: string
+        impact:
+          $ref: "#/components/schemas/StatusState"
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: string
+          format: date-time
+        updates:
+          type: array
+          items:
+            type: object
+            required: [body, at]
+            properties:
+              body:
+                type: string
+              at:
+                type: string
+                format: date-time
+        version:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    StatusIncidentDraft:
+      type: object
+      required: [kind, title]
+      properties:
+        kind:
+          type: string
+          enum: [incident, maintenance]
+        title:
+          type: string
+          maxLength: 120
+        body:
+          type: string
+          maxLength: 10000
+        components:
+          type: array
+          maxItems: 40
+          items:
+            type: string
+        impact:
+          type: string
+          enum: [degraded, outage]
+          description: For an incident; defaults to degraded. Maintenance is always `maintenance`.
+        starts_at:
+          type: string
+          format: date-time
+          description: Defaults to now for an incident; needed for maintenance.
+        ends_at:
+          type: string
+          format: date-time
+          description: Needed for maintenance, after `starts_at`.
+    StatusIncidentChange:
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: integer
+        title:
+          type: string
+          maxLength: 120
+        body:
+          type: string
+          maxLength: 10000
+        components:
+          type: array
+          maxItems: 40
+          items:
+            type: string
+        impact:
+          type: string
+          enum: [degraded, outage]
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        update:
+          type: string
+          maxLength: 10000
+        resolve:
+          type: boolean
+    StatusOverride:
+      type: object
+      required: [state]
+      properties:
+        state:
+          $ref: "#/components/schemas/StatusState"
+        message:
+          type: string
+          maxLength: 280
+          description: Plain text shown on the page beside the component.
+        expires_at:
+          type: string
+          format: date-time
+          description: When the override ends by itself. Must be in the future.
     Readiness:
       type: object
       required: [status, checks]
