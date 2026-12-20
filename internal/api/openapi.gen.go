@@ -2937,6 +2937,45 @@ type IglooPreset struct {
 	UpdatedAt  time.Time `json:"updated_at"`
 }
 
+// IglooProcesses defines model for IglooProcesses.
+type IglooProcesses struct {
+	Ports []struct {
+		Address string  `json:"address"`
+		Pid     *int    `json:"pid,omitempty"`
+		Port    int     `json:"port"`
+		Process *string `json:"process,omitempty"`
+	} `json:"ports"`
+	Processes []struct {
+		// Command Redacted and cut to 120 characters.
+		Command string `json:"command"`
+
+		// Cpu The share of one core over the last second.
+		Cpu    float32 `json:"cpu"`
+		Memory int64   `json:"memory"`
+		Pid    int     `json:"pid"`
+		User   string  `json:"user"`
+	} `json:"processes"`
+}
+
+// IglooStatsSample An igloo's use over the last 5 seconds, from its agent (spec §19.5).
+type IglooStatsSample struct {
+	Cores float32 `json:"cores"`
+
+	// Cpu The share of `cores` in use.
+	Cpu       float32 `json:"cpu"`
+	DiskRead  float32 `json:"disk_read"`
+	DiskWrite float32 `json:"disk_write"`
+	Memory    int64   `json:"memory"`
+
+	// MemoryMax 0 without a limit.
+	MemoryMax int64 `json:"memory_max"`
+
+	// NetIn Bytes a second.
+	NetIn  float32   `json:"net_in"`
+	NetOut float32   `json:"net_out"`
+	Ts     time.Time `json:"ts"`
+}
+
 // IglooTimeline defines model for IglooTimeline.
 type IglooTimeline struct {
 	Events []TimelineEvent `json:"events"`
@@ -5857,6 +5896,12 @@ type ServerInterface interface {
 	// SendIglooMessage Send an igloo's owner an in-app message.
 	// (POST /api/admin/igloos/{id}/message)
 	SendIglooMessage(w http.ResponseWriter, r *http.Request, id IglooId)
+	// GetIglooProcesses A running igloo's busiest processes and listening ports.
+	// (GET /api/admin/igloos/{id}/processes)
+	GetIglooProcesses(w http.ResponseWriter, r *http.Request, id IglooId)
+	// StreamIglooStats A running igloo's use every 5 seconds, from its agent.
+	// (GET /api/admin/igloos/{id}/stats)
+	StreamIglooStats(w http.ResponseWriter, r *http.Request, id IglooId)
 	// StreamWorkspaceLogs Read a running igloo's own logs, as a session with a reason.
 	// (POST /api/admin/igloos/{id}/workspace-logs)
 	StreamWorkspaceLogs(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -8687,6 +8732,58 @@ func (siw *ServerInterfaceWrapper) SendIglooMessage(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SendIglooMessage(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIglooProcesses operation middleware
+func (siw *ServerInterfaceWrapper) GetIglooProcesses(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIglooProcesses(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StreamIglooStats operation middleware
+func (siw *ServerInterfaceWrapper) StreamIglooStats(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StreamIglooStats(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13410,6 +13507,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/role-assignments/people", wrapper.FindPeopleForRoles)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/role-assignments/{id}", wrapper.DeleteRoleAssignment)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{id}/message", wrapper.SendIglooMessage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{id}/stats", wrapper.StreamIglooStats)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{id}/processes", wrapper.GetIglooProcesses)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{id}/workspace-logs", wrapper.StreamWorkspaceLogs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/orphans", wrapper.ListIglooOrphans)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/live", wrapper.GetOwnLiveSocket)
@@ -17921,6 +18020,205 @@ func (response SendIglooMessage404JSONResponse) VisitSendIglooMessageResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooProcessesRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type GetIglooProcessesResponseObject interface {
+	VisitGetIglooProcessesResponse(w http.ResponseWriter) error
+}
+
+type GetIglooProcesses200JSONResponse IglooProcesses
+
+func (response GetIglooProcesses200JSONResponse) VisitGetIglooProcessesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooProcesses401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetIglooProcesses401JSONResponse) VisitGetIglooProcessesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooProcesses403JSONResponse Error
+
+func (response GetIglooProcesses403JSONResponse) VisitGetIglooProcessesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooProcesses404JSONResponse Error
+
+func (response GetIglooProcesses404JSONResponse) VisitGetIglooProcessesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooProcesses409JSONResponse Error
+
+func (response GetIglooProcesses409JSONResponse) VisitGetIglooProcessesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooProcesses502JSONResponse Error
+
+func (response GetIglooProcesses502JSONResponse) VisitGetIglooProcessesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamIglooStatsRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type StreamIglooStatsResponseObject interface {
+	VisitStreamIglooStatsResponse(w http.ResponseWriter) error
+}
+
+type StreamIglooStats200ApplicationxNdjsonResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response StreamIglooStats200ApplicationxNdjsonResponse) VisitStreamIglooStatsResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		// If w doesn't support flushing, fall back to io.Copy.
+		_, err := io.Copy(w, response.Body)
+		return err
+	}
+	// text/event-stream messages are typically small; use a
+	// modest buffer and flush after each chunk so clients see
+	// events immediately instead of waiting on OS buffering.
+	buf := make([]byte, 4096)
+	for {
+		n, err := response.Body.Read(buf)
+		if n > 0 {
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return writeErr
+			}
+			flusher.Flush()
+		}
+		if err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+type StreamIglooStats401JSONResponse struct{ ErrorJSONResponse }
+
+func (response StreamIglooStats401JSONResponse) VisitStreamIglooStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamIglooStats403JSONResponse Error
+
+func (response StreamIglooStats403JSONResponse) VisitStreamIglooStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamIglooStats404JSONResponse Error
+
+func (response StreamIglooStats404JSONResponse) VisitStreamIglooStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamIglooStats409JSONResponse Error
+
+func (response StreamIglooStats409JSONResponse) VisitStreamIglooStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -27239,6 +27537,12 @@ type StrictServerInterface interface {
 	// SendIglooMessage Send an igloo's owner an in-app message.
 	// (POST /api/admin/igloos/{id}/message)
 	SendIglooMessage(ctx context.Context, request SendIglooMessageRequestObject) (SendIglooMessageResponseObject, error)
+	// GetIglooProcesses A running igloo's busiest processes and listening ports.
+	// (GET /api/admin/igloos/{id}/processes)
+	GetIglooProcesses(ctx context.Context, request GetIglooProcessesRequestObject) (GetIglooProcessesResponseObject, error)
+	// StreamIglooStats A running igloo's use every 5 seconds, from its agent.
+	// (GET /api/admin/igloos/{id}/stats)
+	StreamIglooStats(ctx context.Context, request StreamIglooStatsRequestObject) (StreamIglooStatsResponseObject, error)
 	// StreamWorkspaceLogs Read a running igloo's own logs, as a session with a reason.
 	// (POST /api/admin/igloos/{id}/workspace-logs)
 	StreamWorkspaceLogs(ctx context.Context, request StreamWorkspaceLogsRequestObject) (StreamWorkspaceLogsResponseObject, error)
@@ -29209,6 +29513,58 @@ func (sh *strictHandler) SendIglooMessage(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SendIglooMessageResponseObject); ok {
 		if err := validResponse.VisitSendIglooMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIglooProcesses operation middleware
+func (sh *strictHandler) GetIglooProcesses(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request GetIglooProcessesRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIglooProcesses(ctx, request.(GetIglooProcessesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIglooProcesses")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIglooProcessesResponseObject); ok {
+		if err := validResponse.VisitGetIglooProcessesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StreamIglooStats operation middleware
+func (sh *strictHandler) StreamIglooStats(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request StreamIglooStatsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StreamIglooStats(ctx, request.(StreamIglooStatsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StreamIglooStats")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StreamIglooStatsResponseObject); ok {
+		if err := validResponse.VisitStreamIglooStatsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -1859,6 +1859,67 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/admin/igloos/{id}/stats:
+    get:
+      operationId: streamIglooStats
+      summary: A running igloo's use every 5 seconds, from its agent.
+      description: |
+        The live console drawer's charts (spec §19.5): the agent's
+        `GET /stats/stream` relayed as JSON lines (`IglooStatsSample`), one
+        every 5 seconds, until the reader closes it, the agent stops or an
+        hour passes. Needs `ops.live.view` for the owner's part of the
+        organisation. 409 when the igloo is not running; when the agent
+        cannot be reached the stream ends at once, and the drawer falls back
+        to the Proxmox charts.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The samples, one JSON object per line.
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/igloos/{id}/processes:
+    get:
+      operationId: getIglooProcesses
+      summary: A running igloo's busiest processes and listening ports.
+      description: |
+        The live console drawer's processes (spec §19.5), from the agent's
+        `GET /ps`: the 15 busiest over a second, command lines redacted and
+        cut to 120 characters, and the listening ports with their process.
+        Needs `ops.logs.read_workspace` for the owner's part of the
+        organisation. 409 when the igloo is not running, 502 when its agent
+        does not answer.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The processes and ports.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooProcesses"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/{id}/workspace-logs:
     post:
       operationId: streamWorkspaceLogs
@@ -6638,6 +6699,76 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/GraphPoint"
+    IglooStatsSample:
+      type: object
+      additionalProperties: false
+      description: An igloo's use over the last 5 seconds, from its agent (spec §19.5).
+      required: [ts, cpu, cores, memory, memory_max, net_in, net_out, disk_read, disk_write]
+      properties:
+        ts:
+          type: string
+          format: date-time
+        cpu:
+          type: number
+          description: The share of `cores` in use.
+        cores:
+          type: number
+        memory:
+          type: integer
+          format: int64
+        memory_max:
+          type: integer
+          format: int64
+          description: 0 without a limit.
+        net_in:
+          type: number
+          description: Bytes a second.
+        net_out:
+          type: number
+        disk_read:
+          type: number
+        disk_write:
+          type: number
+    IglooProcesses:
+      type: object
+      additionalProperties: false
+      required: [processes, ports]
+      properties:
+        processes:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [pid, user, cpu, memory, command]
+            properties:
+              pid:
+                type: integer
+              user:
+                type: string
+              cpu:
+                type: number
+                description: The share of one core over the last second.
+              memory:
+                type: integer
+                format: int64
+              command:
+                type: string
+                description: Redacted and cut to 120 characters.
+        ports:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [port, address]
+            properties:
+              port:
+                type: integer
+              address:
+                type: string
+              pid:
+                type: integer
+              process:
+                type: string
     LogLine:
       type: object
       additionalProperties: false
