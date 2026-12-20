@@ -119,6 +119,27 @@ func echoServer(t *testing.T) string {
 	return ln.Addr().String()
 }
 
+// settled waits until every counted connection has closed.
+func settled(t *testing.T, u *Usage) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		u.mu.Lock()
+		open := 0
+		for f := range u.flows {
+			if !f.closed.Load() {
+				open++
+			}
+		}
+		u.mu.Unlock()
+		if open == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d connections still open", open)
+		}
+	}
+}
+
 func TestConnectTunnelsToTheCheckedAddress(t *testing.T) {
 	h := newHarness(t, echoServer(t), "93.184.216.34")
 	c, br, status := h.connect(t, "allowed.example:443")
@@ -135,7 +156,11 @@ func TestConnectTunnelsToTheCheckedAddress(t *testing.T) {
 	if len(h.dialed) != 1 || h.dialed[0] != "93.184.216.34:443" {
 		t.Errorf("dialed %v, want the resolved address", h.dialed)
 	}
-	// The allow is counted for the igloo and host, with its bytes each way.
+	// The allow is counted for the igloo and host, with its bytes each way,
+	// once the tunnel has closed: an upload is counted after the write to
+	// the destination returns, which can be after the echo came back.
+	_ = c.Close()
+	settled(t, h.usage)
 	rows := h.usage.Take(time.Date(2026, 12, 20, 9, 30, 41, 0, time.UTC))
 	want := UsageRow{Igloo: "igloo-1", Owner: "user-1", Host: "allowed.example", Minute: time.Date(2026, 12, 20, 9, 30, 0, 0, time.UTC), Connections: 1, BytesUp: 5, BytesDown: 5}
 	if len(rows) != 1 || rows[0] != want {
