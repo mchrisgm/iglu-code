@@ -1,113 +1,155 @@
-import { useEffect, useState } from 'react'
-import { Link, Outlet, useLocation, useNavigate } from 'react-router'
-import { getJSON, post, type AdminWarning, type Me } from '../api/client'
-import { Button, ErrorState, Icon, Logo, Skeleton } from '../components'
-import { decidesRequests } from './accessView'
-import { bellLabel, countText, unreadEvent } from './notificationView'
-import { returnPath } from './roleDraft'
-import './shell.css'
-import { useLoad } from './useLoad'
+import { useEffect, useState } from "react";
+import { Link, Outlet, useLocation, useNavigate } from "react-router";
+import { getJSON, post, type AdminWarning, type Me } from "../api/client";
+import { Button, ErrorState, Icon, Logo, Skeleton } from "../components";
+import { decidesRequests } from "./accessView";
+import { bellLabel, countText, unreadEvent } from "./notificationView";
+import { returnPath } from "./roleDraft";
+import "./shell.css";
+import { useLoad } from "./useLoad";
 
 /**
  * The frame of every signed-in page. It asks the server who is signed in; the
  * server is the judge, so with no session it sends the browser to sign in.
  */
 export function Shell() {
-  const navigate = useNavigate()
-  const { pathname } = useLocation()
-  const me = useLoad(() => getJSON<Me>('/api/me'))
-  const [signOutFailed, setSignOutFailed] = useState(false)
-  const signedOut = me.status === 'error' && me.error.status === 401
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const me = useLoad(() => getJSON<Me>("/api/me"));
+  const [signOutFailed, setSignOutFailed] = useState(false);
+  const signedOut = me.status === "error" && me.error.status === 401;
   useEffect(() => {
-    if (signedOut) navigate('/sign-in', { replace: true })
-  }, [signedOut, navigate])
+    if (signedOut) navigate("/sign-in", { replace: true });
+  }, [signedOut, navigate]);
 
   // After signing in again for a change (step-up), go back to where it was asked for.
-  const ready = me.status === 'ready'
+  const ready = me.status === "ready";
   useEffect(() => {
-    const back = ready && returnPath(sessionStorage)
-    if (back) navigate(back, { replace: true })
-  }, [ready, navigate])
+    const back = ready && returnPath(sessionStorage);
+    if (back) navigate(back, { replace: true });
+  }, [ready, navigate]);
 
   const signOut = () =>
-    post('/auth/logout').then(
-      () => navigate('/sign-in', { replace: true }),
+    post("/auth/logout").then(
+      () => navigate("/sign-in", { replace: true }),
       () => setSignOutFailed(true),
-    )
+    );
 
   return (
     <>
       <header className="topbar">
-        <Link to="/" className="topbar__home" aria-label="Iglu, go to the dashboard">
+        <Link
+          to="/"
+          className="topbar__home"
+          aria-label="Iglu, go to the dashboard"
+        >
           <Logo title="" />
           <span className="topbar__name">Iglu</span>
         </Link>
-        {me.status === 'ready' && (adminHome(me.data) || decidesRequests(me.data)) && (
-          <nav aria-label="Main">
-            {decidesRequests(me.data) && (
-              <Link to="/requests" className="topbar__link" aria-current={pathname === '/requests' ? 'page' : undefined} data-tour="requests-link">
-                Requests
-              </Link>
-            )}
-            {adminHome(me.data) && (
-              <Link
-                to={adminHome(me.data)!}
-                className="topbar__link"
-                aria-current={pathname.startsWith('/admin/') ? 'page' : undefined}
-                data-tour="admin-link"
-              >
-                Admin
-              </Link>
-            )}
-          </nav>
-        )}
-        {me.status === 'ready' && (
+        {me.status === "ready" &&
+          (adminHome(me.data) || decidesRequests(me.data)) && (
+            <nav aria-label="Main">
+              {decidesRequests(me.data) && (
+                <Link
+                  to="/requests"
+                  className="topbar__link"
+                  aria-current={pathname === "/requests" ? "page" : undefined}
+                  data-tour="requests-link"
+                >
+                  Requests
+                </Link>
+              )}
+              {adminHome(me.data) && (
+                <Link
+                  to={adminHome(me.data)!}
+                  className="topbar__link"
+                  aria-current={
+                    pathname.startsWith("/admin/") ? "page" : undefined
+                  }
+                  data-tour="admin-link"
+                >
+                  Admin
+                </Link>
+              )}
+            </nav>
+          )}
+        {me.status === "ready" && (
           <div className="topbar__user" data-tour="user-menu">
             <Bell pathname={pathname} />
-            <Link to="/profile" className="topbar__person" data-tour="profile-link">
+            <Link
+              to="/profile"
+              className="topbar__person"
+              data-tour="profile-link"
+            >
               {me.data.display_name}
             </Link>
-            <Button variant="ghost" className="topbar__button" onClick={signOut} data-tour="sign-out-button">
+            <Button
+              variant="ghost"
+              className="topbar__button"
+              onClick={signOut}
+              data-tour="sign-out-button"
+            >
               Sign out
             </Button>
           </div>
         )}
       </header>
-      {me.status === 'ready' && me.data.auth_provider === 'breakglass' && (
+      {me.status === "ready" && me.data.auth_provider === "breakglass" && (
         <p className="glassbar" role="status" data-tour="break-glass-bar">
-          <strong>Break-glass session</strong> Every admin has been told, and everything you do here is audited. It ends when the account’s time is
+          <strong>Break-glass session</strong> Every admin has been told, and
+          everything you do here is audited. It ends when the account’s time is
           over.
         </p>
       )}
-      {me.status === 'ready' && me.data.permissions.length > 0 && me.data.auth_provider !== 'breakglass' && (
-        <p className="adminbar" data-tour="admin-mode-bar">
-          <strong>Admin mode</strong> This session holds admin permissions. It ends after at most 15 minutes without use.
-        </p>
-      )}
-      {me.status === 'ready' && pathname.startsWith('/admin/') && adminHome(me.data) && (
-        <nav className="sections" aria-label="Admin" data-tour="admin-sections">
-          {adminSections
-            .filter((section) => opens(me.data, section))
-            .map((section) => (
-              <Link key={section.to} to={section.to} aria-current={section === adminSection(pathname) ? 'page' : undefined}>
-                {section.name}
-              </Link>
-            ))}
-        </nav>
-      )}
-      {me.status === 'ready' && pathname.startsWith('/admin/') && me.data.permissions.includes('roles.read') && (
-        <AdminWarnings pathname={pathname} canAssign={me.data.permissions.includes('roles.assign')} />
-      )}
+      {me.status === "ready" &&
+        me.data.permissions.length > 0 &&
+        me.data.auth_provider !== "breakglass" && (
+          <p className="adminbar" data-tour="admin-mode-bar">
+            <strong>Admin mode</strong> This session holds admin permissions. It
+            ends after at most 15 minutes without use.
+          </p>
+        )}
+      {me.status === "ready" &&
+        pathname.startsWith("/admin/") &&
+        adminHome(me.data) && (
+          <nav
+            className="sections"
+            aria-label="Admin"
+            data-tour="admin-sections"
+          >
+            {adminSections
+              .filter((section) => opens(me.data, section))
+              .map((section) => (
+                <Link
+                  key={section.to}
+                  to={section.to}
+                  aria-current={
+                    section === adminSection(pathname) ? "page" : undefined
+                  }
+                >
+                  {section.name}
+                </Link>
+              ))}
+          </nav>
+        )}
+      {me.status === "ready" &&
+        pathname.startsWith("/admin/") &&
+        me.data.permissions.includes("roles.read") && (
+          <AdminWarnings
+            pathname={pathname}
+            canAssign={me.data.permissions.includes("roles.assign")}
+          />
+        )}
       {signOutFailed && (
         <p className="banner" role="alert">
           Unable to sign out. Check your connection and try again.
         </p>
       )}
-      {me.status === 'ready' ? (
+      {me.status === "ready" ? (
         <Outlet context={me.data} />
       ) : (
         <main className="page">
-          {me.status === 'error' && !signedOut ? (
+          {me.status === "error" && !signedOut ? (
             <ErrorState title="Can’t reach Iglu" onRetry={me.retry}>
               Check your connection and try again.
             </ErrorState>
@@ -117,7 +159,7 @@ export function Shell() {
         </main>
       )}
     </>
-  )
+  );
 }
 
 /**
@@ -125,24 +167,37 @@ export function Shell() {
  * again on each page change so a fix clears it. A failed check shows nothing:
  * the pages themselves say when Iglu cannot be reached.
  */
-function AdminWarnings({ pathname, canAssign }: { pathname: string; canAssign: boolean }) {
-  const [warnings, setWarnings] = useState<AdminWarning[]>([])
+function AdminWarnings({
+  pathname,
+  canAssign,
+}: {
+  pathname: string;
+  canAssign: boolean;
+}) {
+  const [warnings, setWarnings] = useState<AdminWarning[]>([]);
   useEffect(() => {
-    let live = true
-    getJSON<{ warnings: AdminWarning[] }>('/api/admin/warnings').then(
+    let live = true;
+    getJSON<{ warnings: AdminWarning[] }>("/api/admin/warnings").then(
       (got) => live && setWarnings(got.warnings),
       () => live && setWarnings([]),
-    )
+    );
     return () => {
-      live = false
-    }
-  }, [pathname])
+      live = false;
+    };
+  }, [pathname]);
   return warnings.map((w) => (
-    <p key={w.code} className="banner" role="status" data-tour={`admin-warning-${w.code}`}>
-      <Icon name="alert" /> {w.message}{' '}
-      {w.code === 'few_admins' && canAssign && <Link to="/admin/assignments/new">Give the admin role</Link>}
+    <p
+      key={w.code}
+      className="banner"
+      role="status"
+      data-tour={`admin-warning-${w.code}`}
+    >
+      <Icon name="alert" /> {w.message}{" "}
+      {w.code === "few_admins" && canAssign && (
+        <Link to="/admin/assignments/new">Give the admin role</Link>
+      )}
     </p>
-  ))
+  ));
 }
 
 /**
@@ -151,28 +206,34 @@ function AdminWarnings({ pathname, canAssign }: { pathname: string; canAssign: b
  * notices read.
  */
 function Bell({ pathname }: { pathname: string }) {
-  const [unread, setUnread] = useState(0)
+  const [unread, setUnread] = useState(0);
   useEffect(() => {
-    let live = true
+    let live = true;
     const ask = () =>
-      getJSON<{ unread: number }>('/api/notifications?limit=1').then(
+      getJSON<{ unread: number }>("/api/notifications?limit=1").then(
         (page) => live && setUnread(page.unread),
         () => undefined, // keep the last count; the next ask may work
-      )
-    ask()
-    const timer = window.setInterval(ask, 60_000)
+      );
+    ask();
+    const timer = window.setInterval(ask, 60_000);
     return () => {
-      live = false
-      window.clearInterval(timer)
-    }
-  }, [pathname])
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, [pathname]);
   useEffect(() => {
-    const heard = (e: Event) => setUnread((e as CustomEvent<number>).detail)
-    window.addEventListener(unreadEvent, heard)
-    return () => window.removeEventListener(unreadEvent, heard)
-  }, [])
+    const heard = (e: Event) => setUnread((e as CustomEvent<number>).detail);
+    window.addEventListener(unreadEvent, heard);
+    return () => window.removeEventListener(unreadEvent, heard);
+  }, []);
   return (
-    <Link to="/notifications" className="topbar__bell" aria-label={bellLabel(unread)} aria-current={pathname === '/notifications' ? 'page' : undefined} data-tour="notifications-bell">
+    <Link
+      to="/notifications"
+      className="topbar__bell"
+      aria-label={bellLabel(unread)}
+      aria-current={pathname === "/notifications" ? "page" : undefined}
+      data-tour="notifications-bell"
+    >
       <Icon name="bell" />
       {unread > 0 && (
         <span className="topbar__count" aria-hidden="true">
@@ -180,30 +241,96 @@ function Bell({ pathname }: { pathname: string }) {
         </span>
       )}
     </Link>
-  )
+  );
 }
 
 /** The parts of the admin area, each with the permission that opens it and where its pages live. */
 const adminSections = [
-  { name: 'Roles & admins', to: '/admin/roles', needs: 'roles.read', under: '/admin/' },
-  { name: 'Users', to: '/admin/users', needs: 'users.read', under: '/admin/users' },
-  { name: 'Groups', to: '/admin/groups', needs: 'groups.read', under: '/admin/groups' },
-  { name: 'Policies', to: '/admin/policies', needs: 'policies.read', under: '/admin/policies' },
-  { name: 'Egress sets', to: '/admin/egress-sets', needs: 'policies.read', under: '/admin/egress-sets' },
-  { name: 'Package registries', to: '/admin/package-registries', needs: 'policies.read', under: '/admin/package-registries' },
-  { name: 'Registry profiles', to: '/admin/package-profiles', needs: 'policies.read', under: '/admin/package-profiles' },
-  { name: 'Overrides', to: '/admin/overrides', needs: 'policies.read', under: '/admin/overrides' },
-  { name: 'Settings', to: '/admin/settings', needs: 'system.read', under: '/admin/settings' },
-  { name: 'System status', to: '/admin/system', needs: 'system.read', under: '/admin/system' },
-  { name: 'Audit log', to: '/admin/audit', needs: 'audit.read', under: '/admin/audit' },
-]
+  {
+    name: "Roles & admins",
+    to: "/admin/roles",
+    needs: "roles.read",
+    under: "/admin/",
+  },
+  {
+    name: "Users",
+    to: "/admin/users",
+    needs: "users.read",
+    under: "/admin/users",
+  },
+  {
+    name: "Groups",
+    to: "/admin/groups",
+    needs: "groups.read",
+    under: "/admin/groups",
+  },
+  {
+    name: "Policies",
+    to: "/admin/policies",
+    needs: "policies.read",
+    under: "/admin/policies",
+  },
+  {
+    name: "Egress sets",
+    to: "/admin/egress-sets",
+    needs: "policies.read",
+    under: "/admin/egress-sets",
+  },
+  {
+    name: "Package registries",
+    to: "/admin/package-registries",
+    needs: "policies.read",
+    under: "/admin/package-registries",
+  },
+  {
+    name: "Registry profiles",
+    to: "/admin/package-profiles",
+    needs: "policies.read",
+    under: "/admin/package-profiles",
+  },
+  {
+    name: "Overrides",
+    to: "/admin/overrides",
+    needs: "policies.read",
+    under: "/admin/overrides",
+  },
+  {
+    name: "Change requests",
+    to: "/admin/changes",
+    needs: "policies.read",
+    under: "/admin/changes",
+  },
+  {
+    name: "Settings",
+    to: "/admin/settings",
+    needs: "system.read",
+    under: "/admin/settings",
+  },
+  {
+    name: "System status",
+    to: "/admin/system",
+    needs: "system.read",
+    under: "/admin/system",
+  },
+  {
+    name: "Audit log",
+    to: "/admin/audit",
+    needs: "audit.read",
+    under: "/admin/audit",
+  },
+];
 
 /** The part a page belongs to: the longest match, so the pages about roles are whatever is not another part's. */
 const adminSection = (pathname: string) =>
-  adminSections.filter((section) => pathname.startsWith(section.under)).sort((a, b) => b.under.length - a.under.length)[0]
+  adminSections
+    .filter((section) => pathname.startsWith(section.under))
+    .sort((a, b) => b.under.length - a.under.length)[0];
 
 /** Whether this person can read a part of the admin area: its permission, or for Groups owning a group (spec §5.1). */
-const opens = (me: Me, section: (typeof adminSections)[number]) => me.permissions.includes(section.needs) || (section.needs === 'groups.read' && me.owns_groups)
+const opens = (me: Me, section: (typeof adminSections)[number]) =>
+  me.permissions.includes(section.needs) ||
+  (section.needs === "groups.read" && me.owns_groups);
 
 /** Where the Admin link leads: the first part of the admin area this person can read, if any. */
-const adminHome = (me: Me): string | undefined => adminSections.find((section) => opens(me, section))?.to
+const adminHome = (me: Me): string | undefined =>
+  adminSections.find((section) => opens(me, section))?.to;

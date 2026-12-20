@@ -38,6 +38,16 @@ before and after, and undoes the trial. It shows:
 The analysis is of the moment it was proposed. Lists name the first twenty; the
 counts are whole.
 
+## The Change requests page
+
+**Admin → Change requests** lists requests in queues. Approvers start at **Awaiting
+my approval** and also have **Needs review** (emergency and bootstrap changes that
+applied without a second person); everyone with `policies.read` has **My requests**
+and **All**. A request shows what it does, its flags (stale, emergency, bootstrap),
+who proposed it and why, the fields it changes with From and To, and its impact.
+Approve, Reject (with a comment for the author), Review and Withdraw appear only to
+those who may use them. Approving and reviewing ask for a recent sign-in.
+
 ## Approving
 
 Approvers see the requests waiting for them, with the object before and after the

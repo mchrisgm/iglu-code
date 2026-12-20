@@ -4336,3 +4336,21 @@ Slice 7d, on top of D-203.
   worked out again at approval. Lists show twenty names, counts are whole.
 - shortcut: people are worked out one at a time, fine for hundreds; past a few
   thousand, read the shared inputs once and compute in memory.
+
+## D-205: The change requests page (§13.1, §28)
+
+Slice 7e1, on top of D-204.
+
+- **7e splits in two.** 7e1 is the page (`/admin/changes`, the link change
+  notifications already carry); 7e2 is the reason prompt on every save and the
+  browser tests with approval on, which touch every editor.
+- **Queues are tabs on one page**, chosen by `?queue=`. The spec names "Awaiting my
+  approval", "My requests" and "All"; "Needs review" is added for the retrospective
+  reviews of D-203. People without `changes.approve` see only theirs and All, and
+  start at theirs.
+- **The diff is generic:** the before and after objects the API stored are compared
+  field by field by dotted path, lists as a whole. Keys every save changes
+  (`version`, timestamps) and an `id` beside a `name` are left out, and an empty
+  string counts as nothing, so a new object lists only what it holds.
+- **Applied requests are not shown in the warm accent**, which means "running"
+  (§29); pending is informational, rejected red, emergency and bootstrap flagged red.
