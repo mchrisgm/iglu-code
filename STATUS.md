@@ -404,7 +404,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 3e3 | The CA bundles pages, and the bundle on a registry's page | §9.1 | done (#191) |
 | 3e4 | Test connection | §9.1 | done (#194) |
 | 3e5 | The apt signing key | §9.2, §9.3 | done (#199) |
-| 3e6 | Locked settings: user-level overrides and their drift check | §9.3 | in review |
+| 3e6 | Locked settings: user-level overrides and their drift check | §9.3 | merged (#202) |
 | 4 | Key Vault secrets and personal secrets (D-168) | §12.10 | in progress |
 | 4a | The secrets catalogue and its admin API | §12.10 | done (#207) |
 | 4b | The Key Vault client, a fake vault, and delivery at configure and start | §12.10 | in review |
@@ -430,10 +430,10 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 13 | Template versioning, patching and vulnerability scanning | §12.7 | in progress (D-400) |
 | 13a | Every version listed with its igloos; marking a version current, deprecated or blocked | §12.7 | done (#181) |
 | 13b | Vulnerability scan import (Trivy), `VULN_BLOCK_SEVERITY` deprecating a version, the admin alert (D-401) | §12.7 | done (#184) |
-| 13c | `scripts/build-template.sh` and `scripts/scan-template.sh`, manifest and SBOM import, Grype reports | §12.7 | in progress (D-402) |
-| 13c1 | `template register --manifest --sbom` (derived SBOM without syft), Grype reports in `import-scan` | §12.7 | in review (#188) |
-| 13c2 | `scripts/build-template.sh`, `scripts/scan-template.sh`, the nightly rescan on the host | §12.7 | |
-| 13d | The admin Templates page | §12.7 | |
+| 13c | `scripts/build-template.sh` and `scripts/scan-template.sh`, manifest and SBOM import, Grype reports | §12.7 | done (D-402) |
+| 13c1 | `template register --manifest --sbom` (derived SBOM without syft), Grype reports in `import-scan` | §12.7 | done (#188) |
+| 13c2 | `scripts/build-template.sh`, `scripts/scan-template.sh`, the nightly rescan on the host (D-403) | §12.7 | done (#196) |
+| 13d | The admin Templates page (D-404) | §12.7 | in review (#200) |
 | 13e | Version badges, vulnerability counts and version choice in the dialog; "Update available" and the blocked banner | §12.7 | |
 | 13f | "Patch now" | §12.7 | |
 | 13g | "Move to new template" | §12.7 | |
@@ -455,15 +455,18 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 25c | Per-igloo graph data: Proxmox `rrddata` proxied and cached 60 s, disk usage per path, event timeline; mock series (D-302) | §19.3, §30 | in progress |
 | 25c1 | `GET /api/igloos/{id}/graphs`: Proxmox `rrddata` for hour, day and week, cached 60 s, storage only when saved; mock series | §19.3, §30 | in review |
 | 25c2 | `GET /api/igloos/{id}/timeline`: the igloo's events (created, actions, saves, policy changes applied, clones, failures); jobs and alerts join when they exist (D-303) | §19.3 | in review |
-| 25c3 | `GET /api/igloos/{id}/disk-usage`: the agent's ten largest folders in `/home/dev/work`, cached 10 min; the clean-up hint is on the page (25d) (D-304) | §19.3 | in review |
-| 25d | The igloo page (`/igloos/{id}`, Overview): charts (in-house SVG) for hour, day and week, disk usage with the clean-up hint, events (D-305) | §19.3 | in review |
-| 25e1 | `deploy/grafana/iglu-dashboard.json`, `deploy/prometheus/alerts.yml` (with promtool unit tests), `iglu_ready{check}` (D-306) | §19.4 | in review |
-| 25e2 | Log fields: `ts`, `level`, `request_id`, `user_id`, `igloo_id`, `event`, `msg` on every line (D-307) | §19.4 | in review |
+| 25c3 | `GET /api/igloos/{id}/disk-usage`: the agent's ten largest folders in `/home/dev/work`, cached 10 min; the clean-up hint is on the page (25d) (D-304) | §19.3 | done |
+| 25d | The igloo page (`/igloos/{id}`, Overview): charts (in-house SVG) for hour, day and week, disk usage with the clean-up hint, events (D-305) | §19.3 | done |
+| 25e1 | `deploy/grafana/iglu-dashboard.json`, `deploy/prometheus/alerts.yml` (with promtool unit tests), `iglu_ready{check}` (D-306) | §19.4 | done |
+| 25e2 | Log fields: `ts`, `level`, `request_id`, `user_id`, `igloo_id`, `event`, `msg` on every line (D-307) | §19.4 | done |
 | 26 | The live operations console | §19.5 | in progress (D-308) |
-| 26a1 | The fast sampler (one Proxmox call for every container, only while asked), snapshot and delta model, `GET /api/admin/live/snapshot` (scoped, audited once per session) | §19.5 | in review |
-| 26a2 | `wss://…/api/admin/live`: session and Origin checked, snapshot then 2 s deltas, topics, hidden tabs at 15 s, 10 consoles per admin and 100 in all; Server-Sent Events fallback | §19.5 | |
-| 26b | The Live page: header strip, virtualised igloos table (sort, filters, search, saved views, column chooser, CSV), events feed | §19.5, §29 | |
-| 26c | Row actions and the detail drawer: agent `/stats/stream` and `/ps` (redacted), ports, sessions, events | §19.5 | |
+| 26a1 | The fast sampler (one Proxmox call for every container, only while asked), snapshot and delta model, `GET /api/admin/live/snapshot` (scoped, audited once per session) | §19.5 | done |
+| 26a2 | `wss://…/api/admin/live`: session and Origin checked, snapshot then 2 s deltas, topics, hidden tabs at 15 s, 10 consoles per admin and 100 in all; Server-Sent Events fallback (D-309) | §19.5 | in review |
+| 26b1 | The Live page: header strip, virtualised igloos table (sort, filters, search), events feed; WebSocket → SSE → polling (D-310) | §19.5, §29 | in review |
+| 26b2 | Saved views, column chooser, CSV export of the current view, owner's primary group and the group filter (D-311) | §19.5, §29 | in review |
+| 26g | Table columns and filters that need other rows: workspace apps (row 21), GPU, active sessions, running jobs, data sources, hosted sites and "has firm-wide site" (row 24), alert badge and "has alerts", update-available and blocked-template flags (row 13) | §19.5 | |
+| 26c1 | The detail drawer (facts, Proxmox charts, disk usage, events) with start, stop, save and stop, and messaging the owner (D-312) | §19.5 | in review |
+| 26c2 | Drawer at 5 s from the agent's `/stats/stream`, processes from `/ps` (redacted, `ops.logs.read_workspace`), listening ports, sessions, data attachments, hosted sites; row actions that come with other rows: quarantine and legal hold (row 14), support access (P2, §12.14), revoke a site and kill a tunnel or SSH session (row 24) | §19.5 | |
 | 26d | Live logs: platform (50,000-line ring and `platform_logs`, 7 days), audit, egress (≤200 lines/s), provisioning; viewer controls | §19.5 | |
 | 26e | Workspace logs through the agent's `/logs/stream`, with a reason per session and the owner told | §19.5 | |
 | 26f | Owners' own live view, `wss://…/api/live`, scoped to their igloos | §19.5 | |
@@ -502,8 +505,9 @@ Admin UI for each feature lands in that feature's row.
   The extension gallery and allowlist, registry files and CA bundles come with
   registries (§9, P1); proxy variables arrived with §7 (D-162); the command-audit hook,
   secret scanning and settings sync with their features (D-123).
-- Templates are built by hand until `scripts/build-template.sh` and template versioning
-  (§12.7, P1); `docs/admin/proxmox.md` says what a template needs (CA, agent, key).
+- `scripts/build-template.sh` builds LXC templates (D-403); mise runtimes, the editor
+  integrations, code-quality hooks, the credential helper and the `iglu-data` helpers
+  join `deploy/template/provision.sh` with P1 rows 20, 22, 23, 5 and 6.
 - Agent tokens are not yet rotated on resume or revoked on quarantine; the agent has no
   way to take a new control token yet, so both come with quarantine and agent updates
   (§15, P1) (D-122, D-140).
