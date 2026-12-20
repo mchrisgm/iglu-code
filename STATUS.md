@@ -414,7 +414,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 4f | The secrets catalogue pages | §12.10 | |
 | 5 | The credential broker (D-169) | §10 | in progress |
 | 5a | The broker on the server: `POST /internal/git-credential`, its checks, 60 an hour, audit | §10 | in review |
-| 5b | GitHub tokens for the broker | §10 | |
+| 5b | GitHub tokens for the broker: the person's own token, not read-only (D-169) | §10 | in review |
 | 5c | The Azure DevOps write scope for pushing | §10 | |
 | 5d | `git-credential-iglu`, git's configuration and the template | §10 | |
 | 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) | §8 | |

@@ -220,17 +220,14 @@ type GitToken struct {
 	Expires            time.Time
 }
 
-// ErrReadOnly means the provider cannot give a token limited to reading.
-var ErrReadOnly = errors.New("source: no read-only token for this provider")
-
 // GitToken is a token git can use for repo as the person (spec §10, the
 // credential broker). Azure DevOps takes the person's Entra token as the
 // password, as Microsoft's Git Credential Manager sends it; GitHub takes the
-// person's token with the user name x-access-token.
+// person's token with the user name x-access-token. A GitHub user token
+// cannot be limited to reading, so write only matters where the provider
+// can tell the two apart (D-169, 5b: chosen over repo-scoped app tokens).
 // shortcut: Azure DevOps tokens carry vso.code, so they read but cannot
-// push until the write scope is asked for (STATUS row 5c); GitHub user
-// tokens cannot be limited to reading, so a read-only request is refused
-// with ErrReadOnly until row 5b.
+// push until the push app is linked (STATUS row 5c).
 func (s *Service) GitToken(ctx context.Context, userID string, repo Repo, write bool) (GitToken, error) {
 	token, err := s.tokens(ctx, userID, repo.Provider)
 	if err != nil {
@@ -238,9 +235,6 @@ func (s *Service) GitToken(ctx context.Context, userID string, repo Repo, write 
 	}
 	if repo.Provider == AzureDevOps {
 		return GitToken{Username: "iglu", Password: token}, nil
-	}
-	if !write {
-		return GitToken{}, ErrReadOnly
 	}
 	return GitToken{Username: "x-access-token", Password: token}, nil
 }

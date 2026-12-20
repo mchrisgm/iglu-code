@@ -1159,7 +1159,7 @@ export interface paths {
          *     per igloo. Every issuance and refusal is audited as
          *     `igloo.git_credential`. 401 when no igloo has the token at that
          *     address; 403 with `not_running`, `owner_suspended`, `not_provider`,
-         *     `no_repo`, `sign_in` or `read_only`; 429 `rate_limited`.
+         *     `no_repo` or `sign_in`; 429 `rate_limited`.
          */
         post: operations["gitCredential"];
         delete?: never;

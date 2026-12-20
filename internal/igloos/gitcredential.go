@@ -114,8 +114,6 @@ func (s *Service) GitCredential(ctx context.Context, r GitRequest) (GitCredentia
 	}
 	token, err := s.Repos.GitToken(ctx, owner, found, write)
 	switch {
-	case errors.Is(err, source.ErrReadOnly):
-		return refuse("read_only", "The igloo may only read "+repo+", and Iglu cannot yet give a read-only credential for it.")
 	case errors.Is(err, source.ErrSignIn):
 		return refuse("sign_in", "The igloo's owner must sign in with this provider again.")
 	case err != nil:

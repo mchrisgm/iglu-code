@@ -147,7 +147,7 @@ func TestAuthorizationClonesAsThePerson(t *testing.T) {
 	}
 }
 
-func TestGitTokensActAsThePersonAndNeverPushWhenOnlyReadingIsAllowed(t *testing.T) {
+func TestGitTokensActAsThePerson(t *testing.T) {
 	s := New(nil, func(_ context.Context, _, provider string) (string, error) {
 		if provider == "none" {
 			return "", ErrSignIn
@@ -163,10 +163,9 @@ func TestGitTokensActAsThePersonAndNeverPushWhenOnlyReadingIsAllowed(t *testing.
 	if got, err := s.GitToken(ctx, "u", gh, true); err != nil || got != (GitToken{Username: "x-access-token", Password: "tok"}) {
 		t.Errorf("GitHub write = %+v, %v", got, err)
 	}
-	// A GitHub user token can push wherever the person can, so it is not
-	// handed out for reading only.
-	if _, err := s.GitToken(ctx, "u", gh, false); !errors.Is(err, ErrReadOnly) {
-		t.Errorf("GitHub read = %v", err)
+	// A GitHub user token cannot be limited to reading (D-169, 5b).
+	if got, err := s.GitToken(ctx, "u", gh, false); err != nil || got != (GitToken{Username: "x-access-token", Password: "tok"}) {
+		t.Errorf("GitHub read = %+v, %v", got, err)
 	}
 	if _, err := s.GitToken(ctx, "u", Repo{Provider: "none"}, true); !errors.Is(err, ErrSignIn) {
 		t.Errorf("signed out = %v", err)
