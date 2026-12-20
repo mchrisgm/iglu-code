@@ -70,10 +70,10 @@ var (
 )
 
 // Service reads and changes policies.
-type Service struct{ pool *pgxpool.Pool }
+type Service struct{ pool *store.DB }
 
 // New returns a Service on pool.
-func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+func New(pool *pgxpool.Pool) *Service { return &Service{pool: store.Route(pool)} }
 
 // Sync writes the built-in no-access policy the first time and attaches it
 // to Everyone then; an admin who later takes it off Everyone keeps it off.

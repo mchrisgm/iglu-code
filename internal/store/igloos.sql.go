@@ -562,6 +562,68 @@ func (q *Queries) IglooOrphans(ctx context.Context) ([]IglooOrphan, error) {
 	return items, nil
 }
 
+const iglooStatusCounts = `-- name: IglooStatusCounts :many
+SELECT status, count(*)::int AS igloos FROM igloos GROUP BY status
+`
+
+type IglooStatusCountsRow struct {
+	Status string
+	Igloos int32
+}
+
+// How many igloos are in each status, for /metrics (spec §19.2).
+func (q *Queries) IglooStatusCounts(ctx context.Context) ([]IglooStatusCountsRow, error) {
+	rows, err := q.db.Query(ctx, iglooStatusCounts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IglooStatusCountsRow
+	for rows.Next() {
+		var i IglooStatusCountsRow
+		if err := rows.Scan(&i.Status, &i.Igloos); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const iglooTemplateCounts = `-- name: IglooTemplateCounts :many
+SELECT template_id, template_version, count(*)::int AS igloos FROM igloos
+WHERE template_id <> '' GROUP BY template_id, template_version
+`
+
+type IglooTemplateCountsRow struct {
+	TemplateID      string
+	TemplateVersion string
+	Igloos          int32
+}
+
+// How many igloos were made from each template version, for /metrics.
+func (q *Queries) IglooTemplateCounts(ctx context.Context) ([]IglooTemplateCountsRow, error) {
+	rows, err := q.db.Query(ctx, iglooTemplateCounts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IglooTemplateCountsRow
+	for rows.Next() {
+		var i IglooTemplateCountsRow
+		if err := rows.Scan(&i.TemplateID, &i.TemplateVersion, &i.Igloos); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const igloosOf = `-- name: IgloosOf :many
 SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id FROM igloos WHERE owner_id = $1 ORDER BY created_at DESC, id
 `
