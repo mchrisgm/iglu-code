@@ -36,8 +36,15 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 		return nil, err
 	}
 	for _, t := range templates {
-		out.Templates = append(out.Templates, TemplateChoice{Id: t.ID, Version: t.Version, Name: t.Name, Description: t.Description,
-			Status: TemplateChoiceStatus(t.Status), Allowed: t.Status != "blocked" && slices.Contains(allowed, t.ID)})
+		choice := TemplateChoice{Id: t.ID, Version: t.Version, Name: t.Name, Description: t.Description, Flavour: t.Flavour,
+			ForAnalysts: t.Flavour == "python-data" || t.Flavour == "data-plus",
+			Status:      TemplateChoiceStatus(t.Status), Allowed: t.Status != "blocked" && slices.Contains(allowed, t.ID)}
+		var scan igloos.ScanSummary
+		if t.ScannedAt.Valid && json.Unmarshal(t.VulnSummaryJson, &scan) == nil {
+			counts := severityCounts(scan.Counts)
+			choice.Vulnerabilities = &counts
+		}
+		out.Templates = append(out.Templates, choice)
 	}
 	if s.egressSets != nil {
 		sets, err := s.egressSets.List(ctx)
