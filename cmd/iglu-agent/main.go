@@ -94,6 +94,17 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}},
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	go func() { // locked package settings are rechecked every five minutes (spec §9.3)
+		for t := time.NewTicker(5 * time.Minute); ; {
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return
+			case <-t.C:
+				srv.RecheckLocks()
+			}
+		}
+	}()
 	go func() {
 		<-ctx.Done()
 		shut, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)

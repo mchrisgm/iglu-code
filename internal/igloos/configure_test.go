@@ -28,6 +28,7 @@ type dialled struct {
 	cloned        []agentapi.CloneRequest
 	cloneErr      error
 	repos         []agentapi.RepoStatus
+	drift         []string
 }
 
 func (d *dialled) Sync(context.Context) error {
@@ -53,7 +54,9 @@ func (d *dialled) Status(context.Context) (agentapi.Status, error) {
 		return agentapi.Status{}, errors.New("connection refused")
 	}
 	d.statusAnswers++
-	return agentapi.Status{Version: "2026.12.1", Repos: d.repos}, nil
+	drift := d.drift
+	d.drift = nil
+	return agentapi.Status{Version: "2026.12.1", Repos: d.repos, PackageDrift: drift}, nil
 }
 
 // enrolled builds an igloo, enrols it and returns its credentials and a
@@ -183,16 +186,16 @@ func TestAgentConfigFollowsTheIgloosSettings(t *testing.T) {
 		{`{"features.file_download":"approval","features.file_upload":"off","features.sudo":false}`, agentapi.Config{Packages: none}},
 		{`{"features.file_download":"on","features.file_upload":"on","features.sudo":true}`, agentapi.Config{FileDownloads: true, FileUploads: true, Sudo: true, Packages: none}},
 	} {
-		got, err := (&Service{}).agentConfig(ctx, []byte(tc.settings))
+		got, err := (&Service{}).agentConfig(ctx, pgtype.UUID{}, []byte(tc.settings))
 		if err != nil || !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: %+v, %v", tc.settings, got, err)
 		}
 	}
-	if _, err := (&Service{}).agentConfig(ctx, []byte(`{"features.sudo":"yes"}`)); err == nil {
+	if _, err := (&Service{}).agentConfig(ctx, pgtype.UUID{}, []byte(`{"features.sudo":"yes"}`)); err == nil {
 		t.Error("a malformed setting was accepted")
 	}
 	// With Iglu's igloo-facing address known, the igloo is pointed at its egress proxy.
-	got, err := (&Service{Internal: netip.MustParseAddr("10.77.0.2")}).agentConfig(ctx, []byte(`{}`))
+	got, err := (&Service{Internal: netip.MustParseAddr("10.77.0.2")}).agentConfig(ctx, pgtype.UUID{}, []byte(`{}`))
 	if err != nil || got.Proxy != "http://10.77.0.2:3128" || got.NoProxy != "localhost,127.0.0.1,::1,10.77.0.2" {
 		t.Errorf("proxy config = %+v, %v", got, err)
 	}
@@ -210,7 +213,9 @@ func TestAgentConfigCarriesTheProfilesFiles(t *testing.T) {
 		INSERT INTO package_profiles (id, name, entries_json) VALUES ('ds', 'Data science', '{"pip": ["nexus-pypi"], "apt": ["deb"]}')`); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := f.agentConfig(ctx, []byte(`{"packages.package_profiles": ["ds", "gone"], "packages.allow_public_registries": false}`))
+	// Public registries and the lock are the owner's entitlements.
+	f.Entitlements = ents{"packages.allow_public_registries": "false", "packages.package_config_locked": "true"}
+	cfg, err := f.agentConfig(ctx, pgtype.UUID{}, []byte(`{"packages.package_profiles": ["ds", "gone"]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,12 +223,13 @@ func TestAgentConfigCarriesTheProfilesFiles(t *testing.T) {
 	for _, p := range cfg.Packages {
 		paths = append(paths, p.Path)
 	}
-	if !slices.Equal(paths, []string{"/etc/pip.conf", "/etc/uv/uv.toml", "/etc/apt/sources.list.d/iglu.sources"}) || !cfg.AptDefaultsOff {
+	if !slices.Equal(paths, []string{"/etc/pip.conf", "/etc/uv/uv.toml", "/etc/apt/sources.list.d/iglu.sources"}) || !cfg.AptDefaultsOff || !cfg.PackagesLocked {
 		t.Errorf("packages = %v, apt defaults off %v", paths, cfg.AptDefaultsOff)
 	}
 	// Public registries allowed: Debian's own sources stay on.
-	cfg, err = f.agentConfig(ctx, []byte(`{"packages.package_profiles": ["ds"], "packages.allow_public_registries": true}`))
-	if err != nil || cfg.AptDefaultsOff || len(cfg.Packages) != 3 {
+	f.Entitlements = ents{"packages.allow_public_registries": "true"}
+	cfg, err = f.agentConfig(ctx, pgtype.UUID{}, []byte(`{"packages.package_profiles": ["ds"]}`))
+	if err != nil || cfg.AptDefaultsOff || cfg.PackagesLocked || len(cfg.Packages) != 3 {
 		t.Errorf("with public registries: %+v, %v", cfg, err)
 	}
 	// A profile change is a new hash, so the reconcile loop pushes it.
@@ -231,7 +237,7 @@ func TestAgentConfigCarriesTheProfilesFiles(t *testing.T) {
 	if _, err := f.pool.Exec(ctx, `UPDATE package_profiles SET entries_json = '{"pip": ["nexus-pypi"]}', version = version + 1`); err != nil {
 		t.Fatal(err)
 	}
-	if cfg, err = f.agentConfig(ctx, []byte(`{"packages.package_profiles": ["ds"], "packages.allow_public_registries": true}`)); err != nil || ConfigHash(cfg) == before {
+	if cfg, err = f.agentConfig(ctx, pgtype.UUID{}, []byte(`{"packages.package_profiles": ["ds"]}`)); err != nil || ConfigHash(cfg) == before {
 		t.Errorf("a changed profile kept the hash: %v", err)
 	}
 }

@@ -44,6 +44,8 @@ type Server struct {
 	Files Files
 	// Git is how clone runs.
 	Git Git
+
+	locks lockState
 }
 
 // Handler returns the agent's routes behind the address, token and
@@ -70,7 +72,7 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
-	st := agentapi.Status{Version: s.Version, UptimeSeconds: int64(s.Now().Sub(s.Started).Seconds()), Repos: []agentapi.RepoStatus{}}
+	st := agentapi.Status{Version: s.Version, UptimeSeconds: int64(s.Now().Sub(s.Started).Seconds()), Repos: []agentapi.RepoStatus{}, PackageDrift: s.takeDrift()}
 	if s.Git.Run != nil {
 		st.Repos = s.Git.status(r.Context())
 	}
