@@ -4258,3 +4258,21 @@ from 00300. Decision ids follow the same split (D-200 to D-299 here).
 - **Paging by event id** (`before`, `limit` up to 200, default 50, `nextBefore` when the
   page was full), like notifications. Visibility is the igloo's own.
 
+## D-304: disk usage per folder (§19.3)
+
+- **"Top 10 directories" means the ten largest folders directly inside
+  `/home/dev/work`**, as `du -d1 | sort -rn | head` would give, plus one figure for
+  the rest (files directly inside it and the smaller folders). That is what a person
+  can act on: a folder to clean up or delete.
+- **The agent walks the folder in Go** (`GET /disk-usage`) instead of running `du`: the
+  agent runs no command for this, and the result is the same: allocated blocks
+  (`st_blocks × 512`), symbolic links not followed (the link itself counts), unreadable
+  entries skipped. A hard-linked file counts once per link (du counts it once); the
+  difference is small in a work folder and marked by this note.
+- **A walk stops after 20 seconds** and says `complete: false`, so a folder with
+  millions of files answers with a lower bound instead of timing out.
+- **Iglu reuses an answer for ten minutes per igloo** (§19.3), with the same expiring
+  cache as the graphs, now generic. `measuredAt` says when it was taken. Only a running
+  igloo is measured; otherwise `checked` is false, as for unsaved work.
+- **Mock mode** (§30): the fake agent reports three folders.
+

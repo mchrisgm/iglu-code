@@ -24,6 +24,7 @@ type Agent interface {
 	// Sync flushes the igloo's disks, before a stop or a snapshot.
 	Sync(ctx context.Context) error
 	Clone(ctx context.Context, req agentapi.CloneRequest) (agentapi.Cloned, error)
+	DiskUsage(ctx context.Context) (agentapi.DiskUsage, error)
 }
 
 // Dialer reaches the agent at addr, trusting the certificate with the

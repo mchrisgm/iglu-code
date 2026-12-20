@@ -528,6 +528,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/disk-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How much of a running igloo's disk its work folder's largest folders take.
+         * @description The agent adds up each folder directly inside `/home/dev/work`
+         *     (spec §19.3), and Iglu reuses the answer for ten minutes;
+         *     `measuredAt` says when it was taken. `checked` is false when the
+         *     igloo is not running or its agent did not answer. `complete` is
+         *     false when the walk ran out of time, so the sizes are too low. Open
+         *     to whoever may see the igloo.
+         */
+        get: operations["getIglooDiskUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/finish": {
         parameters: {
             query?: never;
@@ -2519,6 +2544,26 @@ export interface components {
             /** @description What the reconcile loop put right. */
             what?: string;
         };
+        DiskUsage: {
+            checked: boolean;
+            /** @description The folder measured. */
+            path: string;
+            /** @description Its largest folders, largest first. */
+            folders: components["schemas"]["FolderUsage"][];
+            /**
+             * Format: int64
+             * @description Files directly inside it and the smaller folders.
+             */
+            restBytes: number;
+            complete: boolean;
+            /** Format: date-time */
+            measuredAt?: string;
+        };
+        FolderUsage: {
+            name: string;
+            /** Format: int64 */
+            bytes: number;
+        };
         IglooGraphs: {
             /** @enum {string} */
             timeframe: "hour" | "day" | "week";
@@ -4433,6 +4478,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IglooTimeline"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getIglooDiskUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the agent measured. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiskUsage"];
                 };
             };
             401: components["responses"]["Error"];

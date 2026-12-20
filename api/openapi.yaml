@@ -753,6 +753,31 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/disk-usage:
+    get:
+      operationId: getIglooDiskUsage
+      summary: How much of a running igloo's disk its work folder's largest folders take.
+      description: |
+        The agent adds up each folder directly inside `/home/dev/work`
+        (spec §19.3), and Iglu reuses the answer for ten minutes;
+        `measuredAt` says when it was taken. `checked` is false when the
+        igloo is not running or its agent did not answer. `complete` is
+        false when the walk ran out of time, so the sizes are too low. Open
+        to whoever may see the igloo.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: What the agent measured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiskUsage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/finish:
     post:
       operationId: finishIgloo
@@ -4387,6 +4412,41 @@ components:
         what:
           type: string
           description: What the reconcile loop put right.
+    DiskUsage:
+      type: object
+      additionalProperties: false
+      required: [checked, path, folders, restBytes, complete]
+      properties:
+        checked:
+          type: boolean
+        path:
+          type: string
+          description: The folder measured.
+        folders:
+          type: array
+          maxItems: 10
+          description: Its largest folders, largest first.
+          items:
+            $ref: "#/components/schemas/FolderUsage"
+        restBytes:
+          type: integer
+          format: int64
+          description: Files directly inside it and the smaller folders.
+        complete:
+          type: boolean
+        measuredAt:
+          type: string
+          format: date-time
+    FolderUsage:
+      type: object
+      additionalProperties: false
+      required: [name, bytes]
+      properties:
+        name:
+          type: string
+        bytes:
+          type: integer
+          format: int64
     IglooGraphs:
       type: object
       additionalProperties: false

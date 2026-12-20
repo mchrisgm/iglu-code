@@ -61,6 +61,30 @@ type Status struct {
 	Repos []RepoStatus `json:"repos"`
 }
 
+// DiskUsage is GET /disk-usage (spec §19.3): how much of the disk the work
+// folder's largest folders take.
+type DiskUsage struct {
+	// Path is the folder measured, such as /home/dev/work.
+	Path string `json:"path"`
+	// Folders are its largest folders, largest first, at most TopFolders.
+	Folders []FolderUsage `json:"folders"`
+	// Rest is what everything else in it takes: files directly inside it
+	// and the smaller folders.
+	Rest uint64 `json:"rest_bytes"`
+	// Complete is false when the walk ran out of time, so the numbers are
+	// lower than the truth.
+	Complete bool `json:"complete"`
+}
+
+// FolderUsage is one folder directly inside the work folder.
+type FolderUsage struct {
+	Name  string `json:"name"`
+	Bytes uint64 `json:"bytes"`
+}
+
+// TopFolders is how many folders DiskUsage names.
+const TopFolders = 10
+
 // Config is POST /apply-config (spec §12.4): what the igloo's settings say
 // about code-server and the dev user. The agent decides which files that
 // means; Iglu never names a path or a command.
@@ -178,6 +202,12 @@ func NewClient(addr netip.AddrPort, pin, control string) *Client {
 func (c *Client) Status(ctx context.Context) (Status, error) {
 	var s Status
 	return s, c.do(ctx, http.MethodGet, "/status", nil, &s)
+}
+
+// DiskUsage implements GET /disk-usage.
+func (c *Client) DiskUsage(ctx context.Context) (DiskUsage, error) {
+	var d DiskUsage
+	return d, c.do(ctx, http.MethodGet, "/disk-usage", nil, &d)
 }
 
 // Heartbeat implements POST /heartbeat: the agent is up and answering.

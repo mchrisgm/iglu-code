@@ -1,12 +1,17 @@
 package api
 
 import (
+	"bytes"
+	"encoding/base64"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"testing"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
@@ -112,5 +117,49 @@ func TestTimelineKindsAreInTheAPI(t *testing.T) {
 		if !TimelineEventKind(k).Valid() {
 			t.Errorf("%s is shown but not in api/openapi.yaml", k)
 		}
+	}
+}
+
+func TestIglooDiskUsageIsForWhoeverMaySeeTheIgloo(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	alice := signIn(t, s, "microsoft", "alice")
+	dave := signIn(t, s, "microsoft", "dave") // no role
+	keys, err := keyring.Parse("test:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, keys, 20000, 29999)
+	s.igloos.Dial = func(netip.AddrPort, string, string) igloos.Agent { return agentapi.Fake{} }
+	var id string
+	if err := pool.QueryRow(ctx, `INSERT INTO igloos (owner_id, name, status, ip)
+		SELECT id, 'alpha', 'stopped', '10.77.0.9' FROM users WHERE display_name = 'Alice Adams' RETURNING id::text`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	// The agent's control token, sealed as enrolment seals it.
+	sealed, err := keys.Seal([]byte("control"), []byte("igloos.agent_control_sealed:"+id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE igloos SET agent_control_sealed = $2 WHERE id = $1", id, sealed); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/igloos/" + id + "/disk-usage"
+	if rec := call(s, http.MethodGet, path, dave); rec.Code != http.StatusNotFound {
+		t.Errorf("someone else = %d", rec.Code)
+	}
+	if rec := call(s, http.MethodGet, path); rec.Code != http.StatusUnauthorized {
+		t.Errorf("signed out = %d", rec.Code)
+	}
+	stopped := decode[DiskUsage](t, call(s, http.MethodGet, path, alice))
+	if stopped.Checked || stopped.MeasuredAt != nil || stopped.Folders == nil {
+		t.Errorf("stopped = %+v", stopped)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE igloos SET status = 'running' WHERE id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	got := decode[DiskUsage](t, call(s, http.MethodGet, path, alice))
+	if !got.Checked || !got.Complete || got.MeasuredAt == nil || got.Path != "/home/dev/work" || len(got.Folders) != 3 || got.Folders[0].Name != "notes" || got.RestBytes == 0 {
+		t.Errorf("running = %+v", got)
 	}
 }

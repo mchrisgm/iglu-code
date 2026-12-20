@@ -1124,6 +1124,22 @@ type CloneRequest struct {
 	Shallow *bool `json:"shallow,omitempty"`
 }
 
+// DiskUsage defines model for DiskUsage.
+type DiskUsage struct {
+	Checked  bool `json:"checked"`
+	Complete bool `json:"complete"`
+
+	// Folders Its largest folders, largest first.
+	Folders    []FolderUsage `json:"folders"`
+	MeasuredAt *time.Time    `json:"measuredAt,omitempty"`
+
+	// Path The folder measured.
+	Path string `json:"path"`
+
+	// RestBytes Files directly inside it and the smaller folders.
+	RestBytes int64 `json:"restBytes"`
+}
+
 // EffectivePermission defines model for EffectivePermission.
 type EffectivePermission struct {
 	// From The names of the roles that hold the permission as their own: this role, or roles it inherits from.
@@ -1271,6 +1287,12 @@ type Error struct {
 
 	// Message Text a person can read.
 	Message string `json:"message"`
+}
+
+// FolderUsage defines model for FolderUsage.
+type FolderUsage struct {
+	Bytes int64  `json:"bytes"`
+	Name  string `json:"name"`
 }
 
 // GraphPoint One sample, averaged over its period. Null where nothing was recorded.
@@ -3307,6 +3329,9 @@ type ServerInterface interface {
 	// CloneIntoIgloo Clone a repository into a running igloo.
 	// (POST /api/igloos/{id}/clone)
 	CloneIntoIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params CloneIntoIglooParams)
+	// GetIglooDiskUsage How much of a running igloo's disk its work folder's largest folders take.
+	// (GET /api/igloos/{id}/disk-usage)
+	GetIglooDiskUsage(w http.ResponseWriter, r *http.Request, id IglooId)
 	// FinishIgloo Finish work - save a running igloo and stop it.
 	// (POST /api/igloos/{id}/finish)
 	FinishIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params FinishIglooParams)
@@ -5712,6 +5737,32 @@ func (siw *ServerInterfaceWrapper) CloneIntoIgloo(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetIglooDiskUsage operation middleware
+func (siw *ServerInterfaceWrapper) GetIglooDiskUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIglooDiskUsage(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // FinishIgloo operation middleware
 func (siw *ServerInterfaceWrapper) FinishIgloo(w http.ResponseWriter, r *http.Request) {
 
@@ -7108,6 +7159,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/unsaved-work", wrapper.GetUnsavedWork)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/graphs", wrapper.GetIglooGraphs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/timeline", wrapper.GetIglooTimeline)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/disk-usage", wrapper.GetIglooDiskUsage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/finish", wrapper.FinishIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/restore", wrapper.RestoreIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/reset", wrapper.ResetIgloo)
@@ -13054,6 +13106,56 @@ func (response CloneIntoIgloo422JSONResponse) VisitCloneIntoIglooResponse(w http
 	return err
 }
 
+type GetIglooDiskUsageRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type GetIglooDiskUsageResponseObject interface {
+	VisitGetIglooDiskUsageResponse(w http.ResponseWriter) error
+}
+
+type GetIglooDiskUsage200JSONResponse DiskUsage
+
+func (response GetIglooDiskUsage200JSONResponse) VisitGetIglooDiskUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooDiskUsage401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetIglooDiskUsage401JSONResponse) VisitGetIglooDiskUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooDiskUsage404JSONResponse Error
+
+func (response GetIglooDiskUsage404JSONResponse) VisitGetIglooDiskUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type FinishIglooRequestObject struct {
 	Id     IglooId `json:"id"`
 	Params FinishIglooParams
@@ -15943,6 +16045,9 @@ type StrictServerInterface interface {
 	// CloneIntoIgloo Clone a repository into a running igloo.
 	// (POST /api/igloos/{id}/clone)
 	CloneIntoIgloo(ctx context.Context, request CloneIntoIglooRequestObject) (CloneIntoIglooResponseObject, error)
+	// GetIglooDiskUsage How much of a running igloo's disk its work folder's largest folders take.
+	// (GET /api/igloos/{id}/disk-usage)
+	GetIglooDiskUsage(ctx context.Context, request GetIglooDiskUsageRequestObject) (GetIglooDiskUsageResponseObject, error)
 	// FinishIgloo Finish work - save a running igloo and stop it.
 	// (POST /api/igloos/{id}/finish)
 	FinishIgloo(ctx context.Context, request FinishIglooRequestObject) (FinishIglooResponseObject, error)
@@ -18461,6 +18566,32 @@ func (sh *strictHandler) CloneIntoIgloo(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CloneIntoIglooResponseObject); ok {
 		if err := validResponse.VisitCloneIntoIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIglooDiskUsage operation middleware
+func (sh *strictHandler) GetIglooDiskUsage(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request GetIglooDiskUsageRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIglooDiskUsage(ctx, request.(GetIglooDiskUsageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIglooDiskUsage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIglooDiskUsageResponseObject); ok {
+		if err := validResponse.VisitGetIglooDiskUsageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
