@@ -2761,6 +2761,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/data-sources/{source}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test a source's connection.
+         * @description Needs `catalog.data.manage`; no recent sign-in, because it changes
+         *     nothing (spec §8.1). Iglu, on the igloos' gateway path, connects to
+         *     each network target and runs a cheap handshake for the type: Postgres
+         *     SSLRequest, MySQL greeting, TDS prelogin, SMB2 negotiate (3.0 and
+         *     3.0.2), a TLS handshake for HTTPS sources, and S3 HEAD bucket without
+         *     credentials; other types are tested for TCP reachability. A direct
+         *     target is tested only at an address inside the data networks, and one
+         *     through the egress proxy only at a public address, checked on the
+         *     address dialled. Audited as `data_source.test`.
+         */
+        post: operations["testDataSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/data-sources/{source}": {
         parameters: {
             query?: never;
@@ -6487,6 +6515,15 @@ export interface components {
             approved_at: string;
             /** Format: date-time */
             expires_at: string;
+        };
+        DataSourceProbe: {
+            /** @description host:port */
+            target: string;
+            ok: boolean;
+            /** @description What was tried, such as Postgres SSLRequest. */
+            check: string;
+            detail: string;
+            latency_ms: number;
         };
         DataAccessHolder: {
             person: components["schemas"]["PersonRef"];
@@ -11209,6 +11246,33 @@ export interface operations {
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    testDataSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the test found; a failed test is still a 200. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        results: components["schemas"]["DataSourceProbe"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getDataSource: {

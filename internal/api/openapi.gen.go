@@ -3480,6 +3480,18 @@ type DataSourceDraftClassification string
 // DataSourceDraftEnvironment defines model for DataSourceDraft.Environment.
 type DataSourceDraftEnvironment string
 
+// DataSourceProbe defines model for DataSourceProbe.
+type DataSourceProbe struct {
+	// Check What was tried, such as Postgres SSLRequest.
+	Check     string `json:"check"`
+	Detail    string `json:"detail"`
+	LatencyMs int    `json:"latency_ms"`
+	Ok        bool   `json:"ok"`
+
+	// Target host:port
+	Target string `json:"target"`
+}
+
 // DataSourceSecrets Key Vault secret names of the service account (spec §8.2), never the secrets.
 type DataSourceSecrets struct {
 	Read      *string `json:"read,omitempty"`
@@ -7454,6 +7466,9 @@ type ServerInterface interface {
 	// ChangeDataSource Replace a data source.
 	// (PUT /api/admin/data-sources/{source})
 	ChangeDataSource(w http.ResponseWriter, r *http.Request, source string, params ChangeDataSourceParams)
+	// TestDataSource Test a source's connection.
+	// (POST /api/admin/data-sources/{source}/test)
+	TestDataSource(w http.ResponseWriter, r *http.Request, source string)
 	// ListEgressSets List egress sets.
 	// (GET /api/admin/egress-sets)
 	ListEgressSets(w http.ResponseWriter, r *http.Request)
@@ -9273,6 +9288,32 @@ func (siw *ServerInterfaceWrapper) ChangeDataSource(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeDataSource(w, r, source, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestDataSource operation middleware
+func (siw *ServerInterfaceWrapper) TestDataSource(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "source" -------------
+	var source string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "source", r.PathValue("source"), &source, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestDataSource(w, r, source)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16219,6 +16260,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.ChangePackageRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/data-sources", wrapper.ListDataSources)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/data-sources", wrapper.CreateDataSource)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/data-sources/{source}/test", wrapper.TestDataSource)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/data-sources/{source}", wrapper.DeleteDataSource)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/data-sources/{source}", wrapper.GetDataSource)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/data-sources/{source}", wrapper.ChangeDataSource)
@@ -18671,6 +18713,72 @@ func (response ChangeDataSource422JSONResponse) VisitChangeDataSourceResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestDataSourceRequestObject struct {
+	Source string `json:"source"`
+}
+
+type TestDataSourceResponseObject interface {
+	VisitTestDataSourceResponse(w http.ResponseWriter) error
+}
+
+type TestDataSource200JSONResponse struct {
+	Results []DataSourceProbe `json:"results"`
+}
+
+func (response TestDataSource200JSONResponse) VisitTestDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestDataSource401JSONResponse struct{ ErrorJSONResponse }
+
+func (response TestDataSource401JSONResponse) VisitTestDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestDataSource403JSONResponse Error
+
+func (response TestDataSource403JSONResponse) VisitTestDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestDataSource404JSONResponse Error
+
+func (response TestDataSource404JSONResponse) VisitTestDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -32499,6 +32607,9 @@ type StrictServerInterface interface {
 	// ChangeDataSource Replace a data source.
 	// (PUT /api/admin/data-sources/{source})
 	ChangeDataSource(ctx context.Context, request ChangeDataSourceRequestObject) (ChangeDataSourceResponseObject, error)
+	// TestDataSource Test a source's connection.
+	// (POST /api/admin/data-sources/{source}/test)
+	TestDataSource(ctx context.Context, request TestDataSourceRequestObject) (TestDataSourceResponseObject, error)
 	// ListEgressSets List egress sets.
 	// (GET /api/admin/egress-sets)
 	ListEgressSets(ctx context.Context, request ListEgressSetsRequestObject) (ListEgressSetsResponseObject, error)
@@ -33947,6 +34058,32 @@ func (sh *strictHandler) ChangeDataSource(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangeDataSourceResponseObject); ok {
 		if err := validResponse.VisitChangeDataSourceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TestDataSource operation middleware
+func (sh *strictHandler) TestDataSource(w http.ResponseWriter, r *http.Request, source string) {
+	var request TestDataSourceRequestObject
+
+	request.Source = source
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TestDataSource(ctx, request.(TestDataSourceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TestDataSource")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TestDataSourceResponseObject); ok {
+		if err := validResponse.VisitTestDataSourceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

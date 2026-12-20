@@ -145,7 +145,7 @@ func (p *Proxy) publicAddrs(ctx context.Context, host string) ([]netip.Addr, str
 		return nil, DenyUnresolved
 	}
 	for _, a := range addrs {
-		if !public(a) {
+		if !Public(a) {
 			// shortcut: attached HTTPS data sources (§8) are internal and will need an allowed set here.
 			return nil, DenyInternal
 		}
@@ -270,8 +270,8 @@ var reserved = []netip.Prefix{
 	netip.MustParsePrefix("2001:db8::/32"), netip.MustParsePrefix("2002::/16"), netip.MustParsePrefix("2001::/32"),
 }
 
-// public reports whether a is a public unicast address.
-func public(a netip.Addr) bool {
+// Public reports whether a is a public unicast address.
+func Public(a netip.Addr) bool {
 	a = a.Unmap()
 	if !a.IsGlobalUnicast() || a.IsPrivate() {
 		return false

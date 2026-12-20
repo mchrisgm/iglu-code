@@ -185,6 +185,7 @@ var ungoverned = map[string]string{
 	"CheckAccess":          "a question asked with POST; it changes nothing",
 	"ExportConfig":         "reads the configuration into a bundle with POST; it changes nothing",
 	"TestPackageRegistry":  "tries a registry's connection; it changes nothing",
+	"TestDataSource":       "tries a data source's connection; it changes nothing",
 	"SetGroupOwners":       "owners manage members, which access reviews cover (§13.1)",
 	"SendIglooMessage":     "a notice to an igloo's owner; it changes no setting or access",
 	"CheckRuntimeUpdates":  "reads upstream release indexes; it changes nothing",

@@ -5736,6 +5736,22 @@ reporting and activity; 6j the admin pages.
   its owners, never to themselves, need a recent sign-in, take a reason for
   the audit log, and follow the read-write-on-production guardrail. Owners and
   catalogue admins revoke; the person is told either way.
+- **6d, Test connection** runs on the server, which is the igloos' gateway
+  path, and needs `catalog.data.manage` but no recent sign-in (it changes
+  nothing, like a registry test). The handshakes follow the protocols'
+  documents: PostgreSQL SSLRequest (an `N` answer is Postgres without TLS,
+  reported as a failure since sources require TLS), the MySQL initial
+  handshake (protocol 10, or an error packet), MS-TDS PRELOGIN (type 0x12,
+  VERSION and ENCRYPTION, answered by type 0x04), MS-SMB2 NEGOTIATE over direct
+  TCP offering only 3.0 and 3.0.2 (no negotiate contexts without 3.1.1), a TLS
+  handshake for HTTPS sources, and S3 HEAD bucket without credentials (any
+  answer but 404). Oracle, NFS and generic ODBC get TCP reachability.
+- **6d, the test reaches only allowed addresses**, checked on the address
+  dialled after resolution (so a name cannot redirect it): inside
+  `DATA_ALLOWED_CIDRS` for a direct target, a public address for one through
+  the egress proxy, using the proxy's own rule (`egress.Public`). The test
+  with the service credential needs the broker's secret fetch, so it comes
+  with 6g.
 
 ## D-408: Patch now (§12.7)
 

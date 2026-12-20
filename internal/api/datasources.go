@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -141,3 +142,38 @@ func (r refused) VisitGetDataSourceResponse(w http.ResponseWriter) error    { re
 func (r refused) VisitCreateDataSourceResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitChangeDataSourceResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitDeleteDataSourceResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// TestDataSource tries each network target of a source from the gateway path.
+func (s *Server) TestDataSource(ctx context.Context, request TestDataSourceRequestObject) (TestDataSourceResponseObject, error) {
+	src, err := s.dataSources.Get(ctx, request.Source)
+	if isNotFound(err) {
+		return noSuchSource, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	roots, err := x509.SystemCertPool()
+	if err != nil {
+		roots = x509.NewCertPool()
+	}
+	if src.Config.CABundle != "" {
+		b, err := s.caBundles.Get(ctx, src.Config.CABundle)
+		if err != nil {
+			return nil, err
+		}
+		roots.AppendCertsFromPEM([]byte(b.PEM))
+	}
+	got := s.dataSources.Prober(roots).Test(ctx, src)
+	out := make([]DataSourceProbe, len(got))
+	outcome := audit.Success
+	for i, p := range got {
+		out[i] = DataSourceProbe{Target: p.Target, Ok: p.OK, Check: p.Check, Detail: p.Detail, LatencyMs: int(p.Latency.Milliseconds())}
+		if !p.OK {
+			outcome = audit.Failure
+		}
+	}
+	s.record(ctx, audit.Event{Action: "data_source.test", TargetType: "data_source", TargetID: src.ID, Outcome: outcome, Details: map[string]any{"results": got}})
+	return TestDataSource200JSONResponse{Results: out}, nil
+}
+
+func (r refused) VisitTestDataSourceResponse(w http.ResponseWriter) error { return r.write(w) }

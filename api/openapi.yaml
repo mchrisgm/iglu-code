@@ -4666,6 +4666,41 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/data-sources/{source}/test:
+    post:
+      operationId: testDataSource
+      summary: Test a source's connection.
+      description: |
+        Needs `catalog.data.manage`; no recent sign-in, because it changes
+        nothing (spec §8.1). Iglu, on the igloos' gateway path, connects to
+        each network target and runs a cheap handshake for the type: Postgres
+        SSLRequest, MySQL greeting, TDS prelogin, SMB2 negotiate (3.0 and
+        3.0.2), a TLS handshake for HTTPS sources, and S3 HEAD bucket without
+        credentials; other types are tested for TCP reachability. A direct
+        target is tested only at an address inside the data networks, and one
+        through the egress proxy only at a public address, checked on the
+        address dialled. Audited as `data_source.test`.
+      tags: [admin]
+      parameters:
+        - {name: source, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: What the test found; a failed test is still a 200.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items: {$ref: "#/components/schemas/DataSourceProbe"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/data-sources/{source}:
     get:
       operationId: getDataSource
@@ -10898,6 +10933,15 @@ components:
         subpaths: {type: array, items: {type: string}}
         approved_at: {type: string, format: date-time}
         expires_at: {type: string, format: date-time}
+    DataSourceProbe:
+      type: object
+      required: [target, ok, check, detail, latency_ms]
+      properties:
+        target: {type: string, description: "host:port"}
+        ok: {type: boolean}
+        check: {type: string, description: "What was tried, such as Postgres SSLRequest."}
+        detail: {type: string}
+        latency_ms: {type: integer}
     DataAccessHolder:
       type: object
       required: [person, via, mode, auth_mode, approved_by, igloos]

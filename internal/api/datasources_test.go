@@ -2,7 +2,10 @@ package api
 
 import (
 	"fmt"
+	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"testing"
 )
@@ -78,5 +81,53 @@ func TestDataSourceCatalogueIsManagedByCatalogueAdmins(t *testing.T) {
 	}
 	if actions != "data_source.create,data_source.change,data_source.delete" || !strings.Contains(details, "trades-uat-ro") {
 		t.Errorf("audited %q %s", actions, details)
+	}
+}
+
+func TestATestConnectionRunsTheTypesHandshake(t *testing.T) {
+	s, pool := changeServer(t)
+	frank := signIn(t, s, "microsoft", "frank")
+	dave := signIn(t, s, "microsoft", "dave")
+	signIn(t, s, "microsoft", "carol")
+	signIn(t, s, "microsoft", "fiona")
+	if _, err := pool.Exec(t.Context(), `INSERT INTO settings (key, value_json) VALUES ('admins.require_four_eyes', 'false')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.settings.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	s.dataSources.Allowed = func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")} }
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	go func() { // a Postgres that offers TLS
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = io.ReadFull(c, make([]byte, 8))
+			_, _ = c.Write([]byte("S"))
+			_ = c.Close()
+		}
+	}()
+	src := fmt.Sprintf(`{"slug":"local","name":"Local","type":"postgres","environment":"dev","classification":"internal","owners":[%q],
+		"config":{"host":"127.0.0.1","port":%d,"database":"x"},"auth_modes":["user_password"]}`, userID(t, pool, "Carol Clark"), l.Addr().(*net.TCPAddr).Port)
+	if rec := send(s, http.MethodPost, "/api/admin/data-sources", src, frank); rec.Code != http.StatusCreated {
+		t.Fatalf("source = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/data-sources/local/test", "", dave); rec.Code != http.StatusForbidden {
+		t.Errorf("no role = %d", rec.Code)
+	}
+	rec := send(s, http.MethodPost, "/api/admin/data-sources/local/test", "", frank)
+	got := decode[TestDataSource200JSONResponse](t, rec)
+	if rec.Code != http.StatusOK || len(got.Results) != 1 || !got.Results[0].Ok || got.Results[0].Check != "Postgres SSLRequest" {
+		t.Fatalf("test = %d %s", rec.Code, rec.Body)
+	}
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'data_source.test' AND outcome = 'success'`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("audited %d (%v)", n, err)
 	}
 }

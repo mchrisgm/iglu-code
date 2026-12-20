@@ -83,3 +83,14 @@ access without a policy (`POST /api/data-sources/{slug}/grants`) for up to a yea
 with a reason that goes in the audit log. Owners cannot grant themselves access.
 Owners and data catalogue admins revoke grants with
 `DELETE /api/data-sources/{slug}/grants/{id}`.
+
+## Test connection
+
+`POST /api/admin/data-sources/{slug}/test` connects to each of the source's
+network targets from Iglu, the same path igloo traffic takes, and runs a cheap
+handshake for its type: a Postgres SSLRequest, the MySQL greeting, a SQL Server
+prelogin, an SMB 3 negotiate, a TLS handshake for HTTPS sources, or an S3
+HEAD bucket. Other types are checked for TCP reachability. It reports, per
+target, whether it answered, how long it took and what went wrong. Addresses
+outside the data networks are never tried. A test that signs in with the
+service account is not available yet.
