@@ -93,7 +93,8 @@ test('an old sign-in is renewed and the form comes back filled in', async ({ pag
   await page.getByRole('link', { name: 'Carol Clark' }).click()
 
   await expect(page).toHaveURL(/\/admin\/assignments\/new$/)
-  await expect(page.getByRole('status')).toContainText('You’re signed in again')
+  // By its words: the dashboard's loading skeleton is a status too, for a moment after signing in.
+  await expect(page.getByText('You’re signed in again')).toHaveRole('status')
   await expect(page.locator('[data-tour="assignment-person"]')).toContainText(person)
   await expect(page.getByRole('textbox', { name: 'Reason' })).toHaveValue('New starter')
   await page.getByRole('button', { name: 'Give role' }).click()
