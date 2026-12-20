@@ -4394,6 +4394,14 @@ with §18 (P2), which is what it serves.
   tokens and matched a `machine` in it), so the file has no header line. `basic`
   becomes `machine … login … password …`; `netrc` is written as it is; apt takes no
   bearer token.
+- **4f, the catalogue pages**: Admin → Secrets follows the CA bundles page (list,
+  one entry, edit in place, step-up kept across a fresh sign-in). The form suggests
+  the variable from the name, as it suggests the id, until the person types one.
+  The owner reuses the overrides page's person search, moved to `PersonPicker`,
+  which now also shows the current owner when the search does not find them. A
+  new entry starts `confidential`, as the API defaults. Textareas now inherit the
+  app font like inputs; the host, member and profile option boxes keep the
+  monospaced style on purpose.
 
 ## D-200: Migrations may land out of number order (§15.4, §27)
 

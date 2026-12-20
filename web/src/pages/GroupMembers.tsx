@@ -77,7 +77,7 @@ export function AddPeople({ group, onClose, onAdded }: { group: GroupDetail; onC
         </label>
         <textarea
           id={textId}
-          className="field__input field__input--area"
+          className="field__input field__input--area field__input--pem"
           rows={6}
           value={text}
           onChange={(e) => changed({ text: e.target.value, format: format === 'csv' && e.target.value !== '' ? 'csv' : 'list' })}

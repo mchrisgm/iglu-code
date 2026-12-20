@@ -21,6 +21,7 @@ import { RolePage, Roles } from './pages/Roles'
 import { Policies, PolicyPage } from './pages/Policies'
 import { EgressSetPage, EgressSets } from './pages/EgressSets'
 import { CABundlePage, CABundles } from './pages/CABundles'
+import { SecretPage, Secrets } from './pages/Secrets'
 import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
 import { Templates } from './pages/Templates'
 import { PackageRegistries, PackageRegistryPage } from './pages/PackageRegistries'
@@ -67,6 +68,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/package-registries/:id" element={<PackageRegistryPage />} />
           <Route path="admin/ca-bundles" element={<CABundles />} />
           <Route path="admin/ca-bundles/:id" element={<CABundlePage />} />
+          <Route path="admin/secrets" element={<Secrets />} />
+          <Route path="admin/secrets/:id" element={<SecretPage />} />
           <Route path="admin/package-profiles" element={<PackageProfiles />} />
           <Route path="admin/package-profiles/:id" element={<PackageProfilePage />} />
           <Route path="admin/templates" element={<Templates />} />

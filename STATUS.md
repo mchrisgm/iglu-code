@@ -429,7 +429,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 4e3a-fix | Gradle, cargo and NuGet files moved to where the tools read them (3c1 wrote them where none look) | §9.3 | in review |
 | 4e3b | Maven and NuGet credentials: their settings in /etc link to the copy on tmpfs | §9.3 | in review |
 | 4e3c | apt credentials: /etc/apt/auth.conf.d/iglu.conf links to the copy on tmpfs | §9.3 | in review |
-| 4f | The secrets catalogue pages | §12.10 | |
+| 4f | The secrets catalogue pages | §12.10 | in review |
 | 5 | The credential broker | §10 | |
 | 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) | §8 | |
 | 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | in progress (D-201) |
