@@ -32,7 +32,9 @@ func TestTheStatusPageShowsChecksAndOverrides(t *testing.T) {
 	s, pool := authServer(t)
 	s.statusStore = status.NewStore(pool)
 	s.status = status.New(status.Sources{
-		Checks:    func(context.Context) map[string]error { return map[string]error{"database": nil, "entra": errors.New("down")} },
+		Checks: func(context.Context) map[string]error {
+			return map[string]error{"database": nil, "entra": errors.New("down")}
+		},
 		Overrides: s.statusStore.Overrides,
 	})
 
@@ -56,7 +58,7 @@ func TestTheStatusPageShowsChecksAndOverrides(t *testing.T) {
 	}
 	for body, code := range map[string]int{
 		`{"state":"broken"}`: http.StatusBadRequest,
-		`{"state":"outage","expires_at":"2000-01-01T00:00:00Z"}`: http.StatusBadRequest,
+		`{"state":"outage","expires_at":"2000-01-01T00:00:00Z"}`:          http.StatusBadRequest,
 		`{"state":"outage","message":"` + strings.Repeat("x", 281) + `"}`: http.StatusBadRequest,
 	} {
 		if rec := send(s, http.MethodPut, egress, body, jane); rec.Code != code {
@@ -83,7 +85,9 @@ func TestTheStatusPageShowsChecksAndOverrides(t *testing.T) {
 		t.Fatalf("after clearing: %v", got)
 	}
 	audited := events(t, pool)
-	if !slices.ContainsFunc(audited, func(e string) bool { return strings.HasPrefix(e, "status.override_set success") && strings.Contains(e, "Firewall work") }) ||
+	if !slices.ContainsFunc(audited, func(e string) bool {
+		return strings.HasPrefix(e, "status.override_set success") && strings.Contains(e, "Firewall work")
+	}) ||
 		!slices.ContainsFunc(audited, func(e string) bool { return strings.HasPrefix(e, "status.override_cleared success") }) {
 		t.Fatalf("audit = %v", audited)
 	}
