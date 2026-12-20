@@ -6510,3 +6510,30 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   workspaces can still override them. The ruff and prettier extensions themselves
   come with the code-quality row (§12.21).
 - Not yet run inside a real code-server: that comes with the template build (22f).
+
+## D-440: The JupyterLab extension's build and shape (§12.20)
+
+- **One Python package, prebuilt.** `hatchling` with `hatch-jupyter-builder` runs
+  `npm run build:prod` (`tsc`, then `jupyter-builder build .`) and ships the result
+  as shared data, so templates install one wheel and need no Node.js in the igloo.
+  JupyterLab 4.7's own `jupyter labextension build` (with `@jupyterlab/builder`)
+  fails to resolve `@jupyterlab/core-meta`; the separate `@jupyter/builder` 1.4.0
+  and the `jupyter-builder` Python command are the supported route and work.
+- **Server extension as the bridge.** The browser cannot open a Unix socket, so two
+  `APIHandler` routes under `<base_url>/iglu/` forward to the agent socket with
+  JupyterLab's own authentication (`tornado.web.authenticated`). Socket calls run in
+  `asyncio.to_thread` so they never block the server. Only the two read and
+  Keep working actions pass through; everything with side effects stays a deep link
+  into Iglu (D-438).
+- **`%iglu` via `load_ipython_extension`** in the same package, talking to the socket
+  directly from the kernel. Templates load it from the IPython profile (22f).
+- **The sidebar sets text only** (no `innerHTML`), so names from the igloo cannot
+  inject markup. It uses JupyterLab's theme variables only.
+- **Tests**: `python3 -m unittest` against a fake agent socket (`IGLU_AGENT_SOCKET`
+  points the client at it); no Jupyter packages needed, so `make test` runs it.
+  Checked by hand in a real JupyterLab 4.7.0 with Playwright: sidebar, idle warning,
+  Keep working and Insert snippet, no page errors.
+- **Audit**: `make audit` audits the npm tree. `glob` is overridden to 15.0.9 and
+  `katex` to 0.19.1 (GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g, GHSA-g3hv-75wg-m249,
+  GHSA-238p-pmpm-9mq7). Both are build-time only: JupyterLab packages are shared
+  singletons the extension never bundles. The wheel rebuilt and ran with them.

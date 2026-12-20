@@ -72,3 +72,28 @@ keyboard and with screen readers.
 Not yet in it: Test connection and Request access (data sources, §8), Name this port
 (hosting, §24), Run now (jobs), Report a problem (§13.5), and the walkthroughs for
 `iglu-data` and sites. Each comes with its feature.
+
+## The JupyterLab extension
+
+`clients/jupyterlab-iglu` is a Python package holding a prebuilt JupyterLab 4
+extension and a small server extension. `python -m build --wheel` there builds
+`jupyterlab_iglu-<version>-py3-none-any.whl`; installing the wheel turns both on.
+It adds:
+
+- **Iglu sidebar** (left side, "Iglu"): the igloo's name, apps, size, template
+  version, idle-stop time and the Finish…, Settings and Save points deep links;
+  **Data** with Insert snippet (adds a cell below the current one) and Copy variable
+  names; **Hosting**, **Jobs**, **Learn** and **Help** as in VS Code.
+- **Idle warning**: ten minutes before an idle stop, a JupyterLab notification with
+  **Keep working**, which counts as use.
+- **Commands** in the palette: "Iglu: Insert data snippet" and "Iglu: Keep working".
+- **`%iglu` magic**: `%load_ext jupyterlab_iglu`, then `%iglu` prints the igloo and
+  `%iglu sources` its data sources. It reads the agent socket from the kernel.
+
+The browser cannot reach the agent socket, so the server extension forwards two
+routes, `<base_url>/iglu/igloo` and `<base_url>/iglu/keep-working`, to it. They need
+the same sign-in as the rest of JupyterLab.
+
+![The Iglu sidebar in JupyterLab with the idle warning](../screenshots/jupyterlab-sidebar-desktop.png)
+
+Not yet in it: the same items as the VS Code extension, for the same reasons.

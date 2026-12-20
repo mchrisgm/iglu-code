@@ -1,0 +1,48 @@
+"""Reads the igloo's agent on its local socket (spec §12.20)."""
+
+import http.client
+import json
+import os
+import socket
+
+# The agent's socket (Go: agentapi.SocketPath). IGLU_AGENT_SOCKET moves it, for tests.
+SOCKET = os.environ.get("IGLU_AGENT_SOCKET", "/run/iglu/agent.sock")
+
+
+class _UnixConnection(http.client.HTTPConnection):
+    def __init__(self, path: str, timeout: float = 5):
+        super().__init__("iglu", timeout=timeout)
+        self._path = path
+
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(self.timeout)
+        self.sock.connect(self._path)
+
+
+def call(method: str, path: str, sock: str | None = None) -> tuple[int, bytes]:
+    """One request to the agent; raises OSError when it is not there."""
+    conn = _UnixConnection(sock or SOCKET)
+    try:
+        conn.request(method, path)
+        res = conn.getresponse()
+        return res.status, res.read(1 << 20)
+    finally:
+        conn.close()
+
+
+def igloo(sock: str | None = None) -> dict | None:
+    """The igloo as the agent knows it, or None until Iglu has told it."""
+    status, body = call("GET", "/v1/igloo", sock)
+    if status == 503:
+        return None
+    if status != 200:
+        raise OSError(f"the agent answered {status}")
+    return json.loads(body)
+
+
+def keep_working(sock: str | None = None) -> None:
+    """Counts as use of the igloo, so its idle stop moves."""
+    status, _ = call("POST", "/v1/keep-working", sock)
+    if status != 204:
+        raise OSError(f"the agent answered {status}")

@@ -11,6 +11,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Iglu's JupyterLab extension (`clients/jupyterlab-iglu`): an Iglu sidebar with the igloo and
+  its data sources, Insert data snippet, an idle-stop notification with Keep working, and
+  the `%iglu` magic.
 - Iglu's VS Code extension (`clients/vscode-iglu`): the igloo in the status bar, an idle-stop
   warning with Keep working, and an Iglu view with the igloo, data, hosting, jobs, learning
   and help panels.

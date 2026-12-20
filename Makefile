@@ -35,6 +35,7 @@ web/node_modules/.package-lock.json: web/package-lock.json
 # The Go code embeds this build, so anything that compiles Go needs it first.
 # The editor extensions (spec §12.20) live in clients/.
 VSCODE_IGLU := clients/vscode-iglu
+JUPYTERLAB_IGLU := clients/jupyterlab-iglu
 clients-deps: $(VSCODE_IGLU)/node_modules/.package-lock.json
 $(VSCODE_IGLU)/node_modules/.package-lock.json: $(VSCODE_IGLU)/package-lock.json
 	npm --prefix $(VSCODE_IGLU) ci
@@ -68,6 +69,7 @@ test: build clients-deps ## Go tests with the race detector (which needs cgo) ag
 	npm --prefix web test
 	npm --prefix web run e2e
 	npm --prefix $(VSCODE_IGLU) test
+	python3 -m unittest discover -s $(JUPYTERLAB_IGLU)/tests
 
 audit: web-deps clients-deps ## Known vulnerabilities: reachable ones in Go, any in the npm tree
 	@# Build govulncheck with this module's Go, or it cannot load our packages.
@@ -75,3 +77,4 @@ audit: web-deps clients-deps ## Known vulnerabilities: reachable ones in Go, any
 	npm --prefix web audit
 	npm --prefix web/apitypes audit
 	npm --prefix $(VSCODE_IGLU) audit
+	npm --prefix $(JUPYTERLAB_IGLU) audit
