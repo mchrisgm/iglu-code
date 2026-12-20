@@ -296,7 +296,8 @@ const adminSection = (pathname: string) =>
   adminSections.filter((section) => pathname.startsWith(section.under)).sort((a, b) => b.under.length - a.under.length)[0]
 
 /** Whether this person can read a part of the admin area: its permission, or for Groups owning a group (spec §5.1). */
-const opens = (me: Me, section: (typeof adminSections)[number]) => me.permissions.includes(section.needs) || (section.needs === 'groups.read' && me.owns_groups)
+const opens = (me: Me, section: (typeof adminSections)[number]) =>
+  me.permissions.includes(section.needs) || (section.needs === 'groups.read' && me.owns_groups) || (section.needs === 'ops.freeze' && me.permissions.includes('ops.emergency_stop'))
 
 /** Where the Admin link leads: the first part of the admin area this person can read, if any. */
 const adminHome = (me: Me): string | undefined => adminSections.find((section) => opens(me, section))?.to

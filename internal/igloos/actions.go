@@ -86,6 +86,10 @@ type action struct {
 	// details join the audit record.
 	details map[string]any
 	work    func(ctx context.Context, ig Igloo, was string) error
+	// ended, if set, receives the work's outcome once the igloo has moved
+	// on; started says whether act began the work at all.
+	ended   chan error
+	started bool
 }
 
 // Start starts a stopped or saved igloo's container and waits for its agent (spec
@@ -258,6 +262,7 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 		return Igloo{}, err
 	}
 	s.actions.Add(1)
+	a.started = true
 	go s.finish(context.WithoutCancel(ctx), ig, was, a)
 	return ig, nil
 }
@@ -275,6 +280,9 @@ func (s *Service) finish(ctx context.Context, ig Igloo, was string, a *action) {
 	done := a.done
 	if done == "" {
 		done = was
+	}
+	if a.ended != nil {
+		defer func() { a.ended <- err }()
 	}
 	if err == nil {
 		var n int64

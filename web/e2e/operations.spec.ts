@@ -34,6 +34,36 @@ test('an admin freezes a group, everyone sees the banner, and the admin lifts it
   await expect(page.getByRole('list', { name: 'Freezes' }).getByRole('listitem').filter({ hasText: message })).toHaveCount(0)
 })
 
+// A tag no container carries, so the stop reaches no igloo the other tests use.
+test('an admin reviews an emergency stop, types its confirmation and follows it to the end', async ({ page }, testInfo) => {
+  const tag = `e2e-${testInfo.project.name}-${Date.now()}`.toLowerCase()
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/operations')
+  const form = page.getByRole('form', { name: 'Emergency stop' })
+  await form.getByLabel('Scope').selectOption('tag')
+  await form.getByLabel('Tag').fill(tag)
+  await form.getByLabel('Mode').selectOption('network_cut')
+  await expect(form).toContainText('Igloos keep running, for investigation.')
+  await form.getByLabel('Reason').fill('Suspicious traffic from the GPU hosts')
+  await form.getByRole('button', { name: 'Review the stop' }).click()
+  await expect(form).toContainText('This reaches 0 igloos of 0 people')
+  const go = form.getByRole('button', { name: 'Cut the network' })
+  await expect(go).toBeDisabled()
+  await form.getByLabel(`Type ${tag} to confirm`).fill(tag)
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/operations-stop-${testInfo.project.name}.png`, fullPage: true })
+  await go.click()
+
+  const row = page.getByRole('list', { name: 'Emergency stops' }).getByRole('listitem').filter({ hasText: `Tag ${tag}` })
+  await expect(row).toContainText('Finished')
+  await expect(row).toContainText('0 done, 0 remaining')
+  await row.getByRole('button', { name: 'Restore network' }).click()
+  await row.getByLabel('Reason').fill('All clear')
+  await row.getByRole('button', { name: 'Restore network' }).click()
+})
+
 test('someone without ops.freeze is told why', async ({ page }) => {
   await signInAs(page, 'Microsoft', 'Dave Diaz')
   await page.goto('/admin/operations')

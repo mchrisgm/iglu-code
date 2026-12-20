@@ -189,12 +189,16 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 			return err
 		}
 	}
-	changed, err := network.Apply(ctx, r.svc.pve, t.Node, int(t.Vmid.Int32), network.Baseline(r.network, t.ID))
+	want, restored := network.Baseline(r.network, t.ID), "the baseline firewall was restored"
+	if t.NetworkCut {
+		want, restored = network.Cut(r.network, t.ID), "the network cut was restored"
+	}
+	changed, err := network.Apply(ctx, r.svc.pve, t.Node, int(t.Vmid.Int32), want)
 	if err != nil {
 		return fmt.Errorf("firewall: %w", err)
 	}
 	if changed {
-		if err := r.fixed(ctx, t, "firewall", map[string]any{"rules": "the baseline firewall was restored"}); err != nil {
+		if err := r.fixed(ctx, t, "firewall", map[string]any{"rules": restored}); err != nil {
 			return err
 		}
 	}

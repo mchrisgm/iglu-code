@@ -150,7 +150,8 @@ WHERE id = @id AND version = @version;
 -- Running igloos, for the reconcile loop (spec §12.5).
 SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent_control_sealed, i.settings_json, i.settings_hash,
        i.created_at, i.status_at, i.last_active_at, u.status AS owner_status, i.policy_versions_json,
-       (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at
+       (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at,
+       (i.network_cut_at IS NOT NULL)::boolean AS network_cut
 FROM igloos i JOIN users u ON u.id = i.owner_id
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE i.status = 'running' AND i.vmid IS NOT NULL AND i.ip IS NOT NULL AND i.node <> ''
@@ -329,3 +330,13 @@ UPDATE templates t SET vuln_summary_json = @summary, scanned_at = now(),
 FROM (SELECT status FROM templates WHERE id = @id AND version = @version FOR UPDATE) was
 WHERE t.id = @id AND t.version = @version
 RETURNING was.status AS was;
+
+-- name: CutIglooNetwork :one
+-- Marks an igloo's network cut (spec §15), so the reconciler keeps the cut
+-- firewall; returns whether it was already cut.
+UPDATE igloos SET network_cut_at = COALESCE(network_cut_at, now()) WHERE id = @id
+RETURNING (network_cut_at < now())::boolean AS was_cut;
+
+-- name: RestoreIglooNetwork :execrows
+-- Ends a network cut; the reconciler puts the baseline back.
+UPDATE igloos SET network_cut_at = NULL WHERE id = @id AND network_cut_at IS NOT NULL;

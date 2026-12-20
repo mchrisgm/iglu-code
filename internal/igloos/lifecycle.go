@@ -25,8 +25,12 @@ const keptAutosaves = 3
 // autosave auto-<timestamp> of the stopped disk, keeps the newest three
 // autosaves, and is saved. why names the rule for the audit record.
 func (s *Service) Park(ctx context.Context, id, why string) (Igloo, error) {
+	return s.act(ctx, id, audit.Event{}, s.parking(why))
+}
+
+func (s *Service) parking(why string) *action {
 	name := autoPrefix + s.Now().UTC().Format("20060102-150405")
-	return s.act(ctx, id, audit.Event{}, &action{
+	return &action{
 		name: "park", from: []string{"running"}, to: "saving", detail: "Saving and stopping", done: "saved",
 		already: []string{"saving", "saved"},
 		details: map[string]any{"reason": why, "save_point": name},
@@ -41,7 +45,7 @@ func (s *Service) Park(ctx context.Context, id, why string) (Igloo, error) {
 			}
 			return s.pruneAutosaves(ctx, ig)
 		},
-	})
+	}
 }
 
 // Autosave takes the live autosave auto-<UTC time> of a running igloo,

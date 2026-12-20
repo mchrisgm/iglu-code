@@ -30,7 +30,7 @@ func TestSecurityFreezesAndLiftsAndEveryoneSeesIt(t *testing.T) {
 	harry := signIn(t, s, "microsoft", "harry") // security: ops.freeze
 	dave := signIn(t, s, "microsoft", "dave")
 
-	const freezes = "/api/admin/freezes"
+	const freezes = "/api/admin/freeze"
 	all := `{"scope":"all","message":"Upgrading Proxmox, back by 18:00","reason":"Planned host upgrade"}`
 	if rec := send(s, http.MethodPost, freezes, all, dave); rec.Code != http.StatusForbidden {
 		t.Fatalf("Dave's freeze = %d", rec.Code)

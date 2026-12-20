@@ -1,0 +1,116 @@
+package igloos
+
+import (
+	"context"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/network"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
+)
+
+func TestHaltStopsAtOnceAndWaitsForTheEnd(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}, Details: map[string]any{"stop_id": "s1"}}
+
+	hard := f.built(t, &dialled{})
+	if did, err := f.Halt(ctx, hard.String(), HardStop, by); err != nil || !did {
+		t.Fatalf("hard stop = %v %v", did, err)
+	}
+	if status, _ := f.statusOf(t, hard); status != "stopped" {
+		t.Errorf("after a hard stop: %s", status)
+	}
+	if c, _ := f.fake.Container(f.vmidOf(t, hard)); c.Status != "stopped" {
+		t.Errorf("container %s", c.Status)
+	}
+	if did, err := f.Halt(ctx, hard.String(), HardStop, by); err != nil || did {
+		t.Errorf("a stopped igloo has nothing to stop: %v %v", did, err)
+	}
+	var stopID string
+	if err := f.pool.QueryRow(ctx, `SELECT details_json->>'stop_id' FROM audit_events WHERE action = 'igloo.hard_stop'`).Scan(&stopID); err != nil || stopID != "s1" {
+		t.Errorf("the igloo's record names the stop: %q %v", stopID, err)
+	}
+
+}
+
+func TestHaltSavesAndStops(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+	saved := f.built(t, &dialled{})
+	if did, err := f.Halt(ctx, saved.String(), SaveAndStop, by); err != nil || !did {
+		t.Fatalf("save and stop = %v %v", did, err)
+	}
+	ig, _ := f.Get(ctx, saved.String())
+	if ig.Status != "saved" || len(f.autosaves(t, ig)) != 1 {
+		t.Errorf("after save and stop: %s, autosaves %v", ig.Status, f.autosaves(t, ig))
+	}
+
+}
+
+func TestHaltCutsTheNetworkAndTheReconcilerKeepsItCut(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Internal = testNetwork.Internal
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+	cut, _, r := f.running(t, generous)
+	if did, err := f.Halt(ctx, cut.String(), NetworkCut, by); err != nil || !did {
+		t.Fatalf("network cut = %v %v", did, err)
+	}
+	rules := func() []proxmox.Rule {
+		got, err := f.fake.FirewallRules(ctx, proxmox.FakeNode, f.vmidOf(t, cut))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range got {
+			got[i].Pos = 0
+		}
+		return got
+	}
+	if got := rules(); !reflect.DeepEqual(got, network.Cut(testNetwork, cut)) || got[0].Dport != "8081" {
+		t.Errorf("cut firewall %+v", got)
+	}
+	if status, _ := f.statusOf(t, cut); status != "running" {
+		t.Errorf("a cut igloo keeps running: %s", status)
+	}
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := rules(); len(got) != 1 {
+		t.Errorf("the reconciler undid the cut: %+v", got)
+	}
+	f.exec(t, `UPDATE igloos SET network_cut_at = NULL WHERE id = $1`, cut)
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := rules(); len(got) != len(network.Baseline(testNetwork, cut)) {
+		t.Errorf("once restored, the baseline is back: %+v", got)
+	}
+}
+
+func TestHaltWaitsForAnIglooBusyWithAnotherAction(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	haltWait = 10 * time.Millisecond
+	t.Cleanup(func() { haltWait = 2 * time.Second })
+	id := f.igloo(t, "busy", "saving", 20001, 0)
+	f.container(t, 20001, "")
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		_, _ = f.pool.Exec(ctx, `UPDATE igloos SET status = 'saved' WHERE id = $1`, id)
+	}()
+	if did, err := f.Halt(ctx, id.String(), HardStop, audit.Event{}); err != nil || did {
+		t.Errorf("once saved there is nothing to stop: %v %v", did, err)
+	}
+
+	f.exec(t, `UPDATE igloos SET status = 'stopping' WHERE id = $1`, id)
+	short, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+	defer cancel()
+	if _, err := f.Halt(short, id.String(), HardStop, audit.Event{}); err == nil || !strings.Contains(err.Error(), "stayed stopping") {
+		t.Errorf("an igloo that never settles = %v", err)
+	}
+}

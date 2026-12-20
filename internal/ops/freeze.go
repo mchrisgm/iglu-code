@@ -15,6 +15,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -75,6 +77,18 @@ func (f *Freeze) Check(now time.Time) (field, problem string) {
 type Service struct {
 	pool *store.DB
 	Now  func() time.Time
+	// Audit records emergency stops.
+	Audit *audit.Log
+	// Halt does one igloo's part of an emergency stop and waits for it
+	// (igloos.Service.Halt); false means there was nothing to do.
+	Halt func(ctx context.Context, id, mode string, by audit.Event) (bool, error)
+	// Tagged, if set, lists the container ids that carry a Proxmox tag, for
+	// a stop by tag.
+	Tagged func(ctx context.Context, tag string) ([]int32, error)
+	// Notices, if set, tells owners their igloos are being stopped.
+	Notices interface {
+		Send(ctx context.Context, users []string, n notify.Notice) (int, error)
+	}
 }
 
 // New returns the service.
@@ -157,6 +171,10 @@ func (s *Service) Frozen(ctx context.Context, owner pgtype.UUID, template string
 			return f.Message, nil
 		case ScopeTemplates:
 			if slices.Contains(f.Targets, template) {
+				return f.Message, nil
+			}
+		case ScopeUsers:
+			if slices.Contains(f.Targets, owner.String()) {
 				return f.Message, nil
 			}
 		case ScopeGroups:

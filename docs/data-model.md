@@ -803,7 +803,19 @@ Freezes (migration `00203`, spec §15.1, D-324). `scope` is `all`, `groups` or `
 with group or template ids in `targets` (empty for all). `message` and `eta` are shown to
 everyone signed in; `reason` is for admins. `starts_at` may be in the future, for a
 scheduled freeze. `stop_id` names the emergency stop that left it on. Lifting sets
-`lifted_at` and `lifted_by`; rows are kept.
+`lifted_at` and `lifted_by`; rows are kept. Migration `00204` adds the scope `users`, for
+the freeze a stop by users or tag leaves on the people it reached.
+
+### `ops_stops` and `ops_stop_items`
+
+Emergency stops (migration `00204`, spec §15.1, D-325). A stop has a `scope` (`all`,
+`groups`, `templates`, `users` or `tag`), its `targets`, a `mode` (`save_and_stop`,
+`hard_stop` or `network_cut`), a reason, who made it (none from the host tool) and
+`finished_at` once every item has an outcome. Each item is one igloo, `pending` until it
+is `done`, `failed` (with `error`) or `skipped`.
+
+`igloos.network_cut_at` (same migration) is set while an igloo's network is cut; the
+reconciler then keeps the cut firewall in place of the baseline.
 
 ## Internal
 

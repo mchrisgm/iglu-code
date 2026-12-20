@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -27,7 +28,7 @@ func freezeOf(f ops.Freeze, now time.Time, admin bool) Freeze {
 	return out
 }
 
-func (s *Server) freezeList(ctx context.Context, admin bool) ([]Freeze, error) {
+func (s *Server) freezeList(ctx context.Context) ([]Freeze, error) {
 	if s.ops == nil {
 		return nil, errNoOps
 	}
@@ -38,26 +39,37 @@ func (s *Server) freezeList(ctx context.Context, admin bool) ([]Freeze, error) {
 	now := s.ops.Now()
 	out := make([]Freeze, len(all))
 	for i, f := range all {
-		out[i] = freezeOf(f, now, admin)
+		out[i] = freezeOf(f, now, true)
 	}
 	return out, nil
 }
 
 // ListFreezes gives the banner its freezes (spec §15.1).
 func (s *Server) ListFreezes(ctx context.Context, _ ListFreezesRequestObject) (ListFreezesResponseObject, error) {
-	if _, ok := currentSession(ctx); !ok {
+	session, ok := currentSession(ctx)
+	if !ok {
 		return ListFreezes401JSONResponse{ErrorJSONResponse{Error: unauthenticated.Error, Message: unauthenticated.Message}}, nil
 	}
-	list, err := s.freezeList(ctx, false)
+	if s.ops == nil {
+		return nil, errNoOps
+	}
+	all, err := s.ops.Freezes(ctx)
 	if err != nil {
 		return nil, err
+	}
+	// A freeze an emergency stop left on named people shows only to them.
+	list := []Freeze{}
+	for _, f := range all {
+		if f.Scope != ops.ScopeUsers || slices.Contains(f.Targets, session.UserID) {
+			list = append(list, freezeOf(f, s.ops.Now(), false))
+		}
 	}
 	return ListFreezes200JSONResponse{Freezes: list}, nil
 }
 
 // ListAdminFreezes gives admins the freezes with their targets and reasons.
 func (s *Server) ListAdminFreezes(ctx context.Context, _ ListAdminFreezesRequestObject) (ListAdminFreezesResponseObject, error) {
-	list, err := s.freezeList(ctx, true)
+	list, err := s.freezeList(ctx)
 	if err != nil {
 		return nil, err
 	}

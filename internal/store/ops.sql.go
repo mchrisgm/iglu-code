@@ -59,6 +59,66 @@ func (q *Queries) ExistingTemplates(ctx context.Context, ids []string) ([]string
 	return items, nil
 }
 
+const finishStop = `-- name: FinishStop :exec
+UPDATE ops_stops SET finished_at = now() WHERE id = $1 AND finished_at IS NULL
+`
+
+func (q *Queries) FinishStop(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, finishStop, id)
+	return err
+}
+
+const finishStopItem = `-- name: FinishStopItem :exec
+UPDATE ops_stop_items SET status = $1, error = $2, finished_at = now()
+WHERE stop_id = $3 AND igloo_id = $4 AND status = 'pending'
+`
+
+type FinishStopItemParams struct {
+	Status  string
+	Error   string
+	StopID  pgtype.UUID
+	IglooID pgtype.UUID
+}
+
+func (q *Queries) FinishStopItem(ctx context.Context, arg FinishStopItemParams) error {
+	_, err := q.db.Exec(ctx, finishStopItem,
+		arg.Status,
+		arg.Error,
+		arg.StopID,
+		arg.IglooID,
+	)
+	return err
+}
+
+const groupNames = `-- name: GroupNames :many
+SELECT id::text, name FROM groups WHERE id = ANY($1::uuid[])
+`
+
+type GroupNamesRow struct {
+	ID   string
+	Name string
+}
+
+func (q *Queries) GroupNames(ctx context.Context, ids []pgtype.UUID) ([]GroupNamesRow, error) {
+	rows, err := q.db.Query(ctx, groupNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GroupNamesRow
+	for rows.Next() {
+		var i GroupNamesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertFreeze = `-- name: InsertFreeze :one
 INSERT INTO ops_freezes (scope, targets, message, eta, starts_at, reason, stop_id, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -95,6 +155,52 @@ func (q *Queries) InsertFreeze(ctx context.Context, arg InsertFreezeParams) (Ins
 	var i InsertFreezeRow
 	err := row.Scan(&i.ID, &i.CreatedAt)
 	return i, err
+}
+
+const insertStop = `-- name: InsertStop :one
+INSERT INTO ops_stops (scope, targets, mode, reason, created_by)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, created_at
+`
+
+type InsertStopParams struct {
+	Scope     string
+	Targets   []string
+	Mode      string
+	Reason    string
+	CreatedBy pgtype.UUID
+}
+
+type InsertStopRow struct {
+	ID        pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) InsertStop(ctx context.Context, arg InsertStopParams) (InsertStopRow, error) {
+	row := q.db.QueryRow(ctx, insertStop,
+		arg.Scope,
+		arg.Targets,
+		arg.Mode,
+		arg.Reason,
+		arg.CreatedBy,
+	)
+	var i InsertStopRow
+	err := row.Scan(&i.ID, &i.CreatedAt)
+	return i, err
+}
+
+const insertStopItem = `-- name: InsertStopItem :exec
+INSERT INTO ops_stop_items (stop_id, igloo_id) VALUES ($1, $2)
+`
+
+type InsertStopItemParams struct {
+	StopID  pgtype.UUID
+	IglooID pgtype.UUID
+}
+
+func (q *Queries) InsertStopItem(ctx context.Context, arg InsertStopItemParams) error {
+	_, err := q.db.Exec(ctx, insertStopItem, arg.StopID, arg.IglooID)
+	return err
 }
 
 const liftFreeze = `-- name: LiftFreeze :execrows
@@ -156,6 +262,264 @@ func (q *Queries) OpenFreezes(ctx context.Context) ([]OpenFreezesRow, error) {
 			&i.CreatedBy,
 			&i.CreatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pendingStopItems = `-- name: PendingStopItems :many
+SELECT i.igloo_id FROM ops_stop_items i WHERE i.stop_id = $1 AND i.status = 'pending'
+`
+
+// The igloos a stop has still to reach, for its run or its resumption.
+func (q *Queries) PendingStopItems(ctx context.Context, stopID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, pendingStopItems, stopID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var igloo_id pgtype.UUID
+		if err := rows.Scan(&igloo_id); err != nil {
+			return nil, err
+		}
+		items = append(items, igloo_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const stopCandidates = `-- name: StopCandidates :many
+SELECT id, name, owner_id, template_id, vmid, status FROM igloos
+WHERE vmid IS NOT NULL AND status NOT IN ('queued', 'creating', 'deleting', 'archived')
+ORDER BY id
+`
+
+type StopCandidatesRow struct {
+	ID         pgtype.UUID
+	Name       string
+	OwnerID    pgtype.UUID
+	TemplateID string
+	Vmid       pgtype.Int4
+	Status     string
+}
+
+// Igloos with a container that an emergency stop could reach (spec §15.1).
+func (q *Queries) StopCandidates(ctx context.Context) ([]StopCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, stopCandidates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []StopCandidatesRow
+	for rows.Next() {
+		var i StopCandidatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.OwnerID,
+			&i.TemplateID,
+			&i.Vmid,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const stopItems = `-- name: StopItems :many
+SELECT i.igloo_id, g.name, g.owner_id, i.status, i.error, i.finished_at
+FROM ops_stop_items i JOIN igloos g ON g.id = i.igloo_id
+WHERE i.stop_id = $1
+ORDER BY (i.status = 'pending'), i.finished_at DESC NULLS LAST, g.name
+`
+
+type StopItemsRow struct {
+	IglooID    pgtype.UUID
+	Name       string
+	OwnerID    pgtype.UUID
+	Status     string
+	Error      string
+	FinishedAt pgtype.Timestamptz
+}
+
+func (q *Queries) StopItems(ctx context.Context, stopID pgtype.UUID) ([]StopItemsRow, error) {
+	rows, err := q.db.Query(ctx, stopItems, stopID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []StopItemsRow
+	for rows.Next() {
+		var i StopItemsRow
+		if err := rows.Scan(
+			&i.IglooID,
+			&i.Name,
+			&i.OwnerID,
+			&i.Status,
+			&i.Error,
+			&i.FinishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const stops = `-- name: Stops :many
+SELECT s.id, s.scope, s.targets, s.mode, s.reason, s.created_by, s.created_at, s.finished_at,
+       count(*) FILTER (WHERE i.status = 'done')    AS done,
+       count(*) FILTER (WHERE i.status = 'failed')  AS failed,
+       count(*) FILTER (WHERE i.status = 'skipped') AS skipped,
+       count(*) FILTER (WHERE i.status = 'pending') AS pending
+FROM ops_stops s LEFT JOIN ops_stop_items i ON i.stop_id = s.id
+WHERE $1::uuid IS NULL OR s.id = $1::uuid
+GROUP BY s.id ORDER BY s.created_at DESC LIMIT 50
+`
+
+type StopsRow struct {
+	ID         pgtype.UUID
+	Scope      string
+	Targets    []string
+	Mode       string
+	Reason     string
+	CreatedBy  pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
+	FinishedAt pgtype.Timestamptz
+	Done       int64
+	Failed     int64
+	Skipped    int64
+	Pending    int64
+}
+
+// The newest emergency stops with their counts.
+func (q *Queries) Stops(ctx context.Context, id pgtype.UUID) ([]StopsRow, error) {
+	rows, err := q.db.Query(ctx, stops, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []StopsRow
+	for rows.Next() {
+		var i StopsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Scope,
+			&i.Targets,
+			&i.Mode,
+			&i.Reason,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.FinishedAt,
+			&i.Done,
+			&i.Failed,
+			&i.Skipped,
+			&i.Pending,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const templateNames = `-- name: TemplateNames :many
+SELECT DISTINCT ON (id) id, name FROM templates WHERE id = ANY($1::text[]) ORDER BY id, version DESC
+`
+
+type TemplateNamesRow struct {
+	ID   string
+	Name string
+}
+
+func (q *Queries) TemplateNames(ctx context.Context, ids []string) ([]TemplateNamesRow, error) {
+	rows, err := q.db.Query(ctx, templateNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TemplateNamesRow
+	for rows.Next() {
+		var i TemplateNamesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unfinishedStops = `-- name: UnfinishedStops :many
+SELECT id, mode FROM ops_stops WHERE finished_at IS NULL ORDER BY created_at
+`
+
+type UnfinishedStopsRow struct {
+	ID   pgtype.UUID
+	Mode string
+}
+
+func (q *Queries) UnfinishedStops(ctx context.Context) ([]UnfinishedStopsRow, error) {
+	rows, err := q.db.Query(ctx, unfinishedStops)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UnfinishedStopsRow
+	for rows.Next() {
+		var i UnfinishedStopsRow
+		if err := rows.Scan(&i.ID, &i.Mode); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const userNames = `-- name: UserNames :many
+SELECT id::text, display_name AS name FROM users WHERE id = ANY($1::uuid[])
+`
+
+type UserNamesRow struct {
+	ID   string
+	Name string
+}
+
+func (q *Queries) UserNames(ctx context.Context, ids []pgtype.UUID) ([]UserNamesRow, error) {
+	rows, err := q.db.Query(ctx, userNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UserNamesRow
+	for rows.Next() {
+		var i UserNamesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

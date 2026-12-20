@@ -396,6 +396,126 @@ func (e ChangeRequestStatus) Valid() bool {
 	}
 }
 
+// Defines values for EmergencyStopMode.
+const (
+	EmergencyStopModeHardStop    EmergencyStopMode = "hard_stop"
+	EmergencyStopModeNetworkCut  EmergencyStopMode = "network_cut"
+	EmergencyStopModeSaveAndStop EmergencyStopMode = "save_and_stop"
+)
+
+// Valid indicates whether the value is a known member of the EmergencyStopMode enum.
+func (e EmergencyStopMode) Valid() bool {
+	switch e {
+	case EmergencyStopModeHardStop:
+		return true
+	case EmergencyStopModeNetworkCut:
+		return true
+	case EmergencyStopModeSaveAndStop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmergencyStopScope.
+const (
+	EmergencyStopScopeAll       EmergencyStopScope = "all"
+	EmergencyStopScopeGroups    EmergencyStopScope = "groups"
+	EmergencyStopScopeTag       EmergencyStopScope = "tag"
+	EmergencyStopScopeTemplates EmergencyStopScope = "templates"
+	EmergencyStopScopeUsers     EmergencyStopScope = "users"
+)
+
+// Valid indicates whether the value is a known member of the EmergencyStopScope enum.
+func (e EmergencyStopScope) Valid() bool {
+	switch e {
+	case EmergencyStopScopeAll:
+		return true
+	case EmergencyStopScopeGroups:
+		return true
+	case EmergencyStopScopeTag:
+		return true
+	case EmergencyStopScopeTemplates:
+		return true
+	case EmergencyStopScopeUsers:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmergencyStopDraftMode.
+const (
+	EmergencyStopDraftModeHardStop    EmergencyStopDraftMode = "hard_stop"
+	EmergencyStopDraftModeNetworkCut  EmergencyStopDraftMode = "network_cut"
+	EmergencyStopDraftModeSaveAndStop EmergencyStopDraftMode = "save_and_stop"
+)
+
+// Valid indicates whether the value is a known member of the EmergencyStopDraftMode enum.
+func (e EmergencyStopDraftMode) Valid() bool {
+	switch e {
+	case EmergencyStopDraftModeHardStop:
+		return true
+	case EmergencyStopDraftModeNetworkCut:
+		return true
+	case EmergencyStopDraftModeSaveAndStop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmergencyStopDraftScope.
+const (
+	EmergencyStopDraftScopeAll       EmergencyStopDraftScope = "all"
+	EmergencyStopDraftScopeGroups    EmergencyStopDraftScope = "groups"
+	EmergencyStopDraftScopeTag       EmergencyStopDraftScope = "tag"
+	EmergencyStopDraftScopeTemplates EmergencyStopDraftScope = "templates"
+	EmergencyStopDraftScopeUsers     EmergencyStopDraftScope = "users"
+)
+
+// Valid indicates whether the value is a known member of the EmergencyStopDraftScope enum.
+func (e EmergencyStopDraftScope) Valid() bool {
+	switch e {
+	case EmergencyStopDraftScopeAll:
+		return true
+	case EmergencyStopDraftScopeGroups:
+		return true
+	case EmergencyStopDraftScopeTag:
+		return true
+	case EmergencyStopDraftScopeTemplates:
+		return true
+	case EmergencyStopDraftScopeUsers:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmergencyStopItemStatus.
+const (
+	EmergencyStopItemStatusDone    EmergencyStopItemStatus = "done"
+	EmergencyStopItemStatusFailed  EmergencyStopItemStatus = "failed"
+	EmergencyStopItemStatusPending EmergencyStopItemStatus = "pending"
+	EmergencyStopItemStatusSkipped EmergencyStopItemStatus = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the EmergencyStopItemStatus enum.
+func (e EmergencyStopItemStatus) Valid() bool {
+	switch e {
+	case EmergencyStopItemStatusDone:
+		return true
+	case EmergencyStopItemStatusFailed:
+		return true
+	case EmergencyStopItemStatusPending:
+		return true
+	case EmergencyStopItemStatusSkipped:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EntitlementStepLayer.
 const (
 	EntitlementStepLayerCeiling        EntitlementStepLayer = "ceiling"
@@ -521,6 +641,7 @@ const (
 	FreezeScopeAll       FreezeScope = "all"
 	FreezeScopeGroups    FreezeScope = "groups"
 	FreezeScopeTemplates FreezeScope = "templates"
+	FreezeScopeUsers     FreezeScope = "users"
 )
 
 // Valid indicates whether the value is a known member of the FreezeScope enum.
@@ -531,6 +652,8 @@ func (e FreezeScope) Valid() bool {
 	case FreezeScopeGroups:
 		return true
 	case FreezeScopeTemplates:
+		return true
+	case FreezeScopeUsers:
 		return true
 	default:
 		return false
@@ -2637,6 +2760,68 @@ type EligibleRole struct {
 	Scope AssignmentScope `json:"scope"`
 }
 
+// EmergencyStop defines model for EmergencyStop.
+type EmergencyStop struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy The admin; left out for a stop from the host tool.
+	CreatedBy *openapi_types.UUID `json:"created_by,omitempty"`
+	Done      int                 `json:"done"`
+	Failed    int                 `json:"failed"`
+
+	// FinishedAt When every igloo was done, failed or skipped.
+	FinishedAt *time.Time         `json:"finished_at,omitempty"`
+	Id         openapi_types.UUID `json:"id"`
+
+	// Items Each igloo's outcome, pending ones last. Only from the GET of one stop.
+	Items     *[]EmergencyStopItem `json:"items,omitempty"`
+	Mode      EmergencyStopMode    `json:"mode"`
+	Reason    string               `json:"reason"`
+	Remaining int                  `json:"remaining"`
+	Scope     EmergencyStopScope   `json:"scope"`
+
+	// Skipped Igloos with nothing to do, such as one already stopped.
+	Skipped int      `json:"skipped"`
+	Targets []string `json:"targets"`
+}
+
+// EmergencyStopMode defines model for EmergencyStop.Mode.
+type EmergencyStopMode string
+
+// EmergencyStopScope defines model for EmergencyStop.Scope.
+type EmergencyStopScope string
+
+// EmergencyStopDraft defines model for EmergencyStopDraft.
+type EmergencyStopDraft struct {
+	// Confirm The phrase the preview gives. Required to create.
+	Confirm *string                 `json:"confirm,omitempty"`
+	Mode    EmergencyStopDraftMode  `json:"mode"`
+	Reason  string                  `json:"reason"`
+	Scope   EmergencyStopDraftScope `json:"scope"`
+
+	// Targets Group, template or user ids, or the one Proxmox tag; none for all.
+	Targets *[]string `json:"targets,omitempty"`
+}
+
+// EmergencyStopDraftMode defines model for EmergencyStopDraft.Mode.
+type EmergencyStopDraftMode string
+
+// EmergencyStopDraftScope defines model for EmergencyStopDraft.Scope.
+type EmergencyStopDraftScope string
+
+// EmergencyStopItem defines model for EmergencyStopItem.
+type EmergencyStopItem struct {
+	Error      *string                 `json:"error,omitempty"`
+	FinishedAt *time.Time              `json:"finished_at,omitempty"`
+	IglooId    openapi_types.UUID      `json:"igloo_id"`
+	Name       string                  `json:"name"`
+	OwnerId    openapi_types.UUID      `json:"owner_id"`
+	Status     EmergencyStopItemStatus `json:"status"`
+}
+
+// EmergencyStopItemStatus defines model for EmergencyStopItem.Status.
+type EmergencyStopItemStatus string
+
 // EnrolRequest defines model for EnrolRequest.
 type EnrolRequest struct {
 	// CertSha256 SHA-256 of the agent's self-signed TLS certificate (DER), which Iglu pins.
@@ -2772,15 +2957,17 @@ type Freeze struct {
 	Message string `json:"message"`
 
 	// Reason Admins only.
-	Reason   *string     `json:"reason,omitempty"`
+	Reason *string `json:"reason,omitempty"`
+
+	// Scope users only for a freeze an emergency stop left on.
 	Scope    FreezeScope `json:"scope"`
 	StartsAt time.Time   `json:"starts_at"`
 
-	// Targets Group ids or template ids, by scope. Admins only.
+	// Targets Group, template or user ids, by scope. Admins only.
 	Targets *[]string `json:"targets,omitempty"`
 }
 
-// FreezeScope defines model for Freeze.Scope.
+// FreezeScope users only for a freeze an emergency stop left on.
 type FreezeScope string
 
 // FreezeDraft defines model for FreezeDraft.
@@ -4757,6 +4944,11 @@ type ExportEgressSetParams struct {
 // ExportEgressSetParamsFormat defines parameters for ExportEgressSet.
 type ExportEgressSetParamsFormat string
 
+// RestoreEmergencyStopNetworkJSONBody defines body for RestoreEmergencyStopNetwork for application/json ContentType.
+type RestoreEmergencyStopNetworkJSONBody struct {
+	Reason string `json:"reason"`
+}
+
 // CreateGroupParams defines parameters for CreateGroup.
 type CreateGroupParams struct {
 	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
@@ -5977,6 +6169,15 @@ type CreateEgressSetJSONRequestBody CreateEgressSetJSONBody
 // ChangeEgressSetJSONRequestBody defines body for ChangeEgressSet for application/json ContentType.
 type ChangeEgressSetJSONRequestBody ChangeEgressSetJSONBody
 
+// CreateEmergencyStopJSONRequestBody defines body for CreateEmergencyStop for application/json ContentType.
+type CreateEmergencyStopJSONRequestBody = EmergencyStopDraft
+
+// PreviewEmergencyStopJSONRequestBody defines body for PreviewEmergencyStop for application/json ContentType.
+type PreviewEmergencyStopJSONRequestBody = EmergencyStopDraft
+
+// RestoreEmergencyStopNetworkJSONRequestBody defines body for RestoreEmergencyStopNetwork for application/json ContentType.
+type RestoreEmergencyStopNetworkJSONRequestBody RestoreEmergencyStopNetworkJSONBody
+
 // ExportConfigJSONRequestBody defines body for ExportConfig for application/json ContentType.
 type ExportConfigJSONRequestBody = ExportSelection
 
@@ -6213,17 +6414,32 @@ type ServerInterface interface {
 	// ExportEgressSet Export an egress set as YAML.
 	// (GET /api/admin/egress-sets/{slug}/export)
 	ExportEgressSet(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportEgressSetParams)
+	// ListEmergencyStops The newest emergency stops with their progress.
+	// (GET /api/admin/emergency-stop)
+	ListEmergencyStops(w http.ResponseWriter, r *http.Request)
+	// CreateEmergencyStop Stop, or cut off the network of, every igloo in a scope.
+	// (POST /api/admin/emergency-stop)
+	CreateEmergencyStop(w http.ResponseWriter, r *http.Request)
+	// PreviewEmergencyStop What a stop would reach, and the phrase that confirms it.
+	// (POST /api/admin/emergency-stop/preview)
+	PreviewEmergencyStop(w http.ResponseWriter, r *http.Request)
+	// GetEmergencyStop One emergency stop with each igloo's outcome, for live progress.
+	// (GET /api/admin/emergency-stop/{stop})
+	GetEmergencyStop(w http.ResponseWriter, r *http.Request, stop openapi_types.UUID)
+	// RestoreEmergencyStopNetwork Give the igloos a network_cut stop reached their network back.
+	// (POST /api/admin/emergency-stop/{stop}/restore-network)
+	RestoreEmergencyStopNetwork(w http.ResponseWriter, r *http.Request, stop openapi_types.UUID)
 	// ExportConfig Export configuration as a signed bundle.
 	// (POST /api/admin/export)
 	ExportConfig(w http.ResponseWriter, r *http.Request)
 	// ListAdminFreezes Freezes in force or scheduled, with their targets and reasons.
-	// (GET /api/admin/freezes)
+	// (GET /api/admin/freeze)
 	ListAdminFreezes(w http.ResponseWriter, r *http.Request)
 	// CreateFreeze Freeze creates, starts and resumes, now or from a later time.
-	// (POST /api/admin/freezes)
+	// (POST /api/admin/freeze)
 	CreateFreeze(w http.ResponseWriter, r *http.Request)
 	// LiftFreeze Lift a freeze in force, or cancel a scheduled one.
-	// (POST /api/admin/freezes/{freeze}/lift)
+	// (POST /api/admin/freeze/{freeze}/lift)
 	LiftFreeze(w http.ResponseWriter, r *http.Request, freeze openapi_types.UUID)
 	// ListGroups List groups.
 	// (GET /api/admin/groups)
@@ -8023,6 +8239,100 @@ func (siw *ServerInterfaceWrapper) ExportEgressSet(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExportEgressSet(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListEmergencyStops operation middleware
+func (siw *ServerInterfaceWrapper) ListEmergencyStops(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEmergencyStops(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateEmergencyStop operation middleware
+func (siw *ServerInterfaceWrapper) CreateEmergencyStop(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateEmergencyStop(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewEmergencyStop operation middleware
+func (siw *ServerInterfaceWrapper) PreviewEmergencyStop(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewEmergencyStop(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetEmergencyStop operation middleware
+func (siw *ServerInterfaceWrapper) GetEmergencyStop(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "stop" -------------
+	var stop openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "stop", r.PathValue("stop"), &stop, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "stop", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetEmergencyStop(w, r, stop)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RestoreEmergencyStopNetwork operation middleware
+func (siw *ServerInterfaceWrapper) RestoreEmergencyStopNetwork(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "stop" -------------
+	var stop openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "stop", r.PathValue("stop"), &stop, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "stop", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestoreEmergencyStopNetwork(w, r, stop)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14445,9 +14755,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/people", wrapper.ListMockPeople)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/status/overrides", wrapper.ListStatusOverrides)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/freezes", wrapper.ListFreezes)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/freezes", wrapper.ListAdminFreezes)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/freezes", wrapper.CreateFreeze)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/freezes/{freeze}/lift", wrapper.LiftFreeze)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/freeze", wrapper.ListAdminFreezes)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/freeze", wrapper.CreateFreeze)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/freeze/{freeze}/lift", wrapper.LiftFreeze)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/emergency-stop", wrapper.ListEmergencyStops)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/emergency-stop", wrapper.CreateEmergencyStop)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/emergency-stop/preview", wrapper.PreviewEmergencyStop)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/emergency-stop/{stop}", wrapper.GetEmergencyStop)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/emergency-stop/{stop}/restore-network", wrapper.RestoreEmergencyStopNetwork)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/status/incidents", wrapper.ListStatusIncidents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/status/incidents", wrapper.CreateStatusIncident)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/status/incidents/{incident}", wrapper.ChangeStatusIncident)
@@ -16937,6 +17252,351 @@ func (response ExportEgressSet422JSONResponse) VisitExportEgressSetResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEmergencyStopsRequestObject struct {
+}
+
+type ListEmergencyStopsResponseObject interface {
+	VisitListEmergencyStopsResponse(w http.ResponseWriter) error
+}
+
+type ListEmergencyStops200JSONResponse struct {
+	Stops []EmergencyStop `json:"stops"`
+}
+
+func (response ListEmergencyStops200JSONResponse) VisitListEmergencyStopsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEmergencyStops401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListEmergencyStops401JSONResponse) VisitListEmergencyStopsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEmergencyStops403JSONResponse Error
+
+func (response ListEmergencyStops403JSONResponse) VisitListEmergencyStopsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEmergencyStopRequestObject struct {
+	Body *CreateEmergencyStopJSONRequestBody
+}
+
+type CreateEmergencyStopResponseObject interface {
+	VisitCreateEmergencyStopResponse(w http.ResponseWriter) error
+}
+
+type CreateEmergencyStop202JSONResponse EmergencyStop
+
+func (response CreateEmergencyStop202JSONResponse) VisitCreateEmergencyStopResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEmergencyStop400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateEmergencyStop400JSONResponse) VisitCreateEmergencyStopResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEmergencyStop401JSONResponse Error
+
+func (response CreateEmergencyStop401JSONResponse) VisitCreateEmergencyStopResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEmergencyStop403JSONResponse Error
+
+func (response CreateEmergencyStop403JSONResponse) VisitCreateEmergencyStopResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewEmergencyStopRequestObject struct {
+	Body *PreviewEmergencyStopJSONRequestBody
+}
+
+type PreviewEmergencyStopResponseObject interface {
+	VisitPreviewEmergencyStopResponse(w http.ResponseWriter) error
+}
+
+type PreviewEmergencyStop200JSONResponse struct {
+	// Confirm What to type in confirm.
+	Confirm string `json:"confirm"`
+
+	// Igloos Igloos with a container in the scope.
+	Igloos int `json:"igloos"`
+	Owners int `json:"owners"`
+}
+
+func (response PreviewEmergencyStop200JSONResponse) VisitPreviewEmergencyStopResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewEmergencyStop400JSONResponse struct{ ErrorJSONResponse }
+
+func (response PreviewEmergencyStop400JSONResponse) VisitPreviewEmergencyStopResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewEmergencyStop401JSONResponse Error
+
+func (response PreviewEmergencyStop401JSONResponse) VisitPreviewEmergencyStopResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewEmergencyStop403JSONResponse Error
+
+func (response PreviewEmergencyStop403JSONResponse) VisitPreviewEmergencyStopResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEmergencyStopRequestObject struct {
+	Stop openapi_types.UUID `json:"stop"`
+}
+
+type GetEmergencyStopResponseObject interface {
+	VisitGetEmergencyStopResponse(w http.ResponseWriter) error
+}
+
+type GetEmergencyStop200JSONResponse EmergencyStop
+
+func (response GetEmergencyStop200JSONResponse) VisitGetEmergencyStopResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEmergencyStop401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetEmergencyStop401JSONResponse) VisitGetEmergencyStopResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEmergencyStop403JSONResponse Error
+
+func (response GetEmergencyStop403JSONResponse) VisitGetEmergencyStopResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEmergencyStop404JSONResponse Error
+
+func (response GetEmergencyStop404JSONResponse) VisitGetEmergencyStopResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreEmergencyStopNetworkRequestObject struct {
+	Stop openapi_types.UUID `json:"stop"`
+	Body *RestoreEmergencyStopNetworkJSONRequestBody
+}
+
+type RestoreEmergencyStopNetworkResponseObject interface {
+	VisitRestoreEmergencyStopNetworkResponse(w http.ResponseWriter) error
+}
+
+type RestoreEmergencyStopNetwork200JSONResponse struct {
+	Restored int `json:"restored"`
+}
+
+func (response RestoreEmergencyStopNetwork200JSONResponse) VisitRestoreEmergencyStopNetworkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreEmergencyStopNetwork400JSONResponse struct{ ErrorJSONResponse }
+
+func (response RestoreEmergencyStopNetwork400JSONResponse) VisitRestoreEmergencyStopNetworkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreEmergencyStopNetwork401JSONResponse Error
+
+func (response RestoreEmergencyStopNetwork401JSONResponse) VisitRestoreEmergencyStopNetworkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreEmergencyStopNetwork403JSONResponse Error
+
+func (response RestoreEmergencyStopNetwork403JSONResponse) VisitRestoreEmergencyStopNetworkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreEmergencyStopNetwork404JSONResponse Error
+
+func (response RestoreEmergencyStopNetwork404JSONResponse) VisitRestoreEmergencyStopNetworkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreEmergencyStopNetwork409JSONResponse Error
+
+func (response RestoreEmergencyStopNetwork409JSONResponse) VisitRestoreEmergencyStopNetworkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -29378,17 +30038,32 @@ type StrictServerInterface interface {
 	// ExportEgressSet Export an egress set as YAML.
 	// (GET /api/admin/egress-sets/{slug}/export)
 	ExportEgressSet(ctx context.Context, request ExportEgressSetRequestObject) (ExportEgressSetResponseObject, error)
+	// ListEmergencyStops The newest emergency stops with their progress.
+	// (GET /api/admin/emergency-stop)
+	ListEmergencyStops(ctx context.Context, request ListEmergencyStopsRequestObject) (ListEmergencyStopsResponseObject, error)
+	// CreateEmergencyStop Stop, or cut off the network of, every igloo in a scope.
+	// (POST /api/admin/emergency-stop)
+	CreateEmergencyStop(ctx context.Context, request CreateEmergencyStopRequestObject) (CreateEmergencyStopResponseObject, error)
+	// PreviewEmergencyStop What a stop would reach, and the phrase that confirms it.
+	// (POST /api/admin/emergency-stop/preview)
+	PreviewEmergencyStop(ctx context.Context, request PreviewEmergencyStopRequestObject) (PreviewEmergencyStopResponseObject, error)
+	// GetEmergencyStop One emergency stop with each igloo's outcome, for live progress.
+	// (GET /api/admin/emergency-stop/{stop})
+	GetEmergencyStop(ctx context.Context, request GetEmergencyStopRequestObject) (GetEmergencyStopResponseObject, error)
+	// RestoreEmergencyStopNetwork Give the igloos a network_cut stop reached their network back.
+	// (POST /api/admin/emergency-stop/{stop}/restore-network)
+	RestoreEmergencyStopNetwork(ctx context.Context, request RestoreEmergencyStopNetworkRequestObject) (RestoreEmergencyStopNetworkResponseObject, error)
 	// ExportConfig Export configuration as a signed bundle.
 	// (POST /api/admin/export)
 	ExportConfig(ctx context.Context, request ExportConfigRequestObject) (ExportConfigResponseObject, error)
 	// ListAdminFreezes Freezes in force or scheduled, with their targets and reasons.
-	// (GET /api/admin/freezes)
+	// (GET /api/admin/freeze)
 	ListAdminFreezes(ctx context.Context, request ListAdminFreezesRequestObject) (ListAdminFreezesResponseObject, error)
 	// CreateFreeze Freeze creates, starts and resumes, now or from a later time.
-	// (POST /api/admin/freezes)
+	// (POST /api/admin/freeze)
 	CreateFreeze(ctx context.Context, request CreateFreezeRequestObject) (CreateFreezeResponseObject, error)
 	// LiftFreeze Lift a freeze in force, or cancel a scheduled one.
-	// (POST /api/admin/freezes/{freeze}/lift)
+	// (POST /api/admin/freeze/{freeze}/lift)
 	LiftFreeze(ctx context.Context, request LiftFreezeRequestObject) (LiftFreezeResponseObject, error)
 	// ListGroups List groups.
 	// (GET /api/admin/groups)
@@ -30802,6 +31477,151 @@ func (sh *strictHandler) ExportEgressSet(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportEgressSetResponseObject); ok {
 		if err := validResponse.VisitExportEgressSetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListEmergencyStops operation middleware
+func (sh *strictHandler) ListEmergencyStops(w http.ResponseWriter, r *http.Request) {
+	var request ListEmergencyStopsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListEmergencyStops(ctx, request.(ListEmergencyStopsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListEmergencyStops")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListEmergencyStopsResponseObject); ok {
+		if err := validResponse.VisitListEmergencyStopsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateEmergencyStop operation middleware
+func (sh *strictHandler) CreateEmergencyStop(w http.ResponseWriter, r *http.Request) {
+	var request CreateEmergencyStopRequestObject
+
+	var body CreateEmergencyStopJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateEmergencyStop(ctx, request.(CreateEmergencyStopRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateEmergencyStop")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateEmergencyStopResponseObject); ok {
+		if err := validResponse.VisitCreateEmergencyStopResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewEmergencyStop operation middleware
+func (sh *strictHandler) PreviewEmergencyStop(w http.ResponseWriter, r *http.Request) {
+	var request PreviewEmergencyStopRequestObject
+
+	var body PreviewEmergencyStopJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewEmergencyStop(ctx, request.(PreviewEmergencyStopRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewEmergencyStop")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewEmergencyStopResponseObject); ok {
+		if err := validResponse.VisitPreviewEmergencyStopResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetEmergencyStop operation middleware
+func (sh *strictHandler) GetEmergencyStop(w http.ResponseWriter, r *http.Request, stop openapi_types.UUID) {
+	var request GetEmergencyStopRequestObject
+
+	request.Stop = stop
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetEmergencyStop(ctx, request.(GetEmergencyStopRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetEmergencyStop")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetEmergencyStopResponseObject); ok {
+		if err := validResponse.VisitGetEmergencyStopResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RestoreEmergencyStopNetwork operation middleware
+func (sh *strictHandler) RestoreEmergencyStopNetwork(w http.ResponseWriter, r *http.Request, stop openapi_types.UUID) {
+	var request RestoreEmergencyStopNetworkRequestObject
+
+	request.Stop = stop
+
+	var body RestoreEmergencyStopNetworkJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RestoreEmergencyStopNetwork(ctx, request.(RestoreEmergencyStopNetworkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestoreEmergencyStopNetwork")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestoreEmergencyStopNetworkResponseObject); ok {
+		if err := validResponse.VisitRestoreEmergencyStopNetworkResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

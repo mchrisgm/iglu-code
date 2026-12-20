@@ -5487,7 +5487,47 @@ Slice 8d4. Slices 8a to 8d3 used `GET /api/admin/config/export` and
   the message while any freeze is in force, unless something worse is already true.
 - **`ops.freeze` without a change request** (listed in `ungoverned`): it is an urgent
   control that grants nothing. Step-up applies as for every admin change. Audited as
-  `ops.freeze` and `ops.freeze_lift`.
+  `ops.freeze` and `ops.freeze_lift`. The routes are §26's: `POST /api/admin/freeze`
+  creates, `GET` the same path lists, `POST /api/admin/freeze/{id}/lift` lifts.
+
+## D-325: the emergency stop (§15.1)
+
+- **A stop is a row in `ops_stops` with one `ops_stop_items` row per igloo** that has a
+  container in scope (not queued, creating, deleting or archived). Items move from
+  `pending` to `done`, `failed` (with the error) or `skipped` (nothing to do, such as a
+  stop mode on an igloo that is not running). The counts are the live progress; the
+  page asks `GET /api/admin/emergency-stop/{id}` every two seconds.
+- **Scopes**: all, groups (members and members of groups below, as for freezes),
+  templates, users, or one Proxmox tag (`proxmox.Tagged` reads `/cluster/resources`).
+- **Ten at a time**: a pool of `ops.StopBatch` = 10 workers, each igloo bounded by ten
+  minutes. An igloo busy with another action is waited for, every two seconds, then
+  stopped. A stop a restart interrupted is resumed at startup after recovery.
+- **Modes** use the igloo's own actions, so status, events and audit stay as for any
+  action. `save_and_stop` is `Park` with the reason "emergency stop": a graceful
+  shutdown, then the autosave of the stopped disk (the same save as the spec's "autosave
+  then stop", taken when nothing writes to it), ending `saved`. `hard_stop` is the new
+  action `igloo.hard_stop`: Proxmox `POST …/status/stop` with `overrule-shutdown=1`
+  (verified against the Proxmox VE API viewer and the pve-devel patch adding the
+  parameter), ending `stopped`. `network_cut` sets `igloos.network_cut_at` and applies
+  `network.Cut`: policy DROP both ways with one rule, Iglu's address to the agent port
+  8081. The reconciler keeps the cut while the column is set; `POST
+  …/{id}/restore-network` (with a reason) clears it and the next pass puts the
+  baseline back. Quarantine will reuse the column.
+- **Confirmation**: `STOP ALL` for all, the tag, the one target's name, or
+  `STOP <n> GROUPS|TEMPLATES|USERS` for several, so the phrase is short but names what
+  is stopped. `POST /api/admin/emergency-stop/preview` gives the phrase and the counts
+  of igloos and people before anything happens.
+- **The freeze stays on**: the stop inserts a freeze with its id over the same scope; a
+  stop by users or tag freezes the people it reached (new freeze scope `users`). A
+  `users` freeze shows its banner only to those people and does not put the status
+  page into maintenance.
+- **Telling owners**: one notice of the new critical kind `igloo.emergency_stop` to each
+  owner reached, worded by mode. It names no reason: the reason is for the audit log.
+- **Audit**: one `ops.emergency_stop` event (scope, targets, mode, reason, count), and
+  each igloo's own action record carries `stop_id`, which makes them its children.
+- **Not yet**: hosted sites, tunnels and SSH gateway sessions (§24, §12.19) do not exist;
+  a stopped igloo ends them all, and a cut one cannot carry their traffic. When they
+  land they must also end them on a stop, as §15.1 and §24 say.
 
 ## D-400: template versions, slices and the status API (§12.7)
 

@@ -3857,7 +3857,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/freezes": {
+    "/api/admin/freeze": {
         parameters: {
             query?: never;
             header?: never;
@@ -3883,7 +3883,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/freezes/{freeze}/lift": {
+    "/api/admin/freeze/{freeze}/lift": {
         parameters: {
             query?: never;
             header?: never;
@@ -3898,6 +3898,100 @@ export interface paths {
          *     it is not open. Audited as `ops.freeze_lift`.
          */
         post: operations["liftFreeze"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/emergency-stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The newest emergency stops with their progress.
+         * @description Needs `ops.emergency_stop`.
+         */
+        get: operations["listEmergencyStops"];
+        put?: never;
+        /**
+         * Stop, or cut off the network of, every igloo in a scope.
+         * @description Needs `ops.emergency_stop` and a sign-in from the last few minutes.
+         *     `confirm` must be the phrase the preview gives (`STOP ALL`, the tag,
+         *     the one target's name, or `STOP <n> GROUPS` for several); 400
+         *     `invalid` names the field. The stop runs in the background, ten
+         *     igloos at a time; follow it with the GET. A freeze over the same
+         *     scope stays on until it is lifted, and every owner reached is told.
+         *     Audited as `ops.emergency_stop`, each igloo's own record naming the
+         *     stop.
+         */
+        post: operations["createEmergencyStop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/emergency-stop/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What a stop would reach, and the phrase that confirms it.
+         * @description Needs `ops.emergency_stop`. Changes nothing. `confirm` in the body is ignored.
+         */
+        post: operations["previewEmergencyStop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/emergency-stop/{stop}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One emergency stop with each igloo's outcome, for live progress.
+         * @description Needs `ops.emergency_stop`.
+         */
+        get: operations["getEmergencyStop"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/emergency-stop/{stop}/restore-network": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give the igloos a network_cut stop reached their network back.
+         * @description Needs `ops.emergency_stop` and a sign-in from the last few minutes.
+         *     The reconciler puts each running igloo's normal firewall back within
+         *     a minute. 409 `not_network_cut` for a stop of another mode. Audited
+         *     as `ops.emergency_stop_restore`.
+         */
+        post: operations["restoreEmergencyStopNetwork"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5916,9 +6010,12 @@ export interface components {
         Freeze: {
             /** Format: uuid */
             id: string;
-            /** @enum {string} */
-            scope: "all" | "groups" | "templates";
-            /** @description Group ids or template ids, by scope. Admins only. */
+            /**
+             * @description users only for a freeze an emergency stop left on.
+             * @enum {string}
+             */
+            scope: "all" | "groups" | "templates" | "users";
+            /** @description Group, template or user ids, by scope. Admins only. */
             targets?: string[];
             message: string;
             /**
@@ -5948,6 +6045,58 @@ export interface components {
              */
             starts_at?: string;
             reason: string;
+        };
+        EmergencyStopDraft: {
+            /** @enum {string} */
+            scope: "all" | "groups" | "templates" | "users" | "tag";
+            /** @description Group, template or user ids, or the one Proxmox tag; none for all. */
+            targets?: string[];
+            /** @enum {string} */
+            mode: "save_and_stop" | "hard_stop" | "network_cut";
+            reason: string;
+            /** @description The phrase the preview gives. Required to create. */
+            confirm?: string;
+        };
+        EmergencyStop: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            scope: "all" | "groups" | "templates" | "users" | "tag";
+            targets: string[];
+            /** @enum {string} */
+            mode: "save_and_stop" | "hard_stop" | "network_cut";
+            reason: string;
+            /**
+             * Format: uuid
+             * @description The admin; left out for a stop from the host tool.
+             */
+            created_by?: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When every igloo was done, failed or skipped.
+             */
+            finished_at?: string;
+            done: number;
+            failed: number;
+            /** @description Igloos with nothing to do, such as one already stopped. */
+            skipped: number;
+            remaining: number;
+            /** @description Each igloo's outcome, pending ones last. Only from the GET of one stop. */
+            items?: components["schemas"]["EmergencyStopItem"][];
+        };
+        EmergencyStopItem: {
+            /** Format: uuid */
+            igloo_id: string;
+            name: string;
+            /** Format: uuid */
+            owner_id: string;
+            /** @enum {string} */
+            status: "pending" | "done" | "failed" | "skipped";
+            error?: string;
+            /** Format: date-time */
+            finished_at?: string;
         };
         StatusIncident: {
             /** Format: uuid */
@@ -12305,6 +12454,150 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listEmergencyStops: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 50 stops, newest first, without their igloos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        stops: components["schemas"]["EmergencyStop"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createEmergencyStop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmergencyStopDraft"];
+            };
+        };
+        responses: {
+            /** @description The stop, started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmergencyStop"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    previewEmergencyStop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmergencyStopDraft"];
+            };
+        };
+        responses: {
+            /** @description The preview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Igloos with a container in the scope. */
+                        igloos: number;
+                        owners: number;
+                        /** @description What to type in confirm. */
+                        confirm: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getEmergencyStop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stop: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stop. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmergencyStop"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    restoreEmergencyStopNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stop: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description How many igloos got their network back. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        restored: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listStatusIncidents: {

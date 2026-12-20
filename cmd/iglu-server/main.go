@@ -383,7 +383,8 @@ func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api
 			all, err := controls.Freezes(ctx)
 			var in []string
 			for _, f := range all {
-				if f.InForce(time.Now()) {
+				// A freeze on named people is theirs alone, not the service's.
+				if f.InForce(time.Now()) && f.Scope != ops.ScopeUsers {
 					in = append(in, f.Message)
 				}
 			}
@@ -633,6 +634,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 	}
 	controls := ops.New(pool)
+	controls.Audit, controls.Notices = auditLog, notices
 	if pve != nil {
 		var vmids string
 		if err := config.Decode("cluster.pve_vmid_range", &vmids); err != nil {
@@ -642,6 +644,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		iglooRecords = igloos.New(pool, pve, auditLog, cfg.keys, first, last)
 		iglooRecords.Settings = config
 		iglooRecords.Frozen = controls.Frozen
+		controls.Halt, controls.Tagged = iglooRecords.Halt, func(ctx context.Context, tag string) ([]int32, error) { return proxmox.Tagged(ctx, pve, tag) }
 		liveConsole = liveSampler(pool, pve, monitor)
 		iglooRecords.Internal = iglooNet.Internal
 		iglooRecords.Entitlements = ents
@@ -720,6 +723,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			// an igloo this instance is building.
 			go func() {
 				recoverIgloos(ctx, iglooRecords)
+				// A stop a restart interrupted carries on (spec §15.1).
+				go controls.Resume(ctx)
 				provisioner.Run(ctx)
 				monitor.Every(ctx, "reconciler", time.Minute, reconciler.Woken(), reconciler.Pass)
 			}()

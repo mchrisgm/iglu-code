@@ -295,6 +295,7 @@ type Igloo struct {
 	ShortID              pgtype.Text
 	DeliveredSecrets     []string
 	PolicyVersionsJson   []byte
+	NetworkCutAt         pgtype.Timestamptz
 }
 
 type IglooEvent struct {
@@ -383,6 +384,25 @@ type OpsFreeze struct {
 	CreatedAt pgtype.Timestamptz
 	LiftedAt  pgtype.Timestamptz
 	LiftedBy  pgtype.UUID
+}
+
+type OpsStop struct {
+	ID         pgtype.UUID
+	Scope      string
+	Targets    []string
+	Mode       string
+	Reason     string
+	CreatedBy  pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
+	FinishedAt pgtype.Timestamptz
+}
+
+type OpsStopItem struct {
+	StopID     pgtype.UUID
+	IglooID    pgtype.UUID
+	Status     string
+	Error      string
+	FinishedAt pgtype.Timestamptz
 }
 
 type PackageProfile struct {
