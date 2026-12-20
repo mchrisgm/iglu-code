@@ -99,10 +99,10 @@ type Notification struct {
 }
 
 // Service stores and reads notices.
-type Service struct{ pool *pgxpool.Pool }
+type Service struct{ pool *store.DB }
 
 // New returns a Service.
-func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+func New(pool *pgxpool.Pool) *Service { return &Service{pool: store.Route(pool)} }
 
 // ErrInvalid means a notice or a mute names something Iglu does not allow.
 var ErrInvalid = errors.New("notify: invalid")
