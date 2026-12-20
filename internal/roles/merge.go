@@ -48,6 +48,10 @@ var mergedColumns = map[string]string{
 	"group_members.added_by":        "kept",
 	"access_requests.decided_by":    "kept",
 	"grants.granted_by":             "kept",
+	// The same person's changes, so they stay theirs: approving one of them
+	// is still refused to the kept account.
+	"change_requests.author_id":  "moved",
+	"change_requests.decided_by": "kept",
 }
 
 // mergeMoves runs in order with $1 the merged-away user and $2 the one kept.
@@ -61,6 +65,7 @@ var mergeMoves = []string{
 	"UPDATE igloo_presets SET user_id = $2 WHERE user_id = $1",
 	"UPDATE role_assignments SET principal_id = $2::text WHERE principal_type = 'user' AND principal_id = $1::text",
 	"UPDATE role_activations SET user_id = $2 WHERE user_id = $1",
+	"UPDATE change_requests SET author_id = $2 WHERE author_id = $1",
 	`INSERT INTO group_members (group_id, user_id, expires_at, added_by, added_at)
 	 SELECT group_id, $2, expires_at, added_by, added_at FROM group_members WHERE user_id = $1
 	 ON CONFLICT (group_id, user_id) DO UPDATE SET expires_at = CASE

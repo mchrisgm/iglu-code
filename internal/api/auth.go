@@ -62,7 +62,10 @@ type sessionKey struct{}
 func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFunc {
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		w.Header().Set("Cache-Control", "no-store")
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		// A change the server itself is trying or applying (spec §13.1): the
+		// marker is set only by run, and names whose change it is.
+		rp, replaying := ctx.Value(replayKey{}).(replay)
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !replaying {
 			if !sameOrigin(r) {
 				WriteError(w, http.StatusForbidden, "bad_origin", "This request did not come from Iglu's own pages.", nil)
 				return nil, nil
@@ -78,7 +81,9 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 		if m := iglooPath.FindStringSubmatch(r.URL.Path); m != nil {
 			noteLogIgloo(ctx, m[1])
 		}
-		if c, err := r.Cookie(sessionCookie); err == nil && s.identity != nil {
+		if replaying {
+			ctx = context.WithValue(ctx, sessionKey{}, rp.session)
+		} else if c, err := r.Cookie(sessionCookie); err == nil && s.identity != nil {
 			session, err := s.identity.Session(ctx, c.Value)
 			switch {
 			case err == nil:
@@ -92,6 +97,9 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 			}
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/admin/") && !s.admit(ctx, w, r, operation) {
+			return nil, nil
+		}
+		if g, governed := governedOperations[operation]; governed && !replaying && s.changes != nil && s.govern(ctx, w, r, operation, g, request) {
 			return nil, nil
 		}
 		return next(ctx, w, r, request)

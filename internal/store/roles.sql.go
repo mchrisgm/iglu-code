@@ -55,11 +55,11 @@ const assignmentsForUser = `-- name: AssignmentsForUser :many
 SELECT a.id, a.role_id, a.principal_type, a.principal_id, a.scope_json
 FROM role_assignments a
 JOIN users u ON u.id = $1 AND u.status = 'active'
-WHERE (NOT a.eligible OR EXISTS (
+WHERE (NOT a.eligible OR $2::bool OR EXISTS (
         SELECT 1 FROM role_activations x
-        WHERE x.assignment_id = a.id AND x.user_id = u.id AND x.activated_at <= $2 AND x.expires_at > $2
+        WHERE x.assignment_id = a.id AND x.user_id = u.id AND x.activated_at <= $3 AND x.expires_at > $3
     ))
-  AND (a.expires_at IS NULL OR a.expires_at > $2)
+  AND (a.expires_at IS NULL OR a.expires_at > $3)
   AND (
     (a.principal_type = 'user' AND a.principal_id = u.id::text)
     OR (a.principal_type = 'entra_group' AND EXISTS (
@@ -75,8 +75,9 @@ ORDER BY a.created_at, a.id
 `
 
 type AssignmentsForUserParams struct {
-	UserID pgtype.UUID
-	At     pgtype.Timestamptz
+	UserID      pgtype.UUID
+	AsActivated bool
+	At          pgtype.Timestamptz
 }
 
 type AssignmentsForUserRow struct {
@@ -90,9 +91,10 @@ type AssignmentsForUserRow struct {
 // The assignments that count for an active user right now: their own, and
 // those of Entra groups their active Microsoft account holds. A GitHub team
 // never matches (spec §4.1). An eligible assignment counts only while this
-// person has it activated.
+// person has it activated, or when as_activated asks what they could do with
+// every eligible role switched on (an approved change of theirs, §13.1).
 func (q *Queries) AssignmentsForUser(ctx context.Context, arg AssignmentsForUserParams) ([]AssignmentsForUserRow, error) {
-	rows, err := q.db.Query(ctx, assignmentsForUser, arg.UserID, arg.At)
+	rows, err := q.db.Query(ctx, assignmentsForUser, arg.UserID, arg.AsActivated, arg.At)
 	if err != nil {
 		return nil, err
 	}
