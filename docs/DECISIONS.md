@@ -4402,6 +4402,34 @@ Slice 7b, on top of D-201.
 - **Browser tests start the server with `REQUIRE_FOUR_EYES=false`** until the screens
   arrive (7e), since they exercise direct editing.
 
+## D-203: Emergency changes, reviews and warnings (§13.1)
+
+Slice 7c, on top of D-202.
+
+- **"Emergency, apply now" is a header, `Iglu-Change-Emergency: true`,** beside the
+  reason header, on every governed operation. It needs the built-in `admin` role for
+  the whole organisation (the spec says "an `admin`"; no permission marks it, so the
+  role is checked by name) and a reason. With approval off or in bootstrap mode it
+  changes nothing: those apply at once already.
+- **Retrospective approval is a review, not a second apply.** An emergency or
+  bootstrap change has already applied, so a second person records that they looked
+  (`POST …/review`, `changes.approve`, never the author). Disagreeing means rolling it
+  back (7f), which is itself a change request. Bootstrap changes join the review
+  queue only once bootstrap mode is over, as the spec orders.
+- **Alerts** use one critical kind, `alert.change_approval`, sent at most once a day
+  per emergency (to approvers) and once a day while fewer than two can approve after
+  bootstrap (to `roles.assign` holders, who can fix it). A 15-minute worker
+  (`change-requests`) does this and the expiry.
+- **"Only emergency changes are possible"** with fewer than two approvers after
+  bootstrap: Iglu still accepts proposals, because a change by someone else can still
+  be approved by the one approver; the one approver's own changes can apply only as
+  emergencies. The warning `few_approvers` says so. This is the D-147 four-eyes
+  warning; `GET /api/admin/warnings` also gains `four_eyes_off`, `bootstrap` and
+  `unreviewed_changes`.
+- **`change_request_id`** on settings, ceilings and role assignments (D-009) becomes a
+  foreign key and is filled when a change request applies, in the same transaction; a
+  direct change clears it.
+
 ## D-301: counters and histograms (§19.2)
 
 - **Counted where it happens, in process-wide collectors** (`internal/metrics/events.go`).
@@ -4882,31 +4910,40 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   `built_at` for it. Only the desktop browser test changes the old version's status, so
   the two viewport runs never race.
 
+## D-405: the version new igloos get, and the dialog's template cards (§6, §12.7)
 
-## D-203: Emergency changes, reviews and warnings (§13.1)
+- **Row 13e is split.** 13e1 the dialog (this); 13e2 "Update available" and the
+  blocked banner on the Dashboard.
+- **The newest version that is not blocked.** Before, the dialog and create took the
+  newest version whatever its status, so blocking a bad new build closed the template
+  even with a good older one. Now a blocked version is skipped; a template is closed
+  only when all its versions are blocked. A deprecated version is still used, as the
+  spec allows new igloos from it.
+- **No version picker.** The spec asks for version badges, not a choice of version;
+  people get one version per template, the one above. D-400's "version choice" means
+  this rule.
+- **Counts, not fixable counts, in the dialog.** People choosing a template need a
+  sense of risk, not patch detail; the admin page has the rest.
+- **"Recommended for analysts" is the flavour.** The spec names the tag but no rule;
+  `python-data` and `data-plus` are the flavours §12.7 builds for non-developers, so
+  their templates carry it. A setting can replace this if admins need other tags.
+- **`min_role` stays unread.** The spec gives it no behaviour, and
+  `igloos.allowed_templates` already decides who may use a template; reading it would
+  add a second, conflicting gate.
 
-Slice 7c, on top of D-202.
+## D-406: "Update available" and the blocked warning (§12.7)
 
-- **"Emergency, apply now" is a header, `Iglu-Change-Emergency: true`,** beside the
-  reason header, on every governed operation. It needs the built-in `admin` role for
-  the whole organisation (the spec says "an `admin`"; no permission marks it, so the
-  role is checked by name) and a reason. With approval off or in bootstrap mode it
-  changes nothing: those apply at once already.
-- **Retrospective approval is a review, not a second apply.** An emergency or
-  bootstrap change has already applied, so a second person records that they looked
-  (`POST …/review`, `changes.approve`, never the author). Disagreeing means rolling it
-  back (7f), which is itself a change request. Bootstrap changes join the review
-  queue only once bootstrap mode is over, as the spec orders.
-- **Alerts** use one critical kind, `alert.change_approval`, sent at most once a day
-  per emergency (to approvers) and once a day while fewer than two can approve after
-  bootstrap (to `roles.assign` holders, who can fix it). A 15-minute worker
-  (`change-requests`) does this and the expiry.
-- **"Only emergency changes are possible"** with fewer than two approvers after
-  bootstrap: Iglu still accepts proposals, because a change by someone else can still
-  be approved by the one approver; the one approver's own changes can apply only as
-  emergencies. The warning `few_approvers` says so. This is the D-147 four-eyes
-  warning; `GET /api/admin/warnings` also gains `four_eyes_off`, `bootstrap` and
-  `unreviewed_changes`.
-- **`change_request_id`** on settings, ceilings and role assignments (D-009) becomes a
-  foreign key and is filled when a change request applies, in the same transaction; a
-  direct change clears it.
+- **"Newer" means built later, and only current versions count.** A deprecated
+  version built after the igloo's is not offered as an update. The badge names the
+  newest current version.
+- **Computed on read.** `GET /api/igloos` and `GET /api/igloos/{id}` read the
+  template table once per request (it holds a few dozen rows) and add
+  `template_update` and `template_blocked_until`; nothing is stored on the igloo, so a
+  status change shows at once.
+- **The warning sits on the card, not across the page.** Each blocked igloo gets its
+  own warning with its own stop date, which a page banner would blur when several
+  igloos are on different versions. Until "Move to new template" (13g) lands, it tells
+  the owner to make a new igloo from a newer template.
+- **Notifications.** The blocked-template notice (§22) already exists
+  (`igloo.template_blocked`, from the reconcile loop). The "update available" notice is
+  slice 13e3: owners are told when a newer version becomes current.
