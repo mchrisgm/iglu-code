@@ -56,3 +56,17 @@ allows no address, so name the data networks before adding the first source. Hos
 names are checked when igloos connect. Sources reached over HTTPS through the
 egress proxy (Snowflake, Databricks, Azure storage, HTTP APIs) are not firewall
 rules, so the setting does not apply to them.
+
+## Asking for access
+
+People see the sources they may use or ask for at `GET /api/data-sources`. When a
+policy rule for a source needs approval, they ask with a reason and the number of
+days (up to the rule's limit). Any owner of the source approves for the owners;
+when the rule also needs the manager, the person's manager decides too, and a
+person without a manager cannot ask until one is set. The requester never
+decides their own request, and one denial ends it. Deciding needs a recent
+sign-in.
+
+An approved request becomes a grant that ends after the days asked. It also stops
+counting as soon as no policy rule would let the person ask for it again, so
+removing a policy removes the access it gave.

@@ -35,6 +35,167 @@ func (q *Queries) ActiveUsersAmong(ctx context.Context, ids []pgtype.UUID) ([]pg
 	return items, nil
 }
 
+const dataGrantsOf = `-- name: DataGrantsOf :many
+SELECT id, user_id, source_id, mode, auth_mode, subpaths, approved_by, approved_at, expires_at, request_id, rule_ref, revoked_at, revoked_by FROM data_access_grants WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now() ORDER BY approved_at
+`
+
+// A person's grants in force.
+func (q *Queries) DataGrantsOf(ctx context.Context, userID pgtype.UUID) ([]DataAccessGrant, error) {
+	rows, err := q.db.Query(ctx, dataGrantsOf, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DataAccessGrant
+	for rows.Next() {
+		var i DataAccessGrant
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.SourceID,
+			&i.Mode,
+			&i.AuthMode,
+			&i.Subpaths,
+			&i.ApprovedBy,
+			&i.ApprovedAt,
+			&i.ExpiresAt,
+			&i.RequestID,
+			&i.RuleRef,
+			&i.RevokedAt,
+			&i.RevokedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const dataRequest = `-- name: DataRequest :one
+SELECT id, user_id, source_id, mode, auth_mode, subpaths, justification, days, igloo_ids, approval, manager_id, rule_ref, status, owner_decided_by, manager_decided_by, decided_at, note, created_at FROM data_access_requests WHERE id = $1
+`
+
+func (q *Queries) DataRequest(ctx context.Context, id pgtype.UUID) (DataAccessRequest, error) {
+	row := q.db.QueryRow(ctx, dataRequest, id)
+	var i DataAccessRequest
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.SourceID,
+		&i.Mode,
+		&i.AuthMode,
+		&i.Subpaths,
+		&i.Justification,
+		&i.Days,
+		&i.IglooIds,
+		&i.Approval,
+		&i.ManagerID,
+		&i.RuleRef,
+		&i.Status,
+		&i.OwnerDecidedBy,
+		&i.ManagerDecidedBy,
+		&i.DecidedAt,
+		&i.Note,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const dataRequestsOf = `-- name: DataRequestsOf :many
+SELECT id, user_id, source_id, mode, auth_mode, subpaths, justification, days, igloo_ids, approval, manager_id, rule_ref, status, owner_decided_by, manager_decided_by, decided_at, note, created_at FROM data_access_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100
+`
+
+func (q *Queries) DataRequestsOf(ctx context.Context, userID pgtype.UUID) ([]DataAccessRequest, error) {
+	rows, err := q.db.Query(ctx, dataRequestsOf, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DataAccessRequest
+	for rows.Next() {
+		var i DataAccessRequest
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.SourceID,
+			&i.Mode,
+			&i.AuthMode,
+			&i.Subpaths,
+			&i.Justification,
+			&i.Days,
+			&i.IglooIds,
+			&i.Approval,
+			&i.ManagerID,
+			&i.RuleRef,
+			&i.Status,
+			&i.OwnerDecidedBy,
+			&i.ManagerDecidedBy,
+			&i.DecidedAt,
+			&i.Note,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const dataRequestsToDecide = `-- name: DataRequestsToDecide :many
+SELECT r.id, r.user_id, r.source_id, r.mode, r.auth_mode, r.subpaths, r.justification, r.days, r.igloo_ids, r.approval, r.manager_id, r.rule_ref, r.status, r.owner_decided_by, r.manager_decided_by, r.decided_at, r.note, r.created_at FROM data_access_requests r JOIN data_sources s ON s.id = r.source_id
+WHERE r.status = 'pending' AND r.user_id <> $1::uuid
+  AND (($1::uuid = ANY(s.owner_user_ids) AND r.owner_decided_by IS NULL)
+    OR (r.manager_id = $1::uuid AND r.manager_decided_by IS NULL))
+ORDER BY r.created_at
+`
+
+// Open requests the person may decide: as an owner of the source, or as the
+// requester's manager, and not yet decided in that role.
+func (q *Queries) DataRequestsToDecide(ctx context.Context, person pgtype.UUID) ([]DataAccessRequest, error) {
+	rows, err := q.db.Query(ctx, dataRequestsToDecide, person)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DataAccessRequest
+	for rows.Next() {
+		var i DataAccessRequest
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.SourceID,
+			&i.Mode,
+			&i.AuthMode,
+			&i.Subpaths,
+			&i.Justification,
+			&i.Days,
+			&i.IglooIds,
+			&i.Approval,
+			&i.ManagerID,
+			&i.RuleRef,
+			&i.Status,
+			&i.OwnerDecidedBy,
+			&i.ManagerDecidedBy,
+			&i.DecidedAt,
+			&i.Note,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const dataSource = `-- name: DataSource :one
 SELECT id, slug, name, description, type, owner_user_ids, steward_group_id, environment, classification, config_json, auth_modes_allowed, secret_refs_json, discoverable, barrier_side, tags, docs_url, review_due_at, owner_can_grant_directly, enabled, version, created_at, updated_at FROM data_sources WHERE slug = $1
 `
@@ -116,6 +277,101 @@ func (q *Queries) DataSources(ctx context.Context) ([]DataSource, error) {
 	return items, nil
 }
 
+const dataSourcesByID = `-- name: DataSourcesByID :many
+SELECT id, slug, name, description, type, owner_user_ids, steward_group_id, environment, classification, config_json, auth_modes_allowed, secret_refs_json, discoverable, barrier_side, tags, docs_url, review_due_at, owner_can_grant_directly, enabled, version, created_at, updated_at FROM data_sources WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) DataSourcesByID(ctx context.Context, ids []pgtype.UUID) ([]DataSource, error) {
+	rows, err := q.db.Query(ctx, dataSourcesByID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DataSource
+	for rows.Next() {
+		var i DataSource
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.Description,
+			&i.Type,
+			&i.OwnerUserIds,
+			&i.StewardGroupID,
+			&i.Environment,
+			&i.Classification,
+			&i.ConfigJson,
+			&i.AuthModesAllowed,
+			&i.SecretRefsJson,
+			&i.Discoverable,
+			&i.BarrierSide,
+			&i.Tags,
+			&i.DocsUrl,
+			&i.ReviewDueAt,
+			&i.OwnerCanGrantDirectly,
+			&i.Enabled,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const decideDataRequest = `-- name: DecideDataRequest :one
+UPDATE data_access_requests SET status = $1, owner_decided_by = $2,
+    manager_decided_by = $3, decided_at = $4, note = $5
+WHERE id = $6 RETURNING id, user_id, source_id, mode, auth_mode, subpaths, justification, days, igloo_ids, approval, manager_id, rule_ref, status, owner_decided_by, manager_decided_by, decided_at, note, created_at
+`
+
+type DecideDataRequestParams struct {
+	Status           string
+	OwnerDecidedBy   pgtype.UUID
+	ManagerDecidedBy pgtype.UUID
+	DecidedAt        pgtype.Timestamptz
+	Note             string
+	ID               pgtype.UUID
+}
+
+func (q *Queries) DecideDataRequest(ctx context.Context, arg DecideDataRequestParams) (DataAccessRequest, error) {
+	row := q.db.QueryRow(ctx, decideDataRequest,
+		arg.Status,
+		arg.OwnerDecidedBy,
+		arg.ManagerDecidedBy,
+		arg.DecidedAt,
+		arg.Note,
+		arg.ID,
+	)
+	var i DataAccessRequest
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.SourceID,
+		&i.Mode,
+		&i.AuthMode,
+		&i.Subpaths,
+		&i.Justification,
+		&i.Days,
+		&i.IglooIds,
+		&i.Approval,
+		&i.ManagerID,
+		&i.RuleRef,
+		&i.Status,
+		&i.OwnerDecidedBy,
+		&i.ManagerDecidedBy,
+		&i.DecidedAt,
+		&i.Note,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const deleteDataSource = `-- name: DeleteDataSource :execrows
 DELETE FROM data_sources WHERE slug = $1
 `
@@ -126,6 +382,115 @@ func (q *Queries) DeleteDataSource(ctx context.Context, slug string) (int64, err
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const insertDataGrant = `-- name: InsertDataGrant :one
+INSERT INTO data_access_grants (user_id, source_id, mode, auth_mode, subpaths, approved_by, approved_at, expires_at, request_id, rule_ref)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING id, user_id, source_id, mode, auth_mode, subpaths, approved_by, approved_at, expires_at, request_id, rule_ref, revoked_at, revoked_by
+`
+
+type InsertDataGrantParams struct {
+	UserID     pgtype.UUID
+	SourceID   pgtype.UUID
+	Mode       string
+	AuthMode   string
+	Subpaths   []string
+	ApprovedBy []pgtype.UUID
+	ApprovedAt pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	RequestID  pgtype.UUID
+	RuleRef    []byte
+}
+
+func (q *Queries) InsertDataGrant(ctx context.Context, arg InsertDataGrantParams) (DataAccessGrant, error) {
+	row := q.db.QueryRow(ctx, insertDataGrant,
+		arg.UserID,
+		arg.SourceID,
+		arg.Mode,
+		arg.AuthMode,
+		arg.Subpaths,
+		arg.ApprovedBy,
+		arg.ApprovedAt,
+		arg.ExpiresAt,
+		arg.RequestID,
+		arg.RuleRef,
+	)
+	var i DataAccessGrant
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.SourceID,
+		&i.Mode,
+		&i.AuthMode,
+		&i.Subpaths,
+		&i.ApprovedBy,
+		&i.ApprovedAt,
+		&i.ExpiresAt,
+		&i.RequestID,
+		&i.RuleRef,
+		&i.RevokedAt,
+		&i.RevokedBy,
+	)
+	return i, err
+}
+
+const insertDataRequest = `-- name: InsertDataRequest :one
+INSERT INTO data_access_requests (user_id, source_id, mode, auth_mode, subpaths, justification, days, igloo_ids, approval, manager_id, rule_ref)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+RETURNING id, user_id, source_id, mode, auth_mode, subpaths, justification, days, igloo_ids, approval, manager_id, rule_ref, status, owner_decided_by, manager_decided_by, decided_at, note, created_at
+`
+
+type InsertDataRequestParams struct {
+	UserID        pgtype.UUID
+	SourceID      pgtype.UUID
+	Mode          string
+	AuthMode      string
+	Subpaths      []string
+	Justification string
+	Days          int32
+	IglooIds      []pgtype.UUID
+	Approval      string
+	ManagerID     pgtype.UUID
+	RuleRef       []byte
+}
+
+func (q *Queries) InsertDataRequest(ctx context.Context, arg InsertDataRequestParams) (DataAccessRequest, error) {
+	row := q.db.QueryRow(ctx, insertDataRequest,
+		arg.UserID,
+		arg.SourceID,
+		arg.Mode,
+		arg.AuthMode,
+		arg.Subpaths,
+		arg.Justification,
+		arg.Days,
+		arg.IglooIds,
+		arg.Approval,
+		arg.ManagerID,
+		arg.RuleRef,
+	)
+	var i DataAccessRequest
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.SourceID,
+		&i.Mode,
+		&i.AuthMode,
+		&i.Subpaths,
+		&i.Justification,
+		&i.Days,
+		&i.IglooIds,
+		&i.Approval,
+		&i.ManagerID,
+		&i.RuleRef,
+		&i.Status,
+		&i.OwnerDecidedBy,
+		&i.ManagerDecidedBy,
+		&i.DecidedAt,
+		&i.Note,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const insertDataSource = `-- name: InsertDataSource :one
@@ -183,6 +548,67 @@ func (q *Queries) InsertDataSource(ctx context.Context, arg InsertDataSourcePara
 	var slug string
 	err := row.Scan(&slug)
 	return slug, err
+}
+
+const lockDataRequest = `-- name: LockDataRequest :one
+SELECT id, user_id, source_id, mode, auth_mode, subpaths, justification, days, igloo_ids, approval, manager_id, rule_ref, status, owner_decided_by, manager_decided_by, decided_at, note, created_at FROM data_access_requests WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockDataRequest(ctx context.Context, id pgtype.UUID) (DataAccessRequest, error) {
+	row := q.db.QueryRow(ctx, lockDataRequest, id)
+	var i DataAccessRequest
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.SourceID,
+		&i.Mode,
+		&i.AuthMode,
+		&i.Subpaths,
+		&i.Justification,
+		&i.Days,
+		&i.IglooIds,
+		&i.Approval,
+		&i.ManagerID,
+		&i.RuleRef,
+		&i.Status,
+		&i.OwnerDecidedBy,
+		&i.ManagerDecidedBy,
+		&i.DecidedAt,
+		&i.Note,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const peopleNamed = `-- name: PeopleNamed :many
+SELECT id, display_name, manager_user_id FROM users WHERE id = ANY($1::uuid[])
+`
+
+type PeopleNamedRow struct {
+	ID            pgtype.UUID
+	DisplayName   string
+	ManagerUserID pgtype.UUID
+}
+
+// Names and managers of people, for a source's owners and a request's deciders.
+func (q *Queries) PeopleNamed(ctx context.Context, ids []pgtype.UUID) ([]PeopleNamedRow, error) {
+	rows, err := q.db.Query(ctx, peopleNamed, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PeopleNamedRow
+	for rows.Next() {
+		var i PeopleNamedRow
+		if err := rows.Scan(&i.ID, &i.DisplayName, &i.ManagerUserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateDataSource = `-- name: UpdateDataSource :one

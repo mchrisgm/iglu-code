@@ -1,6 +1,7 @@
 package datasources
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -129,5 +130,42 @@ func TestRulesKeepThePolicyTheyCameFrom(t *testing.T) {
 	limits, err := LimitsOf(entitlements.Field{Steps: []entitlements.Step{{Layer: entitlements.LayerRestrict, Policy: "Prod", Value: []byte(`[{"source":"env:prod","max_mode":"read"}]`)}}})
 	if err != nil || len(limits) != 1 || limits[0].MaxMode != "read" || limits[0].From.Policy != "Prod" {
 		t.Errorf("limits %+v (%v)", limits, err)
+	}
+}
+
+func TestAGrantLastsOnlyWhileARuleLetsThePersonAskForIt(t *testing.T) {
+	s := src("p", "prod", "internal")
+	ask := []Option{{Rule: Rule{Mode: "read", RequiresApproval: "owner"}}}
+	g := Grant{Mode: "read", Rule: &Origin{Policy: "Prod"}}
+	if !Usable(g, s, ask) {
+		t.Error("a grant under a rule in force is not usable")
+	}
+	if Usable(Grant{Mode: "read_write", Rule: g.Rule}, s, ask) {
+		t.Error("a read-write grant outlived its rule's mode")
+	}
+	if Usable(g, s, nil) {
+		t.Error("a grant outlived every rule")
+	}
+	owner := Grant{Mode: "read"}
+	if Usable(owner, s, nil) {
+		t.Error("an owner grant counted while the source does not allow them")
+	}
+	s.OwnerCanGrant = true
+	if !Usable(owner, s, nil) {
+		t.Error("an owner grant did not count")
+	}
+}
+
+func TestGuardrailsDefaultToTheSafeSide(t *testing.T) {
+	g := GuardrailsFrom(func(string, any) error { return errors.New("unreadable") })
+	if g != (Guardrails{ProdRequiresApproval: true, ProdDenyOpenNetwork: true}) {
+		t.Errorf("unreadable settings give %+v", g)
+	}
+	g = GuardrailsFrom(func(key string, into any) error {
+		*into.(*bool) = key == "data.rw_on_prod_allowed"
+		return nil
+	})
+	if g != (Guardrails{RWOnProdAllowed: true}) {
+		t.Errorf("read %+v", g)
 	}
 }

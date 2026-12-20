@@ -81,6 +81,8 @@ type Config struct {
 	Registries *packages.Registries
 	// DataSources is the data source catalogue (spec §8.1).
 	DataSources *datasources.Catalog
+	// DataAccess keeps data requests and grants (spec §8.3, §8.4).
+	DataAccess *datasources.Access
 	// CABundles reads and changes the CA bundle catalogue (§9.1).
 	CABundles *packages.CABundles
 	// SecretsCatalog reads and changes the secrets catalogue (§12.10).
@@ -159,6 +161,7 @@ type Server struct {
 	egressSets     *egress.Sets
 	registries     *packages.Registries
 	dataSources    *datasources.Catalog
+	dataAccess     *datasources.Access
 	caBundles      *packages.CABundles
 	secretsCatalog *secrets.Catalog
 	personal       *secrets.Personal
@@ -215,6 +218,7 @@ func New(cfg Config) *Server {
 		egressSets:     cfg.EgressSets,
 		registries:     cfg.Registries,
 		dataSources:    cfg.DataSources,
+		dataAccess:     cfg.DataAccess,
 		caBundles:      cfg.CABundles,
 		secretsCatalog: cfg.SecretsCatalog,
 		personal:       cfg.PersonalSecrets,

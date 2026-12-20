@@ -1,0 +1,437 @@
+package datasources
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// RequestDraft is a request for data access as someone makes it (§8.4).
+type RequestDraft struct {
+	Source        string   `json:"source"`
+	Mode          string   `json:"mode"`
+	Subpaths      []string `json:"subpaths"`
+	Justification string   `json:"justification"`
+	Days          int      `json:"days"`
+	Igloos        []string `json:"igloos"`
+}
+
+// Request is one request for data access.
+type Request struct {
+	ID, UserID                       string
+	Source, SourceName               string
+	Mode, AuthMode                   string
+	Subpaths                         []string
+	Justification                    string
+	Days                             int
+	Igloos                           []string
+	Approval                         string // owner or owner_and_manager
+	ManagerID                        string
+	Rule                             Origin
+	Status                           string // pending, approved, denied or withdrawn
+	OwnerDecidedBy, ManagerDecidedBy string
+	DecidedAt                        *time.Time
+	Note                             string
+	CreatedAt                        time.Time
+}
+
+// Grant is access an approval, or an owner, gave someone (§8.3).
+type Grant struct {
+	ID, UserID, Source string
+	Mode, AuthMode     string
+	Subpaths           []string
+	ApprovedBy         []string
+	ApprovedAt         time.Time
+	ExpiresAt          time.Time
+	RequestID          string
+	Rule               *Origin // nil for a standalone owner grant
+}
+
+// Access keeps requests for data access and the grants they make.
+type Access struct{ pool *store.DB }
+
+// NewAccess returns Access on pool.
+func NewAccess(pool *pgxpool.Pool) *Access { return &Access{pool: store.Route(pool)} }
+
+var errNoRequest = &Problem{Code: "not_found", Message: "There is no such request."}
+
+// Request stores userID's request for src. opts are the ways the person's
+// rules let them use src; a request is for one that needs approval, and
+// only when none lets them use the mode without it.
+func (a *Access) Request(ctx context.Context, userID string, d RequestDraft, src Source, opts []Option) (Request, error) {
+	d.Justification = strings.TrimSpace(d.Justification)
+	if !slices.Contains([]string{"read", "read_write"}, d.Mode) {
+		return Request{}, invalid("mode", "Choose read or read-write.")
+	}
+	var chosen *Option
+	for i, o := range opts {
+		if modeRank[o.Mode] < modeRank[d.Mode] {
+			continue
+		}
+		if o.RequiresApproval == "none" {
+			return Request{}, &Problem{Code: "not_needed", Message: "You may already use this source without approval: attach it to an igloo.", Field: "source"}
+		}
+		if chosen == nil {
+			chosen = &opts[i]
+		}
+	}
+	switch {
+	case chosen == nil && len(opts) > 0:
+		return Request{}, &Problem{Code: "not_entitled", Message: "No rule lets you ask for that mode. Ask for read access instead.", Field: "mode"}
+	case chosen == nil:
+		return Request{}, &Problem{Code: "not_entitled", Message: "No policy lets you ask for this source. Ask the source's owners or IT.", Field: "source"}
+	case d.Justification == "" || len(d.Justification) > 1000:
+		return Request{}, invalid("justification", "Say why you need it, in up to 1,000 characters.")
+	}
+	if d.Days == 0 {
+		d.Days = chosen.MaxGrantDays
+	}
+	if d.Days < 1 || d.Days > chosen.MaxGrantDays {
+		return Request{}, invalid("days", fmt.Sprintf("Ask for 1 to %d days.", chosen.MaxGrantDays))
+	}
+	if p := subpathsWithin(src, chosen.Subpaths, d.Subpaths); p != nil {
+		return Request{}, p
+	}
+	p := store.InsertDataRequestParams{Mode: d.Mode, AuthMode: chosen.AuthMode, Subpaths: d.Subpaths, Justification: d.Justification,
+		Days: int32(d.Days), Approval: chosen.RequiresApproval} //nolint:gosec // G115: checked against max_grant_days above
+	if p.Subpaths == nil {
+		p.Subpaths = []string{}
+	}
+	if err := errors.Join(p.UserID.Scan(userID), p.SourceID.Scan(src.ID)); err != nil {
+		return Request{}, err
+	}
+	for _, id := range d.Igloos {
+		var u pgtype.UUID
+		if u.Scan(id) != nil {
+			return Request{}, invalid("igloos", "Choose your igloos from the list.")
+		}
+		p.IglooIds = append(p.IglooIds, u)
+	}
+	if p.IglooIds == nil {
+		p.IglooIds = []pgtype.UUID{}
+	}
+	if chosen.RequiresApproval == "owner_and_manager" {
+		people, err := store.New(a.pool).PeopleNamed(ctx, []pgtype.UUID{p.UserID})
+		if err != nil {
+			return Request{}, fmt.Errorf("datasources: manager: %w", err)
+		}
+		if len(people) == 0 || !people[0].ManagerUserID.Valid {
+			return Request{}, &Problem{Code: "no_manager", Message: "This source needs your manager's approval, and Iglu does not know your manager. Ask IT to check your directory entry.", Field: "source"}
+		}
+		p.ManagerID = people[0].ManagerUserID
+	}
+	var err error
+	if p.RuleRef, err = json.Marshal(chosen.From); err != nil {
+		return Request{}, err
+	}
+	row, err := store.New(a.pool).InsertDataRequest(ctx, p)
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.ConstraintName == "data_access_requests_open" {
+		return Request{}, &Problem{Code: "pending", Message: "You already have a request for this source waiting.", Field: "source"}
+	}
+	if err != nil {
+		return Request{}, fmt.Errorf("datasources: request: %w", err)
+	}
+	return requestOf(row, src)
+}
+
+// subpathsWithin checks asked subpaths of a drive: each inside one the rule
+// names, when it names any.
+func subpathsWithin(src Source, allowed, asked []string) *Problem {
+	if len(asked) == 0 {
+		return nil
+	}
+	sep := map[string]string{"smb": `\`, "nfs": "/"}[src.Type]
+	if sep == "" {
+		return invalid("subpaths", "Only drives have narrower paths.")
+	}
+	for _, p := range asked {
+		if !strings.HasPrefix(p, sep) || slices.ContainsFunc(strings.Split(p[1:], sep), badSegment) {
+			return invalid("subpaths", "Write each path from the share's root, such as "+sep+"Research.")
+		}
+		if len(allowed) > 0 && !slices.ContainsFunc(allowed, func(a string) bool {
+			return strings.EqualFold(p, a) || strings.HasPrefix(strings.ToLower(p), strings.ToLower(strings.TrimSuffix(a, sep))+sep)
+		}) {
+			return invalid("subpaths", "Ask only for paths inside "+strings.Join(allowed, ", ")+".")
+		}
+	}
+	return nil
+}
+
+// ToDecide lists the open requests person may decide, as an owner of the
+// source or as the requester's manager.
+func (a *Access) ToDecide(ctx context.Context, person string) ([]Request, error) {
+	var id pgtype.UUID
+	if id.Scan(person) != nil {
+		return nil, nil
+	}
+	rows, err := store.New(a.pool).DataRequestsToDecide(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("datasources: queue: %w", err)
+	}
+	return a.requests(ctx, rows)
+}
+
+// Mine lists userID's requests, newest first.
+func (a *Access) Mine(ctx context.Context, userID string) ([]Request, error) {
+	var id pgtype.UUID
+	if id.Scan(userID) != nil {
+		return nil, nil
+	}
+	rows, err := store.New(a.pool).DataRequestsOf(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("datasources: requests: %w", err)
+	}
+	return a.requests(ctx, rows)
+}
+
+// Decide records decider's decision on request id. Either an owner's or the
+// manager's denial ends it; it is approved, and a grant made, once every
+// approval it needs is in. One person who is both owner and manager decides
+// as both.
+func (a *Access) Decide(ctx context.Context, id, decider string, approve bool, note string) (Request, *Grant, error) {
+	note = strings.TrimSpace(note)
+	if len(note) > 500 {
+		return Request{}, nil, invalid("note", "Keep the note to 500 characters.")
+	}
+	var out Request
+	var grant *Grant
+	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		var key, who pgtype.UUID
+		if key.Scan(id) != nil || who.Scan(decider) != nil {
+			return errNoRequest
+		}
+		r, err := q.LockDataRequest(ctx, key)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNoRequest
+		}
+		if err != nil {
+			return err
+		}
+		if r.Status != "pending" {
+			return &Problem{Code: "decided", Message: "Someone has already decided this request."}
+		}
+		srcs, err := q.DataSourcesByID(ctx, []pgtype.UUID{r.SourceID})
+		if err != nil || len(srcs) == 0 {
+			return errors.Join(err, errNoRequest)
+		}
+		asOwner := slices.Contains(srcs[0].OwnerUserIds, who) && !r.OwnerDecidedBy.Valid
+		asManager := r.ManagerID == who && !r.ManagerDecidedBy.Valid
+		if r.UserID == who || (!asOwner && !asManager) {
+			return &Problem{Code: "forbidden", Message: "Only the source's owners, and the requester's manager where the rule asks for both, decide this request."}
+		}
+		p := store.DecideDataRequestParams{ID: key, Status: "pending", OwnerDecidedBy: r.OwnerDecidedBy, ManagerDecidedBy: r.ManagerDecidedBy, Note: note}
+		if asOwner {
+			p.OwnerDecidedBy = who
+		}
+		if asManager {
+			p.ManagerDecidedBy = who
+		}
+		done := p.OwnerDecidedBy.Valid && (r.Approval == "owner" || p.ManagerDecidedBy.Valid)
+		switch {
+		case !approve:
+			p.Status = "denied"
+		case done:
+			p.Status = "approved"
+		}
+		if p.Status != "pending" {
+			p.DecidedAt = pgtype.Timestamptz{Time: time.Now(), Valid: true}
+		}
+		row, err := q.DecideDataRequest(ctx, p)
+		if err != nil {
+			return err
+		}
+		src, err := sourceOf(srcs[0])
+		if err != nil {
+			return err
+		}
+		if out, err = requestOf(row, src); err != nil {
+			return err
+		}
+		if p.Status != "approved" {
+			return nil
+		}
+		approvers := []pgtype.UUID{p.OwnerDecidedBy}
+		if p.ManagerDecidedBy.Valid && p.ManagerDecidedBy != p.OwnerDecidedBy {
+			approvers = append(approvers, p.ManagerDecidedBy)
+		}
+		g, err := q.InsertDataGrant(ctx, store.InsertDataGrantParams{UserID: r.UserID, SourceID: r.SourceID, Mode: r.Mode, AuthMode: r.AuthMode,
+			Subpaths: r.Subpaths, ApprovedBy: approvers, ApprovedAt: p.DecidedAt, ExpiresAt: pgtype.Timestamptz{Time: p.DecidedAt.Time.AddDate(0, 0, int(r.Days)), Valid: true},
+			RequestID: key, RuleRef: r.RuleRef})
+		if err != nil {
+			return err
+		}
+		made, err := grantOf(g, src.Slug)
+		grant = &made
+		return err
+	})
+	if err != nil {
+		var p *Problem
+		if errors.As(err, &p) {
+			return Request{}, nil, p
+		}
+		return Request{}, nil, fmt.Errorf("datasources: decide: %w", err)
+	}
+	return out, grant, nil
+}
+
+// Withdraw closes userID's own open request.
+func (a *Access) Withdraw(ctx context.Context, userID, id string) error {
+	var key, who pgtype.UUID
+	if key.Scan(id) != nil || who.Scan(userID) != nil {
+		return errNoRequest
+	}
+	r, err := store.New(a.pool).DataRequest(ctx, key)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && r.UserID != who) {
+		return errNoRequest
+	}
+	if err != nil {
+		return fmt.Errorf("datasources: withdraw: %w", err)
+	}
+	if r.Status != "pending" {
+		return &Problem{Code: "decided", Message: "This request is already decided."}
+	}
+	_, err = store.New(a.pool).DecideDataRequest(ctx, store.DecideDataRequestParams{ID: key, Status: "withdrawn", OwnerDecidedBy: r.OwnerDecidedBy,
+		ManagerDecidedBy: r.ManagerDecidedBy, DecidedAt: pgtype.Timestamptz{Time: time.Now(), Valid: true}, Note: r.Note})
+	return err
+}
+
+// Grants lists userID's grants in force.
+func (a *Access) Grants(ctx context.Context, userID string) ([]Grant, error) {
+	var id pgtype.UUID
+	if id.Scan(userID) != nil {
+		return nil, nil
+	}
+	rows, err := store.New(a.pool).DataGrantsOf(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("datasources: grants: %w", err)
+	}
+	slugs, err := a.slugs(ctx, func(yield func(pgtype.UUID) bool) {
+		for _, r := range rows {
+			if !yield(r.SourceID) {
+				return
+			}
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Grant, 0, len(rows))
+	for _, r := range rows {
+		g, err := grantOf(r, slugs[r.SourceID].Slug)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, g)
+	}
+	return out, nil
+}
+
+// slugs reads the sources ids name.
+func (a *Access) slugs(ctx context.Context, ids func(func(pgtype.UUID) bool)) (map[pgtype.UUID]Source, error) {
+	list := slices.Collect(ids)
+	rows, err := store.New(a.pool).DataSourcesByID(ctx, list)
+	if err != nil {
+		return nil, fmt.Errorf("datasources: sources: %w", err)
+	}
+	out := make(map[pgtype.UUID]Source, len(rows))
+	for _, r := range rows {
+		s, err := sourceOf(r)
+		if err != nil {
+			return nil, err
+		}
+		out[r.ID] = s
+	}
+	return out, nil
+}
+
+func (a *Access) requests(ctx context.Context, rows []store.DataAccessRequest) ([]Request, error) {
+	srcs, err := a.slugs(ctx, func(yield func(pgtype.UUID) bool) {
+		for _, r := range rows {
+			if !yield(r.SourceID) {
+				return
+			}
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Request, 0, len(rows))
+	for _, r := range rows {
+		req, err := requestOf(r, srcs[r.SourceID])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, req)
+	}
+	return out, nil
+}
+
+func uuidText(u pgtype.UUID) string {
+	if !u.Valid {
+		return ""
+	}
+	return u.String()
+}
+
+func requestOf(r store.DataAccessRequest, src Source) (Request, error) {
+	out := Request{ID: r.ID.String(), UserID: r.UserID.String(), Source: src.Slug, SourceName: src.Name, Mode: r.Mode, AuthMode: r.AuthMode,
+		Subpaths: r.Subpaths, Justification: r.Justification, Days: int(r.Days), Approval: r.Approval, ManagerID: uuidText(r.ManagerID),
+		Status: r.Status, OwnerDecidedBy: uuidText(r.OwnerDecidedBy), ManagerDecidedBy: uuidText(r.ManagerDecidedBy), Note: r.Note,
+		CreatedAt: r.CreatedAt.Time, Igloos: []string{}}
+	for _, i := range r.IglooIds {
+		out.Igloos = append(out.Igloos, i.String())
+	}
+	if r.DecidedAt.Valid {
+		t := r.DecidedAt.Time
+		out.DecidedAt = &t
+	}
+	return out, json.Unmarshal(r.RuleRef, &out.Rule)
+}
+
+func grantOf(g store.DataAccessGrant, slug string) (Grant, error) {
+	out := Grant{ID: g.ID.String(), UserID: g.UserID.String(), Source: slug, Mode: g.Mode, AuthMode: g.AuthMode, Subpaths: g.Subpaths,
+		ApprovedAt: g.ApprovedAt.Time, ExpiresAt: g.ExpiresAt.Time, RequestID: uuidText(g.RequestID)}
+	for _, a := range g.ApprovedBy {
+		out.ApprovedBy = append(out.ApprovedBy, a.String())
+	}
+	if g.RuleRef != nil {
+		out.Rule = &Origin{}
+		if err := json.Unmarshal(g.RuleRef, out.Rule); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+// Names returns the display names of the people ids name.
+func (a *Access) Names(ctx context.Context, ids []string) (map[string]string, error) {
+	keys := make([]pgtype.UUID, 0, len(ids))
+	for _, id := range ids {
+		var k pgtype.UUID
+		if k.Scan(id) == nil {
+			keys = append(keys, k)
+		}
+	}
+	rows, err := store.New(a.pool).PeopleNamed(ctx, keys)
+	if err != nil {
+		return nil, fmt.Errorf("datasources: names: %w", err)
+	}
+	out := make(map[string]string, len(rows))
+	for _, r := range rows {
+		out[r.ID.String()] = r.DisplayName
+	}
+	return out, nil
+}

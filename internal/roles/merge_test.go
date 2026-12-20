@@ -36,6 +36,10 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 	exec(t, f.pool, "UPDATE users SET manager_user_id = $1 WHERE id = $2", gone, admin)
 	exec(t, f.pool, `INSERT INTO data_sources (slug, name, type, owner_user_ids, environment, classification, auth_modes_allowed, discoverable)
 		VALUES ('lab-db', 'Lab DB', 'postgres', ARRAY[$1::uuid, $2::uuid], 'dev', 'internal', '{service}', true)`, kept, gone)
+	// Both ask for the lab database: the merged user's open request is withdrawn.
+	exec(t, f.pool, `INSERT INTO data_access_requests (user_id, source_id, mode, auth_mode, justification, days, approval, rule_ref)
+		SELECT u, id, 'read', 'service', 'lab work', 7, 'owner', '{}' FROM data_sources, unnest(ARRAY[$1::uuid, $2::uuid]) u`, kept, gone)
+	exec(t, f.pool, `INSERT INTO data_access_grants (user_id, source_id, mode, auth_mode, expires_at) SELECT $1, id, 'read', 'service', now() + interval '1 day' FROM data_sources`, gone)
 
 	renamed, err := f.Merge(ctx, admin, gone, kept)
 	if err != nil {
@@ -54,6 +58,9 @@ func TestMergeMovesEverythingToTheUserKept(t *testing.T) {
 		"SELECT count(*) FROM notification_mutes WHERE user_id = $1":                                      1,
 		"SELECT count(*) FROM users WHERE manager_user_id = $1":                                           1,
 		"SELECT cardinality(owner_user_ids) FROM data_sources WHERE $1 = ALL(owner_user_ids)":             1,
+		"SELECT count(*) FROM data_access_requests WHERE user_id = $1 AND status = 'pending'":             1,
+		"SELECT count(*) FROM data_access_requests WHERE user_id = $1 AND status = 'withdrawn'":           1,
+		"SELECT count(*) FROM data_access_grants WHERE user_id = $1":                                      1,
 	} {
 		if got := f.count(t, sql, kept); got != want {
 			t.Errorf("%s = %d, want %d", sql, got, want)

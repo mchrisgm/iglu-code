@@ -151,6 +151,43 @@ type ConfigSigningKey struct {
 	RetiredAt        pgtype.Timestamptz
 }
 
+type DataAccessGrant struct {
+	ID         pgtype.UUID
+	UserID     pgtype.UUID
+	SourceID   pgtype.UUID
+	Mode       string
+	AuthMode   string
+	Subpaths   []string
+	ApprovedBy []pgtype.UUID
+	ApprovedAt pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	RequestID  pgtype.UUID
+	RuleRef    []byte
+	RevokedAt  pgtype.Timestamptz
+	RevokedBy  pgtype.UUID
+}
+
+type DataAccessRequest struct {
+	ID               pgtype.UUID
+	UserID           pgtype.UUID
+	SourceID         pgtype.UUID
+	Mode             string
+	AuthMode         string
+	Subpaths         []string
+	Justification    string
+	Days             int32
+	IglooIds         []pgtype.UUID
+	Approval         string
+	ManagerID        pgtype.UUID
+	RuleRef          []byte
+	Status           string
+	OwnerDecidedBy   pgtype.UUID
+	ManagerDecidedBy pgtype.UUID
+	DecidedAt        pgtype.Timestamptz
+	Note             string
+	CreatedAt        pgtype.Timestamptz
+}
+
 type DataSource struct {
 	ID                    pgtype.UUID
 	Slug                  string

@@ -822,6 +822,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		EgressSets:      egress.NewSets(pool),
 		Registries:      packages.NewRegistries(pool),
 		DataSources:     datasources.NewCatalog(pool, dataNetworks(config)),
+		DataAccess:      datasources.NewAccess(pool),
 		CABundles:       packages.NewCABundles(pool),
 		SecretsCatalog:  secrets.NewCatalog(pool),
 		PersonalSecrets: secrets.NewPersonal(pool, cfg.keys),

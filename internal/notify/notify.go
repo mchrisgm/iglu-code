@@ -21,6 +21,8 @@ import (
 const (
 	AccessRequestPending = "access_request.pending"
 	AccessRequestDecided = "access_request.decided"
+	DataRequestPending   = "data_request.pending"
+	DataRequestDecided   = "data_request.decided"
 	ChangeRequestPending = "change_request.pending"
 	ChangeRequestDecided = "change_request.decided"
 	AccessReviewDue      = "access_review.due"
@@ -58,6 +60,8 @@ type Kind struct {
 var Kinds = []Kind{
 	{AccessRequestPending, "Access requests waiting for your decision", false},
 	{AccessRequestDecided, "Decisions on your access requests", false},
+	{DataRequestPending, "Data access requests waiting for your decision", false},
+	{DataRequestDecided, "Decisions on your data access requests", false},
 	{ChangeRequestPending, "Changes waiting for your approval", false},
 	{ChangeRequestDecided, "Decisions on the changes you proposed", false},
 	{AccessReviewDue, "Access reviews waiting for your decisions", false},

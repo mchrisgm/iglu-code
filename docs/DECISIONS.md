@@ -5624,3 +5624,22 @@ reporting and activity; 6j the admin pages.
   from the spec's environment names; each needs four-eyes to change. Production
   means the source's environment `prod`.
 - **6c, a user override replaces** the rules before it, as the merge does (D-102).
+- **6d, requests.** A person asks for a source only through a rule that needs
+  approval; a rule without approval needs no request (`not_needed`). The ask
+  is checked against the person's options at that moment (mode, subpaths, days
+  up to the rule's `max_grant_days`). One open request per person and source.
+  A rule needing the manager is refused up front (`no_manager`) when the person
+  has none, rather than waiting forever.
+- **6d, deciding.** Any one owner approves for the owners; the manager decides
+  as manager; a person who is both decides as both at once. The requester never
+  decides. One denial ends the request. A decision needs a recent sign-in, like
+  other changes that give access. The grant runs from the decision for the
+  days asked.
+- **6d, a grant lasts while it is still askable**: it is shown and used only
+  while a current rule would let the person ask for that mode again (or, with
+  no rule, while the source lets owners grant directly). Removing the policy
+  ends the access without touching the grant row.
+- **6d, API.** `/api/data-sources` (my sources, options, grant, open request),
+  `/api/data-access-requests` (`mine` and `to_decide`; POST asks),
+  `DELETE …/{id}` withdraws, `POST …/{id}/decision` decides. Owners and the
+  manager are notified of a new request, the requester of the outcome.

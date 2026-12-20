@@ -124,6 +124,32 @@ type Guardrails struct {
 	RWOnProdAllowed      bool // data.rw_on_prod_allowed
 }
 
+// GuardrailsFrom reads the guardrails with decode, such as the settings'
+// Decode. A setting it cannot read keeps its safe default.
+func GuardrailsFrom(decode func(key string, into any) error) Guardrails {
+	g := Guardrails{ProdRequiresApproval: true, ProdDenyOpenNetwork: true}
+	for key, into := range map[string]*bool{"data.prod_requires_approval": &g.ProdRequiresApproval,
+		"data.prod_deny_open_network": &g.ProdDenyOpenNetwork, "data.rw_on_prod_allowed": &g.RWOnProdAllowed} {
+		v := *into
+		if decode(key, &v) == nil {
+			*into = v
+		}
+	}
+	return g
+}
+
+// Usable reports whether g still gives access to s: while a rule lets the
+// person ask for its mode, or, for a standalone owner grant, while the source
+// lets owners grant directly (§8.3).
+func Usable(g Grant, s Source, opts []Option) bool {
+	if g.Rule == nil {
+		return s.OwnerCanGrant
+	}
+	return slices.ContainsFunc(opts, func(o Option) bool {
+		return o.RequiresApproval != "none" && modeRank[o.Mode] >= modeRank[g.Mode]
+	})
+}
+
 // Matches reports whether selector, terms joined by &, names s. A restricted
 // source is matched only by a selector with its slug, so a broad rule never
 // reaches new sensitive data (spec §8.3).

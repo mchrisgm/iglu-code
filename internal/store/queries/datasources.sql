@@ -30,3 +30,47 @@ DELETE FROM data_sources WHERE slug = @slug;
 
 -- name: ActiveUsersAmong :many
 SELECT id FROM users WHERE id = ANY(@ids::uuid[]) AND status = 'active';
+
+-- name: DataSourcesByID :many
+SELECT * FROM data_sources WHERE id = ANY(@ids::uuid[]);
+
+-- name: PeopleNamed :many
+-- Names and managers of people, for a source's owners and a request's deciders.
+SELECT id, display_name, manager_user_id FROM users WHERE id = ANY(@ids::uuid[]);
+
+-- name: InsertDataRequest :one
+INSERT INTO data_access_requests (user_id, source_id, mode, auth_mode, subpaths, justification, days, igloo_ids, approval, manager_id, rule_ref)
+VALUES (@user_id, @source_id, @mode, @auth_mode, @subpaths, @justification, @days, @igloo_ids, @approval, sqlc.narg(manager_id), @rule_ref)
+RETURNING *;
+
+-- name: DataRequest :one
+SELECT * FROM data_access_requests WHERE id = @id;
+
+-- name: LockDataRequest :one
+SELECT * FROM data_access_requests WHERE id = @id FOR UPDATE;
+
+-- name: DataRequestsOf :many
+SELECT * FROM data_access_requests WHERE user_id = @user_id ORDER BY created_at DESC LIMIT 100;
+
+-- name: DataRequestsToDecide :many
+-- Open requests the person may decide: as an owner of the source, or as the
+-- requester's manager, and not yet decided in that role.
+SELECT r.* FROM data_access_requests r JOIN data_sources s ON s.id = r.source_id
+WHERE r.status = 'pending' AND r.user_id <> @person::uuid
+  AND ((@person::uuid = ANY(s.owner_user_ids) AND r.owner_decided_by IS NULL)
+    OR (r.manager_id = @person::uuid AND r.manager_decided_by IS NULL))
+ORDER BY r.created_at;
+
+-- name: DecideDataRequest :one
+UPDATE data_access_requests SET status = @status, owner_decided_by = sqlc.narg(owner_decided_by),
+    manager_decided_by = sqlc.narg(manager_decided_by), decided_at = sqlc.narg(decided_at), note = @note
+WHERE id = @id RETURNING *;
+
+-- name: InsertDataGrant :one
+INSERT INTO data_access_grants (user_id, source_id, mode, auth_mode, subpaths, approved_by, approved_at, expires_at, request_id, rule_ref)
+VALUES (@user_id, @source_id, @mode, @auth_mode, @subpaths, @approved_by, @approved_at, @expires_at, sqlc.narg(request_id), sqlc.narg(rule_ref))
+RETURNING *;
+
+-- name: DataGrantsOf :many
+-- A person's grants in force.
+SELECT * FROM data_access_grants WHERE user_id = @user_id AND revoked_at IS NULL AND expires_at > now() ORDER BY approved_at;

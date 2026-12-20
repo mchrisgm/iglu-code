@@ -5632,6 +5632,164 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/data-sources:
+    get:
+      operationId: listMyDataSources
+      summary: The data sources the signed-in person may use or ask for.
+      description: |
+        Every enabled source a rule of theirs reaches, or that is
+        discoverable, or that they hold a grant for (spec §8.3, §8.4). Each
+        lists the ways their rules let them use it, most permissive first,
+        with the policy each rule came from, the limits and firm guardrails
+        applied, and the conditions an igloo must meet; their grant in force
+        and their open request, if any. A restricted source is reached only
+        by a rule naming its slug.
+      tags: [data]
+      responses:
+        "200":
+          description: The sources, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sources]
+                properties:
+                  sources:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/MyDataSource"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/data-access-requests:
+    get:
+      operationId: listDataAccessRequests
+      summary: The signed-in person's data requests, and those waiting for them.
+      description: |
+        `mine` are their own, newest first; `to_decide` are open requests for
+        sources they own, or of people they manage where the rule needs the
+        manager too, oldest first. Never their own.
+      tags: [data]
+      responses:
+        "200":
+          description: The requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mine, to_decide]
+                properties:
+                  mine:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DataAccessRequest"
+                  to_decide:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DataAccessRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createDataAccessRequest
+      summary: Ask for access to a data source.
+      description: |
+        For a source a rule lets the person ask for (spec §8.4). The request
+        goes to the source's owners, and to the person's manager when the
+        rule needs both; days default to, and are at most, the rule's
+        `max_grant_days`. 409 `not_needed` when a rule already lets them use
+        the mode without approval, `pending` when they already asked; 422
+        `not_entitled`, `no_manager` or `invalid` with `details.field`.
+      tags: [data]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DataAccessRequestDraft"
+      responses:
+        "201":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataAccessRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/data-access-requests/{id}:
+    delete:
+      operationId: withdrawDataAccessRequest
+      summary: Withdraw one's own open request.
+      tags: [data]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Withdrawn.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/data-access-requests/{id}/decision:
+    post:
+      operationId: decideDataAccessRequest
+      summary: Approve or deny a data request as an owner or the manager.
+      description: |
+        Needs a recent sign-in (403 `step_up_required`). A denial by either
+        ends the request; once every approval it needs is in, it is approved
+        and a grant made that lasts the request's days. 403 `forbidden` for
+        anyone else, the requester included; 409 `decided` when it is no
+        longer open.
+      tags: [data]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approve]
+              properties:
+                approve:
+                  type: boolean
+                note:
+                  type: string
+                  maxLength: 500
+                  description: Shown to the requester.
+      responses:
+        "200":
+          description: The request as decided.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataAccessRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/access-requests:
     get:
       operationId: listAccessRequestsToDecide
@@ -9823,6 +9981,116 @@ components:
         enabled: {type: boolean}
         version: {type: integer}
         updated_at: {type: string, format: date-time}
+    DataConditions:
+      type: object
+      description: What an igloo must meet to use a rule (spec §8.3).
+      properties:
+        templates: {type: array, items: {type: string}}
+        network_modes: {type: array, items: {type: string, enum: [none, allowlist, open]}}
+        max_file_download: {type: string, enum: ["off", approval, "on"]}
+        require_command_audit: {type: boolean}
+        hours: {type: string, description: "Such as Mon-Fri 07:00-20:00, in IGLU_DISPLAY_TZ."}
+        max_attached_igloos: {type: integer}
+        max_site_exposure: {type: string, enum: [private, iglu_users, firm]}
+        require_tutorials: {type: array, items: {type: string}}
+    DataRuleOrigin:
+      type: object
+      description: The policy a rule came from.
+      required: [policy, version]
+      properties:
+        policy: {type: string}
+        policy_id: {type: string}
+        group: {type: string}
+        version: {type: integer}
+    DataOption:
+      type: object
+      description: One way a person may use a source, with every limit and guardrail applied.
+      required: [mode, auth_mode, requires_approval, max_grant_days, auto_attach, subpaths, rule, applied, conditions]
+      properties:
+        mode: {type: string, enum: [read, read_write]}
+        auth_mode: {$ref: "#/components/schemas/DataAuthMode"}
+        requires_approval: {type: string, enum: [none, owner, owner_and_manager]}
+        max_grant_days: {type: integer}
+        auto_attach: {type: boolean}
+        subpaths: {type: array, items: {type: string}}
+        rule: {$ref: "#/components/schemas/DataRuleOrigin"}
+        applied:
+          type: array
+          description: Each limit or guardrail that changed the rule, in words.
+          items: {type: string}
+        conditions:
+          type: array
+          description: The rule's, each limit's and each guardrail's conditions; all must hold.
+          items: {$ref: "#/components/schemas/DataConditions"}
+    DataGrant:
+      type: object
+      required: [id, source, mode, auth_mode, subpaths, approved_at, expires_at]
+      properties:
+        id: {type: string, format: uuid}
+        source: {type: string}
+        mode: {type: string, enum: [read, read_write]}
+        auth_mode: {$ref: "#/components/schemas/DataAuthMode"}
+        subpaths: {type: array, items: {type: string}}
+        approved_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+    PersonRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+    MyDataSource:
+      type: object
+      required: [slug, name, description, type, environment, classification, owners, tags, docs_url, options]
+      properties:
+        slug: {type: string}
+        name: {type: string}
+        description: {type: string}
+        type: {$ref: "#/components/schemas/DataSourceType"}
+        environment: {type: string}
+        classification: {type: string}
+        owners: {type: array, items: {$ref: "#/components/schemas/PersonRef"}}
+        tags: {type: array, items: {type: string}}
+        docs_url: {type: string}
+        options:
+          type: array
+          description: Empty for a source the person may only see.
+          items: {$ref: "#/components/schemas/DataOption"}
+        grant: {$ref: "#/components/schemas/DataGrant"}
+        pending_request: {type: string, format: uuid}
+    DataAccessRequestDraft:
+      type: object
+      required: [source, mode, justification]
+      properties:
+        source: {type: string, description: The source's slug.}
+        mode: {type: string, enum: [read, read_write]}
+        subpaths: {type: array, items: {type: string}, description: "Drives only: narrower paths."}
+        justification: {type: string, maxLength: 1000}
+        days: {type: integer, minimum: 1, maximum: 365, description: "Defaults to the rule's max_grant_days."}
+        igloos: {type: array, items: {type: string, format: uuid}, description: Igloos to attach it to once approved.}
+    DataAccessRequest:
+      type: object
+      required: [id, requester, source, source_name, mode, auth_mode, subpaths, justification, days, igloos, approval, rule, status, note, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        requester: {$ref: "#/components/schemas/PersonRef"}
+        source: {type: string}
+        source_name: {type: string}
+        mode: {type: string, enum: [read, read_write]}
+        auth_mode: {$ref: "#/components/schemas/DataAuthMode"}
+        subpaths: {type: array, items: {type: string}}
+        justification: {type: string}
+        days: {type: integer}
+        igloos: {type: array, items: {type: string, format: uuid}}
+        approval: {type: string, enum: [owner, owner_and_manager]}
+        manager: {$ref: "#/components/schemas/PersonRef"}
+        rule: {$ref: "#/components/schemas/DataRuleOrigin"}
+        status: {type: string, enum: [pending, approved, denied, withdrawn]}
+        owner_decided_by: {$ref: "#/components/schemas/PersonRef"}
+        manager_decided_by: {$ref: "#/components/schemas/PersonRef"}
+        decided_at: {type: string, format: date-time}
+        note: {type: string}
+        created_at: {type: string, format: date-time}
     EgressSet:
       type: object
       description: A named list of destinations policies give igloos in allowlist mode (spec §7.6).

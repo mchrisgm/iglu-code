@@ -3208,6 +3208,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/data-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The data sources the signed-in person may use or ask for.
+         * @description Every enabled source a rule of theirs reaches, or that is
+         *     discoverable, or that they hold a grant for (spec §8.3, §8.4). Each
+         *     lists the ways their rules let them use it, most permissive first,
+         *     with the policy each rule came from, the limits and firm guardrails
+         *     applied, and the conditions an igloo must meet; their grant in force
+         *     and their open request, if any. A restricted source is reached only
+         *     by a rule naming its slug.
+         */
+        get: operations["listMyDataSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-access-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in person's data requests, and those waiting for them.
+         * @description `mine` are their own, newest first; `to_decide` are open requests for
+         *     sources they own, or of people they manage where the rule needs the
+         *     manager too, oldest first. Never their own.
+         */
+        get: operations["listDataAccessRequests"];
+        put?: never;
+        /**
+         * Ask for access to a data source.
+         * @description For a source a rule lets the person ask for (spec §8.4). The request
+         *     goes to the source's owners, and to the person's manager when the
+         *     rule needs both; days default to, and are at most, the rule's
+         *     `max_grant_days`. 409 `not_needed` when a rule already lets them use
+         *     the mode without approval, `pending` when they already asked; 422
+         *     `not_entitled`, `no_manager` or `invalid` with `details.field`.
+         */
+        post: operations["createDataAccessRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-access-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Withdraw one's own open request. */
+        delete: operations["withdrawDataAccessRequest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-access-requests/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or deny a data request as an owner or the manager.
+         * @description Needs a recent sign-in (403 `step_up_required`). A denial by either
+         *     ends the request; once every approval it needs is in, it is approved
+         *     and a grant made that lasts the request's days. 403 `forbidden` for
+         *     anyone else, the requester included; 409 `decided` when it is no
+         *     longer open.
+         */
+        post: operations["decideDataAccessRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/access-requests": {
         parameters: {
             query?: never;
@@ -5751,6 +5849,117 @@ export interface components {
             version: number;
             /** Format: date-time */
             updated_at: string;
+        };
+        /** @description What an igloo must meet to use a rule (spec §8.3). */
+        DataConditions: {
+            templates?: string[];
+            network_modes?: ("none" | "allowlist" | "open")[];
+            /** @enum {string} */
+            max_file_download?: "off" | "approval" | "on";
+            require_command_audit?: boolean;
+            /** @description Such as Mon-Fri 07:00-20:00, in IGLU_DISPLAY_TZ. */
+            hours?: string;
+            max_attached_igloos?: number;
+            /** @enum {string} */
+            max_site_exposure?: "private" | "iglu_users" | "firm";
+            require_tutorials?: string[];
+        };
+        /** @description The policy a rule came from. */
+        DataRuleOrigin: {
+            policy: string;
+            policy_id?: string;
+            group?: string;
+            version: number;
+        };
+        /** @description One way a person may use a source, with every limit and guardrail applied. */
+        DataOption: {
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode: components["schemas"]["DataAuthMode"];
+            /** @enum {string} */
+            requires_approval: "none" | "owner" | "owner_and_manager";
+            max_grant_days: number;
+            auto_attach: boolean;
+            subpaths: string[];
+            rule: components["schemas"]["DataRuleOrigin"];
+            /** @description Each limit or guardrail that changed the rule, in words. */
+            applied: string[];
+            /** @description The rule's, each limit's and each guardrail's conditions; all must hold. */
+            conditions: components["schemas"]["DataConditions"][];
+        };
+        DataGrant: {
+            /** Format: uuid */
+            id: string;
+            source: string;
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode: components["schemas"]["DataAuthMode"];
+            subpaths: string[];
+            /** Format: date-time */
+            approved_at: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        PersonRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        MyDataSource: {
+            slug: string;
+            name: string;
+            description: string;
+            type: components["schemas"]["DataSourceType"];
+            environment: string;
+            classification: string;
+            owners: components["schemas"]["PersonRef"][];
+            tags: string[];
+            docs_url: string;
+            /** @description Empty for a source the person may only see. */
+            options: components["schemas"]["DataOption"][];
+            grant?: components["schemas"]["DataGrant"];
+            /** Format: uuid */
+            pending_request?: string;
+        };
+        DataAccessRequestDraft: {
+            /** @description The source's slug. */
+            source: string;
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            /** @description Drives only: narrower paths. */
+            subpaths?: string[];
+            justification: string;
+            /** @description Defaults to the rule's max_grant_days. */
+            days?: number;
+            /** @description Igloos to attach it to once approved. */
+            igloos?: string[];
+        };
+        DataAccessRequest: {
+            /** Format: uuid */
+            id: string;
+            requester: components["schemas"]["PersonRef"];
+            source: string;
+            source_name: string;
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode: components["schemas"]["DataAuthMode"];
+            subpaths: string[];
+            justification: string;
+            days: number;
+            igloos: string[];
+            /** @enum {string} */
+            approval: "owner" | "owner_and_manager";
+            manager?: components["schemas"]["PersonRef"];
+            rule: components["schemas"]["DataRuleOrigin"];
+            /** @enum {string} */
+            status: "pending" | "approved" | "denied" | "withdrawn";
+            owner_decided_by?: components["schemas"]["PersonRef"];
+            manager_decided_by?: components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            decided_at?: string;
+            note: string;
+            /** Format: date-time */
+            created_at: string;
         };
         /** @description A named list of destinations policies give igloos in allowlist mode (spec §7.6). */
         EgressSet: {
@@ -11233,6 +11442,139 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listMyDataSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sources, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sources: components["schemas"]["MyDataSource"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    listDataAccessRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        mine: components["schemas"]["DataAccessRequest"][];
+                        to_decide: components["schemas"]["DataAccessRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    createDataAccessRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataAccessRequestDraft"];
+            };
+        };
+        responses: {
+            /** @description The request. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataAccessRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    withdrawDataAccessRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Withdrawn. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    decideDataAccessRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    approve: boolean;
+                    /** @description Shown to the requester. */
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The request as decided. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataAccessRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listAccessRequestsToDecide: {
