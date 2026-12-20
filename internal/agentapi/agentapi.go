@@ -17,6 +17,7 @@ import (
 	"io"
 	"net/http"
 	"net/netip"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -61,6 +62,30 @@ type Status struct {
 	Repos []RepoStatus `json:"repos"`
 }
 
+// DiskUsage is GET /disk-usage (spec §19.3): how much of the disk the work
+// folder's largest folders take.
+type DiskUsage struct {
+	// Path is the folder measured, such as /home/dev/work.
+	Path string `json:"path"`
+	// Folders are its largest folders, largest first, at most TopFolders.
+	Folders []FolderUsage `json:"folders"`
+	// Rest is what everything else in it takes: files directly inside it
+	// and the smaller folders.
+	Rest uint64 `json:"rest_bytes"`
+	// Complete is false when the walk ran out of time, so the numbers are
+	// lower than the truth.
+	Complete bool `json:"complete"`
+}
+
+// FolderUsage is one folder directly inside the work folder.
+type FolderUsage struct {
+	Name  string `json:"name"`
+	Bytes uint64 `json:"bytes"`
+}
+
+// TopFolders is how many folders DiskUsage names.
+const TopFolders = 10
+
 // Config is POST /apply-config (spec §12.4): what the igloo's settings say
 // about code-server and the dev user. The agent decides which files that
 // means; Iglu never names a path or a command.
@@ -80,6 +105,7 @@ type Config struct {
 	// profiles (spec §9.3), each at one of PackagePaths; a path not sent
 	// is removed. AptDefaultsOff turns Debian's own apt sources off, when
 	// public registries are blocked and a profile gives apt a registry.
+	// A PackageFile may also be a CA certificate at a CAPath.
 	Packages       []PackageFile `json:"packages"`
 	AptDefaultsOff bool          `json:"apt_defaults_off"`
 }
@@ -97,6 +123,15 @@ var PackagePaths = []string{
 	"/etc/nuget/NuGet.Config", "/etc/profile.d/iglu-go.sh", "/etc/cargo/config.toml",
 	"/usr/lib/R/etc/Rprofile.site", "/etc/iglu/packages.env",
 }
+
+// CADir is where CA bundles' certificates go, one per file, for
+// update-ca-certificates to add to the system trust store (spec §9.1). Iglu
+// owns the directory: a certificate there that was not sent is removed.
+const CADir = "/usr/local/share/ca-certificates/iglu/"
+
+// CAPath is what a PackageFile in CADir must look like: a bundle's id and
+// the certificate's place in it.
+var CAPath = regexp.MustCompile(`^/usr/local/share/ca-certificates/iglu/[a-z0-9][a-z0-9-]{0,62}[a-z0-9]-[0-9]{1,4}\.crt$`)
 
 // Applied is the answer to POST /apply-config: the services the agent
 // restarted because their configuration changed.
@@ -178,6 +213,12 @@ func NewClient(addr netip.AddrPort, pin, control string) *Client {
 func (c *Client) Status(ctx context.Context) (Status, error) {
 	var s Status
 	return s, c.do(ctx, http.MethodGet, "/status", nil, &s)
+}
+
+// DiskUsage implements GET /disk-usage.
+func (c *Client) DiskUsage(ctx context.Context) (DiskUsage, error) {
+	var d DiskUsage
+	return d, c.do(ctx, http.MethodGet, "/disk-usage", nil, &d)
 }
 
 // Heartbeat implements POST /heartbeat: the agent is up and answering.

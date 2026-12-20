@@ -20,6 +20,7 @@ import { RoleEditorPage } from './pages/RoleEditor'
 import { RolePage, Roles } from './pages/Roles'
 import { Policies, PolicyPage } from './pages/Policies'
 import { EgressSetPage, EgressSets } from './pages/EgressSets'
+import { CABundlePage, CABundles } from './pages/CABundles'
 import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
 import { PackageRegistries, PackageRegistryPage } from './pages/PackageRegistries'
 import { OverridePage, Overrides } from './pages/Overrides'
@@ -27,6 +28,7 @@ import { Audit } from './pages/Audit'
 import { SystemStatus } from './pages/SystemStatus'
 import { Settings } from './pages/Settings'
 import { Dashboard } from './pages/Dashboard'
+import { IglooPage } from './pages/IglooPage'
 import { Shell } from './pages/Shell'
 import { SignIn } from './pages/SignIn'
 import { Users } from './pages/Users'
@@ -41,6 +43,7 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/design-system" element={<DesignSystem />} />
         <Route element={<Shell />}>
           <Route index element={<Dashboard />} />
+          <Route path="igloos/:id" element={<IglooPage />} />
           <Route path="profile" element={<Profile />} />
           <Route path="requests" element={<Decide />} />
           <Route path="notifications" element={<Notifications />} />
@@ -60,6 +63,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/egress-sets/:id" element={<EgressSetPage />} />
           <Route path="admin/package-registries" element={<PackageRegistries />} />
           <Route path="admin/package-registries/:id" element={<PackageRegistryPage />} />
+          <Route path="admin/ca-bundles" element={<CABundles />} />
+          <Route path="admin/ca-bundles/:id" element={<CABundlePage />} />
           <Route path="admin/package-profiles" element={<PackageProfiles />} />
           <Route path="admin/package-profiles/:id" element={<PackageProfilePage />} />
           <Route path="admin/overrides" element={<Overrides />} />

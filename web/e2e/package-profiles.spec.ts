@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { expect, overflow, scan, settled, signInAs, test } from './helpers'
 
@@ -104,6 +105,41 @@ test('a policy admin builds a registry profile and reads the files it writes', a
   await page.getByRole('dialog', { name: `Delete ${name}` }).getByRole('button', { name: 'Delete profile' }).click()
   await expect(page.getByRole('heading', { name: 'Registry profiles', level: 1 })).toBeVisible()
   await expect(page.getByRole('main')).not.toContainText(name)
+  await reset(page, id, regs, [])
+})
+
+test('a profile gives apt a signing key, and only a public key', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const name = `Debian mirror ${project}`
+  const id = `debian-mirror-${project}`
+  const regs = [{ id: `prof-deb-${project}`, name: `Profile Debian ${project}`, ecosystem: 'apt', url: 'https://apt.firm.example/debian' }]
+  const key = readFileSync(new URL('./fixtures/firm-apt.asc', import.meta.url), 'utf8')
+  await signInAs(page, 'Microsoft', 'Frank Foster')
+  await page.getByRole('link', { name: 'Admin', exact: true }).click()
+  await reset(page, id, regs, regs)
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Registry profiles' }).click()
+  await page.getByRole('link', { name: 'New profile' }).click()
+  await page.getByRole('textbox', { name: 'Name' }).fill(name)
+  const apt = page.getByRole('region', { name: /^apt/ })
+  await apt.getByRole('combobox', { name: /^Registry for apt/ }).selectOption({ label: regs[0].name })
+  await apt.getByRole('textbox', { name: 'Signing key' }).fill(key.replaceAll('PUBLIC', 'PRIVATE'))
+  await page.getByRole('button', { name: 'Create profile' }).click()
+  await expect(page.getByRole('alert')).toContainText('The apt option "signing_key" has a value it cannot take.')
+  await apt.getByRole('textbox', { name: 'Signing key' }).fill(key)
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  await page.getByRole('button', { name: 'Create profile' }).click()
+
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+  await expect(page.getByText('Set. The key is among the files below.')).toBeVisible()
+  const files = page.getByRole('region', { name: 'Files this profile writes' })
+  await expect(files.getByLabel('Content of /etc/apt/sources.list.d/iglu.sources')).toContainText(`Signed-By: /etc/apt/keyrings/iglu-${id}.asc`)
+  await expect(files.getByLabel(`Content of /etc/apt/keyrings/iglu-${id}.asc`)).toContainText('-----BEGIN PGP PUBLIC KEY BLOCK-----')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  await shot(page, 'package-profile-apt-key', project)
   await reset(page, id, regs, [])
 })
 

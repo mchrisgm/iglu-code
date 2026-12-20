@@ -24,6 +24,7 @@ type Agent interface {
 	// Sync flushes the igloo's disks, before a stop or a snapshot.
 	Sync(ctx context.Context) error
 	Clone(ctx context.Context, req agentapi.CloneRequest) (agentapi.Cloned, error)
+	DiskUsage(ctx context.Context) (agentapi.DiskUsage, error)
 }
 
 // Dialer reaches the agent at addr, trusting the certificate with the
@@ -168,7 +169,11 @@ func (s *Service) packageFiles(ctx context.Context, ids []string) ([]packages.Fi
 	if err != nil {
 		return nil, err
 	}
-	return packages.Generate(profiles, regs), nil
+	bundles, err := packages.NewCABundles(s.pool).List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return packages.Generate(profiles, regs, bundles), nil
 }
 
 // ConfigHash identifies an agent configuration, so drift shows as a
