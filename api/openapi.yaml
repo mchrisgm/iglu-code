@@ -9315,6 +9315,13 @@ components:
       type: object
       required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings, policy_versions]
       properties:
+        crossing:
+          description: |
+            On one igloo read by someone other than its owner: the wall crossing
+            (spec §5.9) that lets them reach it across an information barrier,
+            shown as a badge.
+          allOf:
+            - $ref: "#/components/schemas/BarrierCrossing"
         policy_versions:
           type: array
           description: |

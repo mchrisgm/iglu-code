@@ -22,6 +22,20 @@ governed change (see [change approval](change-approval.md)) and keeps a version
 for roll back. To stop a barrier applying, switch it off (`enabled: false`).
 There is no delete, so its history stays.
 
+## The page
+
+**Admin → Barriers & crossings** (shown to `barriers.manage` or
+`barriers.cross_approve` holders) lists every barrier, the crossings register with
+approve, reject and revoke, a CSV download of the register, and the attempts barriers
+stopped in the last 30 days. Each barrier's page shows its mode, owner, the people on
+each side (and anyone on both), its crossings and its stopped attempts, with a History
+tab for its versions and roll back. People ask for a crossing from **Profile →
+Information barriers**. An igloo reached through a crossing carries a "Wall crossing
+until …" badge on its page.
+
+In mock mode Iglu seeds the barrier "Research and Trading" owned by quinn, with an
+approved two-week crossing between bob and pete.
+
 ## Where barriers apply
 
 Iglu checks a barrier wherever one person reaches another or their igloo:

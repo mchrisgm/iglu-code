@@ -18,7 +18,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
   unless compliance overrides it with a reason. People can ask for a time-boxed wall
   crossing, which compliance approves; the register downloads as CSV. Stopped
   attempts are listed for 30 days, a fourth in a day alerts compliance, and people
-  on both sides of a barrier coming into force are reported.
+  on both sides of a barrier coming into force are reported. Compliance works from
+  Admin → Barriers & crossings; people ask for a crossing on Profile, and an igloo
+  reached through one shows a badge.
 
 - Checks for runtime updates and runtime imports can go through the firm's Artifactory
   (`runtimes.index_mirrors`).

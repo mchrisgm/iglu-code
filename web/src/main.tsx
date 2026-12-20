@@ -17,6 +17,7 @@ import { Notifications } from './pages/Notifications'
 import { Decide } from './pages/Decide'
 import { Reviews } from './pages/Reviews'
 import { AccessReviewPage, AccessReviews } from './pages/AccessReviews'
+import { BarrierPage, Barriers } from './pages/Barriers'
 import { Profile } from './pages/Profile'
 import { RoleEditorPage } from './pages/RoleEditor'
 import { RolePage, Roles } from './pages/Roles'
@@ -76,6 +77,9 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/changes" element={<ChangeRequests />} />
           <Route path="admin/access-reviews" element={<AccessReviews />} />
           <Route path="admin/access-reviews/:id" element={<AccessReviewPage />} />
+          <Route path="admin/barriers" element={<Barriers />} />
+          <Route path="admin/barriers/:id" element={<BarrierPage />} />
+          <Route path="admin/barriers/:id/history" element={<HistoryPage kind="barrier" />} />
           <Route path="admin/changes/:id" element={<ChangeRequestPage />} />
           <Route path="admin/egress-sets" element={<EgressSets />} />
           <Route path="admin/egress-sets/:id" element={<EgressSetPage />} />

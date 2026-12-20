@@ -211,3 +211,19 @@ func (s *Service) FindPerson(ctx context.Context, login string) (string, error) 
 	}
 	return rows[0].ID.String(), nil
 }
+
+// Between returns the crossing in force between a and b, whichever of them
+// asked for it, or nil: what the badge on an object a crossing touches
+// shows (spec §5.9).
+func (s *Service) Between(ctx context.Context, a, b string) (*Crossing, error) {
+	all, err := s.Crossings(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range all {
+		if c.Status == "approved" && (c.User == b || c.Counterpart == b) {
+			return &c, nil
+		}
+	}
+	return nil, nil
+}

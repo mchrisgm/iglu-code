@@ -6371,6 +6371,29 @@ Slice 9e.
 - Group changes after a barrier exists are refused at the join (D-229); nesting
   and link changes that create overlap show up in the members list.
 
+## D-232: the barriers page, crossing requests and the badge (§5.9)
+
+Slice 9f.
+
+- **One admin page, "Barriers & crossings",** as §28 names it, shown to holders of
+  `barriers.manage` or `barriers.cross_approve`; each part shows only to the
+  permission its API needs (barriers and stopped attempts: manage; register and
+  decisions: cross_approve). A barrier's own page lists members per side, its
+  crossings and its stopped attempts, with the History tab of D-208.
+- **Sides are chosen from Iglu's groups as checkboxes,** the way access reviews pick
+  groups; the owner defaults to whoever creates the barrier and changes through the
+  person search. Barriers are switched off, never deleted (no delete route in §28).
+- **The badge.** `GET /api/igloos/{id}` read by someone other than the owner carries
+  `crossing`, the crossing in force between the two, and the igloo page shows "Wall
+  crossing until …". The objects of later rows (shares, sites, collaborations) show
+  the same badge from the same lookup (`barriers.Service.Between`).
+- **Profile → Information barriers** lists the crossings you are in and asks for one
+  by the other person's email or sign-in name (D-230).
+- **Mock seed (§30).** "Research and Trading" between the Research and Trading
+  groups, owned by quinn, crossing required, with an approved 14-day crossing between
+  bob and pete written directly (neither has memberships before first sign-in). A
+  database seeded before barriers existed gets it at the next start.
+
 ## D-427: Opt-in minor and major upgrades per igloo (§12.22)
 
 - **Where**: the spec puts the button on "the igloo's Settings", which is the Edit

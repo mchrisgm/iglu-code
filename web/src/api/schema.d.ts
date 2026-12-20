@@ -5447,6 +5447,12 @@ export interface components {
         };
         Igloo: {
             /**
+             * @description On one igloo read by someone other than its owner: the wall crossing
+             *     (spec §5.9) that lets them reach it across an information barrier,
+             *     shown as a badge.
+             */
+            crossing?: components["schemas"]["BarrierCrossing"];
+            /**
              * @description The policy versions that shaped its owner's entitlements at the
              *     igloo's last reconcile (spec §13.2), sorted by name. Empty until a
              *     running igloo is first reconciled.

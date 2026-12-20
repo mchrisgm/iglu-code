@@ -3442,8 +3442,13 @@ type Identity struct {
 
 // Igloo defines model for Igloo.
 type Igloo struct {
-	CreatedAt   time.Time `json:"created_at"`
-	Description string    `json:"description"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Crossing On one igloo read by someone other than its owner: the wall crossing
+	// (spec §5.9) that lets them reach it across an information barrier,
+	// shown as a badge.
+	Crossing    *BarrierCrossing `json:"crossing,omitempty"`
+	Description string           `json:"description"`
 
 	// Error Why the igloo is in error; empty otherwise.
 	Error string             `json:"error"`

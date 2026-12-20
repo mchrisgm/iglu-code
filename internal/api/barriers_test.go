@@ -119,8 +119,9 @@ func TestABarrierHidesPeopleAndIgloosAcrossIt(t *testing.T) {
 		VALUES ($1, $2, jsonb_build_object('type', 'user', 'id', $3::text), 'Joint review', 'approved', 7, now() + interval '7 days')`, barrier.Id, erinID, peteID); err != nil {
 		t.Fatal(err)
 	}
-	if rec := call(s, http.MethodGet, "/api/igloos/"+igloo, erin); rec.Code != http.StatusOK || find(erin) != 1 {
-		t.Errorf("with a crossing: igloo %d, found %d", rec.Code, find(erin))
+	rec := call(s, http.MethodGet, "/api/igloos/"+igloo, erin)
+	if got := decode[Igloo](t, rec); rec.Code != http.StatusOK || find(erin) != 1 || got.Crossing == nil || got.Crossing.Barrier.Name != "Research and Trading" {
+		t.Errorf("with a crossing: igloo %d %s, found %d", rec.Code, rec.Body, find(erin))
 	}
 }
 

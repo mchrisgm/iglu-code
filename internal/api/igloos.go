@@ -80,7 +80,18 @@ func (s *Server) GetIgloo(ctx context.Context, request GetIglooRequestObject) (G
 	if err != nil {
 		return nil, err
 	}
-	return GetIgloo200JSONResponse(noted(igloo(ig), note)), nil
+	out := noted(igloo(ig), note)
+	if s.barriers != nil && ig.OwnerID.String() != session.UserID {
+		c, err := s.barriers.Between(ctx, session.UserID, ig.OwnerID.String())
+		if err != nil {
+			return nil, err
+		}
+		if c != nil {
+			row := crossingRow(*c)
+			out.Crossing = &row
+		}
+	}
+	return GetIgloo200JSONResponse(out), nil
 }
 
 // noted adds what the Dashboard says about the igloo's template version.
