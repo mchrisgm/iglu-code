@@ -9,6 +9,10 @@ test('an auditor downloads a signed configuration bundle', async ({ page }) => {
   const body = await bundle.body()
   expect(body.subarray(0, 2).toString()).toBe('PK') // a zip file
   expect(body.includes('manifest.sig')).toBe(true)
+  const kinds = ['groups', 'roles', 'role_assignments', 'egress_sets', 'package_registries', 'package_profiles', 'ca_bundles', 'secrets', 'templates', 'access_reviews']
+  const everything = await page.request.get(`/api/admin/config/export?settings=all&kinds=policies&${kinds.map((k) => `kinds=${k}`).join('&')}`)
+  expect(everything.status()).toBe(200)
+  expect((await everything.body()).includes('templates/')).toBe(true) // mock mode registers a template
 
   await signInAs(page, 'Microsoft', 'Dave Diaz')
   expect((await page.request.get('/api/admin/config/export?settings=all')).status()).toBe(403)

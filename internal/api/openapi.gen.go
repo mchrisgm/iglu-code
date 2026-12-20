@@ -1250,22 +1250,43 @@ func (e ListChangeRequestsParamsQueue) Valid() bool {
 
 // Defines values for ExportConfigParamsKinds.
 const (
-	ExportConfigParamsKindsGroups          ExportConfigParamsKinds = "groups"
-	ExportConfigParamsKindsPolicies        ExportConfigParamsKinds = "policies"
-	ExportConfigParamsKindsRoleAssignments ExportConfigParamsKinds = "role_assignments"
-	ExportConfigParamsKindsRoles           ExportConfigParamsKinds = "roles"
+	ExportConfigParamsKindsAccessReviews     ExportConfigParamsKinds = "access_reviews"
+	ExportConfigParamsKindsCaBundles         ExportConfigParamsKinds = "ca_bundles"
+	ExportConfigParamsKindsEgressSets        ExportConfigParamsKinds = "egress_sets"
+	ExportConfigParamsKindsGroups            ExportConfigParamsKinds = "groups"
+	ExportConfigParamsKindsPackageProfiles   ExportConfigParamsKinds = "package_profiles"
+	ExportConfigParamsKindsPackageRegistries ExportConfigParamsKinds = "package_registries"
+	ExportConfigParamsKindsPolicies          ExportConfigParamsKinds = "policies"
+	ExportConfigParamsKindsRoleAssignments   ExportConfigParamsKinds = "role_assignments"
+	ExportConfigParamsKindsRoles             ExportConfigParamsKinds = "roles"
+	ExportConfigParamsKindsSecrets           ExportConfigParamsKinds = "secrets"
+	ExportConfigParamsKindsTemplates         ExportConfigParamsKinds = "templates"
 )
 
 // Valid indicates whether the value is a known member of the ExportConfigParamsKinds enum.
 func (e ExportConfigParamsKinds) Valid() bool {
 	switch e {
+	case ExportConfigParamsKindsAccessReviews:
+		return true
+	case ExportConfigParamsKindsCaBundles:
+		return true
+	case ExportConfigParamsKindsEgressSets:
+		return true
 	case ExportConfigParamsKindsGroups:
+		return true
+	case ExportConfigParamsKindsPackageProfiles:
+		return true
+	case ExportConfigParamsKindsPackageRegistries:
 		return true
 	case ExportConfigParamsKindsPolicies:
 		return true
 	case ExportConfigParamsKindsRoleAssignments:
 		return true
 	case ExportConfigParamsKindsRoles:
+		return true
+	case ExportConfigParamsKindsSecrets:
+		return true
+	case ExportConfigParamsKindsTemplates:
 		return true
 	default:
 		return false

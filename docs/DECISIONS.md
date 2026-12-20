@@ -5112,3 +5112,22 @@ Slice 8b, on top of D-214.
   shows the whole picture; import will leave their built-in parts alone.
 - **Lists are sorted** (owners, parents, policies, permissions, members,
   assignments), so two exports of the same configuration compare line by line.
+
+## D-216: Catalogues and review definitions in a bundle (§13.4)
+
+Slice 8c, on top of D-215.
+
+- **What exists is exported now; each later row adds its own kinds.** Data
+  sources, AI providers, DLP patterns, anomaly rules, naming rules, repo
+  locations and templates, branch protection, usage rates and budgets,
+  tutorials, the runtime catalogue, code-quality profiles, status page
+  components, projects, pending users and igloo configurations arrive with the
+  rows that build them, each adding a kind to `configio.Kinds`.
+- **Catalogue files are named by id**, since egress sets, registries, profiles,
+  CA bundles and catalogue secrets already have slug ids.
+- **Templates carry metadata only**: name, flavour, and per version its status,
+  minimum role and build time. VM ids, enrolment key hashes, manifests, SBOMs and
+  scans belong to the Proxmox node, not to configuration.
+- **An access review definition is the head of its chain**: a recurring review
+  exports its next run, an open one-off exports itself, and closed one-offs stay
+  out as history. Items and decisions are never exported.

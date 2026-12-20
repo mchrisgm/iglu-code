@@ -34,7 +34,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
   bundle, a zip of one YAML or JSON file per setting category and policy with a
   manifest of checksums signed with Iglu's Ed25519 key. Sensitive values are
   redacted. Groups (optionally with members), roles and role assignments export
-  too, people named by UPN.
+  too, people named by UPN, and so do egress sets, package registries and
+  profiles, CA bundles, the secrets catalogue (names only), template metadata
+  and access review definitions.
 - Access reviews (§13.3): admins and policy admins schedule one-off or recurring
   reviews of group members, overrides, temporary grants and role assignments.
   Reviewers keep, remove or delegate each item; removals take effect at the close,

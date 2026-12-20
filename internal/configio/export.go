@@ -12,16 +12,21 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 )
 
 // Kinds are the object types a bundle can hold, besides settings.
-var Kinds = []string{"policies", "groups", "roles", "role_assignments"}
+var Kinds = []string{"policies", "groups", "roles", "role_assignments", "egress_sets", "package_registries", "package_profiles",
+	"ca_bundles", "secrets", "templates", "access_reviews"}
 
 // Selection is what to export.
 type Selection struct {
@@ -47,8 +52,15 @@ type Exporter struct {
 	Groups   *groups.Service
 	Roles    *roles.Service
 	Pool     *pgxpool.Pool
-	Version  string // Iglu's version, for the manifest
-	Now      func() time.Time
+
+	EgressSets *egress.Sets
+	Registries *packages.Registries
+	Profiles   *packages.Profiles
+	CABundles  *packages.CABundles
+	Secrets    *secrets.Catalog
+	Reviews    *accessreviews.Service
+	Version    string // Iglu's version, for the manifest
+	Now        func() time.Time
 }
 
 // Problem is a selection the exporter refuses.
@@ -94,6 +106,9 @@ func (e *Exporter) Export(ctx context.Context, sel Selection, format string, by 
 				f, err = e.roleFiles(ctx, r)
 			case "role_assignments":
 				f, err = e.assignmentFiles(ctx, r)
+			case "policies":
+			default:
+				f, err = e.catalogueFiles(ctx, k, r)
 			}
 			if err != nil {
 				return nil, Manifest{}, err

@@ -2216,7 +2216,9 @@ paths:
         selection, counts and every file's SHA-256) and `manifest.sig`, its
         Ed25519 signature. Objects refer to each other by slug, people by
         UPN; Entra and GitHub references are kept as they are. Sensitive
-        settings are `<redacted>`; secrets are never exported. 422 `invalid`
+        settings are `<redacted>`; secrets are never exported (the secrets
+        catalogue carries Key Vault names only), and templates carry their
+        metadata, never disks, keys or scans. 422 `invalid`
         for an unknown category or type, or nothing chosen.
       tags: [admin]
       parameters:
@@ -2237,7 +2239,7 @@ paths:
             maxItems: 20
             items:
               type: string
-              enum: [policies, groups, roles, role_assignments]
+              enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, templates, access_reviews]
         - name: group_members
           in: query
           description: With `groups`, add each group's members added by hand.

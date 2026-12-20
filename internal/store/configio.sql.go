@@ -46,6 +46,51 @@ func (q *Queries) InsertSigningKey(ctx context.Context, arg InsertSigningKeyPara
 	return err
 }
 
+const templateMetadata = `-- name: TemplateMetadata :many
+SELECT id, version, name, description, flavour, status, min_role, built_at FROM templates ORDER BY id, version
+`
+
+type TemplateMetadataRow struct {
+	ID          string
+	Version     string
+	Name        string
+	Description string
+	Flavour     string
+	Status      string
+	MinRole     string
+	BuiltAt     pgtype.Timestamptz
+}
+
+// What a bundle carries of each template version: never its disk, keys or scans.
+func (q *Queries) TemplateMetadata(ctx context.Context) ([]TemplateMetadataRow, error) {
+	rows, err := q.db.Query(ctx, templateMetadata)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TemplateMetadataRow
+	for rows.Next() {
+		var i TemplateMetadataRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Version,
+			&i.Name,
+			&i.Description,
+			&i.Flavour,
+			&i.Status,
+			&i.MinRole,
+			&i.BuiltAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const userPrincipalNames = `-- name: UserPrincipalNames :many
 SELECT u.id, coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' ORDER BY i.linked_at LIMIT 1),
                       nullif(u.email, ''), '')::text AS upn

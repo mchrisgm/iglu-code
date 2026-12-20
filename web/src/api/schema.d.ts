@@ -1426,7 +1426,9 @@ export interface paths {
          *     selection, counts and every file's SHA-256) and `manifest.sig`, its
          *     Ed25519 signature. Objects refer to each other by slug, people by
          *     UPN; Entra and GitHub references are kept as they are. Sensitive
-         *     settings are `<redacted>`; secrets are never exported. 422 `invalid`
+         *     settings are `<redacted>`; secrets are never exported (the secrets
+         *     catalogue carries Key Vault names only), and templates carry their
+         *     metadata, never disks, keys or scans. 422 `invalid`
          *     for an unknown category or type, or nothing chosen.
          */
         get: operations["exportConfig"];
@@ -6944,7 +6946,7 @@ export interface operations {
                 /** @description Settings categories to include, by id, or `all`. */
                 settings?: string[];
                 /** @description Object types to include. */
-                kinds?: ("policies" | "groups" | "roles" | "role_assignments")[];
+                kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "templates" | "access_reviews")[];
                 /** @description With `groups`, add each group's members added by hand. */
                 group_members?: boolean;
                 /** @description Each policy's current version only, or its whole history. */

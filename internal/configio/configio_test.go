@@ -15,9 +15,12 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
@@ -48,7 +51,9 @@ func newExporter(t *testing.T) (*Exporter, *policies.Service) {
 	p := policies.New(pool)
 	at := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 	return &Exporter{Keys: NewKeys(pool, ring), Settings: cfg, Policies: p, Versions: changes.New(pool), Version: "test",
-		Groups: groups.New(pool), Roles: roles.New(pool), Pool: pool, Now: func() time.Time { return at }}, p
+		Groups: groups.New(pool), Roles: roles.New(pool), Pool: pool, Now: func() time.Time { return at },
+		EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
+		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), Reviews: accessreviews.New(pool)}, p
 }
 
 func TestAnExportIsASignedBundleOfOneFilePerObject(t *testing.T) {
@@ -308,4 +313,73 @@ func must(b []byte, _ Manifest, err error) []byte {
 		panic(err)
 	}
 	return b
+}
+
+func TestCataloguesExportByIDWithoutSecretsOrDisks(t *testing.T) {
+	e, _ := newExporter(t)
+	ctx := t.Context()
+	var olga, campaign string
+	if err := e.Pool.QueryRow(ctx, `INSERT INTO users (display_name, email) VALUES ('Olga', 'olga@firm.example') RETURNING id::text`).Scan(&olga); err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{
+		`INSERT INTO egress_sets (id, name, domains, owner_id, review_due_at) VALUES ('market-data', 'Market data', '{b.example,a.example}', '` + olga + `', '2027-03-01')`,
+		`INSERT INTO package_registries (id, name, ecosystem, url, auth_type, auth_secret_name) VALUES ('pypi-mirror', 'PyPI mirror', 'pip', 'https://pypi.firm.example/simple', 'basic', 'pypi-mirror-token')`,
+		`INSERT INTO package_profiles (id, name, entries_json) VALUES ('python', 'Python', '{"pip":["pypi-mirror"]}')`,
+		`INSERT INTO ca_bundles (id, name, pem) VALUES ('firm-root', 'Firm root', 'not really a certificate')`,
+		`INSERT INTO secrets_catalog (id, name, keyvault_secret_name, env_var_name, owner_user_id) VALUES ('market-key', 'Market key', 'market-data-api-key', 'MARKET_KEY', '` + olga + `')`,
+		`INSERT INTO templates (id, version, name, flavour, vmid, enrol_key_hash, status) VALUES ('code', '2026.12.1', 'Code', 'code', 9000, '\\x01', 'current'), ('code', '2026.11.1', 'Code', 'code', 9001, '\\x02', 'deprecated')`,
+		`INSERT INTO access_review_campaigns (name, reviewer_rule, reviewer_ids, cadence, start_at, due_at, auto_action_on_no_response, status, created_by)
+		 VALUES ('Old one-off', 'named_users', ARRAY['` + olga + `']::uuid[], 'one_off', now() - interval '60 days', now() - interval '30 days', 'keep', 'closed', '` + olga + `')`,
+	} {
+		if _, err := e.Pool.Exec(ctx, sql); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	if err := e.Pool.QueryRow(ctx, `INSERT INTO access_review_campaigns (name, reviewer_rule, reviewer_ids, cadence, start_at, due_at, auto_action_on_no_response, status, created_by)
+		VALUES ('Quarterly', 'named_users', ARRAY[$1::uuid], 'quarterly', now(), now() + interval '14 days', 'remove', 'open', $1) RETURNING id::text`, olga).Scan(&campaign); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Pool.Exec(ctx, `INSERT INTO access_review_campaigns (name, reviewer_rule, reviewer_ids, cadence, start_at, due_at, auto_action_on_no_response, status, created_by, previous_id)
+		VALUES ('Quarterly', 'named_users', ARRAY[$1::uuid], 'quarterly', now() + interval '90 days', now() + interval '104 days', 'remove', 'scheduled', $1, $2)`, olga, campaign); err != nil {
+		t.Fatal(err)
+	}
+
+	bundle, m, err := e.Export(ctx, Selection{Kinds: []string{"egress_sets", "package_registries", "package_profiles", "ca_bundles", "secrets", "templates", "access_reviews"}},
+		"yaml", Person{Name: "Carol"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, files, _, err := Read(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"egress-sets/market-data.yaml", "package-registries/pypi-mirror.yaml", "package-profiles/python.yaml",
+		"ca-bundles/firm-root.yaml", "secrets/market-key.yaml", "templates/code.yaml", "access-reviews/quarterly.yaml"}
+	for _, name := range want {
+		if files[name] == nil {
+			t.Errorf("no %s in %v", name, keys(files))
+		}
+	}
+	if m.Counts["access_reviews"] != 1 {
+		t.Errorf("access review definitions = %d; want only the next quarterly run", m.Counts["access_reviews"])
+	}
+	var set egressSetFile
+	if err := yaml.Unmarshal(files["egress-sets/market-data.yaml"], &set); err != nil || set.Owner != "olga@firm.example" ||
+		!slices.Equal(set.Domains, []string{"a.example", "b.example"}) || set.ReviewDue != "2027-03-01" {
+		t.Errorf("egress set = %+v, %v", set, err)
+	}
+	var secret secretFile
+	if err := yaml.Unmarshal(files["secrets/market-key.yaml"], &secret); err != nil || secret.VaultName != "market-data-api-key" || secret.Owner != "olga@firm.example" {
+		t.Errorf("secret = %+v, %v", secret, err)
+	}
+	var tpl templateFile
+	if err := yaml.Unmarshal(files["templates/code.yaml"], &tpl); err != nil || len(tpl.Versions) != 2 || bytes.Contains(files["templates/code.yaml"], []byte("vmid")) {
+		t.Errorf("template = %s, %v", files["templates/code.yaml"], err)
+	}
+	var review accessReviewFile
+	if err := yaml.Unmarshal(files["access-reviews/quarterly.yaml"], &review); err != nil || review.Cadence != "quarterly" ||
+		!slices.Equal(review.Reviewers, []string{"olga@firm.example"}) || review.StartAt.Before(time.Now().AddDate(0, 0, 80)) {
+		t.Errorf("review = %+v, %v", review, err)
+	}
 }
