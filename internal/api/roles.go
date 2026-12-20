@@ -97,6 +97,10 @@ var adminOperations = map[string]roles.Permission{
 	"ChangeEgressSet": "catalog.egress.manage",
 	"DeleteEgressSet": "catalog.egress.manage",
 
+	// Policy editors choose templates; a version's row holds no key.
+	"ListTemplates":     "policies.read",
+	"SetTemplateStatus": "catalog.templates.manage",
+
 	// Registries hold addresses and Key Vault secret names, never secrets.
 	"ListPackageRegistries":  "policies.read",
 	"GetPackageRegistry":     "policies.read",
@@ -118,7 +122,7 @@ var adminOperations = map[string]roles.Permission{
 // A policy holds the same values wherever it is attached.
 var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "GetSettingsRegistry": true, "ListGroups": true, "CreateGroup": true,
 	"ListPolicies": true, "GetPolicy": true, "ListEgressSets": true, "GetEgressSet": true,
-	"ListPackageRegistries": true, "GetPackageRegistry": true,
+	"ListPackageRegistries": true, "GetPackageRegistry": true, "ListTemplates": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true}
 
 // ownerOperations are what owning a group opens without any role (spec

@@ -355,3 +355,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   §8.5 sets, under paths it works out itself.
 - `iglu-hostd` ends an igloo's established flows to a target (`conntrack_flush`), for
   when Iglu takes away the firewall rule that allowed them.
+- Admins can list every template version with the igloos on it and mark a version
+  current, deprecated or blocked (`/api/admin/templates`). See
+  [Template versions](docs/admin/templates.md).
