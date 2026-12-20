@@ -1277,6 +1277,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/igloos/{id}/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A running igloo's use every 5 seconds, from its agent.
+         * @description The live console drawer's charts (spec §19.5): the agent's
+         *     `GET /stats/stream` relayed as JSON lines (`IglooStatsSample`), one
+         *     every 5 seconds, until the reader closes it, the agent stops or an
+         *     hour passes. Needs `ops.live.view` for the owner's part of the
+         *     organisation. 409 when the igloo is not running; when the agent
+         *     cannot be reached the stream ends at once, and the drawer falls back
+         *     to the Proxmox charts.
+         */
+        get: operations["streamIglooStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/igloos/{id}/processes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A running igloo's busiest processes and listening ports.
+         * @description The live console drawer's processes (spec §19.5), from the agent's
+         *     `GET /ps`: the 15 busiest over a second, command lines redacted and
+         *     cut to 120 characters, and the listening ports with their process.
+         *     Needs `ops.logs.read_workspace` for the owner's part of the
+         *     organisation. 409 when the igloo is not running, 502 when its agent
+         *     does not answer.
+         */
+        get: operations["getIglooProcesses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/igloos/{id}/workspace-logs": {
         parameters: {
             query?: never;
@@ -4006,6 +4057,44 @@ export interface components {
             /** @description Set for a saved igloo, whose container is stopped. Only the disk values are given. */
             storageOnly: boolean;
             points: components["schemas"]["GraphPoint"][];
+        };
+        /** @description An igloo's use over the last 5 seconds, from its agent (spec §19.5). */
+        IglooStatsSample: {
+            /** Format: date-time */
+            ts: string;
+            /** @description The share of `cores` in use. */
+            cpu: number;
+            cores: number;
+            /** Format: int64 */
+            memory: number;
+            /**
+             * Format: int64
+             * @description 0 without a limit.
+             */
+            memory_max: number;
+            /** @description Bytes a second. */
+            net_in: number;
+            net_out: number;
+            disk_read: number;
+            disk_write: number;
+        };
+        IglooProcesses: {
+            processes: {
+                pid: number;
+                user: string;
+                /** @description The share of one core over the last second. */
+                cpu: number;
+                /** Format: int64 */
+                memory: number;
+                /** @description Redacted and cut to 120 characters. */
+                command: string;
+            }[];
+            ports: {
+                port: number;
+                address: string;
+                pid?: number;
+                process?: string;
+            }[];
         };
         /** @description One log line of the live console (spec §19.5). */
         LogLine: {
@@ -7655,6 +7744,59 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    streamIglooStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The samples, one JSON object per line. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getIglooProcesses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The processes and ports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooProcesses"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     streamWorkspaceLogs: {

@@ -67,6 +67,37 @@ func (f Fake) LogStream(ctx context.Context, unit string, _ time.Time, follow bo
 	return nil
 }
 
+// StatsStream implements the agent's GET /stats/stream with made-up use
+// (spec §30): one sample at once, then one every StatsEvery.
+func (f Fake) StatsStream(ctx context.Context, fn func(StatsSample) error) error {
+	for n := 0; ; n++ {
+		wave := float64(n%12) / 12
+		s := StatsSample{TS: time.Now().UTC(), CPU: 0.2 + 0.5*wave, Cores: 2, Memory: (1 << 30) + uint64(n%12)<<26, MemoryMax: 4 << 30,
+			NetIn: 2e4 + 6e4*wave, NetOut: 4e3, DiskRead: 1e5 * wave, DiskWrite: 3e5}
+		if err := fn(s); err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(StatsEvery):
+		}
+	}
+}
+
+// Processes implements the agent's GET /ps with made-up processes (spec §30).
+func (f Fake) Processes(context.Context) (Processes, error) {
+	return Processes{
+		Processes: []Process{
+			{PID: 412, User: "dev", CPU: 0.62, Memory: 900 << 20, Command: "python train.py --epochs 20 --token [masked]"},
+			{PID: 188, User: "dev", CPU: 0.08, Memory: 410 << 20, Command: "/usr/lib/code-server/lib/node /usr/lib/code-server --bind-addr 127.0.0.1:8080"},
+			{PID: 97, User: "root", CPU: 0.01, Memory: 24 << 20, Command: "/usr/local/bin/iglu-agent"},
+			{PID: 1, User: "root", Memory: 12 << 20, Command: "/sbin/init"},
+		},
+		Ports: []Listener{{Port: 8080, Address: "127.0.0.1", PID: 188, Process: "node"}, {Port: 8081, Address: "::", PID: 97, Process: "iglu-agent"}},
+	}, nil
+}
+
 // Sync implements the agent's POST /sync.
 func (f Fake) Sync(context.Context) error { return nil }
 

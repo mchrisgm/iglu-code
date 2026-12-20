@@ -370,6 +370,14 @@ func (d *dialled) LogStream(_ context.Context, unit string, _ time.Time, _ bool,
 	return fn(agentapi.LogLine{Level: "INFO", Unit: unit, Msg: "started"})
 }
 
+func (d *dialled) StatsStream(_ context.Context, fn func(agentapi.StatsSample) error) error {
+	return fn(agentapi.StatsSample{CPU: 0.5})
+}
+
+func (d *dialled) Processes(context.Context) (agentapi.Processes, error) {
+	return agentapi.Processes{}, nil
+}
+
 func (d *dialled) DiskUsage(context.Context) (agentapi.DiskUsage, error) {
 	if d.down {
 		return agentapi.DiskUsage{}, errors.New("the agent does not answer")

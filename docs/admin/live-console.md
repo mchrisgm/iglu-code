@@ -18,8 +18,13 @@ people inside them.
   are drawn, so a few thousand igloos scroll smoothly. On a phone the table scrolls
   sideways.
 - **Details**: each row's **Details** button opens the igloo in a panel: its owner and
-  group, template and node, CPU, memory, disk and network for the last hour, day or week
-  (from Proxmox, once a minute), disk usage by folder, and what happened to it. From
+  group, template and node, charts of CPU, memory, network and disk I/O every 5 seconds
+  from the igloo's agent for as long as the panel is open (when the agent does not answer,
+  or the igloo is not running, the Proxmox charts for the last hour, day or week instead),
+  disk usage by folder, and what happened to it. With `ops.logs.read_workspace` it also
+  lists the 15 busiest processes over the last second (user, CPU, memory, and the command
+  line with passwords, tokens and the igloo's secrets masked, cut to 120 characters) and
+  the listening ports with the process holding each; **Refresh** asks again. From
   there you can **Start**, **Stop** or **Save and stop** it (`igloos.control` for the
   owner, and a sign-in from the last few minutes), or **Message the owner**: they get a
   notice with your name and the text, linked to the igloo, and you are told if they muted

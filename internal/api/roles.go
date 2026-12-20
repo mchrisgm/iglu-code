@@ -46,6 +46,8 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"GetLiveStream":       "ops.live.view",
 	"SendIglooMessage":    "igloos.control",
 	"StreamWorkspaceLogs": "ops.logs.read_workspace",
+	"StreamIglooStats":    "ops.live.view",
+	"GetIglooProcesses":   "ops.logs.read_workspace",
 	"ListPlatformLogs":    "ops.logs.read",
 	"ListEgressLogs":      "ops.logs.read",
 	"ListAuditLogLines":   "audit.read",
@@ -188,7 +190,7 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
-	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true,
+	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true, "StreamIglooStats": true,
 	"ExportConfig":           true,
 	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
 
