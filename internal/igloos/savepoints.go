@@ -246,6 +246,6 @@ func (s *Service) flush(ctx context.Context, ig Igloo) {
 		err = agent.Sync(ctx)
 	}
 	if err != nil {
-		slog.Warn("the igloo's disks were not flushed", "igloo", ig.ID.String(), "error", err.Error())
+		slog.Warn("the igloo's disks were not flushed", "event", "igloo.flush_failed", "igloo_id", ig.ID.String(), "error", err.Error())
 	}
 }
