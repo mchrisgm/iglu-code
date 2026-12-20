@@ -38,9 +38,11 @@ import {
   type View,
 } from './liveView'
 import './shell.css'
+import { LiveDrawer } from './LiveDrawer'
 import { useLive, type Transport } from './useLive'
 
 const rowHeight = 44
+const actionsWidth = '6rem'
 const timeOnly = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' })
 const transportText: Record<Transport, string> = { websocket: 'Live', stream: 'Live (event stream)', polling: 'Refreshing every 5 seconds' }
 
@@ -52,6 +54,8 @@ export function Live() {
   const [sort, setSort] = useState<{ key: SortKey; descending: boolean }>({ key: 'name', descending: false })
   const [hidden, setHidden] = useState<SortKey[]>([])
   const [view, setView] = useState('')
+  const [opened, setOpened] = useState<string>()
+  const openedIgloo = live.snap?.igloos.find((ig) => ig.id === opened)
   const shown = columns.filter((c) => !hidden.includes(c.key))
   const rows = useMemo(() => (live.snap ? sortIgloos(filterIgloos(live.snap.igloos, filters), sort.key, sort.descending) : []), [live.snap, filters, sort])
   const apply = (v: View | undefined) => {
@@ -96,10 +100,11 @@ export function Live() {
               <h2 id="live-igloos">Igloos</h2>
               <IglooFilters snap={live.snap} filters={filters} onChange={setFilters} />
               <ViewBar current={{ name: view, filters, sort, hidden }} rows={rows} shown={shown} onApply={apply} onHidden={setHidden} />
-              <IglooTable snap={live.snap} rows={rows} shown={shown} sort={sort} onSort={setSort} onClear={() => setFilters(noFilters)} />
+              <IglooTable snap={live.snap} rows={rows} shown={shown} sort={sort} onSort={setSort} onClear={() => setFilters(noFilters)} onOpen={setOpened} />
             </section>
             <EventsFeed events={live.events} />
           </div>
+          {openedIgloo && <LiveDrawer key={openedIgloo.id} igloo={openedIgloo} onClose={() => setOpened(undefined)} />}
         </>
       )}
     </main>
@@ -318,9 +323,17 @@ function readViews(): string | null {
   }
 }
 
-function IglooTable(props: { snap: Snapshot; rows: LiveIgloo[]; shown: Column[]; sort: { key: SortKey; descending: boolean }; onSort: (s: { key: SortKey; descending: boolean }) => void; onClear: () => void }) {
-  const { snap, rows, shown, sort, onSort, onClear } = props
-  const grid = { gridTemplateColumns: shown.map((c) => c.width).join(' ') }
+function IglooTable(props: {
+  snap: Snapshot
+  rows: LiveIgloo[]
+  shown: Column[]
+  sort: { key: SortKey; descending: boolean }
+  onSort: (s: { key: SortKey; descending: boolean }) => void
+  onClear: () => void
+  onOpen: (id: string) => void
+}) {
+  const { snap, rows, shown, sort, onSort, onClear, onOpen } = props
+  const grid = { gridTemplateColumns: [...shown.map((c) => c.width), actionsWidth].join(' ') }
   const scroller = useRef<HTMLDivElement>(null)
   const [scroll, setScroll] = useState({ top: 0, height: 480 })
   const { first, last } = windowed(rows.length, scroll.top, scroll.height, rowHeight)
@@ -342,7 +355,7 @@ function IglooTable(props: { snap: Snapshot; rows: LiveIgloo[]; shown: Column[];
       onScroll={(e) => setScroll({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })}
       data-tour="live-igloos"
     >
-      <div role="table" aria-label="Igloos" aria-rowcount={rows.length + 1} className="live__table" style={{ minInlineSize: `${shown.reduce((sum, c) => sum + c.min, 0) + 2}rem` }}>
+      <div role="table" aria-label="Igloos" aria-rowcount={rows.length + 1} className="live__table" style={{ minInlineSize: `${shown.reduce((sum, c) => sum + c.min, 0) + 8}rem` }}>
         <div role="rowgroup" className="live__head">
           <div role="row" aria-rowindex={1} className="live__row" style={grid}>
             {shown.map((c) => (
@@ -353,11 +366,14 @@ function IglooTable(props: { snap: Snapshot; rows: LiveIgloo[]; shown: Column[];
                 </button>
               </div>
             ))}
+            <div role="columnheader">
+              <span className="visually-hidden">Actions</span>
+            </div>
           </div>
         </div>
         <div role="rowgroup" style={{ blockSize: rows.length * rowHeight, position: 'relative' }}>
           {rows.slice(first, last).map((ig, i) => (
-            <IglooRow key={ig.id} igloo={ig} history={snap.history[ig.id]} index={first + i} shown={shown} grid={grid} />
+            <IglooRow key={ig.id} igloo={ig} history={snap.history[ig.id]} index={first + i} shown={shown} grid={grid} onOpen={onOpen} />
           ))}
         </div>
       </div>
@@ -365,7 +381,8 @@ function IglooTable(props: { snap: Snapshot; rows: LiveIgloo[]; shown: Column[];
   )
 }
 
-function IglooRow({ igloo: ig, history, index, shown, grid }: { igloo: LiveIgloo; history?: Snapshot['history'][string]; index: number; shown: Column[]; grid: { gridTemplateColumns: string } }) {
+function IglooRow(props: { igloo: LiveIgloo; history?: Snapshot['history'][string]; index: number; shown: Column[]; grid: { gridTemplateColumns: string }; onOpen: (id: string) => void }) {
+  const { igloo: ig, history, index, shown, grid, onOpen } = props
   const content: Record<SortKey, ReactNode> = {
     status: <StatusBadge tone={statusTone(ig.status as IglooStatus) ?? 'neutral'}>{liveStatus(ig.status)}</StatusBadge>,
     name: (
@@ -414,6 +431,11 @@ function IglooRow({ igloo: ig, history, index, shown, grid }: { igloo: LiveIgloo
           {content[c.key]}
         </div>
       ))}
+      <div role="cell">
+        <Button variant="ghost" aria-label={`Details and actions for ${ig.name}`} onClick={() => onOpen(ig.id)}>
+          Details
+        </Button>
+      </div>
     </div>
   )
 }

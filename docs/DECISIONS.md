@@ -4561,6 +4561,25 @@ has some forty admin operations in scope, each with its own validation and refus
   workspace apps, GPU, sessions, jobs, data sources, hosted sites, alerts and template
   flags have no data in the snapshot yet.
 
+## D-312: the live console's drawer and row actions (§19.5)
+
+- **Row actions live in the drawer**: each row has one **Details** button, and the
+  drawer holds the actions with an inline confirmation. A menu per row would need a new
+  component and a second way to reach the same actions.
+- **Start, stop and save and stop reuse the igloo endpoints** (`igloos.control`, a fresh
+  sign-in, `Idempotency-Key`, audited as before), so an admin action is the same request
+  an owner makes. Save and stop sends `save_anyway`: an admin cannot push someone else's
+  work, and a save point keeps it rather than refusing.
+- **Messaging the owner** is `POST /api/admin/igloos/{id}/message` (`igloos.control` for
+  the owner, no fresh sign-in, as it changes nothing of theirs). It is a notice of the new
+  kind `igloo.admin_message` with the sender's name; owners may mute it, and the sender
+  is told when it was not delivered. The text is kept in the audit event.
+- **The drawer's charts are Proxmox's** (the igloo page's, once a minute) until the
+  agent's `/stats/stream` lands (26c2); processes, ports, sessions, data, sites and logs
+  come with 26c2 and 26d. Quarantine, legal hold, support access and site or tunnel
+  actions come with rows 14, P2 §12.14 and 24.
+- **The drawer's e2e test plays back its data**, for the reason in D-310.
+
 ## D-400: template versions, slices and the status API (§12.7)
 
 Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1
