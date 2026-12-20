@@ -5125,7 +5125,7 @@ components:
       required: true
       schema:
         type: string
-        enum: [policy, egress_set, package_registry, ca_bundle, package_profile, role, group, override]
+        enum: [policy, egress_set, package_registry, ca_bundle, package_profile, role, group, override, secret]
     VersionedObject:
       name: object
       in: path
