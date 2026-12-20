@@ -5,7 +5,8 @@ test('the new-igloo dialog offers the catalogue secrets the policy allows, by na
   await signInAs(page, 'Microsoft', 'Maya Moore')
   await page.getByRole('button', { name: 'New igloo' }).click()
   const dialog = page.getByRole('dialog', { name: 'New igloo' })
-  const picker = dialog.getByRole('group', { name: 'Secrets' })
+  // The subcategory and its one field are both named Secrets: the field is the inner group.
+  const picker = dialog.getByRole('group', { name: 'Secrets' }).last()
   const data = picker.getByRole('checkbox', { name: 'Market data API key' })
   await expect(data).not.toBeChecked() // nothing is injected unless chosen
   await expect(picker.getByRole('checkbox', { name: 'Market news API key' })).toBeVisible()
