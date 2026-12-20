@@ -5399,3 +5399,13 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **Not yet**: the mock seeds no igloos at all, and a blocked version cannot be chosen,
   so the mock has no "igloo inside its grace period" (§30) until mock igloos are seeded
   (STATUS 20g1). Go tests cover the warning and the switch on the fake Proxmox.
+
+## D-426: Runtime status changes go through change approval (§12.22, §13.1)
+
+- `SetRuntimeStatus` is a governed operation of kind `runtime_version`, as
+  `SetTemplateStatus` is: the spec puts "runtime catalogue publishing and blocks" in
+  scope and asks for four-eyes approval of publishing. As for templates, the change
+  request's target is the language, so a pending change to one version goes stale when
+  another version of that language changes.
+- `ImportRuntime` and `CheckRuntimeUpdates` stay outside it: an import adds an
+  unpublished version that no igloo can install, and a check changes nothing.

@@ -180,7 +180,7 @@ func TestTheChosenLanguagesAreInstalledBeforeTheBaseSnapshot(t *testing.T) {
 	for _, e := range f.events(t, id, "provision.step") {
 		steps = append(steps, e["step"])
 	}
-	if !slices.Equal(steps[len(steps)-3:], []any{"settings", "runtimes", "snapshot"}) {
+	if !slices.Equal(steps[len(steps)-3:], []any{"secrets", "runtimes", "snapshot"}) {
 		t.Errorf("steps %v", steps)
 	}
 }

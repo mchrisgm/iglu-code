@@ -80,8 +80,10 @@ status with `PUT /api/admin/runtimes/{lang}/{version}/status`, with a recent sig
 publishing is audited as `runtime.publish`, blocking as `runtime.block` and anything
 else as `runtime.status`.
 
-Publishing and blocking will need a second approver once change approval (spec §13.1)
-is in place; until then they apply at once.
+Every status change (publishing and blocking included) goes through change approval
+(spec §13.1): it is saved as a change request of kind `runtime_version` and applies once
+a second admin approves it. Importing and checking for updates do not: an imported
+version reaches no igloo until it is published.
 
 ## Importing a version
 
