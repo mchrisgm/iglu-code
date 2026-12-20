@@ -75,11 +75,15 @@ In every mode:
 - `https://` goes through `CONNECT`; plain `http://` is forwarded without the
   igloo's address.
 - A stopped, quarantined or unknown igloo gets nothing.
+- Each igloo may hold `EGRESS_MAX_CONNECTIONS_PER_IGLOO` connections at once (200 by
+  default); more are refused as `too_many_connections`. Its connections share
+  `EGRESS_MBPS_PER_IGLOO` megabits per second (50 by default), both directions
+  together.
 
 Every refusal is logged and written to the audit log as `egress.deny`, with the
 igloo, its owner, the host, the port and the reason (`blocklisted`,
 `public_registry_blocked`, `not_allowed`, `ip_literal`, `internal_address`,
-`unresolved`, `bad_host`, `unknown_igloo`). `/readyz` fails while the proxy is not
+`unresolved`, `bad_host`, `unknown_igloo`, `too_many_connections`). `/readyz` fails while the proxy is not
 listening (the `egress` worker).
 
 Allowed traffic is counted, not logged one connection at a time: each minute the

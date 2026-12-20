@@ -29,10 +29,15 @@ type harness struct {
 }
 
 func newHarness(t *testing.T, upstream string, addrs ...string) *harness {
+	return newLimitedHarness(t, 0, upstream, addrs...)
+}
+
+func newLimitedHarness(t *testing.T, maxConns int, upstream string, addrs ...string) *harness {
 	t.Helper()
 	h := &harness{usage: &Usage{}}
 	p := &Proxy{
-		Usage: h.usage,
+		MaxConns: maxConns,
+		Usage:    h.usage,
 		Igloo: func(_ context.Context, src netip.Addr) (Igloo, error) {
 			if !src.IsLoopback() {
 				return Igloo{}, ErrUnknownIgloo
@@ -248,5 +253,35 @@ func TestPublic(t *testing.T) {
 		if got := public(netip.MustParseAddr(addr)); got != want {
 			t.Errorf("public(%s) = %v", addr, got)
 		}
+	}
+}
+
+func TestAnIglooHasAConnectionLimit(t *testing.T) {
+	h := newLimitedHarness(t, 1, echoServer(t), "93.184.216.34")
+	first, _, status := h.connect(t, "allowed.example:443")
+	if status != http.StatusOK {
+		t.Fatalf("first: %d", status)
+	}
+	if _, _, status := h.connect(t, "allowed.example:443"); status != http.StatusForbidden {
+		t.Fatalf("over the limit: %d, want 403", status)
+	}
+	h.mu.Lock()
+	denied := strings.Join(h.denied, ";")
+	h.mu.Unlock()
+	if !strings.Contains(denied, "igloo-1 allowed.example:443 "+DenyTooManyConnections) {
+		t.Errorf("denied %q, want the limit recorded", denied)
+	}
+	// Closing the first frees its place.
+	_ = first.Close()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		_, _, status := h.connect(t, "allowed.example:443")
+		if status == http.StatusOK {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("after closing: %d", status)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
