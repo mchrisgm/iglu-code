@@ -76,26 +76,13 @@ func (s *Server) auditLiveOpen(ctx context.Context, session identity.Session, re
 // again every minute against a fresh read of the session, so signing out,
 // suspension or a lost role ends it.
 func (s *Server) liveConsole(ctx context.Context, session identity.Session, send func(context.Context, string, any) error) live.Console {
-	x := ctx.Value(exchangeKey{}).(exchange)
-	first := true
+	fresh := s.liveSession(ctx, &session)
 	return live.Console{
 		Sampler: s.live, Send: send, Done: s.liveDone, Every: s.liveEvery, Recheck: s.liveRecheck,
 		Reach: func(ctx context.Context) (live.Reach, error) {
-			if !first {
-				c, err := x.r.Cookie(sessionCookie)
-				if err != nil {
-					return live.Reach{}, live.ErrLost
-				}
-				fresh, err := s.identity.Session(ctx, c.Value)
-				if errors.Is(err, identity.ErrNoSession) {
-					return live.Reach{}, live.ErrLost
-				}
-				if err != nil {
-					return live.Reach{}, err
-				}
-				session = fresh
+			if err := fresh(ctx); err != nil {
+				return live.Reach{}, err
 			}
-			first = false
 			reach, err := s.liveReach(ctx, session)
 			if err == nil {
 				s.auditLiveOpen(ctx, session, reach)
@@ -110,6 +97,49 @@ func (s *Server) liveConsole(ctx context.Context, session identity.Session, send
 			}
 			return s.liveLogs(ctx, held), nil
 		},
+	}
+}
+
+// ownConsole is an owner's live view: their own igloos, with the session
+// read again every minute so signing out ends it. Watching one's own
+// igloos is not audited.
+func (s *Server) ownConsole(ctx context.Context, session identity.Session, send func(context.Context, string, any) error) live.Console {
+	fresh := s.liveSession(ctx, &session)
+	return live.Console{
+		Sampler: s.live, Send: send, Done: s.liveDone, Every: s.liveEvery, Recheck: s.liveRecheck, Topics: live.OwnerTopics,
+		Reach: func(ctx context.Context) (live.Reach, error) {
+			if err := fresh(ctx); err != nil {
+				return live.Reach{}, err
+			}
+			return live.Reach{Owner: session.UserID}, nil
+		},
+	}
+}
+
+// liveSession returns a function that, from its second call on, reads the
+// request's session again into *session, and returns live.ErrLost when it
+// has ended.
+func (s *Server) liveSession(ctx context.Context, session *identity.Session) func(context.Context) error {
+	x := ctx.Value(exchangeKey{}).(exchange)
+	first := true
+	return func(ctx context.Context) error {
+		if first {
+			first = false
+			return nil
+		}
+		c, err := x.r.Cookie(sessionCookie)
+		if err != nil {
+			return live.ErrLost
+		}
+		fresh, err := s.identity.Session(ctx, c.Value)
+		if errors.Is(err, identity.ErrNoSession) {
+			return live.ErrLost
+		}
+		if err != nil {
+			return err
+		}
+		*session = fresh
+		return nil
 	}
 }
 
@@ -130,9 +160,44 @@ func (s *Server) GetLiveSocket(ctx context.Context, _ GetLiveSocketRequestObject
 		return GetLiveSocket429JSONResponse(tooManyConsoles), nil
 	}
 	defer leave()
+	s.serveLiveSocket(ctx, live.ParseTopics, func(send func(context.Context, string, any) error) live.Console {
+		return s.liveConsole(ctx, session, send)
+	})
+	return nil, nil
+}
+
+// GetOwnLiveSocket is an owner's live view of their own igloos (spec
+// §19.5): the console's protocol, without the host, logs or audit.
+func (s *Server) GetOwnLiveSocket(ctx context.Context, _ GetOwnLiveSocketRequestObject) (GetOwnLiveSocketResponseObject, error) {
+	x := ctx.Value(exchangeKey{}).(exchange)
+	session, ok := currentSession(ctx)
+	if !ok {
+		return GetOwnLiveSocket401JSONResponse{ErrorJSONResponse(unauthenticated)}, nil
+	}
+	if !sameOrigin(x.r) {
+		return GetOwnLiveSocket403JSONResponse{Error: "bad_origin", Message: "This request did not come from Iglu's own pages."}, nil
+	}
+	if s.live == nil {
+		return GetOwnLiveSocket503JSONResponse{Error: "statistics_unavailable", Message: "Live figures need Proxmox, which is not connected."}, nil
+	}
+	leave, err := s.liveSeats.Take(session.UserID)
+	if err != nil {
+		return GetOwnLiveSocket429JSONResponse(tooManyConsoles), nil
+	}
+	defer leave()
+	s.serveLiveSocket(ctx, func(asked []string) ([]string, error) { return live.ParseTopicsIn(live.OwnerTopics, asked) }, func(send func(context.Context, string, any) error) live.Console {
+		return s.ownConsole(ctx, session, send)
+	})
+	return nil, nil
+}
+
+// serveLiveSocket upgrades the request and runs a console over it until
+// either side ends; parse checks the topics the client subscribes to.
+func (s *Server) serveLiveSocket(ctx context.Context, parse func([]string) ([]string, error), console func(send func(context.Context, string, any) error) live.Console) {
+	x := ctx.Value(exchangeKey{}).(exchange)
 	conn, err := websocket.Accept(x.w, x.r, nil) // the origin is checked above, and again by Accept
 	if err != nil {
-		return nil, nil // Accept has answered the request
+		return // Accept has answered the request
 	}
 	defer func() { _ = conn.CloseNow() }() // after Close this does nothing
 	conn.SetReadLimit(4096)
@@ -158,7 +223,7 @@ func (s *Server) GetLiveSocket(ctx context.Context, _ GetLiveSocketRequestObject
 			var ctl live.Control
 			switch m.Type {
 			case "subscribe":
-				topics, err := live.ParseTopics(m.Topics)
+				topics, err := parse(m.Topics)
 				if err != nil {
 					_ = send(ctx, "error", map[string]string{"error": "bad_topic", "message": err.Error()})
 					continue
@@ -177,7 +242,7 @@ func (s *Server) GetLiveSocket(ctx context.Context, _ GetLiveSocketRequestObject
 			}
 		}
 	}()
-	err = s.liveConsole(ctx, session, send).Run(ctx, control)
+	err = console(send).Run(ctx, control)
 	switch {
 	case errors.Is(err, live.ErrLost):
 		_ = conn.Close(websocket.StatusPolicyViolation, "signed out or no longer allowed")
@@ -186,7 +251,6 @@ func (s *Server) GetLiveSocket(ctx context.Context, _ GetLiveSocketRequestObject
 	case ctx.Err() == nil:
 		slog.WarnContext(ctx, "live console ended", "event", "live.console_failed", "error", err.Error())
 	}
-	return nil, nil
 }
 
 // GetLiveStream is the console as Server-Sent Events, the WebSocket's
