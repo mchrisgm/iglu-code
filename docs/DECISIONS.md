@@ -4215,3 +4215,36 @@ from 00300. Decision ids follow the same split (D-200 to D-299 here).
 - **`/metrics` is in `api/openapi.yaml`** as `text/plain`, like `/healthz`, so the route
   check covers it. The handler writes through `promhttp`, which sets the exact
   Prometheus content type and compresses.
+
+## D-201: Change approval runs a change inside one transaction (§13.1)
+
+Row 7 is built in the slices 7a to 7g that STATUS.md lists. This is the choice under
+all of them.
+
+The spec wants saving to create a change request "instead of applying", with a diff
+and an impact analysis, and approval to "apply the change atomically". Iglu already
+has some forty admin operations in scope, each with its own validation and refusals.
+
+- **A change request keeps the request itself and runs it twice through the same
+  code.** When it is proposed, the operation runs inside a database transaction that
+  is rolled back: the author gets every refusal they would have got before, and the
+  state before and after gives the diff. When it is approved, the operation runs
+  again inside a transaction that also marks the request applied, so both happen or
+  neither does. No operation needs a second "validate only" or "apply" path that
+  could drift from the first.
+- **The transaction travels in the context** (`store.WithTx`). Services keep a
+  `store.DB` in place of the pool: outside such a context it is the pool, inside it
+  every query goes to that transaction and a service's own `Begin` becomes a
+  savepoint. Constructors still take the pool, so nothing else changes. Converted
+  here: settings, roles, policies, groups, overrides, egress sets, package registries
+  and profiles, notifications and the audit log.
+- **State outside the database waits for the commit.** `settings.Apply` leaves the
+  values in memory alone under a caller's transaction; the caller runs `Load` after
+  committing. Postgres holds `NOTIFY` until commit by itself, so listeners (the
+  entitlements cache, reconcile) hear nothing of a rolled-back trial.
+- **The audit log uses the same handle**, so an approved change and its audit events
+  commit together (the gap issue #113 describes stays for changes made directly).
+- **Rejected: a `Propose` and an `Apply` function per kind of object.** About twenty
+  kinds today and as many again by the end of P1, each needing both kept in step with
+  the direct path. **Rejected: validating only at approval.** The author would learn
+  of a mistake from the approver, days later.

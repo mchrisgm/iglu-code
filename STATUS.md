@@ -8,7 +8,6 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 ## Open pull requests
 
-- Row 3e1: the CA bundle catalogue and a registry's bundle (§9.1).
 - Row 3e2: CA bundles installed in igloos (§9.1, §9.3).
 
 ## Merged pull requests
@@ -175,6 +174,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#177](https://github.com/mchrisgm/iglu-code/pull/177) The agent writes the package files and keeps them current (§9.3).
 - [#179](https://github.com/mchrisgm/iglu-code/pull/179) The package registries pages (§9.1).
 - [#183](https://github.com/mchrisgm/iglu-code/pull/183) The registry profiles pages, with the file preview (§9.2).
+- [#186](https://github.com/mchrisgm/iglu-code/pull/186) The CA bundle catalogue and a registry's bundle (§9.1).
 
 ## P0 order of work
 
@@ -393,7 +393,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 3d | Admin pages for registries and profiles, with the file preview (D-166) | §9.1, §9.2 | in progress |
 | 3d1 | The package registries pages | §9.1 | done (#179) |
 | 3d2 | The registry profiles pages, with the file preview | §9.2 | done (#183) |
-| 3e1 | The CA bundle catalogue and a registry's bundle | §9.1 | in review |
+| 3e1 | The CA bundle catalogue and a registry's bundle | §9.1 | done (#186) |
 | 3e2 | CA bundles installed in igloos, and each tool pointed at them | §9.1, §9.3 | in review |
 | 3e3 | The CA bundles pages, and the bundle on a registry's page | §9.1 | |
 | 3e4 | Test connection | §9.1 | |
@@ -402,7 +402,14 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 4 | Key Vault secrets and personal secrets | §12.10 | |
 | 5 | The credential broker | §10 | |
 | 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) | §8 | |
-| 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | |
+| 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | in progress (D-201) |
+| 7a | A change can run inside a caller's transaction, so it can be tried and rolled back, and applied in one piece | §13.1 | in review |
+| 7b | Change requests: saving proposes, another person approves or rejects, the author withdraws; expiry after 7 days; conflicting requests go stale | §13.1 | |
+| 7c | Emergency changes with retrospective approval, bootstrap mode and its review queue, `REQUIRE_FOUR_EYES=false` | §13.1 | |
+| 7d | Impact analysis: people, groups and igloos affected, features gained and lost | §13.1 | |
+| 7e | The change requests screen with its diff, the reason prompt, banners, the four-eyes warning (D-147) | §13.1, §28 | |
+| 7f | Versions of every applied change, history, diff and roll back; igloos record the policy versions behind their entitlements | §13.2 | |
+| 7g | Access reviews: campaigns, items, the reviewer page, outcomes, reminders and reports | §13.3 | |
 | 8 | Configuration export and import (not config-as-code) | §13.4 | |
 | 9 | Information barriers | §5.9 | |
 | 10 | Pooled team quotas | §5.8 | |
