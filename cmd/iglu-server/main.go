@@ -45,6 +45,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/reminders"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -700,6 +701,7 @@ func run(ctx context.Context) error {
 		EgressSets:     egress.NewSets(pool),
 		Registries:     packages.NewRegistries(pool),
 		CABundles:      packages.NewCABundles(pool),
+		SecretsCatalog: secrets.NewCatalog(pool),
 		Profiles:       packages.NewProfiles(pool),
 		Overrides:      overrides.New(pool),
 		AccessRequests: requests,
