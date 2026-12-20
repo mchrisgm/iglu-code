@@ -4137,6 +4137,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/igloos/{igloo}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A folder of a quarantined igloo's home, for the read-only viewer.
+         * @description Needs `forensics.export` and a recent sign-in. Read through the igloo's
+         *     agent, so the igloo must be running; 409 `not_quarantined` or
+         *     `unreachable`. Symbolic links are listed, never followed. At most 2,000
+         *     entries.
+         */
+        get: operations["listIglooFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/igloos/{igloo}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The start of one file of a quarantined igloo's home, read only.
+         * @description Needs `forensics.export` and a recent sign-in. The first 128 KiB as
+         *     text, or only that the file is binary: the viewer shows files, it never
+         *     hands them over. Each file opened is audited as `igloo.file_view`.
+         */
+        get: operations["readIglooFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/igloos/{igloo}/quota-exclusion": {
         parameters: {
             query?: never;
@@ -6303,6 +6348,29 @@ export interface components {
                 what: string;
                 why: string;
             }[];
+        };
+        IglooFolder: {
+            path: string;
+            truncated: boolean;
+            entries: {
+                name: string;
+                /** @description dir, file, link (never followed) or other. */
+                kind: string;
+                /** Format: int64 */
+                size: number;
+                /** Format: date-time */
+                modified: string;
+            }[];
+        };
+        IglooFile: {
+            path: string;
+            /** Format: int64 */
+            size: number;
+            /** Format: date-time */
+            modified: string;
+            binary: boolean;
+            truncated: boolean;
+            text: string;
         };
         ReasonBody: {
             reason: string;
@@ -13011,6 +13079,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ForensicBundle"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listIglooFiles: {
+        parameters: {
+            query?: {
+                /** @description Relative to the dev user's home; empty for the home itself. */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The folder. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooFolder"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    readIglooFile: {
+        parameters: {
+            query?: {
+                /** @description Relative to the dev user's home; empty for the home itself. */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooFile"];
                 };
             };
             400: components["responses"]["Error"];

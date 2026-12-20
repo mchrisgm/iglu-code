@@ -80,6 +80,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /stats/stream", s.statsStream)
 	mux.HandleFunc("GET /ps", s.ps)
 	mux.HandleFunc("POST /rotate", s.rotate)
+	mux.HandleFunc("GET /files", s.files)
+	mux.HandleFunc("GET /file", s.file)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.control.RLock()
 		hash := s.ControlHash

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { ApiError, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Checkbox, StatusBadge, TextField } from '../components'
+import { FileViewer } from './FileViewer'
 import { PersonPicker } from './PersonPicker'
 
 export type Quarantined = components['schemas']['QuarantinedIgloo']
@@ -46,6 +47,7 @@ function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quaranti
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [viewing, setViewing] = useState(false)
   const open = (d: Doing) => {
     setDoing(d)
     setReason('')
@@ -136,6 +138,11 @@ function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quaranti
             </Button>
           )}
           {forensics && (
+            <Button variant="ghost" onClick={() => setViewing(true)} data-tour="ops-view-files">
+              Files
+            </Button>
+          )}
+          {forensics && (
             <Button variant="ghost" onClick={() => open('export')} data-tour="ops-forensic-export">
               Forensic bundle
             </Button>
@@ -162,6 +169,7 @@ function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quaranti
           )}
         </div>
       )}
+      {viewing && <FileViewer igloo={q.igloo_id} name={q.name} onClose={() => setViewing(false)} />}
     </li>
   )
 }

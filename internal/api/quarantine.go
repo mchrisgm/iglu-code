@@ -5,10 +5,12 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/forensics"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
@@ -323,4 +325,100 @@ func (s *Server) ExportForensicBundle(ctx context.Context, request ExportForensi
 		}{m.What, m.Why})
 	}
 	return out, nil
+}
+
+// viewable is the quarantined igloo the read-only viewer may read, or the
+// refusal that says why not, with its status.
+func (s *Server) viewable(ctx context.Context, id string) (igloos.Igloo, *Error, int, error) {
+	ig, err := s.igloos.Get(ctx, id)
+	if errors.Is(err, igloos.ErrNotFound) {
+		return ig, &Error{Error: "not_found", Message: "There is no igloo with that id."}, 404, nil
+	}
+	if err != nil {
+		return ig, nil, 0, err
+	}
+	if ig.Status != "quarantined" {
+		return ig, &Error{Error: "not_quarantined", Message: "The file viewer is for quarantined igloos."}, 409, nil
+	}
+	return ig, nil, 0, nil
+}
+
+// viewerProblem maps an agent's refusal or silence.
+func viewerProblem(err error) (*Error, int) {
+	if refused, ok := errors.AsType[*agentapi.Refused](err); ok {
+		if refused.Status == 404 {
+			return &Error{Error: "not_found", Message: "There is no such file or folder."}, 404
+		}
+		return &Error{Error: "invalid", Message: "That path can't be read: " + refused.Message + "."}, 400
+	}
+	// shortcut: the viewer reads through the agent, so a quarantine that stopped the
+	// igloo has no viewer; its files are in the forensic save points (a host-side reader would lift this).
+	return &Error{Error: "unreachable", Message: "The igloo's agent did not answer. A stopped igloo can't be viewed; its forensic save points hold its files."}, 409
+}
+
+func pathOf(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// ListIglooFiles lists a folder of a quarantined igloo (spec §15.2).
+func (s *Server) ListIglooFiles(ctx context.Context, request ListIglooFilesRequestObject) (ListIglooFilesResponseObject, error) {
+	if s.igloos == nil {
+		return nil, errNoIgloos
+	}
+	ig, problem, status, err := s.viewable(ctx, request.Igloo.String())
+	if err != nil {
+		return nil, err
+	}
+	if problem == nil {
+		l, err := s.igloos.ViewFiles(ctx, ig, pathOf(request.Params.Path))
+		if err == nil {
+			out := ListIglooFiles200JSONResponse{Path: l.Path, Truncated: l.Truncated, Entries: make([]struct {
+				Kind     string    `json:"kind"`
+				Modified time.Time `json:"modified"`
+				Name     string    `json:"name"`
+				Size     int64     `json:"size"`
+			}, len(l.Entries))}
+			for i, e := range l.Entries {
+				out.Entries[i].Kind, out.Entries[i].Modified, out.Entries[i].Name, out.Entries[i].Size = e.Kind, e.Modified, e.Name, e.Size
+			}
+			return out, nil
+		}
+		problem, status = viewerProblem(err)
+	}
+	switch status {
+	case 404:
+		return ListIglooFiles404JSONResponse(*problem), nil
+	case 400:
+		return ListIglooFiles400JSONResponse{ErrorJSONResponse(*problem)}, nil
+	}
+	return ListIglooFiles409JSONResponse(*problem), nil
+}
+
+// ReadIglooFile reads the start of one file of a quarantined igloo and
+// records igloo.file_view (spec §15.2).
+func (s *Server) ReadIglooFile(ctx context.Context, request ReadIglooFileRequestObject) (ReadIglooFileResponseObject, error) {
+	if s.igloos == nil {
+		return nil, errNoIgloos
+	}
+	ig, problem, status, err := s.viewable(ctx, request.Igloo.String())
+	if err != nil {
+		return nil, err
+	}
+	if problem == nil {
+		f, err := s.igloos.ViewFile(ctx, ig, pathOf(request.Params.Path), s.adminEvent(ctx))
+		if err == nil {
+			return ReadIglooFile200JSONResponse(IglooFile{Path: f.Path, Size: f.Size, Modified: f.Modified, Binary: f.Binary, Truncated: f.Truncated, Text: f.Text}), nil
+		}
+		problem, status = viewerProblem(err)
+	}
+	switch status {
+	case 404:
+		return ReadIglooFile404JSONResponse(*problem), nil
+	case 400:
+		return ReadIglooFile400JSONResponse{ErrorJSONResponse(*problem)}, nil
+	}
+	return ReadIglooFile409JSONResponse(*problem), nil
 }

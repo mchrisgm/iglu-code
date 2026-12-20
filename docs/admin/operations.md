@@ -94,6 +94,13 @@ and appears only once the legal hold is gone: **Remove legal hold** always waits
 second admin's approval, even when change approval is off, and can't be an emergency
 change.
 
+**Files** (`forensics.export`) opens a read-only viewer of the igloo's home folder,
+read through its agent. Folders list up to 2,000 entries; symbolic links are shown and
+never followed; a file shows its first 128 KB as text, or only that it is binary. Nothing
+can be downloaded or changed, and each file opened is audited as `igloo.file_view`. The
+igloo must be running: if the quarantine stopped it, its files are in the forensic save
+points.
+
 **Forensic bundle** (`forensics.export`, with a reason) writes a tar on the Iglu host in
 `IGLU_FORENSIC_EXPORT_PATH`, never to the browser. It holds `manifest.json` (the SHA-256
 of every file, the exporter, the reason and the signing key), `manifest.sig` (its
@@ -106,7 +113,7 @@ it). The manifest's `not_included` names what the spec lists that this Iglu cann
 yet: command events, alerts and job logs. To check a bundle, verify `manifest.sig`
 against `public_key` and compare each file's SHA-256 with the manifest.
 
-The API is `POST /api/admin/igloos/{id}/forensic-export`, `GET /api/admin/quarantine`, `POST /api/admin/igloos/{id}/quarantine`,
+The API is `GET /api/admin/igloos/{id}/files?path=`, `GET /api/admin/igloos/{id}/file?path=`, `POST /api/admin/igloos/{id}/forensic-export`, `GET /api/admin/quarantine`, `POST /api/admin/igloos/{id}/quarantine`,
 `POST /api/admin/users/{id}/quarantine`, `POST /api/admin/igloos/{id}/release`,
 `POST /api/admin/igloos/{id}/destroy`, `PUT /api/admin/igloos/{id}/quota-exclusion` and
 `PUT`/`DELETE /api/admin/igloos/{id}/legal-hold`.

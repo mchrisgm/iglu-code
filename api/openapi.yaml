@@ -7022,6 +7022,85 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/igloos/{igloo}/files:
+    get:
+      operationId: listIglooFiles
+      summary: A folder of a quarantined igloo's home, for the read-only viewer.
+      description: |
+        Needs `forensics.export` and a recent sign-in. Read through the igloo's
+        agent, so the igloo must be running; 409 `not_quarantined` or
+        `unreachable`. Symbolic links are listed, never followed. At most 2,000
+        entries.
+      tags: [admin]
+      parameters:
+        - name: igloo
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: path
+          in: query
+          description: Relative to the dev user's home; empty for the home itself.
+          schema:
+            type: string
+            maxLength: 4096
+      responses:
+        "200":
+          description: The folder.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooFolder"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/igloos/{igloo}/file:
+    get:
+      operationId: readIglooFile
+      summary: The start of one file of a quarantined igloo's home, read only.
+      description: |
+        Needs `forensics.export` and a recent sign-in. The first 128 KiB as
+        text, or only that the file is binary: the viewer shows files, it never
+        hands them over. Each file opened is audited as `igloo.file_view`.
+      tags: [admin]
+      parameters:
+        - name: igloo
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: path
+          in: query
+          description: Relative to the dev user's home; empty for the home itself.
+          schema:
+            type: string
+            maxLength: 4096
+      responses:
+        "200":
+          description: The file.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooFile"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/{igloo}/quota-exclusion:
     put:
       operationId: setQuotaExclusion
@@ -10794,6 +10873,49 @@ components:
                 type: string
               why:
                 type: string
+    IglooFolder:
+      type: object
+      required: [path, entries, truncated]
+      properties:
+        path:
+          type: string
+        truncated:
+          type: boolean
+        entries:
+          type: array
+          items:
+            type: object
+            required: [name, kind, size, modified]
+            properties:
+              name:
+                type: string
+              kind:
+                description: dir, file, link (never followed) or other.
+                type: string
+              size:
+                type: integer
+                format: int64
+              modified:
+                type: string
+                format: date-time
+    IglooFile:
+      type: object
+      required: [path, size, modified, binary, truncated, text]
+      properties:
+        path:
+          type: string
+        size:
+          type: integer
+          format: int64
+        modified:
+          type: string
+          format: date-time
+        binary:
+          type: boolean
+        truncated:
+          type: boolean
+        text:
+          type: string
     ReasonBody:
       type: object
       required: [reason]

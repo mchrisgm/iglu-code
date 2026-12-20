@@ -3307,6 +3307,29 @@ type IglooChoices struct {
 	Templates []TemplateChoice `json:"templates"`
 }
 
+// IglooFile defines model for IglooFile.
+type IglooFile struct {
+	Binary    bool      `json:"binary"`
+	Modified  time.Time `json:"modified"`
+	Path      string    `json:"path"`
+	Size      int64     `json:"size"`
+	Text      string    `json:"text"`
+	Truncated bool      `json:"truncated"`
+}
+
+// IglooFolder defines model for IglooFolder.
+type IglooFolder struct {
+	Entries []struct {
+		// Kind dir, file, link (never followed) or other.
+		Kind     string    `json:"kind"`
+		Modified time.Time `json:"modified"`
+		Name     string    `json:"name"`
+		Size     int64     `json:"size"`
+	} `json:"entries"`
+	Path      string `json:"path"`
+	Truncated bool   `json:"truncated"`
+}
+
 // IglooGraphs defines model for IglooGraphs.
 type IglooGraphs struct {
 	Points []GraphPoint `json:"points"`
@@ -5262,6 +5285,18 @@ type DestroyIglooJSONBody struct {
 	Reason  string `json:"reason"`
 }
 
+// ReadIglooFileParams defines parameters for ReadIglooFile.
+type ReadIglooFileParams struct {
+	// Path Relative to the dev user's home; empty for the home itself.
+	Path *string `form:"path,omitempty" json:"path,omitempty"`
+}
+
+// ListIglooFilesParams defines parameters for ListIglooFiles.
+type ListIglooFilesParams struct {
+	// Path Relative to the dev user's home; empty for the home itself.
+	Path *string `form:"path,omitempty" json:"path,omitempty"`
+}
+
 // RemoveLegalHoldParams defines parameters for RemoveLegalHold.
 type RemoveLegalHoldParams struct {
 	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
@@ -6625,6 +6660,12 @@ type ServerInterface interface {
 	// DestroyIgloo Delete a quarantined igloo whose legal hold was removed.
 	// (POST /api/admin/igloos/{igloo}/destroy)
 	DestroyIgloo(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID)
+	// ReadIglooFile The start of one file of a quarantined igloo's home, read only.
+	// (GET /api/admin/igloos/{igloo}/file)
+	ReadIglooFile(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID, params ReadIglooFileParams)
+	// ListIglooFiles A folder of a quarantined igloo's home, for the read-only viewer.
+	// (GET /api/admin/igloos/{igloo}/files)
+	ListIglooFiles(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID, params ListIglooFilesParams)
 	// ExportForensicBundle Write a quarantined igloo's forensic bundle on the Iglu host.
 	// (POST /api/admin/igloos/{igloo}/forensic-export)
 	ExportForensicBundle(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID)
@@ -9773,6 +9814,90 @@ func (siw *ServerInterfaceWrapper) DestroyIgloo(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DestroyIgloo(w, r, igloo)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReadIglooFile operation middleware
+func (siw *ServerInterfaceWrapper) ReadIglooFile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "igloo" -------------
+	var igloo openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "igloo", r.PathValue("igloo"), &igloo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReadIglooFileParams
+
+	// ------------- Optional query parameter "path" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "path", r.URL.Query(), &params.Path, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReadIglooFile(w, r, igloo, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListIglooFiles operation middleware
+func (siw *ServerInterfaceWrapper) ListIglooFiles(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "igloo" -------------
+	var igloo openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "igloo", r.PathValue("igloo"), &igloo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "igloo", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListIglooFilesParams
+
+	// ------------- Optional query parameter "path" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "path", r.URL.Query(), &params.Path, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIglooFiles(w, r, igloo, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15167,6 +15292,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{igloo}/release", wrapper.ReleaseIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{igloo}/destroy", wrapper.DestroyIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{igloo}/forensic-export", wrapper.ExportForensicBundle)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{igloo}/files", wrapper.ListIglooFiles)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{igloo}/file", wrapper.ReadIglooFile)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/igloos/{igloo}/quota-exclusion", wrapper.SetQuotaExclusion)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/igloos/{igloo}/legal-hold", wrapper.RemoveLegalHold)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/igloos/{igloo}/legal-hold", wrapper.SetLegalHold)
@@ -20479,6 +20606,192 @@ func (response DestroyIgloo404JSONResponse) VisitDestroyIglooResponse(w http.Res
 type DestroyIgloo409JSONResponse Error
 
 func (response DestroyIgloo409JSONResponse) VisitDestroyIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadIglooFileRequestObject struct {
+	Igloo  openapi_types.UUID `json:"igloo"`
+	Params ReadIglooFileParams
+}
+
+type ReadIglooFileResponseObject interface {
+	VisitReadIglooFileResponse(w http.ResponseWriter) error
+}
+
+type ReadIglooFile200JSONResponse IglooFile
+
+func (response ReadIglooFile200JSONResponse) VisitReadIglooFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadIglooFile400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ReadIglooFile400JSONResponse) VisitReadIglooFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadIglooFile401JSONResponse Error
+
+func (response ReadIglooFile401JSONResponse) VisitReadIglooFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadIglooFile403JSONResponse Error
+
+func (response ReadIglooFile403JSONResponse) VisitReadIglooFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadIglooFile404JSONResponse Error
+
+func (response ReadIglooFile404JSONResponse) VisitReadIglooFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReadIglooFile409JSONResponse Error
+
+func (response ReadIglooFile409JSONResponse) VisitReadIglooFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooFilesRequestObject struct {
+	Igloo  openapi_types.UUID `json:"igloo"`
+	Params ListIglooFilesParams
+}
+
+type ListIglooFilesResponseObject interface {
+	VisitListIglooFilesResponse(w http.ResponseWriter) error
+}
+
+type ListIglooFiles200JSONResponse IglooFolder
+
+func (response ListIglooFiles200JSONResponse) VisitListIglooFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooFiles400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListIglooFiles400JSONResponse) VisitListIglooFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooFiles401JSONResponse Error
+
+func (response ListIglooFiles401JSONResponse) VisitListIglooFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooFiles403JSONResponse Error
+
+func (response ListIglooFiles403JSONResponse) VisitListIglooFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooFiles404JSONResponse Error
+
+func (response ListIglooFiles404JSONResponse) VisitListIglooFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooFiles409JSONResponse Error
+
+func (response ListIglooFiles409JSONResponse) VisitListIglooFilesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -31252,6 +31565,12 @@ type StrictServerInterface interface {
 	// DestroyIgloo Delete a quarantined igloo whose legal hold was removed.
 	// (POST /api/admin/igloos/{igloo}/destroy)
 	DestroyIgloo(ctx context.Context, request DestroyIglooRequestObject) (DestroyIglooResponseObject, error)
+	// ReadIglooFile The start of one file of a quarantined igloo's home, read only.
+	// (GET /api/admin/igloos/{igloo}/file)
+	ReadIglooFile(ctx context.Context, request ReadIglooFileRequestObject) (ReadIglooFileResponseObject, error)
+	// ListIglooFiles A folder of a quarantined igloo's home, for the read-only viewer.
+	// (GET /api/admin/igloos/{igloo}/files)
+	ListIglooFiles(ctx context.Context, request ListIglooFilesRequestObject) (ListIglooFilesResponseObject, error)
 	// ExportForensicBundle Write a quarantined igloo's forensic bundle on the Iglu host.
 	// (POST /api/admin/igloos/{igloo}/forensic-export)
 	ExportForensicBundle(ctx context.Context, request ExportForensicBundleRequestObject) (ExportForensicBundleResponseObject, error)
@@ -33632,6 +33951,60 @@ func (sh *strictHandler) DestroyIgloo(w http.ResponseWriter, r *http.Request, ig
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DestroyIglooResponseObject); ok {
 		if err := validResponse.VisitDestroyIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReadIglooFile operation middleware
+func (sh *strictHandler) ReadIglooFile(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID, params ReadIglooFileParams) {
+	var request ReadIglooFileRequestObject
+
+	request.Igloo = igloo
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReadIglooFile(ctx, request.(ReadIglooFileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReadIglooFile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReadIglooFileResponseObject); ok {
+		if err := validResponse.VisitReadIglooFileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListIglooFiles operation middleware
+func (sh *strictHandler) ListIglooFiles(w http.ResponseWriter, r *http.Request, igloo openapi_types.UUID, params ListIglooFilesParams) {
+	var request ListIglooFilesRequestObject
+
+	request.Igloo = igloo
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIglooFiles(ctx, request.(ListIglooFilesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIglooFiles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIglooFilesResponseObject); ok {
+		if err := validResponse.VisitListIglooFilesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

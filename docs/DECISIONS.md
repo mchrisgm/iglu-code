@@ -5789,3 +5789,21 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **Synchronous.** The bundle is a few database reads and one Proxmox call, so the
   answer waits for the file and returns its path, size and SHA-256, which also go in
   the audit event.
+
+## D-329: security's read-only file viewer (§15.2)
+
+- **Through the agent, confined by `os.Root`.** The agent's `GET /files` and `GET /file`
+  open the dev user's home (the work folder's parent, so dotfiles such as shell history
+  are in reach) as an `os.Root`, which refuses `..`, absolute paths and symbolic links
+  that leave it. Links are listed as links and never followed; only regular files are
+  read.
+- **Shown, never handed over.** A file read returns its first 128 KiB as text when it is
+  UTF-8 without NUL bytes, otherwise only `binary: true`. There is no download: the
+  evidence leaves only as the forensic bundle, on the host. 128 KiB keeps the JSON (at
+  most six bytes per byte) inside the agent client's 1 MiB answer limit.
+- **Who and when.** `forensics.export` (security), quarantined igloos only. Each file
+  opened is audited (`igloo.file_view`, with the path); folder listings are not, as for
+  the share viewer's "per file opened".
+- `shortcut:` a quarantine that stopped the igloo has no viewer (409 `unreachable`); its
+  files are in the forensic save points. A host-side reader of the stopped disk
+  (iglu-hostd) would lift that.

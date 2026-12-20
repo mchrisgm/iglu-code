@@ -36,6 +36,14 @@ type dialled struct {
 	rotations     []agentapi.Credentials
 }
 
+func (d *dialled) Files(context.Context, string) (agentapi.Listing, error) {
+	return agentapi.Listing{}, nil
+}
+
+func (d *dialled) File(context.Context, string) (agentapi.FileContent, error) {
+	return agentapi.FileContent{}, nil
+}
+
 func (d *dialled) Rotate(_ context.Context, creds agentapi.Credentials) error {
 	if d.down {
 		return errors.New("connection refused")

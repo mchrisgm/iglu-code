@@ -31,6 +31,9 @@ type Agent interface {
 	Processes(ctx context.Context) (agentapi.Processes, error)
 	// Rotate gives the agent a new agent token and control token (§12.3).
 	Rotate(ctx context.Context, creds agentapi.Credentials) error
+	// Files and File read the dev user's home for the viewer (§15.2).
+	Files(ctx context.Context, path string) (agentapi.Listing, error)
+	File(ctx context.Context, path string) (agentapi.FileContent, error)
 }
 
 // Dialer reaches the agent at addr, trusting the certificate with the
