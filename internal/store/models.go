@@ -262,6 +262,17 @@ type NotificationReminder struct {
 	SentAt pgtype.Timestamptz
 }
 
+type PackageProfile struct {
+	ID              string
+	Name            string
+	Description     string
+	EntriesJson     []byte
+	ExtraConfigJson []byte
+	Version         int32
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+}
+
 type PackageRegistry struct {
 	ID               string
 	Name             string

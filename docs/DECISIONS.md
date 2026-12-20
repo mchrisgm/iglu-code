@@ -4038,3 +4038,22 @@ with §18 (P2), which is what it serves.
   `catalog.registries.manage` and step-up.
 - **`ca_bundle_name` arrives with 3e**, together with the CA bundle upload it points
   at, as an added column.
+
+## D-164: registry profiles (§9.2)
+
+- **3b splits in two**: 3b1 the profile catalogue and admin API; 3b2 the dialog
+  choice and the profile hosts in the egress allowlist (§9.4).
+- **Entries** are registry ids per package manager, primary first, each checked to
+  exist and to serve that package manager. A registry a profile uses, as an entry or
+  an npm scope, cannot be deleted; a profile a policy or an igloo names cannot either.
+- **Options are an allowlist per package manager**, typed (yes or no, whole number,
+  one line of text, list, npm scopes naming npm registries, conda channels with https
+  addresses). The spec's address-shaped options (`index-url`, `extra-index-url`,
+  `registry`, `channels`, mirror URLs, `GOPROXY`, cargo's source, CRAN `repos`, the
+  extension gallery) come from the entries rather than free text, so every address
+  igloos are pointed at is a checked registry. `trusted-host` comes from the
+  registry's own flag.
+- **apt's signing key** comes with CA bundles in 3e, as an uploaded file, rather
+  than as a free-text option.
+- **Text is one line** (no control characters, up to 500), because it is written
+  into configuration files.

@@ -68,6 +68,8 @@ type Config struct {
 	EgressSets *egress.Sets
 	// Registries reads and changes the package registry catalogue (§9.1).
 	Registries *packages.Registries
+	// Profiles reads and changes registry profiles (§9.2).
+	Profiles *packages.Profiles
 	// Overrides reads and changes user overrides (spec §5.1).
 	Overrides *overrides.Service
 	// AccessRequests keeps access requests and temporary grants (spec §5.5).
@@ -118,6 +120,7 @@ type Server struct {
 	policies       *policies.Service
 	egressSets     *egress.Sets
 	registries     *packages.Registries
+	profiles       *packages.Profiles
 	overrides      *overrides.Service
 	accessRequests *accessrequests.Service
 	entitlements   *entitlements.Service
@@ -153,6 +156,7 @@ func New(cfg Config) *Server {
 		policies:       cfg.Policies,
 		egressSets:     cfg.EgressSets,
 		registries:     cfg.Registries,
+		profiles:       cfg.Profiles,
 		overrides:      cfg.Overrides,
 		accessRequests: cfg.AccessRequests,
 		entitlements:   cfg.Entitlements,

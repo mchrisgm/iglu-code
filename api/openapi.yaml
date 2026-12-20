@@ -2571,6 +2571,160 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/admin/package-profiles:
+    get:
+      operationId: listPackageProfiles
+      summary: List registry profiles.
+      description: |
+        Needs `policies.read` for any part of the organisation, so policy
+        editors can choose them. By name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The registry profiles.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profiles]
+                properties:
+                  profiles:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PackageProfile"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createPackageProfile
+      summary: Create a registry profile.
+      description: |
+        Needs `catalog.registries.manage` and a sign-in from the last few
+        minutes. 422 `invalid` names the field in `details.field`; 409
+        `id_taken` or `name_taken` when another registry profile has the id or the name.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/PackageProfileDraft"
+                - type: object
+                  required: [id]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes; policies and igloos name the profile by it.
+      responses:
+        "201":
+          description: The registry profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PackageProfile"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/package-profiles/{profile}:
+    get:
+      operationId: getPackageProfile
+      summary: One registry profile.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: profile
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The registry profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PackageProfile"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: changePackageProfile
+      summary: Replace a registry profile.
+      description: |
+        Needs `catalog.registries.manage` and a sign-in from the last few
+        minutes.  409 `stale` when it changed since `version` was read;
+        422 `invalid` as for create.
+      tags: [admin]
+      parameters:
+        - name: profile
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/PackageProfileDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The version when it was read.
+      responses:
+        "200":
+          description: The registry profile after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PackageProfile"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deletePackageProfile
+      summary: Delete a registry profile.
+      description: |
+        Needs `catalog.registries.manage` and a sign-in from the last few
+        minutes. 409 `in_use` while a policy or an igloo names it.
+      tags: [admin]
+      parameters:
+        - name: profile
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/package-registries:
     get:
       operationId: listPackageRegistries
@@ -2705,7 +2859,9 @@ paths:
     delete:
       operationId: deletePackageRegistry
       summary: Delete a package registry.
-      description: Needs `catalog.registries.manage` and a sign-in from the last few minutes.
+      description: |
+        Needs `catalog.registries.manage` and a sign-in from the last few
+        minutes. 409 `in_use` while a registry profile uses it.
       tags: [admin]
       parameters:
         - name: registry
@@ -2721,6 +2877,8 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
   /api/admin/egress-sets:
     get:
@@ -5638,6 +5796,59 @@ components:
       type: string
       description: A grant policy adds what people may do; a restrict policy caps it.
       enum: [grant, restrict]
+    PackageProfile:
+      type: object
+      description: The registries each package manager uses, primary first, and its options (spec §9.2).
+      required: [id, name, description, entries, options, version, updated_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        entries:
+          $ref: "#/components/schemas/PackageProfileEntries"
+        options:
+          $ref: "#/components/schemas/PackageProfileOptions"
+        version:
+          type: integer
+        updated_at:
+          type: string
+          format: date-time
+    PackageProfileDraft:
+      type: object
+      required: [name, entries]
+      properties:
+        name:
+          type: string
+          description: 1 to 100 characters, unique whatever the case.
+        description:
+          type: string
+          maxLength: 500
+        entries:
+          $ref: "#/components/schemas/PackageProfileEntries"
+        options:
+          $ref: "#/components/schemas/PackageProfileOptions"
+    PackageProfileEntries:
+      type: object
+      description: Registry ids per package manager (`pip`, `npm`, ...), primary first; each registry serves that package manager.
+      additionalProperties:
+        type: array
+        items:
+          type: string
+    PackageProfileOptions:
+      type: object
+      description: |
+        Options per package manager that has entries. pip: timeout, retries,
+        require_hashes, no_binary, only_binary. npm: strict_ssl, always_auth,
+        audit, fund, ignore_scripts, scopes ({"@scope": npm registry id}). apt:
+        suite, components. conda: channel_alias, default_channels,
+        custom_channels ({"name": https address}). maven and gradle: mirror_of.
+        go: gonosumdb, goprivate, goflags. Text is one line.
+      additionalProperties:
+        type: object
+        additionalProperties: {}
     PackageRegistry:
       type: object
       description: A package source igloos use through registry profiles (spec §9.1).

@@ -103,6 +103,11 @@ var adminOperations = map[string]roles.Permission{
 	"CreatePackageRegistry": "catalog.registries.manage",
 	"ChangePackageRegistry": "catalog.registries.manage",
 	"DeletePackageRegistry": "catalog.registries.manage",
+	"ListPackageProfiles":   "policies.read",
+	"GetPackageProfile":     "policies.read",
+	"CreatePackageProfile":  "catalog.registries.manage",
+	"ChangePackageProfile":  "catalog.registries.manage",
+	"DeletePackageProfile":  "catalog.registries.manage",
 }
 
 // reachLists are the lists that show each caller what their role reaches,
@@ -112,7 +117,8 @@ var adminOperations = map[string]roles.Permission{
 // A policy holds the same values wherever it is attached.
 var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "GetSettingsRegistry": true, "ListGroups": true, "CreateGroup": true,
 	"ListPolicies": true, "GetPolicy": true, "ListEgressSets": true, "GetEgressSet": true,
-	"ListPackageRegistries": true, "GetPackageRegistry": true}
+	"ListPackageRegistries": true, "GetPackageRegistry": true,
+	"ListPackageProfiles": true, "GetPackageProfile": true}
 
 // ownerOperations are what owning a group opens without any role (spec
 // §5.1): seeing the group and the groups below it (false), and managing the

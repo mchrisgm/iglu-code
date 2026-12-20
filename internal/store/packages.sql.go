@@ -9,16 +9,62 @@ import (
 	"context"
 )
 
-const deletePackageRegistry = `-- name: DeletePackageRegistry :execrows
-DELETE FROM package_registries WHERE id = $1
+const deletePackageProfile = `-- name: DeletePackageProfile :execrows
+DELETE FROM package_profiles p WHERE p.id = $1
+  AND NOT EXISTS (SELECT 1 FROM policies po WHERE po.fields->'packages.package_profiles' @> to_jsonb(p.id))
+  AND NOT EXISTS (SELECT 1 FROM igloos i WHERE i.settings_json->'packages.package_profiles' @> to_jsonb(p.id))
 `
 
+// Deletes a profile only while no policy and no igloo names it.
+func (q *Queries) DeletePackageProfile(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePackageProfile, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deletePackageRegistry = `-- name: DeletePackageRegistry :execrows
+DELETE FROM package_registries r WHERE r.id = $1
+  AND NOT EXISTS (SELECT 1 FROM package_profiles p, jsonb_each(p.entries_json) e WHERE e.value @> to_jsonb(r.id))
+  AND NOT EXISTS (SELECT 1 FROM package_profiles p, jsonb_each_text(coalesce(p.extra_config_json->'npm'->'scopes', '{}')) sc
+                  WHERE sc.value = r.id)
+`
+
+// Deletes a registry only while no profile uses it, as an entry or an npm scope.
 func (q *Queries) DeletePackageRegistry(ctx context.Context, id string) (int64, error) {
 	result, err := q.db.Exec(ctx, deletePackageRegistry, id)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const insertPackageProfile = `-- name: InsertPackageProfile :one
+INSERT INTO package_profiles (id, name, description, entries_json, extra_config_json)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id
+`
+
+type InsertPackageProfileParams struct {
+	ID              string
+	Name            string
+	Description     string
+	EntriesJson     []byte
+	ExtraConfigJson []byte
+}
+
+func (q *Queries) InsertPackageProfile(ctx context.Context, arg InsertPackageProfileParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertPackageProfile,
+		arg.ID,
+		arg.Name,
+		arg.Description,
+		arg.EntriesJson,
+		arg.ExtraConfigJson,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertPackageRegistry = `-- name: InsertPackageRegistry :one
@@ -56,6 +102,59 @@ func (q *Queries) InsertPackageRegistry(ctx context.Context, arg InsertPackageRe
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const packageProfile = `-- name: PackageProfile :one
+SELECT id, name, description, entries_json, extra_config_json, version, created_at, updated_at FROM package_profiles WHERE id = $1
+`
+
+func (q *Queries) PackageProfile(ctx context.Context, id string) (PackageProfile, error) {
+	row := q.db.QueryRow(ctx, packageProfile, id)
+	var i PackageProfile
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.EntriesJson,
+		&i.ExtraConfigJson,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const packageProfiles = `-- name: PackageProfiles :many
+SELECT id, name, description, entries_json, extra_config_json, version, created_at, updated_at FROM package_profiles ORDER BY lower(name)
+`
+
+func (q *Queries) PackageProfiles(ctx context.Context) ([]PackageProfile, error) {
+	rows, err := q.db.Query(ctx, packageProfiles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PackageProfile
+	for rows.Next() {
+		var i PackageProfile
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.EntriesJson,
+			&i.ExtraConfigJson,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const packageRegistries = `-- name: PackageRegistries :many
@@ -119,6 +218,37 @@ func (q *Queries) PackageRegistry(ctx context.Context, id string) (PackageRegist
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const updatePackageProfile = `-- name: UpdatePackageProfile :one
+UPDATE package_profiles SET name = $1, description = $2, entries_json = $3,
+    extra_config_json = $4, version = version + 1, updated_at = now()
+WHERE id = $5 AND version = $6
+RETURNING id
+`
+
+type UpdatePackageProfileParams struct {
+	Name            string
+	Description     string
+	EntriesJson     []byte
+	ExtraConfigJson []byte
+	ID              string
+	Version         int32
+}
+
+// Changes a profile only at the version the caller read.
+func (q *Queries) UpdatePackageProfile(ctx context.Context, arg UpdatePackageProfileParams) (string, error) {
+	row := q.db.QueryRow(ctx, updatePackageProfile,
+		arg.Name,
+		arg.Description,
+		arg.EntriesJson,
+		arg.ExtraConfigJson,
+		arg.ID,
+		arg.Version,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const updatePackageRegistry = `-- name: UpdatePackageRegistry :one

@@ -1539,6 +1539,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/package-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List registry profiles.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can choose them. By name.
+         */
+        get: operations["listPackageProfiles"];
+        put?: never;
+        /**
+         * Create a registry profile.
+         * @description Needs `catalog.registries.manage` and a sign-in from the last few
+         *     minutes. 422 `invalid` names the field in `details.field`; 409
+         *     `id_taken` or `name_taken` when another registry profile has the id or the name.
+         */
+        post: operations["createPackageProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/package-profiles/{profile}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One registry profile.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getPackageProfile"];
+        /**
+         * Replace a registry profile.
+         * @description Needs `catalog.registries.manage` and a sign-in from the last few
+         *     minutes.  409 `stale` when it changed since `version` was read;
+         *     422 `invalid` as for create.
+         */
+        put: operations["changePackageProfile"];
+        post?: never;
+        /**
+         * Delete a registry profile.
+         * @description Needs `catalog.registries.manage` and a sign-in from the last few
+         *     minutes. 409 `in_use` while a policy or an igloo names it.
+         */
+        delete: operations["deletePackageProfile"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/package-registries": {
         parameters: {
             query?: never;
@@ -1589,7 +1647,8 @@ export interface paths {
         post?: never;
         /**
          * Delete a package registry.
-         * @description Needs `catalog.registries.manage` and a sign-in from the last few minutes.
+         * @description Needs `catalog.registries.manage` and a sign-in from the last few
+         *     minutes. 409 `in_use` while a registry profile uses it.
          */
         delete: operations["deletePackageRegistry"];
         options?: never;
@@ -3289,6 +3348,41 @@ export interface components {
          * @enum {string}
          */
         PolicyKind: "grant" | "restrict";
+        /** @description The registries each package manager uses, primary first, and its options (spec §9.2). */
+        PackageProfile: {
+            id: string;
+            name: string;
+            description: string;
+            entries: components["schemas"]["PackageProfileEntries"];
+            options: components["schemas"]["PackageProfileOptions"];
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PackageProfileDraft: {
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            description?: string;
+            entries: components["schemas"]["PackageProfileEntries"];
+            options?: components["schemas"]["PackageProfileOptions"];
+        };
+        /** @description Registry ids per package manager (`pip`, `npm`, ...), primary first; each registry serves that package manager. */
+        PackageProfileEntries: {
+            [key: string]: string[];
+        };
+        /**
+         * @description Options per package manager that has entries. pip: timeout, retries,
+         *     require_hashes, no_binary, only_binary. npm: strict_ssl, always_auth,
+         *     audit, fund, ignore_scripts, scopes ({"@scope": npm registry id}). apt:
+         *     suite, components. conda: channel_alias, default_channels,
+         *     custom_channels ({"name": https address}). maven and gradle: mirror_of.
+         *     go: gonosumdb, goprivate, goflags. Text is one line.
+         */
+        PackageProfileOptions: {
+            [key: string]: {
+                [key: string]: unknown;
+            };
+        };
         /** @description A package source igloos use through registry profiles (spec §9.1). */
         PackageRegistry: {
             id: string;
@@ -5617,6 +5711,144 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    listPackageProfiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The registry profiles. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        profiles: components["schemas"]["PackageProfile"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createPackageProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackageProfileDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes; policies and igloos name the profile by it. */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The registry profile. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageProfile"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getPackageProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The registry profile. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageProfile"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changePackageProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackageProfileDraft"] & {
+                    /** @description The version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The registry profile after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageProfile"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deletePackageProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
     listPackageRegistries: {
         parameters: {
             query?: never;
@@ -5752,6 +5984,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listEgressSets: {
