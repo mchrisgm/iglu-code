@@ -8,13 +8,16 @@ import (
 	"net/netip"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 )
 
 // dialled records how Iglu reached the agent.
@@ -29,6 +32,7 @@ type dialled struct {
 	cloneErr      error
 	repos         []agentapi.RepoStatus
 	drift         []string
+	secrets       []agentapi.Secrets
 }
 
 func (d *dialled) Sync(context.Context) error {
@@ -42,6 +46,11 @@ func (d *dialled) Sync(context.Context) error {
 func (d *dialled) ApplyConfig(_ context.Context, cfg agentapi.Config) (agentapi.Applied, error) {
 	d.applied = append(d.applied, cfg)
 	return agentapi.Applied{}, nil
+}
+
+func (d *dialled) ApplySecrets(_ context.Context, s agentapi.Secrets) error {
+	d.secrets = append(d.secrets, s)
+	return nil
 }
 
 func (d *dialled) dial(addr netip.AddrPort, pin, control string) Agent {
@@ -106,7 +115,7 @@ func TestAnEnrolledIglooIsConfiguredSnapshottedAndRunning(t *testing.T) {
 	for _, e := range f.events(t, id, "provision.step") {
 		steps = append(steps, e["step"])
 	}
-	if !slices.Equal(steps[len(steps)-3:], []any{"agent", "settings", "snapshot"}) {
+	if !slices.Equal(steps[len(steps)-4:], []any{"agent", "settings", "secrets", "snapshot"}) {
 		t.Errorf("steps %v", steps)
 	}
 	if took, err := p.Next(ctx); err != nil || took {
@@ -239,5 +248,55 @@ func TestAgentConfigCarriesTheProfilesFiles(t *testing.T) {
 	}
 	if cfg, err = f.agentConfig(ctx, pgtype.UUID{}, []byte(`{"packages.package_profiles": ["ds"]}`)); err != nil || ConfigHash(cfg) == before {
 		t.Errorf("a changed profile kept the hash: %v", err)
+	}
+}
+
+func TestSecretsAreFetchedAuditedByNameAndDelivered(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	catalog := secrets.NewCatalog(f.pool)
+	for _, e := range []struct{ id, vault, env string }{{"market-data", "market-data-api-key", "MARKET_DATA_KEY"}, {"trades-prod", "trades-prod-password", "TRADES_PASSWORD"}, {"rotated-out", "rotated-out", "ROTATED_OUT"}} {
+		if _, err := catalog.Create(ctx, e.id, secrets.Draft{Name: e.id, VaultName: e.vault, EnvVar: e.env}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.Secrets = &secrets.Delivery{Catalog: catalog, Vault: secrets.Fake{"market-data-api-key": "md-value", "trades-prod-password": "tp-value"}}
+	f.Entitlements = ents{"secrets.secret_names": `["market-*", "rotated-out"]`}
+	d := &dialled{}
+	id, _, p := f.enrolled(t, d)
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"secrets.secret_names": ["market-data", "trades-prod", "rotated-out"]}' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if took, err := p.Next(ctx); err != nil || !took {
+		t.Fatalf("Next = %v, %v", took, err)
+	}
+	if status, reason := f.statusOf(t, id); status != "running" {
+		t.Fatalf("status %s (%s)", status, reason)
+	}
+	// trades-prod is chosen but not entitled; rotated-out is gone from the vault.
+	if len(d.secrets) != 1 || !slices.Equal(d.secrets[0].Secrets, []agentapi.Secret{{Name: "MARKET_DATA_KEY", Value: "md-value"}}) {
+		t.Fatalf("delivered %+v", d.secrets)
+	}
+	var fetches, details string
+	if err := f.pool.QueryRow(ctx, `SELECT string_agg(outcome, ',' ORDER BY id), string_agg(details_json::text, ' ') FROM audit_events WHERE action = 'secret.fetch'`).Scan(&fetches, &details); err != nil {
+		t.Fatal(err)
+	}
+	if fetches != "success,failure" || strings.Contains(details, "md-value") || !strings.Contains(details, "market-data-api-key") {
+		t.Errorf("audited %s: %s", fetches, details)
+	}
+
+	// Rotated in the vault, the new value goes at the next start.
+	f.Secrets.Vault = secrets.Fake{"market-data-api-key": "md-rotated"}
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+	if _, err := f.Stop(ctx, id.String(), by); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if _, err := f.Start(ctx, id.String(), by); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if len(d.secrets) != 2 || !slices.Equal(d.secrets[1].Secrets, []agentapi.Secret{{Name: "MARKET_DATA_KEY", Value: "md-rotated"}}) {
+		t.Errorf("after the start %+v", d.secrets)
 	}
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -52,7 +53,6 @@ var (
 	errNotFound = &Problem{Code: "not_found", Message: "There is no secret with that id in the catalogue."}
 	slug        = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$`)
 	vaultName   = regexp.MustCompile(`^[0-9A-Za-z-]{1,127}$`)
-	envVar      = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
 	// reserved are variables a login shell, the loader, the proxy or the
 	// package files already set: a secret under one would break the igloo.
 	reserved = []string{"HOME", "PATH", "USER", "LOGNAME", "SHELL", "PWD", "OLDPWD", "TERM", "LANG", "TZ", "TMPDIR", "HOSTNAME",
@@ -159,7 +159,7 @@ func check(d Draft) (store.InsertCatalogSecretParams, error) {
 		return p, invalid("description", "Keep the description to 2,000 characters.")
 	case !vaultName.MatchString(p.KeyvaultSecretName):
 		return p, invalid("keyvault_secret_name", "A Key Vault secret name is 1 to 127 letters, digits and dashes.")
-	case !envVar.MatchString(p.EnvVarName):
+	case !agentapi.SecretName.MatchString(p.EnvVarName):
 		return p, invalid("env_var", "The variable is 2 to 64 capital letters, digits and underscores, starting with a letter, such as MARKET_DATA_KEY.")
 	case slices.Contains(reserved, p.EnvVarName) || slices.ContainsFunc(reservedPrefixes, func(pre string) bool { return strings.HasPrefix(p.EnvVarName, pre) }):
 		return p, invalid("env_var", fmt.Sprintf("%s is set by the igloo itself. Choose another name.", p.EnvVarName))

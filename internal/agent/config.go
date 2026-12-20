@@ -45,6 +45,9 @@ type Files struct {
 	// Immutable sets or clears a file's immutable flag; nil, or failing
 	// where the file system or the container does not allow it, is fine.
 	Immutable func(f *os.File, on bool) error
+	// Tmpfs refuses a folder that is not in memory; the secrets file is
+	// written only where it passes.
+	Tmpfs func(dir string) error
 }
 
 // DefaultFiles are the paths in an Iglu template (docs/admin/proxmox.md).
@@ -53,7 +56,7 @@ func DefaultFiles(restart func(string) error) Files {
 		CodeServerConfig: "/etc/iglu/code-server.yaml", CodeServerUnit: "code-server.service",
 		Sudoers: "/etc/sudoers.d/iglu-dev", Restart: restart,
 		ProxyEnv: "/etc/iglu/proxy.env", AptProxy: "/etc/apt/apt.conf.d/80iglu-proxy",
-		Root: "/", Home: "/home/dev", Immutable: immutable,
+		Root: "/", Home: "/home/dev", Immutable: immutable, Tmpfs: onTmpfs,
 		UpdateCAs: func() error {
 			out, err := exec.Command("update-ca-certificates", "--fresh").CombinedOutput()
 			if err != nil {

@@ -166,6 +166,13 @@ they change. So the template also needs:
 - `ca-certificates`, and `ca-certificates-java` where Java is installed, because the
   agent installs registries' CA bundles with `update-ca-certificates --fresh`.
 
+For secrets (see [Secrets](secrets.md#how-secrets-reach-igloos)) the template needs:
+
+- `/run` on tmpfs, as Ubuntu has it;
+- `/etc/profile.d/iglu-secrets.sh` with `[ -r /run/iglu/secrets.env ] && . /run/iglu/secrets.env`,
+  for login shells, and the same line at the end of `/etc/bash.bashrc`, so
+  code-server's terminals (interactive shells that are not login shells) read it too.
+
 When public registries are blocked and a profile gives apt a registry, the agent moves
 Debian's own `/etc/apt/sources.list` and `/etc/apt/sources.list.d/debian.sources` to
 `/etc/iglu/apt-defaults-off/`, and moves them back when that no longer holds.

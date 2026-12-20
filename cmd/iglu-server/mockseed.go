@@ -13,6 +13,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 )
 
 // mockGroup is a seed group of spec §30: its parent and its policies.
@@ -63,6 +64,20 @@ var mockPolicies = []struct {
 		"features.file_download": "off", "ai.ai_providers": []string{}}},
 }
 
+// mockVault is mock mode's Key Vault (spec §30), holding the values of the
+// seed catalogue below. Not secrets: they are published here.
+var mockVault = secrets.Fake{"market-data-api-key": "mock-market-data-key", "market-news-api-key": "mock-market-news-key", "trades-uat-password": "mock-trades-uat"}
+
+// mockCatalogue is the seed secrets catalogue.
+var mockCatalogue = []struct {
+	id string
+	d  secrets.Draft
+}{
+	{"market-data", secrets.Draft{Name: "Market data API key", Description: "The vendor feed's key for prices and reference data.", VaultName: "market-data-api-key", EnvVar: "MARKET_DATA_KEY", Classification: "restricted"}},
+	{"market-news", secrets.Draft{Name: "Market news API key", Description: "Headlines and research notes.", VaultName: "market-news-api-key", EnvVar: "MARKET_NEWS_KEY", Classification: "confidential"}},
+	{"trades-uat", secrets.Draft{Name: "Trades UAT password", Description: "The test trade store, for integration tests.", VaultName: "trades-uat-password", EnvVar: "TRADES_UAT_PASSWORD", Classification: "internal"}},
+}
+
 // seedMockOrganisation writes the groups and policies of spec §30 the first
 // time mock mode starts on a database; after that they are the admin's.
 func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool) error {
@@ -91,6 +106,12 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool) error {
 			return fmt.Errorf("mock policy %s: %w", mp.name, err)
 		}
 		policyIDs[mp.name] = made.ID
+	}
+	catalog := secrets.NewCatalog(pool)
+	for _, e := range mockCatalogue {
+		if _, err := catalog.Create(ctx, e.id, e.d); err != nil {
+			return fmt.Errorf("mock secret %s: %w", e.id, err)
+		}
 	}
 	groupIDs := map[string]string{}
 	for _, mg := range mockGroups {

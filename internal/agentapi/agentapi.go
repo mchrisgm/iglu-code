@@ -116,6 +116,27 @@ const CADir = "/usr/local/share/ca-certificates/iglu/"
 // the certificate's place in it.
 var CAPath = regexp.MustCompile(`^/usr/local/share/ca-certificates/iglu/[a-z0-9][a-z0-9-]{0,62}[a-z0-9]-[0-9]{1,4}\.crt$`)
 
+// SecretsFile is where the agent keeps the igloo's secrets, as shell
+// assignments, owned by the dev user with mode 0600 (spec §12.10). /run is
+// tmpfs, so the file is in no snapshot, backup, duplicate or export, and the
+// agent refuses to write it anywhere else.
+const SecretsFile = "/run/iglu/secrets.env"
+
+// SecretName is what a secret's variable may be called (spec §12.10).
+var SecretName = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
+
+// Secrets is POST /apply-secrets: every secret the igloo should have now.
+// A secret not sent is gone, and none at all removes the file.
+type Secrets struct {
+	Secrets []Secret `json:"secrets"`
+}
+
+// Secret is one variable and its value.
+type Secret struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
 // Applied is the answer to POST /apply-config: the services the agent
 // restarted because their configuration changed.
 type Applied struct {
@@ -207,6 +228,11 @@ func (c *Client) Heartbeat(ctx context.Context) error {
 func (c *Client) ApplyConfig(ctx context.Context, cfg Config) (Applied, error) {
 	var a Applied
 	return a, c.do(ctx, http.MethodPost, "/apply-config", cfg, &a)
+}
+
+// ApplySecrets implements POST /apply-secrets.
+func (c *Client) ApplySecrets(ctx context.Context, s Secrets) error {
+	return c.do(ctx, http.MethodPost, "/apply-secrets", s, nil)
 }
 
 // Sync implements POST /sync: the agent flushes the igloo's disks.

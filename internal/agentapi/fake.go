@@ -14,6 +14,9 @@ type Fake struct {
 // ApplyConfig implements the agent's POST /apply-config.
 func (f Fake) ApplyConfig(context.Context, Config) (Applied, error) { return Applied{}, nil }
 
+// ApplySecrets implements the agent's POST /apply-secrets.
+func (f Fake) ApplySecrets(context.Context, Secrets) error { return nil }
+
 // Clone implements the agent's POST /clone: it clones nothing.
 func (f Fake) Clone(_ context.Context, req CloneRequest) (Cloned, error) {
 	return Cloned{Dir: req.Dir}, nil
