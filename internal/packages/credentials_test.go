@@ -143,13 +143,13 @@ func TestGradleAndCargoReadTheirCredentialsFromTheirOwnFiles(t *testing.T) {
 	}
 	p := Profile{Name: "Build", Version: 1, Entries: map[string][]string{"gradle": {"grd"}, "cargo": {"crates"}}}
 	files := filesByPath(Generate([]Profile{p}, regs, nil))
-	init := files["/etc/gradle/init.d/iglu.gradle"]
+	init := files[agentapi.GradleInit]
 	if !strings.Contains(init, "new File('"+agentapi.CredsDir+"/gradle')") || !strings.Contains(init, "credentials {") {
 		t.Errorf("init script does not read the credentials:\n%s", init)
 	}
 	if want := "[source.crates-io]\nreplace-with = \"iglu\"\n\n[registries.iglu]\nindex = \"sparse+https://crates.firm.example/index/\"\n" +
-		"credential-provider = \"cargo:token-from-stdout cat " + agentapi.CredsDir + "/cargo\"\n"; !strings.HasSuffix(files["/etc/cargo/config.toml"], want) {
-		t.Errorf("cargo config =\n%s\nwant suffix\n%s", files["/etc/cargo/config.toml"], want)
+		"credential-provider = \"cargo:token-from-stdout cat " + agentapi.CredsDir + "/cargo\"\n"; !strings.HasSuffix(files["/.cargo/config.toml"], want) {
+		t.Errorf("cargo config =\n%s\nwant suffix\n%s", files["/.cargo/config.toml"], want)
 	}
 
 	creds, problems := Credentials([]Profile{p}, regs, map[string]string{"grd": `svc:p\w=rd`, "crates": "tok-123"})
@@ -175,7 +175,7 @@ func TestGradleAndCargoReadTheirCredentialsFromTheirOwnFiles(t *testing.T) {
 		t.Errorf("a bearer gradle registry was accepted")
 	}
 	if strings.Contains(filesByPath(Generate([]Profile{{Name: "Open", Version: 1, Entries: map[string][]string{"cargo": {"x"}, "gradle": {"y"}}}},
-		[]Registry{reg("x", "cargo", "https://x.example/"), reg("y", "gradle", "https://y.example/")}, nil))["/etc/cargo/config.toml"], "credential-provider") {
+		[]Registry{reg("x", "cargo", "https://x.example/"), reg("y", "gradle", "https://y.example/")}, nil))["/.cargo/config.toml"], "credential-provider") {
 		t.Errorf("an open cargo registry got a credential provider")
 	}
 }

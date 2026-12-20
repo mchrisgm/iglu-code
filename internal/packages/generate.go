@@ -67,10 +67,10 @@ func Generate(profiles []Profile, registries []Registry, bundles []CABundle) []F
 		add("/etc/maven/settings.xml", "<!-- "+p.header+" -->\n", mavenSettings(rs[0], p.text("maven", "mirror_of", "*")))
 	}
 	if rs := p.entries["gradle"]; len(rs) > 0 {
-		add("/etc/gradle/init.d/iglu.gradle", "// "+p.header+"\n", gradleInit(rs[0], p.text("gradle", "mirror_of", "*")))
+		add(agentapi.GradleInit, "// "+p.header+"\n", gradleInit(rs[0], p.text("gradle", "mirror_of", "*")))
 	}
 	if rs := p.entries["nuget"]; len(rs) > 0 {
-		add("/etc/nuget/NuGet.Config", "<!-- "+p.header+" -->\n", nugetConfig(rs))
+		add("/etc/opt/NuGet/Config/NuGet.Config", "<!-- "+p.header+" -->\n", nugetConfig(rs))
 	}
 	if rs := p.entries["go"]; len(rs) > 0 {
 		vars := p.goVars(rs)
@@ -84,7 +84,7 @@ func Generate(profiles []Profile, registries []Registry, bundles []CABundle) []F
 	if rs := p.entries["cargo"]; len(rs) > 0 {
 		// shortcut: the primary registry replaces crates.io; a second one is
 		// not written, because cargo takes one replacement per source.
-		add("/etc/cargo/config.toml", hash, cargoConfig(rs[0]))
+		add("/.cargo/config.toml", hash, cargoConfig(rs[0]))
 	}
 	if rs := p.entries["cran"]; len(rs) > 0 {
 		add("/usr/lib/R/etc/Rprofile.site", hash, cranProfile(rs))

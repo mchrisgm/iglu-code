@@ -119,10 +119,10 @@ profile order and an option from the first profile that sets it.
 | apt | `/etc/apt/sources.list.d/iglu.sources`, `/etc/apt/keyrings/iglu-<profile>.asc` | a deb822 stanza per registry (suite `bookworm`, component `main` unless set); with signing keys, each stanza's `Signed-By` names every profile's key, so apt trusts only those for Iglu's registries |
 | conda | `/etc/conda/.condarc` | `channels`, `channel_alias`, `default_channels`, `custom_channels` |
 | maven | `/etc/maven/settings.xml` | the primary as the mirror of `mirror_of` (default `*`) |
-| gradle | `/etc/gradle/init.d/iglu.gradle` | the primary replacing the repositories `mirror_of` names (default all) |
-| nuget | `/etc/nuget/NuGet.Config` | the registries as package sources, the defaults cleared |
+| gradle | `/home/dev/.gradle/init.d/iglu.init.gradle` (Gradle reads init scripts only from the user's Gradle home or an installed distribution; the folders stay `dev`'s) | the primary replacing the repositories `mirror_of` names (default all) |
+| nuget | `/etc/opt/NuGet/Config/NuGet.Config` (NuGet's computer-level file on Linux) | the registries as package sources, the defaults cleared |
 | go | `/etc/profile.d/iglu-go.sh` | `GOPROXY` (the registries in order, never `direct`), `GONOSUMDB`, `GOPRIVATE`, `GOFLAGS` |
-| cargo | `/etc/cargo/config.toml` | crates.io replaced by the primary as a sparse index |
+| cargo | `/.cargo/config.toml` (cargo walks up from the project to `/`) | crates.io replaced by the primary as a sparse index |
 | cran | `/usr/lib/R/etc/Rprofile.site` | `repos`, the primary as `CRAN` |
 | openvsx | `/etc/iglu/packages.env` | `EXTENSIONS_GALLERY` for code-server |
 | CA bundles | `/usr/local/share/ca-certificates/iglu/<bundle>-<n>.crt` | one certificate per file, for each bundle a used registry points at |
@@ -142,7 +142,7 @@ in no snapshot, backup or template, and `packages.env` points the tools at them:
 |---|---|---|---|
 | `/run/iglu/creds/netrc` | pip, uv, conda, go | `NETRC` | `basic` (the secret is `user:password`) becomes `machine <host> login … password …`; `netrc` is a whole netrc entry, written as it is |
 | `/run/iglu/creds/npmrc` | npm, yarn, pnpm | `NPM_CONFIG_USERCONFIG` | `bearer` becomes `//<host>/<path>/:_authToken=…`; `basic` becomes `:_auth=` with `user:password` in base64 |
-| `/run/iglu/creds/gradle` | Gradle, through `/etc/gradle/init.d/iglu.gradle` at each build | none | `basic` becomes `username=…` and `password=…` (a properties file); Gradle takes no token |
+| `/run/iglu/creds/gradle` | Gradle, through the init script at each build | none | `basic` becomes `username=…` and `password=…` (a properties file); Gradle takes no token |
 | `/run/iglu/creds/cargo` | cargo, through `credential-provider = "cargo:token-from-stdout cat /run/iglu/creds/cargo"` | none | `bearer` is the token as it is; `basic` becomes `Basic` and `user:password` in base64. The registry's `config.json` must say `"auth-required": true` |
 
 A registry's secret reaches an igloo only when the owner is entitled to it: some

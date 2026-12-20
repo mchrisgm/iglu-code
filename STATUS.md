@@ -426,6 +426,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 4e2 | A profile whose secret the user lacks is unavailable in the dialog, with the reason; secrets masked in the admin preview | §9.2, §12.10 | in review |
 | 4e3 | Maven, Gradle, NuGet, cargo and apt credential files | §9.3 | in progress |
 | 4e3a | Gradle (init script reads a properties file) and cargo (token-from-stdout provider) credentials | §9.3 | in review |
+| 4e3a-fix | Gradle, cargo and NuGet files moved to where the tools read them (3c1 wrote them where none look) | §9.3 | in review |
 | 4e3b | Maven, NuGet and apt credentials | §9.3 | |
 | 4f | The secrets catalogue pages | §12.10 | |
 | 5 | The credential broker | §10 | |
