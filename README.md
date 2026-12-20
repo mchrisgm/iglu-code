@@ -105,7 +105,8 @@ it, run `make generate`; a test fails if the code and that file disagree.
 `iglu-admin breakglass setup|enable|disable` ([Break-glass account](docs/admin/break-glass.md)),
 `iglu-admin rotate-keys` ([Encryption keys](docs/admin/encryption-keys.md)),
 `iglu-admin verify-audit-archive FILE...` ([Audit log](docs/admin/audit.md)),
-`iglu-admin status post` ([Status page](docs/admin/status-page.md#a-copy-that-outlives-iglu)), and
+`iglu-admin status post` ([Status page](docs/admin/status-page.md#a-copy-that-outlives-iglu)),
+`iglu-admin emergency-stop` ([Operations](docs/admin/operations.md#from-the-host)), and
 `iglu-admin template register` and `iglu-admin internal-ca`
 ([Proxmox](docs/admin/proxmox.md#templates-and-enrolment)).
 

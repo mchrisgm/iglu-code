@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -256,7 +257,9 @@ func (s *Service) Begin(ctx context.Context, d StopDraft, by audit.Event) (Stop,
 			}
 		}
 		by.Action, by.TargetType, by.TargetID, by.Outcome = "ops.emergency_stop", "emergency_stop", stop.ID, audit.Success
+		given := by.Details
 		by.Details = map[string]any{"scope": d.Scope, "targets": stop.Targets, "mode": d.Mode, "reason": d.Reason, "igloos": len(reached)}
+		maps.Copy(by.Details, given)
 		return s.Audit.Record(ctx, tx, by)
 	})
 	if err != nil {
@@ -323,6 +326,7 @@ func (s *Service) Run(ctx context.Context, id string, by audit.Event) error {
 	}
 	child := by
 	child.Details = map[string]any{"stop_id": id, "reason": rows[0].Reason}
+	maps.Copy(child.Details, by.Details)
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, StopBatch)
 	for _, ig := range pending {

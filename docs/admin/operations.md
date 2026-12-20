@@ -51,5 +51,21 @@ After a stop:
   (`ops.emergency_stop_restore`). The reconciler puts each igloo's normal firewall back
   within a minute.
 
+### From the host
+
+When the web UI is down, run the stop on the Iglu host. It uses the database and
+Proxmox directly, and needs `IGLU_DATABASE_URL`, `IGLU_ENC_KEYS` and
+`IGLU_PVE_TOKEN_SECRET`, as the server does:
+
+```sh
+iglu-admin emergency-stop --scope all --mode hard_stop --reason "Ransomware on a laptop"
+```
+
+`--target` names a group, template or user id, or the tag; repeat it for several. The
+tool says what the stop reaches and asks for the same phrase as the page, on stdin;
+`--yes` skips that for scripts. It prints the progress every two seconds and exits 1 if
+any igloo failed. The stop, its freeze and its audit event (with `via: iglu-admin` and
+the host name, and no actor) are the same as from the page.
+
 The API is `POST /api/admin/emergency-stop/preview`, `POST /api/admin/emergency-stop`,
 `GET /api/admin/emergency-stop/{id}` and `POST /api/admin/emergency-stop/{id}/restore-network`.

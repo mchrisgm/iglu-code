@@ -5525,6 +5525,12 @@ Slice 8d4. Slices 8a to 8d3 used `GET /api/admin/config/export` and
   owner reached, worded by mode. It names no reason: the reason is for the audit log.
 - **Audit**: one `ops.emergency_stop` event (scope, targets, mode, reason, count), and
   each igloo's own action record carries `stop_id`, which makes them its children.
+- **`iglu-admin emergency-stop`** builds the same services from the database, the stored
+  `cluster.*` and `network.*` settings and `IGLU_PVE_TOKEN_SECRET`, and runs the stop in
+  the foreground. Its audit event has no actor and carries `via` and `host`, as
+  `break_glass.*` does. If the server restarts while the tool runs, both may work on the
+  same pending igloos; an item is finished only once, and stopping an igloo twice does
+  nothing the second time.
 - **Not yet**: hosted sites, tunnels and SSH gateway sessions (§24, §12.19) do not exist;
   a stopped igloo ends them all, and a cut one cannot carry their traffic. When they
   land they must also end them on a stop, as §15.1 and §24 say.
