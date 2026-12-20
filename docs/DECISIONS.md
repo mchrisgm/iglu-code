@@ -4106,6 +4106,27 @@ with §18 (P2), which is what it serves.
   apt's directories, so apt gives no notice about them) only when public registries
   are blocked and a profile gives apt a registry, and moved back otherwise.
 
+## D-166: admin pages for registries and profiles (§9.1, §9.2)
+
+- **3d splits in two**: 3d1 the registries pages; 3d2 the profiles pages with the
+  file preview.
+- **The registries pages follow the egress set pages**: a list, then one registry
+  read-only until Edit, the same save bar, step-up and delete dialog. The Key Vault
+  secret field shows only when credentials are used, and its value is cleared when
+  they are not, as the API requires.
+- **Badges** say what changes an igloo's reach: Disabled, Public upstream and Trusted
+  host (the last with the alert icon, because it turns off certificate checks).
+- **3d2, the profile editor**: one region per package manager, with its registries in
+  order (Move up, Remove, and a list to add from) and its options shown only once it has
+  a registry, as the API requires. Only enabled registries of that package manager are
+  offered.
+- **Options are edited as text** and converted by type on save: yes/no options are a
+  three-way list (Tool default, Yes, No), lists are one value per line, maps are
+  `name=value` lines. A value the page cannot read is sent as typed, so the server's
+  refusal names it; the page keeps no second copy of the rules.
+- **The file preview shows the saved profile**, not the draft, because it is the
+  server's rendering (D-165). It reloads after each save.
+
 ## D-200: Migrations may land out of number order (§15.4, §27)
 
 P1 rows are now built side by side in separate threads. Each takes its migration
