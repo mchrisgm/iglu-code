@@ -470,7 +470,8 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 26d1 | Live logs, platform and audit sources: 50,000-line ring copied to `platform_logs` (7 days), console topics `logs:platform` and `logs:audit` with permission checks, history endpoints | §19.5 | in review |
 | 26d2 | Log viewer on the Live page: follow and pause, level filter, search with highlighting, jump to time, wrap, copy and download only with `audit.export` | §19.5 | in review |
 | 26d3 | Egress (≤200 lines/s) and provisioning log sources; Data and Edge sources come with their rows | §19.5 | in review |
-| 26e | Workspace logs through the agent's `/logs/stream`, with a reason per session and the owner told | §19.5 | |
+| 26e1 | The agent's `GET /logs/stream?unit=&since=&follow=1`: allowlisted units' journal as JSON lines, injected secrets and token patterns masked | §19.5, §12.3 | in review |
+| 26e2 | Workspace logs on the console and the drawer's Logs tab: relayed from the agent, `ops.logs.read_workspace`, a typed reason per session, each session audited, the owner told unless flagged `security_investigation` by a `forensics.export` holder | §19.5 | |
 | 26f | Owners' own live view, `wss://…/api/live`, scoped to their igloos | §19.5 | |
 | 27 | The status page | §19.6 | |
 | 28 | Privacy and retention tooling | §21.1 | |

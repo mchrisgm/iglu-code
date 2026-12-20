@@ -405,6 +405,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
   lines shown (with `audit.export`).
 - The live console also follows the egress proxy's decisions and each igloo's
   provisioning steps (`logs:egress`, `logs:provisioning`, `/api/admin/logs/egress`).
+- The igloo agent streams allowlisted units' logs (`GET /logs/stream`), masking the
+  secrets it injected and common token patterns before they leave the igloo.
 - Admins can list every template version with the igloos on it and mark a version
   current, deprecated or blocked (`/api/admin/templates`). See
   [Template versions](docs/admin/templates.md).

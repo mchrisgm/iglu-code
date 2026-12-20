@@ -4685,6 +4685,26 @@ has some forty admin operations in scope, each with its own validation and refus
 - The generated server does not check query patterns or lengths, so the log endpoints
   check the search (200 characters) and event (64, `[a-z0-9_.]`) themselves.
 
+## D-316: the agent's log stream (§19.5, §12.3)
+
+- **`GET /logs/stream` runs `journalctl --no-pager --output=json --unit=<unit>.service`**
+  with `--since=@<epoch seconds>` or `--lines=200`, and `--follow` when asked. The flags
+  and the JSON form (MESSAGE as a string, a byte array when not printable UTF-8, null
+  when over 4,096 bytes; `__REALTIME_TIMESTAMP` in microseconds) were checked against
+  journalctl(1) and systemd's Journal JSON Format. Iglu never names a flag; the agent
+  builds them.
+- **Units are one fixed list** (`agentapi.LogUnit`): `iglu-agent`, `code-server`,
+  `iglu-static`, `iglu-site-<name>` and `iglu-job-<name>`, names in `[a-z0-9-]`, so no
+  glob or other unit can be asked for. Both sides share the pattern.
+- **Levels come from syslog priorities**: 0-3 ERROR, 4 WARN, 5-6 INFO, 7 DEBUG.
+- **Masking happens in the igloo**: every value in the secrets file (re-read per stream,
+  so a new secret is masked at once; values under 4 characters are left, as masking
+  them would hide ordinary words), then JWTs, AWS access key IDs, `password=`/`pwd=`
+  values and a URL's `user:password@`. Messages are cut at 16 KiB.
+- **Lines that are not JSON, or carry several messages, are skipped** rather than shown
+  half-read.
+- The relay, the reason per session, the audit and the owner's notice come in 26e2.
+
 ## D-400: template versions, slices and the status API (§12.7)
 
 Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1
