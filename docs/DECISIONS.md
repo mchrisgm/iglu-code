@@ -4962,6 +4962,26 @@ definition state, and the user or admin then provisions it."
   an import's presets would have survived a rolled-back proposal; it now
   takes the request's transaction (a savepoint inside it).
 
+## D-225: The configuration export & import page (§13.4)
+
+Slice 8g. Admin → Settings → Configuration export & import shows an Export
+and an Import panel above the category's own settings, each only to holders
+of its permission.
+
+- **The client builds no rules of its own.** Every check stays on the server
+  (the dry run, the strategies, four-eyes); the page only gathers choices,
+  and lists what still stops the proposal (problems, the trust confirmation
+  for a foreign or unsigned bundle, an open mapping, nothing chosen).
+- **Unchanged objects are hidden by default**: a whole-Iglu bundle lists
+  hundreds, and the admin acts on what differs.
+- **Deletes need mirror mode first**: they are listed but cannot be ticked
+  until mirror mode is on, and then are ticked, since turning it on is the
+  intent to delete.
+- **Proposing is the usual governed path**: a 202 opens the change request
+  (client.ts), a 200 in bootstrap mode shows what was applied.
+- An unreadable upload now answers with an `unsigned` signature rather than
+  an empty one, so the schema's required fields always hold.
+
 ## D-301: counters and histograms (§19.2)
 
 - **Counted where it happens, in process-wide collectors** (`internal/metrics/events.go`).

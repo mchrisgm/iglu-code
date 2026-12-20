@@ -150,7 +150,7 @@ func TestValidateFindsWhatAnImportCannotUse(t *testing.T) {
 	if v, err = e.Validate(ctx, out.Bytes(), ""); err != nil || v.Signature.Status != "unsigned" {
 		t.Fatalf("unsigned: %+v, %v", v.Signature, err)
 	}
-	if v, err = e.Validate(ctx, []byte("not a zip"), ""); err != nil || len(v.Problems) != 1 || v.ID != "" {
+	if v, err = e.Validate(ctx, []byte("not a zip"), ""); err != nil || len(v.Problems) != 1 || v.ID != "" || v.Signature.Status != "unsigned" {
 		t.Fatalf("not a zip: %+v, %v", v, err)
 	}
 }

@@ -116,14 +116,14 @@ func (e *Exporter) Validate(ctx context.Context, bundle []byte, by string) (Vali
 // Inspect is Validate without keeping anything: the findings, and the
 // bundle's objects read into their types when it has no problems.
 func (e *Exporter) Inspect(ctx context.Context, bundle []byte) (Validation, []Object, error) {
-	v := Validation{Problems: []string{}, Warnings: []string{}, Objects: []ObjectDiff{}, Mappings: []Mapping{}, Redacted: []string{}}
+	v := Validation{Signature: Signature{Status: "unsigned"}, Problems: []string{}, Warnings: []string{}, Objects: []ObjectDiff{}, Mappings: []Mapping{},
+		Redacted: []string{}}
 	m, files, signed, err := Read(bundle)
 	if err != nil {
 		v.Problems = append(v.Problems, strings.TrimPrefix(err.Error(), "configio: "))
 		return v, nil, nil
 	}
 	v.Manifest = m
-	v.Signature = Signature{Status: "unsigned"}
 	if signed {
 		v.Signature = Signature{Status: "foreign", KeyID: m.Signature.KeyID}
 		known, err := store.New(e.Pool).SigningKeyKnown(ctx, m.Signature.KeyID)

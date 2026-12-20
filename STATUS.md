@@ -417,34 +417,35 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) | §8 | |
 | 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | in progress (D-201) |
 | 7a | A change can run inside a caller's transaction, so it can be tried and rolled back, and applied in one piece | §13.1 | merged (#180) |
-| 7b | Change requests: saving proposes, another person approves or rejects, the author withdraws; expiry after 7 days; conflicting requests go stale (D-202) | §13.1 | in review (#270) |
-| 7c | Emergency changes with retrospective approval, bootstrap mode and its review queue, `REQUIRE_FOUR_EYES=false` warnings and alerts (D-203) | §13.1 | in review (#270) |
-| 7d | Impact analysis: people, groups and igloos affected, features gained and lost (D-204) | §13.1 | in review (#270) |
-| 7e1 | Admin → Change requests: the queues (awaiting my approval, needs review, mine, all), each request with its diff, reason, impact and approve, reject, review and withdraw (D-205) | §13.1, §28 | in review (#270) |
-| 7e2 | The reason prompt and "Emergency, apply now" on every governed save, "sent for approval" opening the request, browser tests with approval on (D-206) | §13.1, §28 | in review (#270) |
-| 7f | Versions of every applied change, history, diff and roll back; igloos record the policy versions behind their entitlements | §13.2 | in review (#270) |
-| 7f1 | Versions of every applied change to a versioned object, the history API and roll back through a change request (D-207) | §13.2 | in review (#270) |
-| 7f2 | The History tab on each versioned object, with a diff between any two versions and "Roll back to this version" (D-208) | §13.2, §28 | in review (#270) |
-| 7f3 | Igloos record which policy versions shaped their entitlements at each reconcile; the explanation names "policy Dev-Standard v7" (D-209) | §13.2 | in review (#270) |
-| 7f4 | A setting's history (§5.7) from the same versions, with roll back (D-210) | §5.7, §13.2 | in review (#270) |
+| 7b | Change requests: saving proposes, another person approves or rejects, the author withdraws; expiry after 7 days; conflicting requests go stale (D-202) | §13.1 | done (#270) |
+| 7c | Emergency changes with retrospective approval, bootstrap mode and its review queue, `REQUIRE_FOUR_EYES=false` warnings and alerts (D-203) | §13.1 | done (#270) |
+| 7d | Impact analysis: people, groups and igloos affected, features gained and lost (D-204) | §13.1 | done (#270) |
+| 7e1 | Admin → Change requests: the queues (awaiting my approval, needs review, mine, all), each request with its diff, reason, impact and approve, reject, review and withdraw (D-205) | §13.1, §28 | done (#270) |
+| 7e2 | The reason prompt and "Emergency, apply now" on every governed save, "sent for approval" opening the request, browser tests with approval on (D-206) | §13.1, §28 | done (#270) |
+| 7f | Versions of every applied change, history, diff and roll back; igloos record the policy versions behind their entitlements | §13.2 | done (#270) |
+| 7f1 | Versions of every applied change to a versioned object, the history API and roll back through a change request (D-207) | §13.2 | done (#270) |
+| 7f2 | The History tab on each versioned object, with a diff between any two versions and "Roll back to this version" (D-208) | §13.2, §28 | done (#270) |
+| 7f3 | Igloos record which policy versions shaped their entitlements at each reconcile; the explanation names "policy Dev-Standard v7" (D-209) | §13.2 | done (#270) |
+| 7f4 | A setting's history (§5.7) from the same versions, with roll back (D-210) | §5.7, §13.2 | done (#270) |
 | 7g | Access reviews: campaigns, items, the reviewer page, outcomes, reminders and reports | §13.3 | in progress (D-211) |
-| 7g1 | Campaigns, items, reviewer rules, decisions, removals at close or at once, the recurring schedule and reminders, API (D-211) | §13.3 | in review (#270) |
-| 7g2 | "My reviews" and the Access reviews admin page: context per item (last sign-in, last igloo use, what the group gives), filters, bulk actions, progress (D-212) | §13.3, §28 | in review (#270) |
-| 7g3 | Campaign report (completion, removals, overdue reviewers) as CSV and HTML, kept with the audit log (D-213) | §13.3 | in review (#270) |
+| 7g1 | Campaigns, items, reviewer rules, decisions, removals at close or at once, the recurring schedule and reminders, API (D-211) | §13.3 | done (#270) |
+| 7g2 | "My reviews" and the Access reviews admin page: context per item (last sign-in, last igloo use, what the group gives), filters, bulk actions, progress (D-212) | §13.3, §28 | done (#270) |
+| 7g3 | Campaign report (completion, removals, overdue reviewers) as CSV and HTML, kept with the audit log (D-213) | §13.3 | done (#270) |
 | 8 | Configuration export and import (not config-as-code) | §13.4 | in progress (D-214) |
-| 8a | Signed bundle (zip of YAML or JSON per object, manifest with SHA-256s, Ed25519 signature); settings and policies; `GET /api/admin/config/export` (D-214) | §13.4 | in review (#270) |
-| 8b | Groups (owners, parents, external links, policies, optional members), roles and role assignments (D-215) | §13.4 | in review (#270) |
-| 8c | Catalogues (egress sets, registries, profiles, CA bundles, secrets catalogue, template metadata) and access review definitions; each later row adds its own kinds (D-216) | §13.4 | in review (#270) |
-| 8d1 | "Export as YAML" on object pages, settings categories, templates and access reviews; a group also with its entitlements, a role with its assignments (D-217) | §13.4 | in review (#270) |
-| 8d2 | Scoped admins export only objects inside their scope: groups, role assignments and access reviews (D-218) | §13.4 | in review (#270) |
-| 8d3 | Igloo configurations and presets: kind `igloos` in bundles, an igloo's settings as a starting `.iglu.yml` (`GET /api/igloos/{id}/export-settings`), a person's own bundle (`GET /api/me/export`); projects join when row 21's projects land (D-219) | §13.4 | in review (#270) |
-| 8d4 | Export routes as §28 names them (`POST /api/admin/export`, `GET /api/admin/{type}/{slug}/export`, by slug or id); every bundle kept in `config_exports` (D-220) | §13.4, §27, §28 | in review (#270) |
+| 8a | Signed bundle (zip of YAML or JSON per object, manifest with SHA-256s, Ed25519 signature); settings and policies; `GET /api/admin/config/export` (D-214) | §13.4 | done (#270) |
+| 8b | Groups (owners, parents, external links, policies, optional members), roles and role assignments (D-215) | §13.4 | done (#270) |
+| 8c | Catalogues (egress sets, registries, profiles, CA bundles, secrets catalogue, template metadata) and access review definitions; each later row adds its own kinds (D-216) | §13.4 | done (#270) |
+| 8d1 | "Export as YAML" on object pages, settings categories, templates and access reviews; a group also with its entitlements, a role with its assignments (D-217) | §13.4 | done (#270) |
+| 8d2 | Scoped admins export only objects inside their scope: groups, role assignments and access reviews (D-218) | §13.4 | done (#270) |
+| 8d3 | Igloo configurations and presets: kind `igloos` in bundles, an igloo's settings as a starting `.iglu.yml` (`GET /api/igloos/{id}/export-settings`), a person's own bundle (`GET /api/me/export`); projects join when row 21's projects land (D-219) | §13.4 | done (#270) |
+| 8d4 | Export routes as §28 names them (`POST /api/admin/export`, `GET /api/admin/{type}/{slug}/export`, by slug or id); every bundle kept in `config_exports` (D-220) | §13.4, §27, §28 | done (#270) |
 | 8e | Import validate: signature, schema, references, mapping of external references, diff per object (`POST /api/admin/import/validate`); bundles kept in `config_imports` (D-221) | §13.4, §27 | in progress (row-8 branch) |
 | 8f | Import as one change request, applied in one transaction; conflict strategies, mirror mode | §13.4 | in progress (D-222) |
 | 8f1 | `POST /api/admin/import`: one change request (always four-eyes), applied through the admin routes in one transaction; skip, overwrite, keep both; mirror mode; mappings; settings, policies, roles, groups, role assignments (D-222) | §13.4 | in progress (row-8 branch) |
 | 8f2 | Import of the catalogues, template version statuses and access review definitions; CA bundles and template statuses join the request's transaction (D-223) | §13.4 | in progress (row-8 branch) |
 | 8f3 | Igloo configurations and presets as saved definitions; `POST /api/igloos/import-settings`; provision or delete a definition (D-224) | §13.4 | in progress (row-8 branch) |
-| 8g | Admin → Settings → Configuration export & import page | §13.4 | |
+| 8g | Admin → Settings → Configuration export & import page: export picker, upload, dry-run review, mappings, strategy, mirror mode, propose (D-225) | §13.4 | in progress (row-8 branch) |
+| 8g2 | Saved definitions on the Dashboard (provision, delete) and "Import an igloo file" on Profile | §13.4 | |
 | 8h | Nightly signed backup bundle to `configio.backup_path` | §13.4 | |
 | 9 | Information barriers | §5.9 | |
 | 10 | Pooled team quotas | §5.8 | |

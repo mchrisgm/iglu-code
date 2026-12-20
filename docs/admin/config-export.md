@@ -122,6 +122,18 @@ Anyone can export their own: **Export settings** on an igloo's page
 **Export my configuration** on Profile (`GET /api/me/export`) a signed bundle
 of their igloos and presets, its manifest naming them as `owner`.
 
+## The admin page
+
+Admin → Settings → **Configuration export & import** has both halves. Holders
+of `config.export` pick "Everything", or settings and object types, a format,
+and whether groups carry their hand-added members, then download the bundle.
+Holders of `config.import` upload a bundle and see its signature, problems,
+warnings and what it would create, update or delete (unchanged objects are
+hidden unless asked for). They fill in each reference Iglu cannot find (or
+leave it out), any redacted settings, the conflict strategy and mirror mode,
+untick objects to leave out, and propose the import; the change request page
+opens, as for any change needing a second admin.
+
 ## Import: the dry run
 
 `POST /api/admin/import/validate` takes a bundle (a zip of at most 64 MB, sent

@@ -65,6 +65,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
   catalogue), template version statuses and access review definitions, and keeps
   igloo configurations as saved definitions and presets for their owners: an import
   never builds or touches an igloo.
+- Admin → Settings → Configuration export & import: download a bundle of everything
+  or chosen types, or upload one to see its signature and what it would change, fill
+  in missing references and redacted settings, and propose the import.
 - Saved igloo definitions (§13.4): an igloo file someone exported can come back
   as a saved definition (`POST /api/igloos/import-settings`), which its owner
   provisions later through the ordinary new-igloo checks, or deletes.
