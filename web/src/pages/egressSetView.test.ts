@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EgressSet } from '../api/client'
-import { domainsFrom, draftOf, idFrom, reviewState } from './egressSetView'
+import { domainsFrom, draftOf, idFrom, keptSet, reviewState } from './egressSetView'
 
 const set: EgressSet = {
   id: 'python-docs', name: 'Python docs', description: 'Manuals', domains: ['docs.python.org', '*.readthedocs.io'],
@@ -39,5 +39,17 @@ describe('reviewState', () => {
     expect(reviewState('2026-12-18', today)).toBe('overdue')
     expect(reviewState('2027-01-10', today)).toBe('soon')
     expect(reviewState('2027-06-30', today)).toBe('ok')
+  })
+})
+
+describe('keptSet', () => {
+  it('gives back a draft kept across a sign-in', () => {
+    const draft = draftOf(set, { id: 'x', name: 'Me' })
+    expect(keptSet(JSON.parse(JSON.stringify(draft)))).toEqual(draft)
+  })
+  it('refuses anything else', () => {
+    expect(keptSet(undefined)).toBeUndefined()
+    expect(keptSet({ name: 'x' })).toBeUndefined()
+    expect(keptSet({ ...draftOf(set, { id: 'x', name: 'Me' }), domains: ['a'] })).toBeUndefined()
   })
 })

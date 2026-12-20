@@ -4,7 +4,7 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 2b2, the egress sets admin page.
+**Next task:** P1 row 2b3, egress set names in the new-igloo dialog.
 
 ## Open pull requests
 
@@ -360,7 +360,8 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 2a | Egress proxy core: CONNECT and plain HTTP on `:3128`, the igloo by source address, decisions per mode, blocklist and public registries, internal addresses refused, refusals audited | §7.5 | done (#165) |
 | 2b | Egress sets: admin-managed named domain lists with owner, description and review date | §7.6 | in progress (D-156) |
 | 2b1 | The egress set catalogue, its admin API and the proxy reading it | §7.6 | done (#166) |
-| 2b2 | The admin page for egress sets, and set names in the new-igloo dialog | §7.6, §6 | in progress: view helpers on `feat/p1-7.6-egress-sets-page`; paused until 2026-12-20 07:00 at Chris's request |
+| 2b2 | The admin page for egress sets (D-157) | §7.6 | in review |
+| 2b3 | Egress set names in the new-igloo dialog | §7.6, §6 | next |
 | 2c | Allow aggregation per igloo, host and minute with byte counts; connection and bandwidth limits | §7.5 | |
 | 2d | The agent's proxy variables, README limits, host nftables and gateway config, `scripts/verify-network.sh` | §7.2, §7.5, §7.7 | |
 | 3 | Package registries and mirrors through the proxy | §9 | |

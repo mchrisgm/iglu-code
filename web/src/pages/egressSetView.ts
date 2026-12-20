@@ -32,3 +32,15 @@ export function reviewState(due: string, today = new Date()): 'overdue' | 'soon'
   soon.setUTCDate(soon.getUTCDate() + 30)
   return due <= day(soon) ? 'soon' : 'ok'
 }
+
+const text = (v: unknown): v is string => typeof v === 'string'
+
+/** A draft kept while the person signed in again, if it still has the form's shape. */
+export function keptSet(kept: unknown): EgressSetDraft | undefined {
+  if (typeof kept !== 'object' || kept === null) return undefined
+  const d = kept as Record<string, unknown>
+  if (![d.id, d.name, d.description, d.domains, d.review_due].every(text)) return undefined
+  const owner = d.owner as Record<string, unknown> | undefined
+  if (owner !== undefined && !(typeof owner === 'object' && owner !== null && text(owner.id) && text(owner.name))) return undefined
+  return d as EgressSetDraft
+}

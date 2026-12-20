@@ -19,6 +19,7 @@ import { Profile } from './pages/Profile'
 import { RoleEditorPage } from './pages/RoleEditor'
 import { RolePage, Roles } from './pages/Roles'
 import { Policies, PolicyPage } from './pages/Policies'
+import { EgressSetPage, EgressSets } from './pages/EgressSets'
 import { OverridePage, Overrides } from './pages/Overrides'
 import { Audit } from './pages/Audit'
 import { SystemStatus } from './pages/SystemStatus'
@@ -53,6 +54,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/groups/:id" element={<GroupPage />} />
           <Route path="admin/policies" element={<Policies />} />
           <Route path="admin/policies/:id" element={<PolicyPage />} />
+          <Route path="admin/egress-sets" element={<EgressSets />} />
+          <Route path="admin/egress-sets/:id" element={<EgressSetPage />} />
           <Route path="admin/overrides" element={<Overrides />} />
           <Route path="admin/overrides/:user" element={<OverridePage />} />
           <Route path="admin/audit" element={<Audit />} />
