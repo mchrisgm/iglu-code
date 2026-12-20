@@ -1,4 +1,4 @@
-import type { TemplateStatus, TemplateVersion } from '../api/client'
+import type { SeverityCounts, TemplateStatus, TemplateVersion } from '../api/client'
 
 /** One template and its versions, newest first, as the server lists them. */
 export type TemplateGroup = { id: string; name: string; description: string; flavour: string; versions: TemplateVersion[] }
@@ -19,18 +19,19 @@ export const statusTone = { current: 'info', deprecated: 'neutral', blocked: 'da
 
 const worstFirst = ['critical', 'high', 'medium', 'low', 'unknown'] as const
 
-/** The scan's counts, worst first and without zeros, such as "2 critical (2 fixable), 5 high". */
-export function findings(v: TemplateVersion): string {
-  const scan = v.vulnerabilities
-  if (!scan) return 'Not scanned yet'
+/** Counts worst first and without zeros, such as "2 critical (2 fixable), 5 high". */
+export function severityText(counts: SeverityCounts, fixable?: SeverityCounts): string {
   const parts = worstFirst.flatMap((s) => {
-    const n = scan.counts[s]
+    const n = counts[s]
     if (!n) return []
-    const fixable = scan.fixable[s]
-    return [`${n} ${s}${fixable ? ` (${fixable} fixable)` : ''}`]
+    const fixed = fixable?.[s] ?? 0
+    return [`${n} ${s}${fixed ? ` (${fixed} fixable)` : ''}`]
   })
   return parts.length ? parts.join(', ') : 'No known vulnerabilities'
 }
+
+/** A version's newest scan, as severityText says it. */
+export const findings = (v: TemplateVersion): string => (v.vulnerabilities ? severityText(v.vulnerabilities.counts, v.vulnerabilities.fixable) : 'Not scanned yet')
 
 /** Whether the scan found anything critical or high: the version needs a look. */
 export const serious = (v: TemplateVersion) => !!v.vulnerabilities && v.vulnerabilities.counts.critical + v.vulnerabilities.counts.high > 0
