@@ -84,6 +84,7 @@ func (s *Service) Finish(ctx context.Context, id string, fin Finish, by audit.Ev
 			return nil
 		},
 		work: func(ctx context.Context, ig Igloo, _ string) error {
+			s.dropReplacedPatches(ctx, ig)
 			if err := s.stopWork(ctx, ig); err != nil {
 				return err
 			}

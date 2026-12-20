@@ -37,6 +37,17 @@ test('the new-igloo dialog offers only what the person may choose and follows th
   await expect(base).toContainText('Vulnerabilities: 1 high, 3 medium, 12 low')
   if (process.env.IGLU_SCREENSHOTS === '1') await dialog.locator('[data-tour="new-igloo-templates"]').screenshot({ path: `../docs/screenshots/new-igloo-template-${project}.png` })
 
+  // Languages (spec §12.22): the policy's defaults picked, only allowed and
+  // published versions offered (Python 3.12.7 is blocked, 3.14 unpublished).
+  const python = dialog.getByRole('combobox', { name: 'Python' })
+  await expect(python).toHaveValue('3.12.8')
+  await expect(python.locator('option').first()).toHaveText('None')
+  await expect(python.locator('option', { hasText: '3.12.8' })).toHaveText('3.12.8 · default')
+  await expect(python.locator('option', { hasText: /3\.12\.7|3\.14/ })).toHaveCount(0)
+  // The oldest offered: for Bob, deprecated 3.11 with its end-of-life date.
+  await python.selectOption((await python.locator('option').last().getAttribute('value')) ?? '')
+  if (process.env.IGLU_SCREENSHOTS === '1') await dialog.locator('[data-tour="new-igloo-languages"]').screenshot({ path: `../docs/screenshots/new-igloo-languages-${project}.png` })
+
   // A size within the entitlement; the summary says where the caps come from.
   const cores = dialog.getByRole('spinbutton', { name: 'Cores per igloo' })
   await cores.fill('2')
@@ -117,5 +128,31 @@ test('the new-igloo dialog offers only what the person may choose and follows th
   await card.getByRole('button', { name: 'Restart now' }).click()
   await expect(card.getByText('Settings saved.')).toBeHidden()
   await expect(card).toContainText('Running', { timeout: 30_000 })
+
+  // Languages in Edit settings (spec §12.22): Alice's 3.12 may move to 3.13;
+  // Bob's deprecated 3.11 shows its end of life and may move to 3.12.
+  await card.getByRole('button', { name: 'Edit settings' }).click()
+  const languages = edit.locator('[data-tour="igloo-languages"]')
+  const from = project === 'desktop' ? '3.12.8' : '3.11.11'
+  const to = project === 'desktop' ? '3.13.1' : '3.12.8'
+  await expect(languages).toContainText(`Python ${from}`)
+  if (project !== 'desktop') await expect(languages).toContainText('Deprecated, end of life')
+  const upgradeButton = languages.getByRole('button', { name: project === 'desktop' ? 'Upgrade Python 3.12 → 3.13' : 'Upgrade Python 3.11 → 3.12' })
+  await upgradeButton.click()
+  const confirm = edit.locator('[data-tour="igloo-upgrade-confirm"]')
+  await expect(confirm).toContainText(`Python ${from} stays installed; new shells and kernels use ${to}.`)
+  const go = confirm.getByRole('button', { name: /^Upgrade( anyway)?$/ })
+  await expect(go).toBeEnabled()
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  if (process.env.IGLU_SCREENSHOTS === '1') await languages.screenshot({ path: `../docs/screenshots/igloo-upgrade-language-${project}.png` })
+  await go.click()
+  await expect(edit).toBeHidden()
+  await expect(card).toContainText('Running', { timeout: 30_000 })
+  await card.getByRole('button', { name: 'Edit settings' }).click()
+  await expect(languages).toContainText(`Python ${to}`)
+  await expect(languages.getByRole('button', { name: /^Upgrade Python/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await removeAll(page)
 })

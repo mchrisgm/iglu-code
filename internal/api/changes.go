@@ -82,6 +82,7 @@ var governedOperations = map[string]governedOp{
 	"ChangeSettings": {kind: "settings", when: settingsNeedApproval, view: own},
 	// Removing a legal hold always needs a second admin (spec §15.2).
 	"RemoveLegalHold": {kind: "legal_hold", target: 4, always: true},
+	"ImportConfig":   {kind: "config_import"},
 
 	"CreateRole":           {kind: "role"},
 	"ChangeRole":           {kind: "role", target: 4, view: own},
@@ -148,6 +149,24 @@ var governedOperations = map[string]governedOp{
 		}
 		return nil
 	}},
+	// Publishing and blocking a runtime version (spec §12.22, §13.1).
+	// shortcut: the target names the language, as for templates.
+	"SetRuntimeStatus": {kind: "runtime_version", target: 4, view: first(3), pick: func(view []byte, path string) json.RawMessage {
+		var list struct {
+			Runtimes []json.RawMessage `json:"runtimes"`
+		}
+		_ = json.Unmarshal(view, &list) // not a list: nothing picked
+		for _, v := range list.Runtimes {
+			var one struct {
+				Lang    string `json:"lang"`
+				Version string `json:"version"`
+			}
+			if json.Unmarshal(v, &one) == nil && one.Lang == segment(path, 4) && one.Version == segment(path, 5) {
+				return v
+			}
+		}
+		return nil
+	}},
 	"CreatePackageProfile": {kind: "package_profile"},
 	"ChangePackageProfile": {kind: "package_profile", target: 4, view: own},
 	"DeletePackageProfile": {kind: "package_profile", target: 4, view: own},
@@ -156,18 +175,26 @@ var governedOperations = map[string]governedOp{
 // ungoverned names the admin operations that change something without a
 // change request, and why the spec leaves each out of four-eyes approval.
 var ungoverned = map[string]string{
-	"RevokeAdminSessions":         "ends sessions; it gives nobody anything",
-	"SignOutUser":                 "ends sessions; it gives nobody anything",
-	"SuspendUser":                 "an urgent helpdesk action on one account (§4.2)",
-	"ReinstateUser":               "the undo of suspending",
-	"MergeUser":                   "joins two accounts of one person; minimum-admin rules still apply",
-	"CheckAccess":                 "a question asked with POST; it changes nothing",
-	"TestPackageRegistry":         "tries a registry's connection; it changes nothing",
-	"SetGroupOwners":              "owners manage members, which access reviews cover (§13.1)",
-	"SendIglooMessage":            "a notice to an igloo's owner; it changes no setting or access",
-	"SetStatusOverride":           "what the status page shows; it changes no setting or access",
-	"ClearStatusOverride":         "what the status page shows; it changes no setting or access",
-	"CreateStatusIncident":        "a post on the status page; it changes no setting or access",
+	"RevokeAdminSessions":  "ends sessions; it gives nobody anything",
+	"SignOutUser":          "ends sessions; it gives nobody anything",
+	"SuspendUser":          "an urgent helpdesk action on one account (§4.2)",
+	"ReinstateUser":        "the undo of suspending",
+	"MergeUser":            "joins two accounts of one person; minimum-admin rules still apply",
+	"CheckAccess":          "a question asked with POST; it changes nothing",
+	"ExportConfig":         "reads the configuration into a bundle with POST; it changes nothing",
+	"TestPackageRegistry":  "tries a registry's connection; it changes nothing",
+	"SetGroupOwners":       "owners manage members, which access reviews cover (§13.1)",
+	"SendIglooMessage":     "a notice to an igloo's owner; it changes no setting or access",
+	"CheckRuntimeUpdates":  "reads upstream release indexes; it changes nothing",
+	"ImportRuntime":        "adds an unpublished version no igloo can get until publishing, which is governed",
+	"PauseRuntimeRollout":  "an emergency brake on a rollout already approved with its publish; waiting for a second admin would let it spread",
+	"ResumeRuntimeRollout": "continues a rollout already approved with its publish, to versions the policies already allow",
+	"StreamWorkspaceLogs":  "reads an igloo's logs; each session is audited with its reason and changes nothing",
+	"SetStatusOverride":    "what the status page shows; it changes no setting or access",
+	"ClearStatusOverride":  "what the status page shows; it changes no setting or access",
+	"CreateStatusIncident": "a post on the status page; it changes no setting or access",
+	"ChangeStatusIncident": "a post on the status page; it changes no setting or access",
+	"ValidateConfigImport": "a dry run of an import; it keeps the upload and changes no configuration",
 	"CreateFreeze":                "an urgent operational control (§15.1); it changes no setting or access",
 	"LiftFreeze":                  "the undo of a freeze",
 	"PreviewEmergencyStop":        "a read that changes nothing",
@@ -180,9 +207,6 @@ var ungoverned = map[string]string{
 	"DestroyIgloo":                "allowed only once the legal hold, whose removal is approved, is gone",
 	"SetQuotaExclusion":           "a count toward a quota for an igloo its owner cannot use",
 	"SetLegalHold":                "it only keeps an igloo from deletion",
-	"ChangeStatusIncident":        "a post on the status page; it changes no setting or access",
-	"StreamWorkspaceLogs":         "reads an igloo's logs; each session is audited with its reason and changes nothing",
-	"ExportConfig":                "reads the configuration into a bundle with POST; it changes nothing",
 
 	"ApproveChangeRequest":  "the approval itself",
 	"RejectChangeRequest":   "the approval itself",
@@ -384,6 +408,9 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		}
 	}
 	mode, err := s.changes.Mode(ctx)
+	if err == nil && mode == changes.Off && g.kind == "config_import" {
+		mode, err = s.changes.FourEyesMode(ctx) // config.import is always four-eyes (spec §13.4)
+	}
 	if err != nil {
 		return fail("reading the mode", err)
 	}
@@ -491,6 +518,9 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	}
 	d.TargetID = segment(path, g.target) // a new object's id from the trial names nothing
 	cr, err := s.changes.Create(ctx, d)
+	if err == nil {
+		err = s.changes.StampProposed(ctx, cr)
+	}
 	if err != nil {
 		return fail("storing the request", err)
 	}
@@ -546,6 +576,7 @@ var kindNames = map[string]string{ //nolint:gosec // G101: names of kinds of obj
 	"group_value": "a setting's value for a group", "settings": "settings", "role": "a role",
 	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members",
 	"egress_set": "an egress set", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "secret": "a secrets catalogue entry", "template_version": "a template version", "legal_hold": "an igloo's legal hold",
+	"config_import": "a configuration import",
 }
 
 // changeSummary says what a request changes in words: "A change to a policy."

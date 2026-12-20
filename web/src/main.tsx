@@ -29,6 +29,8 @@ import { SecretPage, Secrets } from './pages/Secrets'
 import { StatusAdmin } from './pages/StatusAdmin'
 import { Operations } from './pages/Operations'
 import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
+import { RuntimeReport } from './pages/RuntimeReport'
+import { Runtimes } from './pages/Runtimes'
 import { Templates } from './pages/Templates'
 import { PackageRegistries, PackageRegistryPage } from './pages/PackageRegistries'
 import { OverridePage, Overrides } from './pages/Overrides'
@@ -93,6 +95,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/package-profiles/:id" element={<PackageProfilePage />} />
           <Route path="admin/package-profiles/:id/history" element={<HistoryPage kind="package_profile" />} />
           <Route path="admin/templates" element={<Templates />} />
+          <Route path="admin/runtimes" element={<Runtimes />} />
+          <Route path="admin/runtimes/report" element={<RuntimeReport />} />
           <Route path="admin/overrides" element={<Overrides />} />
           <Route path="admin/overrides/:user" element={<OverridePage />} />
           <Route path="admin/overrides/:user/history" element={<HistoryPage kind="override" />} />

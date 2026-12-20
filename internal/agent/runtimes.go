@@ -1,0 +1,630 @@
+package agent
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+)
+
+// Runtimes installs language and tool versions from Iglu's runtime store
+// side by side, in Root/<lang>/<version>, and makes the defaults the ones
+// shells and kernels use (spec §12.22).
+type Runtimes struct {
+	// Root is where versions are unpacked.
+	Root string
+	// MiseConfig is mise's system-wide config, which names the defaults.
+	MiseConfig string
+	// Profile is the shell profile that puts the shims and the defaults
+	// mise cannot manage on PATH.
+	Profile string
+	// Fetch downloads an artifact from the runtime store by its SHA-256.
+	Fetch func(ctx context.Context, sha256 string) (io.ReadCloser, error)
+	// Kernels is Jupyter's system kernel folder, where each Python and R
+	// version gets a kernel.
+	Kernels string
+	// ProxyEnv is the egress proxy's environment file (KEY=value lines),
+	// used to install the kernel packages through the firm's registries.
+	ProxyEnv string
+	// Run runs argv as root in dir with a fixed environment plus env: only
+	// tar, a Rust installer, mise, and an installed Python or R adding its
+	// kernel package, never a command Iglu names.
+	Run func(ctx context.Context, dir string, argv []string, env ...string) ([]byte, error)
+	// Pins holds the R and .NET versions repositories use, as
+	// Pins/<repository>/<lang>: the version, then the pin it replaces.
+	Pins string
+	// WorkDir is where repositories are cloned (Git.WorkDir).
+	WorkDir string
+}
+
+// wrapped are the languages mise cannot switch, with the programs Iglu's
+// wrappers stand in for, each in the version's folder (D-430).
+var wrapped = map[string][]string{"r": {"bin/R", "bin/Rscript"}, "dotnet": {"dotnet"}}
+
+// MiseData is where mise keeps its links and shims, shared by every user.
+const MiseData = "/opt/iglu/mise"
+
+// miseEnv is mise's environment, for the agent and every shell: shared
+// links and shims, and never a download of its own: versions come from
+// the runtime store alone.
+var miseEnv = []string{"MISE_DATA_DIR=" + MiseData, "MISE_AUTO_INSTALL=0", "MISE_OFFLINE=1"}
+
+// miseTools are the languages and tools mise 2026.12 switches between from
+// a linked folder, with working shims (checked on the shipped version,
+// D-421). The others (R, .NET, Quarto, the database CLIs) are not in its
+// registry or need a download to find their programs; their default goes
+// on PATH through Profile instead.
+var miseTools = []string{"python", "node", "java", "go", "rust", "uv", "ruff", "prettier", "pre-commit"}
+
+// maxArtifact matches the import's cap (internal/runtimes).
+const maxArtifact = 2 << 30
+
+// DefaultRuntimes installs into /opt/iglu/runtimes and downloads from iglu
+// (the internal listener's URL) with the agent token kept in state.
+func DefaultRuntimes(iglu, state string, hc *http.Client) Runtimes {
+	return Runtimes{
+		Root: "/opt/iglu/runtimes", MiseConfig: "/etc/mise/config.toml", Profile: "/etc/profile.d/iglu-runtimes.sh",
+		Kernels: "/usr/local/share/jupyter/kernels", ProxyEnv: "/etc/iglu/proxy.env", Pins: "/etc/iglu/pins", WorkDir: "/home/dev/work",
+		Fetch: func(ctx context.Context, sum string) (io.ReadCloser, error) {
+			token, err := os.ReadFile(filepath.Join(state, "token")) //nolint:gosec // the agent's own state folder
+			if err != nil {
+				return nil, err
+			}
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, iglu+"/internal/runtimes/"+sum, nil)
+			if err != nil {
+				return nil, err
+			}
+			req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
+			resp, err := hc.Do(req)
+			if err != nil {
+				return nil, fmt.Errorf("the runtime store cannot be reached: %w", err)
+			}
+			if resp.StatusCode != http.StatusOK {
+				_ = resp.Body.Close()
+				return nil, fmt.Errorf("the runtime store answered %s", resp.Status)
+			}
+			return resp.Body, nil
+		},
+		Run: func(ctx context.Context, dir string, argv []string, env ...string) ([]byte, error) {
+			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // argv is one of the fixed commands in this file
+			cmd.Dir = dir
+			cmd.Env = append(append([]string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C", "HOME=/root"}, miseEnv...), env...)
+			return cmd.CombinedOutput()
+		},
+	}
+}
+
+var (
+	langPattern    = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+	versionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}$`)
+	sumPattern     = regexp.MustCompile(`^[0-9a-f]{64}$`)
+)
+
+// marker names the artifact a version folder was unpacked from.
+const marker = ".iglu-sha256"
+
+func (s *Server) applyRuntimes(w http.ResponseWriter, r *http.Request) {
+	var req agentapi.RuntimesRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+		http.Error(w, "the request cannot be read", http.StatusBadRequest)
+		return
+	}
+	got, err := s.Runtimes.apply(r.Context(), req)
+	if err == nil {
+		got.Overridden = s.Git.overrides(r.Context(), req.Overrides)
+	}
+	var bad badRequest
+	if errors.As(err, &bad) {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err != nil {
+		slog.Error("installing runtimes failed", "event", "agent.runtimes_failed", "error", err.Error())
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(got)
+}
+
+type badRequest struct{ error }
+
+func (rt Runtimes) apply(ctx context.Context, req agentapi.RuntimesRequest) (agentapi.RuntimesApplied, error) {
+	got := agentapi.RuntimesApplied{Installed: []string{}, Present: []string{}, Removed: []string{}}
+	seen := map[string]bool{}
+	for _, v := range req.Runtimes {
+		if !langPattern.MatchString(v.Lang) || !versionPattern.MatchString(v.Version) || !sumPattern.MatchString(v.SHA256) {
+			return got, badRequest{fmt.Errorf("%q %q is not a runtime with a SHA-256", v.Lang, v.Version)}
+		}
+		seen[v.Lang+"@"+v.Version] = true
+	}
+	for lang, version := range req.Defaults {
+		if !seen[lang+"@"+version] {
+			return got, badRequest{fmt.Errorf("the default %s %s is not among the runtimes", lang, version)}
+		}
+	}
+	for _, o := range req.Overrides {
+		if !agentapi.ValidDir(o.Dir) || !seen[o.Lang+"@"+o.Version] || !versionPattern.MatchString(o.Pinned) {
+			return got, badRequest{fmt.Errorf("the override of %s in %q is not a folder and an installed version", o.Lang, o.Dir)}
+		}
+	}
+	for _, o := range req.Selected {
+		if _, ok := wrapped[o.Lang]; !ok || !agentapi.ValidDir(o.Dir) || !seen[o.Lang+"@"+o.Version] || (o.Pinned != "" && !versionPattern.MatchString(o.Pinned)) {
+			return got, badRequest{fmt.Errorf("the selection of %s in %q is not a folder and an installed R or .NET version", o.Lang, o.Dir)}
+		}
+	}
+	for _, v := range req.Remove {
+		if !langPattern.MatchString(v.Lang) || !versionPattern.MatchString(v.Version) || seen[v.Lang+"@"+v.Version] {
+			return got, badRequest{fmt.Errorf("%q %q is not a runtime to remove", v.Lang, v.Version)}
+		}
+	}
+	for _, v := range req.Runtimes {
+		dest := filepath.Join(rt.Root, v.Lang, v.Version)
+		name := v.Lang + "@" + v.Version
+		if have, _ := os.ReadFile(filepath.Join(dest, marker)); strings.TrimSpace(string(have)) == v.SHA256 { //nolint:gosec // under Root, from checked names
+			got.Present = append(got.Present, name)
+			continue
+		}
+		if err := rt.install(ctx, v, dest); err != nil {
+			return got, fmt.Errorf("%s %s: %w", v.Lang, v.Version, err)
+		}
+		got.Installed = append(got.Installed, name)
+	}
+	for _, v := range req.Remove {
+		if err := rt.remove(ctx, v); err != nil {
+			return got, fmt.Errorf("%s %s: %w", v.Lang, v.Version, err)
+		}
+		got.Removed = append(got.Removed, v.Lang+"@"+v.Version)
+	}
+	if err := rt.switcher(ctx, req); err != nil {
+		return got, err
+	}
+	if err := rt.select_(req); err != nil {
+		return got, err
+	}
+	got.Kernels, got.NoKernel = rt.kernels(ctx, req.Runtimes)
+	return got, nil
+}
+
+// remove takes a version out: its mise link (mise 2026.12 uninstall drops
+// a linked version's link and leaves the folder, D-425), its folder and its
+// Jupyter kernel. The switcher's reshim then drops its shims. A version not
+// there is no error.
+func (rt Runtimes) remove(ctx context.Context, v agentapi.Runtime) error {
+	if slices.Contains(miseTools, v.Lang) {
+		if out, err := rt.Run(ctx, "/", []string{"mise", "uninstall", v.Lang + "@" + v.Version}); err != nil {
+			return fmt.Errorf("mise uninstall failed: %w: %s", err, tail(out))
+		}
+	}
+	if err := os.RemoveAll(filepath.Join(rt.Root, v.Lang, v.Version)); err != nil {
+		return err
+	}
+	return os.RemoveAll(filepath.Join(rt.Kernels, v.Lang+"-"+v.Version))
+}
+
+// install downloads one artifact, checks its SHA-256, unpacks it beside the
+// version folder and moves it into place, so a failure leaves nothing half
+// installed.
+func (rt Runtimes) install(ctx context.Context, v agentapi.Runtime, dest string) error {
+	parent := filepath.Dir(dest)
+	if err := os.MkdirAll(parent, 0o755); err != nil { //nolint:gosec // runtimes are for every user of the igloo
+		return err
+	}
+	file, err := rt.download(ctx, parent, v.SHA256)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(file) }()
+	unpack, err := os.MkdirTemp(parent, ".unpack-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(unpack) }()
+	if out, err := rt.Run(ctx, unpack, []string{"tar", "-xf", file, "--no-same-owner"}); err != nil {
+		return fmt.Errorf("the artifact cannot be unpacked: %w: %s", err, tail(out))
+	}
+	content, err := single(unpack)
+	if err != nil {
+		return err
+	}
+	if v.Lang == "rust" {
+		// Rust's tarball is an installer (its install.sh, D-421).
+		staged := filepath.Join(unpack, ".installed")
+		argv := []string{"sh", "install.sh", "--prefix=" + staged, "--without=rust-docs,rust-docs-json-preview", "--disable-ldconfig"}
+		if out, err := rt.Run(ctx, content, argv); err != nil {
+			return fmt.Errorf("the Rust installer failed: %w: %s", err, tail(out))
+		}
+		content = staged
+	}
+	if err := os.Chmod(content, 0o755); err != nil { //nolint:gosec // as above
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(content, marker), []byte(v.SHA256+"\n"), 0o644); err != nil { //nolint:gosec // as above
+		return err
+	}
+	if err := os.RemoveAll(dest); err != nil {
+		return err
+	}
+	return os.Rename(content, dest)
+}
+
+// download keeps the artifact in a temporary file under dir if its SHA-256
+// is want, and returns the file's path.
+func (rt Runtimes) download(ctx context.Context, dir, want string) (string, error) {
+	body, err := rt.Fetch(ctx, want)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = body.Close() }()
+	f, err := os.CreateTemp(dir, ".download-")
+	if err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(body, maxArtifact+1))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	switch {
+	case err != nil:
+	case n > maxArtifact:
+		err = errors.New("the artifact is larger than 2 GB")
+	case hex.EncodeToString(h.Sum(nil)) != want:
+		err = errors.New("the artifact's SHA-256 is not the one Iglu named")
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+		return "", err
+	}
+	return f.Name(), nil
+}
+
+// single is the folder an archive unpacked into: its one top folder, when
+// it has exactly one (most builds), or dir itself (.NET).
+func single(dir string) (string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", err
+	}
+	if len(entries) == 1 && entries[0].IsDir() {
+		return filepath.Join(dir, entries[0].Name()), nil
+	}
+	if len(entries) == 0 {
+		return "", errors.New("the artifact is empty")
+	}
+	return dir, nil
+}
+
+// switcher links every version into mise, names the defaults in mise's
+// system config, and writes the profile that puts the shims, and the
+// defaults mise does not manage, on PATH.
+func (rt Runtimes) switcher(ctx context.Context, req agentapi.RuntimesRequest) error {
+	for _, v := range req.Runtimes {
+		if !slices.Contains(miseTools, v.Lang) {
+			continue
+		}
+		argv := []string{"mise", "link", "--force", v.Lang + "@" + v.Version, filepath.Join(rt.Root, v.Lang, v.Version)}
+		if out, err := rt.Run(ctx, "/", argv); err != nil {
+			return fmt.Errorf("mise link %s@%s failed: %w: %s", v.Lang, v.Version, err, tail(out))
+		}
+	}
+	langs := make([]string, 0, len(req.Defaults))
+	for lang := range req.Defaults {
+		langs = append(langs, lang)
+	}
+	slices.Sort(langs)
+	// Repositories' own version files count too (off by default in mise).
+	tools := "# Written by the Iglu agent (spec §12.22): the default versions.\n[settings]\nidiomatic_version_file_enable_tools = [\"python\", \"node\", \"java\", \"go\"]\n\n[tools]\n"
+	profile := "# Written by the Iglu agent (spec §12.22).\n"
+	for _, e := range miseEnv {
+		profile += "export " + e + "\n"
+	}
+	var path []string
+	for _, lang := range langs {
+		version, dir := req.Defaults[lang], filepath.Join(rt.Root, lang, req.Defaults[lang])
+		if slices.Contains(miseTools, lang) {
+			tools += strconv.Quote(lang) + " = " + strconv.Quote(version) + "\n"
+			continue
+		}
+		path = append(path, filepath.Join(dir, "bin"))
+		if lang == "r" {
+			profile += "export R_PROFILE=" + rProfile + "\n" // the firm's CRAN mirror
+		}
+		if lang == "dotnet" {
+			profile += "export DOTNET_ROOT=" + dir + "\n"
+			path[len(path)-1] = dir // the dotnet program is at the top of the SDK
+		}
+	}
+	path = append([]string{filepath.Join(rt.Root, ".wrappers")}, path...)
+	path = append(path, MiseData+"/shims")
+	profile += "case \":$PATH:\" in *\":" + MiseData + "/shims:\"*) ;; *) PATH=\"" + strings.Join(path, ":") + ":$PATH\" ;; esac\nexport PATH\n"
+	profile += pinWarning
+	for file, text := range map[string]string{rt.MiseConfig: tools, rt.Profile: profile} {
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil { //nolint:gosec // read by every user's shell
+			return err
+		}
+		if err := writeReplace(file, text); err != nil {
+			return err
+		}
+	}
+	if out, err := rt.Run(ctx, "/", []string{"mise", "reshim"}); err != nil {
+		return fmt.Errorf("mise reshim failed: %w: %s", err, tail(out))
+	}
+	return nil
+}
+
+// overrideScript writes a repository's .mise.local.toml ($2) in folder $1,
+// unless the person wrote one of their own, and keeps it out of git. It
+// runs as the dev user, so a link in the repository reaches only their files.
+const overrideScript = `cd -- "$1" || exit 1
+if [ -e .mise.local.toml ] && ! grep -q '^# Written by Iglu' .mise.local.toml; then exit 3; fi
+printf '%s' "$2" > .mise.local.toml.iglu && mv -f .mise.local.toml.iglu .mise.local.toml || exit 1
+if [ -d .git ]; then mkdir -p .git/info && { grep -qxF /.mise.local.toml .git/info/exclude 2>/dev/null || echo /.mise.local.toml >> .git/info/exclude; }; fi`
+
+// overrides makes each repository use the allowed version in place of the
+// one it pins (spec §12.22), and returns the folder/lang of each done. One
+// that cannot be written, such as the person's own .mise.local.toml, is
+// logged and left alone.
+func (g Git) overrides(ctx context.Context, list []agentapi.Override) []string {
+	done := []string{}
+	if g.Run == nil {
+		return done
+	}
+	byDir := map[string][]agentapi.Override{}
+	var dirs []string
+	for _, o := range list {
+		if byDir[o.Dir] == nil {
+			dirs = append(dirs, o.Dir)
+		}
+		byDir[o.Dir] = append(byDir[o.Dir], o)
+	}
+	for _, dir := range dirs {
+		text := "# Written by Iglu (spec §12.22): this repository pins versions your firm's policy\n# does not allow, so the nearest allowed ones are used instead.\n"
+		for _, o := range byDir[dir] {
+			text += "# " + o.Lang + " " + o.Pinned + " is pinned; " + o.Version + " is used.\n"
+		}
+		text += "[tools]\n"
+		for _, o := range byDir[dir] {
+			text += strconv.Quote(o.Lang) + " = " + strconv.Quote(o.Version) + "\n"
+		}
+		env := []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C"}
+		if out, err := g.Run(ctx, []string{"sh", "-c", overrideScript, "sh", filepath.Join(g.WorkDir, dir), text}, env); err != nil {
+			slog.WarnContext(ctx, "a repository's version override was not written", "event", "agent.override_skipped", "dir", dir, "error", err.Error(), "output", tail(out))
+			continue
+		}
+		for _, o := range byDir[dir] {
+			done = append(done, dir+"/"+o.Lang)
+		}
+	}
+	return done
+}
+
+// select_ records the R and .NET versions repositories use and writes the
+// wrappers that run them: Root/.wrappers/<program>, first on PATH, runs the
+// version Pins/<repository>/<lang> names when the current folder is in that
+// repository, else the default (or the newest installed), and says so when
+// it is a fallback.
+func (rt Runtimes) select_(req agentapi.RuntimesRequest) error {
+	byDir := map[string][]agentapi.Override{}
+	for _, o := range req.Selected {
+		byDir[o.Dir] = append(byDir[o.Dir], o)
+	}
+	for dir, list := range byDir {
+		folder := filepath.Join(rt.Pins, dir)
+		if err := os.RemoveAll(folder); err != nil {
+			return err
+		}
+		if err := os.MkdirAll(folder, 0o755); err != nil { //nolint:gosec // read by every user's wrapper
+			return err
+		}
+		for _, o := range list {
+			if err := writeReplace(filepath.Join(folder, o.Lang), o.Version+"\n"+o.Pinned+"\n"); err != nil {
+				return err
+			}
+		}
+	}
+	wrappers := filepath.Join(rt.Root, ".wrappers")
+	if err := os.MkdirAll(wrappers, 0o755); err != nil { //nolint:gosec // on every user's PATH
+		return err
+	}
+	for lang, programs := range wrapped {
+		def := req.Defaults[lang]
+		if def == "" {
+			for _, v := range req.Runtimes {
+				if v.Lang == lang && (def == "" || versionLess(def, v.Version)) {
+					def = v.Version
+				}
+			}
+		}
+		for _, program := range programs {
+			path := filepath.Join(wrappers, filepath.Base(program))
+			if def == "" {
+				if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+					return err
+				}
+				continue
+			}
+			if err := writeReplace(path, wrapper(rt, lang, program, def)); err != nil {
+				return err
+			}
+			if err := os.Chmod(path, 0o755); err != nil { //nolint:gosec // a program for every user
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// versionLess orders versions by their dotted parts, numbers as numbers.
+func versionLess(a, b string) bool {
+	pa, pb := strings.FieldsFunc(a, func(r rune) bool { return r == '.' || r == '-' }), strings.FieldsFunc(b, func(r rune) bool { return r == '.' || r == '-' })
+	for i := 0; i < len(pa) && i < len(pb); i++ {
+		na, ea := strconv.Atoi(pa[i])
+		nb, eb := strconv.Atoi(pb[i])
+		switch {
+		case ea == nil && eb == nil && na != nb:
+			return na < nb
+		case (ea != nil || eb != nil) && pa[i] != pb[i]:
+			return pa[i] < pb[i]
+		}
+	}
+	return len(pa) < len(pb)
+}
+
+// wrapper is the script that runs program of lang: the version the current
+// repository selected, else def. The folder names come from checked
+// names (agentapi.ValidDir, versionPattern), so the script holds no shell
+// metacharacters from a request.
+func wrapper(rt Runtimes, lang, program, def string) string {
+	run := `exec "` + rt.Root + `/` + lang + `/$v/` + program + `" "$@"`
+	if lang == "dotnet" {
+		run = `DOTNET_ROOT="` + rt.Root + `/dotnet/$v"; export DOTNET_ROOT; exec "$DOTNET_ROOT/dotnet" "$@"`
+	}
+	return `#!/bin/sh
+# Written by the Iglu agent (spec §12.22): runs the ` + lang + ` version this repository
+# uses, else the igloo's default.
+v=` + def + `
+case "$PWD/" in
+` + rt.WorkDir + `/*/*)
+	d=${PWD#` + rt.WorkDir + `/}; d=${d%%/*}
+	if [ -r "` + rt.Pins + `/$d/` + lang + `" ]; then
+		{ read -r picked; read -r pinned; } <"` + rt.Pins + `/$d/` + lang + `"
+		if [ -n "$picked" ] && [ -d "` + rt.Root + `/` + lang + `/$picked" ]; then v=$picked; fi
+		if [ -n "$pinned" ]; then echo "Iglu: $d pins ` + lang + ` $pinned, which your firm's policy does not allow; $v is used." >&2; fi
+	fi
+	;;
+esac
+` + run + `
+`
+}
+
+// pinWarning is the part of the profile that warns, once per repository in
+// each interactive bash, when Iglu points a repository at an allowed version
+// in place of the one it pins: it reads the comments of the .mise.local.toml
+// Git.overrides wrote (spec §12.22, "a warning in the terminal").
+const pinWarning = `if [ -n "${BASH_VERSION:-}" ] && [ -n "${PS1:-}" ]; then
+  __iglu_pins() {
+    local d=$PWD first
+    while [ -n "$d" ] && [ "$d" != / ]; do
+      if [ -f "$d/.mise.local.toml" ] && [ ! -L "$d/.mise.local.toml" ]; then
+        case " ${__IGLU_PINS_TOLD:-} " in *" $d "*) return ;; esac
+        if IFS= read -r first <"$d/.mise.local.toml" && [ "${first#\# Written by Iglu}" != "$first" ]; then
+          __IGLU_PINS_TOLD="${__IGLU_PINS_TOLD:-} $d"
+          sed -n 's/^# \(.* is pinned; .* is used\.\)$/Iglu: \1/p' "$d/.mise.local.toml" >&2
+          printf '%s\n' "Iglu: your firm's policy does not allow the pinned version. To ask for it, request access to Language versions in the igloo's Edit settings." >&2
+        fi
+        return
+      fi
+      d=${d%/*}
+    done
+  }
+  case ";${PROMPT_COMMAND:-};" in *";__iglu_pins;"*) ;; *) PROMPT_COMMAND="__iglu_pins${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;; esac
+fi
+`
+
+// rProfile is where the firm's package profiles name R's CRAN mirror
+// (internal/packages); the store's R builds read it through R_PROFILE.
+const rProfile = "/usr/lib/R/etc/Rprofile.site"
+
+// kernels registers a Jupyter kernel for each Python and R version (spec
+// §12.22), adding ipykernel or IRkernel to the version first if it lacks
+// it, through the firm's registries and the egress proxy. A version whose
+// package cannot be added gets no kernel and is reported, not failed: the
+// language itself works.
+func (rt Runtimes) kernels(ctx context.Context, versions []agentapi.Runtime) (made, missing []string) {
+	made, missing = []string{}, []string{}
+	env := append(readEnv(rt.ProxyEnv), "R_PROFILE="+rProfile, "PIP_DISABLE_PIP_VERSION_CHECK=1")
+	for _, v := range versions {
+		dir := filepath.Join(rt.Root, v.Lang, v.Version)
+		var check, add, argv []string
+		var spec map[string]any
+		switch v.Lang {
+		case "python":
+			py := filepath.Join(dir, "bin", "python3")
+			check, add = []string{py, "-c", "import ipykernel"}, []string{py, "-m", "pip", "install", "--quiet", "ipykernel"}
+			argv = []string{py, "-m", "ipykernel_launcher", "-f", "{connection_file}"}
+			spec = map[string]any{"display_name": "Python " + v.Version, "language": "python"}
+		case "r":
+			r := filepath.Join(dir, "bin", "R")
+			check = []string{r, "--no-echo", "-e", `quit(status = !requireNamespace("IRkernel", quietly = TRUE))`}
+			add = []string{r, "--no-echo", "-e", `install.packages("IRkernel", lib = .Library)`}
+			argv = []string{r, "--no-echo", "-e", "IRkernel::main()", "--args", "{connection_file}"}
+			spec = map[string]any{"display_name": "R " + v.Version, "language": "R", "env": map[string]string{"R_PROFILE": rProfile}}
+		default:
+			continue
+		}
+		name := v.Lang + "@" + v.Version
+		if _, err := rt.Run(ctx, "/", check, env...); err != nil {
+			if out, err := rt.Run(ctx, "/", add, env...); err != nil {
+				slog.WarnContext(ctx, "a kernel package could not be added", "event", "agent.kernel_missing", "runtime", name, "error", err.Error(), "output", tail(out))
+				missing = append(missing, name)
+				continue
+			}
+		}
+		spec["argv"] = argv
+		raw, _ := json.MarshalIndent(spec, "", "  ") // strings and a map of them always marshal
+		kernel := filepath.Join(rt.Kernels, v.Lang+"-"+v.Version)
+		if err := os.MkdirAll(kernel, 0o755); err != nil { //nolint:gosec // read by every user's Jupyter
+			missing = append(missing, name)
+			continue
+		}
+		if err := writeReplace(filepath.Join(kernel, "kernel.json"), string(raw)+"\n"); err != nil {
+			missing = append(missing, name)
+			continue
+		}
+		made = append(made, name)
+	}
+	return made, missing
+}
+
+// readEnv reads KEY=value lines; a missing file is no variables.
+func readEnv(file string) []string {
+	raw, err := os.ReadFile(file) //nolint:gosec // the agent's own proxy file
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, line := range strings.Split(string(raw), "\n") {
+		if k, _, ok := strings.Cut(line, "="); ok && k != "" && !strings.HasPrefix(k, "#") {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// writeReplace replaces file with text, readable by everyone, atomically.
+func writeReplace(file, text string) error {
+	tmp, err := os.CreateTemp(filepath.Dir(file), ".iglu-")
+	if err != nil {
+		return err
+	}
+	_, err = tmp.WriteString(text)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Chmod(tmp.Name(), 0o644) //nolint:gosec // read by every user's shell
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), file)
+	}
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+	}
+	return err
+}

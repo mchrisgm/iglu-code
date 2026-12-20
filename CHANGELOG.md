@@ -11,6 +11,26 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Kill switch and quarantine (§15.1–15.2). Admins freeze creates, starts and resumes
+  for everyone or chosen groups, templates or people, with a banner and an expected end,
+  now or scheduled. The emergency stop saves and stops, hard-stops or cuts the network
+  of every igloo in a scope after a typed confirmation, with live progress, owner
+  notices and a freeze left on; `iglu-admin emergency-stop` does the same from the host.
+  Security, helpdesk or an admin quarantines an igloo or all of a person's: network cut
+  to the agent, secrets removed, agent token revoked, forensic save points, legal hold.
+  Owners see "under review by IT". Security reads its files in a read-only, audited
+  viewer, writes a signed forensic bundle on the host (`IGLU_FORENSIC_EXPORT_PATH`), and
+  releases it to saved; removing the legal hold always needs a second admin. Agent
+  tokens are now rotated on every start.
+
+- Checks for runtime updates and runtime imports can go through the firm's Artifactory
+  (`runtimes.index_mirrors`).
+- R and .NET versions pinned by a repository are used inside that repository.
+- Repository pins are read again at each start, and a terminal opened in a repository
+  that pins a version policy does not allow says which allowed version is used.
+- Newly published language patches roll out on their own to igloos with automatic
+  patching: 5%, then 25%, then all, pausing above 2% failures. Admins see, pause and
+  resume rollouts on Admin → Runtimes; the old patch goes at the igloo's next Finish.
 - Status page (§19.6): `/status` and `/status.json` show whether each part of Iglu is
   working, worked out from the readiness checks, background workers, error rates and
   compute nodes, without names or addresses. Open to the LAN unless
@@ -63,7 +83,30 @@ Iglu has no release yet. Progress towards the first one is tracked in
   assignments and access reviews inside them. Igloo configurations and presets
   export too: an igloo page's **Export settings** gives a file that also starts
   an `.iglu.yml`, and Profile's **Export my configuration** a signed bundle of
-  your own.
+  your own. Importing starts with a dry run (`POST /api/admin/import/validate`):
+  it checks the signature, schema and references, lists people and provider
+  groups this Iglu cannot find, and shows each object as created, updated,
+  unchanged or deleted. The import itself (`POST /api/admin/import`) is one change
+  request for a second person, with a conflict strategy (skip, overwrite, or keep
+  both under a new name), an optional mirror mode that deletes what the bundle
+  lacks, and a replacement for each person or group that could not be found. It
+  applies settings, policies, roles, groups, role assignments, the catalogues
+  (egress sets, package registries and profiles, CA bundles, the secrets
+  catalogue), template version statuses and access review definitions, and keeps
+  igloo configurations as saved definitions and presets for their owners: an import
+  never builds or touches an igloo.
+- Admin → Settings → Configuration export & import: download a bundle of everything
+  or chosen types, or upload one to see its signature and what it would change, fill
+  in missing references and redacted settings, and propose the import.
+- Saved igloo definitions (§13.4): an igloo file someone exported can come back
+  as a saved definition (`POST /api/igloos/import-settings`), which its owner
+  provisions later through the ordinary new-igloo checks, or deletes. The Dashboard
+  lists them under the igloos; Profile has "Import an igloo file".
+- Nightly configuration backups (§13.4): with `configio.backup_path` set, Iglu writes
+  a signed bundle of all its configuration there once a day, readable by Iglu alone,
+  and deletes its own backups older than `configio.backup_retention_days` (90 by
+  default). The configuration page lists the last ones and whether each file is
+  still there.
 - Access reviews (§13.3): admins and policy admins schedule one-off or recurring
   reviews of group members, overrides, temporary grants and role assignments.
   Reviewers keep, remove or delegate each item; removals take effect at the close,
@@ -488,3 +531,36 @@ Iglu has no release yet. Progress towards the first one is tracked in
   warn when their version is blocked and when they will be stopped.
 - Owners get an `igloo.update_available` notice, once per version, when a newer current
   version of their igloo's template exists.
+- **Patch now** on a running igloo installs its Debian security updates through the
+  proxy or mirror and tells the owner which packages changed.
+- **Move to new version** makes a new igloo from the newer template version with the
+  same settings and copies the work folder into it (at most `igloos.migrate_max_gb`,
+  default 20 GB), then offers to delete the old igloo. Stopped igloos move too, even
+  one whose template version is blocked past its grace period.
+- The runtime catalogue: admins list language and tool versions and publish,
+  deprecate or block them, and import a version into the runtime store
+  (`runtimes.store_dir`) from an allowed host (`runtimes.download_hosts`), kept only
+  when its SHA-256 matches upstream's published checksum and, for Node.js, Java and
+  Rust, upstream's OpenPGP signature checks out against the release keys shipped with
+  Iglu. Imports are scanned with the host's Trivy, and a version is published only
+  with a scan that has no fixable finding at `templates.vuln_block_severity`.
+  **Check for updates** lists the newer Python, Node.js, Java, Go, R, .NET and Rust
+  builds upstream offers, ready to import (.NET with its SHA-512, which imports
+  accept; R without a checksum, since Posit publishes none). The **Admin → Runtimes**
+  page shows the catalogue with end-of-life warnings and scans, checks upstream,
+  imports and publishes; its **Report** lists igloos on deprecated or blocked
+  versions, versions ending within 90 days and versions in use by group. Enrolled
+  igloos download published runtimes from the store on the internal listener, and
+  the agent installs them side by side under `/opt/iglu/runtimes` with mise as the
+  version switcher. The new-igloo dialog's **Languages** picker offers the versions a
+  person's policies allow (`runtimes.allowed`), with `runtimes.defaults` picked first,
+  and the igloo's first configure installs them before its base snapshot. Each
+  installed Python and R version gets its own Jupyter kernel. A cloned repository's
+  pinned versions (`.mise.toml`, `.tool-versions`, `.python-version`, `.nvmrc`, go.mod's
+  toolchain) are installed when allowed; otherwise the repository uses the nearest
+  allowed version and the owner gets a notice. A blocked version gets a grace period
+  (`runtimes.block_grace_days`, default 14) with a notice to each owner; afterwards
+  the igloo's next start takes a save point, then switches to the nearest allowed
+  version and removes the blocked one. Edit settings lists an igloo's languages and offers
+  "Upgrade Python 3.12 → 3.13" for each newer allowed release line, after the
+  unpushed-work check and a save point.

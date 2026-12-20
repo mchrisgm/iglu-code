@@ -429,57 +429,94 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) | §8 | |
 | 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | in progress (D-201) |
 | 7a | A change can run inside a caller's transaction, so it can be tried and rolled back, and applied in one piece | §13.1 | merged (#180) |
-| 7b | Change requests: saving proposes, another person approves or rejects, the author withdraws; expiry after 7 days; conflicting requests go stale (D-202) | §13.1 | in review (#270) |
-| 7c | Emergency changes with retrospective approval, bootstrap mode and its review queue, `REQUIRE_FOUR_EYES=false` warnings and alerts (D-203) | §13.1 | in review (#270) |
-| 7d | Impact analysis: people, groups and igloos affected, features gained and lost (D-204) | §13.1 | in review (#270) |
-| 7e1 | Admin → Change requests: the queues (awaiting my approval, needs review, mine, all), each request with its diff, reason, impact and approve, reject, review and withdraw (D-205) | §13.1, §28 | in review (#270) |
-| 7e2 | The reason prompt and "Emergency, apply now" on every governed save, "sent for approval" opening the request, browser tests with approval on (D-206) | §13.1, §28 | in review (#270) |
-| 7f | Versions of every applied change, history, diff and roll back; igloos record the policy versions behind their entitlements | §13.2 | in review (#270) |
-| 7f1 | Versions of every applied change to a versioned object, the history API and roll back through a change request (D-207) | §13.2 | in review (#270) |
-| 7f2 | The History tab on each versioned object, with a diff between any two versions and "Roll back to this version" (D-208) | §13.2, §28 | in review (#270) |
-| 7f3 | Igloos record which policy versions shaped their entitlements at each reconcile; the explanation names "policy Dev-Standard v7" (D-209) | §13.2 | in review (#270) |
-| 7f4 | A setting's history (§5.7) from the same versions, with roll back (D-210) | §5.7, §13.2 | in review (#270) |
+| 7b | Change requests: saving proposes, another person approves or rejects, the author withdraws; expiry after 7 days; conflicting requests go stale (D-202) | §13.1 | done (#270) |
+| 7c | Emergency changes with retrospective approval, bootstrap mode and its review queue, `REQUIRE_FOUR_EYES=false` warnings and alerts (D-203) | §13.1 | done (#270) |
+| 7d | Impact analysis: people, groups and igloos affected, features gained and lost (D-204) | §13.1 | done (#270) |
+| 7e1 | Admin → Change requests: the queues (awaiting my approval, needs review, mine, all), each request with its diff, reason, impact and approve, reject, review and withdraw (D-205) | §13.1, §28 | done (#270) |
+| 7e2 | The reason prompt and "Emergency, apply now" on every governed save, "sent for approval" opening the request, browser tests with approval on (D-206) | §13.1, §28 | done (#270) |
+| 7f | Versions of every applied change, history, diff and roll back; igloos record the policy versions behind their entitlements | §13.2 | done (#270) |
+| 7f1 | Versions of every applied change to a versioned object, the history API and roll back through a change request (D-207) | §13.2 | done (#270) |
+| 7f2 | The History tab on each versioned object, with a diff between any two versions and "Roll back to this version" (D-208) | §13.2, §28 | done (#270) |
+| 7f3 | Igloos record which policy versions shaped their entitlements at each reconcile; the explanation names "policy Dev-Standard v7" (D-209) | §13.2 | done (#270) |
+| 7f4 | A setting's history (§5.7) from the same versions, with roll back (D-210) | §5.7, §13.2 | done (#270) |
 | 7g | Access reviews: campaigns, items, the reviewer page, outcomes, reminders and reports | §13.3 | in progress (D-211) |
-| 7g1 | Campaigns, items, reviewer rules, decisions, removals at close or at once, the recurring schedule and reminders, API (D-211) | §13.3 | in review (#270) |
-| 7g2 | "My reviews" and the Access reviews admin page: context per item (last sign-in, last igloo use, what the group gives), filters, bulk actions, progress (D-212) | §13.3, §28 | in review (#270) |
-| 7g3 | Campaign report (completion, removals, overdue reviewers) as CSV and HTML, kept with the audit log (D-213) | §13.3 | in review (#270) |
+| 7g1 | Campaigns, items, reviewer rules, decisions, removals at close or at once, the recurring schedule and reminders, API (D-211) | §13.3 | done (#270) |
+| 7g2 | "My reviews" and the Access reviews admin page: context per item (last sign-in, last igloo use, what the group gives), filters, bulk actions, progress (D-212) | §13.3, §28 | done (#270) |
+| 7g3 | Campaign report (completion, removals, overdue reviewers) as CSV and HTML, kept with the audit log (D-213) | §13.3 | done (#270) |
 | 8 | Configuration export and import (not config-as-code) | §13.4 | in progress (D-214) |
-| 8a | Signed bundle (zip of YAML or JSON per object, manifest with SHA-256s, Ed25519 signature); settings and policies; `GET /api/admin/config/export` (D-214) | §13.4 | in review (#270) |
-| 8b | Groups (owners, parents, external links, policies, optional members), roles and role assignments (D-215) | §13.4 | in review (#270) |
-| 8c | Catalogues (egress sets, registries, profiles, CA bundles, secrets catalogue, template metadata) and access review definitions; each later row adds its own kinds (D-216) | §13.4 | in review (#270) |
-| 8d1 | "Export as YAML" on object pages, settings categories, templates and access reviews; a group also with its entitlements, a role with its assignments (D-217) | §13.4 | in review (#270) |
-| 8d2 | Scoped admins export only objects inside their scope: groups, role assignments and access reviews (D-218) | §13.4 | in review (#270) |
-| 8d3 | Igloo configurations and presets: kind `igloos` in bundles, an igloo's settings as a starting `.iglu.yml` (`GET /api/igloos/{id}/export-settings`), a person's own bundle (`GET /api/me/export`); projects join when row 21's projects land (D-219) | §13.4 | in review (#270) |
-| 8d4 | Export routes as §28 names them (`POST /api/admin/export`, `GET /api/admin/{type}/{slug}/export`, by slug or id); every bundle kept in `config_exports` (D-220) | §13.4, §27, §28 | in review (#270) |
-| 8e | Import validate: signature, schema, references, mapping of external references, diff per object (`POST /api/admin/import/validate`) | §13.4 | |
-| 8f | Import as one change request, applied in one transaction; conflict strategies, mirror mode | §13.4 | |
-| 8g | Admin → Settings → Configuration export & import page | §13.4 | |
-| 8h | Nightly signed backup bundle to `configio.backup_path` | §13.4 | |
+| 8a | Signed bundle (zip of YAML or JSON per object, manifest with SHA-256s, Ed25519 signature); settings and policies; `GET /api/admin/config/export` (D-214) | §13.4 | done (#270) |
+| 8b | Groups (owners, parents, external links, policies, optional members), roles and role assignments (D-215) | §13.4 | done (#270) |
+| 8c | Catalogues (egress sets, registries, profiles, CA bundles, secrets catalogue, template metadata) and access review definitions; each later row adds its own kinds (D-216) | §13.4 | done (#270) |
+| 8d1 | "Export as YAML" on object pages, settings categories, templates and access reviews; a group also with its entitlements, a role with its assignments (D-217) | §13.4 | done (#270) |
+| 8d2 | Scoped admins export only objects inside their scope: groups, role assignments and access reviews (D-218) | §13.4 | done (#270) |
+| 8d3 | Igloo configurations and presets: kind `igloos` in bundles, an igloo's settings as a starting `.iglu.yml` (`GET /api/igloos/{id}/export-settings`), a person's own bundle (`GET /api/me/export`); projects join when row 21's projects land (D-219) | §13.4 | done (#270) |
+| 8d4 | Export routes as §28 names them (`POST /api/admin/export`, `GET /api/admin/{type}/{slug}/export`, by slug or id); every bundle kept in `config_exports` (D-220) | §13.4, §27, §28 | done (#270) |
+| 8e | Import validate: signature, schema, references, mapping of external references, diff per object (`POST /api/admin/import/validate`); bundles kept in `config_imports` (D-221) | §13.4, §27 | in review (#277) |
+| 8f | Import as one change request, applied in one transaction; conflict strategies, mirror mode | §13.4 | in review (#277) |
+| 8f1 | `POST /api/admin/import`: one change request (always four-eyes), applied through the admin routes in one transaction; skip, overwrite, keep both; mirror mode; mappings; settings, policies, roles, groups, role assignments (D-222) | §13.4 | in review (#277) |
+| 8f2 | Import of the catalogues, template version statuses and access review definitions; CA bundles and template statuses join the request's transaction (D-223) | §13.4 | in review (#277) |
+| 8f3 | Igloo configurations and presets as saved definitions; `POST /api/igloos/import-settings`; provision or delete a definition (D-224) | §13.4 | in review (#277) |
+| 8g | Admin → Settings → Configuration export & import page: export picker, upload, dry-run review, mappings, strategy, mirror mode, propose (D-225) | §13.4 | in review (#277) |
+| 8g2 | Saved definitions on the Dashboard (provision, delete) and "Import an igloo file" on Profile (D-224) | §13.4 | in review (#277) |
+| 8h | Nightly signed backup bundle to `configio.backup_path`, pruned after `configio.backup_retention_days` (D-226) | §13.4 | in review (#277) |
 | 9 | Information barriers | §5.9 | |
 | 10 | Pooled team quotas | §5.8 | |
 | 11 | Capacity and admission control | §12.9 | |
 | 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | |
-| 13 | Template versioning, patching and vulnerability scanning | §12.7 | in progress (D-400) |
+| 13 | Template versioning, patching and vulnerability scanning | §12.7 | done (#271, D-400; 13h is P2) |
 | 13a | Every version listed with its igloos; marking a version current, deprecated or blocked | §12.7 | done (#181) |
 | 13b | Vulnerability scan import (Trivy), `VULN_BLOCK_SEVERITY` deprecating a version, the admin alert (D-401) | §12.7 | done (#184) |
 | 13c | `scripts/build-template.sh` and `scripts/scan-template.sh`, manifest and SBOM import, Grype reports | §12.7 | done (D-402) |
 | 13c1 | `template register --manifest --sbom` (derived SBOM without syft), Grype reports in `import-scan` | §12.7 | done (#188) |
 | 13c2 | `scripts/build-template.sh`, `scripts/scan-template.sh`, the nightly rescan on the host (D-403) | §12.7 | done (#196) |
 | 13d | The admin Templates page (D-404) | §12.7 | done (#200) |
-| 13e | Version badges, vulnerability counts and version choice in the dialog; "Update available" and the blocked banner | §12.7 | in progress (D-405) |
+| 13e | Version badges, vulnerability counts and version choice in the dialog; "Update available" and the blocked banner | §12.7 | done (D-405) |
 | 13e1 | Dialog template cards with vulnerability counts and the analyst tag; newest unblocked version | §6, §12.7 | done (#203) |
 | 13e2 | "Update available" and the blocked warning on the Dashboard (D-406) | §12.7 | done (#206) |
-| 13e3 | The "update available" notification to owners when a newer version becomes current (D-407) | §12.7, §22 | in review |
-| 13f | "Patch now" | §12.7 | |
-| 13g | "Move to new template" | §12.7 | |
-| 13h | Packer VM templates and `iglu-admin template build` | §12.7 | |
-| 14 | Kill switch and quarantine; agent token rotation and revocation (D-122) | §15 | |
+| 13e3 | The "update available" notification to owners when a newer version becomes current (D-407) | §12.7, §22 | done (#209) |
+| 13f | "Patch now" (D-408) | §12.7 | done (#271) |
+| 13g1 | "Move to new template": agent work-folder archive (D-409) | §12.7 | done (#271) |
+| 13g2 | "Move to new template": the move and its UI (D-410) | §12.7 | done (#271) |
+| 13g3 | "Move to new template" from a stopped igloo, including one blocked past its grace period (D-411) | §12.7 | done (#271) |
+| 13h | Packer VM templates and `iglu-admin template build` | §12.7 | P2 (spec §0 lists Packer-built VM templates in P2) |
+| 14 | Kill switch and quarantine; agent token rotation and revocation (D-122) | §15 | in review (D-324 to D-329) |
+| 14a | Freezes: scope all, groups, templates or users; scheduled; banner with message and ETA; blocks creates, starts, resumes (D-324) | §15.1 | in review |
+| 14b | Emergency stop: save_and_stop (batches of 10), hard_stop, network_cut; preview, typed confirmation, step-up; live progress; freeze left on; owner notices; one audit event with per-igloo children (D-325) | §15.1 | in review |
+| 14c | `iglu-admin emergency-stop` through the database and Proxmox (D-325) | §15.1 | in review |
+| 14d | Quarantine (one igloo or a person's), release to saved, destroy after the hold, legal hold removal always four-eyes, quota exclusion, owner view (D-326) | §15.2 | in review |
+| 14e | Agent tokens rotated on every start, the agent token revoked on quarantine (D-327) | §12.3, §15.2 | in review |
+| 14f | Signed forensic bundle written to `IGLU_FORENSIC_EXPORT_PATH` (D-328) | §15.2 | in review |
+| 14g | Read-only, audited file viewer for security (D-329) | §15.2 | in review |
 | 15 | Download approval | §16 | |
 | 16 | AI assistant control | §12.11 | |
 | 17 | Secret scanning | §12.12 | |
 | 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | |
 | 19 | Pre-provisioning users by email, first-day tutorial paths | §4.2 | |
-| 20 | Languages and runtimes managed from the dashboard | §12.22 | |
+| 20 | Languages and runtimes managed from the dashboard | §12.22 | in review (row 20 PR, D-412) |
+| 20a | Runtime catalogue: table, list and publish/block API, mock catalogue | §12.22 | done (#271) |
+| 20b | Runtime store and import (D-413) | §12.22 | in progress |
+| 20b1 | Import: allowed hosts, checksum check, content-addressed store, mock upstream | §12.22 | done (#271) |
+| 20b2 | OpenPGP signature check for Node.js, Temurin and Rust (D-414) | §12.22 | done (#271) |
+| 20b3 | Trivy scan at import; publishing needs a clean scan (D-415) | §12.22 | done (#271) |
+| 20c | Check for updates from upstream release indexes (D-416) | §12.22 | in progress |
+| 20c1 | Python, Node.js, Java, Go and Rust indexes, mock indexes | §12.22 | done (#271) |
+| 20c2 | .NET (SHA-512 checksums) and Posit R builds (D-417) | §12.22 | done (#271) |
+| 20c3 | The firm's Artifactory as the index source | §12.22 | in review (row 20 PR, D-431) |
+| 20d | Admin Runtimes page and report | §12.22 | in progress (D-418) |
+| 20d1 | Admin → Runtimes: catalogue, check for updates, import, publish and block | §12.22 | done (#271) |
+| 20d2 | Admin → Runtimes → Report: versions in use by group, deprecated and blocked use, 90-day end-of-life warning (D-419) | §12.22 | done (#271) |
+| 20e | Install in igloos (`POST /runtimes/apply`, mise), Languages picker, Jupyter kernels | §12.22 | in progress (D-420) |
+| 20e1 | The runtime store served to enrolled agents on the internal listener | §12.22 | done (#271) |
+| 20e2 | Agent `POST /runtimes/apply`: download, verify, unpack side by side, mise (D-421) | §12.22 | done (#271) |
+| 20e3 | Install at configure from policy defaults; the Languages picker in the dialog (D-422) | §12.22 | done (#271) |
+| 20e4 | Jupyter kernels for each Python and R version (D-423) | §12.22 | done (#271) |
+| 20f | Repo pins | §12.22 | in progress (D-424) |
+| 20f1 | Pins read at clone; allowed ones installed, others fall back to the nearest allowed with a notice | §12.22 | done (#271) |
+| 20f2 | The fallback warning in the terminal and the Iglu extension; R and .NET pins | §12.20, §12.22 | in review (row 20 PR, D-429, D-430); the Iglu extension's warning comes with row 22 |
+| 20g | Upgrades: staged patch rollout, opt-in minor upgrades, blocked grace | §12.22 | in progress (D-425) |
+| 20g1 | Blocked-version grace period: owner notices, switch at the next start after a save point. Gap: the mock seeds no igloo inside the grace period (§30) | §12.22 | done (#271) |
+| 20g2 | Opt-in minor upgrade on the igloo's Settings, with the dirty-work check and a snapshot (D-427) | §12.22 | in review (row 20 PR) |
+| 20g3 | Staged automatic patch rollout (canary, then wider) (D-428) | §12.22, §15.4 | in review (row 20 PR) |
 | 21 | Workspace apps (JupyterLab, RStudio) | §12.15 | |
 | 22 | Iglu VS Code extension and JupyterLab sidebar | §12.20 | |
 | 23 | Firm code-quality hooks | §12.21 | |
@@ -501,8 +538,8 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 26b2 | Saved views, column chooser, CSV export of the current view, owner's primary group and the group filter (D-311) | §19.5, §29 | done |
 | 26g | Table columns and filters that need other rows: workspace apps (row 21), GPU, active sessions, running jobs, data sources, hosted sites and "has firm-wide site" (row 24), alert badge and "has alerts", update-available and blocked-template flags (row 13) | §19.5 | |
 | 26c1 | The detail drawer (facts, Proxmox charts, disk usage, events) with start, stop, save and stop, and messaging the owner (D-312) | §19.5 | done (#234) |
-| 26c2a | The agent's `GET /stats/stream` (5 s samples from the cgroup and network counters) and `GET /ps` (top 15 by CPU, command lines redacted and cut to 120 characters, listening ports with process names) | §19.5, §12.3 | in review |
-| 26c2b | Drawer at 5 s from `/stats/stream` (falling back to Proxmox), processes and ports from `/ps` (`ops.logs.read_workspace`) | §19.5 | in review |
+| 26c2a | The agent's `GET /stats/stream` (5 s samples from the cgroup and network counters) and `GET /ps` (top 15 by CPU, command lines redacted and cut to 120 characters, listening ports with process names) | §19.5, §12.3 | done (#263) |
+| 26c2b | Drawer at 5 s from `/stats/stream` (falling back to Proxmox), processes and ports from `/ps` (`ops.logs.read_workspace`) | §19.5 | done (#268) |
 | 26c3 | Drawer parts and row actions that come with other rows: sessions, data attachments with connection counts, hosted sites with rates and access-log tail (row 24, §6), quarantine and legal hold (row 14), support access (P2, §12.14), revoke a site and kill a tunnel or SSH session (row 24) | §19.5 | |
 | 26d1 | Live logs, platform and audit sources: 50,000-line ring copied to `platform_logs` (7 days), console topics `logs:platform` and `logs:audit` with permission checks, history endpoints | §19.5 | done (#247) |
 | 26d2 | Log viewer on the Live page: follow and pause, level filter, search with highlighting, jump to time, wrap, copy and download only with `audit.export` | §19.5 | done (#247) |
@@ -510,10 +547,10 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 26e1 | The agent's `GET /logs/stream?unit=&since=&follow=1`: allowlisted units' journal as JSON lines, injected secrets and token patterns masked | §19.5, §12.3 | done (#251) |
 | 26e2 | Workspace logs in the console's igloo drawer: relayed from the agent, `ops.logs.read_workspace`, a typed reason per session, each session audited, the owner told unless flagged `security_investigation` by a `forensics.export` holder | §19.5 | done (#258) |
 | 26f | Owners' own live view, `wss://…/api/live`, scoped to their igloos | §19.5 | done (#258) |
-| 27 | The status page | §19.6 | in review (D-321 to D-323) |
-| 27a | Component states from readiness checks, worker heartbeats, external error rates and compute nodes ("Compute node N"); `/status` and `/status.json`; `status.public_on_lan`; admin overrides (`status.manage`) | §19.6 | in review |
-| 27b | Incidents and scheduled maintenance (sanitised markdown, affected components, updates, resolution), 90 days of history with uptime per component, the admin screen for overrides (D-322) | §19.6 | in review |
-| 27c | `/status/feed.atom`, `status.static_export_path` written every minute, `iglu-admin status post`, the header dot and incident banner; freeze and kill switch set states when row 14 adds them (D-323) | §19.6 | in review |
+| 27 | The status page | §19.6 | done (#274, D-321 to D-323) |
+| 27a | Component states from readiness checks, worker heartbeats, external error rates and compute nodes ("Compute node N"); `/status` and `/status.json`; `status.public_on_lan`; admin overrides (`status.manage`) | §19.6 | done (#274) |
+| 27b | Incidents and scheduled maintenance (sanitised markdown, affected components, updates, resolution), 90 days of history with uptime per component, the admin screen for overrides (D-322) | §19.6 | done (#274) |
+| 27c | `/status/feed.atom`, `status.static_export_path` written every minute, `iglu-admin status post`, the header dot and incident banner; freeze and kill switch set states when row 14 adds them (D-323) | §19.6 | done (#274) |
 | 28 | Privacy and retention tooling | §21.1 | |
 | 29 | Onboarding, tutorials with practice igloos, global search; the `data-tour` check ([#1](https://github.com/mchrisgm/iglu-code/issues/1)) | §29.1–29.3 | |
 | 30 | The installable PWA | §29.4 | |

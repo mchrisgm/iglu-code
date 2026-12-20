@@ -956,6 +956,46 @@
   color: var(--color-text-secondary);
 }
 
+/* Admin → Runtimes (spec §12.22): reuses the template rows, plus the upstream check. */
+.runtimes__updates {
+  margin-bottom: var(--space-6);
+}
+
+.runtimes__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.runtimes__problems {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
+}
+
+/* Within the 90-day end-of-life warning. */
+.runtimes__eol--soon {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.runtimes__url {
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.runtimes__usage + .runtimes__usage {
+  margin-top: var(--space-4);
+}
+
+.runtimes__usage h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+
 /* A versioned object's tabs, with its Export as YAML at the end of the row (spec §13.4). */
 .object-tabs {
   display: flex;
@@ -975,4 +1015,73 @@
   flex-wrap: wrap;
   gap: var(--space-2);
   padding-bottom: var(--space-1);
+}
+
+/* Configuration export & import (§13.4): two parts side by side when there is room. */
+.transfer {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: var(--space-5);
+  margin-bottom: var(--space-5);
+}
+
+.transfer__part,
+.transfer__review {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.transfer__part {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+.transfer__part h3 {
+  margin: 0;
+}
+
+.transfer__backups {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.transfer__backups li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.transfer__file {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.transfer__mappings {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.transfer__mappings > legend {
+  padding: 0 var(--space-1);
+  font-weight: var(--weight-semibold);
+}
+
+.transfer__mapping {
+  display: grid;
+  gap: var(--space-2);
 }

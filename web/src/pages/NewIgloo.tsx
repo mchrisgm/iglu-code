@@ -3,9 +3,11 @@ import { ApiError, getJSON, sendJSON, type Entitlement, type SettingCategory, ty
 import type { components } from '../api/schema'
 import { Button, Checkbox, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { RequestAccess } from './Access'
+import { Languages } from './Languages'
 import { busy, statusLabel, type Igloo } from './iglooView'
 import { changedSettings, choiceWord, progress, sections, suggestName, summary, type Drawn } from './newIglooView'
 import './new-igloo.css'
+import { chosenRuntimes, langName, pickerLabel } from './runtimeView'
 import { severityText } from './templateView'
 
 type Choices = components['schemas']['IglooChoices']
@@ -25,6 +27,7 @@ const watchEvery = 2000
 const maxRepos = 10
 
 const plural = new Intl.PluralRules('en')
+const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
 const countOf = (n: number, max: number, word: string) => `${word}: ${n} of ${max}`
 
 type Props = {
@@ -169,6 +172,10 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
   const [template, setTemplate] = useState(usable[0]?.id ?? '')
   const [rows, setRows] = useState<Row[]>([{ id: 0, provider: 'github', repo: '' }])
   const [settings, setSettings] = useState<Settings>(defaults)
+  // The Languages picker (spec §12.22): each language's default picked first.
+  const [langs, setLangs] = useState<Record<string, string>>(() =>
+    Object.fromEntries(choices.languages.map((l) => [l.lang, l.default ?? ''])),
+  )
   const [violations, setViolations] = useState<Violation[]>([])
   const [problem, setProblem] = useState<{ name?: string; other?: string }>({})
   const [sending, setSending] = useState(false)
@@ -229,6 +236,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
       template_id: template,
       repos: cloning ? picked.map(({ id: _, ...clone }) => clone) : undefined,
       settings: chosen(),
+      runtimes: chosenRuntimes(langs),
     })
     // The same request keeps its key, so a retry after a lost answer makes one igloo.
     if (attempt.current?.body !== body) attempt.current = { body, key: crypto.randomUUID() }
@@ -250,10 +258,11 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
   )
   const sectionList = [
     ...(editing
-      ? []
+      ? [{ id: 'languages', name: 'Languages' }]
       : [
           { id: 'start', name: 'Start from' },
           { id: 'basics', name: 'Basics' },
+          ...(choices.languages.length ? [{ id: 'languages', name: 'Languages' }] : []),
         ]),
     ...drawn.map((d) => ({ id: d.id, name: d.name })),
   ]
@@ -349,7 +358,44 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
               </fieldset>
               {cloning && <Repositories repos={repos} rows={rows} onRows={changed(setRows)} />}
             </Part>
+            {choices.languages.length > 0 && (
+              <Part id={anchor('languages')} title="Languages">
+                <fieldset className="new-igloo__group" data-tour="new-igloo-languages">
+                  <legend className="visually-hidden">Languages</legend>
+                  <p className="page__hint">Installed when the igloo first starts. Your firm’s defaults are picked; choose None to leave one out.</p>
+                  {violationOf('runtimes') && (
+                    <p className="notice notice--error" role="alert">
+                      {violationOf('runtimes')?.message}
+                    </p>
+                  )}
+                  <div className="new-igloo__languages">
+                    {choices.languages.map((l) => (
+                      <Select
+                        key={l.lang}
+                        label={langName(l.lang)}
+                        value={langs[l.lang] ?? ''}
+                        onChange={(e) => changed(setLangs)({ ...langs, [l.lang]: e.target.value })}
+                        data-tour={`new-igloo-language-${l.lang}`}
+                      >
+                        <option value="">None</option>
+                        {l.versions.map((v) => (
+                          <option key={v.version} value={v.version}>
+                            {pickerLabel(v, day)}
+                            {v.version === l.default ? ' · default' : ''}
+                          </option>
+                        ))}
+                      </Select>
+                    ))}
+                  </div>
+                </fieldset>
+              </Part>
+            )}
           </>
+        )}
+        {editing && (
+          <Part id={anchor('languages')} title="Languages">
+            <Languages igloo={editing} onUpgraded={(igloo) => onSaved({ igloo, restart: [] })} />
+          </Part>
         )}
         {drawn.map((section) => (
           <Part key={section.id} id={anchor(section.id)} title={section.name}>

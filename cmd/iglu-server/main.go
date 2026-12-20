@@ -54,6 +54,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/reminders"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
@@ -658,13 +659,24 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			if err := registerMockTemplate(ctx, pool); err != nil {
 				return err
 			}
+			if err := seedMockRuntimes(ctx, pool); err != nil {
+				return err
+			}
 		}
 		// Igloos enrol and fetch credentials on the internal listener (spec §12.3).
 		internal, err := listenInternal(ctx, pool, cfg.keys, cfg.mock, iglooNet.Internal)
 		if err != nil {
 			return err
 		}
-		_, internalHandler := internalapi.New(iglooRecords)
+		internalSrv, internalHandler := internalapi.New(iglooRecords)
+		runtimeStore := runtimes.New(pool)
+		internalSrv.Artifact = func(ctx context.Context, sha256 string) (string, error) {
+			var dir string
+			if err := config.Decode("runtimes.store_dir", &dir); err != nil {
+				return "", err
+			}
+			return runtimeStore.Artifact(ctx, dir, sha256)
+		}
 		go func() {
 			if err := serve(ctx, internal, internalHandler); err != nil {
 				slog.Error("the internal listener stopped", "event", "server.internal_listener_stopped", "error", err.Error())
@@ -857,9 +869,34 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return string(held["hosting.enabled"].Value) == "true"
 	}
+	catalogue := runtimes.New(pool)
+	catalogue.Scanner = scanRuntime
 	if cfg.mock {
 		workspaces.Upstream = workspace.Mock
+		if err := mockRuntimeImports(ctx, config, catalogue); err != nil {
+			return err
+		}
 	}
+	exporter := &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
+		Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,
+		EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
+		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), Reviews: reviews, Entitlements: ents}
+	// The nightly configuration backup (spec §13.4), when a folder is set.
+	go monitor.Every(ctx, "config-backup", 15*time.Minute, nil, func(ctx context.Context) error {
+		var dir string
+		keep := 90
+		if err := config.Decode("configio.backup_path", &dir); err != nil {
+			return err
+		}
+		if err := config.Decode("configio.backup_retention_days", &keep); err != nil {
+			return err
+		}
+		path, err := exporter.BackUpDaily(ctx, dir, keep)
+		if path != "" {
+			slog.Info("configuration backed up", "event", "config.backup", "path", path)
+		}
+		return err
+	})
 	statusStore := status.NewStore(pool)
 	statusNow := statusPage(pve, monitor, checks, statusStore, controls, cfg.baseURL)
 	// Each minute counts towards the page's 90 days of history (spec §19.6).
@@ -904,24 +941,22 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		SecretsCatalog:  secrets.NewCatalog(pool),
 		PersonalSecrets: secrets.NewPersonal(pool, cfg.keys),
 		Profiles:        packages.NewProfiles(pool),
+		Runtimes:        catalogue,
 		Overrides:       overrides.New(pool),
 		Changes:         changeRequests,
 		AccessRequests:  requests,
 		AccessReviews:   reviews,
 		ForensicDir:     forensicDir(cfg.mock, os.Getenv),
-		Export: &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
-			Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,
-			EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
-			CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), Reviews: reviews, Entitlements: ents},
-		Audit:        auditLog,
-		Igloos:       iglooRecords,
-		Source:       repos,
-		Notify:       notices,
-		PlatformLogs: platformLogs,
-		EgressLogs:   egressLogs,
-		Entitlements: ents,
-		StepUpWindow: func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
-		Providers:    providers,
+		Export:          exporter,
+		Audit:           auditLog,
+		Igloos:          iglooRecords,
+		Source:          repos,
+		Notify:          notices,
+		PlatformLogs:    platformLogs,
+		EgressLogs:      egressLogs,
+		Entitlements:    ents,
+		StepUpWindow:    func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
+		Providers:       providers,
 		AllowedProviders: func() []identity.Provider {
 			var allowed []identity.Provider
 			if err := config.Decode("identity.login_providers", &allowed); err != nil {

@@ -66,8 +66,9 @@ tar -xzf gitleaks.tar.gz -C /usr/local/bin gitleaks
 rm gitleaks.tar.gz
 fetch "https://github.com/jdx/mise/releases/download/v$MISE_VERSION/mise-v$MISE_VERSION-linux-x64" "$MISE_SHA256" /usr/local/bin/mise
 chmod 0755 /usr/local/bin/mise
-# shortcut: mise is installed with no runtimes; the default runtimes come with
-# the runtime store (STATUS.md P1 row 20). The editor integrations (row 22),
+# shortcut: mise is installed with no runtimes; the agent installs them from
+# the runtime store (POST /runtimes/apply). Baking the current defaults into
+# the monthly rebuild follows with STATUS.md P1 row 20e3. The editor integrations (row 22),
 # code-quality tools (row 23), credential helper (row 5) and iglu-data
 # helpers (row 6) join this script with those rows.
 

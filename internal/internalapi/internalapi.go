@@ -10,6 +10,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/api"
@@ -24,6 +25,20 @@ const RatePerMinute = 60
 type Server struct {
 	igloos *igloos.Service
 	routes []string
+	// Artifact is the runtime store path of an artifact igloos may install,
+	// by SHA-256, or "" (spec §12.22); nil serves none.
+	Artifact func(ctx context.Context, sha256 string) (string, error)
+}
+
+type bearerKey struct{}
+
+// withBearer keeps the request's bearer token for the handlers, which see
+// only the parameters api/openapi.yaml declares.
+func withBearer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), bearerKey{}, token)))
+	})
 }
 
 // New returns the internal listener's handler, with the main API's request
@@ -44,7 +59,7 @@ func New(svc *igloos.Service) (*Server, http.Handler) {
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		api.WriteError(w, http.StatusNotFound, "not_found", "There is nothing at this address.", nil)
 	})
-	return s, api.Internal(mux, RatePerMinute)
+	return s, api.Internal(withBearer(mux), RatePerMinute)
 }
 
 type recorder struct {
@@ -76,4 +91,44 @@ func (s *Server) EnrolIgloo(ctx context.Context, req EnrolIglooRequestObject) (E
 		return nil, err
 	}
 	return EnrolIgloo200JSONResponse{Token: creds.Token, ControlToken: creds.Control}, nil
+}
+
+// GetRuntimeArtifact implements StrictServerInterface: an enrolled agent
+// downloads a runtime artifact from the store (spec §12.22).
+func (s *Server) GetRuntimeArtifact(ctx context.Context, req GetRuntimeArtifactRequestObject) (GetRuntimeArtifactResponseObject, error) {
+	token, _ := ctx.Value(bearerKey{}).(string)
+	if s.igloos == nil || s.Artifact == nil {
+		return GetRuntimeArtifact403JSONResponse{Error: "refused", Message: "Refused."}, nil
+	}
+	igloo, err := s.igloos.AgentAt(ctx, api.ClientIP(ctx), token)
+	if err != nil {
+		return nil, err
+	}
+	if igloo == "" {
+		slog.WarnContext(ctx, "runtime download refused", "event", "runtime.download_refused", "source", api.ClientIP(ctx).String())
+		return GetRuntimeArtifact403JSONResponse{Error: "refused", Message: "Refused."}, nil
+	}
+	path, err := s.Artifact(ctx, req.Sha256)
+	if err != nil {
+		return nil, err
+	}
+	notFound := GetRuntimeArtifact404JSONResponse{Error: "not_found", Message: "No runtime igloos may install has this checksum."}
+	if path == "" {
+		return notFound, nil
+	}
+	f, err := os.Open(path) //nolint:gosec // a SHA-256 named file in the runtime store folder
+	if errors.Is(err, os.ErrNotExist) {
+		slog.ErrorContext(ctx, "a published runtime is missing from the store", "event", "runtime.missing", "sha256", req.Sha256)
+		return notFound, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	slog.InfoContext(ctx, "runtime downloaded", "event", "runtime.download", "igloo_id", igloo, "sha256", req.Sha256)
+	return GetRuntimeArtifact200ApplicationoctetStreamResponse{Body: f, ContentLength: info.Size()}, nil
 }

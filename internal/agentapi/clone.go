@@ -33,12 +33,19 @@ type CloneRequest struct {
 // Cloned is the answer to POST /clone.
 type Cloned struct {
 	Dir string `json:"dir"`
+	// Pins are the language versions the repository pins in its top
+	// folder (.mise.toml, .tool-versions, .python-version, .nvmrc, go.mod's
+	// toolchain, global.json), lang to version (spec §12.22).
+	Pins map[string]string `json:"pins,omitempty"`
 }
 
 var (
 	dirName    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$`)
 	branchName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._/-]{0,249}$`)
 )
+
+// ValidDir says whether dir is one plain folder name under the work folder.
+func ValidDir(dir string) bool { return dirName.MatchString(dir) && dir != "." && dir != ".." }
 
 // Check refuses a request the agent must not run: anything but a plain
 // https address, a folder that is not one plain name, a branch git could
@@ -116,3 +123,17 @@ type RepoStatus struct {
 
 // Dirty says the repository holds work that is on no remote.
 func (r RepoStatus) Dirty() bool { return r.Changed > 0 || r.Unpushed > 0 }
+
+// Pins is the answer to GET /pins: the language versions each repository
+// in the work folder pins now, by folder, read again at each start so a pin
+// changed since the clone is honoured (spec §12.22).
+type Pins struct {
+	Repos map[string]map[string]string `json:"repos"`
+}
+
+// Pins reads the pins of every repository in the work folder.
+func (c *Client) Pins(ctx context.Context) (Pins, error) {
+	var p Pins
+	err := c.do(ctx, http.MethodGet, "/pins", nil, &p)
+	return p, err
+}

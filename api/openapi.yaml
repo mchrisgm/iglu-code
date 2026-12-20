@@ -401,7 +401,9 @@ paths:
         queued at once and answered with 202; provisioning, enrolment and the
         first clones follow in the background. 409 `name_taken` when the
         person already has an igloo of that name, `igloo_limit` or
-        `running_limit` at their count limits, `template_blocked`.
+        `running_limit` at their count limits, `template_blocked`. The
+        chosen `runtimes` must be among the choices' `languages`; the first
+        configure installs them.
         Repeating a request with the same `Idempotency-Key` returns the
         first answer; the same key with another body is refused.
       tags: [igloos]
@@ -834,6 +836,37 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/igloos/import-settings:
+    post:
+      operationId: importIglooSettings
+      summary: Save an igloo settings file as a saved definition.
+      description: |
+        Takes a file from `GET /api/igloos/{id}/export-settings` (YAML, or
+        JSON, which YAML reads too) and keeps it as one of the signed-in
+        person's saved definitions (spec §13.4), whoever the file names as
+        owner. A definition of the same name is replaced. Nothing is built:
+        the person provisions it later, when it is checked against their
+        entitlements. Redacted values are left out. 400 `invalid_file` when
+        the file cannot be read or has fields Iglu does not know.
+      tags: [igloos]
+      requestBody:
+        required: true
+        content:
+          application/yaml:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: The saved definition.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooDefinition"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/export-settings:
     get:
       operationId: exportIglooSettings
@@ -1128,6 +1161,135 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/patch:
+    post:
+      operationId: patchIgloo
+      summary: Install a running igloo's security updates.
+      description: |
+        "Patch now" (spec §12.7): moves the igloo to `configuring` ("Installing
+        security updates") at once and answers 202. In the background the
+        agent refreshes the package lists and runs the security upgrade
+        through the egress proxy or the firm's apt mirror, then the igloo is
+        `running` again. The owner gets an `igloo.patched` notice naming the
+        packages that changed, or saying why the upgrade failed; a failed
+        upgrade leaves the igloo running. Only a running igloo is patched;
+        any other status is 409. Who may, and `Idempotency-Key`, as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/languages:
+    get:
+      operationId: getIglooLanguages
+      summary: The languages an igloo uses by default, and the upgrades it may take.
+      description: |
+        For the igloo's Edit settings (spec §12.22): each language's default
+        version with its catalogue status and end of life (a deprecated one
+        shows a warning), how the igloo got it (`policy`, `repo` or `user`),
+        and the minor and major upgrades its `runtimes.allowed` offers: the
+        newest published version of each newer release line, newest first.
+        Patches are not listed; they roll out on their own. Who may, as for
+        unsaved work.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The igloo's languages.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [languages]
+                properties:
+                  languages:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IglooLanguage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/languages/{lang}/upgrade:
+    post:
+      operationId: upgradeIglooLanguage
+      summary: Upgrade a running igloo's default version of a language.
+      description: |
+        "Upgrade Python 3.12 → 3.13" (spec §12.22). `version` must be one of
+        the language's `upgrades`, else 409 `not_offered`; a language the
+        igloo does not use is 409 `no_language`. Refused with 409
+        `unsaved_work`, `details.repos` listing them, while repositories
+        hold work on no remote, unless `upgrade_anyway`. Otherwise 202 with
+        the igloo in `saving`: Iglu takes an autosave of the live disk to go
+        back to, the agent installs the version beside the old one (which
+        stays installed) and makes it the default for new shells and
+        kernels, and the igloo is `running` again. Audited as
+        `igloo.runtime.upgrade` with the versions and the save point. Who
+        may, and `Idempotency-Key`, as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - name: lang
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[a-z][a-z0-9-]{0,31}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              properties:
+                version:
+                  type: string
+                  pattern: "^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$"
+                upgrade_anyway:
+                  type: boolean
+                  description: Upgrade although repositories hold unpushed work.
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/refresh-secrets:
     post:
       operationId: refreshIglooSecrets
@@ -1146,6 +1308,65 @@ paths:
       responses:
         "202":
           description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/move:
+    post:
+      operationId: moveIgloo
+      summary: Move an igloo to its template's newer version.
+      description: |
+        "Move to new template" (spec §12.7): makes a new igloo, called
+        `name`, from the newest version of the igloo's template, with the
+        same description, settings and repository list, and answers 202 with
+        it. When it is first configured, Iglu copies `/home/dev/work` from
+        the old igloo to it as a tar stream through both agents (no
+        repository is cloned again), showing progress in its
+        `status_detail`. The owner gets an `igloo.moved` notice; once the
+        copy is done the new igloo carries `moved_from`, and the old igloo is
+        theirs to delete. A copy that fails leaves the new igloo running and
+        empty, and the old one as it was. A stopped or saved igloo moves too,
+        even one whose template is blocked past its grace period: Iglu starts
+        its container only for the copy (it shows `starting`) and stops it
+        again after. Only the owner may (403). 409 when the igloo is not
+        running, stopped or saved, already uses the newest version, or its
+        work folder is over `igloos.migrate_max_gb` (checked before anything
+        is made for a running igloo, and at the copy for every igloo), and
+        for the refusals of creating an igloo: its settings
+        are checked against the owner's entitlements as for a new igloo
+        (422). `Idempotency-Key` as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  description: The new igloo's name, under the same rules as a new igloo's.
+      responses:
+        "202":
+          description: The new igloo, queued.
           content:
             application/json:
               schema:
@@ -2070,6 +2291,42 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /internal/runtimes/{sha256}:
+    get:
+      operationId: getRuntimeArtifact
+      summary: An igloo's agent downloads a runtime artifact from the runtime store.
+      description: |
+        Served only on the internal listener, like enrolment (spec §12.22:
+        the runtime store is served to igloos on the internal listener). The
+        agent sends its token as a bearer token, from its igloo's address;
+        anything else is a bare 403. Only artifacts of published versions
+        that are not blocked are served, by their SHA-256, which the agent
+        checks again after downloading.
+      tags: [internal]
+      security: []
+      parameters:
+        - name: sha256
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9a-f]{64}$"
+      responses:
+        "200":
+          description: The artifact.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/orphans:
     get:
       operationId: listIglooOrphans
@@ -2746,6 +3003,112 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/import:
+    post:
+      operationId: importConfig
+      summary: Import a validated configuration bundle.
+      description: |
+        Needs `config.import` (spec §13.4). Names a bundle kept by
+        `validateConfigImport` and says which objects to apply, the conflict
+        strategy for objects that exist (`skip`, `overwrite`, or `keep_both`,
+        which imports the bundle's object beside Iglu's under a new name, and
+        the bundle's references to it with it), whether mirror mode deletes
+        what the bundle lacks, a replacement for every mapping the dry run
+        listed, and values for redacted settings. A bundle that is not
+        `trusted` needs `accept_untrusted`. The import is always one change
+        request for a second person, also with `REQUIRE_FOUR_EYES=false`;
+        only bootstrap mode and emergency changes apply it at once. On
+        approval it runs again against Iglu as it is then, through the same
+        routes an admin would use, in one transaction. 409 `applied` for a
+        bundle already imported; 422 `invalid` for problems, a missing
+        mapping or confirmation, or a step Iglu refuses, naming the file.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportRequest"
+      responses:
+        "200":
+          description: What was applied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportResult"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/config-backups:
+    get:
+      operationId: getConfigBackups
+      summary: The nightly configuration backups.
+      description: |
+        Needs `config.export` (spec §13.4). Where the nightly signed bundle
+        goes (`configio.backup_path`, empty when there are none), how long
+        backups are kept, and the backups made, newest first, each saying
+        whether its file is still there.
+      tags: [admin]
+      responses:
+        "200":
+          description: The backups.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigBackups"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/import/validate:
+    post:
+      operationId: validateConfigImport
+      summary: Check a configuration bundle before importing it.
+      description: |
+        Needs `config.import`, which is global-only (spec §13.4). A dry run
+        that changes no configuration: it reads the uploaded bundle (a zip of
+        at most 64 MB), checks its signature (`trusted` for one of Iglu's own
+        keys, `foreign` for another, `unsigned` when there is none or it does
+        not match; the last two warn and need an extra confirmation to
+        import), its schema version, every file and the references between
+        objects. People, Entra groups and GitHub teams Iglu cannot find are
+        listed under `mappings`, for the admin to replace. Each object gets an
+        action against Iglu's configuration now: `create`, `update`,
+        `unchanged`, or `delete` for objects the bundle lacks, which only
+        mirror mode applies (never for a scoped or personal bundle, settings,
+        templates, access reviews, igloos or presets). `problems` stop the import. A bundle that can be
+        read is kept in `config_imports`; `id` names it for the import. The
+        validation is audited.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/zip:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: What the dry run found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportValidation"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "413":
           $ref: "#/components/responses/Error"
   /api/admin/settings/{slug}/export:
     get:
@@ -5517,6 +5880,87 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/me/igloo-definitions:
+    get:
+      operationId: listIglooDefinitions
+      summary: The signed-in person's saved igloo definitions, by name.
+      description: |
+        Igloo configurations imported from a bundle or a settings file (spec
+        §13.4). None is built until its owner provisions it.
+      tags: [me]
+      responses:
+        "200":
+          description: The definitions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [definitions]
+                properties:
+                  definitions:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IglooDefinition"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/me/igloo-definitions/{id}:
+    delete:
+      operationId: deleteIglooDefinition
+      summary: Delete one of the signed-in person's saved definitions.
+      description: 404 `not_found` when the person has no definition with that id.
+      tags: [me]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/me/igloo-definitions/{id}/provision:
+    post:
+      operationId: provisionIglooDefinition
+      summary: Make an igloo from a saved definition.
+      description: |
+        Sends the definition through `POST /api/igloos` as the signed-in
+        person, so it is checked against their entitlements now and answered
+        as that route answers (422 `settings_not_allowed`, 409 `name_taken`,
+        `igloo_limit`, `template_blocked` …). Once the igloo is queued the
+        definition is deleted. 404 `not_found` when the person has no
+        definition with that id.
+      tags: [me]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "202":
+          description: The igloo, queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/access-requests:
     get:
       operationId: listAccessRequestsToDecide
@@ -5819,6 +6263,332 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/runtimes:
+    get:
+      operationId: listRuntimes
+      summary: List the runtime catalogue.
+      description: |
+        Needs `policies.read` for any part of the organisation, so policy
+        editors can see what `runtimes.allowed` chooses from. Every language
+        and tool version in the catalogue (spec §12.22), languages first in a
+        fixed order, newest version first within each, with how many igloos
+        have it installed. A version is offered to igloos once published and
+        while current or supported.
+      tags: [admin]
+      responses:
+        "200":
+          description: The catalogue.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runtimes]
+                properties:
+                  runtimes:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RuntimeVersion"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/runtimes/import:
+    post:
+      operationId: importRuntime
+      summary: Import a runtime version into the runtime store.
+      description: |
+        Needs `settings.manage` and a sign-in from the last few minutes.
+        Downloads the artifact over HTTPS from a host in
+        `runtimes.download_hosts` (redirects included, at most five), checks
+        it against upstream's published SHA-256 and, where upstream signs
+        its releases, against upstream's signature, keeps it in the runtime
+        store (`runtimes.store_dir`) under that checksum and scans it with the
+        Iglu host's Trivy (spec §12.22). The version joins the catalogue
+        unpublished, with the scan; importing again replaces the artifact of
+        a version not yet published, and a published version is refused.
+        Audited as `runtime.import`, with a failed checksum or signature
+        audited as a failure. The download and scan run inside the request,
+        for up to 30 minutes and 2 GB, and 15 minutes.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [lang, version, url]
+              properties:
+                lang:
+                  type: string
+                  description: A language or tool, such as python or ruff.
+                version:
+                  type: string
+                url:
+                  type: string
+                  description: The artifact's HTTPS address.
+                sha256:
+                  type: string
+                  description: Upstream's published SHA-256 of the artifact. Give this or sha512, not both.
+                sha512:
+                  type: string
+                  description: Upstream's published SHA-512 of the artifact, where it publishes no SHA-256 (.NET).
+                signature_url:
+                  type: string
+                  description: |
+                    Upstream's OpenPGP signature, needed for languages whose
+                    releases are signed: Node.js (the release's
+                    SHASUMS256.txt.asc, which must list the artifact with this
+                    checksum), Java (Temurin's `.sig`) and Rust (the
+                    artifact's `.asc`). Checked against upstream's release
+                    keys, which ship with Iglu.
+                eol_date:
+                  type: string
+                  format: date
+                notes:
+                  type: string
+      responses:
+        "200":
+          description: The version as imported.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuntimeVersion"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+  /api/admin/runtimes/report:
+    get:
+      operationId: getRuntimeReport
+      summary: Report which runtime versions igloos use.
+      description: |
+        Needs `igloos.read_all` for any part of the organisation, and covers
+        the igloos of the owners that role reaches (spec §12.22, Admin →
+        Runtimes → Report): versions installed by group (an igloo counts in
+        each group its owner belongs to) and the igloos on deprecated or
+        blocked versions, blocked first. Upcoming end-of-life dates are in the
+        catalogue (`GET /api/admin/runtimes`).
+      tags: [admin]
+      responses:
+        "200":
+          description: The report.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [by_group, at_risk]
+                properties:
+                  by_group:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RuntimeGroupUse"
+                  at_risk:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RuntimeIglooAtRisk"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/runtimes/rollouts:
+    get:
+      operationId: listRuntimeRollouts
+      summary: List staged patch rollouts.
+      description: |
+        Needs `policies.read` for any part of the organisation. Publishing a
+        newer patch of a release line that has a published older patch
+        rolls it out to the running igloos on that line whose owner has
+        `runtimes.auto_patch` (spec §12.22): 5%, then 25%, then all of them,
+        each stage after `runtimes.rollout_stage_hours`, pausing once more
+        than 2% of the igloos it reached failed. A newer patch of the same
+        line completes the older rollout. Newest first.
+      tags: [admin]
+      responses:
+        "200":
+          description: The rollouts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rollouts]
+                properties:
+                  rollouts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RuntimeRollout"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/runtimes/rollouts/{lang}/{version}/pause:
+    post:
+      operationId: pauseRuntimeRollout
+      summary: Pause a patch rollout.
+      description: |
+        Needs `settings.manage`. Igloos it has not reached keep their patch
+        until it is resumed. Audited as `runtime.rollout.pause`. 409
+        `not_running` if it is paused or complete already.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/RolloutLang"
+        - $ref: "#/components/parameters/RolloutVersion"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  maxLength: 500
+      responses:
+        "200":
+          description: The rollout as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuntimeRollout"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/runtimes/rollouts/{lang}/{version}/resume:
+    post:
+      operationId: resumeRuntimeRollout
+      summary: Resume a paused patch rollout.
+      description: |
+        Needs `settings.manage`. The igloos that failed are tried again and
+        the current stage's wait starts over. Audited as
+        `runtime.rollout.resume`. 409 `not_paused` if it is not paused.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/RolloutLang"
+        - $ref: "#/components/parameters/RolloutVersion"
+      responses:
+        "200":
+          description: The rollout as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuntimeRollout"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/runtimes/updates:
+    post:
+      operationId: checkRuntimeUpdates
+      summary: Check the upstream release indexes for new runtime versions.
+      description: |
+        Needs `settings.manage`. Reads the release indexes of
+        python-build-standalone (with Python's release cycle), nodejs.org
+        (with Node's release schedule), go.dev, Adoptium and the Rust
+        distribution server, through the hosts in `runtimes.download_hosts`,
+        and lists the newest version of each supported line that the
+        catalogue does not have, with everything an import needs (spec
+        §12.22). An index that cannot be read is listed under `problems`
+        and the others still count. Nothing is changed. Builds are for
+        x86_64 Linux.
+      tags: [admin]
+      responses:
+        "200":
+          description: The versions upstream offers that the catalogue lacks.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available, problems]
+                properties:
+                  available:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AvailableRuntime"
+                  problems:
+                    type: array
+                    items:
+                      type: object
+                      required: [lang, message]
+                      properties:
+                        lang:
+                          type: string
+                        message:
+                          type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/runtimes/{lang}/{version}/status:
+    put:
+      operationId: setRuntimeStatus
+      summary: Publish, deprecate or block a runtime version.
+      description: |
+        Needs `settings.manage` (the catalogue sits in Admin → Settings →
+        Languages, tools & code quality) and a sign-in from the last few minutes. Marking a version that is not yet published `current` or
+        `supported` publishes it (audited as `runtime.publish`); `blocked`
+        is audited as `runtime.block` and starts its grace period, counted
+        from the first time it was blocked (spec §12.22). Publishing needs
+        the import's vulnerability scan, with no fixable finding at or above
+        `templates.vuln_block_severity` (409 `not_scanned` or `vulnerable`). Until change
+        approval (spec §13.1) exists the change applies at once.
+      tags: [admin]
+      parameters:
+        - name: lang
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status:
+                  $ref: "#/components/schemas/RuntimeStatus"
+      responses:
+        "200":
+          description: The version as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuntimeVersion"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/admin/templates/{template}/versions/{version}/status:
     put:
@@ -7348,6 +8118,18 @@ components:
         The server-side session (spec §4). Requests that change something must
         also carry an `Origin` header naming this server, and JSON bodies.
   parameters:
+    RolloutLang:
+      name: lang
+      in: path
+      required: true
+      schema:
+        type: string
+    RolloutVersion:
+      name: version
+      in: path
+      required: true
+      schema:
+        type: string
     StatusComponentId:
       name: component
       in: path
@@ -7703,7 +8485,7 @@ components:
           enum: [created, action.start, action.stop, action.restart, action.finish, action.park, action.autosave,
             action.snapshot, action.save_point.delete, action.restore, action.reset, action.clone, action.delete,
             action.done, action.failed, provision.failed, agent.enrolled, settings.edited, reconcile.fixed,
-            clone.done, clone.failed, recovery.error]
+            clone.done, clone.failed, recovery.error, action.runtime.upgrade]
         by:
           type: string
           description: Who asked, for an action or a settings edit.
@@ -8153,6 +8935,230 @@ components:
           description: Igloo setting key → chosen value, as for validate-settings.
           maxProperties: 200
           additionalProperties: true
+        runtimes:
+          type: object
+          description: |
+            Language → version, from the choices' `languages` (spec §12.22).
+            Leave out for every language's default; an empty object installs
+            none. A version not offered is a violation (422).
+          maxProperties: 20
+          additionalProperties:
+            type: string
+            maxLength: 40
+    LanguageChoice:
+      type: object
+      description: A language in the dialog's Languages picker (spec §12.22).
+      required: [lang, versions]
+      properties:
+        lang:
+          type: string
+          description: The language or tool, such as python or ruff.
+        default:
+          type: string
+          description: The version picked first, from runtimes.defaults; absent for none.
+        versions:
+          type: array
+          description: The versions the person may choose, newest first.
+          items:
+            $ref: "#/components/schemas/LanguageVersion"
+    LanguageVersion:
+      type: object
+      required: [version, status]
+      properties:
+        version:
+          type: string
+        status:
+          $ref: "#/components/schemas/RuntimeStatus"
+        eol_date:
+          type: string
+          format: date
+    IglooLanguage:
+      type: object
+      additionalProperties: false
+      required: [lang, version, source, status, upgrades]
+      properties:
+        lang:
+          type: string
+        version:
+          type: string
+        source:
+          type: string
+          enum: [policy, repo, user]
+        status:
+          $ref: "#/components/schemas/RuntimeStatus"
+        eol_date:
+          type: string
+          format: date
+        upgrades:
+          type: array
+          items:
+            type: string
+    RuntimeStatus:
+      type: string
+      enum: [current, supported, deprecated, blocked]
+    RuntimeRollout:
+      type: object
+      description: A staged patch rollout (spec §12.22).
+      required: [lang, version, stage, started_at, stage_at, paused_reason, updated, failed]
+      properties:
+        lang:
+          type: string
+        version:
+          type: string
+        stage:
+          type: integer
+          enum: [5, 25, 100]
+          description: The share of the line's igloos it reaches now, in percent.
+        started_at:
+          type: string
+          format: date-time
+        stage_at:
+          type: string
+          format: date-time
+          description: When the current stage started (or was resumed).
+        next_stage_at:
+          type: string
+          format: date-time
+          description: When it moves to the next stage, if it is running and not at 100%.
+        paused_reason:
+          type: string
+          description: Why it is paused; empty while it runs.
+        completed_at:
+          type: string
+          format: date-time
+          description: When a newer patch of the same line took over.
+        updated:
+          type: integer
+          description: Igloos moved to this patch.
+        failed:
+          type: integer
+          description: Igloos where installing it failed.
+    RuntimeVersion:
+      type: object
+      description: One language or tool version in the runtime catalogue (spec §12.22).
+      required: [lang, kind, version, status, published, artifact_ref, sha256, signature_ok, notes, igloos]
+      properties:
+        lang:
+          type: string
+          description: The language or tool, such as python, node or ruff.
+        kind:
+          type: string
+          enum: [language, tool]
+        version:
+          type: string
+        status:
+          $ref: "#/components/schemas/RuntimeStatus"
+        published:
+          type: boolean
+          description: Offered to igloos (while current or supported). An imported version is not, until someone publishes it.
+        published_at:
+          type: string
+          format: date-time
+        published_by:
+          type: string
+          format: uuid
+        artifact_ref:
+          type: string
+          description: Where the artifact is in the runtime store.
+        sha256:
+          type: string
+          description: The artifact's SHA-256, checked against upstream's published checksum at import.
+        signature_ok:
+          type: boolean
+          description: Upstream signs this artifact and its signature checked out.
+        eol_date:
+          type: string
+          format: date
+          description: Upstream's end-of-life date, when known.
+        notes:
+          type: string
+        blocked_at:
+          type: string
+          format: date-time
+          description: When it was first blocked; its grace period counts from here. Absent unless blocked.
+        igloos:
+          type: integer
+          description: How many igloos have it installed.
+        scanned_at:
+          type: string
+          format: date-time
+          description: When the artifact was scanned at import; absent for a version that never was.
+        vulnerabilities:
+          $ref: "#/components/schemas/TemplateVulnerabilities"
+    RuntimeGroupUse:
+      description: How many igloos of one group's members have a runtime version installed.
+      type: object
+      required: [group_id, group_name, lang, version, igloos]
+      properties:
+        group_id:
+          type: string
+          format: uuid
+        group_name:
+          type: string
+        lang:
+          type: string
+        version:
+          type: string
+        igloos:
+          type: integer
+    RuntimeIglooAtRisk:
+      description: An igloo with a deprecated or blocked runtime version installed.
+      type: object
+      required: [igloo_id, igloo_name, owner_id, owner_name, lang, version, status]
+      properties:
+        igloo_id:
+          type: string
+          format: uuid
+        igloo_name:
+          type: string
+        owner_id:
+          type: string
+          format: uuid
+        owner_name:
+          type: string
+        lang:
+          type: string
+        version:
+          type: string
+        status:
+          $ref: "#/components/schemas/RuntimeStatus"
+        eol_date:
+          type: string
+          format: date
+        blocked_at:
+          type: string
+          format: date-time
+          description: When the version was first blocked; its grace period counts from here.
+    AvailableRuntime:
+      type: object
+      description: |
+        A version an upstream index offers, ready to import as it is. It has
+        neither checksum where upstream publishes none (R from Posit): the
+        import then needs one from elsewhere, such as the firm's Artifactory.
+      required: [lang, version, url, notes_url]
+      properties:
+        lang:
+          type: string
+        version:
+          type: string
+        url:
+          type: string
+        sha256:
+          type: string
+          description: Upstream's published SHA-256 of the build.
+        sha512:
+          type: string
+          description: Upstream's published SHA-512, for languages that publish no SHA-256 (.NET).
+        signature_url:
+          type: string
+          description: Upstream's signature, for languages that sign.
+        eol_date:
+          type: string
+          format: date
+          description: When upstream ends support for this line, when it says.
+        notes_url:
+          type: string
+          description: Upstream's release notes.
     TemplateStatus:
       type: string
       enum: [current, deprecated, blocked]
@@ -8243,6 +9249,28 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TemplateCVE"
+    IglooDefinition:
+      type: object
+      description: An igloo configuration in the "saved definition" state (spec §13.4).
+      required: [id, name, description, template_id, settings, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        template_id:
+          type: string
+          description: Empty when the definition names no template.
+        settings:
+          type: object
+          description: Igloo setting key → value, as imported.
+          additionalProperties: true
+        created_at:
+          type: string
+          format: date-time
     IglooPreset:
       type: object
       required: [id, name, template_id, settings, updated_at]
@@ -8280,8 +9308,13 @@ components:
           additionalProperties: true
     IglooChoices:
       type: object
-      required: [categories, fields, templates, egress_sets, package_profiles, secrets, counts]
+      required: [categories, fields, templates, egress_sets, package_profiles, languages, secrets, counts]
       properties:
+        languages:
+          type: array
+          description: The languages and versions the person may give an igloo (spec §12.22), in catalogue order.
+          items:
+            $ref: "#/components/schemas/LanguageChoice"
         secrets:
           type: array
           description: |
@@ -8566,6 +9599,10 @@ components:
           type: string
           format: date-time
           description: Its template version is blocked; when the grace period ends and it is saved and stopped (spec §12.7). Absent unless blocked.
+        moved_from:
+          type: string
+          format: uuid
+          description: The igloo whose work folder was copied into this one by "Move to new template" (spec §12.7), while that igloo still exists and once the copy is done; the Dashboard offers to delete it.
         created_at:
           type: string
           format: date-time
@@ -8619,6 +9656,208 @@ components:
         mock:
           type: boolean
           description: True when every external system is simulated (spec §30).
+    ConfigBackups:
+      type: object
+      required: [path, retention_days, backups]
+      properties:
+        path:
+          type: string
+          description: Where nightly backups go; empty when there are none.
+        retention_days:
+          type: integer
+        backups:
+          type: array
+          items:
+            type: object
+            required: [id, sha256, path, created_at, present]
+            properties:
+              id:
+                type: string
+                format: uuid
+              sha256:
+                type: string
+              path:
+                type: string
+              created_at:
+                type: string
+                format: date-time
+              present:
+                type: boolean
+                description: Whether the file is still there.
+    ImportRequest:
+      type: object
+      additionalProperties: false
+      required: [import_id, strategy]
+      description: What to apply of a validated bundle (spec §13.4).
+      properties:
+        import_id:
+          type: string
+          format: uuid
+        objects:
+          type: array
+          maxItems: 20000
+          description: The files to apply, by path without extension. Left out, every object to create or update, and with mirror mode every one to delete.
+          items:
+            type: string
+            maxLength: 300
+        strategy:
+          type: string
+          enum: [skip, overwrite, keep_both]
+          description: For objects Iglu has already.
+        mirror:
+          type: boolean
+          description: Delete the objects the bundle lacks. Off unless asked for.
+        mappings:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            additionalProperties: false
+            required: [type, ref, replacement]
+            properties:
+              type:
+                type: string
+                enum: [user, microsoft, github]
+              ref:
+                type: string
+                maxLength: 300
+              replacement:
+                type: string
+                maxLength: 300
+                description: A person's UPN or a group's id to use instead; empty leaves the reference out.
+        values:
+          type: object
+          description: Values for redacted settings, by key. A redacted setting left out keeps its value here.
+          additionalProperties: true
+        accept_untrusted:
+          type: boolean
+          description: The extra confirmation a foreign-signed or unsigned bundle needs.
+    ImportResult:
+      type: object
+      required: [id, applied]
+      properties:
+        id:
+          type: string
+          format: uuid
+        applied:
+          type: array
+          items:
+            type: object
+            required: [path, action]
+            properties:
+              path:
+                type: string
+              action:
+                type: string
+                enum: [create, update, delete, keep_both, skip]
+    ImportValidation:
+      type: object
+      required: [signature, manifest, problems, warnings, objects, mappings, redacted]
+      description: What a dry run of a configuration import found (spec §13.4).
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The kept bundle, for the import; absent when it could not be read.
+        signature:
+          type: object
+          required: [status]
+          properties:
+            status:
+              type: string
+              enum: [trusted, foreign, unsigned]
+            key_id:
+              type: string
+        manifest:
+          $ref: "#/components/schemas/BundleManifest"
+        problems:
+          type: array
+          description: What stops the import.
+          items:
+            type: string
+        warnings:
+          type: array
+          items:
+            type: string
+        objects:
+          type: array
+          items:
+            type: object
+            required: [path, kind, name, action]
+            properties:
+              path:
+                type: string
+              kind:
+                type: string
+              name:
+                type: string
+              action:
+                type: string
+                enum: [create, update, unchanged, delete]
+        mappings:
+          type: array
+          description: People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find.
+          items:
+            type: object
+            required: [type, ref, used_by]
+            properties:
+              type:
+                type: string
+                enum: [user, microsoft, github]
+              ref:
+                type: string
+              used_by:
+                type: array
+                items:
+                  type: string
+        redacted:
+          type: array
+          description: Sensitive settings the bundle could not carry, to fill in on import.
+          items:
+            type: string
+    BundleManifest:
+      type: object
+      description: A bundle's manifest, as it was signed.
+      properties:
+        iglu_version:
+          type: string
+        schema_version:
+          type: integer
+        exported_at:
+          type: string
+          format: date-time
+        exporter:
+          type: object
+          properties:
+            name:
+              type: string
+            upn:
+              type: string
+        format:
+          type: string
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+        selection:
+          type: object
+          properties:
+            settings:
+              type: array
+              items:
+                type: string
+            kinds:
+              type: array
+              items:
+                type: string
+            policy_versions:
+              type: string
+            group_members:
+              type: boolean
+            scoped:
+              type: boolean
+            owner:
+              type: string
     ExportSelection:
       type: object
       additionalProperties: false

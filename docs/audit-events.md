@@ -67,17 +67,34 @@ changes nothing and records nothing, except a refused sign-in.
 | `audit.verify` | | The nightly check of the chain. `failure` means it found a break. | `checked`, or `broken_at` |
 | `config.export` | | Someone downloads a configuration bundle (spec §13.4). | `selection`, `format`, `counts`, `sha256` of the bundle, `key_id` that signed it |
 | `config.export_object` | | Someone downloads one object or settings category as YAML ("Export as YAML", spec §13.4). | `kind`, `id`, `format`, `group_members`, `entitlements` |
+| `config.import` | | A configuration import applied (spec §13.4). | `summary` (objects per action), `strategy`, `mirror`, `mappings` chosen, `signature`, `redacted_filled` |
+| `config.import_validate` | | An admin checks a configuration bundle before importing it (spec §13.4). | `import_id`, `signature` (status and key), `schema_version`, `counts`, the number of `problems` and `mappings` |
 | `config.export_personal` | | Someone downloads their own igloo configurations and presets (spec §13.4). | `format`, `counts`, `sha256` of the bundle, `key_id` that signed it |
 | `igloo.export_settings` | | Someone downloads an igloo's configuration (spec §13.4). | `igloo_id`, `format` |
+| `igloo_definition.save` | igloo_definition | Someone saves an igloo settings file as a saved definition (spec §13.4). An import's definitions are in its `config.import` event. | `name`, `owner`, `template_id` |
+| `igloo_definition.provision` | igloo_definition | Someone makes an igloo from a saved definition, which is then deleted; the igloo's own `igloo.create` follows. | `name`, `owner`, `template_id` |
+| `igloo_definition.delete` | igloo_definition | Someone deletes one of their saved definitions. | `name`, `owner`, `template_id` |
 | `audit.export` | | Someone downloads the audit log. | `format` and the filters used (`actor_upn` only as `given`) |
 | `igloo.recover` | igloo | The startup recovery pass puts an igloo in error because its container is missing or it was stuck in a transitional state for over 15 minutes. No actor (Iglu itself). | `from`, `to` (`error`), `reason` (`container_missing` or `stuck`) |
 | `igloo.enrol` | igloo | An igloo's agent enrols (`success`) or its enrolment is refused (`denied`). The actor is the agent's address. | `source`, `build_id`, `reason` on a refusal |
 | `igloo.reconcile` | igloo | The reconcile loop fixes drift: settings lowered to the owner's entitlements, the agent configuration pushed, or the firewall put back; or it finds that smaller processors, memory or docker wait for a restart and tells the owner (once for each change). No actor. | `what` (`settings`, `agent_config`, `firewall` or `restart_needed`), `changes` |
-| `igloo.create` | igloo | Someone makes an igloo from the new-igloo dialog; it is queued. | `name`, `template`, `version`, `repos` (how many) |
+| `igloo.create` | igloo | Someone makes an igloo from the new-igloo dialog, or by moving an igloo to a newer template version; it is queued. | `name`, `template`, `version`, `repos` (how many), `moved_from` (the old igloo, for a move) |
 | `settings.tamper` | user | A request to make an igloo asks for settings or a template beyond the person's entitlement, which the dialog never offers (`denied`, answered 422). The one refusal recorded, as the spec asks. | `fields` (the refused setting keys; `template_id` for the template) |
 | `igloo.settings` | igloo | The owner edits a running, stopped or saved igloo's settings (spec §5.4). Not recorded when nothing changed. | `owner`, `status`, `changes` (each key with `before` and `after`) |
+| `runtime.publish` | runtime | An admin publishes a runtime version: its first move to `current` or `supported` (spec §12.22). The target is the language and version, such as `python 3.12.8`. | `from`, `status` |
+| `runtime.import` | runtime | An admin imports a runtime version into the runtime store, unpublished. A download whose SHA-256 differs from the published one, or whose upstream signature does not check out, is recorded as a failure and thrown away. | `url`, `sha256`, `signature_ok`; `reason` on failure |
+| `runtime.block` | runtime | An admin blocks a runtime version, which starts its grace period. | `from`, `status` |
+| `runtime.status` | runtime | Any other change of a runtime version's status. | `from`, `status` |
 | `template.status` | template | An admin marks a template version current, deprecated or blocked (spec §12.7). The target is the template and version, such as `base 2026.12.1`. | `from`, `status` |
 | `template.scan` | template | `iglu-admin template import-scan` stores a version's vulnerability scan (spec §12.7). The actor is the system, as for other commands run on the host. | `scanner`, `counts`, `fixable`, `threshold`, `deprecated` |
+| `igloo.patch` | igloo | Someone asks for an igloo's security updates ("Patch now"): its owner, or an admin with `igloos.control`. Recorded when the action begins; the packages changed, or the failure, are in the igloo's `patch.done` or `patch.failed` event and the owner's notice. | `owner`, `from` |
+| `igloo.runtime.upgrade` | igloo | Someone upgrades an igloo's default version of a language to a newer release line ("Upgrade Python 3.12 → 3.13", spec §12.22): its owner, or an admin with `igloos.control`. Recorded when the action begins, after the unpushed-work check. | `owner`, `from` (the igloo's status), `lang`, `from_version`, `to_version`, `save_point` |
+| `igloo.runtime.patch` | igloo | A patch rollout moves an igloo's default version to the new patch (spec §12.22). A `failure` when the agent could not install it; the default stays. | `owner`, `lang`, `from_version`, `to_version`, `error` |
+| `runtime.rollout.start` | runtime | Publishing a newer patch of a release line with a published older patch starts its staged rollout at 5%. | `stage` |
+| `runtime.rollout.advance` | runtime | The reconcile loop moves a rollout to its next stage after `runtimes.rollout_stage_hours`. | `from`, `stage` |
+| `runtime.rollout.pause` | runtime | A rollout pauses: on its own above 2% failures (`automatic`), or by an admin. | `stage`, `reason`, `automatic` |
+| `runtime.rollout.resume` | runtime | An admin resumes a paused rollout; its failed igloos are tried again. | `stage` |
+| `igloo.runtime.forced_switch` | igloo | Iglu switches an igloo away from blocked versions at its first start after their grace period (`runtimes.block_grace_days`), after an autosave of the stopped disk. | `owner`, `blocked`, `switched` |
 | `igloo.start`, `igloo.stop`, `igloo.restart` | igloo | Someone starts, stops or restarts an igloo: its owner, or an admin with `igloos.control`. Recorded when the action begins; how it ends is in the igloo's events. | `owner`, `from` |
 | `igloo.snapshot`, `igloo.save_point.delete` | igloo | Someone takes a named save point of an igloo, or deletes one. Who may, as for start. | `owner`, `from`, `save_point` |
 | `igloo.restore`, `igloo.reset` | igloo | Someone returns an igloo to a save point, or to `base`; on a saved igloo this resumes it from there. | `owner`, `from`, `save_point`, `discarded` (the later save points deleted with it) |
