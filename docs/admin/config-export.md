@@ -39,6 +39,14 @@ policies/dev-standard.yaml
   config-signing key. The manifest names the key, so anyone can check that the
   files are as Iglu wrote them.
 
+## The signing key
+
+Set **Configuration signing key** (`configio.signing_key_ref`) to the name of a
+Key Vault secret holding a 32-byte Ed25519 seed in base64, for example one made
+with `openssl rand -base64 32`. Give every environment that should trust the
+others' bundles the same key. Left empty, Iglu makes its own key on the first
+export and keeps it in its database, sealed with `IGLU_ENC_KEYS`.
+
 Secrets are never exported. A sensitive value shows as `<redacted>`, to be
 filled in when importing.
 

@@ -555,6 +555,20 @@ func run(ctx context.Context) error {
 	// startIgloos starts the igloo workers once the service is complete
 	// (its repository source is made below, with sign-in).
 	startIgloos := func() {}
+	// Key Vault (spec §12.10): igloos' secrets and the config-signing key.
+	var vault secrets.Vault
+	switch {
+	case cfg.mock:
+		vault = mockVault
+	case cfg.keyVaultURL != "":
+		cred, err := secrets.Credential(os.Getenv)
+		if err != nil {
+			return fmt.Errorf("the Key Vault identity: %w", err)
+		}
+		if vault, err = secrets.NewKeyVault(cfg.keyVaultURL, cred, nil); err != nil {
+			return err
+		}
+	}
 	if pve != nil {
 		var vmids string
 		if err := config.Decode("cluster.pve_vmid_range", &vmids); err != nil {
@@ -566,20 +580,7 @@ func run(ctx context.Context) error {
 		liveConsole = liveSampler(pool, pve, monitor)
 		iglooRecords.Internal = iglooNet.Internal
 		iglooRecords.Entitlements = ents
-		delivery := &secrets.Delivery{Catalog: secrets.NewCatalog(pool)}
-		switch {
-		case cfg.mock:
-			delivery.Vault = mockVault
-		case cfg.keyVaultURL != "":
-			cred, err := secrets.Credential(os.Getenv)
-			if err != nil {
-				return fmt.Errorf("the Key Vault identity: %w", err)
-			}
-			if delivery.Vault, err = secrets.NewKeyVault(cfg.keyVaultURL, cred, nil); err != nil {
-				return err
-			}
-		}
-		iglooRecords.Secrets = delivery
+		iglooRecords.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: vault}
 		var pvePool, storage string
 		if err := errors.Join(config.Decode("cluster.pve_pool", &pvePool), config.Decode("cluster.pve_storage", &storage)); err != nil {
 			return err
@@ -809,7 +810,7 @@ func run(ctx context.Context) error {
 		Changes:        changeRequests,
 		AccessRequests: requests,
 		AccessReviews:  reviews,
-		Export: &configio.Exporter{Keys: configio.NewKeys(pool, cfg.keys), Settings: config, Policies: policies.New(pool),
+		Export: &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
 			Versions: changeRequests, Now: time.Now},
 		Audit:        auditLog,
 		Igloos:       iglooRecords,
@@ -954,4 +955,19 @@ func serve(ctx context.Context, ln net.Listener, handler http.Handler) error {
 		return err
 	}
 	return nil
+}
+
+// signingKeys signs configuration bundles with the Key Vault key that
+// `configio.signing_key_ref` names, or a key Iglu keeps itself.
+func signingKeys(pool *pgxpool.Pool, ring *keyring.Keyring, config *settings.Service, vault secrets.Vault) *configio.Keys {
+	keys := configio.NewKeys(pool, ring)
+	keys.Vault = vault
+	keys.Ref = func() string {
+		var ref string
+		if err := config.Decode("configio.signing_key_ref", &ref); err != nil {
+			slog.Error("cannot read a setting", "event", "settings.read_failed", "key", "configio.signing_key_ref", "error", err.Error())
+		}
+		return ref
+	}
+	return keys
 }

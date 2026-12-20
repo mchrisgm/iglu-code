@@ -2242,6 +2242,24 @@ Stop at the budget. Whether going over a group's budget blocks new igloo starts 
 | Sensitive | no |
 | Since | 0.1.0 |
 
+## Configuration export & import
+
+### `configio.signing_key_ref`
+
+Configuration signing key. The name of the Key Vault secret holding Iglu's Ed25519 key for signing configuration bundles: the 32-byte seed in base64. Leave empty to let Iglu make a key and keep it sealed in its database, for a deployment without Key Vault.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Signing |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Cluster, backup & DR
 
 ### `cluster.pve_url`

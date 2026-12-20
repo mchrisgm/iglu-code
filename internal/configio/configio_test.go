@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
@@ -175,4 +177,33 @@ func add(w *zip.Writer, name string, body []byte) error {
 	}
 	_, err = f.Write(body)
 	return err
+}
+
+func TestTheSigningKeyComesFromKeyVaultWhenNamed(t *testing.T) {
+	e, _ := newExporter(t)
+	ctx := t.Context()
+	seed := bytes.Repeat([]byte{9}, 32)
+	want := KeyID(ed25519.NewKeyFromSeed(seed).Public().(ed25519.PublicKey))
+	ref := "iglu-config-signing"
+	e.Keys.Ref = func() string { return ref }
+
+	if _, err := e.Keys.Current(ctx); err == nil {
+		t.Fatal("a named key with no vault was used")
+	}
+	e.Keys.Vault = secrets.Fake{ref: base64.StdEncoding.EncodeToString(seed), "short": "c2hvcnQ="}
+	bundle, m, err := e.Export(ctx, Selection{Kinds: []string{"policies"}}, "yaml", Person{Name: "Carol"})
+	if err != nil || m.Signature.KeyID != want {
+		t.Fatalf("signed with %q, %v; want the vault's key %q", m.Signature.KeyID, err, want)
+	}
+	if _, _, signed, err := Read(bundle); err != nil || !signed {
+		t.Fatalf("read back: signed %v, %v", signed, err)
+	}
+	ref = "short"
+	if _, err := e.Keys.Current(ctx); err == nil || strings.Contains(err.Error(), "c2hvcnQ") {
+		t.Fatalf("a short key = %v", err)
+	}
+	ref = ""
+	if k, err := e.Keys.Current(ctx); err != nil || k.ID == want {
+		t.Fatalf("without a name the database key is used: %+v, %v", k, err)
+	}
 }

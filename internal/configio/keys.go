@@ -8,14 +8,17 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -26,14 +29,16 @@ type Key struct {
 	private ed25519.PrivateKey
 }
 
-// Keys holds Iglu's config-signing keys.
-//
-// shortcut: the private key is kept in the database, sealed with the server's
-// keyring, because Iglu has no Key Vault client yet; once it does (P1 row 4b),
-// read it from `configio.signing_key_ref` instead.
+// Keys holds Iglu's config-signing keys. With `configio.signing_key_ref` set
+// the key is read from Key Vault; otherwise Iglu makes one and keeps it in its
+// database, sealed with the server's keyring.
 type Keys struct {
 	pool *pgxpool.Pool
 	ring *keyring.Keyring
+	// Ref returns the Key Vault secret holding the key, or "" for none.
+	Ref func() string
+	// Vault reads it; nil when Iglu has no Key Vault.
+	Vault secrets.Vault
 }
 
 // NewKeys returns the key store.
@@ -49,6 +54,11 @@ func KeyID(public ed25519.PublicKey) string {
 
 // Current returns the key in use, making one the first time.
 func (k *Keys) Current(ctx context.Context) (Key, error) {
+	if k.Ref != nil {
+		if ref := k.Ref(); ref != "" {
+			return k.fromVault(ctx, ref)
+		}
+	}
 	q := store.New(k.pool)
 	row, err := q.CurrentSigningKey(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -81,4 +91,22 @@ func (k *Keys) create(ctx context.Context, q *store.Queries) error {
 		return err
 	}
 	return q.InsertSigningKey(ctx, store.InsertSigningKeyParams{ID: KeyID(public), PublicKey: public, PrivateKeySealed: sealed})
+}
+
+// fromVault reads the key from Key Vault: the 32-byte seed in base64.
+func (k *Keys) fromVault(ctx context.Context, ref string) (Key, error) {
+	if k.Vault == nil {
+		return Key{}, errors.New("configio: configio.signing_key_ref is set but Iglu has no Key Vault (AZURE_KEYVAULT_URL)")
+	}
+	value, err := k.Vault.Secret(ctx, ref)
+	if err != nil {
+		return Key{}, fmt.Errorf("configio: signing key %q: %w", ref, err)
+	}
+	seed, err := base64.StdEncoding.DecodeString(strings.TrimSpace(value))
+	if err != nil || len(seed) != ed25519.SeedSize {
+		return Key{}, fmt.Errorf("configio: signing key %q: want a 32-byte seed in base64", ref) // never echo the value
+	}
+	private := ed25519.NewKeyFromSeed(seed)
+	public := private.Public().(ed25519.PublicKey)
+	return Key{ID: KeyID(public), Public: public, private: private}, nil
 }

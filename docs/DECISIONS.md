@@ -5065,11 +5065,14 @@ Slice 7g3, on top of D-212.
 
 Row 8 starts with slice 8a; the slices are in STATUS.md.
 
-- **The signing key lives in the database for now.** Iglu has no Key Vault client
-  yet (P1 row 4b), so the Ed25519 key is made on first export and its seed is
-  sealed with the server's keyring (`IGLU_ENC_KEYS`) in `config_signing_keys`
-  (migration 00105). `shortcut:` once Key Vault lands, `configio.signing_key_ref`
-  names the key and this table keeps only public keys.
+- **The signing key comes from Key Vault when named.** `configio.signing_key_ref`
+  names a Key Vault secret holding the Ed25519 seed (32 bytes, base64). Left
+  empty, for a deployment without Key Vault and in mock mode, Iglu makes a key on
+  first export and seals its seed with the server's keyring (`IGLU_ENC_KEYS`) in
+  `config_signing_keys` (migration 00105). A named key that is missing or not 32
+  bytes fails the export rather than falling back, and the error never echoes the
+  value. The Key Vault client is now made once at start and shared with secret
+  delivery.
 - **The signature is a file beside the manifest**: `manifest.sig` holds the
   base64 Ed25519 signature of the exact `manifest.yaml` bytes. The manifest
   names the key (id and public key), so a reader can verify it and then decide
