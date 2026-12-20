@@ -56,6 +56,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
+	"github.com/mchrisgm/iglu-code/internal/status"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/webui"
 	"github.com/mchrisgm/iglu-code/internal/workers"
@@ -358,6 +359,42 @@ func metricsState(records *igloos.Service, monitor *workers.Monitor, checks map[
 	}
 }
 
+// statusPage reads what the status page shows (spec §19.6): the readiness
+// checks, the workers, the compute nodes, external error rates and admins'
+// overrides.
+func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api.Check, store *status.Store, baseURL string) *status.Page {
+	src := status.Sources{
+		Checks: func(ctx context.Context) map[string]error { return api.RunChecks(ctx, checks) },
+		Workers: func() []status.Worker {
+			now := time.Now()
+			var out []status.Worker
+			for _, w := range monitor.List() {
+				out = append(out, status.Worker{Name: w.Name, State: w.State(now)})
+			}
+			return out
+		},
+		Overrides: store.Overrides,
+		Incidents: store.Incidents,
+		Days:      store.Days,
+		External:  metrics.External,
+		BaseURL:   baseURL,
+	}
+	if pve != nil {
+		src.Nodes = func(ctx context.Context) ([]status.Node, error) {
+			found, err := pve.Resources(ctx, "node")
+			if err != nil {
+				return nil, err
+			}
+			out := make([]status.Node, len(found))
+			for i, n := range found {
+				out[i] = status.Node{Name: n.Node, Online: n.Status == "online"}
+			}
+			return out, nil
+		}
+	}
+	return status.New(src)
+}
+
 // liveSampler reads what the live operations console shows (spec §19.5):
 // containers from Proxmox, igloos and sign-ins from the database, workers
 // and egress denials from this process's memory.
@@ -439,7 +476,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		if err := roles.GiveEligibleOnce(ctx, pool, "mock_on_call", "security", mock.OnCallGroup); err != nil {
 			return err
 		}
-		if err := seedMockOrganisation(ctx, pool); err != nil {
+		if err := seedMockOrganisation(ctx, pool, cfg.keys); err != nil {
 			return err
 		}
 	}
@@ -596,6 +633,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		iglooRecords.Internal = iglooNet.Internal
 		iglooRecords.Entitlements = ents
 		iglooRecords.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: vault}
+		iglooRecords.Personal = secrets.NewPersonal(pool, cfg.keys)
 		var pvePool, storage string
 		if err := errors.Join(config.Decode("cluster.pve_pool", &pvePool), config.Decode("cluster.pve_storage", &storage)); err != nil {
 			return err
@@ -824,38 +862,63 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return err
 	})
+	statusStore := status.NewStore(pool)
+	statusNow := statusPage(pve, monitor, checks, statusStore, cfg.baseURL)
+	// Each minute counts towards the page's 90 days of history (spec §19.6).
+	go monitor.Every(ctx, "status-history", time.Minute, nil, func(ctx context.Context) error {
+		st, err := statusNow.Current(ctx)
+		if err != nil {
+			return err
+		}
+		return statusStore.Record(ctx, st)
+	})
+	// The static copy outlives an outage of Iglu (spec §19.6).
+	go monitor.Every(ctx, "status-export", time.Minute, nil, func(ctx context.Context) error {
+		var dir string
+		if err := config.Decode("status.static_export_path", &dir); err != nil || dir == "" {
+			return err
+		}
+		st, err := statusNow.Current(ctx)
+		if err != nil {
+			return err
+		}
+		return status.Export(dir, st, cfg.baseURL)
+	})
 	app := api.New(api.Config{
-		Checks:         checks,
-		Workers:        monitor,
-		Metrics:        metrics.New(metricsState(iglooRecords, monitor, checks)).Handler(),
-		MetricsAccess:  cfg.metrics,
-		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
-		UI:             webui.Files(),
-		Identity:       sessions,
-		Roles:          access,
-		Settings:       config,
-		Environment:    api.Environment(os.Getenv),
-		Groups:         groups.New(pool),
-		Policies:       policies.New(pool),
-		EgressSets:     egress.NewSets(pool),
-		Registries:     packages.NewRegistries(pool),
-		CABundles:      packages.NewCABundles(pool),
-		SecretsCatalog: secrets.NewCatalog(pool),
-		Profiles:       packages.NewProfiles(pool),
-		Overrides:      overrides.New(pool),
-		Changes:        changeRequests,
-		AccessRequests: requests,
-		AccessReviews:  reviews,
-		Export:         exporter,
-		Audit:          auditLog,
-		Igloos:         iglooRecords,
-		Source:         repos,
-		Notify:         notices,
-		PlatformLogs:   platformLogs,
-		EgressLogs:     egressLogs,
-		Entitlements:   ents,
-		StepUpWindow:   func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
-		Providers:      providers,
+		Status:          statusNow,
+		StatusStore:     statusStore,
+		Checks:          checks,
+		Workers:         monitor,
+		Metrics:         metrics.New(metricsState(iglooRecords, monitor, checks)).Handler(),
+		MetricsAccess:   cfg.metrics,
+		TrustedProxies:  func() []netip.Prefix { return trustedProxies(config) },
+		UI:              webui.Files(),
+		Identity:        sessions,
+		Roles:           access,
+		Settings:        config,
+		Environment:     api.Environment(os.Getenv),
+		Groups:          groups.New(pool),
+		Policies:        policies.New(pool),
+		EgressSets:      egress.NewSets(pool),
+		Registries:      packages.NewRegistries(pool),
+		CABundles:       packages.NewCABundles(pool),
+		SecretsCatalog:  secrets.NewCatalog(pool),
+		PersonalSecrets: secrets.NewPersonal(pool, cfg.keys),
+		Profiles:        packages.NewProfiles(pool),
+		Overrides:       overrides.New(pool),
+		Changes:         changeRequests,
+		AccessRequests:  requests,
+		AccessReviews:   reviews,
+		Export:          exporter,
+		Audit:           auditLog,
+		Igloos:          iglooRecords,
+		Source:          repos,
+		Notify:          notices,
+		PlatformLogs:    platformLogs,
+		EgressLogs:      egressLogs,
+		Entitlements:    ents,
+		StepUpWindow:    func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
+		Providers:       providers,
 		AllowedProviders: func() []identity.Provider {
 			var allowed []identity.Provider
 			if err := config.Decode("identity.login_providers", &allowed); err != nil {

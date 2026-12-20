@@ -9,6 +9,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 )
 
 func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
@@ -49,6 +50,14 @@ func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
 		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`); err != nil {
 		t.Fatal(err)
 	}
+	s.secretsCatalog = secrets.NewCatalog(pool)
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO secrets_catalog (id, name, description, keyvault_secret_name, env_var_name) VALUES
+			('market-data', 'Market data', 'Vendor feed key', 'market-data', 'MARKET_DATA_KEY'), ('trades-prod', 'Trades', '', 'trades-prod', 'TRADES_KEY');
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Sec', 'grant', '{"secrets.secret_names": ["market-*"]}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`); err != nil {
+		t.Fatal(err)
+	}
 
 	rec := send(s, http.MethodGet, "/api/igloos/choices", "", dave)
 	choices := decode[IglooChoices](t, rec)
@@ -80,6 +89,10 @@ func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
 	}
 	if len(choices.PackageProfiles) != 1 || choices.PackageProfiles[0] != (PackageProfileChoice{Id: "ds", Name: "Data science", Description: "Python through Nexus"}) {
 		t.Errorf("package profiles = %+v, want ds only", choices.PackageProfiles)
+	}
+	// Catalogue entries the patterns match, by name.
+	if len(choices.Secrets) != 1 || choices.Secrets[0] != (SecretChoice{Id: "market-data", Name: "Market data", Description: "Vendor feed key"}) {
+		t.Errorf("secrets = %+v, want market-data only", choices.Secrets)
 	}
 	for _, f := range choices.Fields {
 		if f.Key == "igloos.max_igloos" {
@@ -138,5 +151,45 @@ func TestCreatingAnIglooChecksTheEntitlementAgain(t *testing.T) {
 	list := decode[ListIgloos200JSONResponse](t, send(s, http.MethodGet, "/api/igloos", "", dave))
 	if len(list.Igloos) != 1 || list.Igloos[0].TemplateUpdate == nil || *list.Igloos[0].TemplateUpdate != "3" || list.Igloos[0].TemplateBlockedUntil == nil {
 		t.Errorf("igloos = %+v, want update 3 and a stop time", list.Igloos)
+	}
+}
+
+func TestAProfileNeedingASecretThePersonMayNotUseIsShownLockedAndRefused(t *testing.T) {
+	s, pool := authServer(t)
+	dave := signIn(t, s, "microsoft", "dave")
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	s.igloos.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: secrets.Fake{}}
+	s.profiles = packages.NewProfiles(pool)
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000);
+		INSERT INTO package_registries (id, name, ecosystem, url, auth_type, auth_secret_name) VALUES
+			('nexus-pypi', 'Nexus PyPI', 'pip', 'https://nexus.firm.example/simple/', 'basic', 'nexus-pypi-cred'),
+			('trades-npm', 'Trades npm', 'npm', 'https://npm.trades.example/', 'bearer', 'trades-npm-token');
+		INSERT INTO package_profiles (id, name, entries_json) VALUES
+			('ds', 'Data science', '{"pip": ["nexus-pypi"]}'), ('trades', 'Trades', '{"npm": ["trades-npm"]}');
+		INSERT INTO secrets_catalog (id, name, keyvault_secret_name, env_var_name) VALUES
+			('nexus-pypi', 'Nexus', 'nexus-pypi-cred', 'NEXUS'), ('trades-npm', 'Trades npm', 'trades-npm-token', 'TRADES');
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Pkg', 'grant',
+			'{"igloos.max_igloos": 2, "igloos.max_running_igloos": 2, "igloos.allowed_templates": ["base"], "packages.package_profiles": ["ds", "trades"], "secrets.secret_names": ["nexus-*"]}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`); err != nil {
+		t.Fatal(err)
+	}
+	choices := decode[IglooChoices](t, send(s, http.MethodGet, "/api/igloos/choices", "", dave))
+	why := map[string]string{}
+	for _, p := range choices.PackageProfiles {
+		why[p.Id] = ""
+		if p.Unavailable != nil {
+			why[p.Id] = *p.Unavailable
+		}
+	}
+	if len(why) != 2 || why["ds"] != "" || why["trades"] != "Needs credentials for Trades npm, which you may not use." {
+		t.Fatalf("profiles %q", why)
+	}
+	rec := sendJSONKeyed(s, "/api/igloos", "", `{"name":"web","template_id":"base","settings":{"packages.package_profiles":["trades"]}}`, dave)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"field":"packages.package_profiles"`) || !strings.Contains(rec.Body.String(), "Trades npm") {
+		t.Fatalf("locked profile = %d %s", rec.Code, rec.Body)
+	}
+	if rec = sendJSONKeyed(s, "/api/igloos", "", `{"name":"ds-model","template_id":"base","settings":{"packages.package_profiles":["ds"]}}`, dave); rec.Code != http.StatusAccepted {
+		t.Fatalf("usable profile = %d %s", rec.Code, rec.Body)
 	}
 }

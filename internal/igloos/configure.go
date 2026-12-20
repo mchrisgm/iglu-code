@@ -161,7 +161,7 @@ func (s *Service) agentConfig(ctx context.Context, owner pgtype.UUID, settings [
 			return cfg, err
 		}
 		for _, f := range files {
-			cfg.Packages = append(cfg.Packages, agentapi.PackageFile{Path: f.Path, Content: f.Content})
+			cfg.Packages = append(cfg.Packages, agentapi.PackageFile{Path: f.Path, Content: f.Content, Link: f.Link})
 			cfg.AptDefaultsOff = cfg.AptDefaultsOff || (f.Path == "/etc/apt/sources.list.d/iglu.sources" && !public)
 		}
 	}
@@ -173,24 +173,9 @@ func (s *Service) agentConfig(ctx context.Context, owner pgtype.UUID, settings [
 	return cfg, nil
 }
 
-// packageFiles are the files the named profiles write (spec §9.3); a
-// profile that is gone adds none.
-// shortcut: read per igloo on each reconcile pass; cache the catalogue
-// once per pass if the number of igloos makes this show.
+// packageFiles are the files the named profiles write (spec §9.3).
 func (s *Service) packageFiles(ctx context.Context, ids []string) ([]packages.File, error) {
-	var profiles []packages.Profile
-	for _, id := range ids {
-		p, err := packages.NewProfiles(s.pool).Get(ctx, id)
-		var problem *packages.Problem
-		if errors.As(err, &problem) && problem.Code == "not_found" {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		profiles = append(profiles, p)
-	}
-	regs, err := packages.NewRegistries(s.pool).List(ctx)
+	profiles, regs, err := s.packageSources(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -199,6 +184,30 @@ func (s *Service) packageFiles(ctx context.Context, ids []string) ([]packages.Fi
 		return nil, err
 	}
 	return packages.Generate(profiles, regs, bundles), nil
+}
+
+// packageSources are the named profiles, a profile that is gone left out,
+// and the registries they may name.
+// shortcut: read per igloo on each reconcile pass; cache the catalogue
+// once per pass if the number of igloos makes this show.
+func (s *Service) packageSources(ctx context.Context, ids []string) ([]packages.Profile, []packages.Registry, error) {
+	var profiles []packages.Profile
+	for _, id := range ids {
+		p, err := packages.NewProfiles(s.pool).Get(ctx, id)
+		var problem *packages.Problem
+		if errors.As(err, &problem) && problem.Code == "not_found" {
+			continue
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		profiles = append(profiles, p)
+	}
+	if len(profiles) == 0 {
+		return nil, nil, nil
+	}
+	regs, err := packages.NewRegistries(s.pool).List(ctx)
+	return profiles, regs, err
 }
 
 // ConfigHash identifies an agent configuration, so drift shows as a

@@ -4268,6 +4268,140 @@ with §18 (P2), which is what it serves.
   `O_EXCL` as `dev`'s, mode 600, then renames it into place.
 - **4b, "wiped from memory"**: Go strings cannot be overwritten. Values live only in
   the delivery call and nothing keeps a reference after it; marked as a `shortcut:`.
+- **4c, the choice**: `secrets.secret_names` in an igloo's settings lists catalogue
+  ids, each matching one of the policy's patterns (a new registry flag,
+  `PickFromGlobs`). Unlike other policy fields, an unchosen value defaults to none,
+  not the whole entitlement: §12.10 says the dialog lets the user choose which of
+  their entitled secrets to inject, so nothing is injected unasked. Shrinking the
+  entitlement clamps the choice to what still matches.
+- **4c, reconcile**: `igloos.delivered_secrets` (migration 00044) keeps the ids last
+  handed over. Each pass compares it with what the settings and entitlement allow
+  now and, when they differ, delivers the new set, which removes what is no longer
+  allowed. Values are not compared: that would mean a vault read for every igloo on
+  every pass, so a rotation waits for the next start or Refresh secrets.
+- **4c, Refresh secrets** is synchronous (`POST /api/igloos/{id}/refresh-secrets`,
+  202 with the igloo, 409 unless running), with the same permission and
+  `Idempotency-Key` handling as the other igloo actions; it does not move the igloo
+  through a transitional status because nothing in it stops.
+- **4c2, the picker**: `GET /api/igloos/choices` adds `secrets`, the catalogue entries
+  the person's patterns match (id, name, description; never the vault name or the
+  variable). The dialog offers those in place of the raw patterns. Mock mode's
+  Analyst-Notebook policy grants `market-*`, so analysts see two of the three seed
+  entries. The card shows Refresh secrets only on a running igloo whose settings
+  choose at least one secret.
+- **4d, personal secrets**: `personal_secrets` (migration 00045) with the columns
+  §12.10 lists. The value is sealed with the keyring, bound to the row's id, and
+  capped at 32 KB of text. `igloo_ids` NULL means all the person's igloos; a chosen
+  igloo must be one of theirs. `secrets.max_personal` keeps 0 as its
+  registry default (a field's default grants nothing, D-088), and 0 with
+  `secrets.personal` on means §12.10's default of 10. The delivered-set id of a personal secret carries its delivery and
+  rotation time, so the reconcile loop delivers a rotation, a rescope or an expiry on
+  its own. A file-delivered secret is `/run/iglu/personal/<name>` (folder 0700,
+  file 0600, `dev`'s); a name clashing with a catalogue variable is left out, since
+  the agent refuses a name sent twice. Merging accounts moves them (the same person),
+  which is not the sharing or transfer §12.10 forbids. Deletion follows the igloos
+  after a long suspension and, like them, waits while an igloo is on legal hold.
+  The secret-scanning rule (§12.12) is its own row.
+- **4d2, the My secrets page**: a section of Profile, as §12.10 places it, not a page
+  of its own. One dialog adds and changes: the value field is a password field, empty
+  when changing (empty keeps the value, anything typed rotates it), and the name is
+  fixed once made. A lower-case name is sent in capitals. Expiry is picked as a day and
+  sent as the end of that day in the person's time zone, so a secret lasts through
+  the day it says. Without `secrets.personal` the section says so with a lock, and
+  secrets kept from before stay listed so the person can still delete them. Mock mode
+  grants `secrets.personal` in Dev-Standard and seeds alice's `OPENAI_API_KEY`.
+- **4e, registry credentials** splits in three: 4e1 netrc and npmrc on tmpfs with the
+  entitlement check; 4e2 a profile shown unavailable in the dialog, with the reason,
+  and secrets masked in the admin preview; 4e3 Maven, Gradle, NuGet, cargo and apt.
+- **4e1**: a registry's `auth_secret_name` stays a Key Vault name (D-163). §12.10 lets
+  a profile add secrets only if the user is also entitled to them, and entitlements
+  are globs on catalogue ids, so the secret counts as entitled when a catalogue entry
+  holding that Key Vault name matches the owner's `secrets.secret_names`. With none,
+  nobody is entitled, which is the safe default. pip, uv, conda and go read one
+  netrc, located by `NETRC` (checked: uv's docs, and the go command's own
+  `goauth_netrc` test); npm reads a user config, located by `NPM_CONFIG_USERCONFIG`
+  (npm reads any `npm_config_*` variable, as `NPM_CONFIG_GLOBALCONFIG` already
+  relies on), with per-registry `_authToken` or `_auth` lines (checked: npm's npmrc
+  docs). A file goes, header only, whenever `packages.env` names it, so a tool finds
+  an empty file rather than a missing one (the go command fails on a missing
+  `NETRC`). Basic secrets are `user:password` and may hold no spaces, which would end
+  a netrc token. The credentials ride `/apply-secrets` with the other secrets, so
+  rotation follows the same start, resume and Refresh secrets rules; the
+  delivered-set id names each registry and secret, so a profile or entitlement change
+  re-delivers.
+- **4d3, expiry reminders**: the reminders pass (the same one as role and grant
+  reminders) sends the owner a mutable `secret.expiring` notice once within 7 days
+  and once within 1 day of the expiry. The once-only key holds the expiry time, so
+  moving the date starts a fresh countdown instead of staying silent. Only the owner
+  is told: a personal secret is nobody else's business.
+- **4e2, locked profiles**: a profile the owner is entitled to stays in the dialog's
+  list, greyed out with the reason naming the registry, rather than hidden, so the
+  person knows what to ask for; one already on an igloo can still be cleared. The
+  same check (the 4e1 catalogue match) runs in the settings check shared by create
+  and edit, so a request that skips the dialog gets a 422 `not_entitled` violation on
+  `packages.package_profiles`. The reason names the registry, never the Key Vault
+  secret. The admin preview renders the credential files through the same code with
+  `********` for every secret (basic `npm` lines show `_auth=********`, not the
+  base64 of the mask) and adds a comment for a registry that would get nothing.
+- **4e3 splits in two**: 4e3a Gradle and cargo, whose tools can read a credential
+  file named in their system config, so the secret stays on tmpfs with no new
+  variable; 4e3b Maven, NuGet and apt, which each need a way to point at a file
+  outside their usual places (Maven's `MAVEN_ARGS` exists only from 3.9).
+- **4e3a**: the Gradle init script reads `/run/iglu/creds/gradle`, a properties file,
+  at each build and sets `credentials { username; password }` on the mirror
+  (checked: Gradle's declaring-repositories guide); only `basic` works, since a Maven
+  repository takes no bearer token there. Properties are ISO-8859-1, so the values
+  escape backslashes and anything past ASCII. cargo: a registry with credentials is
+  written as `[registries.iglu]` (only named registries take
+  `credential-provider`, and `replace-with` may name one; checked: cargo's config
+  and source-replacement pages) with `cargo:token-from-stdout cat
+  /run/iglu/creds/cargo`; the file is the bare Authorization value with no header,
+  since cargo would send a header line as the token. The registry must declare
+  `auth-required: true` for cargo to send it on downloads (checked: cargo's registry
+  index page).
+- **Fix to 3c1's paths** (found while checking 4e3): three files were written where
+  their tools never look. Gradle reads init scripts only from `$GRADLE_USER_HOME`
+  and an installed distribution's `init.d`, and only `*.init.gradle` there (checked:
+  Gradle's init-scripts page), so the script is now
+  `/home/dev/.gradle/init.d/iglu.init.gradle`, its folders made as `dev`'s because
+  Gradle keeps caches there. cargo reads no `/etc` file but walks up from the
+  project to `/.cargo/config.toml` (checked: cargo's config page), so that is the
+  file; `~/.cargo/config.toml` is nearer and still wins, as user overrides should.
+  NuGet's computer-level file on Linux is in `/etc/opt/NuGet/Config` (checked:
+  NuGet's configuring-behaviour page). The old paths stay on the agent's list, never
+  sent, so the agent removes what earlier versions left.
+- **4e3b, Maven and NuGet**: both keep credentials inside their settings, and
+  neither reads a separate credential file. Maven's `MAVEN_ARGS` (to point `-gs` at
+  tmpfs) exists only from 3.9 and Debian 12 ships 3.8.7; environment interpolation
+  would put the secret in every process's environment. So when the registry has
+  `auth`, the system settings path becomes a symbolic link to the whole settings on
+  tmpfs (0600, `dev`'s), sent through apply-secrets; the agent accepts a link only
+  at the two paths in `agentapi.PackageLinks`, each to its one target. Debian's
+  `maven` package makes `/usr/share/maven/conf` a link to `/etc/maven` (checked: the
+  package's file list), so Maven reads it as its global settings. NuGet's source
+  keys become element names under `packageSourceCredentials` (checked: NuGet's
+  config reference); a leading digit is encoded `_x0031_` as XmlConvert does. Both
+  take `basic` only. apt splits off as 4e3c, because apt reads its auth files as
+  root and `_apt`, which needs checking.
+- **4e3c, apt**: checked on apt 2.8 with strace: the download method opens
+  `/etc/apt/auth.conf.d/*.conf` as root, then drops to `_apt`, and follows a symbolic
+  link. So `/etc/apt/auth.conf.d/iglu.conf` links to `/run/iglu/creds/apt` like
+  Maven's settings (the agent's third `PackageLinks` entry). Each entry names the
+  machine as `scheme://host[:port]/path`: without the scheme apt matches https only
+  (it warns and skips an http match), and the path keeps the login to that
+  repository. Checked end to end against a local server: apt sent the Basic header.
+  The same run showed apt has no comment syntax (it read the words of a `#` line as
+  tokens and matched a `machine` in it), so the file has no header line. `basic`
+  becomes `machine … login … password …`; `netrc` is written as it is; apt takes no
+  bearer token.
+- **4f, the catalogue pages**: Admin → Secrets follows the CA bundles page (list,
+  one entry, edit in place, step-up kept across a fresh sign-in). The form suggests
+  the variable from the name, as it suggests the id, until the person types one.
+  The owner reuses the overrides page's person search, moved to `PersonPicker`,
+  which now also shows the current owner when the search does not find them. A
+  new entry starts `confidential`, as the API defaults. Textareas now inherit the
+  app font like inputs; the host, member and profile option boxes keep the
+  monospaced style on purpose.
 
 ## D-200: Migrations may land out of number order (§15.4, §27)
 
@@ -5416,6 +5550,89 @@ Slice 8h.
   matched to processes through `/proc/PID/fd` socket inodes. The drawer shows both
   together, so one call answers it.
 - The relay and the drawer come in 26c2b.
+## D-321: the status page's states and who sees it (§19.6)
+
+- **Row 27 has three slices.** 27a: component states, `/status`, `/status.json`,
+  `status.public_on_lan` and admin overrides. 27b: incidents and scheduled maintenance
+  with 90 days of history and uptime. 27c: the Atom feed, the static export, `iglu-admin
+  status post`, and the header dot and banner.
+- **One fixed table maps signals to components** (`internal/status`): readiness checks
+  that take a component down, workers whose silence or failure degrades it, external
+  systems whose error rate degrades it, and whether it runs on the compute nodes. The
+  database down takes everything down. The egress proxy not listening takes Egress and
+  Package downloads down. Data access and backups have no signals until their rows land;
+  their workers join the table then.
+- **Error rate**: at least 3 failed requests and at least 25% of requests to a system
+  over 5 minutes, from the `iglu_external_*` counters the process already keeps.
+- **Nodes are "Compute node N"**, numbered by sorted Proxmox node name. The name never
+  leaves the package. All nodes offline is an outage of Workspaces and Hosting; some
+  offline degrades them.
+- **The worst component is the page's state**, ranking operational < maintenance <
+  degraded < outage.
+- **Worked out at most every 15 seconds** and served from memory in between, because the
+  page is open without signing in and working it out runs every readiness check. An
+  override clears the cache so it shows at once.
+- **`/status` is rendered by the server** (html/template, no JavaScript), not by the
+  app: it must work when the app's bundle cannot load, and the same page becomes the
+  static export in 27c. Its stylesheet copies the design tokens it uses, and a test keeps
+  each copy equal to `web/src/styles/tokens.css`. The inline style is allowed by its
+  SHA-256 in that response's Content-Security-Policy; nothing else in the policy changes.
+- **`status.public_on_lan` unreadable means closed**: the page is then for signed-in
+  people only. Signed-in people always see it.
+- **Overrides** (`status_overrides`, migration 00201): `PUT` and `DELETE
+  /api/admin/status/components/{component}/override` with `status.manage`, a state,
+  a plain-text message of at most 280 characters (one line, public), and an optional
+  future end. Only components the page currently shows can be overridden. Audited;
+  not change requests, because they change what the page says, not anyone's access.
+  `DELETE` is added to the spec's `PUT` so clearing is explicit.
+
+## D-322: incidents, maintenance and history on the status page (§19.6)
+
+- **Precedence**: override, then a post in force, then the worked-out state. An open
+  incident makes its components at least as bad as its impact (degraded or outage).
+  Maintenance sets them to `maintenance` within its window whatever the checks say,
+  because failures during planned work are expected.
+- **Maintenance needs an end**, so it finishes by itself; an incident runs until resolved.
+  A resolved post is never reopened. Edits use a version (409 `stale`).
+- **Sanitised markdown is goldmark** (v1.8.8, pure Go, no dependencies) with its
+  defaults: no raw HTML, and `javascript:`, `vbscript:`, `file:` and non-image `data:`
+  links dropped (checked in its README and `html.IsDangerousURL`). An AST transformer
+  turns images into their alt text so neither the page nor its static copy loads
+  anything from elsewhere. Hand-writing a markdown subset was the alternative; a
+  well-used parser is safer than a new one.
+- **History is minutes per component per UTC day** (`status_days`), recorded by the
+  `status-history` worker each minute and kept 90 days. A day's colour is its worst
+  state with at least one minute. Uptime counts unmeasured minutes as down (Iglu was
+  not running to measure), except on a component's first day; degraded and maintenance
+  count as up. Every server records its own minute, which is right only while P1 runs
+  one server (shortcut comment).
+- **Admin → Status page** (`status.manage`) sets and clears overrides, posts, adds
+  updates and resolves. `GET /api/admin/status/overrides` was added so the screen can
+  show which states were set by hand without exposing that on the public page.
+
+## D-323: the feed, the static copy and the header dot (§19.6)
+
+- **Atom, not RSS**, as the spec says: one entry per post, newest change first,
+  `urn:uuid` ids, the rendered (sanitised) markdown and updates as escaped HTML.
+  Written with `encoding/xml`; no dependency. Same access rule as `/status`.
+- **The static copy is three files** (`status.html`, `status.json`, `feed.atom`), each
+  written to a temporary file beside it and renamed over it, so a reader never sees half
+  a file. Mode 0644 because another web server or share serves them. The copy's links
+  are relative so it works wherever it is served, and it says it is a copy written each
+  minute. The setting must be an absolute path and changing it needs a second admin:
+  it makes the server write files on the host.
+- **`iglu-admin status post` needs `--dir`** rather than reading the setting, because
+  it is for when Iglu (and maybe its database) is down. It validates the post as the
+  API does (the checks moved to `status.Incident.Check`), stores and audits it when
+  the database answers so the next minute's copy keeps it, and otherwise writes the
+  copy alone and says the post must be made again in the app once Iglu is back. An
+  override set in the app is not re-applied to the copy: the post wins there.
+- **The header dot** asks `/status.json` on each page change and each minute, like the
+  bell. It has a white ring so every state colour stands out from the navy bar, and
+  the state's word beside it unless all works (hidden on phones, where its accessible
+  name and the banner carry it). **The banner is one line** naming the newest incident
+  in force and counting the rest; maintenance changes the dot but adds no banner,
+  since the spec asks for a banner during incidents.
 
 ## D-320: the drawer's 5-second charts and processes (§19.5)
 

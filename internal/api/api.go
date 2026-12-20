@@ -33,6 +33,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
+	"github.com/mchrisgm/iglu-code/internal/status"
 	"github.com/mchrisgm/iglu-code/internal/workers"
 	"github.com/mchrisgm/iglu-code/internal/workspace"
 )
@@ -48,6 +49,10 @@ type Check func(ctx context.Context) error
 
 // Config is what the API server needs from the rest of Iglu.
 type Config struct {
+	// Status works out the status page, and StatusStore keeps admins'
+	// overrides of it (spec §19.6).
+	Status      *status.Page
+	StatusStore *status.Store
 	// Checks are the readiness checks by name, as shown by /readyz (spec §19.1).
 	Checks map[string]Check
 	// Workers holds the background workers' heartbeats, for System status.
@@ -82,6 +87,8 @@ type Config struct {
 	CABundles *packages.CABundles
 	// SecretsCatalog reads and changes the secrets catalogue (§12.10).
 	SecretsCatalog *secrets.Catalog
+	// PersonalSecrets keeps people's own secrets (§12.10).
+	PersonalSecrets *secrets.Personal
 	// Profiles reads and changes registry profiles (§9.2).
 	Profiles *packages.Profiles
 	// Overrides reads and changes user overrides (spec §5.1).
@@ -140,6 +147,8 @@ type Server struct {
 	checks         map[string]Check
 	workers        *workers.Monitor
 	metrics        http.Handler
+	status         *status.Page
+	statusStore    *status.Store
 	metricsAccess  MetricsAccess
 	trustedProxies func() []netip.Prefix
 	limiter        *rateLimiter
@@ -155,6 +164,7 @@ type Server struct {
 	registries     *packages.Registries
 	caBundles      *packages.CABundles
 	secretsCatalog *secrets.Catalog
+	personal       *secrets.Personal
 	profiles       *packages.Profiles
 	overrides      *overrides.Service
 	changes        *changes.Service
@@ -199,6 +209,8 @@ func New(cfg Config) *Server {
 		limiter:        newRateLimiter(globalRatePerMinute),
 		ui:             cfg.UI,
 		metrics:        cfg.Metrics,
+		status:         cfg.Status,
+		statusStore:    cfg.StatusStore,
 		metricsAccess:  cfg.MetricsAccess,
 		identity:       cfg.Identity,
 		roles:          cfg.Roles,
@@ -209,6 +221,7 @@ func New(cfg Config) *Server {
 		registries:     cfg.Registries,
 		caBundles:      cfg.CABundles,
 		secretsCatalog: cfg.SecretsCatalog,
+		personal:       cfg.PersonalSecrets,
 		profiles:       cfg.Profiles,
 		overrides:      cfg.Overrides,
 		changes:        cfg.Changes,

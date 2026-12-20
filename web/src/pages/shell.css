@@ -749,6 +749,55 @@
   color: var(--color-brand);
 }
 
+.topbar__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  justify-content: center;
+  border-radius: var(--radius-control);
+  color: var(--color-text-on-inverse);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.topbar__status:hover .topbar__status-word {
+  text-decoration: underline;
+}
+
+/* The ring keeps the dot clear of the navy bar whatever its colour. */
+.topbar__dot {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px var(--color-text-on-inverse);
+}
+
+.topbar__dot--operational {
+  background: var(--color-brand);
+}
+
+.topbar__dot--degraded {
+  background: var(--color-running-mark);
+}
+
+.topbar__dot--outage {
+  background: var(--color-danger-solid);
+}
+
+.topbar__dot--maintenance {
+  background: var(--color-text-on-inverse-muted);
+}
+
+/* On a phone the banner and the dot's name carry the word. */
+@media (max-width: 40rem) {
+  .topbar__status-word {
+    display: none;
+  }
+}
+
 .topbar__count {
   position: absolute;
   top: var(--space-1);
@@ -784,6 +833,11 @@
 @media (max-width: 30rem) {
   .topbar__name {
     display: none;
+  }
+
+  /* Still past the 24 px target size of WCAG 2.5.8. */
+  .topbar__status {
+    min-width: 1.5rem;
   }
 }
 

@@ -70,7 +70,7 @@ test('an auditor browses, searches and filters the settings', async ({ page }, t
 
   // The filters narrow what is listed.
   await pick(page, project, 'System')
-  await expect(list.getByRole('listitem')).toHaveCount(2)
+  await expect(list.getByRole('listitem')).toHaveCount(4)
 
   // What Iglu takes from its environment is listed there too: read-only, and without the values.
   await expect(environment.getByRole('listitem')).toHaveCount(12)
@@ -93,11 +93,12 @@ test('an auditor browses, searches and filters the settings', async ({ page }, t
   await page.getByRole('searchbox', { name: 'Search settings' }).fill('')
   await expect(environment).toBeVisible()
   await page.getByRole('checkbox', { name: 'Only two-person approval' }).check()
-  await expect(list.getByRole('listitem')).toHaveCount(1)
-  await expect(environment).toHaveCount(0)
-  await expect(list.getByRole('listitem')).toContainText('Trusted reverse proxies')
-  await page.getByRole('checkbox', { name: 'Only two-person approval' }).uncheck()
   await expect(list.getByRole('listitem')).toHaveCount(2)
+  await expect(environment).toHaveCount(0)
+  await expect(list.getByRole('listitem').filter({ hasText: 'Trusted reverse proxies' })).toHaveCount(1)
+  await expect(list.getByRole('listitem').filter({ hasText: 'Static copy' })).toHaveCount(1)
+  await page.getByRole('checkbox', { name: 'Only two-person approval' }).uncheck()
+  await expect(list.getByRole('listitem')).toHaveCount(4)
   expect(await overflow(page)).toBe(0)
 })
 

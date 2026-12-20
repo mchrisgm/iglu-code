@@ -6,7 +6,9 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
@@ -28,8 +30,12 @@ func TestTheMockOrganisationIsSeededOnceAndGrantsWhatSection30Says(t *testing.T)
 	if err := policies.Sync(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
+	keys, err := keyring.Parse(testKeys)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
-		if err := seedMockOrganisation(ctx, pool); err != nil {
+		if err := seedMockOrganisation(ctx, pool, keys); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -50,6 +56,7 @@ func TestTheMockOrganisationIsSeededOnceAndGrantsWhatSection30Says(t *testing.T)
 		{"Developers", "igloos.max_running_igloos", "2"},
 		{"Analysts", "igloos.allowed_templates", `["base"]`},
 		{"Contractors", "features.file_download", `"off"`},
+		{"Developers", "secrets.personal", "true"},
 	} {
 		got, err := ents.ForGroup(ctx, id[c.group])
 		if err != nil {
@@ -58,5 +65,13 @@ func TestTheMockOrganisationIsSeededOnceAndGrantsWhatSection30Says(t *testing.T)
 		if v := string(got[c.key].Value); v != c.want {
 			t.Errorf("%s %s = %s, want %s", c.group, c.key, v, c.want)
 		}
+	}
+	alice, err := mockPerson(ctx, pool, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine, err := secrets.NewPersonal(pool, keys).List(ctx, alice)
+	if err != nil || len(mine) != 1 || mine[0].Name != "OPENAI_API_KEY" {
+		t.Fatalf("alice's personal secrets = %+v, %v; want OPENAI_API_KEY once", mine, err)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -198,7 +199,7 @@ func (s Source) Since(_ context.Context, after int64, max int) ([]Line, int64, i
 		lines, last, skipped := s.Ring.Since(after, max)
 		return lines, last, skipped, nil
 	}
-	all, last, skipped := s.Ring.Since(after, cap(s.lines))
+	all, last, skipped := s.Ring.Since(after, math.MaxInt) // reading s.lines here would race with Write
 	lines := slices.DeleteFunc(all, func(l Line) bool { return !s.Keep(l) })
 	if len(lines) > max {
 		skipped += len(lines) - max

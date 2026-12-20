@@ -117,6 +117,14 @@ func TestIglooActionsAreForTheOwnerAndWhoeverControlsIgloos(t *testing.T) {
 		t.Errorf("signed out = %d", rec.Code)
 	}
 
+	refresh := "/api/igloos/" + id + "/refresh-secrets"
+	if rec := call(s, http.MethodPost, refresh, dave); rec.Code != http.StatusNotFound {
+		t.Errorf("Dave refreshing secrets = %d", rec.Code)
+	}
+	if rec := call(s, http.MethodPost, refresh, alice); rec.Code != http.StatusAccepted {
+		t.Errorf("Alice refreshing secrets = %d %s", rec.Code, rec.Body)
+	}
+
 	stop := "/api/igloos/" + id + "/stop"
 	if rec := call(s, http.MethodPost, stop, dave); rec.Code != http.StatusNotFound {
 		t.Errorf("Dave stopping = %d", rec.Code)
@@ -137,6 +145,9 @@ func TestIglooActionsAreForTheOwnerAndWhoeverControlsIgloos(t *testing.T) {
 	}
 	if rec := call(s, http.MethodPost, "/api/igloos/"+id+"/restart", alice); rec.Code != http.StatusConflict {
 		t.Errorf("restarting a stopped igloo = %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(s, http.MethodPost, refresh, alice); rec.Code != http.StatusConflict {
+		t.Errorf("refreshing a stopped igloo's secrets = %d %s", rec.Code, rec.Body)
 	}
 	again := sendKeyed(s, stop, "stop-1", alice)
 	if again.Code != http.StatusAccepted || again.Body.String() != first.Body.String() {

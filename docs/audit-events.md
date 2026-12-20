@@ -95,3 +95,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `live.open` | live_console | Someone opens the live operations console. Once per session; watching it is not logged. | `everywhere`, or `cost_centres` and `groups` (what their role reaches) |
 | `workspace_logs.open` | igloo | An admin opens a session on the logs inside a running igloo, before any line is read. | `owner`, `unit`, `reason`, `security_investigation`, `notified` (whether the owner was told), `since` (when the session read from a time) |
 | `igloo.message` | igloo | An admin sends an igloo's owner an in-app message from the live console. | `owner`, `text` (as sent), `delivered` (false when the owner muted these messages or cannot sign in) |
+| `status.override_set` | status_component | Someone with `status.manage` sets a component's state on the status page by hand. | `state`, `message`, `expires_at` when set |
+| `status.override_cleared` | status_component | They clear it, and the page goes back to the worked-out state. | |
+| `status.incident_create` | status_incident | Someone with `status.manage` posts an incident or schedules maintenance on the status page, or an admin posts one with `iglu-admin status post` while the database answers (no actor; `host` names the machine). | `kind`, `title`, `components`, `impact`, `host` |
+| `status.incident_change` | status_incident | They edit a post, add an update or resolve it. | `changed` (field names), `update` (whether one was added), `resolved` |

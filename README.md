@@ -59,7 +59,8 @@ In mock mode (`make demo`) both sign-in providers are simulated: open
 <http://localhost:8787/>, choose a provider, then pick one of the demo people.
 The first start seeds the demo organisation: All Staff, Technology, Developers
 (Alice, Kim), Research, Analysts (Bob, Kim, Maya, Sam), Trading (Pete) and
-Contractors (Hugo, through GitHub), with their policies. After that they are yours to
+Contractors (Hugo, through GitHub), with their policies, a secrets catalogue and
+Alice's own `OPENAI_API_KEY` under Profile → My secrets. After that they are yours to
 change.
 
 Every route is defined first in [api/openapi.yaml](api/openapi.yaml). After editing
@@ -103,7 +104,8 @@ it, run `make generate`; a test fails if the code and that file disagree.
 `IGLU_DATABASE_URL` and `IGLU_ENC_KEYS` like the server. Its commands are
 `iglu-admin breakglass setup|enable|disable` ([Break-glass account](docs/admin/break-glass.md)),
 `iglu-admin rotate-keys` ([Encryption keys](docs/admin/encryption-keys.md)),
-`iglu-admin verify-audit-archive FILE...` ([Audit log](docs/admin/audit.md)), and
+`iglu-admin verify-audit-archive FILE...` ([Audit log](docs/admin/audit.md)),
+`iglu-admin status post` ([Status page](docs/admin/status-page.md#a-copy-that-outlives-iglu)), and
 `iglu-admin template register` and `iglu-admin internal-ca`
 ([Proxmox](docs/admin/proxmox.md#templates-and-enrolment)).
 
