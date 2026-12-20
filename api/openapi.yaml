@@ -970,6 +970,61 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/move:
+    post:
+      operationId: moveIgloo
+      summary: Move a running igloo to its template's newer version.
+      description: |
+        "Move to new template" (spec §12.7): makes a new igloo, called
+        `name`, from the newest version of the igloo's template, with the
+        same description, settings and repository list, and answers 202 with
+        it. When it is first configured, Iglu copies `/home/dev/work` from
+        the old igloo to it as a tar stream through both agents (no
+        repository is cloned again), showing progress in its
+        `status_detail`. The owner gets an `igloo.moved` notice; once the
+        copy is done the new igloo carries `moved_from`, and the old igloo is
+        theirs to delete. A copy that fails leaves the new igloo running and
+        empty, and the old one as it was. Only the owner may (403). 409 when
+        the igloo is not running, already uses the newest version, or its
+        work folder is over `igloos.migrate_max_gb` (checked before anything
+        is made), and for the refusals of creating an igloo: its settings
+        are checked against the owner's entitlements as for a new igloo
+        (422). `Idempotency-Key` as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  description: The new igloo's name, under the same rules as a new igloo's.
+      responses:
+        "202":
+          description: The new igloo, queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/clone:
     post:
       operationId: cloneIntoIgloo
@@ -4898,6 +4953,10 @@ components:
           type: string
           format: date-time
           description: Its template version is blocked; when the grace period ends and it is saved and stopped (spec §12.7). Absent unless blocked.
+        moved_from:
+          type: string
+          format: uuid
+          description: The igloo whose work folder was copied into this one by "Move to new template" (spec §12.7), while that igloo still exists and once the copy is done; the Dashboard offers to delete it.
         created_at:
           type: string
           format: date-time

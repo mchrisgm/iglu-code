@@ -670,6 +670,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a running igloo to its template's newer version.
+         * @description "Move to new template" (spec §12.7): makes a new igloo, called
+         *     `name`, from the newest version of the igloo's template, with the
+         *     same description, settings and repository list, and answers 202 with
+         *     it. When it is first configured, Iglu copies `/home/dev/work` from
+         *     the old igloo to it as a tar stream through both agents (no
+         *     repository is cloned again), showing progress in its
+         *     `status_detail`. The owner gets an `igloo.moved` notice; once the
+         *     copy is done the new igloo carries `moved_from`, and the old igloo is
+         *     theirs to delete. A copy that fails leaves the new igloo running and
+         *     empty, and the old one as it was. Only the owner may (403). 409 when
+         *     the igloo is not running, already uses the newest version, or its
+         *     work folder is over `igloos.migrate_max_gb` (checked before anything
+         *     is made), and for the refusals of creating an igloo: its settings
+         *     are checked against the owner's entitlements as for a new igloo
+         *     (422). `Idempotency-Key` as for start.
+         */
+        post: operations["moveIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/clone": {
         parameters: {
             query?: never;
@@ -2785,6 +2819,11 @@ export interface components {
              * @description Its template version is blocked; when the grace period ends and it is saved and stopped (spec §12.7). Absent unless blocked.
              */
             template_blocked_until?: string;
+            /**
+             * Format: uuid
+             * @description The igloo whose work folder was copied into this one by "Move to new template" (spec §12.7), while that igloo still exists and once the copy is done; the Dashboard offers to delete it.
+             */
+            moved_from?: string;
             /** Format: date-time */
             created_at: string;
             /**
@@ -4739,6 +4778,48 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    moveIgloo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The new igloo's name, under the same rules as a new igloo's. */
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The new igloo, queued. */
             202: {
                 headers: {
                     [name: string]: unknown;

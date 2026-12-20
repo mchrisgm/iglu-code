@@ -1413,10 +1413,13 @@ type Igloo struct {
 	Description string    `json:"description"`
 
 	// Error Why the igloo is in error; empty otherwise.
-	Error   string             `json:"error"`
-	Id      openapi_types.UUID `json:"id"`
-	Name    string             `json:"name"`
-	OwnerId openapi_types.UUID `json:"owner_id"`
+	Error string             `json:"error"`
+	Id    openapi_types.UUID `json:"id"`
+
+	// MovedFrom The igloo whose work folder was copied into this one by "Move to new template" (spec §12.7), while that igloo still exists and once the copy is done; the Dashboard offers to delete it.
+	MovedFrom *openapi_types.UUID `json:"moved_from,omitempty"`
+	Name      string              `json:"name"`
+	OwnerId   openapi_types.UUID  `json:"owner_id"`
 
 	// Repos The repositories it was made with, cloned at its first start.
 	Repos []CloneRequest `json:"repos"`
@@ -2755,6 +2758,20 @@ type FinishIglooParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// MoveIglooJSONBody defines body for MoveIgloo for application/json ContentType.
+type MoveIglooJSONBody struct {
+	// Name The new igloo's name, under the same rules as a new igloo's.
+	Name string `json:"name"`
+}
+
+// MoveIglooParams defines parameters for MoveIgloo.
+type MoveIglooParams struct {
+	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
+	// the person means. For 24 hours, the same key from the same person
+	// returns the first answer instead of acting again (spec §12.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // PatchIglooParams defines parameters for PatchIgloo.
 type PatchIglooParams struct {
 	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
@@ -3000,6 +3017,9 @@ type CloneIntoIglooJSONRequestBody = CloneRequest
 
 // FinishIglooJSONRequestBody defines body for FinishIgloo for application/json ContentType.
 type FinishIglooJSONRequestBody FinishIglooJSONBody
+
+// MoveIglooJSONRequestBody defines body for MoveIgloo for application/json ContentType.
+type MoveIglooJSONRequestBody MoveIglooJSONBody
 
 // ResetIglooJSONRequestBody defines body for ResetIgloo for application/json ContentType.
 type ResetIglooJSONRequestBody ResetIglooJSONBody
@@ -3309,6 +3329,9 @@ type ServerInterface interface {
 	// FinishIgloo Finish work - save a running igloo and stop it.
 	// (POST /api/igloos/{id}/finish)
 	FinishIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params FinishIglooParams)
+	// MoveIgloo Move a running igloo to its template's newer version.
+	// (POST /api/igloos/{id}/move)
+	MoveIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params MoveIglooParams)
 	// OpenIgloo Open a running igloo's workspace.
 	// (GET /api/igloos/{id}/open)
 	OpenIgloo(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -5913,6 +5936,56 @@ func (siw *ServerInterfaceWrapper) FinishIgloo(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// MoveIgloo operation middleware
+func (siw *ServerInterfaceWrapper) MoveIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params MoveIglooParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MoveIgloo(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // OpenIgloo operation middleware
 func (siw *ServerInterfaceWrapper) OpenIgloo(w http.ResponseWriter, r *http.Request) {
 
@@ -7217,6 +7290,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/stop", wrapper.StopIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/restart", wrapper.RestartIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/patch", wrapper.PatchIgloo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/move", wrapper.MoveIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/clone", wrapper.CloneIntoIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/validate-settings", wrapper.ValidateSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/link/{provider}", wrapper.StartLink)
@@ -13761,6 +13835,114 @@ func (response FinishIgloo422JSONResponse) VisitFinishIglooResponse(w http.Respo
 	return err
 }
 
+type MoveIglooRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params MoveIglooParams
+	Body   *MoveIglooJSONRequestBody
+}
+
+type MoveIglooResponseObject interface {
+	VisitMoveIglooResponse(w http.ResponseWriter) error
+}
+
+type MoveIgloo202JSONResponse Igloo
+
+func (response MoveIgloo202JSONResponse) VisitMoveIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveIgloo400JSONResponse struct{ ErrorJSONResponse }
+
+func (response MoveIgloo400JSONResponse) VisitMoveIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveIgloo401JSONResponse Error
+
+func (response MoveIgloo401JSONResponse) VisitMoveIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveIgloo403JSONResponse Error
+
+func (response MoveIgloo403JSONResponse) VisitMoveIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveIgloo404JSONResponse Error
+
+func (response MoveIgloo404JSONResponse) VisitMoveIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveIgloo409JSONResponse Error
+
+func (response MoveIgloo409JSONResponse) VisitMoveIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveIgloo422JSONResponse Error
+
+func (response MoveIgloo422JSONResponse) VisitMoveIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type OpenIglooRequestObject struct {
 	Id IglooId `json:"id"`
 }
@@ -16543,6 +16725,9 @@ type StrictServerInterface interface {
 	// FinishIgloo Finish work - save a running igloo and stop it.
 	// (POST /api/igloos/{id}/finish)
 	FinishIgloo(ctx context.Context, request FinishIglooRequestObject) (FinishIglooResponseObject, error)
+	// MoveIgloo Move a running igloo to its template's newer version.
+	// (POST /api/igloos/{id}/move)
+	MoveIgloo(ctx context.Context, request MoveIglooRequestObject) (MoveIglooResponseObject, error)
 	// OpenIgloo Open a running igloo's workspace.
 	// (GET /api/igloos/{id}/open)
 	OpenIgloo(ctx context.Context, request OpenIglooRequestObject) (OpenIglooResponseObject, error)
@@ -19290,6 +19475,40 @@ func (sh *strictHandler) FinishIgloo(w http.ResponseWriter, r *http.Request, id 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(FinishIglooResponseObject); ok {
 		if err := validResponse.VisitFinishIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MoveIgloo operation middleware
+func (sh *strictHandler) MoveIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params MoveIglooParams) {
+	var request MoveIglooRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body MoveIglooJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MoveIgloo(ctx, request.(MoveIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MoveIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MoveIglooResponseObject); ok {
+		if err := validResponse.VisitMoveIglooResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

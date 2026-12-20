@@ -5,7 +5,7 @@ import type { components } from '../api/schema'
 import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { NewIgloo } from './NewIgloo'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
-import { actions, blockedText, busy, lifetimeText, repoText, sizeText, startLabel, statusLabel, statusTone, type Igloo } from './iglooView'
+import { actions, blockedText, busy, lifetimeText, moveName, repoText, sizeText, startLabel, statusLabel, statusTone, type Igloo } from './iglooView'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
@@ -84,7 +84,13 @@ export function Dashboard() {
         <ul className="igloos" aria-label="Your igloos" data-tour="igloo-cards">
           {igloos.map((i) => (
             <li key={i.id}>
-              <IglooCard igloo={i} onChanged={changed} />
+              <IglooCard
+                igloo={i}
+                movedFrom={igloos.find((o) => o.id === i.moved_from)}
+                taken={igloos.map((o) => o.name)}
+                onChanged={changed}
+                onMoved={() => load()}
+              />
             </li>
           ))}
         </ul>
@@ -94,13 +100,25 @@ export function Dashboard() {
   )
 }
 
-function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) => void }) {
+type CardProps = {
+  igloo: Igloo
+  /** The igloo whose work folder was copied into this one, while it exists. */
+  movedFrom?: Igloo
+  /** Every name the person's igloos use, for the name a move suggests. */
+  taken: string[]
+  onChanged: (i: Igloo) => void
+  onMoved: () => void
+}
+
+function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved }: CardProps) {
   const [doing, setDoing] = useState<'start' | 'stop' | 'restart' | 'patch'>()
   const [problem, setProblem] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [finishing, setFinishing] = useState(false)
   const [points, setPoints] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [moving, setMoving] = useState(false)
+  const [deletingOld, setDeletingOld] = useState(false)
   const [waiting, setWaiting] = useState<string[]>([])
   const can = actions(igloo.status)
   const size = sizeText(igloo.settings)
@@ -150,6 +168,16 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
         <p className="notice notice--error" data-tour="igloo-template-blocked">
           {blockedText(igloo.template_blocked_until, new Date())}
         </p>
+      )}
+      {movedFrom && movedFrom.status !== 'deleting' && (
+        <div className="notice igloo__waiting" data-tour="igloo-moved">
+          <p>
+            Your work was copied from {movedFrom.name}. Check it, then delete {movedFrom.name}.
+          </p>
+          <Button onClick={() => setDeletingOld(true)} data-tour="igloo-delete-old">
+            Delete {movedFrom.name}
+          </Button>
+        </div>
       )}
       {(igloo.status_detail || igloo.error) && (
         <p className={igloo.error ? 'notice notice--error' : 'igloo__detail'}>{igloo.error || `${igloo.status_detail}…`}</p>
@@ -201,6 +229,11 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
             Patch now
           </Button>
         )}
+        {igloo.status === 'running' && igloo.template_update && (
+          <Button variant="ghost" onClick={() => setMoving(true)} data-tour="igloo-move">
+            Move to new version
+          </Button>
+        )}
         {can.edit && (
           <Button variant="ghost" onClick={() => setEditing(true)} data-tour="igloo-edit">
             Edit settings
@@ -247,6 +280,27 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
           }}
         />
       )}
+      {moving && (
+        <MoveIgloo
+          igloo={igloo}
+          taken={taken}
+          onClose={() => setMoving(false)}
+          onMoved={() => {
+            setMoving(false)
+            onMoved()
+          }}
+        />
+      )}
+      {deletingOld && movedFrom && (
+        <DeleteIgloo
+          igloo={movedFrom}
+          onClose={() => setDeletingOld(false)}
+          onDeleted={(i) => {
+            setDeletingOld(false)
+            onChanged(i)
+          }}
+        />
+      )}
       {deleting && (
         <DeleteIgloo
           igloo={igloo}
@@ -258,6 +312,56 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
         />
       )}
     </Card>
+  )
+}
+
+/**
+ * Move to new template (spec §12.7): a new igloo from the newer version with
+ * the same settings, into which Iglu copies the work folder.
+ */
+function MoveIgloo({ igloo, taken, onClose, onMoved }: { igloo: Igloo; taken: string[]; onClose: () => void; onMoved: () => void }) {
+  const [name, setName] = useState(() => moveName(igloo.name, taken))
+  const [sending, setSending] = useState(false)
+  const [problem, setProblem] = useState('')
+  // One key for one move: a retry after a dropped answer is not a second igloo.
+  const key = useRef(crypto.randomUUID())
+  const move = () => {
+    setSending(true)
+    setProblem('')
+    sendJSON<Igloo>('POST', `/api/igloos/${igloo.id}/move`, { name: name.trim() }, { 'Idempotency-Key': key.current }).then(onMoved, (e: ApiError) => {
+      setSending(false)
+      key.current = crypto.randomUUID()
+      setProblem(e.detail || 'Unable to move it. Check your connection and try again.')
+    })
+  }
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Move ${igloo.name} to ${igloo.template_id} ${igloo.template_update}?`}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" loading={sending} disabled={name.trim() === ''} onClick={move} data-tour="igloo-move-confirm">
+            Move
+          </Button>
+        </>
+      }
+    >
+      <p>
+        Iglu makes a new igloo from the newer version with the same settings, and copies your work folder into it, repositories included. Tools you installed and
+        files outside the work folder don’t move.
+      </p>
+      <p>
+        Keep {igloo.name} running until the copy is done: changes you make meanwhile may be left behind. {igloo.name} stays as it is until you delete it.
+      </p>
+      <TextField label="Name of the new igloo" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" spellCheck={false} />
+      {problem && (
+        <p className="notice notice--error" role="alert">
+          {problem}
+        </p>
+      )}
+    </Dialog>
   )
 }
 

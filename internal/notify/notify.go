@@ -35,6 +35,7 @@ const (
 	IglooTemplateBlocked = "igloo.template_blocked"
 	IglooUpdateAvailable = "igloo.update_available"
 	IglooPatched         = "igloo.patched"
+	IglooMoved           = "igloo.moved"
 	IglooCloneFailed     = "igloo.clone_failed"
 	IglooIdleSoon        = "igloo.idle_soon"
 	IglooIdleStopped     = "igloo.idle_stopped"
@@ -63,6 +64,7 @@ var Kinds = []Kind{
 	{IglooTemplateBlocked, "An igloo built from a blocked template", false},
 	{IglooUpdateAvailable, "A newer template version for an igloo", false},
 	{IglooPatched, "Security updates installed in an igloo, or not", false},
+	{IglooMoved, "A work folder copied to a new igloo, or not", false},
 	{IglooCloneFailed, "A repository that could not be cloned", false},
 	{IglooIdleSoon, "An idle igloo about to be stopped", false},
 	{IglooIdleStopped, "An igloo stopped for being idle", false},

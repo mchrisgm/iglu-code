@@ -86,6 +86,27 @@ firm's apt mirror, then is running again, and the owner gets a notice naming the
 packages that changed (or why the upgrade failed). It patches that igloo only; the
 template's next build carries the updates for new igloos.
 
+## Move to new template
+
+A running igloo whose template has a newer current version shows **Move to new
+version**. Its owner names the new igloo (the old name with `-2` is suggested), and
+Iglu makes it from the newer version with the same description, settings and
+repository list, checked against what the owner may have now. When the new igloo is
+first configured, Iglu copies `/home/dev/work` from the old igloo into it, as a tar
+stream through both agents and Iglu (neither igloo reaches the other), instead of
+cloning the repositories again. The new igloo's card shows the progress. Tools
+installed by hand and files outside the work folder are not copied.
+
+The work folder may hold at most `igloos.migrate_max_gb` (default 20, seeded from
+`MIGRATE_MAX_GB`); a larger one is refused before anything is made. Once the copy is
+done the owner gets a notice and the new card offers to delete the old igloo, with the
+usual typed-name confirmation; Iglu never deletes it on its own. If the copy fails,
+the new igloo is running and empty, the old one is untouched, and the owner is told
+why.
+
+Only the owner can move an igloo, and only while it runs. Moving a stopped igloo is
+not there yet (STATUS row 13g3).
+
 ## Current, deprecated and blocked
 
 | Status | New igloos | Igloos already on it |

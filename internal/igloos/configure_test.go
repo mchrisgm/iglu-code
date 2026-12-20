@@ -31,6 +31,9 @@ type dialled struct {
 	patched       int
 	patch         agentapi.Patched
 	patchErr      error
+	workSize      int64
+	workErr       error
+	restored      []agentapi.Restored
 }
 
 func (d *dialled) Sync(context.Context) error {

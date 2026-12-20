@@ -27,6 +27,9 @@ type NewIgloo struct {
 	Template    string
 	Repos       []RepoRef
 	Settings    map[string]json.RawMessage
+	// MovedFrom is the igloo whose work folder the new one copies once it is
+	// configured ("Move to new template", spec §12.7); empty for none.
+	MovedFrom string
 	// MaxIgloos and MaxRunning are the owner's count limits.
 	MaxIgloos, MaxRunning int
 }
@@ -67,7 +70,16 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		return Igloo{}, err
 	}
 	for _, ref := range n.Repos {
+		if n.MovedFrom != "" {
+			break // the repositories come with the work folder, not by cloning
+		}
 		if _, err := s.cloneRequest(ctx, owner, ref); err != nil {
+			return Igloo{}, err
+		}
+	}
+	var movedFrom pgtype.UUID
+	if n.MovedFrom != "" {
+		if err := movedFrom.Scan(n.MovedFrom); err != nil {
 			return Igloo{}, err
 		}
 	}
@@ -96,7 +108,7 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		}
 		id, err := q.InsertIgloo(ctx, store.InsertIglooParams{
 			OwnerID: owner, Name: n.Name, Description: n.Description, TemplateID: template.ID,
-			TemplateVersion: template.Version, SettingsJson: settings, RepoRefsJson: refs,
+			TemplateVersion: template.Version, SettingsJson: settings, RepoRefsJson: refs, MovedFrom: movedFrom,
 		})
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" { // igloos_owner_name
@@ -110,6 +122,9 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		}
 		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.create", "igloo", id.String(), audit.Success
 		by.Details = map[string]any{"name": n.Name, "template": template.ID, "version": template.Version, "repos": len(n.Repos)}
+		if n.MovedFrom != "" {
+			by.Details["moved_from"] = n.MovedFrom
+		}
 		return s.audit.Record(ctx, tx, by)
 	})
 	if err != nil {

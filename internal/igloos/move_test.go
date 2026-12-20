@@ -1,0 +1,161 @@
+package igloos
+
+import (
+	"context"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+func (d *dialled) WorkArchive(ctx context.Context) (io.ReadCloser, int64, error) {
+	if d.workErr != nil {
+		return nil, 0, d.workErr
+	}
+	tarball, size, err := agentapi.Fake{}.WorkArchive(ctx)
+	if d.workSize != 0 {
+		size = d.workSize
+	}
+	return tarball, size, err
+}
+
+func (d *dialled) RestoreWork(ctx context.Context, r io.Reader) (agentapi.Restored, error) {
+	got, err := agentapi.Fake{}.RestoreWork(ctx, r)
+	d.restored = append(d.restored, got)
+	return got, err
+}
+
+// newerTemplate registers base 2026.12.2, built after the version igloos
+// are built from.
+func (f *fixture) newerTemplate(t *testing.T) {
+	t.Helper()
+	if err := store.New(f.pool).UpsertTemplate(context.Background(), store.UpsertTemplateParams{
+		ID: "base", Version: "2026.12.2", Name: "Base", Flavour: "base", Status: "current", Vmid: 9001,
+		BuiltAt: pgtype.Timestamptz{Time: time.Now().Add(time.Hour), Valid: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMoveCheckRefusesWhatCannotMove(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	d := &dialled{}
+	id := f.built(t, d)
+
+	var no *Refusal
+	if _, err := f.MoveCheck(ctx, id.String(), f.owner); !errors.As(err, &no) || no.Code != "no_update" {
+		t.Errorf("with no newer version: %v", err)
+	}
+	f.newerTemplate(t)
+	if _, err := f.MoveCheck(ctx, id.String(), "00000000-0000-0000-0000-000000000001"); !errors.As(err, &no) || no.Code != "owner_only" {
+		t.Errorf("by someone else: %v", err)
+	}
+	d.workSize = 21 * gb
+	if _, err := f.MoveCheck(ctx, id.String(), f.owner); !errors.As(err, &no) || no.Code != "too_big" ||
+		!strings.Contains(no.Message, "21.0 GB; a move carries at most 20 GB") {
+		t.Errorf("a 21 GB folder: %v", err)
+	}
+	d.workSize = 0
+	if ig, err := f.MoveCheck(ctx, id.String(), f.owner); err != nil || ig.ID != id {
+		t.Errorf("MoveCheck = %v, %v", ig.ID, err)
+	}
+	if _, err := f.pool.Exec(ctx, "UPDATE igloos SET status = 'stopped' WHERE id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	var busy *Busy
+	if _, err := f.MoveCheck(ctx, id.String(), f.owner); !errors.As(err, &busy) {
+		t.Errorf("a stopped igloo: %v", err)
+	}
+}
+
+func TestMoveWorkCopiesTheFolderAndTellsTheOwner(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Notices = notify.New(f.pool)
+	d := &dialled{}
+	old := f.built(t, d)
+	next := f.queue(t, "next", "2026.12.1", size(1, 2048, 10, false))
+	var owner pgtype.UUID
+	if err := owner.Scan(f.owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, "UPDATE igloos SET moved_from = $1 WHERE id = $2", old, next); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.moveWork(ctx, next, owner, "next", old, d, func(string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.restored) != 1 || d.restored[0].Files != 1 {
+		t.Errorf("restored %+v", d.restored)
+	}
+	if got := f.events(t, next, "move.done"); len(got) != 1 || got[0]["files"] != float64(1) {
+		t.Errorf("move.done events %v", got)
+	}
+	var title, body string
+	if err := f.pool.QueryRow(ctx, "SELECT title, body FROM notifications WHERE kind = $1", notify.IglooMoved).Scan(&title, &body); err != nil ||
+		title != "Your work is in next" || body != "1 file (under 1 MB) copied from enrolling. Check your work, then delete enrolling." {
+		t.Errorf("notice %q %q, %v", title, body, err)
+	}
+
+	// The old igloo stopped meanwhile: the new one is told, and offers no delete.
+	if _, err := f.pool.Exec(ctx, "UPDATE igloos SET status = 'stopped' WHERE id = $1", old); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.moveWork(ctx, next, owner, "next", old, d, func(string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.events(t, next, "move.failed"); len(got) != 1 || got[0]["error"] != "enrolling is stopped, not running" {
+		t.Errorf("move.failed events %v", got)
+	}
+	var cleared bool
+	if err := f.pool.QueryRow(ctx, "SELECT moved_from IS NULL FROM igloos WHERE id = $1", next).Scan(&cleared); err != nil || !cleared {
+		t.Errorf("moved_from cleared %v, %v", cleared, err)
+	}
+}
+
+func TestProgressSaysHowFarTheCopyHasGot(t *testing.T) {
+	var said []string
+	p := &progress{r: strings.NewReader(strings.Repeat("x", 3<<20)), total: 2 << 20, detail: func(s string) error { said = append(said, s); return nil }}
+	if _, err := io.Copy(io.Discard, p); err != nil {
+		t.Fatal(err)
+	}
+	if last := said[len(said)-1]; last != "Copying your work folder: 2 MB of 2 MB" {
+		t.Errorf("last detail %q", last)
+	}
+	if amount(3*gb/2) != "1.5 GB" {
+		t.Errorf("amount = %s", amount(3*gb/2))
+	}
+}
+
+func TestAMovedIglooCopiesInsteadOfCloning(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	d := &dialled{}
+	id, _, p := f.enrolled(t, d)
+	// The fixture has one agent, so the igloo moves from itself;
+	// it is configuring, not running, so the copy fails and says so.
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET moved_from = id,
+		repo_refs_json = '[{"provider":"github","repo":"firm/app"}]' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if status, reason := f.statusOf(t, id); status != "running" {
+		t.Fatalf("status %s (%s)", status, reason)
+	}
+	if len(d.cloned) != 0 {
+		t.Errorf("a moved igloo cloned %v", d.cloned)
+	}
+	if got := f.events(t, id, "move.failed"); len(got) != 1 || got[0]["error"] != "enrolling is configuring, not running" {
+		t.Errorf("move.failed events %v", got)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/netip"
 	"time"
 
@@ -26,6 +27,10 @@ type Agent interface {
 	Clone(ctx context.Context, req agentapi.CloneRequest) (agentapi.Cloned, error)
 	// Patch runs the security upgrade (spec §12.7).
 	Patch(ctx context.Context) (agentapi.Patched, error)
+	// WorkArchive and RestoreWork carry the work folder for "Move to new
+	// template" (spec §12.7).
+	WorkArchive(ctx context.Context) (io.ReadCloser, int64, error)
+	RestoreWork(ctx context.Context, tar io.Reader) (agentapi.Restored, error)
 }
 
 // Dialer reaches the agent at addr, trusting the certificate with the
@@ -83,7 +88,17 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 	if err := json.Unmarshal(row.RepoRefsJson, &refs); err != nil {
 		return fmt.Errorf("the igloo's repositories cannot be read: %w", err)
 	}
-	if len(refs) > 0 {
+	if row.MovedFrom.Valid {
+		// The repositories come with the work folder, so none is cloned.
+		err = b.do(ctx, "move", "Copying your work folder", func() error {
+			return svc.moveWork(ctx, row.ID, row.OwnerID, row.Name, row.MovedFrom, agent, func(detail string) error {
+				return store.New(svc.pool).SetIglooDetail(ctx, store.SetIglooDetailParams{ID: row.ID, Status: b.status, Detail: detail})
+			})
+		})
+		if err != nil {
+			return err
+		}
+	} else if len(refs) > 0 {
 		if err := b.move(ctx, "cloning"); err != nil {
 			return err
 		}

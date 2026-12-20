@@ -136,7 +136,8 @@ func idleEnd(settings []byte, lastActive, started time.Time) (end time.Time, min
 	return lastActive.Add(time.Duration(s.Minutes) * time.Minute), s.Minutes, nil
 }
 
-// days reads a global setting counted in days, or its default.
+// days reads a global whole-number setting (days, or the GB of
+// igloos.migrate_max_gb), or its default.
 func (s *Service) days(key string) int {
 	if s.Settings != nil {
 		var n int

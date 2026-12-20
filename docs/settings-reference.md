@@ -334,6 +334,23 @@ Grace period for blocked templates. How many days igloos built from a blocked te
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `igloos.migrate_max_gb`
+
+Largest work folder a move carries. "Move to new template" copies the igloo's work folder to the new igloo. A folder larger than this is refused before anything is made; its owner can make it smaller first.
+
+| | |
+|---|---|
+| Type | int, min 1, max 1000, in GB |
+| Default | `20` |
+| Subcategory | Templates |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `MIGRATE_MAX_GB` environment variable |
+
 ### `templates.vuln_block_severity`
 
 Severity that deprecates a template version. When a vulnerability scan finds something of this severity or worse that has a fix available, the template version is marked deprecated and admins are told. People can still make igloos from a deprecated version; blocking it stays an admin's decision. Choose none to switch this off.

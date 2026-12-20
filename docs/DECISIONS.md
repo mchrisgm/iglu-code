@@ -4468,5 +4468,40 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   by an earlier entry) is written through or replaced. Owners in the tar are ignored:
   every entry becomes `dev`'s, and only permission bits are kept (no set-uid).
 - **No deadline but the caller's.** A 20 GB folder takes as long as it takes, so the
-  client drops its usual request timeout for these two calls and the move bounds them.
+  client drops its usual request timeout for these two calls and the move bounds them
+  (`MoveTimeout`, D-410).
+
+## D-410: Move to new template, the move (§12.7)
+
+- **A new igloo through the create path.** `POST /api/igloos/{id}/move` takes only the
+  new name; the description, settings and repository list come from the old igloo,
+  and the request goes through the same checks as the new-igloo dialog (allowed
+  templates, settings against the owner's entitlements now, count limits). Settings
+  the owner may no longer have are refused (422) rather than silently lowered, as
+  for any create. The template is the old igloo's; its version is the one new
+  igloos get.
+- **Only from a running igloo, only by its owner.** The old agent sends the folder,
+  so it must be up; the new igloo is the owner's, so an admin's `igloos.control`
+  does not reach. A move is offered only when a newer current version exists.
+  Moving a stopped igloo (including one blocked past its grace period, which cannot
+  start) is row 13g3.
+- **The cap is checked twice.** Before anything is made (the old agent's size
+  header, then the stream is closed) and again when the copy starts, since the
+  folder may have grown.
+- **The copy is the new igloo's first-configure step**, after the base snapshot,
+  in place of cloning: the repositories are in the work folder, so none is cloned
+  and the provider tokens are not needed. Progress is in `status_detail`, at most
+  every 2 seconds; the copy is bounded by `MoveTimeout` (2 hours).
+- **A failed copy does not fail the igloo.** As for a failed clone, the new igloo
+  is running and empty, the owner gets a warning notice and the old igloo is as it
+  was. `moved_from` is cleared then, so the Dashboard offers to delete the old igloo
+  only after a copy that worked.
+- **"Offer to delete the old one after the user confirms"**: the new card shows
+  "Your work was copied from X. Check it, then delete X." with the usual delete
+  dialog (the name typed). Iglu never deletes it on its own.
+- **The old igloo keeps running during the copy.** Freezing it would need a new
+  status; the dialog says changes made meanwhile may be left behind.
+- **Not carried yet:** data attachments, drives and secrets (spec: "re-attached, not
+  copied") do not exist yet; their features re-attach them when they arrive (§8.5,
+  §11).
 

@@ -116,5 +116,14 @@ export function blockedText(until: string, now: Date): string {
   const end = new Date(until)
   if (end <= now) return 'Its template version is blocked, so it stays stopped. Make a new igloo from a newer template.'
   const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(end)
-  return `Its template version is blocked. It will be saved and stopped on ${day}. Make a new igloo from a newer template before then.`
+  return `Its template version is blocked. It will be saved and stopped on ${day}. Move it to a newer version before then.`
+}
+
+/** A name for the igloo a move makes: the old name with the first free -2, -3… (spec §12.7). */
+export function moveName(name: string, taken: string[]): string {
+  for (let n = 2; ; n++) {
+    const suffix = `-${n}`
+    const next = name.slice(0, 64 - suffix.length).replace(/-+$/, '') + suffix
+    if (!taken.includes(next)) return next
+  }
 }

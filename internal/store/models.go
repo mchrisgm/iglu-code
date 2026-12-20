@@ -207,6 +207,7 @@ type Igloo struct {
 	ExpiresAt            pgtype.Timestamptz
 	AgentControlSealed   []byte
 	ShortID              pgtype.Text
+	MovedFrom            pgtype.UUID
 }
 
 type IglooEvent struct {

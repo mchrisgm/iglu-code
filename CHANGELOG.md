@@ -382,3 +382,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   version of their igloo's template exists.
 - **Patch now** on a running igloo installs its Debian security updates through the
   proxy or mirror and tells the owner which packages changed.
+- **Move to new version** makes a new igloo from the newer template version with the
+  same settings and copies the work folder into it (at most `igloos.migrate_max_gb`,
+  default 20 GB), then offers to delete the old igloo.
