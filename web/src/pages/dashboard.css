@@ -93,3 +93,10 @@
 .igloo__waiting p {
   margin: 0;
 }
+
+.igloo__template {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

@@ -69,6 +69,15 @@ only when every version is blocked. The new-igloo dialog shows that version, its
 status, the findings of its newest scan, and a "Recommended for analysts" tag on the
 `python-data` and `data-plus` flavours.
 
+## What owners see
+
+An igloo's card on the Dashboard shows **Update available: VERSION** when its template
+has a current version built after the one the igloo came from. When its version is
+blocked, the card warns that it will be saved and stopped at the end of
+`igloos.blocked_template_grace_days`, and once that date has passed, that it stays
+stopped. `GET /api/igloos` carries both as `template_update` and
+`template_blocked_until`.
+
 ## Current, deprecated and blocked
 
 | Status | New igloos | Igloos already on it |
