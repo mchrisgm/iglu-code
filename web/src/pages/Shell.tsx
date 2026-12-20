@@ -6,6 +6,7 @@ import { decidesRequests } from './accessView'
 import { ChangeReasonPrompt } from './ChangeReasonPrompt'
 import { bellLabel, countText, unreadEvent } from './notificationView'
 import { returnPath } from './roleDraft'
+import { freezeText, type Freeze } from './operationsView'
 import { bannerText, dotLabel, states, type StatusPage } from './statusView'
 import './shell.css'
 import { useLoad } from './useLoad'
@@ -32,6 +33,7 @@ export function Shell() {
   }, [ready, navigate])
 
   const status = useStatus(pathname, ready)
+  const freezes = useFreezes(pathname, ready)
 
   const signOut = () =>
     post('/auth/logout').then(
@@ -108,6 +110,11 @@ export function Shell() {
       {me.status === 'ready' && pathname.startsWith('/admin/') && me.data.permissions.includes('roles.read') && (
         <AdminWarnings pathname={pathname} canAssign={me.data.permissions.includes('roles.assign')} />
       )}
+      {freezes.map((f) => (
+        <p key={f.id} className="banner banner--info" role="status" data-tour="freeze-banner">
+          <Icon name="alert" /> {freezeText(f)}
+        </p>
+      ))}
       {status && bannerText(status) && (
         <p className="banner" role="status" data-tour="status-incident-banner">
           <Icon name="alert" /> {bannerText(status)} <a href="/status">See the status page</a>
@@ -187,6 +194,27 @@ function useStatus(pathname: string, ready: boolean) {
   return status
 }
 
+/** The freezes in force, for the banner (spec §15.1), asked like the status. */
+function useFreezes(pathname: string, ready: boolean) {
+  const [freezes, setFreezes] = useState<Freeze[]>([])
+  useEffect(() => {
+    if (!ready) return
+    let live = true
+    const ask = () =>
+      getJSON<{ freezes: Freeze[] }>('/api/freezes').then(
+        (got) => live && setFreezes(got.freezes.filter((f) => f.in_force)),
+        () => undefined,
+      )
+    ask()
+    const timer = window.setInterval(ask, 60_000)
+    return () => {
+      live = false
+      window.clearInterval(timer)
+    }
+  }, [pathname, ready])
+  return freezes
+}
+
 /** The coloured dot in the header, linking to the status page; it says the state in words unless all works. */
 function StatusDot({ status }: { status?: StatusPage }) {
   if (!status) return null
@@ -259,6 +287,7 @@ const adminSections = [
   { name: 'Live', to: '/admin/live', needs: 'ops.live.view', under: '/admin/live' },
   { name: 'System status', to: '/admin/system', needs: 'system.read', under: '/admin/system' },
   { name: 'Status page', to: '/admin/status', needs: 'status.manage', under: '/admin/status' },
+  { name: 'Operations', to: '/admin/operations', needs: 'ops.freeze', under: '/admin/operations' },
   { name: 'Audit log', to: '/admin/audit', needs: 'audit.read', under: '/admin/audit' },
 ]
 

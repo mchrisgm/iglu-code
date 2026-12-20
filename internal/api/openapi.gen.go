@@ -516,6 +516,48 @@ func (e ExportSelectionPolicyVersions) Valid() bool {
 	}
 }
 
+// Defines values for FreezeScope.
+const (
+	FreezeScopeAll       FreezeScope = "all"
+	FreezeScopeGroups    FreezeScope = "groups"
+	FreezeScopeTemplates FreezeScope = "templates"
+)
+
+// Valid indicates whether the value is a known member of the FreezeScope enum.
+func (e FreezeScope) Valid() bool {
+	switch e {
+	case FreezeScopeAll:
+		return true
+	case FreezeScopeGroups:
+		return true
+	case FreezeScopeTemplates:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FreezeDraftScope.
+const (
+	FreezeDraftScopeAll       FreezeDraftScope = "all"
+	FreezeDraftScopeGroups    FreezeDraftScope = "groups"
+	FreezeDraftScopeTemplates FreezeDraftScope = "templates"
+)
+
+// Valid indicates whether the value is a known member of the FreezeDraftScope enum.
+func (e FreezeDraftScope) Valid() bool {
+	switch e {
+	case FreezeDraftScopeAll:
+		return true
+	case FreezeDraftScopeGroups:
+		return true
+	case FreezeDraftScopeTemplates:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GroupImportRowStatus.
 const (
 	GroupImportRowStatusAlreadyMember GroupImportRowStatus = "already_member"
@@ -2715,6 +2757,46 @@ type FolderUsage struct {
 	Bytes int64  `json:"bytes"`
 	Name  string `json:"name"`
 }
+
+// Freeze defines model for Freeze.
+type Freeze struct {
+	// Eta When it is expected to be lifted.
+	Eta *time.Time `json:"eta,omitempty"`
+
+	// FromEmergencyStop An emergency stop left it on.
+	FromEmergencyStop *bool              `json:"from_emergency_stop,omitempty"`
+	Id                openapi_types.UUID `json:"id"`
+
+	// InForce False while it is only scheduled.
+	InForce bool   `json:"in_force"`
+	Message string `json:"message"`
+
+	// Reason Admins only.
+	Reason   *string     `json:"reason,omitempty"`
+	Scope    FreezeScope `json:"scope"`
+	StartsAt time.Time   `json:"starts_at"`
+
+	// Targets Group ids or template ids, by scope. Admins only.
+	Targets *[]string `json:"targets,omitempty"`
+}
+
+// FreezeScope defines model for Freeze.Scope.
+type FreezeScope string
+
+// FreezeDraft defines model for FreezeDraft.
+type FreezeDraft struct {
+	Eta     *time.Time       `json:"eta,omitempty"`
+	Message string           `json:"message"`
+	Reason  string           `json:"reason"`
+	Scope   FreezeDraftScope `json:"scope"`
+
+	// StartsAt Left out, the freeze starts now.
+	StartsAt *time.Time `json:"starts_at,omitempty"`
+	Targets  *[]string  `json:"targets,omitempty"`
+}
+
+// FreezeDraftScope defines model for FreezeDraft.Scope.
+type FreezeDraftScope string
 
 // GraphPoint One sample, averaged over its period. Null where nothing was recorded.
 type GraphPoint struct {
@@ -5898,6 +5980,9 @@ type ChangeEgressSetJSONRequestBody ChangeEgressSetJSONBody
 // ExportConfigJSONRequestBody defines body for ExportConfig for application/json ContentType.
 type ExportConfigJSONRequestBody = ExportSelection
 
+// CreateFreezeJSONRequestBody defines body for CreateFreeze for application/json ContentType.
+type CreateFreezeJSONRequestBody = FreezeDraft
+
 // CreateGroupJSONRequestBody defines body for CreateGroup for application/json ContentType.
 type CreateGroupJSONRequestBody = GroupDraft
 
@@ -6131,6 +6216,15 @@ type ServerInterface interface {
 	// ExportConfig Export configuration as a signed bundle.
 	// (POST /api/admin/export)
 	ExportConfig(w http.ResponseWriter, r *http.Request)
+	// ListAdminFreezes Freezes in force or scheduled, with their targets and reasons.
+	// (GET /api/admin/freezes)
+	ListAdminFreezes(w http.ResponseWriter, r *http.Request)
+	// CreateFreeze Freeze creates, starts and resumes, now or from a later time.
+	// (POST /api/admin/freezes)
+	CreateFreeze(w http.ResponseWriter, r *http.Request)
+	// LiftFreeze Lift a freeze in force, or cancel a scheduled one.
+	// (POST /api/admin/freezes/{freeze}/lift)
+	LiftFreeze(w http.ResponseWriter, r *http.Request, freeze openapi_types.UUID)
 	// ListGroups List groups.
 	// (GET /api/admin/groups)
 	ListGroups(w http.ResponseWriter, r *http.Request)
@@ -6431,6 +6525,9 @@ type ServerInterface interface {
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(w http.ResponseWriter, r *http.Request)
+	// ListFreezes Freezes in force or scheduled, for the banner every signed-in page shows.
+	// (GET /api/freezes)
+	ListFreezes(w http.ResponseWriter, r *http.Request)
 	// ListIgloos List the signed-in person's igloos.
 	// (GET /api/igloos)
 	ListIgloos(w http.ResponseWriter, r *http.Request)
@@ -7940,6 +8037,60 @@ func (siw *ServerInterfaceWrapper) ExportConfig(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExportConfig(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAdminFreezes operation middleware
+func (siw *ServerInterfaceWrapper) ListAdminFreezes(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAdminFreezes(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateFreeze operation middleware
+func (siw *ServerInterfaceWrapper) CreateFreeze(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateFreeze(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LiftFreeze operation middleware
+func (siw *ServerInterfaceWrapper) LiftFreeze(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "freeze" -------------
+	var freeze openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "freeze", r.PathValue("freeze"), &freeze, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "freeze", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LiftFreeze(w, r, freeze)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12140,6 +12291,20 @@ func (siw *ServerInterfaceWrapper) GetEntitlements(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListFreezes operation middleware
+func (siw *ServerInterfaceWrapper) ListFreezes(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListFreezes(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListIgloos operation middleware
 func (siw *ServerInterfaceWrapper) ListIgloos(w http.ResponseWriter, r *http.Request) {
 
@@ -14279,6 +14444,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/system", wrapper.GetSystemSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/mock/people", wrapper.ListMockPeople)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/status/overrides", wrapper.ListStatusOverrides)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/freezes", wrapper.ListFreezes)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/freezes", wrapper.ListAdminFreezes)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/freezes", wrapper.CreateFreeze)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/freezes/{freeze}/lift", wrapper.LiftFreeze)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/status/incidents", wrapper.ListStatusIncidents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/status/incidents", wrapper.CreateStatusIncident)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/status/incidents/{incident}", wrapper.ChangeStatusIncident)
@@ -16852,6 +17021,179 @@ func (response ExportConfig422JSONResponse) VisitExportConfigResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminFreezesRequestObject struct {
+}
+
+type ListAdminFreezesResponseObject interface {
+	VisitListAdminFreezesResponse(w http.ResponseWriter) error
+}
+
+type ListAdminFreezes200JSONResponse struct {
+	Freezes []Freeze `json:"freezes"`
+}
+
+func (response ListAdminFreezes200JSONResponse) VisitListAdminFreezesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminFreezes401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListAdminFreezes401JSONResponse) VisitListAdminFreezesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminFreezes403JSONResponse Error
+
+func (response ListAdminFreezes403JSONResponse) VisitListAdminFreezesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFreezeRequestObject struct {
+	Body *CreateFreezeJSONRequestBody
+}
+
+type CreateFreezeResponseObject interface {
+	VisitCreateFreezeResponse(w http.ResponseWriter) error
+}
+
+type CreateFreeze201JSONResponse Freeze
+
+func (response CreateFreeze201JSONResponse) VisitCreateFreezeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFreeze400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateFreeze400JSONResponse) VisitCreateFreezeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFreeze401JSONResponse Error
+
+func (response CreateFreeze401JSONResponse) VisitCreateFreezeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateFreeze403JSONResponse Error
+
+func (response CreateFreeze403JSONResponse) VisitCreateFreezeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LiftFreezeRequestObject struct {
+	Freeze openapi_types.UUID `json:"freeze"`
+}
+
+type LiftFreezeResponseObject interface {
+	VisitLiftFreezeResponse(w http.ResponseWriter) error
+}
+
+type LiftFreeze204Response struct {
+}
+
+func (response LiftFreeze204Response) VisitLiftFreezeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type LiftFreeze401JSONResponse struct{ ErrorJSONResponse }
+
+func (response LiftFreeze401JSONResponse) VisitLiftFreezeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LiftFreeze403JSONResponse Error
+
+func (response LiftFreeze403JSONResponse) VisitLiftFreezeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LiftFreeze404JSONResponse Error
+
+func (response LiftFreeze404JSONResponse) VisitLiftFreezeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -24789,6 +25131,43 @@ func (response GetEntitlements401JSONResponse) VisitGetEntitlementsResponse(w ht
 	return err
 }
 
+type ListFreezesRequestObject struct {
+}
+
+type ListFreezesResponseObject interface {
+	VisitListFreezesResponse(w http.ResponseWriter) error
+}
+
+type ListFreezes200JSONResponse struct {
+	Freezes []Freeze `json:"freezes"`
+}
+
+func (response ListFreezes200JSONResponse) VisitListFreezesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFreezes401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListFreezes401JSONResponse) VisitListFreezesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListIgloosRequestObject struct {
 }
 
@@ -29002,6 +29381,15 @@ type StrictServerInterface interface {
 	// ExportConfig Export configuration as a signed bundle.
 	// (POST /api/admin/export)
 	ExportConfig(ctx context.Context, request ExportConfigRequestObject) (ExportConfigResponseObject, error)
+	// ListAdminFreezes Freezes in force or scheduled, with their targets and reasons.
+	// (GET /api/admin/freezes)
+	ListAdminFreezes(ctx context.Context, request ListAdminFreezesRequestObject) (ListAdminFreezesResponseObject, error)
+	// CreateFreeze Freeze creates, starts and resumes, now or from a later time.
+	// (POST /api/admin/freezes)
+	CreateFreeze(ctx context.Context, request CreateFreezeRequestObject) (CreateFreezeResponseObject, error)
+	// LiftFreeze Lift a freeze in force, or cancel a scheduled one.
+	// (POST /api/admin/freezes/{freeze}/lift)
+	LiftFreeze(ctx context.Context, request LiftFreezeRequestObject) (LiftFreezeResponseObject, error)
 	// ListGroups List groups.
 	// (GET /api/admin/groups)
 	ListGroups(ctx context.Context, request ListGroupsRequestObject) (ListGroupsResponseObject, error)
@@ -29302,6 +29690,9 @@ type StrictServerInterface interface {
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(ctx context.Context, request GetEntitlementsRequestObject) (GetEntitlementsResponseObject, error)
+	// ListFreezes Freezes in force or scheduled, for the banner every signed-in page shows.
+	// (GET /api/freezes)
+	ListFreezes(ctx context.Context, request ListFreezesRequestObject) (ListFreezesResponseObject, error)
 	// ListIgloos List the signed-in person's igloos.
 	// (GET /api/igloos)
 	ListIgloos(ctx context.Context, request ListIgloosRequestObject) (ListIgloosResponseObject, error)
@@ -30442,6 +30833,87 @@ func (sh *strictHandler) ExportConfig(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportConfigResponseObject); ok {
 		if err := validResponse.VisitExportConfigResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAdminFreezes operation middleware
+func (sh *strictHandler) ListAdminFreezes(w http.ResponseWriter, r *http.Request) {
+	var request ListAdminFreezesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAdminFreezes(ctx, request.(ListAdminFreezesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAdminFreezes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAdminFreezesResponseObject); ok {
+		if err := validResponse.VisitListAdminFreezesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateFreeze operation middleware
+func (sh *strictHandler) CreateFreeze(w http.ResponseWriter, r *http.Request) {
+	var request CreateFreezeRequestObject
+
+	var body CreateFreezeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateFreeze(ctx, request.(CreateFreezeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateFreeze")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateFreezeResponseObject); ok {
+		if err := validResponse.VisitCreateFreezeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LiftFreeze operation middleware
+func (sh *strictHandler) LiftFreeze(w http.ResponseWriter, r *http.Request, freeze openapi_types.UUID) {
+	var request LiftFreezeRequestObject
+
+	request.Freeze = freeze
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.LiftFreeze(ctx, request.(LiftFreezeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LiftFreeze")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LiftFreezeResponseObject); ok {
+		if err := validResponse.VisitLiftFreezeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -33237,6 +33709,30 @@ func (sh *strictHandler) GetEntitlements(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetEntitlementsResponseObject); ok {
 		if err := validResponse.VisitGetEntitlementsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListFreezes operation middleware
+func (sh *strictHandler) ListFreezes(w http.ResponseWriter, r *http.Request) {
+	var request ListFreezesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListFreezes(ctx, request.(ListFreezesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListFreezes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListFreezesResponseObject); ok {
+		if err := validResponse.VisitListFreezesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

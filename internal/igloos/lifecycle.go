@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/registry"
@@ -161,6 +162,9 @@ func (s *Service) graceEnd(blocked time.Time) time.Time {
 // is suspended, it has reached its maximum lifetime, or its template
 // version is blocked and the grace period is over.
 func (s *Service) startable(ctx context.Context, ig Igloo) error {
+	if err := s.frozen(ctx, ig.OwnerID, ig.TemplateID); err != nil {
+		return err
+	}
 	status, err := store.New(s.pool).UserStatus(ctx, ig.OwnerID)
 	if err != nil {
 		return err
@@ -186,4 +190,16 @@ func (s *Service) startable(ctx context.Context, ig Igloo) error {
 		return &Refusal{"template_blocked", "This igloo's template version " + ig.TemplateVersion + " is blocked, so it cannot start until it moves to a newer version."}
 	}
 	return nil
+}
+
+// frozen refuses while a freeze covers the owner's igloo from template.
+func (s *Service) frozen(ctx context.Context, owner pgtype.UUID, template string) error {
+	if s.Frozen == nil {
+		return nil
+	}
+	msg, err := s.Frozen(ctx, owner, template)
+	if err != nil || msg == "" {
+		return err
+	}
+	return &Refusal{"frozen", "Iglu is frozen: " + msg}
 }

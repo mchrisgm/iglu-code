@@ -370,6 +370,21 @@ type ObjectVersion struct {
 	AppliedAt       pgtype.Timestamptz
 }
 
+type OpsFreeze struct {
+	ID        pgtype.UUID
+	Scope     string
+	Targets   []string
+	Message   string
+	Eta       pgtype.Timestamptz
+	StartsAt  pgtype.Timestamptz
+	Reason    string
+	StopID    pgtype.UUID
+	CreatedBy pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	LiftedAt  pgtype.Timestamptz
+	LiftedBy  pgtype.UUID
+}
+
 type PackageProfile struct {
 	ID              string
 	Name            string

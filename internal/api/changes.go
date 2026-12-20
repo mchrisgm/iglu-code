@@ -163,6 +163,8 @@ var ungoverned = map[string]string{
 	"SetStatusOverride":    "what the status page shows; it changes no setting or access",
 	"ClearStatusOverride":  "what the status page shows; it changes no setting or access",
 	"CreateStatusIncident": "a post on the status page; it changes no setting or access",
+	"CreateFreeze":         "an urgent operational control (§15.1); it changes no setting or access",
+	"LiftFreeze":           "the undo of a freeze",
 	"ChangeStatusIncident": "a post on the status page; it changes no setting or access",
 	"StreamWorkspaceLogs":  "reads an igloo's logs; each session is audited with its reason and changes nothing",
 	"ExportConfig":         "reads the configuration into a bundle with POST; it changes nothing",

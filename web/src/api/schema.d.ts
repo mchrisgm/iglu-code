@@ -3835,6 +3835,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/freezes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Freezes in force or scheduled, for the banner every signed-in page shows.
+         * @description Anyone signed in. While a freeze is in force, igloos in its scope
+         *     cannot be created, started or resumed (409 `frozen`); running igloos
+         *     carry on (spec §15.1). Targets and reasons are left out.
+         */
+        get: operations["listFreezes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/freezes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Freezes in force or scheduled, with their targets and reasons.
+         * @description Needs `ops.freeze`.
+         */
+        get: operations["listAdminFreezes"];
+        put?: never;
+        /**
+         * Freeze creates, starts and resumes, now or from a later time.
+         * @description Needs `ops.freeze` and a sign-in from the last few minutes. The
+         *     message is shown to everyone signed in, and on the status page. 400
+         *     `invalid` names the field. Audited as `ops.freeze`.
+         */
+        post: operations["createFreeze"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/freezes/{freeze}/lift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lift a freeze in force, or cancel a scheduled one.
+         * @description Needs `ops.freeze` and a sign-in from the last few minutes. 404 when
+         *     it is not open. Audited as `ops.freeze_lift`.
+         */
+        post: operations["liftFreeze"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/status/incidents": {
         parameters: {
             query?: never;
@@ -5843,6 +5912,42 @@ export interface components {
                 upcoming: components["schemas"]["StatusIncident"][];
                 past: components["schemas"]["StatusIncident"][];
             };
+        };
+        Freeze: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            scope: "all" | "groups" | "templates";
+            /** @description Group ids or template ids, by scope. Admins only. */
+            targets?: string[];
+            message: string;
+            /**
+             * Format: date-time
+             * @description When it is expected to be lifted.
+             */
+            eta?: string;
+            /** Format: date-time */
+            starts_at: string;
+            /** @description False while it is only scheduled. */
+            in_force: boolean;
+            /** @description Admins only. */
+            reason?: string;
+            /** @description An emergency stop left it on. */
+            from_emergency_stop?: boolean;
+        };
+        FreezeDraft: {
+            /** @enum {string} */
+            scope: "all" | "groups" | "templates";
+            targets?: string[];
+            message: string;
+            /** Format: date-time */
+            eta?: string;
+            /**
+             * Format: date-time
+             * @description Left out, the freeze starts now.
+             */
+            starts_at?: string;
+            reason: string;
         };
         StatusIncident: {
             /** Format: uuid */
@@ -12103,6 +12208,103 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listFreezes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The freezes, earliest start first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        freezes: components["schemas"]["Freeze"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    listAdminFreezes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The freezes, earliest start first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        freezes: components["schemas"]["Freeze"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createFreeze: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FreezeDraft"];
+            };
+        };
+        responses: {
+            /** @description The freeze. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Freeze"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    liftFreeze: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                freeze: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lifted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listStatusIncidents: {

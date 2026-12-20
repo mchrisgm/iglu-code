@@ -66,6 +66,9 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 	if err != nil {
 		return Igloo{}, err
 	}
+	if err := s.frozen(ctx, owner, n.Template); err != nil {
+		return Igloo{}, err
+	}
 	for _, ref := range n.Repos {
 		if _, err := s.cloneRequest(ctx, owner, ref); err != nil {
 			return Igloo{}, err

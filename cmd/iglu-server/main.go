@@ -46,6 +46,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/ops"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
@@ -362,7 +363,7 @@ func metricsState(records *igloos.Service, monitor *workers.Monitor, checks map[
 // statusPage reads what the status page shows (spec §19.6): the readiness
 // checks, the workers, the compute nodes, external error rates and admins'
 // overrides.
-func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api.Check, store *status.Store, baseURL string) *status.Page {
+func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api.Check, store *status.Store, controls *ops.Service, baseURL string) *status.Page {
 	src := status.Sources{
 		Checks: func(ctx context.Context) map[string]error { return api.RunChecks(ctx, checks) },
 		Workers: func() []status.Worker {
@@ -378,6 +379,16 @@ func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api
 		Days:      store.Days,
 		External:  metrics.External,
 		BaseURL:   baseURL,
+		Freezes: func(ctx context.Context) ([]string, error) {
+			all, err := controls.Freezes(ctx)
+			var in []string
+			for _, f := range all {
+				if f.InForce(time.Now()) {
+					in = append(in, f.Message)
+				}
+			}
+			return in, err
+		},
 	}
 	if pve != nil {
 		src.Nodes = func(ctx context.Context) ([]status.Node, error) {
@@ -621,6 +632,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return err
 		}
 	}
+	controls := ops.New(pool)
 	if pve != nil {
 		var vmids string
 		if err := config.Decode("cluster.pve_vmid_range", &vmids); err != nil {
@@ -629,6 +641,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		first, last, _ := proxmox.ParseVMIDRange(vmids) // checked by connectProxmox
 		iglooRecords = igloos.New(pool, pve, auditLog, cfg.keys, first, last)
 		iglooRecords.Settings = config
+		iglooRecords.Frozen = controls.Frozen
 		liveConsole = liveSampler(pool, pve, monitor)
 		iglooRecords.Internal = iglooNet.Internal
 		iglooRecords.Entitlements = ents
@@ -843,7 +856,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		workspaces.Upstream = workspace.Mock
 	}
 	statusStore := status.NewStore(pool)
-	statusNow := statusPage(pve, monitor, checks, statusStore, cfg.baseURL)
+	statusNow := statusPage(pve, monitor, checks, statusStore, controls, cfg.baseURL)
 	// Each minute counts towards the page's 90 days of history (spec §19.6).
 	go monitor.Every(ctx, "status-history", time.Minute, nil, func(ctx context.Context) error {
 		st, err := statusNow.Current(ctx)
@@ -867,6 +880,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	app := api.New(api.Config{
 		Status:          statusNow,
 		StatusStore:     statusStore,
+		Ops:             controls,
 		Checks:          checks,
 		Workers:         monitor,
 		Metrics:         metrics.New(metricsState(iglooRecords, monitor, checks)).Handler(),

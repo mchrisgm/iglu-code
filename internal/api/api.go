@@ -25,6 +25,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/ops"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
@@ -53,6 +54,8 @@ type Config struct {
 	// overrides of it (spec §19.6).
 	Status      *status.Page
 	StatusStore *status.Store
+	// Ops holds freezes, the emergency stop and quarantine (spec §15).
+	Ops *ops.Service
 	// Checks are the readiness checks by name, as shown by /readyz (spec §19.1).
 	Checks map[string]Check
 	// Workers holds the background workers' heartbeats, for System status.
@@ -149,6 +152,7 @@ type Server struct {
 	metrics        http.Handler
 	status         *status.Page
 	statusStore    *status.Store
+	ops            *ops.Service
 	metricsAccess  MetricsAccess
 	trustedProxies func() []netip.Prefix
 	limiter        *rateLimiter
@@ -211,6 +215,7 @@ func New(cfg Config) *Server {
 		metrics:        cfg.Metrics,
 		status:         cfg.Status,
 		statusStore:    cfg.StatusStore,
+		ops:            cfg.Ops,
 		metricsAccess:  cfg.MetricsAccess,
 		identity:       cfg.Identity,
 		roles:          cfg.Roles,

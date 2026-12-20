@@ -5467,6 +5467,28 @@ Slice 8d4. Slices 8a to 8d3 used `GET /api/admin/config/export` and
 - **Sessions, data attachments, hosted sites and the remaining row actions** wait for
   the rows that build those features (26c3 in STATUS.md).
 
+## D-324: freezes (§15.1)
+
+- **Row 14 is built on one branch** in slices: 14a freezes, 14b the emergency stop,
+  14c `iglu-admin emergency-stop`, 14d quarantine, 14e agent tokens, 14f the forensic
+  bundle and file viewer. Jobs (§23) do not exist yet, so freezing jobs and freezing
+  running jobs on quarantine come with them.
+- **A freeze is a row in `ops_freezes`**, scope `all`, `groups` or `templates` with
+  their ids, a public one-line message, an optional ETA, a start (now or later, so it
+  can be scheduled) and a reason for the audit log. Several can be open at once, for
+  example a scheduled one and one an emergency stop left on. Lifting sets
+  `lifted_at`; nothing is deleted.
+- **What it blocks**: `igloos.Create` and `startable` (Start and Resume, which is a
+  Start from `saved`) refuse with 409 `frozen` and the message. A group freeze covers
+  members of the group and of groups below it, the same reach policies have. Running
+  igloos are left alone.
+- **Who sees it**: everyone signed in (`GET /api/freezes`, without targets or
+  reasons) as a banner, and the status page shows Workspaces as `maintenance` with
+  the message while any freeze is in force, unless something worse is already true.
+- **`ops.freeze` without a change request** (listed in `ungoverned`): it is an urgent
+  control that grants nothing. Step-up applies as for every admin change. Audited as
+  `ops.freeze` and `ops.freeze_lift`.
+
 ## D-400: template versions, slices and the status API (§12.7)
 
 Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1

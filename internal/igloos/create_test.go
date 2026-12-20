@@ -6,6 +6,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -94,6 +96,16 @@ func TestCreateRefusesWhatCannotBeBuilt(t *testing.T) {
 			f.templates(t, store.UpsertTemplateParams{ID: "base", Version: "1", Name: "Base", Flavour: "base", Status: "current", Vmid: 9001})
 			n.Template, n.Repos = "base", []RepoRef{{Provider: "github", Repo: "firm/secret"}}
 		}, "no_repo"},
+		{"frozen", func(n *NewIgloo) {
+			f.templates(t, store.UpsertTemplateParams{ID: "base", Version: "1", Name: "Base", Flavour: "base", Status: "current", Vmid: 9001})
+			n.Template = "base"
+			f.Frozen = func(_ context.Context, owner pgtype.UUID, template string) (string, error) {
+				if owner.String() != f.owner || template != "base" {
+					t.Errorf("Frozen(%s, %s)", owner, template)
+				}
+				return "Upgrade until 18:00", nil
+			}
+		}, "frozen"},
 	} {
 		n := ok
 		c.edit(&n)

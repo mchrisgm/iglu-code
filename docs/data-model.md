@@ -795,6 +795,16 @@ One row per component and UTC day: `minutes` measured, and how many were `degrad
 `outage` or `maintenance` (migration `00202`). `name` is the component's shown name. Rows
 older than 90 days are deleted as new minutes are recorded.
 
+## Operations
+
+### `ops_freezes`
+
+Freezes (migration `00203`, spec §15.1, D-324). `scope` is `all`, `groups` or `templates`,
+with group or template ids in `targets` (empty for all). `message` and `eta` are shown to
+everyone signed in; `reason` is for admins. `starts_at` may be in the future, for a
+scheduled freeze. `stop_id` names the emergency stop that left it on. Lifting sets
+`lifted_at` and `lifted_by`; rows are kept.
+
 ## Internal
 
 ### `first_start_imports`

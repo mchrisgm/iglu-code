@@ -6515,6 +6515,104 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/freezes:
+    get:
+      operationId: listFreezes
+      summary: Freezes in force or scheduled, for the banner every signed-in page shows.
+      description: |
+        Anyone signed in. While a freeze is in force, igloos in its scope
+        cannot be created, started or resumed (409 `frozen`); running igloos
+        carry on (spec §15.1). Targets and reasons are left out.
+      tags: [operations]
+      responses:
+        "200":
+          description: The freezes, earliest start first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [freezes]
+                properties:
+                  freezes:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Freeze"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/admin/freezes:
+    get:
+      operationId: listAdminFreezes
+      summary: Freezes in force or scheduled, with their targets and reasons.
+      description: Needs `ops.freeze`.
+      tags: [admin]
+      responses:
+        "200":
+          description: The freezes, earliest start first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [freezes]
+                properties:
+                  freezes:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Freeze"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createFreeze
+      summary: Freeze creates, starts and resumes, now or from a later time.
+      description: |
+        Needs `ops.freeze` and a sign-in from the last few minutes. The
+        message is shown to everyone signed in, and on the status page. 400
+        `invalid` names the field. Audited as `ops.freeze`.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FreezeDraft"
+      responses:
+        "201":
+          description: The freeze.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Freeze"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/freezes/{freeze}/lift:
+    post:
+      operationId: liftFreeze
+      summary: Lift a freeze in force, or cancel a scheduled one.
+      description: |
+        Needs `ops.freeze` and a sign-in from the last few minutes. 404 when
+        it is not open. Audited as `ops.freeze_lift`.
+      tags: [admin]
+      parameters:
+        - name: freeze
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Lifted.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/status/incidents:
     get:
       operationId: listStatusIncidents
@@ -10005,6 +10103,66 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/StatusIncident"
+    Freeze:
+      type: object
+      required: [id, scope, message, starts_at, in_force]
+      properties:
+        id:
+          type: string
+          format: uuid
+        scope:
+          type: string
+          enum: [all, groups, templates]
+        targets:
+          description: Group ids or template ids, by scope. Admins only.
+          type: array
+          items:
+            type: string
+        message:
+          type: string
+        eta:
+          description: When it is expected to be lifted.
+          type: string
+          format: date-time
+        starts_at:
+          type: string
+          format: date-time
+        in_force:
+          description: False while it is only scheduled.
+          type: boolean
+        reason:
+          description: Admins only.
+          type: string
+        from_emergency_stop:
+          description: An emergency stop left it on.
+          type: boolean
+    FreezeDraft:
+      type: object
+      required: [scope, message, reason]
+      properties:
+        scope:
+          type: string
+          enum: [all, groups, templates]
+        targets:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 64
+        message:
+          type: string
+          maxLength: 280
+        eta:
+          type: string
+          format: date-time
+        starts_at:
+          description: Left out, the freeze starts now.
+          type: string
+          format: date-time
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
     StatusIncident:
       type: object
       required: [id, kind, title, body, components, impact, starts_at, updates, version, created_at, updated_at]

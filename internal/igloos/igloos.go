@@ -77,6 +77,9 @@ type Service struct {
 	Notices interface {
 		Send(ctx context.Context, users []string, n notify.Notice) (int, error)
 	}
+	// Frozen, if set, returns the message of a freeze in force that covers an
+	// owner's igloo made from a template, or "" (spec §15.1).
+	Frozen func(ctx context.Context, owner pgtype.UUID, template string) (string, error)
 	// agentWait is how long Iglu waits for an agent that has just started to
 	// answer, asking every retry.
 	agentWait, retry time.Duration
