@@ -384,3 +384,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   denies a minute and sign-ins in the last hour. One Proxmox call serves every console,
   and nothing is sampled while no console asks
   ([Live console](docs/admin/live-console.md)).
+- Admins can list every template version with the igloos on it and mark a version
+  current, deprecated or blocked (`/api/admin/templates`). See
+  [Template versions](docs/admin/templates.md).
