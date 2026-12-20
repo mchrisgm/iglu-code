@@ -4754,6 +4754,45 @@ Slice 7b, on top of D-201.
   half-read.
 - The relay, the reason per session, the audit and the owner's notice come in 26e2.
 
+## D-317: workspace logs in the console (§19.5)
+
+- **They live in the igloo's drawer**, not as a fifth source of the console-wide viewer.
+  A workspace session belongs to one igloo, one service and one reason, so it opens where
+  the admin has already picked the igloo. The drawer keeps the viewer's controls (pause
+  and follow, level, search with marks, wrap, copy and download with `audit.export`);
+  "jump to a time" becomes **Read from**, the start of a new session.
+- **`POST /api/admin/igloos/{id}/workspace-logs` answers JSON lines** and is read with
+  `fetch`. A POST keeps the reason out of URLs and access logs, and nothing reopens a
+  dropped stream by itself (as EventSource would), so every session has exactly one
+  reason, one audit event and one notice.
+- **The session is audited and the owner told before the agent is asked**, so even a
+  session that reads nothing is on record. A notice failure fails the request.
+- **The notice kind `igloo.workspace_logs` is critical**, so the owner cannot mute it;
+  §19.5 says the owner is notified.
+- **A security investigation needs `forensics.export` for that igloo's owner**, checked
+  like the other scoped permissions; the audit event says `security_investigation`
+  and `notified: false`.
+- **A session lasts at most an hour**; reading again opens a new one with a new record.
+- **The drawer offers the section from the org-wide permission list**, like the
+  console's log sources (D-314); the server still checks the igloo's scope, and a 403
+  shows its message.
+- **Mock mode's agent** streams four lines, then one every 2 seconds while following.
+
+## D-318: the owners' live view (§19.5)
+
+- **`/api/live` reuses the console**: same sampler, deltas, seats and session recheck,
+  with the reach set to one owner. `Snapshot.Own` keeps only their igloos and blanks the
+  host header, node names and addresses, which the owner's igloo API never shows either.
+- **Topics are `igloos` and `events`.** Site status and job logs join when hosted sites
+  (§24) and jobs (§23) exist; asking for any other topic is refused, as on the console.
+- **WebSocket only, no Server-Sent Events or polling fallback.** The page already
+  refreshes its charts every minute, so a blocked socket loses only the 2-second figures;
+  the page says so. This keeps one more streaming endpoint off the public surface.
+- **Not audited.** Watching one's own igloos is no access to anyone else's data; the
+  console's `live.open` is about seeing others.
+- **The page shows a Now row and a live status**, and reads its events again when the
+  igloo's status changes, rather than drawing 2-second points into the minute charts.
+
 ## D-321: the status page's states and who sees it (§19.6)
 
 - **Row 27 has three slices.** 27a: component states, `/status`, `/status.json`,

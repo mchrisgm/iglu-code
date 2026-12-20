@@ -1824,6 +1824,66 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/admin/igloos/{id}/workspace-logs:
+    post:
+      operationId: streamWorkspaceLogs
+      summary: Read a running igloo's own logs, as a session with a reason.
+      description: |
+        The live console's Workspace log source (spec §19.5): one unit's
+        journal inside the igloo, streamed by its agent with injected
+        secrets and common tokens masked. Needs `ops.logs.read_workspace` for
+        the owner's part of the organisation. Each call is one session,
+        audited as `workspace_logs.open` with its reason before any line is
+        sent; the owner is told who is reading and why, unless
+        `security_investigation` is set, which needs `forensics.export`.
+        The answer is JSON lines (`LogLine`) until the agent's stream ends,
+        the reader closes it, or an hour passes; when the agent stops
+        answering, a last ERROR line says so. 409 when the igloo is not
+        running.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [unit, reason]
+              properties:
+                unit:
+                  type: string
+                  description: iglu-agent, code-server, iglu-static, iglu-site-NAME or iglu-job-NAME.
+                  maxLength: 80
+                reason:
+                  type: string
+                  minLength: 10
+                  maxLength: 500
+                security_investigation:
+                  type: boolean
+                  default: false
+                since:
+                  type: string
+                  format: date-time
+                  description: Read from this time; without it, from the last 200 lines.
+      responses:
+        "200":
+          description: The log lines, one JSON object per line.
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/orphans:
     get:
       operationId: listIglooOrphans
@@ -1850,6 +1910,31 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+  /api/live:
+    get:
+      operationId: getOwnLiveSocket
+      summary: The owner's live view of their own igloos (WebSocket).
+      description: |
+        The igloo page's live figures (spec §19.5): the same protocol as
+        `/api/admin/live`, for any signed-in person, scoped to the igloos
+        they own. The snapshot and deltas carry only their igloos, with no
+        host header, node or address. Topics are `igloos` and `events`
+        (site status and job logs arrive with sites and jobs). Needs the
+        session cookie and an `Origin` naming this server. Counts against
+        the same 10 per person and 100 in all; closes with 1008 when the
+        session ends.
+      tags: [igloos]
+      responses:
+        "101":
+          description: Switched to the WebSocket protocol.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
           $ref: "#/components/responses/Error"
   /api/admin/live:
     get:

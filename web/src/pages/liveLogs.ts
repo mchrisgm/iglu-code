@@ -53,10 +53,11 @@ export type LogFilters = { level: string; q: string }
 
 /** The lines shown: at least the chosen level, and containing the search text in any case. */
 export function visibleLines(buffer: Buffered[], sources: LogSource[], f: LogFilters): Buffered[] {
-  const min = rank(f.level)
-  const q = f.q.trim().toLowerCase()
-  return buffer.filter((l) => sources.includes(l.source) && rank(l.level) >= min && (!q || l.msg.toLowerCase().includes(q)))
+  return buffer.filter((l) => sources.includes(l.source) && shows(l, f))
 }
+
+/** Whether a line is at least the chosen level and contains the search text in any case. */
+export const shows = (l: LogLine, f: LogFilters) => rank(l.level) >= rank(f.level) && (!f.q.trim() || l.msg.toLowerCase().includes(f.q.trim().toLowerCase()))
 
 /** Splits text around each match of q, any case, so the matches can be marked. */
 export function highlight(text: string, q: string): { text: string; match: boolean }[] {
@@ -81,4 +82,11 @@ export const toJSONLines = (lines: Buffered[]) => lines.map((l) => JSON.stringif
 export function jumpTime(value: string): string | undefined {
   const t = new Date(value)
   return value && !Number.isNaN(t.getTime()) ? t.toISOString() : undefined
+}
+
+/** Splits streamed JSON lines: the whole lines read so far, and the unfinished rest. */
+export function splitLines(text: string): [LogLine[], string] {
+  const parts = text.split('\n')
+  const rest = parts.pop() ?? ''
+  return [parts.filter((p) => p.trim() !== '').map((p) => JSON.parse(p) as LogLine), rest]
 }

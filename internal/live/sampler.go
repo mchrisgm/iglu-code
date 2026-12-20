@@ -42,11 +42,13 @@ type Sources struct {
 }
 
 // Reach is whose igloos a console may see: everyone, or the people in some
-// cost centres or groups (group ids, descendants already included).
+// cost centres or groups (group ids, descendants already included), or only
+// one owner's own (spec §19.5, the owners' live view).
 type Reach struct {
 	Everywhere  bool
 	CostCentres []string
 	Groups      []string
+	Owner       string
 }
 
 type counters struct {
@@ -220,6 +222,9 @@ func (s *Sampler) For(ctx context.Context, reach Reach) (Snapshot, error) {
 	snap, err := s.Fresh(ctx)
 	if err != nil || reach.Everywhere {
 		return snap, err
+	}
+	if reach.Owner != "" {
+		return snap.Own(reach.Owner), nil
 	}
 	if len(reach.CostCentres)+len(reach.Groups) == 0 {
 		return snap.Only(func(string) bool { return false }), nil

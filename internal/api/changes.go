@@ -162,6 +162,7 @@ var ungoverned = map[string]string{
 	"SendIglooMessage":    "a notice to an igloo's owner; it changes no setting or access",
 	"SetStatusOverride":   "what the status page shows; it changes no setting or access",
 	"ClearStatusOverride": "what the status page shows; it changes no setting or access",
+	"StreamWorkspaceLogs": "reads an igloo's logs; each session is audited with its reason and changes nothing",
 
 	"ApproveChangeRequest":  "the approval itself",
 	"RejectChangeRequest":   "the approval itself",

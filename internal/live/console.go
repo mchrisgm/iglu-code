@@ -40,12 +40,20 @@ var topics = []string{"igloos", "host", "events", "logs:platform", "logs:audit",
 // DefaultTopics are what a console gets before it asks for any.
 var DefaultTopics = []string{"igloos", "host", "events"}
 
+// OwnerTopics are an owner's live view's topics, and its default: their
+// igloos' stats and events. Site status and job logs arrive with sites and
+// jobs.
+var OwnerTopics = []string{"igloos", "events"}
+
 // ParseTopics checks a console's topics.
-func ParseTopics(asked []string) ([]string, error) {
+func ParseTopics(asked []string) ([]string, error) { return ParseTopicsIn(topics, asked) }
+
+// ParseTopicsIn checks topics against those allowed.
+func ParseTopicsIn(allowed, asked []string) ([]string, error) {
 	out := make([]string, 0, len(asked))
 	for _, t := range asked {
-		if !slices.Contains(topics, t) {
-			return nil, fmt.Errorf("unknown or unavailable topic %q; topics are %s", t, strings.Join(topics, ", "))
+		if !slices.Contains(allowed, t) {
+			return nil, fmt.Errorf("unknown or unavailable topic %q; topics are %s", t, strings.Join(allowed, ", "))
 		}
 		if !slices.Contains(out, t) {
 			out = append(out, t)
