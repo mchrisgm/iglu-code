@@ -11,6 +11,76 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const applyConfigImport = `-- name: ApplyConfigImport :exec
+UPDATE config_imports SET status = 'applied', change_request_id = $1, mapping_json = $2
+WHERE id = $3
+`
+
+type ApplyConfigImportParams struct {
+	ChangeRequestID pgtype.UUID
+	MappingJson     []byte
+	ID              pgtype.UUID
+}
+
+func (q *Queries) ApplyConfigImport(ctx context.Context, arg ApplyConfigImportParams) error {
+	_, err := q.db.Exec(ctx, applyConfigImport, arg.ChangeRequestID, arg.MappingJson, arg.ID)
+	return err
+}
+
+const configBackups = `-- name: ConfigBackups :many
+SELECT id, sha256, path, created_at FROM config_exports WHERE path <> '' ORDER BY created_at DESC LIMIT 200
+`
+
+type ConfigBackupsRow struct {
+	ID        pgtype.UUID
+	Sha256    string
+	Path      string
+	CreatedAt pgtype.Timestamptz
+}
+
+// The scheduled backups made, newest first.
+func (q *Queries) ConfigBackups(ctx context.Context) ([]ConfigBackupsRow, error) {
+	rows, err := q.db.Query(ctx, configBackups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ConfigBackupsRow
+	for rows.Next() {
+		var i ConfigBackupsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Sha256,
+			&i.Path,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const configImport = `-- name: ConfigImport :one
+SELECT id, bundle, status FROM config_imports WHERE id = $1
+`
+
+type ConfigImportRow struct {
+	ID     pgtype.UUID
+	Bundle []byte
+	Status string
+}
+
+func (q *Queries) ConfigImport(ctx context.Context, id pgtype.UUID) (ConfigImportRow, error) {
+	row := q.db.QueryRow(ctx, configImport, id)
+	var i ConfigImportRow
+	err := row.Scan(&i.ID, &i.Bundle, &i.Status)
+	return i, err
+}
+
 const currentSigningKey = `-- name: CurrentSigningKey :one
 SELECT id, public_key, private_key_sealed, created_at, retired_at FROM config_signing_keys WHERE retired_at IS NULL
 `
@@ -26,6 +96,23 @@ func (q *Queries) CurrentSigningKey(ctx context.Context) (ConfigSigningKey, erro
 		&i.RetiredAt,
 	)
 	return i, err
+}
+
+const deleteIglooDefinition = `-- name: DeleteIglooDefinition :execrows
+DELETE FROM igloo_definitions WHERE id = $1 AND owner_id = $2
+`
+
+type DeleteIglooDefinitionParams struct {
+	ID      pgtype.UUID
+	OwnerID pgtype.UUID
+}
+
+func (q *Queries) DeleteIglooDefinition(ctx context.Context, arg DeleteIglooDefinitionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteIglooDefinition, arg.ID, arg.OwnerID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const iglooConfigurations = `-- name: IglooConfigurations :many
@@ -74,6 +161,64 @@ func (q *Queries) IglooConfigurations(ctx context.Context, ownerID pgtype.UUID) 
 	return items, nil
 }
 
+const iglooDefinition = `-- name: IglooDefinition :one
+SELECT id, owner_id, name, description, template_id, settings_json, created_by, created_at FROM igloo_definitions WHERE id = $1 AND owner_id = $2
+`
+
+type IglooDefinitionParams struct {
+	ID      pgtype.UUID
+	OwnerID pgtype.UUID
+}
+
+func (q *Queries) IglooDefinition(ctx context.Context, arg IglooDefinitionParams) (IglooDefinition, error) {
+	row := q.db.QueryRow(ctx, iglooDefinition, arg.ID, arg.OwnerID)
+	var i IglooDefinition
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Name,
+		&i.Description,
+		&i.TemplateID,
+		&i.SettingsJson,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const iglooDefinitionsOf = `-- name: IglooDefinitionsOf :many
+SELECT id, owner_id, name, description, template_id, settings_json, created_by, created_at FROM igloo_definitions WHERE owner_id = $1 ORDER BY name
+`
+
+func (q *Queries) IglooDefinitionsOf(ctx context.Context, ownerID pgtype.UUID) ([]IglooDefinition, error) {
+	rows, err := q.db.Query(ctx, iglooDefinitionsOf, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IglooDefinition
+	for rows.Next() {
+		var i IglooDefinition
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.Name,
+			&i.Description,
+			&i.TemplateID,
+			&i.SettingsJson,
+			&i.CreatedBy,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertConfigExport = `-- name: InsertConfigExport :exec
 INSERT INTO config_exports (selection_json, scope_json, sha256, created_by, path)
 VALUES ($1, $2, $3, $4, $5)
@@ -98,6 +243,31 @@ func (q *Queries) InsertConfigExport(ctx context.Context, arg InsertConfigExport
 	return err
 }
 
+const insertConfigImport = `-- name: InsertConfigImport :one
+INSERT INTO config_imports (bundle, manifest_json, diff_json, created_by)
+VALUES ($1, $2, $3, $4)
+RETURNING id
+`
+
+type InsertConfigImportParams struct {
+	Bundle       []byte
+	ManifestJson []byte
+	DiffJson     []byte
+	CreatedBy    pgtype.UUID
+}
+
+func (q *Queries) InsertConfigImport(ctx context.Context, arg InsertConfigImportParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, insertConfigImport,
+		arg.Bundle,
+		arg.ManifestJson,
+		arg.DiffJson,
+		arg.CreatedBy,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertSigningKey = `-- name: InsertSigningKey :exec
 INSERT INTO config_signing_keys (id, public_key, private_key_sealed) VALUES ($1, $2, $3)
 ON CONFLICT DO NOTHING
@@ -114,6 +284,41 @@ type InsertSigningKeyParams struct {
 func (q *Queries) InsertSigningKey(ctx context.Context, arg InsertSigningKeyParams) error {
 	_, err := q.db.Exec(ctx, insertSigningKey, arg.ID, arg.PublicKey, arg.PrivateKeySealed)
 	return err
+}
+
+const knownExternalGroups = `-- name: KnownExternalGroups :many
+SELECT provider, group_id AS ref FROM external_groups
+UNION
+SELECT provider, group_ref FROM group_external_links
+UNION
+SELECT 'microsoft', principal_id FROM role_assignments WHERE principal_type = 'entra_group'
+`
+
+type KnownExternalGroupsRow struct {
+	Provider string
+	Ref      string
+}
+
+// Entra groups and GitHub teams Iglu has seen: held by someone who signed
+// in, already linked to a group, or already given a role.
+func (q *Queries) KnownExternalGroups(ctx context.Context) ([]KnownExternalGroupsRow, error) {
+	rows, err := q.db.Query(ctx, knownExternalGroups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []KnownExternalGroupsRow
+	for rows.Next() {
+		var i KnownExternalGroupsRow
+		if err := rows.Scan(&i.Provider, &i.Ref); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const presetConfigurations = `-- name: PresetConfigurations :many
@@ -155,6 +360,76 @@ func (q *Queries) PresetConfigurations(ctx context.Context, ownerID pgtype.UUID)
 		return nil, err
 	}
 	return items, nil
+}
+
+const proposeConfigImport = `-- name: ProposeConfigImport :exec
+UPDATE config_imports SET status = 'proposed', change_request_id = $1, mapping_json = $2
+WHERE id = $3 AND status <> 'applied'
+`
+
+type ProposeConfigImportParams struct {
+	ChangeRequestID pgtype.UUID
+	MappingJson     []byte
+	ID              pgtype.UUID
+}
+
+// The import waits as a change request; a rejected or withdrawn one reads
+// its request's status.
+func (q *Queries) ProposeConfigImport(ctx context.Context, arg ProposeConfigImportParams) error {
+	_, err := q.db.Exec(ctx, proposeConfigImport, arg.ChangeRequestID, arg.MappingJson, arg.ID)
+	return err
+}
+
+const saveIglooDefinition = `-- name: SaveIglooDefinition :one
+INSERT INTO igloo_definitions (owner_id, name, description, template_id, settings_json, created_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (owner_id, name) DO UPDATE SET description = excluded.description, template_id = excluded.template_id,
+    settings_json = excluded.settings_json, created_by = excluded.created_by, created_at = now()
+RETURNING id, owner_id, name, description, template_id, settings_json, created_by, created_at
+`
+
+type SaveIglooDefinitionParams struct {
+	OwnerID      pgtype.UUID
+	Name         string
+	Description  string
+	TemplateID   string
+	SettingsJson []byte
+	CreatedBy    pgtype.UUID
+}
+
+func (q *Queries) SaveIglooDefinition(ctx context.Context, arg SaveIglooDefinitionParams) (IglooDefinition, error) {
+	row := q.db.QueryRow(ctx, saveIglooDefinition,
+		arg.OwnerID,
+		arg.Name,
+		arg.Description,
+		arg.TemplateID,
+		arg.SettingsJson,
+		arg.CreatedBy,
+	)
+	var i IglooDefinition
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Name,
+		&i.Description,
+		&i.TemplateID,
+		&i.SettingsJson,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const signingKeyKnown = `-- name: SigningKeyKnown :one
+SELECT EXISTS (SELECT 1 FROM config_signing_keys WHERE id = $1)
+`
+
+// Whether a bundle's key is one of Iglu's own, in use or retired.
+func (q *Queries) SigningKeyKnown(ctx context.Context, id string) (bool, error) {
+	row := q.db.QueryRow(ctx, signingKeyKnown, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const templateMetadata = `-- name: TemplateMetadata :many

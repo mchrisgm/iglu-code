@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
 )
@@ -153,5 +154,58 @@ func TestTheRuntimeReportNeedsIgloosReadAll(t *testing.T) {
 	if len(got.ByGroup) != 1 || got.ByGroup[0].GroupName != "Quant" || got.ByGroup[0].Igloos != 1 ||
 		len(got.AtRisk) != 1 || got.AtRisk[0].IglooName != "dave-one" || got.AtRisk[0].Status != RuntimeStatusBlocked || got.AtRisk[0].BlockedAt == nil {
 		t.Errorf("report %+v", got)
+	}
+}
+
+func TestPublishingAPatchStartsARolloutThatAdminsPauseAndResume(t *testing.T) {
+	s, pool := authServer(t)
+	s.runtimes = runtimes.New(pool)
+	carol := signIn(t, s, "microsoft", "carol") // admin: settings.manage
+	erin := signIn(t, s, "microsoft", "erin")   // auditor: reads, changes none
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO runtimes (lang, version, sha256, published_at, scan_json, scanned_at) VALUES
+			('python', '3.12.7', repeat('a', 64), now(), NULL, NULL),
+			('python', '3.12.8', repeat('a', 64), NULL, '{"scanner":"trivy","counts":{},"fixable":{},"top":[]}', now())`); err != nil {
+		t.Fatal(err)
+	}
+	const path = "/api/admin/runtimes/rollouts"
+	if rec := send(s, http.MethodPut, "/api/admin/runtimes/python/3.12.8/status", `{"status":"current"}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("publish = %d %s", rec.Code, rec.Body)
+	}
+	list := decode[ListRuntimeRollouts200JSONResponse](t, send(s, http.MethodGet, path, "", erin)).Rollouts
+	if len(list) != 1 || list[0].Version != "3.12.8" || list[0].Stage != 5 || list[0].NextStageAt == nil || !list[0].NextStageAt.Equal(list[0].StageAt.Add(24*time.Hour)) {
+		t.Fatalf("an auditor lists %+v", list)
+	}
+	for _, c := range []struct {
+		what, op, body string
+		who            *http.Cookie
+		status         int
+		code           string
+	}{
+		{"an auditor pauses", "pause", `{}`, erin, http.StatusForbidden, "forbidden"},
+		{"resume a running one", "resume", ``, carol, http.StatusConflict, "not_paused"},
+		{"pause", "pause", `{"reason":"Kernels crash"}`, carol, http.StatusOK, ""},
+		{"pause again", "pause", `{}`, carol, http.StatusConflict, "not_running"},
+		{"resume", "resume", ``, carol, http.StatusOK, ""},
+		{"a missing rollout", "pause", `{}`, carol, http.StatusNotFound, "not_found"},
+	} {
+		p := path + "/python/3.12.8/" + c.op
+		if c.what == "a missing rollout" {
+			p = path + "/python/3.11.1/pause"
+		}
+		rec := send(s, http.MethodPost, p, c.body, c.who)
+		if rec.Code != c.status || (c.code != "" && decode[Error](t, rec).Error != c.code) {
+			t.Errorf("%s = %d %s", c.what, rec.Code, rec.Body)
+		}
+		if c.what == "pause" && decode[RuntimeRollout](t, rec).PausedReason != "Kernels crash" {
+			t.Errorf("pause answered %s", rec.Body)
+		}
+	}
+	var actions string
+	if err := pool.QueryRow(t.Context(), `SELECT string_agg(action, ',' ORDER BY id) FROM audit_events WHERE target_type = 'runtime'`).Scan(&actions); err != nil {
+		t.Fatal(err)
+	}
+	if actions != "runtime.publish,runtime.rollout.start,runtime.rollout.pause,runtime.rollout.resume" {
+		t.Errorf("audit %s", actions)
 	}
 }

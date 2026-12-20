@@ -2277,6 +2277,38 @@ Configuration signing key. The name of the Key Vault secret holding Iglu's Ed255
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `configio.backup_path`
+
+Nightly backup folder. The absolute path of the folder, on encrypted storage, where Iglu writes a signed bundle of all its configuration once a day. Leave empty for no scheduled backups.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Scheduled backups |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `configio.backup_retention_days`
+
+Keep nightly backups for. How many days Iglu keeps its nightly configuration backups before deleting them from the backup folder.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `90` |
+| Subcategory | Scheduled backups |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Cluster, backup & DR
 
 ### `cluster.pve_url`
@@ -2467,6 +2499,22 @@ Grace period for blocked language versions. How many days igloos may keep a bloc
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `runtimes.rollout_stage_hours`
+
+Hours between patch rollout stages. A newly published patch goes to 5% of the igloos on its release line, then 25%, then all of them. Each stage waits this long, and a rollout pauses if more than 2% of the igloos it updated failed.
+
+| | |
+|---|---|
+| Type | int, min 1, max 720, in hours |
+| Default | `24` |
+| Subcategory | Runtimes |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `runtimes.download_hosts`
 
 Where runtimes are downloaded from. The only hosts an import, or a check for updates, may download from, redirects included, over HTTPS. Add the firm's Artifactory here to import from it instead.
@@ -2477,6 +2525,23 @@ Where runtimes are downloaded from. The only hosts an import, or a check for upd
 | Default | `["github.com","objects.githubusercontent.com","release-assets.githubusercontent.com","nodejs.org","go.dev","dl.google.com","api.adoptium.net","cdn.posit.co","builds.dotnet.microsoft.com","dotnetcli.azureedge.net","static.rust-lang.org","registry.npmjs.org","files.pythonhosted.org","raw.githubusercontent.com","peps.python.org"]` |
 | Subcategory | Runtimes |
 | Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `runtimes.index_mirrors`
+
+Artifactory mirrors of runtime sources. Send update checks and imports for an upstream host through the firm's Artifactory instead: each entry names the upstream host and the HTTPS address of the remote repository that mirrors it, such as https://artifactory.example.com/artifactory/nodejs-dist. The upstream path is added to that address. The Artifactory host must also be in runtimes.download_hosts.
+
+| | |
+|---|---|
+| Type | list of object: upstream (domain); url (string) |
+| Default | `[]` |
+| Subcategory | Runtimes |
+| Scopes | global |
+| Policy merge | rules |
 | Control | hard |
 | Restart needed | none |
 | Needs a second approver | yes |

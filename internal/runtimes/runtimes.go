@@ -90,6 +90,8 @@ var Statuses = []string{"current", "supported", "deprecated", "blocked"}
 type Change struct {
 	Was       string
 	Published bool
+	// Rollout says publishing started the staged rollout of a patch.
+	Rollout bool
 }
 
 // SetStatus marks a version. Marking an unpublished version current or
@@ -113,7 +115,37 @@ func (s *Service) SetStatus(ctx context.Context, lang, version, status, by strin
 	if err != nil {
 		return Change{}, fmt.Errorf("runtimes: set status: %w", err)
 	}
-	return Change{Was: row.Was, Published: !row.WasPublished && (status == "current" || status == "supported")}, nil
+	change := Change{Was: row.Was, Published: !row.WasPublished && (status == "current" || status == "supported")}
+	if change.Published {
+		change.Rollout, err = s.startRollout(ctx, lang, version)
+	}
+	return change, err
+}
+
+// startRollout starts the staged rollout of a newly published version when
+// it is a newer patch of a release line that has a published older patch,
+// which igloos may be using (spec §12.22). Older rollouts on the line end.
+func (s *Service) startRollout(ctx context.Context, lang, version string) (bool, error) {
+	all, err := s.List(ctx)
+	if err != nil {
+		return false, err
+	}
+	var older []string
+	var any bool
+	for _, r := range all {
+		if r.Lang == lang && Line(r.Version) == Line(version) && Compare(r.Version, version) < 0 {
+			older = append(older, r.Version)
+			any = any || r.PublishedAt.Valid
+		}
+	}
+	if !any {
+		return false, nil
+	}
+	err = store.New(s.pool).StartRuntimeRollout(ctx, store.StartRuntimeRolloutParams{Lang: lang, Version: version, Older: older})
+	if err != nil {
+		return false, fmt.Errorf("runtimes: start rollout: %w", err)
+	}
+	return true, nil
 }
 
 // Compare orders versions by their dot-separated parts, numbers as numbers

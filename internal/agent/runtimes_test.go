@@ -145,7 +145,7 @@ mkdir -p "$p/bin" && printf '#!/bin/sh\n' > "$p/bin/rustc" && echo "$@" > "$p/ar
 	}
 	profile, _ := os.ReadFile(rt.Profile)
 	for _, want := range []string{"export MISE_DATA_DIR=/opt/iglu/mise", "export MISE_AUTO_INSTALL=0", "export DOTNET_ROOT=" + rt.Root + "/dotnet/10.0.405", "export R_PROFILE=/usr/lib/R/etc/Rprofile.site",
-		`PATH="` + rt.Root + "/dotnet/10.0.405:" + rt.Root + "/r/4.6.2/bin:/opt/iglu/mise/shims:$PATH\""} {
+		`PATH="` + rt.Root + "/.wrappers:" + rt.Root + "/dotnet/10.0.405:" + rt.Root + "/r/4.6.2/bin:/opt/iglu/mise/shims:$PATH\""} {
 		if !strings.Contains(string(profile), want) {
 			t.Errorf("profile lacks %q:\n%s", want, profile)
 		}
@@ -257,5 +257,75 @@ func TestAVersionWhoseKernelPackageCannotBeAddedHasNoKernel(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(rt.Kernels, "python-3.12.8")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a kernel was registered without its package: %v", err)
+	}
+}
+
+func TestRAndDotnetRunTheVersionTheRepositorySelected(t *testing.T) {
+	if _, err := exec.LookPath("tar"); err != nil {
+		t.Skip("needs tar")
+	}
+	store := map[string][]byte{}
+	add := func(b []byte) string { s := sum(b); store[s] = b; return s }
+	r462 := add(tarball(t, map[string]string{"4.6.2/bin/R": "#!/bin/sh\necho R 4.6.2 \"$@\"\n", "4.6.2/bin/Rscript": "#!/bin/sh\necho Rscript 4.6.2\n"}))
+	r441 := add(tarball(t, map[string]string{"4.4.1/bin/R": "#!/bin/sh\necho R 4.4.1 \"$@\"\n", "4.4.1/bin/Rscript": "#!/bin/sh\necho Rscript 4.4.1\n"}))
+	net := add(tarball(t, map[string]string{"dotnet": "#!/bin/sh\necho dotnet \"$DOTNET_ROOT\"\n"}))
+	root := t.TempDir()
+	rt := Runtimes{
+		Root: filepath.Join(root, "runtimes"), MiseConfig: filepath.Join(root, "mise.toml"), Profile: filepath.Join(root, "profile"),
+		Kernels: filepath.Join(root, "kernels"), Pins: filepath.Join(root, "pins"), WorkDir: filepath.Join(root, "work"),
+		Fetch: func(_ context.Context, s string) (io.ReadCloser, error) {
+			return io.NopCloser(bytes.NewReader(store[s])), nil
+		},
+		Run: func(ctx context.Context, dir string, argv []string, _ ...string) ([]byte, error) {
+			if argv[0] != "tar" {
+				return nil, nil // mise, and the kernel packages
+			}
+			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // tar in a test folder
+			cmd.Dir = dir
+			return cmd.CombinedOutput()
+		},
+	}
+	req := agentapi.RuntimesRequest{
+		Runtimes: []agentapi.Runtime{rtm("r", "4.6.2", r462), rtm("r", "4.4.1", r441), rtm("dotnet", "10.0.405", net)},
+		Defaults: map[string]string{"r": "4.6.2"},
+		Selected: []agentapi.Override{{Dir: "app", Lang: "r", Version: "4.4.1", Pinned: "4.2.0"}, {Dir: "app", Lang: "dotnet", Version: "10.0.405"}},
+	}
+	if _, err := rt.apply(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"work/app/src", "work/other"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(dir, program string, args ...string) (string, string) {
+		t.Helper()
+		cmd := exec.Command(filepath.Join(rt.Root, ".wrappers", program), args...) //nolint:gosec // a test wrapper
+		cmd.Dir = filepath.Join(root, dir)
+		cmd.Env = []string{"PWD=" + cmd.Dir, "PATH=/usr/bin:/bin"}
+		var out, errOut bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &out, &errOut
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("%s in %s: %v %s", program, dir, err, errOut.String())
+		}
+		return strings.TrimSpace(out.String()), strings.TrimSpace(errOut.String())
+	}
+	if out, warn := run("work/app/src", "R", "--version"); out != "R 4.4.1 --version" || warn != "Iglu: app pins r 4.2.0, which your firm's policy does not allow; 4.4.1 is used." {
+		t.Errorf("R in the repository: %q, %q", out, warn)
+	}
+	if out, warn := run("work/other", "Rscript"); out != "Rscript 4.6.2" || warn != "" {
+		t.Errorf("Rscript elsewhere: %q, %q", out, warn)
+	}
+	if out, _ := run("work/app", "dotnet"); out != "dotnet "+rt.Root+"/dotnet/10.0.405" {
+		t.Errorf("dotnet in the repository: %q", out)
+	}
+	bad := req
+	bad.Selected = []agentapi.Override{{Dir: "../etc", Lang: "r", Version: "4.4.1"}}
+	if _, err := rt.apply(context.Background(), bad); !errors.As(err, new(badRequest)) {
+		t.Errorf("a folder outside the work folder: %v", err)
+	}
+	bad.Selected = []agentapi.Override{{Dir: "app", Lang: "python", Version: "4.4.1"}}
+	if _, err := rt.apply(context.Background(), bad); !errors.As(err, new(badRequest)) {
+		t.Errorf("a language mise switches: %v", err)
 	}
 }

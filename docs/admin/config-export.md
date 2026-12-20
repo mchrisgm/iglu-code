@@ -121,3 +121,143 @@ Anyone can export their own: **Export settings** on an igloo's page
 (`GET /api/igloos/{id}/export-settings`) gives that igloo's file, and
 **Export my configuration** on Profile (`GET /api/me/export`) a signed bundle
 of their igloos and presets, its manifest naming them as `owner`.
+
+## The admin page
+
+Admin → Settings → **Configuration export & import** has both halves. Holders
+of `config.export` pick "Everything", or settings and object types, a format,
+and whether groups carry their hand-added members, then download the bundle.
+Holders of `config.import` upload a bundle and see its signature, problems,
+warnings and what it would create, update or delete (unchanged objects are
+hidden unless asked for). They fill in each reference Iglu cannot find (or
+leave it out), any redacted settings, the conflict strategy and mirror mode,
+untick objects to leave out, and propose the import; the change request page
+opens, as for any change needing a second admin.
+
+## Import: the dry run
+
+`POST /api/admin/import/validate` takes a bundle (a zip of at most 64 MB, sent
+as `application/zip`) and changes no configuration. It needs `config.import`,
+which only a global admin holds. It reports:
+
+- **The signature.** `trusted` when one of this Iglu's own keys signed it, in
+  use or retired; `foreign` when another key did; `unsigned` when there is no
+  signature or it does not match the manifest. The last two come with a
+  warning, and the import asks for an extra confirmation.
+- **Problems**, which stop the import: a bundle that cannot be read or whose
+  files do not match their checksums, a schema version this Iglu does not
+  read, a file outside the known folders or with fields Iglu does not know, a
+  file of a kind the manifest does not list, a setting or permission this Iglu
+  does not have, or an object naming another (a policy, group, role, egress
+  set, profile, CA bundle, secret or template) that is neither in the bundle
+  nor here.
+- **Mappings**: people (by UPN), Entra groups and GitHub teams this Iglu cannot
+  find, with the files that name them. The import asks for a replacement for
+  each. An Entra group or GitHub team counts as found once someone holding it
+  has signed in, or a group already links it.
+- **Objects**: each file against this Iglu's configuration now, as `create`,
+  `update` or `unchanged`. A policy's version number and history do not count
+  as a change. Objects here but not in the bundle are listed as `delete`;
+  only mirror mode applies those, and never for settings, templates, igloo
+  configurations or presets, nor for a scoped or personal bundle, which holds
+  only part of each kind.
+- **Redacted**: sensitive settings the bundle could not carry, to fill in.
+
+A bundle that can be read is kept in `config_imports` with these findings;
+its `id` names it for the import. Each dry run is audited as
+`config.import_validate`.
+
+## Import
+
+`POST /api/admin/import` names the kept bundle and says:
+
+- **Which objects** to apply (`objects`, by path without extension); left
+  out, every object to create or update.
+- **The conflict strategy** for objects Iglu has already: `skip` leaves them,
+  `overwrite` replaces them (with their links, policies, members and role
+  assignments), and `keep_both` imports the bundle's object beside Iglu's as
+  "<name> (imported)", with the bundle's references to it following the copy.
+- **Mirror mode** (`mirror`, off unless asked for) also deletes the objects
+  the dry run listed as `delete`.
+- **A replacement for every mapping**: a person who has signed in, by UPN; a
+  group's id; or empty to leave the reference out. A group left with no
+  owner is owned by the person importing.
+- **Values for redacted settings**; one left out keeps its value here.
+- **`accept_untrusted`**, the extra confirmation a `foreign` or `unsigned`
+  bundle needs.
+
+The import is always one change request for a second person, even with
+`REQUIRE_FOUR_EYES=false`; only bootstrap mode applies it at once. Proposing
+tries it and undoes it, so a refusal comes back straight away and names the
+file. On approval Iglu checks the bundle again against its configuration as
+it is then and applies every object in one transaction, through the same
+routes an admin uses, so each step is checked, audited and versioned as if
+made by hand. Built-in policies and roles are passed over; a built-in group
+only takes its policies. Each import is audited as `config.import`, with the
+summary of what it did and the mapping choices.
+
+Catalogue entries (egress sets, package registries and profiles, CA bundles
+and the secrets catalogue) keep their ids; a copy kept beside Iglu's gets
+`-imported` on its id and " (imported)" on its name, and a registry or
+profile in the same bundle points at the copy. An egress set whose owner is
+left out is owned by the person importing.
+
+Templates are built images, so an import only sets the status of each
+version this Iglu has built; a version built only elsewhere is passed over,
+and the dry run warns about it. An access review is a record once created:
+an import creates the definitions Iglu lacks and passes over those it has.
+Mirror mode never deletes settings, templates, access reviews, igloos or
+presets.
+
+An igloo configuration is never built by an import, and an igloo Iglu has
+is never touched. Each one becomes a **saved definition** for its owner (one
+whose owner the mapping left out is passed over); `keep_both` saves it as
+"<name>-imported". Presets are saved for their owners, replacing one of the
+same name (`keep_both`: "<name> (imported)"); an owner's limit of five still
+holds.
+
+## Saved definitions
+
+A saved definition is an igloo that has not been built. Its owner sees it
+in `GET /api/me/igloo-definitions` and either provisions it
+(`POST /api/me/igloo-definitions/{id}/provision`) or deletes it. Provisioning
+sends it through the ordinary new-igloo route as its owner, so it is checked
+against their entitlements, templates and limits at that moment, and
+answered as that route answers; the definition goes once the igloo is
+queued. A definition named like one of the owner's igloos cannot be
+provisioned until that igloo is renamed or deleted.
+
+The Dashboard lists a person's saved definitions under its igloos, each with
+**Provision** and **Delete**; Profile → Your configuration has **Import an
+igloo file**.
+
+Anyone can turn an exported igloo file into a saved definition of their own
+with `POST /api/igloos/import-settings` (the YAML or JSON file as the body,
+`Content-Type: application/yaml`), whoever the file names as owner.
+Redacted values are left out, and a file with fields Iglu does not know is
+refused.
+
+## Nightly backups
+
+Set **Nightly backup folder** (`configio.backup_path`) to an absolute path on
+encrypted storage, and Iglu writes a signed bundle of everything (all
+settings, every object type, every policy version and hand-added group
+members) there once a day, named `iglu-config-YYYYMMDD-HHMMSS.zip`. The
+folder is made with mode 0700 and each file with 0600; a file is written
+beside its final name and renamed, so a backup is never half written. Each
+backup is recorded like an export, by "Iglu (nightly backup)", without an
+audit event (it changes nothing), and the server logs `config.backup`.
+
+After each backup Iglu deletes its own backups in the folder older than
+**Keep nightly backups for** (`configio.backup_retention_days`, 90 days by
+default). It only deletes regular files with that name pattern; anything else
+in the folder is left alone. The server checks every 15 minutes and backs up
+when the last backup is a day old, so a restart never skips or doubles a day,
+and a change of folder applies without a restart.
+
+`GET /api/admin/config-backups` (with `config.export`) answers with the
+folder, the retention and the last backups, each saying whether its file is
+still there; the configuration page shows the same under **Nightly backups**.
+To restore, import a backup bundle as any other (see Import above). The
+encryption of the storage is the deployment's: Iglu does not encrypt the file
+beyond signing it.

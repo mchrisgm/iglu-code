@@ -5059,6 +5059,189 @@ Slice 8d4. Slices 8a to 8d3 used `GET /api/admin/config/export` and
   `personal`), SHA-256 and who. A single object's file is audited only;
   it is not a bundle. `path` is for the nightly backup (8h).
 
+## D-221: The import's dry run (§13.4)
+
+Slice 8e.
+
+- **The diff is against a fresh export.** Iglu exports its own configuration
+  with the bundle's selection and compares file by file, as plain values, so
+  YAML against JSON, key order and number types do not count. Both sides come
+  from the same code, so the comparison cannot drift from what export writes.
+  A policy's `version` and `versions` are left out: they number this Iglu's
+  history, not the policy.
+- **The bundle is kept** in `config_imports.bundle` (a column beyond §27's
+  list), so the import names a validation by id and its change request
+  stores a small JSON body rather than a zip of up to 64 MB.
+- **Uploads are `application/zip`.** The guard's JSON-only rule exists so a
+  cross-site form cannot post; `application/zip` is not a type a form can
+  send either, so only this operation accepts it. Its body limit is 64 MB
+  (`largeBodies`); unzipped, `Read` keeps its 256 MB cap.
+- **Signature status.** `trusted` means a key in `config_signing_keys`,
+  current or retired; any other valid signature is `foreign`. The import's
+  extra confirmation for both untrusted kinds comes with 8f.
+- **What counts as found.** People by UPN as export writes them. An Entra
+  group or GitHub team is found once Iglu has seen it, in `external_groups`,
+  an existing link or an existing role assignment, since Iglu cannot list a
+  tenant's groups. Key Vault
+  names are kept as they are, and checked when they are used.
+- **Deletes.** Mirror mode never deletes settings (they always have a
+  value), templates (built images), igloo configurations or presets (they
+  carry disks; §13.4 says imports never touch them). A scoped or personal
+  bundle lists no deletes, since it holds only part of each kind.
+- **The dry run is ungoverned and needs no step-up**, like export: it keeps
+  the upload and changes no configuration.
+- A bundle that cannot be read, or has another schema version, is not kept:
+  it cannot be imported.
+
+## D-222: Applying an import (§13.4)
+
+Slice 8f1: settings, policies, roles, groups and role assignments. The
+catalogues, templates and access reviews follow in 8f2, igloo
+configurations and presets in 8f3; until then an import that would apply
+them is refused, naming the file.
+
+- **Through Iglu's own routes.** `POST /api/admin/import` is a governed
+  operation (kind `config_import`). Its handler sends each object's
+  requests through the same routes an admin uses (`s.run`), as the person
+  importing, inside the change request's transaction. Every step is
+  validated, permission-checked and audited as if made by hand, and keeps
+  its version (§13.2); nothing in the import path duplicates the services'
+  rules. The versions it keeps name who imported, not the change request:
+  inner steps run before the request exists. `config_imports` links the
+  import to its request.
+- **It runs twice.** Proposing tries it in a transaction that is rolled
+  back, so a refusal comes back at once, naming the file; approving runs it
+  again against Iglu as it is then, with a fresh dry run, so the diff
+  cannot be stale.
+- **Always four-eyes** (§13.4): with `REQUIRE_FOUR_EYES=false` an import
+  still waits for a second person. Bootstrap mode (fewer than two
+  approvers) still applies it at once, as the first-run wizard's "Import a
+  configuration bundle" needs, and puts it in the review queue (D-203).
+- **Strategies.** `skip` leaves objects Iglu has alone. `overwrite`
+  replaces them, including their links, policies, members and assignments.
+  `keep_both` creates the bundle's object beside Iglu's, named
+  "<name> (imported)" (roles "<name>_imported"), and the bundle's own
+  references to it follow the copy; for a role's assignments it adds the
+  missing ones and removes none; a settings category has one value, so it
+  overwrites.
+- **Built-in objects** are the same in every Iglu: built-in policies and
+  roles are passed over, and a built-in group only gets its policies.
+  Mirror mode never deletes them.
+- **Owners left out.** A group whose every owner the mapping leaves out is
+  owned by the person importing, since a group needs an owner.
+- **Untrusted bundles** need `accept_untrusted`; every mapping the dry run
+  listed needs a choice (a person's UPN who has signed in, a group id, or
+  empty to leave the reference out).
+- **Status.** `config_imports.status` is `validated`, `proposed` (with the
+  change request) or `applied`; a rejected or withdrawn import reads its
+  request's status, so the two cannot disagree.
+
+## D-223: Importing catalogues, templates and access reviews (§13.4)
+
+Slice 8f2. The same importer (D-222) sends each object through the admin
+routes, in this order: CA bundles, package registries, package profiles,
+egress sets, the secrets catalogue, then settings, policies, roles, groups
+and assignments (policies name the catalogues), then template statuses and
+access reviews (which name groups). Mirror deletes run the other way round.
+
+- **Catalogue ids are the bundle's.** Entries already have slug ids, so an
+  import creates them under the same id; `keep_both` uses `<id>-imported`
+  and "<name> (imported)", and a registry's CA bundle or a profile's
+  registries in the same bundle follow the copy. An npm scope option that
+  names a registry still names the original (a `shortcut:` comment in the
+  importer): the copy is for side-by-side review, and the admin edits it.
+- **Templates are only statuses.** A template is a built image, not
+  configuration, so an import sets `current`, `deprecated` or `blocked` on
+  the versions Iglu has built and never creates or copies a template; the
+  dry run warns about versions built only elsewhere.
+- **Access reviews are created, never changed.** Iglu has no route to
+  change or delete a campaign (it is the record of a review), so an import
+  creates the definitions Iglu lacks, passes over those it has, and mirror
+  mode leaves them (`access_reviews` joins the kinds it never deletes).
+- **Owners.** An egress set needs an owner: one the mapping left out
+  becomes the person importing, as with groups. A secret's owner is
+  optional and is simply left out.
+- **Two writes escaped the change request's transaction.** The CA bundle
+  catalogue and template statuses wrote through the pool, not
+  `store.Route`, so proposing a CA bundle stored it before approval and a
+  rolled-back import would have kept them. Both now use the request's
+  transaction (D-201), with a test that a proposed bundle is not stored.
+
+## D-224: Saved igloo definitions (§13.4)
+
+Slice 8f3. "Importing an igloo configuration creates it only in the saved
+definition state, and the user or admin then provisions it."
+
+- **A table of its own, not an igloo status.** `igloo_definitions` (migration
+  00108) holds the owner, name, description, template and settings. A new
+  igloo status would have put never-built rows in front of every query the
+  reconcile loop, the counts, capacity and the console run; a definition
+  has no VM, address or agent, so it lives apart and no existing path can
+  mistake it for an igloo.
+- **Provisioning is the ordinary create.** `POST /api/me/igloo-definitions/{id}/provision`
+  replays the definition through `POST /api/igloos` as its owner, so
+  entitlements, allowed templates, limits and naming are checked at that
+  moment, as when it was saved they may differ; its answer is passed on.
+  The definition is deleted once the igloo is queued. An admin provisions
+  for someone by asking them to: Iglu has no route to make an igloo in
+  another person's name, and this slice adds none (#275).
+- **Kept as imported, checked when used**, like presets (§6): an import
+  stores definitions and presets without checking them against the owner's
+  entitlements, since those can change before use. Redacted values are
+  left out; a file's `.iglu.yml` keys win over its settings block, as
+  someone may have edited them.
+- **Owner by mapping.** An import saves each definition and preset for its
+  owner's mapped UPN; one left out is passed over. `keep_both` saves
+  "<name>-imported" (definitions) or "<name> (imported)" (presets).
+  `POST /api/igloos/import-settings` always saves for the caller.
+- **In the transaction.** Saving presets used its own pool transaction, so
+  an import's presets would have survived a rolled-back proposal; it now
+  takes the request's transaction (a savepoint inside it).
+
+## D-225: The configuration export & import page (§13.4)
+
+Slice 8g. Admin → Settings → Configuration export & import shows an Export
+and an Import panel above the category's own settings, each only to holders
+of its permission.
+
+- **The client builds no rules of its own.** Every check stays on the server
+  (the dry run, the strategies, four-eyes); the page only gathers choices,
+  and lists what still stops the proposal (problems, the trust confirmation
+  for a foreign or unsigned bundle, an open mapping, nothing chosen).
+- **Unchanged objects are hidden by default**: a whole-Iglu bundle lists
+  hundreds, and the admin acts on what differs.
+- **Deletes need mirror mode first**: they are listed but cannot be ticked
+  until mirror mode is on, and then are ticked, since turning it on is the
+  intent to delete.
+- **Proposing is the usual governed path**: a 202 opens the change request
+  (client.ts), a 200 in bootstrap mode shows what was applied.
+- An unreadable upload now answers with an `unsigned` signature rather than
+  an empty one, so the schema's required fields always hold.
+
+## D-226: nightly configuration backups (§13.4)
+
+Slice 8h.
+
+- **A worker every 15 minutes, backing up when the last is 23 hours old.** The
+  spec says nightly. Counting from the last recorded backup, not a wall-clock
+  time, means a restart or a missed run catches up at once and never doubles a
+  day. There is no hour setting; the spec asks for none.
+- **The same signed bundle as an export of everything,** in YAML, with all
+  policy versions and hand-added group members, so a backup is restored with the
+  ordinary import and its dry run. Recorded in `config_exports` with its path
+  and no exporter; no audit event, since it changes nothing, and the server
+  logs `config.backup`.
+- **Iglu prunes only what it wrote.** Retention deletes regular files named
+  `iglu-config-YYYYMMDD-HHMMSS.zip` older than `configio.backup_retention_days`
+  (1-3650, default 90), by the time in the name. Other files, folders and
+  links in the folder stay, so a shared folder is safe.
+- **Files readable by Iglu alone.** Folder 0700, files 0600, written aside and
+  renamed. Encryption at rest is the storage's, as the spec's "encrypted
+  storage" says; the folder must be an absolute, clean path.
+- **Read-only API.** `GET /api/admin/config-backups` needs `config.export`.
+  The two settings are changed on the settings page like any other, so their
+  permission, approval and history are the settings route's own.
+
 ## D-301: counters and histograms (§19.2)
 
 - **Counted where it happens, in process-wide collectors** (`internal/metrics/events.go`).
@@ -6187,3 +6370,119 @@ Slice 9e.
   A deleted person or barrier keeps its name in the list with a nil id.
 - Group changes after a barrier exists are refused at the join (D-229); nesting
   and link changes that create overlap show up in the members list.
+
+## D-427: Opt-in minor and major upgrades per igloo (§12.22)
+
+- **Where**: the spec puts the button on "the igloo's Settings", which is the Edit
+  settings dialog; it gains a Languages part listing the default version of each
+  language with its status, and an upgrade button per offer. The upgrade is its own
+  action, not part of saving the settings.
+- **What is offered**: a release line is a version's first two parts. Offers are the
+  newest published, unblocked version of each line newer than the current one that the
+  igloo's `runtimes.allowed` matches, newest first. The same line's patches are left to
+  the patch rollout (20g3).
+- **Running igloos only**: installing needs the agent. The snapshot is an autosave of
+  the live disk (crash-consistent, after the agent flushes), like the forced switch's
+  (D-425), so it does not use one of the owner's named save points and is pruned with
+  the other autosaves.
+- **The old version stays installed**, so a project pinned to it keeps working and
+  going back needs no restore; only the default moves. The upgrade is recorded with
+  source `user`.
+- **Dirty-work check** reuses Finish's (`unsaved_work` with the repositories, and
+  `upgrade_anyway` to go ahead).
+
+## D-428: Staged patch rollouts (§12.22, §15.4)
+
+- **Started by publishing.** A rollout starts when a version is first published and the
+  catalogue has a published older patch of its line (first two parts); otherwise no
+  igloo could be on that line. A newer patch completes the older rollouts of the line,
+  so one rollout per line is active and it covers igloos two patches behind.
+- **Stages as the agent rollout's**: 5%, 25%, 100%, pausing above 2% failures of the
+  igloos reached (§15.4). The spec names no soak time, so `runtimes.rollout_stage_hours`
+  (global, default 24, 1-720) sets it. An igloo's bucket is FNV-32a of its id and the
+  patch, modulo 100, so stages nest and different patches canary on different igloos.
+- **The reconcile loop applies it** to running igloos only (installing needs the
+  agent), reading the owner's `runtimes.auto_patch` from the same entitlements pass
+  and the igloo's clamped `runtimes.allowed`. No save point: a patch installs side by
+  side and only moves the default, and the old patch stays until the next Finish.
+- **Repository pins are left alone** (source `repo`): an exact pin is the
+  repository's choice; the owner's or policy's defaults move.
+- **Rollouts do not complete on a timer.** A rollout at 100% stays active until a newer
+  patch takes over, so an igloo stopped during the stages is patched when it next runs.
+- **Resume retries the failed igloos** and restarts the stage's wait, so a fix to the
+  cause lets the rollout carry on instead of re-pausing on old failures.
+- **Pause and resume are not governed** (change approval): they control a rollout
+  already approved with its publish, and a pause is an emergency brake. Both need
+  `settings.manage`, like publishing, and are audited.
+- **Finish takes the replaced patch out** before stopping, best effort: a failure is
+  logged and the patch stays until the next Finish, so a Finish never fails on it.
+- **Mock**: the mock seeds Python 3.12.8 at stage 25 (once), as replacing the blocked
+  3.12.7, so the page shows a rollout; the mock seeds no igloos, so it updates none.
+
+## D-429: Pins read again at each start, and the terminal warning (§12.22)
+
+- **When pins are read again**: at every start, once the agent answers (after any
+  blocked-version switch), through a new agent route `GET /pins` that reads each folder
+  of the work folder holding a `.git` folder, never through a link. "Installed on
+  demand" then covers a pin changed since the clone at the next start. Watching files
+  for changes while running would need an inotify loop in the agent for little gain.
+- **A failure does not fail the start**: the igloo works on its defaults; it is logged
+  as `igloo.pins_failed`.
+- **Told once**: the fallback notice is sent with `SendOnce`, keyed by igloo, folder and
+  what was said, so a restart with the same pins tells nothing new; a changed set of
+  fallbacks tells again. The `runtime.pin_fallback` event follows the notice.
+- **The terminal warning** is part of the profile the agent writes
+  (`/etc/profile.d/iglu-runtimes.sh`): in an interactive bash it adds `__iglu_pins` to
+  `PROMPT_COMMAND`, which finds the nearest `.mise.local.toml` above the current folder
+  and, if Iglu wrote it (its first line), prints its "is pinned; is used" lines and
+  where to ask, once per repository per shell. No extra state file: the override
+  already says what was replaced. Other shells source the file without effect.
+- **The Iglu extension's warning** waits for the extension (row 22).
+
+## D-430: R and .NET repository pins (§12.22)
+
+- **Wrappers, not mise.** mise 2026.12 has no R and cannot link .NET (D-421), so the
+  agent writes `R`, `Rscript` and `dotnet` wrappers in `/opt/iglu/runtimes/.wrappers`,
+  first on PATH. Each looks up `/etc/iglu/pins/<repository>/<lang>` for the repository
+  the current folder is in (under `/home/dev/work`) and runs that version's program,
+  else the default (or the newest installed when the policy names none). `dotnet` gets
+  `DOTNET_ROOT` set to the version's folder.
+- **Selections, not overrides.** Iglu sends `selected` (folder, language, version, and
+  the pin it replaces for a fallback) with the install; the agent replaces that
+  folder's selections. Nothing is written in the repository, and mise is never given a
+  tool it does not know (a `.mise.local.toml` naming `r` would break mise there).
+- **.NET side by side in one root** (Microsoft: "Different versions of .NET can be
+  extracted to the same folder", learn.microsoft.com/dotnet/core/install/linux-scripted-manual)
+  was the alternative; it would make `global.json` choose natively but the default
+  then needs a `global.json` in the person's home, and removing a blocked version
+  means picking its files out of a shared folder. Per-version folders keep removal
+  and defaults as for every other language; an allowed pin resolves to the exact SDK.
+  A fallback works only within the repository's `rollForward`; otherwise `dotnet`
+  refuses after Iglu's warning.
+- **The warning** for R and .NET comes from the wrapper, on every run, since there is
+  no `.mise.local.toml` for the terminal hook to read.
+- Not verified against a real R or .NET build in this container; the wrappers were
+  tested with stand-in programs, as the kernels were (D-423).
+
+## D-431: The firm's Artifactory as the runtime index source (§12.22)
+
+- **Per-host mirrors.** `runtimes.index_mirrors` (global, four-eyes) maps an upstream
+  host to an Artifactory remote repository address; every request Iglu makes for a
+  runtime (update-check indexes, imports, signatures) to that host goes to the address
+  plus the upstream path and query instead, and the host allowlist then applies to the
+  mirror's host. One list for both, because the spec's "the firm's Artifactory if
+  configured as the source" covers the check, and an import of what the check offered
+  should take the same road.
+- **Offers keep upstream addresses**, so an offer reads the same with or without a
+  mirror and the import maps it; changing the mirror needs no data migration.
+- **Verified:** JFrog documents remote-repository downloads as
+  `/artifactory/<remote-repository-name>/<artifact-path>` and an opt-in "Propagate Query
+  Params" for Generic remotes (docs.jfrog.com/artifactory/docs/remote-repositories,
+  read 2026-12-20). **Not verified:** that the artifact path maps one-to-one onto the
+  upstream URL's path; the page read does not say so verbatim. It is how Generic
+  remotes behave in practice, and the admin guide tells admins to set the remote's URL
+  to the upstream root. No Artifactory was available to test against.
+- **Integrity:** checksums still come from upstream's own index and signatures are
+  checked against keys pinned in Iglu, so a mirror cannot substitute an artifact
+  without failing verification, except R (no published checksum; the admin supplies one).
+
