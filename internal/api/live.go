@@ -102,6 +102,14 @@ func (s *Server) liveConsole(ctx context.Context, session identity.Session, send
 			}
 			return reach, err
 		},
+		// Asked right after Reach, so with the session it has just read.
+		Logs: func(ctx context.Context) (map[string]live.LogSource, error) {
+			held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
+			if err != nil {
+				return nil, err
+			}
+			return s.liveLogs(ctx, held), nil
+		},
 	}
 }
 
