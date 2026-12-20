@@ -4506,7 +4506,7 @@ Slice 7f1. 7f is split: 7f1 the versions and their API, 7f2 the History tab, 7f3
 the policy versions igloos record, 7f4 a setting's history.
 
 - **What is versioned.** Policies, egress sets, package registries, CA bundles,
-  package profiles, roles, groups and user overrides: the governed kinds that are one
+  package profiles, roles, groups, user overrides and secrets catalogue entries: the governed kinds that are one
   object with its own view. Settings get their history per key in 7f4. A group's
   attached policies, group values, role assignments and members are versioned
   through the policy, group or role they change, or not at all (a member list is

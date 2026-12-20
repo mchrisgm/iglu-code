@@ -118,8 +118,9 @@ them (`change_request_id`). A direct change, one that needed no approval, clears
 ## History and roll back
 
 Every applied change to a policy, egress set, package registry, CA bundle, package
-profile, role, group or user override keeps an immutable version of the object as
-the change left it: with or without a change request, and a deletion too. A
+profile, role, group, user override or secrets catalogue entry keeps an immutable
+version of the object as the change left it: with or without a change request, and
+a deletion too. A
 version number follows the object's own, so "policy Dev-Standard v7" means the same
 thing on the policy, its history and an igloo's explanation.
 
