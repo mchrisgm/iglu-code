@@ -169,7 +169,6 @@ test('the files preview shows registry credentials with their secrets masked', a
 })
 
 test('the new-igloo dialog shows a profile locked while it needs a secret the person may not use', async ({ page }, testInfo) => {
-  await signInAs(page, 'Microsoft', 'Dave Diaz')
   await page.route('/api/entitlements', async (route) => {
     const body = (await (await route.fetch()).json()) as { fields: { key: string; value: unknown }[] }
     for (const f of body.fields) if (f.key === 'packages.package_profiles') f.value = ['data-science', 'trades']
@@ -187,6 +186,8 @@ test('the new-igloo dialog shows a profile locked while it needs a secret the pe
       },
     })
   })
+  // Stubbed before sign-in: the dashboard may fetch these first.
+  await signInAs(page, 'Microsoft', 'Dave Diaz')
   await page.getByRole('button', { name: 'New igloo' }).click()
   const profiles = page.getByRole('dialog', { name: 'New igloo' }).getByRole('group', { name: 'Package profiles' })
   await expect(profiles.getByRole('checkbox', { name: 'Data science' })).toBeEnabled()
