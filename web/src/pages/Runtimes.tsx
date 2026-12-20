@@ -4,6 +4,7 @@ import { ApiError, getJSON, sendJSON, type AvailableRuntime, type Me, type Runti
 import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
 import './shell.css'
 import { byLang, changesFrom, daysToEOL, eolSoon, langName, offeredChecksum, readChecksum, statusLabel, statusTone } from './runtimeView'
+import { RuntimeRollouts } from './RuntimeRollouts'
 import { StepUp } from './StepUp'
 import { findings, serious } from './templateView'
 import { useLoad } from './useLoad'
@@ -35,6 +36,7 @@ export function Runtimes() {
   const canManage = me.permissions.includes(manage)
   const [askSignIn, setAskSignIn] = useState(false)
 
+  const [published, setPublished] = useState(0)
   const [change, setChange] = useState<Change>()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
@@ -47,6 +49,7 @@ export function Runtimes() {
       () => {
         setSaving(false)
         setChange(undefined)
+        setPublished((n) => n + 1)
         loaded.retry()
       },
       (e: unknown) => {
@@ -188,6 +191,7 @@ export function Runtimes() {
             ))}
         </section>
       )}
+      <RuntimeRollouts key={published} canManage={canManage} onStepUp={() => setAskSignIn(true)} />
       {loaded.status === 'loading' && <Skeleton label="Loading runtimes" lines={6} />}
       {loaded.status === 'error' &&
         (loaded.error.status === 403 ? (

@@ -861,6 +861,27 @@ func (e RoleAssignmentStatus) Valid() bool {
 	}
 }
 
+// Defines values for RuntimeRolloutStage.
+const (
+	N100 RuntimeRolloutStage = 100
+	N25  RuntimeRolloutStage = 25
+	N5   RuntimeRolloutStage = 5
+)
+
+// Valid indicates whether the value is a known member of the RuntimeRolloutStage enum.
+func (e RuntimeRolloutStage) Valid() bool {
+	switch e {
+	case N100:
+		return true
+	case N25:
+		return true
+	case N5:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RuntimeStatus.
 const (
 	RuntimeStatusBlocked    RuntimeStatus = "blocked"
@@ -3806,6 +3827,36 @@ type RuntimeIglooAtRisk struct {
 	Version   string              `json:"version"`
 }
 
+// RuntimeRollout A staged patch rollout (spec §12.22).
+type RuntimeRollout struct {
+	// CompletedAt When a newer patch of the same line took over.
+	CompletedAt *time.Time `json:"completed_at,omitempty"`
+
+	// Failed Igloos where installing it failed.
+	Failed int    `json:"failed"`
+	Lang   string `json:"lang"`
+
+	// NextStageAt When it moves to the next stage, if it is running and not at 100%.
+	NextStageAt *time.Time `json:"next_stage_at,omitempty"`
+
+	// PausedReason Why it is paused; empty while it runs.
+	PausedReason string `json:"paused_reason"`
+
+	// Stage The share of the line's igloos it reaches now, in percent.
+	Stage RuntimeRolloutStage `json:"stage"`
+
+	// StageAt When the current stage started (or was resumed).
+	StageAt   time.Time `json:"stage_at"`
+	StartedAt time.Time `json:"started_at"`
+
+	// Updated Igloos moved to this patch.
+	Updated int    `json:"updated"`
+	Version string `json:"version"`
+}
+
+// RuntimeRolloutStage The share of the line's igloos it reaches now, in percent.
+type RuntimeRolloutStage int
+
 // RuntimeStatus defines model for RuntimeStatus.
 type RuntimeStatus string
 
@@ -4290,6 +4341,12 @@ type Provider = ProviderID
 
 // ReviewItemId defines model for ReviewItemId.
 type ReviewItemId = openapi_types.UUID
+
+// RolloutLang defines model for RolloutLang.
+type RolloutLang = string
+
+// RolloutVersion defines model for RolloutVersion.
+type RolloutVersion = string
 
 // SavePointName defines model for SavePointName.
 type SavePointName = string
@@ -5369,6 +5426,11 @@ type ImportRuntimeJSONBody struct {
 	Version string `json:"version"`
 }
 
+// PauseRuntimeRolloutJSONBody defines body for PauseRuntimeRollout for application/json ContentType.
+type PauseRuntimeRolloutJSONBody struct {
+	Reason *string `json:"reason,omitempty"`
+}
+
 // SetRuntimeStatusJSONBody defines body for SetRuntimeStatus for application/json ContentType.
 type SetRuntimeStatusJSONBody struct {
 	Status RuntimeStatus `json:"status"`
@@ -5943,6 +6005,9 @@ type ChangeRoleJSONRequestBody = RoleChange
 // ImportRuntimeJSONRequestBody defines body for ImportRuntime for application/json ContentType.
 type ImportRuntimeJSONRequestBody ImportRuntimeJSONBody
 
+// PauseRuntimeRolloutJSONRequestBody defines body for PauseRuntimeRollout for application/json ContentType.
+type PauseRuntimeRolloutJSONRequestBody PauseRuntimeRolloutJSONBody
+
 // SetRuntimeStatusJSONRequestBody defines body for SetRuntimeStatus for application/json ContentType.
 type SetRuntimeStatusJSONRequestBody SetRuntimeStatusJSONBody
 
@@ -6332,6 +6397,15 @@ type ServerInterface interface {
 	// GetRuntimeReport Report which runtime versions igloos use.
 	// (GET /api/admin/runtimes/report)
 	GetRuntimeReport(w http.ResponseWriter, r *http.Request)
+	// ListRuntimeRollouts List staged patch rollouts.
+	// (GET /api/admin/runtimes/rollouts)
+	ListRuntimeRollouts(w http.ResponseWriter, r *http.Request)
+	// PauseRuntimeRollout Pause a patch rollout.
+	// (POST /api/admin/runtimes/rollouts/{lang}/{version}/pause)
+	PauseRuntimeRollout(w http.ResponseWriter, r *http.Request, lang RolloutLang, version RolloutVersion)
+	// ResumeRuntimeRollout Resume a paused patch rollout.
+	// (POST /api/admin/runtimes/rollouts/{lang}/{version}/resume)
+	ResumeRuntimeRollout(w http.ResponseWriter, r *http.Request, lang RolloutLang, version RolloutVersion)
 	// CheckRuntimeUpdates Check the upstream release indexes for new runtime versions.
 	// (POST /api/admin/runtimes/updates)
 	CheckRuntimeUpdates(w http.ResponseWriter, r *http.Request)
@@ -11165,6 +11239,90 @@ func (siw *ServerInterfaceWrapper) GetRuntimeReport(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ListRuntimeRollouts operation middleware
+func (siw *ServerInterfaceWrapper) ListRuntimeRollouts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRuntimeRollouts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PauseRuntimeRollout operation middleware
+func (siw *ServerInterfaceWrapper) PauseRuntimeRollout(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "lang" -------------
+	var lang RolloutLang
+
+	err = runtime.BindStyledParameterWithOptions("simple", "lang", r.PathValue("lang"), &lang, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lang", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "version" -------------
+	var version RolloutVersion
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version", r.PathValue("version"), &version, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PauseRuntimeRollout(w, r, lang, version)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResumeRuntimeRollout operation middleware
+func (siw *ServerInterfaceWrapper) ResumeRuntimeRollout(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "lang" -------------
+	var lang RolloutLang
+
+	err = runtime.BindStyledParameterWithOptions("simple", "lang", r.PathValue("lang"), &lang, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lang", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "version" -------------
+	var version RolloutVersion
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version", r.PathValue("version"), &version, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResumeRuntimeRollout(w, r, lang, version)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CheckRuntimeUpdates operation middleware
 func (siw *ServerInterfaceWrapper) CheckRuntimeUpdates(w http.ResponseWriter, r *http.Request) {
 
@@ -14209,6 +14367,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes", wrapper.ListRuntimes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes/import", wrapper.ImportRuntime)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes/report", wrapper.GetRuntimeReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes/rollouts", wrapper.ListRuntimeRollouts)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes/rollouts/{lang}/{version}/pause", wrapper.PauseRuntimeRollout)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes/rollouts/{lang}/{version}/resume", wrapper.ResumeRuntimeRollout)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes/updates", wrapper.CheckRuntimeUpdates)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/runtimes/{lang}/{version}/status", wrapper.SetRuntimeStatus)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/templates/{template}/versions/{version}/status", wrapper.SetTemplateStatus)
@@ -22720,6 +22881,216 @@ func (response GetRuntimeReport403JSONResponse) VisitGetRuntimeReportResponse(w 
 	return err
 }
 
+type ListRuntimeRolloutsRequestObject struct {
+}
+
+type ListRuntimeRolloutsResponseObject interface {
+	VisitListRuntimeRolloutsResponse(w http.ResponseWriter) error
+}
+
+type ListRuntimeRollouts200JSONResponse struct {
+	Rollouts []RuntimeRollout `json:"rollouts"`
+}
+
+func (response ListRuntimeRollouts200JSONResponse) VisitListRuntimeRolloutsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRuntimeRollouts401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListRuntimeRollouts401JSONResponse) VisitListRuntimeRolloutsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRuntimeRollouts403JSONResponse Error
+
+func (response ListRuntimeRollouts403JSONResponse) VisitListRuntimeRolloutsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseRuntimeRolloutRequestObject struct {
+	Lang    RolloutLang    `json:"lang"`
+	Version RolloutVersion `json:"version"`
+	Body    *PauseRuntimeRolloutJSONRequestBody
+}
+
+type PauseRuntimeRolloutResponseObject interface {
+	VisitPauseRuntimeRolloutResponse(w http.ResponseWriter) error
+}
+
+type PauseRuntimeRollout200JSONResponse RuntimeRollout
+
+func (response PauseRuntimeRollout200JSONResponse) VisitPauseRuntimeRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseRuntimeRollout401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PauseRuntimeRollout401JSONResponse) VisitPauseRuntimeRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseRuntimeRollout403JSONResponse Error
+
+func (response PauseRuntimeRollout403JSONResponse) VisitPauseRuntimeRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseRuntimeRollout404JSONResponse Error
+
+func (response PauseRuntimeRollout404JSONResponse) VisitPauseRuntimeRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseRuntimeRollout409JSONResponse Error
+
+func (response PauseRuntimeRollout409JSONResponse) VisitPauseRuntimeRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeRuntimeRolloutRequestObject struct {
+	Lang    RolloutLang    `json:"lang"`
+	Version RolloutVersion `json:"version"`
+}
+
+type ResumeRuntimeRolloutResponseObject interface {
+	VisitResumeRuntimeRolloutResponse(w http.ResponseWriter) error
+}
+
+type ResumeRuntimeRollout200JSONResponse RuntimeRollout
+
+func (response ResumeRuntimeRollout200JSONResponse) VisitResumeRuntimeRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeRuntimeRollout401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ResumeRuntimeRollout401JSONResponse) VisitResumeRuntimeRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeRuntimeRollout403JSONResponse Error
+
+func (response ResumeRuntimeRollout403JSONResponse) VisitResumeRuntimeRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeRuntimeRollout404JSONResponse Error
+
+func (response ResumeRuntimeRollout404JSONResponse) VisitResumeRuntimeRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeRuntimeRollout409JSONResponse Error
+
+func (response ResumeRuntimeRollout409JSONResponse) VisitResumeRuntimeRolloutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CheckRuntimeUpdatesRequestObject struct {
 }
 
@@ -29019,6 +29390,15 @@ type StrictServerInterface interface {
 	// GetRuntimeReport Report which runtime versions igloos use.
 	// (GET /api/admin/runtimes/report)
 	GetRuntimeReport(ctx context.Context, request GetRuntimeReportRequestObject) (GetRuntimeReportResponseObject, error)
+	// ListRuntimeRollouts List staged patch rollouts.
+	// (GET /api/admin/runtimes/rollouts)
+	ListRuntimeRollouts(ctx context.Context, request ListRuntimeRolloutsRequestObject) (ListRuntimeRolloutsResponseObject, error)
+	// PauseRuntimeRollout Pause a patch rollout.
+	// (POST /api/admin/runtimes/rollouts/{lang}/{version}/pause)
+	PauseRuntimeRollout(ctx context.Context, request PauseRuntimeRolloutRequestObject) (PauseRuntimeRolloutResponseObject, error)
+	// ResumeRuntimeRollout Resume a paused patch rollout.
+	// (POST /api/admin/runtimes/rollouts/{lang}/{version}/resume)
+	ResumeRuntimeRollout(ctx context.Context, request ResumeRuntimeRolloutRequestObject) (ResumeRuntimeRolloutResponseObject, error)
 	// CheckRuntimeUpdates Check the upstream release indexes for new runtime versions.
 	// (POST /api/admin/runtimes/updates)
 	CheckRuntimeUpdates(ctx context.Context, request CheckRuntimeUpdatesRequestObject) (CheckRuntimeUpdatesResponseObject, error)
@@ -32268,6 +32648,91 @@ func (sh *strictHandler) GetRuntimeReport(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRuntimeReportResponseObject); ok {
 		if err := validResponse.VisitGetRuntimeReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRuntimeRollouts operation middleware
+func (sh *strictHandler) ListRuntimeRollouts(w http.ResponseWriter, r *http.Request) {
+	var request ListRuntimeRolloutsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRuntimeRollouts(ctx, request.(ListRuntimeRolloutsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRuntimeRollouts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRuntimeRolloutsResponseObject); ok {
+		if err := validResponse.VisitListRuntimeRolloutsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PauseRuntimeRollout operation middleware
+func (sh *strictHandler) PauseRuntimeRollout(w http.ResponseWriter, r *http.Request, lang RolloutLang, version RolloutVersion) {
+	var request PauseRuntimeRolloutRequestObject
+
+	request.Lang = lang
+	request.Version = version
+
+	var body PauseRuntimeRolloutJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PauseRuntimeRollout(ctx, request.(PauseRuntimeRolloutRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PauseRuntimeRollout")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PauseRuntimeRolloutResponseObject); ok {
+		if err := validResponse.VisitPauseRuntimeRolloutResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResumeRuntimeRollout operation middleware
+func (sh *strictHandler) ResumeRuntimeRollout(w http.ResponseWriter, r *http.Request, lang RolloutLang, version RolloutVersion) {
+	var request ResumeRuntimeRolloutRequestObject
+
+	request.Lang = lang
+	request.Version = version
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ResumeRuntimeRollout(ctx, request.(ResumeRuntimeRolloutRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResumeRuntimeRollout")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResumeRuntimeRolloutResponseObject); ok {
+		if err := validResponse.VisitResumeRuntimeRolloutResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

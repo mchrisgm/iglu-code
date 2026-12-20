@@ -11,6 +11,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Newly published language patches roll out on their own to igloos with automatic
+  patching: 5%, then 25%, then all, pausing above 2% failures. Admins see, pause and
+  resume rollouts on Admin → Runtimes; the old patch goes at the igloo's next Finish.
 - The live console's igloo panel charts the igloo every 5 seconds from its agent, and
   lists its busiest processes and listening ports for those who may read workspace logs.
 

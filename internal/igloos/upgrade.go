@@ -124,12 +124,14 @@ func (s *Service) UpgradeRuntime(ctx context.Context, id, lang, version string, 
 			if err := s.pruneAutosaves(ctx, ig); err != nil {
 				return err
 			}
-			return s.applyUpgrade(ctx, ig, lang, version)
+			return s.installDefault(ctx, ig, lang, version, "user")
 		},
 	})
 }
 
-func (s *Service) applyUpgrade(ctx context.Context, ig Igloo, lang, version string) error {
+// installDefault installs version of lang in a running igloo beside the
+// versions it has, and makes it the default; source says why it has it.
+func (s *Service) installDefault(ctx context.Context, ig Igloo, lang, version, source string) error {
 	st, err := s.languageState(ctx, ig)
 	if err != nil {
 		return err
@@ -147,8 +149,10 @@ func (s *Service) applyUpgrade(ctx context.Context, ig Igloo, lang, version stri
 	if i < 0 {
 		return fmt.Errorf("%s %s can no longer be installed", lang, version)
 	}
-	req.Runtimes = append(req.Runtimes, agentapi.Runtime{Lang: lang, Version: version, SHA256: st.all[i].Sha256})
-	st.chosen[lang] = runtimes.Choice{Version: version, Source: "user"}
+	if !slices.ContainsFunc(req.Runtimes, func(r agentapi.Runtime) bool { return r.Lang == lang && r.Version == version }) {
+		req.Runtimes = append(req.Runtimes, agentapi.Runtime{Lang: lang, Version: version, SHA256: st.all[i].Sha256})
+	}
+	st.chosen[lang] = runtimes.Choice{Version: version, Source: source}
 	for l, c := range st.chosen {
 		if slices.ContainsFunc(req.Runtimes, func(r agentapi.Runtime) bool { return r.Lang == l && r.Version == c.Version }) {
 			req.Defaults[l] = c.Version
@@ -168,5 +172,5 @@ func (s *Service) applyUpgrade(ctx context.Context, ig Igloo, lang, version stri
 	if err := q.SetIglooRuntimes(ctx, store.SetIglooRuntimesParams{ID: ig.ID, RuntimesJson: raw}); err != nil {
 		return err
 	}
-	return q.RecordIglooRuntime(ctx, store.RecordIglooRuntimeParams{IglooID: ig.ID, Lang: lang, Version: version, Source: "user"})
+	return q.RecordIglooRuntime(ctx, store.RecordIglooRuntimeParams{IglooID: ig.ID, Lang: lang, Version: version, Source: source})
 }

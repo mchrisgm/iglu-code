@@ -5866,3 +5866,31 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   source `user`.
 - **Dirty-work check** reuses Finish's (`unsaved_work` with the repositories, and
   `upgrade_anyway` to go ahead).
+
+## D-428: Staged patch rollouts (§12.22, §15.4)
+
+- **Started by publishing.** A rollout starts when a version is first published and the
+  catalogue has a published older patch of its line (first two parts); otherwise no
+  igloo could be on that line. A newer patch completes the older rollouts of the line,
+  so one rollout per line is active and it covers igloos two patches behind.
+- **Stages as the agent rollout's**: 5%, 25%, 100%, pausing above 2% failures of the
+  igloos reached (§15.4). The spec names no soak time, so `runtimes.rollout_stage_hours`
+  (global, default 24, 1-720) sets it. An igloo's bucket is FNV-32a of its id and the
+  patch, modulo 100, so stages nest and different patches canary on different igloos.
+- **The reconcile loop applies it** to running igloos only (installing needs the
+  agent), reading the owner's `runtimes.auto_patch` from the same entitlements pass
+  and the igloo's clamped `runtimes.allowed`. No save point: a patch installs side by
+  side and only moves the default, and the old patch stays until the next Finish.
+- **Repository pins are left alone** (source `repo`): an exact pin is the
+  repository's choice; the owner's or policy's defaults move.
+- **Rollouts do not complete on a timer.** A rollout at 100% stays active until a newer
+  patch takes over, so an igloo stopped during the stages is patched when it next runs.
+- **Resume retries the failed igloos** and restarts the stage's wait, so a fix to the
+  cause lets the rollout carry on instead of re-pausing on old failures.
+- **Pause and resume are not governed** (change approval): they control a rollout
+  already approved with its publish, and a pause is an emergency brake. Both need
+  `settings.manage`, like publishing, and are audited.
+- **Finish takes the replaced patch out** before stopping, best effort: a failure is
+  logged and the patch stays until the next Finish, so a Finish never fails on it.
+- **Mock**: the mock seeds Python 3.12.8 at stage 25 (once), as replacing the blocked
+  3.12.7, so the page shows a rollout; the mock seeds no igloos, so it updates none.

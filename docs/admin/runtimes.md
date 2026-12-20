@@ -255,6 +255,30 @@ Upgrading (`POST /api/igloos/{id}/languages/{lang}/upgrade`) works on a running 
 
 It is audited as `igloo.runtime.upgrade` and shows on the igloo's timeline.
 
+### Patch rollouts
+
+Publishing a newer patch of a release line (Python 3.12.8 when 3.12.7 is published)
+starts a staged rollout, listed under **Patch rollouts** on Admin → Runtimes. It
+reaches the running igloos whose default version of the language is an older patch of
+that line, whose owner's policy has `runtimes.auto_patch` (on by default) and whose
+`runtimes.allowed` matches the new patch:
+
+- **5%, then 25%, then all of them.** An igloo's place is a stable hash of its id and
+  the patch, so the first 5% are also in the 25%. Each stage lasts
+  `runtimes.rollout_stage_hours` (default 24) before the next starts.
+- **The reconcile loop installs it** beside the old patch and makes it the default, so
+  the next new shell or kernel uses it; running programs keep the old one. Each igloo
+  is audited as `igloo.runtime.patch`, as a failure when the agent could not install
+  it, which leaves the igloo's default as it was.
+- **It pauses on its own** once more than 2% of the igloos it reached failed
+  (`runtime.rollout.pause`, with the count). An admin can also pause it, and resume
+  it: the failed igloos are tried again and the stage's wait starts over.
+- **The old patch goes at the igloo's next Finish.** Unless a repository's pin still
+  needs it or it is the default again.
+- A version a repository pinned (source `repo`) is left to the repository. A newer
+  patch of the same line completes the older rollout and covers its igloos too. A
+  stopped igloo is picked up when it next runs, while its line's rollout is active.
+
 ### Blocked versions
 
 Blocking a version stops new installs at once. Igloos that already have it keep it for

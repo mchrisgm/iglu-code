@@ -226,6 +226,22 @@ var globalSettings = []Definition{
 		Since:       "0.1.0",
 	},
 	{
+		Key:         "runtimes.rollout_stage_hours",
+		Label:       "Hours between patch rollout stages",
+		Help:        "A newly published patch goes to 5% of the igloos on its release line, then 25%, then all of them. Each stage waits this long, and a rollout pauses if more than 2% of the igloos it updated failed.",
+		Type:        TypeInt,
+		Default:     24,
+		Min:         new(1.0),
+		Max:         new(720.0),
+		Unit:        "hours",
+		Category:    "languages_tools_quality",
+		Subcategory: "Runtimes",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		Since:       "0.1.0",
+	},
+	{
 		Key:   "runtimes.download_hosts",
 		Label: "Where runtimes are downloaded from",
 		Help: "The only hosts an import, or a check for updates, may download from, redirects included, over HTTPS. " +

@@ -5972,6 +5972,101 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/admin/runtimes/rollouts:
+    get:
+      operationId: listRuntimeRollouts
+      summary: List staged patch rollouts.
+      description: |
+        Needs `policies.read` for any part of the organisation. Publishing a
+        newer patch of a release line that has a published older patch
+        rolls it out to the running igloos on that line whose owner has
+        `runtimes.auto_patch` (spec §12.22): 5%, then 25%, then all of them,
+        each stage after `runtimes.rollout_stage_hours`, pausing once more
+        than 2% of the igloos it reached failed. A newer patch of the same
+        line completes the older rollout. Newest first.
+      tags: [admin]
+      responses:
+        "200":
+          description: The rollouts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rollouts]
+                properties:
+                  rollouts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RuntimeRollout"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/runtimes/rollouts/{lang}/{version}/pause:
+    post:
+      operationId: pauseRuntimeRollout
+      summary: Pause a patch rollout.
+      description: |
+        Needs `settings.manage`. Igloos it has not reached keep their patch
+        until it is resumed. Audited as `runtime.rollout.pause`. 409
+        `not_running` if it is paused or complete already.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/RolloutLang"
+        - $ref: "#/components/parameters/RolloutVersion"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  maxLength: 500
+      responses:
+        "200":
+          description: The rollout as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuntimeRollout"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/runtimes/rollouts/{lang}/{version}/resume:
+    post:
+      operationId: resumeRuntimeRollout
+      summary: Resume a paused patch rollout.
+      description: |
+        Needs `settings.manage`. The igloos that failed are tried again and
+        the current stage's wait starts over. Audited as
+        `runtime.rollout.resume`. 409 `not_paused` if it is not paused.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/RolloutLang"
+        - $ref: "#/components/parameters/RolloutVersion"
+      responses:
+        "200":
+          description: The rollout as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuntimeRollout"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/runtimes/updates:
     post:
       operationId: checkRuntimeUpdates
@@ -6740,6 +6835,18 @@ components:
         The server-side session (spec §4). Requests that change something must
         also carry an `Origin` header naming this server, and JSON bodies.
   parameters:
+    RolloutLang:
+      name: lang
+      in: path
+      required: true
+      schema:
+        type: string
+    RolloutVersion:
+      name: version
+      in: path
+      required: true
+      schema:
+        type: string
     ExportSlug:
       name: slug
       in: path
@@ -7598,6 +7705,43 @@ components:
     RuntimeStatus:
       type: string
       enum: [current, supported, deprecated, blocked]
+    RuntimeRollout:
+      type: object
+      description: A staged patch rollout (spec §12.22).
+      required: [lang, version, stage, started_at, stage_at, paused_reason, updated, failed]
+      properties:
+        lang:
+          type: string
+        version:
+          type: string
+        stage:
+          type: integer
+          enum: [5, 25, 100]
+          description: The share of the line's igloos it reaches now, in percent.
+        started_at:
+          type: string
+          format: date-time
+        stage_at:
+          type: string
+          format: date-time
+          description: When the current stage started (or was resumed).
+        next_stage_at:
+          type: string
+          format: date-time
+          description: When it moves to the next stage, if it is running and not at 100%.
+        paused_reason:
+          type: string
+          description: Why it is paused; empty while it runs.
+        completed_at:
+          type: string
+          format: date-time
+          description: When a newer patch of the same line took over.
+        updated:
+          type: integer
+          description: Igloos moved to this patch.
+        failed:
+          type: integer
+          description: Igloos where installing it failed.
     RuntimeVersion:
       type: object
       description: One language or tool version in the runtime catalogue (spec §12.22).

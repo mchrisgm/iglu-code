@@ -1,4 +1,4 @@
-import type { AvailableRuntime, RuntimeGroupUse, RuntimeStatus, RuntimeVersion } from '../api/client'
+import type { AvailableRuntime, RuntimeGroupUse, RuntimeRollout, RuntimeStatus, RuntimeVersion } from '../api/client'
 
 const names: Record<string, string> = { python: 'Python', node: 'Node.js', java: 'Java (Temurin)', go: 'Go', r: 'R', dotnet: '.NET', rust: 'Rust' }
 
@@ -110,4 +110,14 @@ export function versionWarning(status: RuntimeStatus, eol: string | undefined, f
   if (status === 'blocked') return 'Blocked: it is switched to an allowed version at a start after the grace period'
   if (status !== 'deprecated') return undefined
   return eol ? `Deprecated, end of life ${format(new Date(`${eol}T00:00:00`))}` : 'Deprecated'
+}
+
+/** How far a patch rollout reaches (spec §12.22). */
+export const stageLabel = (stage: RuntimeRollout['stage']) => (stage === 100 ? 'All igloos on its line' : `${stage}% of igloos on its line`)
+
+/** Where a rollout stands: running, paused or taken over by a newer patch. */
+export function rolloutState(r: Pick<RuntimeRollout, 'paused_reason' | 'completed_at'>): { label: string; tone: 'info' | 'danger' | 'neutral' } {
+  if (r.completed_at) return { label: 'Complete', tone: 'neutral' }
+  if (r.paused_reason) return { label: 'Paused', tone: 'danger' }
+  return { label: 'Rolling out', tone: 'info' }
 }

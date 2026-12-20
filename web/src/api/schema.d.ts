@@ -3490,6 +3490,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/runtimes/rollouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List staged patch rollouts.
+         * @description Needs `policies.read` for any part of the organisation. Publishing a
+         *     newer patch of a release line that has a published older patch
+         *     rolls it out to the running igloos on that line whose owner has
+         *     `runtimes.auto_patch` (spec §12.22): 5%, then 25%, then all of them,
+         *     each stage after `runtimes.rollout_stage_hours`, pausing once more
+         *     than 2% of the igloos it reached failed. A newer patch of the same
+         *     line completes the older rollout. Newest first.
+         */
+        get: operations["listRuntimeRollouts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/runtimes/rollouts/{lang}/{version}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause a patch rollout.
+         * @description Needs `settings.manage`. Igloos it has not reached keep their patch
+         *     until it is resumed. Audited as `runtime.rollout.pause`. 409
+         *     `not_running` if it is paused or complete already.
+         */
+        post: operations["pauseRuntimeRollout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/runtimes/rollouts/{lang}/{version}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a paused patch rollout.
+         * @description Needs `settings.manage`. The igloos that failed are tried again and
+         *     the current stage's wait starts over. Audited as
+         *     `runtime.rollout.resume`. 409 `not_paused` if it is not paused.
+         */
+        post: operations["resumeRuntimeRollout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/runtimes/updates": {
         parameters: {
             query?: never;
@@ -4391,6 +4461,39 @@ export interface components {
         };
         /** @enum {string} */
         RuntimeStatus: "current" | "supported" | "deprecated" | "blocked";
+        /** @description A staged patch rollout (spec §12.22). */
+        RuntimeRollout: {
+            lang: string;
+            version: string;
+            /**
+             * @description The share of the line's igloos it reaches now, in percent.
+             * @enum {integer}
+             */
+            stage: 5 | 25 | 100;
+            /** Format: date-time */
+            started_at: string;
+            /**
+             * Format: date-time
+             * @description When the current stage started (or was resumed).
+             */
+            stage_at: string;
+            /**
+             * Format: date-time
+             * @description When it moves to the next stage, if it is running and not at 100%.
+             */
+            next_stage_at?: string;
+            /** @description Why it is paused; empty while it runs. */
+            paused_reason: string;
+            /**
+             * Format: date-time
+             * @description When a newer patch of the same line took over.
+             */
+            completed_at?: string;
+            /** @description Igloos moved to this patch. */
+            updated: number;
+            /** @description Igloos where installing it failed. */
+            failed: number;
+        };
         /** @description One language or tool version in the runtime catalogue (spec §12.22). */
         RuntimeVersion: {
             /** @description The language or tool, such as python, node or ruff. */
@@ -5990,6 +6093,8 @@ export interface components {
         };
     };
     parameters: {
+        RolloutLang: string;
+        RolloutVersion: string;
         /**
          * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
          *     `config.export`; held for only part of the organisation, only groups,
@@ -11515,6 +11620,90 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listRuntimeRollouts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rollouts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rollouts: components["schemas"]["RuntimeRollout"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    pauseRuntimeRollout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lang: components["parameters"]["RolloutLang"];
+                version: components["parameters"]["RolloutVersion"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The rollout as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeRollout"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    resumeRuntimeRollout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lang: components["parameters"]["RolloutLang"];
+                version: components["parameters"]["RolloutVersion"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rollout as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeRollout"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     checkRuntimeUpdates: {

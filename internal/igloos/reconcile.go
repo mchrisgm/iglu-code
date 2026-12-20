@@ -44,7 +44,9 @@ type Reconciler struct {
 	svc     *Service
 	network network.Config
 	ents    Entitlements
-	notices *notify.Service
+	// rollouts is the active patch rollouts, read once per pass.
+	rollouts rolloutPlan
+	notices  *notify.Service
 	// Workers is how many igloos are reconciled at once (spec: 8).
 	Workers int
 	wake    chan struct{}
@@ -82,6 +84,9 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		if r.rollouts, err = r.svc.rolloutPlan(ctx); err != nil {
+			return err
+		}
 		work := make(chan store.ReconcileTargetsRow)
 		var wg sync.WaitGroup
 		for range max(r.Workers, 1) {
@@ -99,6 +104,9 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		close(work)
 		wg.Wait()
 		r.updateNotices(ctx)
+		if err := r.svc.advanceRollouts(ctx); err != nil {
+			slog.ErrorContext(ctx, "patch rollouts could not be advanced", "event", "runtime.rollout_advance_failed", "error", err.Error())
+		}
 		if err := r.svc.blockedRuntimeNotices(ctx, r.notices); err != nil {
 			slog.ErrorContext(ctx, "notices of blocked language versions could not be sent", "event", "igloo.runtime_blocked_notice_failed", "error", err.Error())
 		}
@@ -166,6 +174,9 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	}
 	settings, err := r.reclamp(ctx, t, ents)
 	if err != nil {
+		return err
+	}
+	if err := r.svc.patch(ctx, r.rollouts, t.ID, ents, settings); err != nil {
 		return err
 	}
 	cfg, err := r.agentConfig(ctx, t, settings)

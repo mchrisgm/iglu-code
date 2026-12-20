@@ -65,6 +65,10 @@ func (s *Server) SetRuntimeStatus(ctx context.Context, request SetRuntimeStatusR
 	}
 	s.record(ctx, audit.Event{Action: action, TargetType: "runtime", TargetID: request.Lang + " " + request.Version,
 		Outcome: audit.Success, Details: map[string]any{"from": change.Was, "status": status}})
+	if change.Rollout {
+		s.record(ctx, audit.Event{Action: "runtime.rollout.start", TargetType: "runtime", TargetID: request.Lang + " " + request.Version,
+			Outcome: audit.Success, Details: map[string]any{"stage": 5}})
+	}
 	row, err := s.runtimeVersion(ctx, request.Lang, request.Version)
 	if err != nil {
 		return nil, err

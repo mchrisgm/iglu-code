@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeVersion } from '../api/client'
-import { byLang, changesFrom, chosenRuntimes, daysToEOL, endingSoon, eolSoon, langName, lineOf, offeredChecksum, pickerLabel, readChecksum, upgradeLabel, usageByGroup, versionWarning } from './runtimeView'
+import { byLang, changesFrom, chosenRuntimes, rolloutState, stageLabel, daysToEOL, endingSoon, eolSoon, langName, lineOf, offeredChecksum, pickerLabel, readChecksum, upgradeLabel, usageByGroup, versionWarning } from './runtimeView'
 
 const v = (lang: string, version: string, extra: Partial<RuntimeVersion> = {}): RuntimeVersion => ({
   lang,
@@ -96,5 +96,15 @@ describe('language upgrades', () => {
     expect(versionWarning('deprecated', undefined, iso)).toBe('Deprecated')
     expect(versionWarning('deprecated', '2028-10-31', (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`)).toBe('Deprecated, end of life 2028-10-31')
     expect(versionWarning('blocked', undefined, iso)).toMatch(/^Blocked/)
+  })
+})
+
+describe('patch rollouts', () => {
+  it('names the stage and the state', () => {
+    expect(stageLabel(5)).toBe('5% of igloos on its line')
+    expect(stageLabel(100)).toBe('All igloos on its line')
+    expect(rolloutState({ paused_reason: '', completed_at: undefined })).toEqual({ label: 'Rolling out', tone: 'info' })
+    expect(rolloutState({ paused_reason: '2 of the 10 igloos it reached failed.' })).toEqual({ label: 'Paused', tone: 'danger' })
+    expect(rolloutState({ paused_reason: '', completed_at: '2026-12-20T10:00:00Z' })).toEqual({ label: 'Complete', tone: 'neutral' })
   })
 })

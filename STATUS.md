@@ -493,7 +493,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 20g | Upgrades: staged patch rollout, opt-in minor upgrades, blocked grace | §12.22 | in progress (D-425) |
 | 20g1 | Blocked-version grace period: owner notices, switch at the next start after a save point. Gap: the mock seeds no igloo inside the grace period (§30) | §12.22 | in review (#271) |
 | 20g2 | Opt-in minor upgrade on the igloo's Settings, with the dirty-work check and a snapshot (D-427) | §12.22 | built on the row branch |
-| 20g3 | Staged automatic patch rollout (canary, then wider) | §12.22, §15.4 | |
+| 20g3 | Staged automatic patch rollout (canary, then wider) (D-428) | §12.22, §15.4 | built on the row branch |
 | 21 | Workspace apps (JupyterLab, RStudio) | §12.15 | |
 | 22 | Iglu VS Code extension and JupyterLab sidebar | §12.20 | |
 | 23 | Firm code-quality hooks | §12.21 | |

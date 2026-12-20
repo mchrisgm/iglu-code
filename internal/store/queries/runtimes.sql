@@ -114,3 +114,57 @@ DELETE FROM igloo_runtimes WHERE igloo_id = @igloo_id AND lang = @lang AND versi
 SELECT ir.lang, ir.version, ir.source, r.status, r.eol_date FROM igloo_runtimes ir
 JOIN runtimes r ON r.lang = ir.lang AND r.version = ir.version
 WHERE ir.igloo_id = @igloo_id ORDER BY ir.lang, ir.version;
+
+-- name: StartRuntimeRollout :exec
+-- Starts the staged rollout of a newly published patch, and ends the
+-- rollouts of older patches of the same release line (spec §12.22).
+WITH ended AS (
+    UPDATE runtime_rollouts e SET completed_at = now()
+    WHERE e.lang = @lang::text AND e.version = ANY(@older::text[]) AND e.completed_at IS NULL
+)
+INSERT INTO runtime_rollouts (lang, version) VALUES (@lang::text, @version::text)
+ON CONFLICT (lang, version) DO NOTHING;
+
+-- name: RuntimeRollouts :many
+-- Every rollout with how many igloos it updated and how many failed, newest first.
+SELECT ro.lang, ro.version, ro.stage, ro.started_at, ro.stage_at, ro.paused_reason, ro.completed_at,
+       count(ri.igloo_id) FILTER (WHERE ri.ok)::int AS updated,
+       count(ri.igloo_id) FILTER (WHERE NOT ri.ok)::int AS failed
+FROM runtime_rollouts ro
+LEFT JOIN runtime_rollout_igloos ri ON ri.lang = ro.lang AND ri.version = ro.version
+GROUP BY ro.lang, ro.version
+ORDER BY ro.started_at DESC, ro.lang, ro.version;
+
+-- name: RolloutReached :many
+-- The igloos an active rollout has already tried.
+SELECT ri.lang, ri.version, ri.igloo_id FROM runtime_rollout_igloos ri
+WHERE EXISTS (SELECT 1 FROM runtime_rollouts ro WHERE ro.lang = ri.lang AND ro.version = ri.version AND ro.completed_at IS NULL);
+
+-- name: RecordRolloutIgloo :exec
+INSERT INTO runtime_rollout_igloos (lang, version, igloo_id, from_version, ok, error)
+VALUES (@lang, @version, @igloo_id, @from_version, @ok, @error)
+ON CONFLICT (lang, version, igloo_id) DO UPDATE SET from_version = EXCLUDED.from_version, ok = EXCLUDED.ok, error = EXCLUDED.error, at = now();
+
+-- name: SetRolloutStage :exec
+UPDATE runtime_rollouts SET stage = @stage, stage_at = now() WHERE lang = @lang AND version = @version;
+
+-- name: PauseRollout :execrows
+UPDATE runtime_rollouts SET paused_reason = @reason
+WHERE lang = @lang AND version = @version AND completed_at IS NULL AND paused_reason = '';
+
+-- name: ResumeRollout :execrows
+-- Resumes a paused rollout. Its failed igloos are tried again and the
+-- stage's soak starts over.
+WITH retried AS (
+    DELETE FROM runtime_rollout_igloos d WHERE d.lang = @lang::text AND d.version = @version::text AND NOT d.ok
+)
+UPDATE runtime_rollouts ro SET paused_reason = '', stage_at = now()
+WHERE ro.lang = @lang::text AND ro.version = @version::text AND ro.completed_at IS NULL AND ro.paused_reason <> '';
+
+-- name: ReplacedPatches :many
+-- The patches a rollout replaced in an igloo that are still installed and
+-- no longer its default, to take out at its Finish (spec §12.22).
+SELECT DISTINCT ri.lang, ri.from_version FROM runtime_rollout_igloos ri
+JOIN igloo_runtimes ir ON ir.igloo_id = ri.igloo_id AND ir.lang = ri.lang AND ir.version = ri.from_version
+WHERE ri.igloo_id = @igloo_id AND ri.ok AND ir.source <> 'repo'
+ORDER BY ri.lang, ri.from_version;
