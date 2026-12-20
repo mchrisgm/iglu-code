@@ -31,6 +31,11 @@ test('the new-igloo dialog offers only what the person may choose and follows th
   await dialog.getByRole('combobox', { name: 'Repository' }).selectOption({ label: 'firm/QuantResearch/pricing' })
   await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('pricing')
   await expect(dialog.getByRole('combobox', { name: 'Branch' })).toBeEnabled()
+  // The template card names the version and its newest scan (spec §12.7).
+  const base = dialog.locator('[data-tour="new-igloo-templates"] label').filter({ hasText: 'Base' })
+  await expect(base).toContainText('2026.12.1')
+  await expect(base).toContainText('Vulnerabilities: 1 high, 3 medium, 12 low')
+  if (process.env.IGLU_SCREENSHOTS === '1') await dialog.locator('[data-tour="new-igloo-templates"]').screenshot({ path: `../docs/screenshots/new-igloo-template-${project}.png` })
 
   // A size within the entitlement; the summary says where the caps come from.
   const cores = dialog.getByRole('spinbutton', { name: 'Cores per igloo' })
