@@ -1706,6 +1706,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the secrets catalogue.
+         * @description Needs `policies.read` for any part of the organisation. Each entry
+         *     names a Key Vault secret and the variable igloos get it under; Iglu
+         *     never stores or returns a value (spec §12.10). By name.
+         */
+        get: operations["listCatalogSecrets"];
+        put?: never;
+        /**
+         * Add a secret to the catalogue.
+         * @description Needs `catalog.secrets.manage` and a sign-in from the last few
+         *     minutes. 422 `invalid` names the field in `details.field`; 409
+         *     `id_taken`, `name_taken` or `env_var_taken` when another entry has the
+         *     id, the name or the variable.
+         */
+        post: operations["createCatalogSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/secrets/{secret}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One catalogue entry.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getCatalogSecret"];
+        /**
+         * Replace a catalogue entry.
+         * @description Needs `catalog.secrets.manage` and a sign-in from the last few
+         *     minutes. 409 `stale` when the entry changed since `version` was read;
+         *     422 and 409 as for create.
+         */
+        put: operations["changeCatalogSecret"];
+        post?: never;
+        /**
+         * Remove a catalogue entry.
+         * @description Needs `catalog.secrets.manage` and a sign-in from the last few
+         *     minutes. Policies name secrets by name or pattern, so a name left in a
+         *     policy matches nothing.
+         */
+        delete: operations["deleteCatalogSecret"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/package-registries": {
         parameters: {
             query?: never;
@@ -2354,6 +2415,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List every template version.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can see what `igloos.allowed_templates` chooses from. By
+         *     template, newest build first, with how many igloos are on each version
+         *     (spec §12.7).
+         */
+        get: operations["listTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/templates/{template}/versions/{version}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a template version current, deprecated or blocked.
+         * @description Needs `catalog.templates.manage` and a sign-in from the last few
+         *     minutes. `deprecated` warns people and still allows new igloos;
+         *     `blocked` refuses new igloos, and igloos on the version are saved and
+         *     stopped after `igloos.blocked_template_grace_days` (spec §12.7). The
+         *     grace period counts from the first time the version was blocked and
+         *     starts again if it is unblocked and blocked later.
+         */
+        put: operations["setTemplateStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/overrides": {
         parameters: {
             query?: never;
@@ -2763,6 +2872,63 @@ export interface components {
             settings: {
                 [key: string]: unknown;
             };
+        };
+        /** @enum {string} */
+        TemplateStatus: "current" | "deprecated" | "blocked";
+        /** @description One built version of an igloo template (spec §12.7). */
+        TemplateVersion: {
+            id: string;
+            version: string;
+            name: string;
+            description: string;
+            flavour: string;
+            status: components["schemas"]["TemplateStatus"];
+            /** @description The template container on Proxmox. */
+            vmid: number;
+            /** Format: date-time */
+            built_at: string;
+            /** @description The agent in the template; empty when the build did not record it. */
+            agent_version: string;
+            /**
+             * Format: date-time
+             * @description When the version was blocked; absent unless it is blocked.
+             */
+            blocked_at?: string;
+            /** @description How many igloos were built from this version. */
+            igloos: number;
+            /**
+             * Format: date-time
+             * @description When the newest vulnerability scan was imported; absent until one is.
+             */
+            scanned_at?: string;
+            vulnerabilities?: components["schemas"]["TemplateVulnerabilities"];
+        };
+        SeverityCounts: {
+            critical: number;
+            high: number;
+            medium: number;
+            low: number;
+            unknown: number;
+        };
+        TemplateCVE: {
+            id: string;
+            package: string;
+            installed: string;
+            /** @description The version that fixes it; empty when there is none yet. */
+            fixed: string;
+            /** @description One of `critical`, `high`, `medium`, `low` and `unknown`. */
+            severity: string;
+        };
+        /**
+         * @description The newest vulnerability scan of a template version (spec §12.7):
+         *     findings by severity, how many of those have a fix available, and the
+         *     worst twenty. Absent until a scan is imported.
+         */
+        TemplateVulnerabilities: {
+            scanner: string;
+            counts: components["schemas"]["SeverityCounts"];
+            fixable: components["schemas"]["SeverityCounts"];
+            top: components["schemas"]["TemplateCVE"][];
         };
         IglooPreset: {
             /** Format: uuid */
@@ -3916,6 +4082,36 @@ export interface components {
             /** @description One or more PEM certificates, at most 64 KB; nothing else, and never a key. */
             pem: string;
             notes?: string;
+        };
+        /** @description A Key Vault secret Iglu may hand to igloos, by name only (spec §12.10). */
+        CatalogSecret: {
+            id: string;
+            name: string;
+            description: string;
+            keyvault_secret_name: string;
+            /** @description The environment variable igloos get the value under. */
+            env_var: string;
+            /** @description The user id of the person answerable for the secret; empty for none. */
+            owner: string;
+            owner_name: string;
+            classification: components["schemas"]["SecretClassification"];
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @enum {string} */
+        SecretClassification: "public" | "internal" | "confidential" | "restricted";
+        CatalogSecretDraft: {
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            description?: string;
+            /** @description 1 to 127 letters, digits and dashes, as Key Vault names secrets. */
+            keyvault_secret_name: string;
+            /** @description 2 to 64 capital letters, digits and underscores; not one the igloo sets itself. */
+            env_var: string;
+            /** @description A user id; empty or absent for none. */
+            owner?: string;
+            classification?: components["schemas"]["SecretClassification"];
         };
         /** @description What test connection found (spec §9.1). */
         RegistryTest: {
@@ -6993,6 +7189,195 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
+    listCatalogSecrets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The catalogue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        secrets: components["schemas"]["CatalogSecret"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createCatalogSecret: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogSecretDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes. */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The entry. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogSecret"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getCatalogSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secret: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entry. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogSecret"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeCatalogSecret: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                secret: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogSecretDraft"] & {
+                    /** @description The entry's version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The entry after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogSecret"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteCatalogSecret: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                secret: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     listPackageRegistries: {
         parameters: {
             query?: never;
@@ -8175,6 +8560,80 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        templates: components["schemas"]["TemplateVersion"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    setTemplateStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                template: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    status: components["schemas"]["TemplateStatus"];
+                };
+            };
+        };
+        responses: {
+            /** @description The version as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateVersion"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };
     };
