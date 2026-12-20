@@ -11,6 +11,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- The live console's igloo drawer reads the logs inside a running igloo: one service at a
+  time, with a reason per session that is audited and sent to the owner, unless a
+  `forensics.export` holder marks it a security investigation.
+
 - Licence, contribution guide, security policy and code of conduct.
 - The server connects to Postgres (`IGLU_DATABASE_URL`) and applies its schema
   migrations on startup. Set `system.auto_migrate` to `false` to apply them yourself.

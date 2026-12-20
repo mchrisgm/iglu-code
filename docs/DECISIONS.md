@@ -4705,6 +4705,30 @@ has some forty admin operations in scope, each with its own validation and refus
   half-read.
 - The relay, the reason per session, the audit and the owner's notice come in 26e2.
 
+## D-317: workspace logs in the console (§19.5)
+
+- **They live in the igloo's drawer**, not as a fifth source of the console-wide viewer.
+  A workspace session belongs to one igloo, one service and one reason, so it opens where
+  the admin has already picked the igloo. The drawer keeps the viewer's controls (pause
+  and follow, level, search with marks, wrap, copy and download with `audit.export`);
+  "jump to a time" becomes **Read from**, the start of a new session.
+- **`POST /api/admin/igloos/{id}/workspace-logs` answers JSON lines** and is read with
+  `fetch`. A POST keeps the reason out of URLs and access logs, and nothing reopens a
+  dropped stream by itself (as EventSource would), so every session has exactly one
+  reason, one audit event and one notice.
+- **The session is audited and the owner told before the agent is asked**, so even a
+  session that reads nothing is on record. A notice failure fails the request.
+- **The notice kind `igloo.workspace_logs` is critical**, so the owner cannot mute it;
+  §19.5 says the owner is notified.
+- **A security investigation needs `forensics.export` for that igloo's owner**, checked
+  like the other scoped permissions; the audit event says `security_investigation`
+  and `notified: false`.
+- **A session lasts at most an hour**; reading again opens a new one with a new record.
+- **The drawer offers the section from the org-wide permission list**, like the
+  console's log sources (D-314); the server still checks the igloo's scope, and a 403
+  shows its message.
+- **Mock mode's agent** streams four lines, then one every 2 seconds while following.
+
 ## D-400: template versions, slices and the status API (§12.7)
 
 Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1

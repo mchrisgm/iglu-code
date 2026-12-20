@@ -1163,6 +1163,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/igloos/{id}/workspace-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read a running igloo's own logs, as a session with a reason.
+         * @description The live console's Workspace log source (spec §19.5): one unit's
+         *     journal inside the igloo, streamed by its agent with injected
+         *     secrets and common tokens masked. Needs `ops.logs.read_workspace` for
+         *     the owner's part of the organisation. Each call is one session,
+         *     audited as `workspace_logs.open` with its reason before any line is
+         *     sent; the owner is told who is reading and why, unless
+         *     `security_investigation` is set, which needs `forensics.export`.
+         *     The answer is JSON lines (`LogLine`) until the agent's stream ends,
+         *     the reader closes it, or an hour passes; when the agent stops
+         *     answering, a last ERROR line says so. 409 when the igloo is not
+         *     running.
+         */
+        post: operations["streamWorkspaceLogs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/igloos/orphans": {
         parameters: {
             query?: never;
@@ -6010,6 +6040,48 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    streamWorkspaceLogs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description iglu-agent, code-server, iglu-static, iglu-site-NAME or iglu-job-NAME. */
+                    unit: string;
+                    reason: string;
+                    /** @default false */
+                    security_investigation?: boolean;
+                    /**
+                     * Format: date-time
+                     * @description Read from this time; without it, from the last 200 lines.
+                     */
+                    since?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The log lines, one JSON object per line. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listIglooOrphans: {

@@ -104,3 +104,7 @@ export type EntitlementStep = components['schemas']['EntitlementStep']
 export type AccessRequest = components['schemas']['AccessRequest']
 export type PendingAccessRequest = components['schemas']['PendingAccessRequest']
 export type AuditEvent = components['schemas']['AuditEvent']
+
+/** Sends a JSON POST and returns the open answer, for a stream the caller reads itself. The server checks its Origin. */
+export const openStream = (path: string, body: unknown, signal: AbortSignal): Promise<Response> =>
+  call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal })
