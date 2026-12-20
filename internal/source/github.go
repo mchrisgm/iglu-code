@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/metrics"
 )
 
 // githubAPIVersion is the REST API version these calls were checked
@@ -43,7 +45,7 @@ func NewGitHub(cfg GitHubConfig) *GitHubProvider {
 	if api == "" {
 		api = "https://api.github.com"
 	}
-	return &GitHubProvider{api: strings.TrimSuffix(api, "/"), orgs: cfg.Orgs, client: &http.Client{Timeout: 15 * time.Second}}
+	return &GitHubProvider{api: strings.TrimSuffix(api, "/"), orgs: cfg.Orgs, client: &http.Client{Timeout: 15 * time.Second, Transport: metrics.Transport{System: metrics.To(metrics.GitHub)}}}
 }
 
 // githubPages bounds how many pages of 100 are read per list.

@@ -206,20 +206,27 @@ func (q *Queries) ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyK
 }
 
 const claimQueuedIgloo = `-- name: ClaimQueuedIgloo :one
-UPDATE igloos SET status = 'creating', status_detail = '', error = '', status_at = now()
-WHERE id = (
-    SELECT id FROM igloos WHERE status = 'queued' ORDER BY created_at, id
+WITH next AS (
+    SELECT id, status_at FROM igloos WHERE status = 'queued' ORDER BY created_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-RETURNING id
+UPDATE igloos i SET status = 'creating', status_detail = '', error = '', status_at = now()
+FROM next WHERE i.id = next.id
+RETURNING i.id, extract(epoch FROM now() - next.status_at)::float8 AS waited_seconds
 `
+
+type ClaimQueuedIglooRow struct {
+	ID            pgtype.UUID
+	WaitedSeconds float64
+}
 
 // Takes the igloo that has waited longest off the provision queue. SKIP
 // LOCKED lets every Iglu instance take a different one.
-func (q *Queries) ClaimQueuedIgloo(ctx context.Context) (pgtype.UUID, error) {
+// waited_seconds is how long it was queued, for /metrics (spec §19.2).
+func (q *Queries) ClaimQueuedIgloo(ctx context.Context) (ClaimQueuedIglooRow, error) {
 	row := q.db.QueryRow(ctx, claimQueuedIgloo)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
+	var i ClaimQueuedIglooRow
+	err := row.Scan(&i.ID, &i.WaitedSeconds)
+	return i, err
 }
 
 const countIgloosOf = `-- name: CountIgloosOf :one
@@ -614,6 +621,64 @@ func (q *Queries) IglooTemplateCounts(ctx context.Context) ([]IglooTemplateCount
 	for rows.Next() {
 		var i IglooTemplateCountsRow
 		if err := rows.Scan(&i.TemplateID, &i.TemplateVersion, &i.Igloos); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const iglooTimeline = `-- name: IglooTimeline :many
+SELECT e.id, e.ts, e.kind, e.data_json, coalesce(u.display_name, '')::text AS by_name
+FROM igloo_events e
+LEFT JOIN users u ON u.id::text = e.data_json->>'by'
+WHERE e.igloo_id = $1 AND e.kind = ANY($2::text[]) AND ($3::bigint = 0 OR e.id < $3::bigint)
+ORDER BY e.id DESC
+LIMIT $4
+`
+
+type IglooTimelineParams struct {
+	IglooID pgtype.UUID
+	Kinds   []string
+	Before  int64
+	Lim     int32
+}
+
+type IglooTimelineRow struct {
+	ID       int64
+	Ts       pgtype.Timestamptz
+	Kind     string
+	DataJson []byte
+	ByName   string
+}
+
+// An igloo's events of the given kinds, newest first, before the event id
+// @before (0 for the newest), with the display name of whoever caused each
+// (spec §19.3).
+func (q *Queries) IglooTimeline(ctx context.Context, arg IglooTimelineParams) ([]IglooTimelineRow, error) {
+	rows, err := q.db.Query(ctx, iglooTimeline,
+		arg.IglooID,
+		arg.Kinds,
+		arg.Before,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IglooTimelineRow
+	for rows.Next() {
+		var i IglooTimelineRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Ts,
+			&i.Kind,
+			&i.DataJson,
+			&i.ByName,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

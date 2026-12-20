@@ -42,6 +42,8 @@ const pairs: [fg: string, bg: string, min: number][] = [
   ['--color-count-text', '--color-count-bg', TEXT],
   ['--color-count-bg', '--color-bg-inverse', UI],
   ['--color-unread-mark', '--color-bg-surface', UI],
+  ['--color-chart-1', '--color-bg-surface', UI],
+  ['--color-chart-2', '--color-bg-surface', UI],
   ['--color-text-on-solid', '--color-accent-solid', TEXT],
   ['--color-text-on-solid', '--color-accent-solid-hover', TEXT],
   ['--color-accent-text', '--color-bg-page', TEXT],
