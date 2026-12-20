@@ -22,6 +22,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
+	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/settings"
@@ -65,6 +66,8 @@ type Config struct {
 	Policies *policies.Service
 	// EgressSets reads and changes the egress set catalogue (spec §7.6).
 	EgressSets *egress.Sets
+	// Registries reads and changes the package registry catalogue (§9.1).
+	Registries *packages.Registries
 	// Overrides reads and changes user overrides (spec §5.1).
 	Overrides *overrides.Service
 	// AccessRequests keeps access requests and temporary grants (spec §5.5).
@@ -114,6 +117,7 @@ type Server struct {
 	groups         *groups.Service
 	policies       *policies.Service
 	egressSets     *egress.Sets
+	registries     *packages.Registries
 	overrides      *overrides.Service
 	accessRequests *accessrequests.Service
 	entitlements   *entitlements.Service
@@ -148,6 +152,7 @@ func New(cfg Config) *Server {
 		groups:         cfg.Groups,
 		policies:       cfg.Policies,
 		egressSets:     cfg.EgressSets,
+		registries:     cfg.Registries,
 		overrides:      cfg.Overrides,
 		accessRequests: cfg.AccessRequests,
 		entitlements:   cfg.Entitlements,

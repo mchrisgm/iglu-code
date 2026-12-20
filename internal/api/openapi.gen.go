@@ -294,6 +294,75 @@ func (e NotificationSeverity) Valid() bool {
 	}
 }
 
+// Defines values for PackageEcosystem.
+const (
+	Apt     PackageEcosystem = "apt"
+	Cargo   PackageEcosystem = "cargo"
+	Conda   PackageEcosystem = "conda"
+	Cran    PackageEcosystem = "cran"
+	Go      PackageEcosystem = "go"
+	Gradle  PackageEcosystem = "gradle"
+	Maven   PackageEcosystem = "maven"
+	Npm     PackageEcosystem = "npm"
+	Nuget   PackageEcosystem = "nuget"
+	Openvsx PackageEcosystem = "openvsx"
+	Pip     PackageEcosystem = "pip"
+)
+
+// Valid indicates whether the value is a known member of the PackageEcosystem enum.
+func (e PackageEcosystem) Valid() bool {
+	switch e {
+	case Apt:
+		return true
+	case Cargo:
+		return true
+	case Conda:
+		return true
+	case Cran:
+		return true
+	case Go:
+		return true
+	case Gradle:
+		return true
+	case Maven:
+		return true
+	case Npm:
+		return true
+	case Nuget:
+		return true
+	case Openvsx:
+		return true
+	case Pip:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PackageRegistryAuth.
+const (
+	PackageRegistryAuthBasic  PackageRegistryAuth = "basic"
+	PackageRegistryAuthBearer PackageRegistryAuth = "bearer"
+	PackageRegistryAuthNetrc  PackageRegistryAuth = "netrc"
+	PackageRegistryAuthNone   PackageRegistryAuth = "none"
+)
+
+// Valid indicates whether the value is a known member of the PackageRegistryAuth enum.
+func (e PackageRegistryAuth) Valid() bool {
+	switch e {
+	case PackageRegistryAuthBasic:
+		return true
+	case PackageRegistryAuthBearer:
+		return true
+	case PackageRegistryAuthNetrc:
+		return true
+	case PackageRegistryAuthNone:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PolicyKind.
 const (
 	PolicyKindGrant    PolicyKind = "grant"
@@ -1490,6 +1559,56 @@ type NotificationKind struct {
 	Muted    bool   `json:"muted"`
 }
 
+// PackageEcosystem defines model for PackageEcosystem.
+type PackageEcosystem string
+
+// PackageRegistry A package source igloos use through registry profiles (spec §9.1).
+type PackageRegistry struct {
+	Auth      PackageRegistryAuth `json:"auth"`
+	Ecosystem PackageEcosystem    `json:"ecosystem"`
+	Enabled   bool                `json:"enabled"`
+
+	// Host The address's host, which igloos using the registry may reach.
+	Host           string `json:"host"`
+	Id             string `json:"id"`
+	Name           string `json:"name"`
+	Notes          string `json:"notes"`
+	PublicUpstream bool   `json:"public_upstream"`
+
+	// SecretName The Key Vault secret holding the credentials; empty with auth `none`.
+	SecretName  string    `json:"secret_name"`
+	TrustedHost bool      `json:"trusted_host"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	Url         string    `json:"url"`
+	Version     int       `json:"version"`
+}
+
+// PackageRegistryAuth defines model for PackageRegistryAuth.
+type PackageRegistryAuth string
+
+// PackageRegistryDraft defines model for PackageRegistryDraft.
+type PackageRegistryDraft struct {
+	Auth      *PackageRegistryAuth `json:"auth,omitempty"`
+	Ecosystem PackageEcosystem     `json:"ecosystem"`
+	Enabled   *bool                `json:"enabled,omitempty"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name  string  `json:"name"`
+	Notes *string `json:"notes,omitempty"`
+
+	// PublicUpstream The registry is a public one, such as pypi.org.
+	PublicUpstream *bool `json:"public_upstream,omitempty"`
+
+	// SecretName Required unless auth is `none`; letters, digits and dashes.
+	SecretName *string `json:"secret_name,omitempty"`
+
+	// TrustedHost Allows plain http and tells tools to trust the host.
+	TrustedHost *bool `json:"trusted_host,omitempty"`
+
+	// Url https, or http when `trusted_host`; no credentials, query or fragment.
+	Url string `json:"url"`
+}
+
 // PendingAccessRequest defines model for PendingAccessRequest.
 type PendingAccessRequest struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -2176,6 +2295,58 @@ type PutOverrideJSONBody struct {
 	Version int            `json:"version"`
 }
 
+// CreatePackageRegistryJSONBody defines body for CreatePackageRegistry for application/json ContentType.
+type CreatePackageRegistryJSONBody struct {
+	Auth      *PackageRegistryAuth `json:"auth,omitempty"`
+	Ecosystem PackageEcosystem     `json:"ecosystem"`
+	Enabled   *bool                `json:"enabled,omitempty"`
+
+	// Id 2 to 64 lower-case letters, digits and dashes; profiles name the registry by it.
+	Id string `json:"id"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name  string  `json:"name"`
+	Notes *string `json:"notes,omitempty"`
+
+	// PublicUpstream The registry is a public one, such as pypi.org.
+	PublicUpstream *bool `json:"public_upstream,omitempty"`
+
+	// SecretName Required unless auth is `none`; letters, digits and dashes.
+	SecretName *string `json:"secret_name,omitempty"`
+
+	// TrustedHost Allows plain http and tells tools to trust the host.
+	TrustedHost *bool `json:"trusted_host,omitempty"`
+
+	// Url https, or http when `trusted_host`; no credentials, query or fragment.
+	Url string `json:"url"`
+}
+
+// ChangePackageRegistryJSONBody defines body for ChangePackageRegistry for application/json ContentType.
+type ChangePackageRegistryJSONBody struct {
+	Auth      *PackageRegistryAuth `json:"auth,omitempty"`
+	Ecosystem PackageEcosystem     `json:"ecosystem"`
+	Enabled   *bool                `json:"enabled,omitempty"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name  string  `json:"name"`
+	Notes *string `json:"notes,omitempty"`
+
+	// PublicUpstream The registry is a public one, such as pypi.org.
+	PublicUpstream *bool `json:"public_upstream,omitempty"`
+
+	// SecretName Required unless auth is `none`; letters, digits and dashes.
+	SecretName *string `json:"secret_name,omitempty"`
+
+	// TrustedHost Allows plain http and tells tools to trust the host.
+	TrustedHost *bool `json:"trusted_host,omitempty"`
+
+	// Url https, or http when `trusted_host`; no credentials, query or fragment.
+	Url string `json:"url"`
+
+	// Version The registry's version when it was read.
+	Version int `json:"version"`
+}
+
 // ChangePolicyJSONBody defines body for ChangePolicy for application/json ContentType.
 type ChangePolicyJSONBody struct {
 	Description *string `json:"description,omitempty"`
@@ -2469,6 +2640,12 @@ type AttachGroupPolicyJSONRequestBody AttachGroupPolicyJSONBody
 // PutOverrideJSONRequestBody defines body for PutOverride for application/json ContentType.
 type PutOverrideJSONRequestBody PutOverrideJSONBody
 
+// CreatePackageRegistryJSONRequestBody defines body for CreatePackageRegistry for application/json ContentType.
+type CreatePackageRegistryJSONRequestBody CreatePackageRegistryJSONBody
+
+// ChangePackageRegistryJSONRequestBody defines body for ChangePackageRegistry for application/json ContentType.
+type ChangePackageRegistryJSONRequestBody ChangePackageRegistryJSONBody
+
 // CreatePolicyJSONRequestBody defines body for CreatePolicy for application/json ContentType.
 type CreatePolicyJSONRequestBody = PolicyDraft
 
@@ -2639,6 +2816,21 @@ type ServerInterface interface {
 	// PutOverride Give a person a user override, or replace theirs.
 	// (PUT /api/admin/overrides/{user})
 	PutOverride(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
+	// ListPackageRegistries List package registries.
+	// (GET /api/admin/package-registries)
+	ListPackageRegistries(w http.ResponseWriter, r *http.Request)
+	// CreatePackageRegistry Create a package registry.
+	// (POST /api/admin/package-registries)
+	CreatePackageRegistry(w http.ResponseWriter, r *http.Request)
+	// DeletePackageRegistry Delete a package registry.
+	// (DELETE /api/admin/package-registries/{registry})
+	DeletePackageRegistry(w http.ResponseWriter, r *http.Request, registry string)
+	// GetPackageRegistry One package registry.
+	// (GET /api/admin/package-registries/{registry})
+	GetPackageRegistry(w http.ResponseWriter, r *http.Request, registry string)
+	// ChangePackageRegistry Replace a package registry.
+	// (PUT /api/admin/package-registries/{registry})
+	ChangePackageRegistry(w http.ResponseWriter, r *http.Request, registry string)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(w http.ResponseWriter, r *http.Request)
@@ -3945,6 +4137,112 @@ func (siw *ServerInterfaceWrapper) PutOverride(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutOverride(w, r, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPackageRegistries operation middleware
+func (siw *ServerInterfaceWrapper) ListPackageRegistries(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPackageRegistries(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreatePackageRegistry operation middleware
+func (siw *ServerInterfaceWrapper) CreatePackageRegistry(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreatePackageRegistry(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeletePackageRegistry operation middleware
+func (siw *ServerInterfaceWrapper) DeletePackageRegistry(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "registry" -------------
+	var registry string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "registry", r.PathValue("registry"), &registry, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "registry", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeletePackageRegistry(w, r, registry)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPackageRegistry operation middleware
+func (siw *ServerInterfaceWrapper) GetPackageRegistry(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "registry" -------------
+	var registry string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "registry", r.PathValue("registry"), &registry, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "registry", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPackageRegistry(w, r, registry)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangePackageRegistry operation middleware
+func (siw *ServerInterfaceWrapper) ChangePackageRegistry(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "registry" -------------
+	var registry string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "registry", r.PathValue("registry"), &registry, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "registry", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangePackageRegistry(w, r, registry)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6251,6 +6549,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}/policies", wrapper.ListGroupPolicies)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups/{group}/policies", wrapper.AttachGroupPolicy)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/groups/{group}/policies/{policy}", wrapper.DetachGroupPolicy)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries", wrapper.ListPackageRegistries)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/package-registries", wrapper.CreatePackageRegistry)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.DeletePackageRegistry)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.GetPackageRegistry)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.ChangePackageRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/egress-sets", wrapper.ListEgressSets)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/egress-sets", wrapper.CreateEgressSet)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/egress-sets/{set}", wrapper.DeleteEgressSet)
@@ -8664,6 +8967,350 @@ func (response PutOverride409JSONResponse) VisitPutOverrideResponse(w http.Respo
 type PutOverride422JSONResponse Error
 
 func (response PutOverride422JSONResponse) VisitPutOverrideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPackageRegistriesRequestObject struct {
+}
+
+type ListPackageRegistriesResponseObject interface {
+	VisitListPackageRegistriesResponse(w http.ResponseWriter) error
+}
+
+type ListPackageRegistries200JSONResponse struct {
+	Registries []PackageRegistry `json:"registries"`
+}
+
+func (response ListPackageRegistries200JSONResponse) VisitListPackageRegistriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPackageRegistries401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListPackageRegistries401JSONResponse) VisitListPackageRegistriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPackageRegistries403JSONResponse Error
+
+func (response ListPackageRegistries403JSONResponse) VisitListPackageRegistriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePackageRegistryRequestObject struct {
+	Body *CreatePackageRegistryJSONRequestBody
+}
+
+type CreatePackageRegistryResponseObject interface {
+	VisitCreatePackageRegistryResponse(w http.ResponseWriter) error
+}
+
+type CreatePackageRegistry201JSONResponse PackageRegistry
+
+func (response CreatePackageRegistry201JSONResponse) VisitCreatePackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePackageRegistry401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreatePackageRegistry401JSONResponse) VisitCreatePackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePackageRegistry403JSONResponse Error
+
+func (response CreatePackageRegistry403JSONResponse) VisitCreatePackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePackageRegistry409JSONResponse Error
+
+func (response CreatePackageRegistry409JSONResponse) VisitCreatePackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePackageRegistry422JSONResponse Error
+
+func (response CreatePackageRegistry422JSONResponse) VisitCreatePackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePackageRegistryRequestObject struct {
+	Registry string `json:"registry"`
+}
+
+type DeletePackageRegistryResponseObject interface {
+	VisitDeletePackageRegistryResponse(w http.ResponseWriter) error
+}
+
+type DeletePackageRegistry204Response struct {
+}
+
+func (response DeletePackageRegistry204Response) VisitDeletePackageRegistryResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeletePackageRegistry401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeletePackageRegistry401JSONResponse) VisitDeletePackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePackageRegistry403JSONResponse Error
+
+func (response DeletePackageRegistry403JSONResponse) VisitDeletePackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePackageRegistry404JSONResponse Error
+
+func (response DeletePackageRegistry404JSONResponse) VisitDeletePackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPackageRegistryRequestObject struct {
+	Registry string `json:"registry"`
+}
+
+type GetPackageRegistryResponseObject interface {
+	VisitGetPackageRegistryResponse(w http.ResponseWriter) error
+}
+
+type GetPackageRegistry200JSONResponse PackageRegistry
+
+func (response GetPackageRegistry200JSONResponse) VisitGetPackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPackageRegistry401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetPackageRegistry401JSONResponse) VisitGetPackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPackageRegistry403JSONResponse Error
+
+func (response GetPackageRegistry403JSONResponse) VisitGetPackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPackageRegistry404JSONResponse Error
+
+func (response GetPackageRegistry404JSONResponse) VisitGetPackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePackageRegistryRequestObject struct {
+	Registry string `json:"registry"`
+	Body     *ChangePackageRegistryJSONRequestBody
+}
+
+type ChangePackageRegistryResponseObject interface {
+	VisitChangePackageRegistryResponse(w http.ResponseWriter) error
+}
+
+type ChangePackageRegistry200JSONResponse PackageRegistry
+
+func (response ChangePackageRegistry200JSONResponse) VisitChangePackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePackageRegistry401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangePackageRegistry401JSONResponse) VisitChangePackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePackageRegistry403JSONResponse Error
+
+func (response ChangePackageRegistry403JSONResponse) VisitChangePackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePackageRegistry404JSONResponse Error
+
+func (response ChangePackageRegistry404JSONResponse) VisitChangePackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePackageRegistry409JSONResponse Error
+
+func (response ChangePackageRegistry409JSONResponse) VisitChangePackageRegistryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePackageRegistry422JSONResponse Error
+
+func (response ChangePackageRegistry422JSONResponse) VisitChangePackageRegistryResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -13914,6 +14561,21 @@ type StrictServerInterface interface {
 	// PutOverride Give a person a user override, or replace theirs.
 	// (PUT /api/admin/overrides/{user})
 	PutOverride(ctx context.Context, request PutOverrideRequestObject) (PutOverrideResponseObject, error)
+	// ListPackageRegistries List package registries.
+	// (GET /api/admin/package-registries)
+	ListPackageRegistries(ctx context.Context, request ListPackageRegistriesRequestObject) (ListPackageRegistriesResponseObject, error)
+	// CreatePackageRegistry Create a package registry.
+	// (POST /api/admin/package-registries)
+	CreatePackageRegistry(ctx context.Context, request CreatePackageRegistryRequestObject) (CreatePackageRegistryResponseObject, error)
+	// DeletePackageRegistry Delete a package registry.
+	// (DELETE /api/admin/package-registries/{registry})
+	DeletePackageRegistry(ctx context.Context, request DeletePackageRegistryRequestObject) (DeletePackageRegistryResponseObject, error)
+	// GetPackageRegistry One package registry.
+	// (GET /api/admin/package-registries/{registry})
+	GetPackageRegistry(ctx context.Context, request GetPackageRegistryRequestObject) (GetPackageRegistryResponseObject, error)
+	// ChangePackageRegistry Replace a package registry.
+	// (PUT /api/admin/package-registries/{registry})
+	ChangePackageRegistry(ctx context.Context, request ChangePackageRegistryRequestObject) (ChangePackageRegistryResponseObject, error)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(ctx context.Context, request ListPermissionsRequestObject) (ListPermissionsResponseObject, error)
@@ -15146,6 +15808,146 @@ func (sh *strictHandler) PutOverride(w http.ResponseWriter, r *http.Request, use
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutOverrideResponseObject); ok {
 		if err := validResponse.VisitPutOverrideResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPackageRegistries operation middleware
+func (sh *strictHandler) ListPackageRegistries(w http.ResponseWriter, r *http.Request) {
+	var request ListPackageRegistriesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListPackageRegistries(ctx, request.(ListPackageRegistriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPackageRegistries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPackageRegistriesResponseObject); ok {
+		if err := validResponse.VisitListPackageRegistriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreatePackageRegistry operation middleware
+func (sh *strictHandler) CreatePackageRegistry(w http.ResponseWriter, r *http.Request) {
+	var request CreatePackageRegistryRequestObject
+
+	var body CreatePackageRegistryJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreatePackageRegistry(ctx, request.(CreatePackageRegistryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreatePackageRegistry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreatePackageRegistryResponseObject); ok {
+		if err := validResponse.VisitCreatePackageRegistryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeletePackageRegistry operation middleware
+func (sh *strictHandler) DeletePackageRegistry(w http.ResponseWriter, r *http.Request, registry string) {
+	var request DeletePackageRegistryRequestObject
+
+	request.Registry = registry
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeletePackageRegistry(ctx, request.(DeletePackageRegistryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeletePackageRegistry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeletePackageRegistryResponseObject); ok {
+		if err := validResponse.VisitDeletePackageRegistryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPackageRegistry operation middleware
+func (sh *strictHandler) GetPackageRegistry(w http.ResponseWriter, r *http.Request, registry string) {
+	var request GetPackageRegistryRequestObject
+
+	request.Registry = registry
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPackageRegistry(ctx, request.(GetPackageRegistryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPackageRegistry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPackageRegistryResponseObject); ok {
+		if err := validResponse.VisitGetPackageRegistryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangePackageRegistry operation middleware
+func (sh *strictHandler) ChangePackageRegistry(w http.ResponseWriter, r *http.Request, registry string) {
+	var request ChangePackageRegistryRequestObject
+
+	request.Registry = registry
+
+	var body ChangePackageRegistryJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangePackageRegistry(ctx, request.(ChangePackageRegistryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangePackageRegistry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangePackageRegistryResponseObject); ok {
+		if err := validResponse.VisitChangePackageRegistryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

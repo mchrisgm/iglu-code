@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 3, package registries and mirrors through the proxy (§9).
+**Next task:** P1 row 3b, registry profiles (§9.2, §9.4).
 
 ## Open pull requests
 
-- Row 2d: proxy variables in igloos, the gateway config, network limits and `scripts/verify-network.sh` (§7.2, §7.5, §7.7).
+- Row 3a: the package registry catalogue and its admin API (§9.1).
 
 ## Merged pull requests
 
@@ -166,6 +166,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#169](https://github.com/mchrisgm/iglu-code/pull/169) Allowed egress counted per igloo, host and minute (§7.5).
 - [#170](https://github.com/mchrisgm/iglu-code/pull/170) Per-igloo egress connection and bandwidth limits (§7.5).
 - [#171](https://github.com/mchrisgm/iglu-code/pull/171) Open egress connections end once they are no longer allowed (§7.5).
+- [#172](https://github.com/mchrisgm/iglu-code/pull/172) Proxy variables in igloos, the gateway config, network limits and `scripts/verify-network.sh` (§7.2, §7.5, §7.7).
 
 ## P0 order of work
 
@@ -362,7 +363,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 1b | `mount_source` and `unmount_source` with the SMB and NFS options | §8.5 | done (#163) |
 | 1c | `conntrack_flush` | §8.6 | done (#164) |
 | 1d | Iglu's side (node addresses, client certificate, a fake for mock mode) moves to row 2, its first caller; drive mount health to row 6 (D-154) | §8.5, §30 | moved |
-| 2 | Network control and the egress proxy: per-igloo allowlists, firewall rules, `/readyz` proxy check; Iglu's `iglu-hostd` client moves to row 6 (D-155) | §7, §19.1 | in review (D-155) |
+| 2 | Network control and the egress proxy: per-igloo allowlists, firewall rules, `/readyz` proxy check; Iglu's `iglu-hostd` client moves to row 6 (D-155) | §7, §19.1 | done (D-155) |
 | 2a | Egress proxy core: CONNECT and plain HTTP on `:3128`, the igloo by source address, decisions per mode, blocklist and public registries, internal addresses refused, refusals audited | §7.5 | done (#165) |
 | 2b | Egress sets: admin-managed named domain lists with owner, description and review date | §7.6 | done (D-156) |
 | 2b1 | The egress set catalogue, its admin API and the proxy reading it | §7.6 | done (#166) |
@@ -372,8 +373,13 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 2c1 | Allow aggregation per igloo, host and minute with bytes each way | §7.5 | done (#169) |
 | 2c2 | Per-igloo connection limit (200) and bandwidth limit (`EGRESS_MBPS_PER_IGLOO`) (D-160) | §7.5 | done (#170) |
 | 2c3 | Open tunnels end when the igloo's settings, entitlements or state stop allowing them (D-161) | §7.5 | done (#171) |
-| 2d | The agent's proxy variables, README limits, host nftables and gateway config, `scripts/verify-network.sh` (D-162) | §7.2, §7.5, §7.7 | in review |
-| 3 | Package registries and mirrors through the proxy | §9 | |
+| 2d | The agent's proxy variables, README limits, host nftables and gateway config, `scripts/verify-network.sh` (D-162) | §7.2, §7.5, §7.7 | done (#172) |
+| 3 | Package registries and mirrors through the proxy | §9 | in progress (D-163) |
+| 3a | The registry catalogue and its admin API | §9.1 | in review |
+| 3b | Registry profiles, the policy and dialog choice, profile hosts in the egress allowlist | §9.2, §9.4 | |
+| 3c | The agent writes each package manager's files, credentials on tmpfs once Key Vault lands (row 4) | §9.3 | |
+| 3d | Admin pages for registries and profiles, with the file preview | §9.1, §9.2 | |
+| 3e | CA bundles, test connection, locked settings and their drift check | §9.1, §9.3 | |
 | 4 | Key Vault secrets and personal secrets | §12.10 | |
 | 5 | The credential broker | §10 | |
 | 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) | §8 | |
