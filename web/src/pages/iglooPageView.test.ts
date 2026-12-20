@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+import { bytesText, charts, cleanupHint, eventFailed, eventText, type GraphPoint } from './iglooPageView'
+
+const point = (over: Partial<GraphPoint> = {}): GraphPoint => ({
+  time: '2026-12-20T10:00:00Z',
+  cpu: 0.25,
+  cores: 2,
+  memory: 1024,
+  memoryMax: 4096,
+  disk: 10,
+  diskMax: 100,
+  netIn: 5,
+  netOut: 6,
+  diskRead: 0,
+  diskWrite: 0,
+  ...over,
+})
+
+describe('bytesText', () => {
+  it('uses binary multiples with one decimal below ten', () => {
+    expect(bytesText(0)).toBe('0 B')
+    expect(bytesText(1023)).toBe('1023 B')
+    expect(bytesText(1536)).toBe('1.5 KB')
+    expect(bytesText(20 * 1024 ** 3)).toBe('20 GB')
+    expect(bytesText(2 * 1024 ** 5)).toBe('2048 TB')
+  })
+})
+
+describe('charts', () => {
+  it('scales to the igloo’s own limits, from the latest sample that has them', () => {
+    const [cpu, memory, disk, network] = charts([point(), point({ memoryMax: 8192, diskMax: null })], false)
+    expect(cpu.max).toBe(1)
+    expect(memory.max).toBe(8192)
+    expect(disk.max).toBe(100)
+    expect(network.max).toBe(0)
+    expect(network.series.map((s) => s.name)).toEqual(['In', 'Out'])
+  })
+  it('keeps gaps as gaps', () => {
+    const [cpu] = charts([point({ cpu: null }), point()], false)
+    expect(cpu.series[0].values).toEqual([null, 0.25])
+  })
+  it('shows only the disk of a saved igloo', () => {
+    expect(charts([point()], true).map((c) => c.title)).toEqual(['Disk'])
+  })
+})
+
+describe('eventText', () => {
+  it('says who asked, and how an action ended', () => {
+    expect(eventText({ at: '', kind: 'action.start', by: 'Kim Khan' })).toBe('Start asked for by Kim Khan')
+    expect(eventText({ at: '', kind: 'action.save_point.delete' })).toBe('Deleting a save point asked for')
+    expect(eventText({ at: '', kind: 'action.done', action: 'finish' })).toBe('Finish work finished')
+    expect(eventText({ at: '', kind: 'action.failed', action: 'start', error: 'no room' })).toBe('Start failed: no room')
+    expect(eventText({ at: '', kind: 'settings.edited', by: 'Kim Khan', keys: ['igloos.cores'] })).toBe('Settings changed by Kim Khan: igloos.cores')
+    expect(eventText({ at: '', kind: 'clone.failed', repo: 'acme/api' })).toBe('Couldn’t clone acme/api')
+  })
+  it('marks failures', () => {
+    expect(eventFailed({ at: '', kind: 'clone.failed' })).toBe(true)
+    expect(eventFailed({ at: '', kind: 'action.done' })).toBe(false)
+  })
+})
+
+describe('cleanupHint', () => {
+  it('names the largest folder', () => {
+    const usage = { checked: true, path: '/home/dev/work', folders: [{ name: 'data', bytes: 3 * 1024 ** 3 }], restBytes: 0, complete: true }
+    expect(cleanupHint(usage)).toMatch(/^data is the largest folder, at 3 GB\./)
+    expect(cleanupHint({ ...usage, folders: [] })).toBe('')
+  })
+})

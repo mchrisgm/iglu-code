@@ -339,6 +339,48 @@ func (e IglooStatus) Valid() bool {
 	}
 }
 
+// Defines values for IglooGraphsTimeframe.
+const (
+	IglooGraphsTimeframeDay  IglooGraphsTimeframe = "day"
+	IglooGraphsTimeframeHour IglooGraphsTimeframe = "hour"
+	IglooGraphsTimeframeWeek IglooGraphsTimeframe = "week"
+)
+
+// Valid indicates whether the value is a known member of the IglooGraphsTimeframe enum.
+func (e IglooGraphsTimeframe) Valid() bool {
+	switch e {
+	case IglooGraphsTimeframeDay:
+		return true
+	case IglooGraphsTimeframeHour:
+		return true
+	case IglooGraphsTimeframeWeek:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LiveWorkerState.
+const (
+	LiveWorkerStateFailing LiveWorkerState = "failing"
+	LiveWorkerStateOk      LiveWorkerState = "ok"
+	LiveWorkerStateSilent  LiveWorkerState = "silent"
+)
+
+// Valid indicates whether the value is a known member of the LiveWorkerState enum.
+func (e LiveWorkerState) Valid() bool {
+	switch e {
+	case LiveWorkerStateFailing:
+		return true
+	case LiveWorkerStateOk:
+		return true
+	case LiveWorkerStateSilent:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NotificationSeverity.
 const (
 	Critical NotificationSeverity = "critical"
@@ -792,6 +834,84 @@ func (e TemplateStatus) Valid() bool {
 	}
 }
 
+// Defines values for TimelineEventKind.
+const (
+	ActionAutosave        TimelineEventKind = "action.autosave"
+	ActionClone           TimelineEventKind = "action.clone"
+	ActionDelete          TimelineEventKind = "action.delete"
+	ActionDone            TimelineEventKind = "action.done"
+	ActionFailed          TimelineEventKind = "action.failed"
+	ActionFinish          TimelineEventKind = "action.finish"
+	ActionPark            TimelineEventKind = "action.park"
+	ActionReset           TimelineEventKind = "action.reset"
+	ActionRestart         TimelineEventKind = "action.restart"
+	ActionRestore         TimelineEventKind = "action.restore"
+	ActionSavePointDelete TimelineEventKind = "action.save_point.delete"
+	ActionSnapshot        TimelineEventKind = "action.snapshot"
+	ActionStart           TimelineEventKind = "action.start"
+	ActionStop            TimelineEventKind = "action.stop"
+	AgentEnrolled         TimelineEventKind = "agent.enrolled"
+	CloneDone             TimelineEventKind = "clone.done"
+	CloneFailed           TimelineEventKind = "clone.failed"
+	Created               TimelineEventKind = "created"
+	ProvisionFailed       TimelineEventKind = "provision.failed"
+	ReconcileFixed        TimelineEventKind = "reconcile.fixed"
+	RecoveryError         TimelineEventKind = "recovery.error"
+	SettingsEdited        TimelineEventKind = "settings.edited"
+)
+
+// Valid indicates whether the value is a known member of the TimelineEventKind enum.
+func (e TimelineEventKind) Valid() bool {
+	switch e {
+	case ActionAutosave:
+		return true
+	case ActionClone:
+		return true
+	case ActionDelete:
+		return true
+	case ActionDone:
+		return true
+	case ActionFailed:
+		return true
+	case ActionFinish:
+		return true
+	case ActionPark:
+		return true
+	case ActionReset:
+		return true
+	case ActionRestart:
+		return true
+	case ActionRestore:
+		return true
+	case ActionSavePointDelete:
+		return true
+	case ActionSnapshot:
+		return true
+	case ActionStart:
+		return true
+	case ActionStop:
+		return true
+	case AgentEnrolled:
+		return true
+	case CloneDone:
+		return true
+	case CloneFailed:
+		return true
+	case Created:
+		return true
+	case ProvisionFailed:
+		return true
+	case ReconcileFixed:
+		return true
+	case RecoveryError:
+		return true
+	case SettingsEdited:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for VersionedKind.
 const (
 	VersionedKindCaBundle        VersionedKind = "ca_bundle"
@@ -1062,6 +1182,27 @@ func (e ListUsersParamsStatus) Valid() bool {
 	case ListUsersParamsStatusActive:
 		return true
 	case ListUsersParamsStatusSuspended:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetIglooGraphsParamsTimeframe.
+const (
+	GetIglooGraphsParamsTimeframeDay  GetIglooGraphsParamsTimeframe = "day"
+	GetIglooGraphsParamsTimeframeHour GetIglooGraphsParamsTimeframe = "hour"
+	GetIglooGraphsParamsTimeframeWeek GetIglooGraphsParamsTimeframe = "week"
+)
+
+// Valid indicates whether the value is a known member of the GetIglooGraphsParamsTimeframe enum.
+func (e GetIglooGraphsParamsTimeframe) Valid() bool {
+	switch e {
+	case GetIglooGraphsParamsTimeframeDay:
+		return true
+	case GetIglooGraphsParamsTimeframeHour:
+		return true
+	case GetIglooGraphsParamsTimeframeWeek:
 		return true
 	default:
 		return false
@@ -1484,6 +1625,22 @@ type CloneRequest struct {
 	Shallow *bool `json:"shallow,omitempty"`
 }
 
+// DiskUsage defines model for DiskUsage.
+type DiskUsage struct {
+	Checked  bool `json:"checked"`
+	Complete bool `json:"complete"`
+
+	// Folders Its largest folders, largest first.
+	Folders    []FolderUsage `json:"folders"`
+	MeasuredAt *time.Time    `json:"measuredAt,omitempty"`
+
+	// Path The folder measured.
+	Path string `json:"path"`
+
+	// RestBytes Files directly inside it and the smaller folders.
+	RestBytes int64 `json:"restBytes"`
+}
+
 // EffectivePermission defines model for EffectivePermission.
 type EffectivePermission struct {
 	// From The names of the roles that hold the permission as their own: this role, or roles it inherits from.
@@ -1631,6 +1788,47 @@ type Error struct {
 
 	// Message Text a person can read.
 	Message string `json:"message"`
+}
+
+// FolderUsage defines model for FolderUsage.
+type FolderUsage struct {
+	Bytes int64  `json:"bytes"`
+	Name  string `json:"name"`
+}
+
+// GraphPoint One sample, averaged over its period. Null where nothing was recorded.
+type GraphPoint struct {
+	Cores *float64 `json:"cores"`
+
+	// Cpu Share of the igloo's cores in use, 0 to 1.
+	Cpu *float64 `json:"cpu"`
+
+	// Disk Bytes used on the igloo's disk.
+	Disk *float64 `json:"disk"`
+
+	// DiskMax The disk's size in bytes.
+	DiskMax *float64 `json:"diskMax"`
+
+	// DiskRead Bytes per second read from disk.
+	DiskRead *float64 `json:"diskRead"`
+
+	// DiskWrite Bytes per second written to disk.
+	DiskWrite *float64 `json:"diskWrite"`
+
+	// Memory Bytes in use.
+	Memory *float64 `json:"memory"`
+
+	// MemoryMax Bytes the igloo may use.
+	MemoryMax *float64 `json:"memoryMax"`
+
+	// NetIn Bytes per second received.
+	NetIn *float64 `json:"netIn"`
+
+	// NetOut Bytes per second sent.
+	NetOut *float64 `json:"netOut"`
+
+	// Time The start of the sample's period.
+	Time time.Time `json:"time"`
 }
 
 // Group One of Iglu's own groups (spec §5.1).
@@ -1883,6 +2081,18 @@ type IglooChoices struct {
 	Templates       []TemplateChoice       `json:"templates"`
 }
 
+// IglooGraphs defines model for IglooGraphs.
+type IglooGraphs struct {
+	Points []GraphPoint `json:"points"`
+
+	// StorageOnly Set for a saved igloo, whose container is stopped. Only the disk values are given.
+	StorageOnly bool                 `json:"storageOnly"`
+	Timeframe   IglooGraphsTimeframe `json:"timeframe"`
+}
+
+// IglooGraphsTimeframe defines model for IglooGraphs.Timeframe.
+type IglooGraphsTimeframe string
+
 // IglooOrphan defines model for IglooOrphan.
 type IglooOrphan struct {
 	FirstSeen time.Time `json:"first_seen"`
@@ -1910,11 +2120,111 @@ type IglooPreset struct {
 	UpdatedAt  time.Time `json:"updated_at"`
 }
 
+// IglooTimeline defines model for IglooTimeline.
+type IglooTimeline struct {
+	Events []TimelineEvent `json:"events"`
+
+	// NextBefore Present when there may be older events.
+	NextBefore *int64 `json:"nextBefore,omitempty"`
+}
+
 // ImpactNames How many, and the names of the first twenty.
 type ImpactNames struct {
 	Count int      `json:"count"`
 	Names []string `json:"names"`
 }
+
+// LiveHeader defines model for LiveHeader.
+type LiveHeader struct {
+	EgressDeniesPerMinute float64     `json:"egressDeniesPerMinute"`
+	LoginsLastHour        int         `json:"loginsLastHour"`
+	Nodes                 *[]LiveNode `json:"nodes"`
+
+	// Queue Igloos waiting in the provisioning queue.
+	Queue   int           `json:"queue"`
+	Workers *[]LiveWorker `json:"workers"`
+}
+
+// LiveHistory defines model for LiveHistory.
+type LiveHistory struct {
+	Cpu    *[]float64 `json:"cpu"`
+	Memory *[]int64   `json:"memory"`
+}
+
+// LiveIgloo One row of the console's igloos table. Usage is null while the container is not running.
+type LiveIgloo struct {
+	// Cpu Share of the igloo's cores in use, 0 to 1.
+	Cpu *float64 `json:"cpu"`
+
+	// Disk Share of the disk in use, 0 to 1.
+	Disk *float64           `json:"disk"`
+	Id   openapi_types.UUID `json:"id"`
+
+	// Idle Seconds since the owner last used a workspace app.
+	Idle      int64  `json:"idle"`
+	Ip        string `json:"ip"`
+	Kind      string `json:"kind"`
+	LegalHold bool   `json:"legalHold"`
+	Memory    *int64 `json:"memory"`
+	MemoryMax *int64 `json:"memoryMax"`
+	Name      string `json:"name"`
+
+	// NetIn Bytes a second received, since the last sample.
+	NetIn *float64 `json:"netIn"`
+
+	// NetOut Bytes a second sent, since the last sample.
+	NetOut      *float64           `json:"netOut"`
+	Node        string             `json:"node"`
+	Owner       string             `json:"owner"`
+	OwnerId     openapi_types.UUID `json:"ownerId"`
+	Quarantined bool               `json:"quarantined"`
+	Status      string             `json:"status"`
+	Template    string             `json:"template"`
+
+	// Uptime Seconds since the container started.
+	Uptime  int64  `json:"uptime"`
+	Version string `json:"version"`
+}
+
+// LiveNode defines model for LiveNode.
+type LiveNode struct {
+	Cores float64 `json:"cores"`
+
+	// Cpu Share of the node's cores in use, 0 to 1.
+	Cpu       float64 `json:"cpu"`
+	Disk      int64   `json:"disk"`
+	DiskMax   int64   `json:"diskMax"`
+	Memory    int64   `json:"memory"`
+	MemoryMax int64   `json:"memoryMax"`
+	Name      string  `json:"name"`
+
+	// Running Igloos running on the node.
+	Running int `json:"running"`
+
+	// Status Proxmox's node status, such as online or offline.
+	Status string `json:"status"`
+}
+
+// LiveSnapshot defines model for LiveSnapshot.
+type LiveSnapshot struct {
+	Header LiveHeader `json:"header"`
+
+	// History Each igloo's last ten minutes of samples, by igloo id.
+	History map[string]LiveHistory `json:"history"`
+	Igloos  []LiveIgloo            `json:"igloos"`
+
+	// SampledAt When Proxmox was last asked.
+	SampledAt time.Time `json:"sampledAt"`
+}
+
+// LiveWorker defines model for LiveWorker.
+type LiveWorker struct {
+	Name  string          `json:"name"`
+	State LiveWorkerState `json:"state"`
+}
+
+// LiveWorkerState defines model for LiveWorker.State.
+type LiveWorkerState string
 
 // Me defines model for Me.
 type Me struct {
@@ -2781,6 +3091,31 @@ type TemplateVulnerabilities struct {
 	Scanner string         `json:"scanner"`
 	Top     []TemplateCVE  `json:"top"`
 }
+
+// TimelineEvent One event. Only the fields its kind carries are present.
+type TimelineEvent struct {
+	// Action The action that a done or failed event ends.
+	Action *string   `json:"action,omitempty"`
+	At     time.Time `json:"at"`
+
+	// By Who asked, for an action or a settings edit.
+	By    *string `json:"by,omitempty"`
+	Error *string `json:"error,omitempty"`
+
+	// Id Absent on the `created` entry.
+	Id *int64 `json:"id,omitempty"`
+
+	// Keys The settings an edit changed.
+	Keys *[]string         `json:"keys,omitempty"`
+	Kind TimelineEventKind `json:"kind"`
+	Repo *string           `json:"repo,omitempty"`
+
+	// What What the reconcile loop put right.
+	What *string `json:"what,omitempty"`
+}
+
+// TimelineEventKind defines model for TimelineEvent.Kind.
+type TimelineEventKind string
 
 // UnsavedRepo defines model for UnsavedRepo.
 type UnsavedRepo struct {
@@ -3965,6 +4300,15 @@ type FinishIglooParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// GetIglooGraphsParams defines parameters for GetIglooGraphs.
+type GetIglooGraphsParams struct {
+	// Timeframe How far back to look. The default is the last hour.
+	Timeframe *GetIglooGraphsParamsTimeframe `form:"timeframe,omitempty" json:"timeframe,omitempty"`
+}
+
+// GetIglooGraphsParamsTimeframe defines parameters for GetIglooGraphs.
+type GetIglooGraphsParamsTimeframe string
+
 // ResetIglooJSONBody defines body for ResetIgloo for application/json ContentType.
 type ResetIglooJSONBody struct {
 	Confirm *bool `json:"confirm,omitempty"`
@@ -4028,6 +4372,12 @@ type StopIglooParams struct {
 	// the person means. For 24 hours, the same key from the same person
 	// returns the first answer instead of acting again (spec §12.1).
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// GetIglooTimelineParams defines parameters for GetIglooTimeline.
+type GetIglooTimelineParams struct {
+	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *int   `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // CreateAccessRequestJSONBody defines body for CreateAccessRequest for application/json ContentType.
@@ -4379,6 +4729,9 @@ type ServerInterface interface {
 	// ListIglooOrphans Containers tagged iglu that no igloo owns.
 	// (GET /api/admin/igloos/orphans)
 	ListIglooOrphans(w http.ResponseWriter, r *http.Request)
+	// GetLiveSnapshot Everything the live operations console shows, now.
+	// (GET /api/admin/live/snapshot)
+	GetLiveSnapshot(w http.ResponseWriter, r *http.Request)
 	// ListOverrides Every user override.
 	// (GET /api/admin/overrides)
 	ListOverrides(w http.ResponseWriter, r *http.Request)
@@ -4568,9 +4921,15 @@ type ServerInterface interface {
 	// CloneIntoIgloo Clone a repository into a running igloo.
 	// (POST /api/igloos/{id}/clone)
 	CloneIntoIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params CloneIntoIglooParams)
+	// GetIglooDiskUsage How much of a running igloo's disk its work folder's largest folders take.
+	// (GET /api/igloos/{id}/disk-usage)
+	GetIglooDiskUsage(w http.ResponseWriter, r *http.Request, id IglooId)
 	// FinishIgloo Finish work - save a running igloo and stop it.
 	// (POST /api/igloos/{id}/finish)
 	FinishIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params FinishIglooParams)
+	// GetIglooGraphs An igloo's CPU, memory, disk and network over the last hour, day or week.
+	// (GET /api/igloos/{id}/graphs)
+	GetIglooGraphs(w http.ResponseWriter, r *http.Request, id IglooId, params GetIglooGraphsParams)
 	// OpenIgloo Open a running igloo's workspace.
 	// (GET /api/igloos/{id}/open)
 	OpenIgloo(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -4598,6 +4957,9 @@ type ServerInterface interface {
 	// StopIgloo Stop a running igloo.
 	// (POST /api/igloos/{id}/stop)
 	StopIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params StopIglooParams)
+	// GetIglooTimeline What happened to an igloo, newest first.
+	// (GET /api/igloos/{id}/timeline)
+	GetIglooTimeline(w http.ResponseWriter, r *http.Request, id IglooId, params GetIglooTimelineParams)
 	// GetUnsavedWork Repositories in a running igloo holding work on no remote.
 	// (GET /api/igloos/{id}/unsaved-work)
 	GetUnsavedWork(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -6810,6 +7172,20 @@ func (siw *ServerInterfaceWrapper) ListIglooOrphans(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListIglooOrphans(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetLiveSnapshot operation middleware
+func (siw *ServerInterfaceWrapper) GetLiveSnapshot(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLiveSnapshot(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9260,6 +9636,32 @@ func (siw *ServerInterfaceWrapper) CloneIntoIgloo(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetIglooDiskUsage operation middleware
+func (siw *ServerInterfaceWrapper) GetIglooDiskUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIglooDiskUsage(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // FinishIgloo operation middleware
 func (siw *ServerInterfaceWrapper) FinishIgloo(w http.ResponseWriter, r *http.Request) {
 
@@ -9301,6 +9703,48 @@ func (siw *ServerInterfaceWrapper) FinishIgloo(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.FinishIgloo(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIglooGraphs operation middleware
+func (siw *ServerInterfaceWrapper) GetIglooGraphs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetIglooGraphsParams
+
+	// ------------- Optional query parameter "timeframe" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "timeframe", r.URL.Query(), &params.Timeframe, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "timeframe"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "timeframe", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIglooGraphs(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9688,6 +10132,61 @@ func (siw *ServerInterfaceWrapper) StopIgloo(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StopIgloo(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIglooTimeline operation middleware
+func (siw *ServerInterfaceWrapper) GetIglooTimeline(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetIglooTimelineParams
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIglooTimeline(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10557,6 +11056,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/snapshot", wrapper.SnapshotIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/open", wrapper.OpenIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/unsaved-work", wrapper.GetUnsavedWork)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/graphs", wrapper.GetIglooGraphs)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/timeline", wrapper.GetIglooTimeline)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/disk-usage", wrapper.GetIglooDiskUsage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/finish", wrapper.FinishIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/restore", wrapper.RestoreIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/reset", wrapper.ResetIgloo)
@@ -10585,6 +11087,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/role-assignments/people", wrapper.FindPeopleForRoles)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/role-assignments/{id}", wrapper.DeleteRoleAssignment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/orphans", wrapper.ListIglooOrphans)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/live/snapshot", wrapper.GetLiveSnapshot)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/admins", wrapper.ListAdmins)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/warnings", wrapper.ListAdminWarnings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/system-status", wrapper.GetSystemStatus)
@@ -14113,6 +14616,69 @@ func (response ListIglooOrphans403JSONResponse) VisitListIglooOrphansResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveSnapshotRequestObject struct {
+}
+
+type GetLiveSnapshotResponseObject interface {
+	VisitGetLiveSnapshotResponse(w http.ResponseWriter) error
+}
+
+type GetLiveSnapshot200JSONResponse LiveSnapshot
+
+func (response GetLiveSnapshot200JSONResponse) VisitGetLiveSnapshotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveSnapshot401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetLiveSnapshot401JSONResponse) VisitGetLiveSnapshotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveSnapshot403JSONResponse Error
+
+func (response GetLiveSnapshot403JSONResponse) VisitGetLiveSnapshotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveSnapshot503JSONResponse Error
+
+func (response GetLiveSnapshot503JSONResponse) VisitGetLiveSnapshotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -18725,6 +19291,56 @@ func (response CloneIntoIgloo422JSONResponse) VisitCloneIntoIglooResponse(w http
 	return err
 }
 
+type GetIglooDiskUsageRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type GetIglooDiskUsageResponseObject interface {
+	VisitGetIglooDiskUsageResponse(w http.ResponseWriter) error
+}
+
+type GetIglooDiskUsage200JSONResponse DiskUsage
+
+func (response GetIglooDiskUsage200JSONResponse) VisitGetIglooDiskUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooDiskUsage401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetIglooDiskUsage401JSONResponse) VisitGetIglooDiskUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooDiskUsage404JSONResponse Error
+
+func (response GetIglooDiskUsage404JSONResponse) VisitGetIglooDiskUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type FinishIglooRequestObject struct {
 	Id     IglooId `json:"id"`
 	Params FinishIglooParams
@@ -18829,6 +19445,85 @@ func (response FinishIgloo422JSONResponse) VisitFinishIglooResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooGraphsRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params GetIglooGraphsParams
+}
+
+type GetIglooGraphsResponseObject interface {
+	VisitGetIglooGraphsResponse(w http.ResponseWriter) error
+}
+
+type GetIglooGraphs200JSONResponse IglooGraphs
+
+func (response GetIglooGraphs200JSONResponse) VisitGetIglooGraphsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooGraphs400JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetIglooGraphs400JSONResponse) VisitGetIglooGraphsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooGraphs401JSONResponse Error
+
+func (response GetIglooGraphs401JSONResponse) VisitGetIglooGraphsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooGraphs404JSONResponse Error
+
+func (response GetIglooGraphs404JSONResponse) VisitGetIglooGraphsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooGraphs503JSONResponse Error
+
+func (response GetIglooGraphs503JSONResponse) VisitGetIglooGraphsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -19705,6 +20400,57 @@ func (response StopIgloo422JSONResponse) VisitStopIglooResponse(w http.ResponseW
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooTimelineRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params GetIglooTimelineParams
+}
+
+type GetIglooTimelineResponseObject interface {
+	VisitGetIglooTimelineResponse(w http.ResponseWriter) error
+}
+
+type GetIglooTimeline200JSONResponse IglooTimeline
+
+func (response GetIglooTimeline200JSONResponse) VisitGetIglooTimelineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooTimeline401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetIglooTimeline401JSONResponse) VisitGetIglooTimelineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooTimeline404JSONResponse Error
+
+func (response GetIglooTimeline404JSONResponse) VisitGetIglooTimelineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -21361,6 +22107,9 @@ type StrictServerInterface interface {
 	// ListIglooOrphans Containers tagged iglu that no igloo owns.
 	// (GET /api/admin/igloos/orphans)
 	ListIglooOrphans(ctx context.Context, request ListIglooOrphansRequestObject) (ListIglooOrphansResponseObject, error)
+	// GetLiveSnapshot Everything the live operations console shows, now.
+	// (GET /api/admin/live/snapshot)
+	GetLiveSnapshot(ctx context.Context, request GetLiveSnapshotRequestObject) (GetLiveSnapshotResponseObject, error)
 	// ListOverrides Every user override.
 	// (GET /api/admin/overrides)
 	ListOverrides(ctx context.Context, request ListOverridesRequestObject) (ListOverridesResponseObject, error)
@@ -21550,9 +22299,15 @@ type StrictServerInterface interface {
 	// CloneIntoIgloo Clone a repository into a running igloo.
 	// (POST /api/igloos/{id}/clone)
 	CloneIntoIgloo(ctx context.Context, request CloneIntoIglooRequestObject) (CloneIntoIglooResponseObject, error)
+	// GetIglooDiskUsage How much of a running igloo's disk its work folder's largest folders take.
+	// (GET /api/igloos/{id}/disk-usage)
+	GetIglooDiskUsage(ctx context.Context, request GetIglooDiskUsageRequestObject) (GetIglooDiskUsageResponseObject, error)
 	// FinishIgloo Finish work - save a running igloo and stop it.
 	// (POST /api/igloos/{id}/finish)
 	FinishIgloo(ctx context.Context, request FinishIglooRequestObject) (FinishIglooResponseObject, error)
+	// GetIglooGraphs An igloo's CPU, memory, disk and network over the last hour, day or week.
+	// (GET /api/igloos/{id}/graphs)
+	GetIglooGraphs(ctx context.Context, request GetIglooGraphsRequestObject) (GetIglooGraphsResponseObject, error)
 	// OpenIgloo Open a running igloo's workspace.
 	// (GET /api/igloos/{id}/open)
 	OpenIgloo(ctx context.Context, request OpenIglooRequestObject) (OpenIglooResponseObject, error)
@@ -21580,6 +22335,9 @@ type StrictServerInterface interface {
 	// StopIgloo Stop a running igloo.
 	// (POST /api/igloos/{id}/stop)
 	StopIgloo(ctx context.Context, request StopIglooRequestObject) (StopIglooResponseObject, error)
+	// GetIglooTimeline What happened to an igloo, newest first.
+	// (GET /api/igloos/{id}/timeline)
+	GetIglooTimeline(ctx context.Context, request GetIglooTimelineRequestObject) (GetIglooTimelineResponseObject, error)
 	// GetUnsavedWork Repositories in a running igloo holding work on no remote.
 	// (GET /api/igloos/{id}/unsaved-work)
 	GetUnsavedWork(ctx context.Context, request GetUnsavedWorkRequestObject) (GetUnsavedWorkResponseObject, error)
@@ -22982,6 +23740,30 @@ func (sh *strictHandler) ListIglooOrphans(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListIglooOrphansResponseObject); ok {
 		if err := validResponse.VisitListIglooOrphansResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetLiveSnapshot operation middleware
+func (sh *strictHandler) GetLiveSnapshot(w http.ResponseWriter, r *http.Request) {
+	var request GetLiveSnapshotRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetLiveSnapshot(ctx, request.(GetLiveSnapshotRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetLiveSnapshot")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetLiveSnapshotResponseObject); ok {
+		if err := validResponse.VisitGetLiveSnapshotResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -24748,6 +25530,32 @@ func (sh *strictHandler) CloneIntoIgloo(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// GetIglooDiskUsage operation middleware
+func (sh *strictHandler) GetIglooDiskUsage(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request GetIglooDiskUsageRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIglooDiskUsage(ctx, request.(GetIglooDiskUsageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIglooDiskUsage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIglooDiskUsageResponseObject); ok {
+		if err := validResponse.VisitGetIglooDiskUsageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // FinishIgloo operation middleware
 func (sh *strictHandler) FinishIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params FinishIglooParams) {
 	var request FinishIglooRequestObject
@@ -24778,6 +25586,33 @@ func (sh *strictHandler) FinishIgloo(w http.ResponseWriter, r *http.Request, id 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(FinishIglooResponseObject); ok {
 		if err := validResponse.VisitFinishIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIglooGraphs operation middleware
+func (sh *strictHandler) GetIglooGraphs(w http.ResponseWriter, r *http.Request, id IglooId, params GetIglooGraphsParams) {
+	var request GetIglooGraphsRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIglooGraphs(ctx, request.(GetIglooGraphsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIglooGraphs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIglooGraphsResponseObject); ok {
+		if err := validResponse.VisitGetIglooGraphsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -25043,6 +25878,33 @@ func (sh *strictHandler) StopIgloo(w http.ResponseWriter, r *http.Request, id Ig
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StopIglooResponseObject); ok {
 		if err := validResponse.VisitStopIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIglooTimeline operation middleware
+func (sh *strictHandler) GetIglooTimeline(w http.ResponseWriter, r *http.Request, id IglooId, params GetIglooTimelineParams) {
+	var request GetIglooTimelineRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIglooTimeline(ctx, request.(GetIglooTimelineRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIglooTimeline")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIglooTimelineResponseObject); ok {
+		if err := validResponse.VisitGetIglooTimelineResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

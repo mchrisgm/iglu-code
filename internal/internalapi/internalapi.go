@@ -36,7 +36,7 @@ func New(svc *igloos.Service) (*Server, http.Handler) {
 			api.WriteError(w, http.StatusBadRequest, "bad_request", "The request could not be read.", nil)
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			slog.ErrorContext(r.Context(), "internal handler failed", "path", r.URL.Path, "error", err.Error())
+			slog.ErrorContext(r.Context(), "internal handler failed", "event", "internal.handler_failed", "path", r.URL.Path, "error", err.Error())
 			api.WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
 		},
 	})
