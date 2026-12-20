@@ -2,6 +2,7 @@ package reminders
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -156,5 +157,35 @@ func TestARequestOwnersLeftReachesHelpdeskAfterTwoBusinessDays(t *testing.T) {
 	f.pass(t)
 	if got := f.kinds(t, jane); len(got) != 1 || got[0] != notify.AccessRequestPending {
 		t.Errorf("after two business days = %v", got)
+	}
+}
+
+func TestAnExpiringPersonalSecretIsAnnouncedAWeekAndADayBeforeOnlyToItsOwner(t *testing.T) {
+	f := newFixture(t)
+	ann := f.person(t, "Ann", "")
+	bob := f.person(t, "Bob", "")
+	secret := f.sql(t, `INSERT INTO personal_secrets (id, user_id, name, value_enc, expires_at) VALUES (gen_random_uuid(), $1, 'OPENAI_KEY', '\x00', $2)`, ann, wednesday.Add(6*24*time.Hour))
+	f.sql(t, `INSERT INTO personal_secrets (id, user_id, name, value_enc, expires_at) VALUES (gen_random_uuid(), $1, 'LATER', '\x00', $2)`, bob, wednesday.Add(30*24*time.Hour))
+	f.sql(t, `INSERT INTO personal_secrets (id, user_id, name, value_enc) VALUES (gen_random_uuid(), $1, 'NEVER', '\x00')`, bob)
+
+	f.pass(t)
+	f.pass(t)
+	got, err := f.notices.List(context.Background(), ann, "", 10)
+	if err != nil || len(got) != 1 || got[0].Kind != notify.SecretExpiring || got[0].Link != "/profile" || !strings.Contains(got[0].Title, "OPENAI_KEY") {
+		t.Fatalf("Ann a week before = %+v, %v", got, err)
+	}
+	if got := f.kinds(t, bob); len(got) != 0 {
+		t.Fatalf("Bob = %v, want nothing", got)
+	}
+	f.now = wednesday.Add(5*24*time.Hour + 12*time.Hour)
+	f.pass(t)
+	if got := f.kinds(t, ann); len(got) != 2 {
+		t.Fatalf("Ann on the last day = %v, want two notices", got)
+	}
+	// A new expiry date is a new countdown.
+	f.exec(t, `UPDATE personal_secrets SET expires_at = $2 WHERE id = $1`, secret, f.now.Add(3*24*time.Hour))
+	f.pass(t)
+	if got := f.kinds(t, ann); len(got) != 3 {
+		t.Errorf("Ann after moving the date = %v, want three notices", got)
 	}
 }

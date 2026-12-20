@@ -4,7 +4,7 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 4d3, personal secret expiry reminders (§12.10).
+**Next task:** P1 row 4e, registry credentials on tmpfs (§9.1, §12.10).
 
 ## Open pull requests
 
@@ -14,6 +14,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - Row 4c2: the dialog's secret picker and a Refresh secrets button (§12.10).
 - Row 4d1: personal secrets, storage, API and delivery (§12.10).
 - Row 4d2: Profile → My secrets (§12.10).
+- Row 4d3: personal secret expiry reminders (§12.10).
 
 ## Merged pull requests
 
@@ -418,7 +419,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 4d | Personal secrets | §12.10 | in progress |
 | 4d1 | Personal secrets: storage, API, delivery as variable or file, reconcile | §12.10 | in review |
 | 4d2 | Profile → My secrets page, mock seed for alice | §12.10 | in review |
-| 4d3 | Expiry reminders at 7 days and 1 day | §12.10 | |
+| 4d3 | Expiry reminders at 7 days and 1 day | §12.10 | in review |
 | 4e | Registry credentials on tmpfs | §9.1, §12.10 | |
 | 4f | The secrets catalogue pages | §12.10 | |
 | 5 | The credential broker | §10 | |

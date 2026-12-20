@@ -24,6 +24,7 @@ const (
 	RoleActivated        = "role.activated"
 	RoleExpiring         = "role.expiring"
 	GrantExpiring        = "grant.expiring"
+	SecretExpiring       = "secret.expiring"
 	AuditChainBroken     = "alert.audit_chain"
 	BreakGlassUsed       = "alert.break_glass"
 	TemplateVulnerable   = "alert.template_vulnerable"
@@ -53,6 +54,7 @@ var Kinds = []Kind{
 	{RoleActivated, "Admin roles activated", false},
 	{RoleExpiring, "Roles about to end", false},
 	{GrantExpiring, "Temporary access about to end", false},
+	{SecretExpiring, "Your personal secrets about to expire", false},
 	{IglooReady, "A new igloo ready to open", false},
 	{IglooError, "An igloo stopped with an error", false},
 	{IglooTightened, "Igloo settings tightened after your access changed", false},

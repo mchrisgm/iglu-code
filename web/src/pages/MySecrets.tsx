@@ -252,7 +252,7 @@ function SecretDialog({ secret, igloos, onClose, onSaved }: { secret?: PersonalS
           value={draft.expires}
           min={dayOf(tomorrow)}
           onChange={(e) => edit({ expires: e.target.value })}
-          help="Optional. After that day your igloos stop getting it."
+          help="Optional. We remind you 7 days and 1 day before. After that day your igloos stop getting it."
           error={failed('expires_at')}
           data-tour="my-secrets-expires"
         />
