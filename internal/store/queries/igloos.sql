@@ -322,3 +322,7 @@ RETURNING was.status AS was;
 -- The igloo whose agent calls from @ip with the token whose hash is
 -- @token_hash (spec §12.3: the agent's bearer token on every call to Iglu).
 SELECT id FROM igloos WHERE ip = @ip AND agent_token_hash = @token_hash;
+
+-- name: SetIglooRuntimes :exec
+-- The language versions an igloo was given, after a forced switch.
+UPDATE igloos SET runtimes_json = @runtimes_json WHERE id = @id;

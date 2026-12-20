@@ -210,6 +210,22 @@ var globalSettings = []Definition{
 		EnvSeed:     "RUNTIME_STORE_DIR",
 	},
 	{
+		Key:         "runtimes.block_grace_days",
+		Label:       "Grace period for blocked language versions",
+		Help:        "How many days igloos may keep a blocked language or tool version. Their owners are told when it is blocked; afterwards each igloo switches to the nearest allowed version at its next start, after a save point.",
+		Type:        TypeInt,
+		Default:     14,
+		Min:         new(0.0),
+		Max:         new(365.0),
+		Unit:        "days",
+		Category:    "languages_tools_quality",
+		Subcategory: "Runtimes",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		Since:       "0.1.0",
+	},
+	{
 		Key:   "runtimes.download_hosts",
 		Label: "Where runtimes are downloaded from",
 		Help: "The only hosts an import, or a check for updates, may download from, redirects included, over HTTPS. " +

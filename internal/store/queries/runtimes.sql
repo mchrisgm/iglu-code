@@ -88,3 +88,23 @@ ON CONFLICT (igloo_id, lang, version) DO UPDATE SET source = EXCLUDED.source, in
 SELECT ir.lang, ir.version, r.sha256 FROM igloo_runtimes ir
 JOIN runtimes r ON r.lang = ir.lang AND r.version = ir.version
 WHERE ir.igloo_id = @igloo_id ORDER BY ir.lang, ir.version;
+
+-- name: IglooBlockedRuntimes :many
+-- The blocked versions installed in an igloo, with when each was blocked
+-- and why the igloo has it (spec §12.22, runtimes.block_grace_days).
+SELECT ir.lang, ir.version, ir.source, r.blocked_at::timestamptz AS blocked_at FROM igloo_runtimes ir
+JOIN runtimes r ON r.lang = ir.lang AND r.version = ir.version
+WHERE ir.igloo_id = @igloo_id AND r.status = 'blocked' AND r.blocked_at IS NOT NULL
+ORDER BY ir.lang, ir.version;
+
+-- name: IgloosOnBlockedRuntimes :many
+-- Igloos with a blocked version installed, for the owners' warnings.
+SELECT i.id, i.owner_id, i.name, ir.lang, ir.version, r.blocked_at::timestamptz AS blocked_at FROM igloo_runtimes ir
+JOIN runtimes r ON r.lang = ir.lang AND r.version = ir.version
+JOIN igloos i ON i.id = ir.igloo_id
+WHERE r.status = 'blocked' AND r.blocked_at IS NOT NULL AND i.status NOT IN ('deleting', 'archived')
+ORDER BY i.id, ir.lang, ir.version;
+
+-- name: ForgetIglooRuntime :exec
+-- A version taken out of an igloo.
+DELETE FROM igloo_runtimes WHERE igloo_id = @igloo_id AND lang = @lang AND version = @version;

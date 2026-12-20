@@ -94,6 +94,9 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		close(work)
 		wg.Wait()
 		r.updateNotices(ctx)
+		if err := r.svc.blockedRuntimeNotices(ctx, r.notices); err != nil {
+			slog.ErrorContext(ctx, "notices of blocked language versions could not be sent", "event", "igloo.runtime_blocked_notice_failed", "error", err.Error())
+		}
 		return nil
 	})
 }

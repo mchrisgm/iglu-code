@@ -26,6 +26,9 @@ type RuntimesRequest struct {
 	Runtimes  []Runtime         `json:"runtimes"`
 	Defaults  map[string]string `json:"defaults"`
 	Overrides []Override        `json:"overrides,omitempty"`
+	// Remove are versions to take out (a blocked one after its grace
+	// period); their SHA-256 is not needed.
+	Remove []Runtime `json:"remove,omitempty"`
 }
 
 // Override makes the repository in Dir (a folder in the work folder) use
@@ -48,6 +51,8 @@ type RuntimesApplied struct {
 	NoKernel  []string `json:"no_kernel"`
 	// Overridden are the overrides written, as dir/lang.
 	Overridden []string `json:"overridden"`
+	// Removed are the versions taken out, as lang@version.
+	Removed []string `json:"removed"`
 }
 
 // ApplyRuntimes implements POST /runtimes/apply. It may take up to

@@ -179,11 +179,29 @@ mkdir -p "$p/bin" && printf '#!/bin/sh\n' > "$p/bin/rustc" && echo "$@" > "$p/ar
 		"default not listed": {Runtimes: req.Runtimes, Defaults: map[string]string{"node": "22.12.0"}},
 		"path in version":    {Runtimes: []agentapi.Runtime{rtm("node", "../x", python)}},
 		"no checksum":        {Runtimes: []agentapi.Runtime{rtm("node", "22.12.0", "")}},
+		"remove a kept one":  {Runtimes: req.Runtimes, Remove: []agentapi.Runtime{{Lang: "python", Version: "3.12.8"}}},
+		"path in removal":    {Remove: []agentapi.Runtime{{Lang: "python", Version: "../.."}}},
 	} {
 		var b badRequest
 		if _, err := rt.apply(context.Background(), bad); !errors.As(err, &b) {
 			t.Errorf("%s: %v", what, err)
 		}
+	}
+
+	// Taking 3.13.1 out drops its mise link, folder and kernel.
+	mise = nil
+	kept := agentapi.RuntimesRequest{Runtimes: slices.Delete(slices.Clone(req.Runtimes), 1, 2), Defaults: req.Defaults,
+		Remove: []agentapi.Runtime{{Lang: "python", Version: "3.13.1"}}}
+	if got, err := rt.apply(context.Background(), kept); err != nil || strings.Join(got.Removed, " ") != "python@3.13.1" {
+		t.Fatalf("removal %+v, %v", got, err)
+	}
+	for _, gone := range []string{filepath.Join(rt.Root, "python/3.13.1"), filepath.Join(rt.Kernels, "python-3.13.1")} {
+		if _, err := os.Stat(gone); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s is still there: %v", gone, err)
+		}
+	}
+	if !slices.ContainsFunc(mise, func(a []string) bool { return strings.Join(a, " ") == "mise uninstall python@3.13.1" }) || strings.Join(mise[len(mise)-1], " ") != "mise reshim" {
+		t.Errorf("mise: %v", mise)
 	}
 }
 

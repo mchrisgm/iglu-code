@@ -407,4 +407,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
   installed Python and R version gets its own Jupyter kernel. A cloned repository's
   pinned versions (`.mise.toml`, `.tool-versions`, `.python-version`, `.nvmrc`, go.mod's
   toolchain) are installed when allowed; otherwise the repository uses the nearest
-  allowed version and the owner gets a notice.
+  allowed version and the owner gets a notice. A blocked version gets a grace period
+  (`runtimes.block_grace_days`, default 14) with a notice to each owner; afterwards
+  the igloo's next start takes a save point, then switches to the nearest allowed
+  version and removes the blocked one.

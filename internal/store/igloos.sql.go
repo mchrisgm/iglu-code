@@ -1292,6 +1292,21 @@ func (q *Queries) SetIglooNode(ctx context.Context, arg SetIglooNodeParams) erro
 	return err
 }
 
+const setIglooRuntimes = `-- name: SetIglooRuntimes :exec
+UPDATE igloos SET runtimes_json = $1 WHERE id = $2
+`
+
+type SetIglooRuntimesParams struct {
+	RuntimesJson []byte
+	ID           pgtype.UUID
+}
+
+// The language versions an igloo was given, after a forced switch.
+func (q *Queries) SetIglooRuntimes(ctx context.Context, arg SetIglooRuntimesParams) error {
+	_, err := q.db.Exec(ctx, setIglooRuntimes, arg.RuntimesJson, arg.ID)
+	return err
+}
+
 const setIglooSettingsHash = `-- name: SetIglooSettingsHash :exec
 UPDATE igloos SET settings_hash = $1 WHERE id = $2
 `

@@ -135,7 +135,7 @@ func (s *Server) applyRuntimes(w http.ResponseWriter, r *http.Request) {
 type badRequest struct{ error }
 
 func (rt Runtimes) apply(ctx context.Context, req agentapi.RuntimesRequest) (agentapi.RuntimesApplied, error) {
-	got := agentapi.RuntimesApplied{Installed: []string{}, Present: []string{}}
+	got := agentapi.RuntimesApplied{Installed: []string{}, Present: []string{}, Removed: []string{}}
 	seen := map[string]bool{}
 	for _, v := range req.Runtimes {
 		if !langPattern.MatchString(v.Lang) || !versionPattern.MatchString(v.Version) || !sumPattern.MatchString(v.SHA256) {
@@ -153,6 +153,11 @@ func (rt Runtimes) apply(ctx context.Context, req agentapi.RuntimesRequest) (age
 			return got, badRequest{fmt.Errorf("the override of %s in %q is not a folder and an installed version", o.Lang, o.Dir)}
 		}
 	}
+	for _, v := range req.Remove {
+		if !langPattern.MatchString(v.Lang) || !versionPattern.MatchString(v.Version) || seen[v.Lang+"@"+v.Version] {
+			return got, badRequest{fmt.Errorf("%q %q is not a runtime to remove", v.Lang, v.Version)}
+		}
+	}
 	for _, v := range req.Runtimes {
 		dest := filepath.Join(rt.Root, v.Lang, v.Version)
 		name := v.Lang + "@" + v.Version
@@ -165,11 +170,33 @@ func (rt Runtimes) apply(ctx context.Context, req agentapi.RuntimesRequest) (age
 		}
 		got.Installed = append(got.Installed, name)
 	}
+	for _, v := range req.Remove {
+		if err := rt.remove(ctx, v); err != nil {
+			return got, fmt.Errorf("%s %s: %w", v.Lang, v.Version, err)
+		}
+		got.Removed = append(got.Removed, v.Lang+"@"+v.Version)
+	}
 	if err := rt.switcher(ctx, req); err != nil {
 		return got, err
 	}
 	got.Kernels, got.NoKernel = rt.kernels(ctx, req.Runtimes)
 	return got, nil
+}
+
+// remove takes a version out: its mise link (mise 2026.12 uninstall drops
+// a linked version's link and leaves the folder, D-425), its folder and its
+// Jupyter kernel. The switcher's reshim then drops its shims. A version not
+// there is no error.
+func (rt Runtimes) remove(ctx context.Context, v agentapi.Runtime) error {
+	if slices.Contains(miseTools, v.Lang) {
+		if out, err := rt.Run(ctx, "/", []string{"mise", "uninstall", v.Lang + "@" + v.Version}); err != nil {
+			return fmt.Errorf("mise uninstall failed: %w: %s", err, tail(out))
+		}
+	}
+	if err := os.RemoveAll(filepath.Join(rt.Root, v.Lang, v.Version)); err != nil {
+		return err
+	}
+	return os.RemoveAll(filepath.Join(rt.Kernels, v.Lang+"-"+v.Version))
 }
 
 // install downloads one artifact, checks its SHA-256, unpacks it beside the

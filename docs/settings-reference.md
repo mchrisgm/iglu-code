@@ -2368,6 +2368,22 @@ Runtime store folder. The folder on the Iglu host where imported language and to
 | Since | 0.1.0 |
 | First-start value from | the `RUNTIME_STORE_DIR` environment variable |
 
+### `runtimes.block_grace_days`
+
+Grace period for blocked language versions. How many days igloos may keep a blocked language or tool version. Their owners are told when it is blocked; afterwards each igloo switches to the nearest allowed version at its next start, after a save point.
+
+| | |
+|---|---|
+| Type | int, min 0, max 365, in days |
+| Default | `14` |
+| Subcategory | Runtimes |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `runtimes.download_hosts`
 
 Where runtimes are downloaded from. The only hosts an import, or a check for updates, may download from, redirects included, over HTTPS. Add the firm's Artifactory here to import from it instead.

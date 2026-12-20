@@ -11,6 +11,63 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const forgetIglooRuntime = `-- name: ForgetIglooRuntime :exec
+DELETE FROM igloo_runtimes WHERE igloo_id = $1 AND lang = $2 AND version = $3
+`
+
+type ForgetIglooRuntimeParams struct {
+	IglooID pgtype.UUID
+	Lang    string
+	Version string
+}
+
+// A version taken out of an igloo.
+func (q *Queries) ForgetIglooRuntime(ctx context.Context, arg ForgetIglooRuntimeParams) error {
+	_, err := q.db.Exec(ctx, forgetIglooRuntime, arg.IglooID, arg.Lang, arg.Version)
+	return err
+}
+
+const iglooBlockedRuntimes = `-- name: IglooBlockedRuntimes :many
+SELECT ir.lang, ir.version, ir.source, r.blocked_at::timestamptz AS blocked_at FROM igloo_runtimes ir
+JOIN runtimes r ON r.lang = ir.lang AND r.version = ir.version
+WHERE ir.igloo_id = $1 AND r.status = 'blocked' AND r.blocked_at IS NOT NULL
+ORDER BY ir.lang, ir.version
+`
+
+type IglooBlockedRuntimesRow struct {
+	Lang      string
+	Version   string
+	Source    string
+	BlockedAt pgtype.Timestamptz
+}
+
+// The blocked versions installed in an igloo, with when each was blocked
+// and why the igloo has it (spec §12.22, runtimes.block_grace_days).
+func (q *Queries) IglooBlockedRuntimes(ctx context.Context, iglooID pgtype.UUID) ([]IglooBlockedRuntimesRow, error) {
+	rows, err := q.db.Query(ctx, iglooBlockedRuntimes, iglooID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IglooBlockedRuntimesRow
+	for rows.Next() {
+		var i IglooBlockedRuntimesRow
+		if err := rows.Scan(
+			&i.Lang,
+			&i.Version,
+			&i.Source,
+			&i.BlockedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const iglooRuntimeArtifacts = `-- name: IglooRuntimeArtifacts :many
 SELECT ir.lang, ir.version, r.sha256 FROM igloo_runtimes ir
 JOIN runtimes r ON r.lang = ir.lang AND r.version = ir.version
@@ -35,6 +92,51 @@ func (q *Queries) IglooRuntimeArtifacts(ctx context.Context, iglooID pgtype.UUID
 	for rows.Next() {
 		var i IglooRuntimeArtifactsRow
 		if err := rows.Scan(&i.Lang, &i.Version, &i.Sha256); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const igloosOnBlockedRuntimes = `-- name: IgloosOnBlockedRuntimes :many
+SELECT i.id, i.owner_id, i.name, ir.lang, ir.version, r.blocked_at::timestamptz AS blocked_at FROM igloo_runtimes ir
+JOIN runtimes r ON r.lang = ir.lang AND r.version = ir.version
+JOIN igloos i ON i.id = ir.igloo_id
+WHERE r.status = 'blocked' AND r.blocked_at IS NOT NULL AND i.status NOT IN ('deleting', 'archived')
+ORDER BY i.id, ir.lang, ir.version
+`
+
+type IgloosOnBlockedRuntimesRow struct {
+	ID        pgtype.UUID
+	OwnerID   pgtype.UUID
+	Name      string
+	Lang      string
+	Version   string
+	BlockedAt pgtype.Timestamptz
+}
+
+// Igloos with a blocked version installed, for the owners' warnings.
+func (q *Queries) IgloosOnBlockedRuntimes(ctx context.Context) ([]IgloosOnBlockedRuntimesRow, error) {
+	rows, err := q.db.Query(ctx, igloosOnBlockedRuntimes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IgloosOnBlockedRuntimesRow
+	for rows.Next() {
+		var i IgloosOnBlockedRuntimesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.Name,
+			&i.Lang,
+			&i.Version,
+			&i.BlockedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

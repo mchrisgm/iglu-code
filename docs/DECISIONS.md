@@ -4815,3 +4815,31 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **Scope**: Python, Node.js, Java, Go and Rust, which mise switches per folder. R and
   .NET (`global.json` needs SDKs in one root) are read and reported but not honoured yet.
 
+
+## D-425: The grace period of a blocked language version (§12.22)
+
+- **Clock**: `runtimes.block_grace_days` (default 14, global) counts from the version's
+  `blocked_at`, set the first time it is blocked and kept if it is blocked again.
+- **Warnings** come from the reconcile loop: one `igloo.runtime_blocked` notice per
+  igloo, version and block, sent once (`SendOnce`), naming the day the switch is due.
+  The spec asks for owners to be notified; a notice is the channel every other igloo
+  rule uses.
+- **The switch waits for a start.** The spec says "at their next start", so a running
+  igloo is never switched; it may run past the grace period. Before the container
+  starts, Iglu takes an autosave of the stopped disk (consistent, and pruned with the
+  other autosaves) as the spec's snapshot. If the save point fails, the start fails.
+- **Nearest allowed version** uses the pin rule of D-424: the version the igloo's
+  `runtimes.allowed` offers that shares the most leading parts with the blocked one,
+  newest on a tie (3.12.7 → 3.12.8 before 3.13.1). It becomes the default wherever the
+  blocked one was. A language with nothing allowed left loses the blocked version only.
+- **The blocked version is removed**, not just demoted, since a block is usually a
+  security issue: the agent's `POST /runtimes/apply` gained `remove`. Checked on mise
+  2026.12.14 offline: `mise uninstall <tool>@<version>` on a version made with
+  `mise link` removes the link and its aliases and leaves the linked folder, and exits 0
+  for a version not installed; the agent then deletes the folder and the kernel, and the
+  usual `mise reshim` drops the shims.
+- **Audit** `igloo.runtime.forced_switch` (the versions swapped), plus a second notice
+  saying what changed and that the save point is kept.
+- **Not yet**: the mock seeds no igloos at all, and a blocked version cannot be chosen,
+  so the mock has no "igloo inside its grace period" (§30) until mock igloos are seeded
+  (STATUS 20g1). Go tests cover the warning and the switch on the fake Proxmox.

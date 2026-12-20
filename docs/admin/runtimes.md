@@ -142,6 +142,7 @@ timeout long enough for large artifacts.
 | Setting | Default | Meaning |
 |---|---|---|
 | `runtimes.store_dir` (`RUNTIME_STORE_DIR`) | empty | The folder that holds the runtime store. Put it on encrypted storage. Nothing can be imported while it is empty. |
+| `runtimes.block_grace_days` | 14 | How long igloos may keep a blocked version, counted from when it was first blocked. See [Blocked versions](#blocked-versions). |
 | `runtimes.download_hosts` | the upstream hosts of the seven languages and the tools | The only hosts imports download from, redirects included. Add the firm's Artifactory to import through it. Changing the list is a four-eyes change. |
 
 ## Serving igloos
@@ -228,6 +229,31 @@ For Python, Node.js, Java, Go and Rust, Iglu resolves each pin against the igloo
 
 R, .NET and tool pins are read but not yet honoured (STATUS 20f2), nor is the warning
 shown in the terminal or the Iglu extension.
+
+### Blocked versions
+
+Blocking a version stops new installs at once. Igloos that already have it keep it for
+`runtimes.block_grace_days` (default 14), counted from when it was first blocked:
+
+- **During the grace period** the reconcile loop sends each owner one
+  `igloo.runtime_blocked` notice per blocked version per igloo, naming the day the
+  switch is due.
+- **At the first start after it**, before the container starts, Iglu takes an autosave
+  of the stopped disk (`auto-<time>`, described "Saved by Iglu before switching from
+  python 3.12.7"). Once the agent answers, each blocked version is replaced by the
+  nearest version the igloo's `runtimes.allowed` still offers (most leading parts
+  shared, newest on a tie), which becomes the default where the blocked one was. The
+  agent takes the blocked version out: its mise link (`mise uninstall`, which on a
+  linked version removes the link only), its folder under `/opt/iglu/runtimes` and its
+  Jupyter kernel. A language with no allowed version left loses the blocked one only.
+- The switch is audited as `igloo.runtime.forced_switch` with the versions swapped, and
+  the owner gets a second `igloo.runtime_blocked` notice saying what changed and that
+  the save point from before it is kept.
+
+A running igloo is never switched under the person's feet; it waits for its next start.
+A repository's `.mise.local.toml` written for a pin fallback that names the blocked
+version keeps naming it (mise then warns and uses the default) until pins are re-read
+(STATUS 20f2).
 
 ## Checking for updates
 
