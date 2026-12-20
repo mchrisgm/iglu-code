@@ -481,6 +481,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/graphs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An igloo's CPU, memory, disk and network over the last hour, day or week.
+         * @description Read from Proxmox and reused for a minute (spec §19.3). A saved igloo
+         *     shows storage only (`storageOnly`); an igloo with no container (queued,
+         *     being created, archived) has no points. A value is null where Proxmox
+         *     recorded nothing. Open to whoever may see the igloo.
+         */
+        get: operations["getIglooGraphs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What happened to an igloo, newest first.
+         * @description The igloo's events (spec §19.3): actions and who asked for them, how
+         *     they ended, settings edits, changes the reconcile loop applied,
+         *     repositories cloned, and failures. The last page ends with a
+         *     `created` entry. Pass `nextBefore` from one page as `before` to get
+         *     the next. Open to whoever may see the igloo.
+         */
+        get: operations["getIglooTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/disk-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How much of a running igloo's disk its work folder's largest folders take.
+         * @description The agent adds up each folder directly inside `/home/dev/work`
+         *     (spec §19.3), and Iglu reuses the answer for ten minutes;
+         *     `measuredAt` says when it was taken. `checked` is false when the
+         *     igloo is not running or its agent did not answer. `complete` is
+         *     false when the walk ran out of time, so the sizes are too low. Open
+         *     to whoever may see the igloo.
+         */
+        get: operations["getIglooDiskUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/finish": {
         parameters: {
             query?: never;
@@ -1082,6 +1154,32 @@ export interface paths {
          *     Proxmox. Empty while Proxmox is not connected.
          */
         get: operations["listIglooOrphans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/live/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Everything the live operations console shows, now.
+         * @description Needs `ops.live.view` (spec §19.5). A role limited to some cost
+         *     centres or groups sees only the igloos of people inside them; the
+         *     header has no people in it and is whole. The snapshot is at most
+         *     5 seconds old: one Proxmox call for every container serves every
+         *     console, and nothing is sampled while no console asks. This is the
+         *     polling fallback of the console's WebSocket; opening the console is
+         *     audited once per session (`live.open`).
+         */
+        get: operations["getLiveSnapshot"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2783,6 +2881,222 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        IglooTimeline: {
+            events: components["schemas"]["TimelineEvent"][];
+            /**
+             * Format: int64
+             * @description Present when there may be older events.
+             */
+            nextBefore?: number;
+        };
+        /** @description One event. Only the fields its kind carries are present. */
+        TimelineEvent: {
+            /**
+             * Format: int64
+             * @description Absent on the `created` entry.
+             */
+            id?: number;
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error";
+            /** @description Who asked, for an action or a settings edit. */
+            by?: string;
+            /** @description The action that a done or failed event ends. */
+            action?: string;
+            error?: string;
+            repo?: string;
+            /** @description The settings an edit changed. */
+            keys?: string[];
+            /** @description What the reconcile loop put right. */
+            what?: string;
+        };
+        DiskUsage: {
+            checked: boolean;
+            /** @description The folder measured. */
+            path: string;
+            /** @description Its largest folders, largest first. */
+            folders: components["schemas"]["FolderUsage"][];
+            /**
+             * Format: int64
+             * @description Files directly inside it and the smaller folders.
+             */
+            restBytes: number;
+            complete: boolean;
+            /** Format: date-time */
+            measuredAt?: string;
+        };
+        FolderUsage: {
+            name: string;
+            /** Format: int64 */
+            bytes: number;
+        };
+        IglooGraphs: {
+            /** @enum {string} */
+            timeframe: "hour" | "day" | "week";
+            /** @description Set for a saved igloo, whose container is stopped. Only the disk values are given. */
+            storageOnly: boolean;
+            points: components["schemas"]["GraphPoint"][];
+        };
+        LiveSnapshot: {
+            /**
+             * Format: date-time
+             * @description When Proxmox was last asked.
+             */
+            sampledAt: string;
+            header: components["schemas"]["LiveHeader"];
+            igloos: components["schemas"]["LiveIgloo"][];
+            /** @description Each igloo's last ten minutes of samples, by igloo id. */
+            history: {
+                [key: string]: components["schemas"]["LiveHistory"];
+            };
+        };
+        LiveHeader: {
+            nodes: components["schemas"]["LiveNode"][] | null;
+            /** @description Igloos waiting in the provisioning queue. */
+            queue: number;
+            workers: components["schemas"]["LiveWorker"][] | null;
+            /** Format: double */
+            egressDeniesPerMinute: number;
+            loginsLastHour: number;
+        };
+        LiveNode: {
+            name: string;
+            /** @description Proxmox's node status, such as online or offline. */
+            status: string;
+            /**
+             * Format: double
+             * @description Share of the node's cores in use, 0 to 1.
+             */
+            cpu: number;
+            /** Format: double */
+            cores: number;
+            /** Format: int64 */
+            memory: number;
+            /** Format: int64 */
+            memoryMax: number;
+            /** Format: int64 */
+            disk: number;
+            /** Format: int64 */
+            diskMax: number;
+            /** @description Igloos running on the node. */
+            running: number;
+        };
+        LiveWorker: {
+            name: string;
+            /** @enum {string} */
+            state: "ok" | "failing" | "silent";
+        };
+        LiveHistory: {
+            cpu: number[] | null;
+            memory: number[] | null;
+        };
+        /** @description One row of the console's igloos table. Usage is null while the container is not running. */
+        LiveIgloo: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            status: string;
+            kind: string;
+            owner: string;
+            /** Format: uuid */
+            ownerId: string;
+            template: string;
+            version: string;
+            node: string;
+            ip: string;
+            /**
+             * Format: int64
+             * @description Seconds since the container started.
+             */
+            uptime: number;
+            /**
+             * Format: int64
+             * @description Seconds since the owner last used a workspace app.
+             */
+            idle: number;
+            /**
+             * Format: double
+             * @description Share of the igloo's cores in use, 0 to 1.
+             */
+            cpu: number | null;
+            /** Format: int64 */
+            memory: number | null;
+            /** Format: int64 */
+            memoryMax: number | null;
+            /**
+             * Format: double
+             * @description Bytes a second received, since the last sample.
+             */
+            netIn: number | null;
+            /**
+             * Format: double
+             * @description Bytes a second sent, since the last sample.
+             */
+            netOut: number | null;
+            /**
+             * Format: double
+             * @description Share of the disk in use, 0 to 1.
+             */
+            disk: number | null;
+            quarantined: boolean;
+            legalHold: boolean;
+        };
+        /** @description One sample, averaged over its period. Null where nothing was recorded. */
+        GraphPoint: {
+            /**
+             * Format: date-time
+             * @description The start of the sample's period.
+             */
+            time: string;
+            /**
+             * Format: double
+             * @description Share of the igloo's cores in use, 0 to 1.
+             */
+            cpu: number | null;
+            /** Format: double */
+            cores: number | null;
+            /**
+             * Format: double
+             * @description Bytes in use.
+             */
+            memory: number | null;
+            /**
+             * Format: double
+             * @description Bytes the igloo may use.
+             */
+            memoryMax: number | null;
+            /**
+             * Format: double
+             * @description Bytes used on the igloo's disk.
+             */
+            disk: number | null;
+            /**
+             * Format: double
+             * @description The disk's size in bytes.
+             */
+            diskMax: number | null;
+            /**
+             * Format: double
+             * @description Bytes per second received.
+             */
+            netIn: number | null;
+            /**
+             * Format: double
+             * @description Bytes per second sent.
+             */
+            netOut: number | null;
+            /**
+             * Format: double
+             * @description Bytes per second read from disk.
+             */
+            diskRead: number | null;
+            /**
+             * Format: double
+             * @description Bytes per second written to disk.
+             */
+            diskWrite: number | null;
+        };
         CloneRequest: {
             provider: components["schemas"]["SourceProvider"];
             /** @description The repository's full name, as `GET /api/repos` gives it. */
@@ -4869,6 +5183,86 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    getIglooGraphs: {
+        parameters: {
+            query?: {
+                /** @description How far back to look. The default is the last hour. */
+                timeframe?: "hour" | "day" | "week";
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The samples, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooGraphs"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    getIglooTimeline: {
+        parameters: {
+            query?: {
+                before?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the timeline. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooTimeline"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getIglooDiskUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the agent measured. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiskUsage"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
     finishIgloo: {
         parameters: {
             query?: never;
@@ -5800,6 +6194,29 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    getLiveSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The snapshot. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveSnapshot"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
     listAdmins: {
