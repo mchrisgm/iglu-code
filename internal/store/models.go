@@ -498,6 +498,26 @@ type Runtime struct {
 	ScannedAt       pgtype.Timestamptz
 }
 
+type RuntimeRollout struct {
+	Lang         string
+	Version      string
+	Stage        int32
+	StartedAt    pgtype.Timestamptz
+	StageAt      pgtype.Timestamptz
+	PausedReason string
+	CompletedAt  pgtype.Timestamptz
+}
+
+type RuntimeRolloutIgloo struct {
+	Lang        string
+	Version     string
+	IglooID     pgtype.UUID
+	FromVersion string
+	Ok          bool
+	Error       string
+	At          pgtype.Timestamptz
+}
+
 type SecretsCatalog struct {
 	ID                 string
 	Name               string

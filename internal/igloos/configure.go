@@ -40,6 +40,8 @@ type Agent interface {
 	// ApplyRuntimes installs language versions from the runtime store
 	// (spec §12.22).
 	ApplyRuntimes(ctx context.Context, req agentapi.RuntimesRequest) (agentapi.RuntimesApplied, error)
+	// Pins reads every repository's pins again (spec §12.22).
+	Pins(ctx context.Context) (agentapi.Pins, error)
 	StatsStream(ctx context.Context, fn func(agentapi.StatsSample) error) error
 	Processes(ctx context.Context) (agentapi.Processes, error)
 }

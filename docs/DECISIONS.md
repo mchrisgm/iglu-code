@@ -6063,3 +6063,119 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   another version of that language changes.
 - `ImportRuntime` and `CheckRuntimeUpdates` stay outside it: an import adds an
   unpublished version that no igloo can install, and a check changes nothing.
+
+## D-427: Opt-in minor and major upgrades per igloo (§12.22)
+
+- **Where**: the spec puts the button on "the igloo's Settings", which is the Edit
+  settings dialog; it gains a Languages part listing the default version of each
+  language with its status, and an upgrade button per offer. The upgrade is its own
+  action, not part of saving the settings.
+- **What is offered**: a release line is a version's first two parts. Offers are the
+  newest published, unblocked version of each line newer than the current one that the
+  igloo's `runtimes.allowed` matches, newest first. The same line's patches are left to
+  the patch rollout (20g3).
+- **Running igloos only**: installing needs the agent. The snapshot is an autosave of
+  the live disk (crash-consistent, after the agent flushes), like the forced switch's
+  (D-425), so it does not use one of the owner's named save points and is pruned with
+  the other autosaves.
+- **The old version stays installed**, so a project pinned to it keeps working and
+  going back needs no restore; only the default moves. The upgrade is recorded with
+  source `user`.
+- **Dirty-work check** reuses Finish's (`unsaved_work` with the repositories, and
+  `upgrade_anyway` to go ahead).
+
+## D-428: Staged patch rollouts (§12.22, §15.4)
+
+- **Started by publishing.** A rollout starts when a version is first published and the
+  catalogue has a published older patch of its line (first two parts); otherwise no
+  igloo could be on that line. A newer patch completes the older rollouts of the line,
+  so one rollout per line is active and it covers igloos two patches behind.
+- **Stages as the agent rollout's**: 5%, 25%, 100%, pausing above 2% failures of the
+  igloos reached (§15.4). The spec names no soak time, so `runtimes.rollout_stage_hours`
+  (global, default 24, 1-720) sets it. An igloo's bucket is FNV-32a of its id and the
+  patch, modulo 100, so stages nest and different patches canary on different igloos.
+- **The reconcile loop applies it** to running igloos only (installing needs the
+  agent), reading the owner's `runtimes.auto_patch` from the same entitlements pass
+  and the igloo's clamped `runtimes.allowed`. No save point: a patch installs side by
+  side and only moves the default, and the old patch stays until the next Finish.
+- **Repository pins are left alone** (source `repo`): an exact pin is the
+  repository's choice; the owner's or policy's defaults move.
+- **Rollouts do not complete on a timer.** A rollout at 100% stays active until a newer
+  patch takes over, so an igloo stopped during the stages is patched when it next runs.
+- **Resume retries the failed igloos** and restarts the stage's wait, so a fix to the
+  cause lets the rollout carry on instead of re-pausing on old failures.
+- **Pause and resume are not governed** (change approval): they control a rollout
+  already approved with its publish, and a pause is an emergency brake. Both need
+  `settings.manage`, like publishing, and are audited.
+- **Finish takes the replaced patch out** before stopping, best effort: a failure is
+  logged and the patch stays until the next Finish, so a Finish never fails on it.
+- **Mock**: the mock seeds Python 3.12.8 at stage 25 (once), as replacing the blocked
+  3.12.7, so the page shows a rollout; the mock seeds no igloos, so it updates none.
+
+## D-429: Pins read again at each start, and the terminal warning (§12.22)
+
+- **When pins are read again**: at every start, once the agent answers (after any
+  blocked-version switch), through a new agent route `GET /pins` that reads each folder
+  of the work folder holding a `.git` folder, never through a link. "Installed on
+  demand" then covers a pin changed since the clone at the next start. Watching files
+  for changes while running would need an inotify loop in the agent for little gain.
+- **A failure does not fail the start**: the igloo works on its defaults; it is logged
+  as `igloo.pins_failed`.
+- **Told once**: the fallback notice is sent with `SendOnce`, keyed by igloo, folder and
+  what was said, so a restart with the same pins tells nothing new; a changed set of
+  fallbacks tells again. The `runtime.pin_fallback` event follows the notice.
+- **The terminal warning** is part of the profile the agent writes
+  (`/etc/profile.d/iglu-runtimes.sh`): in an interactive bash it adds `__iglu_pins` to
+  `PROMPT_COMMAND`, which finds the nearest `.mise.local.toml` above the current folder
+  and, if Iglu wrote it (its first line), prints its "is pinned; is used" lines and
+  where to ask, once per repository per shell. No extra state file: the override
+  already says what was replaced. Other shells source the file without effect.
+- **The Iglu extension's warning** waits for the extension (row 22).
+
+## D-430: R and .NET repository pins (§12.22)
+
+- **Wrappers, not mise.** mise 2026.12 has no R and cannot link .NET (D-421), so the
+  agent writes `R`, `Rscript` and `dotnet` wrappers in `/opt/iglu/runtimes/.wrappers`,
+  first on PATH. Each looks up `/etc/iglu/pins/<repository>/<lang>` for the repository
+  the current folder is in (under `/home/dev/work`) and runs that version's program,
+  else the default (or the newest installed when the policy names none). `dotnet` gets
+  `DOTNET_ROOT` set to the version's folder.
+- **Selections, not overrides.** Iglu sends `selected` (folder, language, version, and
+  the pin it replaces for a fallback) with the install; the agent replaces that
+  folder's selections. Nothing is written in the repository, and mise is never given a
+  tool it does not know (a `.mise.local.toml` naming `r` would break mise there).
+- **.NET side by side in one root** (Microsoft: "Different versions of .NET can be
+  extracted to the same folder", learn.microsoft.com/dotnet/core/install/linux-scripted-manual)
+  was the alternative; it would make `global.json` choose natively but the default
+  then needs a `global.json` in the person's home, and removing a blocked version
+  means picking its files out of a shared folder. Per-version folders keep removal
+  and defaults as for every other language; an allowed pin resolves to the exact SDK.
+  A fallback works only within the repository's `rollForward`; otherwise `dotnet`
+  refuses after Iglu's warning.
+- **The warning** for R and .NET comes from the wrapper, on every run, since there is
+  no `.mise.local.toml` for the terminal hook to read.
+- Not verified against a real R or .NET build in this container; the wrappers were
+  tested with stand-in programs, as the kernels were (D-423).
+
+## D-431: The firm's Artifactory as the runtime index source (§12.22)
+
+- **Per-host mirrors.** `runtimes.index_mirrors` (global, four-eyes) maps an upstream
+  host to an Artifactory remote repository address; every request Iglu makes for a
+  runtime (update-check indexes, imports, signatures) to that host goes to the address
+  plus the upstream path and query instead, and the host allowlist then applies to the
+  mirror's host. One list for both, because the spec's "the firm's Artifactory if
+  configured as the source" covers the check, and an import of what the check offered
+  should take the same road.
+- **Offers keep upstream addresses**, so an offer reads the same with or without a
+  mirror and the import maps it; changing the mirror needs no data migration.
+- **Verified:** JFrog documents remote-repository downloads as
+  `/artifactory/<remote-repository-name>/<artifact-path>` and an opt-in "Propagate Query
+  Params" for Generic remotes (docs.jfrog.com/artifactory/docs/remote-repositories,
+  read 2026-12-20). **Not verified:** that the artifact path maps one-to-one onto the
+  upstream URL's path; the page read does not say so verbatim. It is how Generic
+  remotes behave in practice, and the admin guide tells admins to set the remote's URL
+  to the upstream root. No Artifactory was available to test against.
+- **Integrity:** checksums still come from upstream's own index and signatures are
+  checked against keys pinned in Iglu, so a mirror cannot substitute an artifact
+  without failing verification, except R (no published checksum; the admin supplies one).
+

@@ -146,6 +146,7 @@ timeout long enough for large artifacts.
 | `runtimes.store_dir` (`RUNTIME_STORE_DIR`) | empty | The folder that holds the runtime store. Put it on encrypted storage. Nothing can be imported while it is empty. |
 | `runtimes.block_grace_days` | 14 | How long igloos may keep a blocked version, counted from when it was first blocked. See [Blocked versions](#blocked-versions). |
 | `runtimes.download_hosts` | the upstream hosts of the seven languages and the tools | The only hosts imports download from, redirects included. Add the firm's Artifactory to import through it. Changing the list is a four-eyes change. |
+| `runtimes.index_mirrors` | none | Artifactory remote repositories standing in for upstream hosts, for update checks and imports. See [Through the firm's Artifactory](#through-the-firms-artifactory). Four-eyes. |
 
 ## Serving igloos
 
@@ -210,12 +211,14 @@ blocked between Create and configure is left out and logged (`runtime.skipped`).
 
 ### Repository pins
 
-When a repository is cloned, the agent reads the versions it pins in its top folder:
+When a repository is cloned, and again for every repository in the work folder at each
+start of the igloo (so a pin changed since the clone is honoured), the agent reads the
+versions it pins in its top folder:
 `mise.toml` or `.mise.toml` (`[tools]`), `.tool-versions`, `.python-version`, `.nvmrc`
 or `.node-version`, go.mod's `toolchain` line and `global.json`. mise's own files win
 over the others, as in mise. Links are never followed.
 
-For Python, Node.js, Java, Go and Rust, Iglu resolves each pin against the igloo's
+For Python, Node.js, Java, Go and Rust (and R and .NET, below), Iglu resolves each pin against the igloo's
 `runtimes.allowed` and the catalogue:
 
 - **Allowed**: the newest matching version is installed beside the others (source
@@ -226,11 +229,73 @@ For Python, Node.js, Java, Go and Rust, Iglu resolves each pin against the igloo
   tie) is installed, and the agent writes `.mise.local.toml` in the repository pointing
   mise at it, kept out of git through `.git/info/exclude`. A `.mise.local.toml` the
   person wrote is left alone. The owner gets an `igloo.runtime_fallback` notice saying
-  what was pinned and what is used, and where to request access to Language versions.
+  what was pinned and what is used, and where to request access to Language versions,
+  once for each set of fallbacks however often the pins are read. An interactive bash
+  terminal opened in the repository, or a `cd` into it, prints the same warning once per
+  shell (`__iglu_pins` in `/etc/profile.d/iglu-runtimes.sh`, which reads the comments of
+  the `.mise.local.toml` Iglu wrote).
 - **No version of the language allowed**: nothing is installed; the notice says so.
 
-R, .NET and tool pins are read but not yet honoured (STATUS 20f2), nor is the warning
-shown in the terminal or the Iglu extension.
+**R and .NET** pins are honoured too, though mise cannot switch them: the pin is resolved
+the same way, and the agent records the version for the repository in
+`/etc/iglu/pins/<repository>/<lang>`. Its wrappers for `R`, `Rscript` and `dotnet`
+(`/opt/iglu/runtimes/.wrappers`, first on PATH) run that version whenever the current
+folder is inside the repository, and the default elsewhere; a fallback prints the
+warning each time. A .NET fallback only works within what the repository's
+`global.json` `rollForward` accepts; otherwise `dotnet` refuses with its own message
+after Iglu's warning. Tool pins are read but not honoured: tool versions are the
+policy's.
+
+The Iglu extension
+shows the warning once it exists (STATUS row 22). An override Iglu wrote stays after the
+pinned version becomes allowed, until the person deletes `.mise.local.toml`.
+
+### Upgrading a language in an igloo
+
+Minor and major upgrades (3.12 to 3.13) are opt-in per igloo. **Edit settings** lists
+the languages the igloo uses by default (`GET /api/igloos/{id}/languages`), with a
+warning on a deprecated version naming its end of life, and one **Upgrade Python 3.12 →
+3.13** button per newer release line its `runtimes.allowed` offers (the newest published
+version of each line). Patches on the same line are not offered here; they roll out on
+their own.
+
+Upgrading (`POST /api/igloos/{id}/languages/{lang}/upgrade`) works on a running igloo:
+
+1. The dirty-work check (spec §12.8): repositories holding work on no remote are listed
+   and the person upgrades anyway or pushes first (409 `unsaved_work` without
+   `upgrade_anyway`).
+2. An autosave of the live disk (`auto-<time>`, "Saved by Iglu before upgrading python
+   3.12.8 to 3.13.1"), kept with the other autosaves, to restore if the upgrade breaks
+   something.
+3. The agent installs the new version beside the old one, which stays installed, and
+   makes it the default for new shells and kernels. The igloo records it with source
+   `user`.
+
+It is audited as `igloo.runtime.upgrade` and shows on the igloo's timeline.
+
+### Patch rollouts
+
+Publishing a newer patch of a release line (Python 3.12.8 when 3.12.7 is published)
+starts a staged rollout, listed under **Patch rollouts** on Admin → Runtimes. It
+reaches the running igloos whose default version of the language is an older patch of
+that line, whose owner's policy has `runtimes.auto_patch` (on by default) and whose
+`runtimes.allowed` matches the new patch:
+
+- **5%, then 25%, then all of them.** An igloo's place is a stable hash of its id and
+  the patch, so the first 5% are also in the 25%. Each stage lasts
+  `runtimes.rollout_stage_hours` (default 24) before the next starts.
+- **The reconcile loop installs it** beside the old patch and makes it the default, so
+  the next new shell or kernel uses it; running programs keep the old one. Each igloo
+  is audited as `igloo.runtime.patch`, as a failure when the agent could not install
+  it, which leaves the igloo's default as it was.
+- **It pauses on its own** once more than 2% of the igloos it reached failed
+  (`runtime.rollout.pause`, with the count). An admin can also pause it, and resume
+  it: the failed igloos are tried again and the stage's wait starts over.
+- **The old patch goes at the igloo's next Finish.** Unless a repository's pin still
+  needs it or it is the default again.
+- A version a repository pinned (source `repo`) is left to the repository. A newer
+  patch of the same line completes the older rollout and covers its igloos too. A
+  stopped igloo is picked up when it next runs, while its line's rollout is active.
 
 ### Blocked versions
 
@@ -282,8 +347,30 @@ entries carry **no checksum**, because Posit publishes none for its builds (no
 trust, such as the firm's Artifactory, and add it before importing.
 
 An index that cannot be read (down, or its host not allowed) is reported under
-`problems` and the others still count. Reading the indexes through the firm's
-Artifactory follows (STATUS row 20c3).
+`problems` and the others still count.
+
+### Through the firm's Artifactory
+
+Set `runtimes.index_mirrors` to read an upstream host through an Artifactory remote
+repository instead. Each entry names the upstream host and the repository's HTTPS
+address; the upstream path and query are added to that address, so with
+
+```json
+[{"upstream": "nodejs.org", "url": "https://artifactory.example.com/artifactory/nodejs-dist"}]
+```
+
+`https://nodejs.org/dist/index.json` is read from
+`https://artifactory.example.com/artifactory/nodejs-dist/dist/index.json`. The same
+mapping applies to imports: the download and signature addresses an update offers stay
+upstream's, and the import fetches them through the mirror. Put the Artifactory host
+in `runtimes.download_hosts`; the upstream host can then come off it.
+
+Create each remote repository as a **Generic** remote whose URL is the upstream host's
+root (for example `https://nodejs.org`), and turn on **Propagate Query Params**: the Go
+and Adoptium indexes need their query strings. Checksums still come from the upstream
+index (through the mirror), and Node.js, Java and Rust signatures are still checked
+against the keys pinned in Iglu, so a mirror cannot swap an artifact unnoticed except
+for R, whose checksum the admin supplies.
 
 ## Mock mode
 
