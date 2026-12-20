@@ -26,6 +26,7 @@ import { HistoryPage } from './pages/History'
 import { EgressSetPage, EgressSets } from './pages/EgressSets'
 import { CABundlePage, CABundles } from './pages/CABundles'
 import { SecretPage, Secrets } from './pages/Secrets'
+import { StatusAdmin } from './pages/StatusAdmin'
 import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
 import { RuntimeReport } from './pages/RuntimeReport'
 import { Runtimes } from './pages/Runtimes'
@@ -83,6 +84,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/package-registries/:id" element={<PackageRegistryPage />} />
           <Route path="admin/package-registries/:id/history" element={<HistoryPage kind="package_registry" />} />
           <Route path="admin/ca-bundles" element={<CABundles />} />
+          <Route path="admin/status" element={<StatusAdmin />} />
           <Route path="admin/ca-bundles/:id" element={<CABundlePage />} />
           <Route path="admin/secrets" element={<Secrets />} />
           <Route path="admin/secrets/:id" element={<SecretPage />} />

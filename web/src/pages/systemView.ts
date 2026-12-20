@@ -17,6 +17,8 @@ const workers: Record<string, string> = {
   reminders: 'Timed notices',
   sessions: 'Ended-session sweep',
   settings: 'Settings reload',
+  'status-export': 'Status page static copy',
+  'status-history': 'Status page history',
   'token-refresh': 'Sign-in account checks',
 }
 

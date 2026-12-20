@@ -5367,6 +5367,89 @@ Slice 8d4. Slices 8a to 8d3 used `GET /api/admin/config/export` and
   matched to processes through `/proc/PID/fd` socket inodes. The drawer shows both
   together, so one call answers it.
 - The relay and the drawer come in 26c2b.
+## D-321: the status page's states and who sees it (§19.6)
+
+- **Row 27 has three slices.** 27a: component states, `/status`, `/status.json`,
+  `status.public_on_lan` and admin overrides. 27b: incidents and scheduled maintenance
+  with 90 days of history and uptime. 27c: the Atom feed, the static export, `iglu-admin
+  status post`, and the header dot and banner.
+- **One fixed table maps signals to components** (`internal/status`): readiness checks
+  that take a component down, workers whose silence or failure degrades it, external
+  systems whose error rate degrades it, and whether it runs on the compute nodes. The
+  database down takes everything down. The egress proxy not listening takes Egress and
+  Package downloads down. Data access and backups have no signals until their rows land;
+  their workers join the table then.
+- **Error rate**: at least 3 failed requests and at least 25% of requests to a system
+  over 5 minutes, from the `iglu_external_*` counters the process already keeps.
+- **Nodes are "Compute node N"**, numbered by sorted Proxmox node name. The name never
+  leaves the package. All nodes offline is an outage of Workspaces and Hosting; some
+  offline degrades them.
+- **The worst component is the page's state**, ranking operational < maintenance <
+  degraded < outage.
+- **Worked out at most every 15 seconds** and served from memory in between, because the
+  page is open without signing in and working it out runs every readiness check. An
+  override clears the cache so it shows at once.
+- **`/status` is rendered by the server** (html/template, no JavaScript), not by the
+  app: it must work when the app's bundle cannot load, and the same page becomes the
+  static export in 27c. Its stylesheet copies the design tokens it uses, and a test keeps
+  each copy equal to `web/src/styles/tokens.css`. The inline style is allowed by its
+  SHA-256 in that response's Content-Security-Policy; nothing else in the policy changes.
+- **`status.public_on_lan` unreadable means closed**: the page is then for signed-in
+  people only. Signed-in people always see it.
+- **Overrides** (`status_overrides`, migration 00201): `PUT` and `DELETE
+  /api/admin/status/components/{component}/override` with `status.manage`, a state,
+  a plain-text message of at most 280 characters (one line, public), and an optional
+  future end. Only components the page currently shows can be overridden. Audited;
+  not change requests, because they change what the page says, not anyone's access.
+  `DELETE` is added to the spec's `PUT` so clearing is explicit.
+
+## D-322: incidents, maintenance and history on the status page (§19.6)
+
+- **Precedence**: override, then a post in force, then the worked-out state. An open
+  incident makes its components at least as bad as its impact (degraded or outage).
+  Maintenance sets them to `maintenance` within its window whatever the checks say,
+  because failures during planned work are expected.
+- **Maintenance needs an end**, so it finishes by itself; an incident runs until resolved.
+  A resolved post is never reopened. Edits use a version (409 `stale`).
+- **Sanitised markdown is goldmark** (v1.8.8, pure Go, no dependencies) with its
+  defaults: no raw HTML, and `javascript:`, `vbscript:`, `file:` and non-image `data:`
+  links dropped (checked in its README and `html.IsDangerousURL`). An AST transformer
+  turns images into their alt text so neither the page nor its static copy loads
+  anything from elsewhere. Hand-writing a markdown subset was the alternative; a
+  well-used parser is safer than a new one.
+- **History is minutes per component per UTC day** (`status_days`), recorded by the
+  `status-history` worker each minute and kept 90 days. A day's colour is its worst
+  state with at least one minute. Uptime counts unmeasured minutes as down (Iglu was
+  not running to measure), except on a component's first day; degraded and maintenance
+  count as up. Every server records its own minute, which is right only while P1 runs
+  one server (shortcut comment).
+- **Admin → Status page** (`status.manage`) sets and clears overrides, posts, adds
+  updates and resolves. `GET /api/admin/status/overrides` was added so the screen can
+  show which states were set by hand without exposing that on the public page.
+
+## D-323: the feed, the static copy and the header dot (§19.6)
+
+- **Atom, not RSS**, as the spec says: one entry per post, newest change first,
+  `urn:uuid` ids, the rendered (sanitised) markdown and updates as escaped HTML.
+  Written with `encoding/xml`; no dependency. Same access rule as `/status`.
+- **The static copy is three files** (`status.html`, `status.json`, `feed.atom`), each
+  written to a temporary file beside it and renamed over it, so a reader never sees half
+  a file. Mode 0644 because another web server or share serves them. The copy's links
+  are relative so it works wherever it is served, and it says it is a copy written each
+  minute. The setting must be an absolute path and changing it needs a second admin:
+  it makes the server write files on the host.
+- **`iglu-admin status post` needs `--dir`** rather than reading the setting, because
+  it is for when Iglu (and maybe its database) is down. It validates the post as the
+  API does (the checks moved to `status.Incident.Check`), stores and audits it when
+  the database answers so the next minute's copy keeps it, and otherwise writes the
+  copy alone and says the post must be made again in the app once Iglu is back. An
+  override set in the app is not re-applied to the copy: the post wins there.
+- **The header dot** asks `/status.json` on each page change and each minute, like the
+  bell. It has a white ring so every state colour stands out from the navy bar, and
+  the state's word beside it unless all works (hidden on phones, where its accessible
+  name and the banner carry it). **The banner is one line** naming the newest incident
+  in force and counting the rest; maintenance changes the dot but adds no banner,
+  since the spec asks for a banner during incidents.
 
 ## D-320: the drawer's 5-second charts and processes (§19.5)
 
