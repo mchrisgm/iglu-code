@@ -1,0 +1,164 @@
+package packages
+
+import (
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+)
+
+// netrcEcosystems are the package managers that find their credentials in
+// the file NETRC names: pip and uv (through requests and uv's own reader),
+// conda (requests) and go.
+var netrcEcosystems = []string{"pip", "conda", "go"}
+
+// netrcNeeds are the registries with credentials whose tools read netrc.
+func (p plan) netrcNeeds() []Registry {
+	var out []Registry
+	for _, eco := range netrcEcosystems {
+		for _, r := range p.entries[eco] {
+			if r.Auth != "none" && r.Auth != "" {
+				out = append(out, r)
+			}
+		}
+	}
+	return out
+}
+
+// npmNeeds are the npm registries with credentials, entries then scopes.
+func (p plan) npmNeeds() []Registry {
+	var out []Registry
+	seen := map[string]bool{}
+	add := func(r Registry) {
+		if r.Enabled && r.Auth != "none" && r.Auth != "" && !seen[r.ID] {
+			seen[r.ID] = true
+			out = append(out, r)
+		}
+	}
+	for _, r := range p.entries["npm"] {
+		add(r)
+	}
+	if scopes, ok := p.options["npm"]["scopes"].(map[string]any); ok {
+		for _, scope := range sortedKeys(scopes) {
+			if r, ok := p.byID[fmt.Sprint(scopes[scope])]; ok {
+				add(r)
+			}
+		}
+	}
+	return out
+}
+
+// CredentialNeeds are the registries the profiles use whose credentials
+// reach an igloo, so the caller knows which Key Vault secrets to read.
+// shortcut: maven, gradle, nuget, cargo and apt credentials are not written
+// yet (STATUS row 4e3); those registries work only without auth.
+func CredentialNeeds(profiles []Profile, registries []Registry) []Registry {
+	p := newPlan(profiles, registries)
+	return append(p.netrcNeeds(), p.npmNeeds()...)
+}
+
+// Credentials renders the credential files (spec §9.3) from each needed
+// registry's secret value, keyed by registry id. A file goes whenever a
+// variable in packages.env names it, header only if no value fits, so the
+// tool reads an empty file rather than a missing one. problems says, by
+// registry id, why a registry got nothing; it never holds a value.
+func Credentials(profiles []Profile, registries []Registry, values map[string]string) ([]agentapi.Cred, map[string]error) {
+	p := newPlan(profiles, registries)
+	problems := map[string]error{}
+	var out []agentapi.Cred
+	head := "# " + p.header + "\n"
+	if rs := p.netrcNeeds(); len(rs) > 0 {
+		var b strings.Builder
+		b.WriteString(head)
+		for _, r := range rs {
+			entry, err := netrcEntry(r, values)
+			if err != nil {
+				problems[r.ID] = err
+				continue
+			}
+			b.WriteString(entry)
+		}
+		out = append(out, agentapi.Cred{Name: "netrc", Content: b.String()})
+	}
+	if rs := p.npmNeeds(); len(rs) > 0 {
+		var b strings.Builder
+		b.WriteString(head)
+		for _, r := range rs {
+			line, err := npmAuth(r, values)
+			if err != nil {
+				problems[r.ID] = err
+				continue
+			}
+			b.WriteString(line)
+		}
+		out = append(out, agentapi.Cred{Name: "npmrc", Content: b.String()})
+	}
+	return out, problems
+}
+
+var errNoValue = errors.New("its secret was not read")
+
+// userPass splits a basic secret, user:password; neither part may hold
+// space, which would end a netrc token, or a control character.
+func userPass(v string) (string, string, error) {
+	user, pass, ok := strings.Cut(v, ":")
+	if !ok || user == "" || pass == "" || strings.ContainsFunc(v, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
+		return "", "", errors.New("a basic secret must be user:password, without spaces")
+	}
+	return user, pass, nil
+}
+
+func netrcEntry(r Registry, values map[string]string) (string, error) {
+	v, ok := values[r.ID]
+	if !ok {
+		return "", errNoValue
+	}
+	switch r.Auth {
+	case "basic":
+		user, pass, err := userPass(v)
+		if err != nil {
+			return "", err
+		}
+		u, err := url.Parse(r.URL)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("machine %s login %s password %s\n", u.Hostname(), user, pass), nil
+	case "netrc":
+		if strings.ContainsFunc(v, func(c rune) bool { return c != '\n' && c != '\t' && isControl(c) }) {
+			return "", errors.New("a netrc secret must be text")
+		}
+		return strings.TrimRight(v, "\n") + "\n", nil
+	}
+	return "", fmt.Errorf("%s gives no netrc entry; use basic or netrc for %s", r.Auth, r.Ecosystem)
+}
+
+// npmAuth is the line that gives npm the registry's credential, keyed by
+// the registry's address without its scheme, as npm matches it.
+func npmAuth(r Registry, values map[string]string) (string, error) {
+	v, ok := values[r.ID]
+	if !ok {
+		return "", errNoValue
+	}
+	if strings.ContainsFunc(v, func(c rune) bool { return c <= ' ' || c == 0x7f }) {
+		return "", errors.New("the secret must be one line without spaces")
+	}
+	u, err := url.Parse(r.URL)
+	if err != nil {
+		return "", err
+	}
+	key := "//" + u.Host + strings.TrimSuffix(u.EscapedPath(), "/") + "/:"
+	switch r.Auth {
+	case "bearer":
+		return key + "_authToken=" + v + "\n", nil
+	case "basic":
+		if _, _, err := userPass(v); err != nil {
+			return "", err
+		}
+		return key + "_auth=" + base64.StdEncoding.EncodeToString([]byte(v)) + "\n", nil
+	}
+	return "", errors.New("npm takes a basic or bearer secret, not netrc")
+}

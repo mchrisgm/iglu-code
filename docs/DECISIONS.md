@@ -4310,6 +4310,25 @@ with §18 (P2), which is what it serves.
   the day it says. Without `secrets.personal` the section says so with a lock, and
   secrets kept from before stay listed so the person can still delete them. Mock mode
   grants `secrets.personal` in Dev-Standard and seeds alice's `OPENAI_API_KEY`.
+- **4e, registry credentials** splits in three: 4e1 netrc and npmrc on tmpfs with the
+  entitlement check; 4e2 a profile shown unavailable in the dialog, with the reason,
+  and secrets masked in the admin preview; 4e3 Maven, Gradle, NuGet, cargo and apt.
+- **4e1**: a registry's `auth_secret_name` stays a Key Vault name (D-163). §12.10 lets
+  a profile add secrets only if the user is also entitled to them, and entitlements
+  are globs on catalogue ids, so the secret counts as entitled when a catalogue entry
+  holding that Key Vault name matches the owner's `secrets.secret_names`. With none,
+  nobody is entitled, which is the safe default. pip, uv, conda and go read one
+  netrc, located by `NETRC` (checked: uv's docs, and the go command's own
+  `goauth_netrc` test); npm reads a user config, located by `NPM_CONFIG_USERCONFIG`
+  (npm reads any `npm_config_*` variable, as `NPM_CONFIG_GLOBALCONFIG` already
+  relies on), with per-registry `_authToken` or `_auth` lines (checked: npm's npmrc
+  docs). A file goes, header only, whenever `packages.env` names it, so a tool finds
+  an empty file rather than a missing one (the go command fails on a missing
+  `NETRC`). Basic secrets are `user:password` and may hold no spaces, which would end
+  a netrc token. The credentials ride `/apply-secrets` with the other secrets, so
+  rotation follows the same start, resume and Refresh secrets rules; the
+  delivered-set id names each registry and secret, so a profile or entitlement change
+  re-delivers.
 - **4d3, expiry reminders**: the reminders pass (the same one as role and grant
   reminders) sends the owner a mutable `secret.expiring` notice once within 7 days
   and once within 1 day of the expiry. The once-only key holds the expiry time, so

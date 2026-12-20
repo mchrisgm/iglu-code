@@ -24,7 +24,7 @@ func secretFiles(t *testing.T) (Files, string) {
 func TestSecretsAreWrittenForTheDevUserAndReadBackByTheShell(t *testing.T) {
 	f, path := secretFiles(t)
 	tricky := "it's\n$HOME `id` \"q\" \\"
-	if err := f.secrets([]agentapi.Secret{{Name: "MARKET_DATA_KEY", Value: tricky}, {Name: "EMPTY", Value: ""}}); err != nil {
+	if err := f.secrets([]agentapi.Secret{{Name: "MARKET_DATA_KEY", Value: tricky}, {Name: "EMPTY", Value: ""}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(path)
@@ -40,7 +40,7 @@ func TestSecretsAreWrittenForTheDevUserAndReadBackByTheShell(t *testing.T) {
 		t.Errorf("the shell read %q, %v", out, err)
 	}
 
-	if err := f.secrets(nil); err != nil {
+	if err := f.secrets(nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
@@ -51,7 +51,7 @@ func TestSecretsAreWrittenForTheDevUserAndReadBackByTheShell(t *testing.T) {
 func TestFileSecretsAreWrittenOneEachAndRemovedWhenNotSent(t *testing.T) {
 	f, path := secretFiles(t)
 	dir := filepath.Join(f.Root, agentapi.PersonalDir)
-	if err := f.secrets([]agentapi.Secret{{Name: "PEM_KEY", Value: "-----BEGIN-----\nx\n", File: true}, {Name: "OLD", Value: "o", File: true}, {Name: "TOKEN", Value: "t"}}); err != nil {
+	if err := f.secrets([]agentapi.Secret{{Name: "PEM_KEY", Value: "-----BEGIN-----\nx\n", File: true}, {Name: "OLD", Value: "o", File: true}, {Name: "TOKEN", Value: "t"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, "PEM_KEY")) //nolint:gosec // the test's own file
@@ -66,7 +66,7 @@ func TestFileSecretsAreWrittenOneEachAndRemovedWhenNotSent(t *testing.T) {
 		t.Errorf("secrets file %q", env)
 	}
 	// OLD and the variable are no longer sent: both go.
-	if err := f.secrets([]agentapi.Secret{{Name: "PEM_KEY", Value: "new", File: true}}); err != nil {
+	if err := f.secrets([]agentapi.Secret{{Name: "PEM_KEY", Value: "new", File: true}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "OLD")); !errors.Is(err, os.ErrNotExist) {
@@ -75,7 +75,7 @@ func TestFileSecretsAreWrittenOneEachAndRemovedWhenNotSent(t *testing.T) {
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the secrets file stayed: %v", err)
 	}
-	if err := f.secrets(nil); err != nil {
+	if err := f.secrets(nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
@@ -86,11 +86,11 @@ func TestFileSecretsAreWrittenOneEachAndRemovedWhenNotSent(t *testing.T) {
 func TestSecretsNeverReachADisk(t *testing.T) {
 	f, path := secretFiles(t)
 	f.Tmpfs = func(dir string) error { return errors.New(dir + " is not on tmpfs") }
-	if err := f.secrets([]agentapi.Secret{{Name: "KEY", Value: "v"}}); err == nil {
+	if err := f.secrets([]agentapi.Secret{{Name: "KEY", Value: "v"}}, nil); err == nil {
 		t.Error("written outside tmpfs")
 	}
 	f.Tmpfs = nil
-	if err := f.secrets([]agentapi.Secret{{Name: "KEY", Value: "v"}}); err == nil {
+	if err := f.secrets([]agentapi.Secret{{Name: "KEY", Value: "v"}}, nil); err == nil {
 		t.Error("written without the tmpfs check")
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
@@ -129,5 +129,34 @@ func TestApplySecretsOverTheWire(t *testing.T) {
 	var refused *agentapi.Refused
 	if err := c.ApplySecrets(context.Background(), agentapi.Secrets{Secrets: []agentapi.Secret{{Name: "bad name", Value: "v"}}}); !errors.As(err, &refused) {
 		t.Errorf("a bad name: %v", err)
+	}
+}
+
+func TestRegistryCredentialsGoToTheirOwnFolderAndOnlyByName(t *testing.T) {
+	f, _ := secretFiles(t)
+	dir := filepath.Join(f.Root, agentapi.CredsDir)
+	if err := f.secrets(nil, []agentapi.Cred{{Name: "netrc", Content: "machine a login u password p\n"}, {Name: "npmrc", Content: "//a/:_authToken=t\n"}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "netrc")) //nolint:gosec // the test's own file
+	if info, _ := os.Stat(filepath.Join(dir, "netrc")); err != nil || string(got) != "machine a login u password p\n" || info.Mode().Perm() != 0o600 {
+		t.Fatalf("netrc %q %v", got, err)
+	}
+	if err := f.secrets(nil, []agentapi.Cred{{Name: "npmrc", Content: "x"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "netrc")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("netrc stayed: %v", err)
+	}
+	if err := f.secrets(nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the credentials folder stayed: %v", err)
+	}
+	for _, bad := range [][]agentapi.Cred{{{Name: "../etc/passwd"}}, {{Name: "netrc"}, {Name: "netrc"}}, {{Name: "pip.conf"}}} {
+		if checkCreds(bad) == nil {
+			t.Errorf("%q passed", bad[0].Name)
+		}
 	}
 }

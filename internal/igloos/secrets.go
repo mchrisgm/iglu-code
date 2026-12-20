@@ -1,15 +1,18 @@
 package igloos
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -22,13 +25,19 @@ import (
 type wanted struct {
 	catalog  []secrets.Secret
 	personal []secrets.PersonalSecret
-	ids      []string
+	// The profiles' registries whose credentials go (creds) and those whose
+	// Key Vault secret the owner is not entitled to (refused), spec §12.10.
+	profiles       []packages.Profile
+	registries     []packages.Registry
+	creds, refused []packages.Registry
+	ids            []string
 }
 
 func (s *Service) wantedSecrets(ctx context.Context, id, owner pgtype.UUID, settings []byte) (wanted, error) {
 	w := wanted{ids: []string{}}
 	var v struct {
-		Chosen []string `json:"secrets.secret_names"`
+		Chosen   []string `json:"secrets.secret_names"`
+		Profiles []string `json:"packages.package_profiles"`
 	}
 	if err := json.Unmarshal(settings, &v); err != nil {
 		return w, fmt.Errorf("the igloo's settings cannot be read: %w", err)
@@ -56,6 +65,11 @@ func (s *Service) wantedSecrets(ctx context.Context, id, owner pgtype.UUID, sett
 	for _, c := range w.catalog {
 		w.ids = append(w.ids, c.ID)
 	}
+	if len(v.Profiles) > 0 {
+		if err := s.wantedCreds(ctx, &w, v.Profiles, entitled); err != nil {
+			return w, err
+		}
+	}
 	if personal && s.Personal != nil {
 		if w.personal, err = s.Personal.For(ctx, owner, id); err != nil {
 			return w, err
@@ -65,6 +79,34 @@ func (s *Service) wantedSecrets(ctx context.Context, id, owner pgtype.UUID, sett
 		}
 	}
 	return w, nil
+}
+
+// wantedCreds sorts the registries whose credentials the profiles need: a
+// registry's Key Vault secret goes only when a catalogue entry holding it is
+// one the owner is entitled to, so a profile cannot hand out a secret its
+// user could not choose (spec §12.10).
+func (s *Service) wantedCreds(ctx context.Context, w *wanted, ids, entitled []string) error {
+	var err error
+	if w.profiles, w.registries, err = s.packageSources(ctx, ids); err != nil {
+		return err
+	}
+	needs := packages.CredentialNeeds(w.profiles, w.registries)
+	if len(needs) == 0 {
+		return nil
+	}
+	catalog, err := s.Secrets.Catalog.List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range needs {
+		if slices.ContainsFunc(catalog, func(c secrets.Secret) bool { return c.VaultName == r.SecretName && secrets.Matches(entitled, c.ID) }) {
+			w.creds = append(w.creds, r)
+			w.ids = append(w.ids, "registry:"+r.ID+":"+r.SecretName)
+		} else {
+			w.refused = append(w.refused, r)
+		}
+	}
+	return nil
 }
 
 // applySecrets fetches what the igloo should hold and hands it to the
@@ -113,6 +155,29 @@ func (s *Service) applySecrets(ctx context.Context, id, owner pgtype.UUID, agent
 		} else {
 			out.Secrets = append(out.Secrets, agentapi.Secret{Name: p.Name, Value: value, File: p.Delivery == "file"})
 			taken[p.Name] = true
+		}
+		if err := note(e, failed); err != nil {
+			return err
+		}
+	}
+	values := map[string]string{}
+	fetchErr := map[string]error{}
+	for _, r := range w.creds {
+		f := s.Secrets.Read(ctx, []secrets.Secret{{VaultName: r.SecretName}})[0]
+		if f.Err != nil {
+			fetchErr[r.ID] = f.Err
+		} else {
+			values[r.ID] = f.Value
+		}
+	}
+	creds, problems := packages.Credentials(w.profiles, w.registries, values)
+	out.Creds = creds
+	for _, r := range append(slices.Clone(w.creds), w.refused...) {
+		e := audit.Event{Action: "secret.fetch", TargetType: "igloo", TargetID: id.String(), Outcome: audit.Success,
+			Details: map[string]any{"owner": owner.String(), "registry": r.ID, "keyvault_secret_name": r.SecretName}}
+		failed := cmp.Or(fetchErr[r.ID], problems[r.ID])
+		if slices.Contains(w.refused, r) {
+			failed = fmt.Errorf("no catalogue secret the owner is entitled to holds %s", r.SecretName)
 		}
 		if err := note(e, failed); err != nil {
 			return err
