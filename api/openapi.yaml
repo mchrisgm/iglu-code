@@ -6124,7 +6124,10 @@ components:
           type: string
     TemplateChoice:
       type: object
-      required: [id, version, name, description, status, allowed]
+      description: |
+        The version of a template new igloos get: the newest that is not
+        blocked, or the newest when every version is (spec §12.7).
+      required: [id, version, name, description, flavour, status, allowed, for_analysts]
       properties:
         id:
           type: string
@@ -6140,6 +6143,14 @@ components:
         allowed:
           type: boolean
           description: In the person's `igloos.allowed_templates`; a blocked template is never offered.
+        flavour:
+          type: string
+        for_analysts:
+          type: boolean
+          description: The flavour is meant for analysts (python-data and data-plus), so the dialog tags it "Recommended for analysts" (spec §6).
+        vulnerabilities:
+          $ref: "#/components/schemas/SeverityCounts"
+          description: Findings by severity in the version's newest scan; absent until one is imported.
     SourceProvider:
       type: string
       enum: [github, azure_devops]

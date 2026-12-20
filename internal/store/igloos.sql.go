@@ -867,21 +867,24 @@ func (q *Queries) InsertIglooEvent(ctx context.Context, arg InsertIglooEventPara
 }
 
 const latestTemplates = `-- name: LatestTemplates :many
-SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at
-FROM templates ORDER BY id, built_at DESC, version DESC
+SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json
+FROM templates ORDER BY id, status = 'blocked', built_at DESC, version DESC
 `
 
 type LatestTemplatesRow struct {
-	ID          string
-	Version     string
-	Name        string
-	Description string
-	Flavour     string
-	Status      string
-	BuiltAt     pgtype.Timestamptz
+	ID              string
+	Version         string
+	Name            string
+	Description     string
+	Flavour         string
+	Status          string
+	BuiltAt         pgtype.Timestamptz
+	ScannedAt       pgtype.Timestamptz
+	VulnSummaryJson []byte
 }
 
-// The newest version of each template (spec §12.7), for the new-igloo dialog.
+// The version new igloos get of each template (spec §12.7): the newest one
+// that is not blocked, or the newest when every version is blocked.
 func (q *Queries) LatestTemplates(ctx context.Context) ([]LatestTemplatesRow, error) {
 	rows, err := q.db.Query(ctx, latestTemplates)
 	if err != nil {
@@ -899,6 +902,8 @@ func (q *Queries) LatestTemplates(ctx context.Context) ([]LatestTemplatesRow, er
 			&i.Flavour,
 			&i.Status,
 			&i.BuiltAt,
+			&i.ScannedAt,
+			&i.VulnSummaryJson,
 		); err != nil {
 			return nil, err
 		}
