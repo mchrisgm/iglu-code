@@ -314,7 +314,7 @@ func bodyOf(request any) []byte {
 // usual; otherwise it has answered.
 func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Request, operation string, g governedOp, request any) bool {
 	fail := func(doing string, err error) bool {
-		slog.ErrorContext(ctx, "change approval failed", "doing", doing, "operation", operation, "error", err.Error())
+		slog.ErrorContext(ctx, "change approval failed", "event", "changes.approval_failed", "doing", doing, "operation", operation, "error", err.Error())
 		WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
 		return true
 	}
@@ -454,7 +454,7 @@ func (s *Server) afterOf(ctx context.Context, rp replay, g governedOp, path stri
 func (s *Server) committed(ctx context.Context) {
 	if err := s.settings.Load(ctx); err != nil {
 		// The timed reload picks it up within seconds.
-		slog.ErrorContext(ctx, "settings not reloaded after a change", "error", err.Error())
+		slog.ErrorContext(ctx, "settings not reloaded after a change", "event", "changes.settings_reload_failed", "error", err.Error())
 	}
 }
 

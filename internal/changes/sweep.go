@@ -71,12 +71,12 @@ func (w Sweeper) Once(ctx context.Context) error {
 
 func (w Sweeper) send(ctx context.Context, users []string, n notify.Notice) {
 	if _, err := w.Notify.Send(ctx, users, n); err != nil {
-		slog.ErrorContext(ctx, "notice not sent", "kind", n.Kind, "error", err.Error())
+		slog.ErrorContext(ctx, "notice not sent", "event", "changes.notice_failed", "kind", n.Kind, "error", err.Error())
 	}
 }
 
 func (w Sweeper) once(ctx context.Context, key string, users []string, n notify.Notice) {
 	if _, err := w.Notify.SendOnce(ctx, key, users, n); err != nil {
-		slog.ErrorContext(ctx, "notice not sent", "kind", n.Kind, "error", err.Error())
+		slog.ErrorContext(ctx, "notice not sent", "event", "changes.notice_failed", "kind", n.Kind, "error", err.Error())
 	}
 }
