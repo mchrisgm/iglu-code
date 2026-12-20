@@ -19,6 +19,7 @@ delivery are not part of Iglu.
 | `role.activated` | Everyone holding the `admin` role (`roles.manage`), apart from the person who activated | Someone activates an eligible role |
 | `alert.audit_chain` | Everyone whose role gives `audit.read` or `alerts.read` for the whole organisation | The nightly check finds the audit chain broken |
 | `alert.break_glass` | Everyone whose role gives `roles.manage` | The [break-glass account](break-glass.md) is switched on, or someone signs in with it |
+| `igloo.update_available` | The igloo's owner | A [current template version](templates.md#what-owners-see) built after the igloo's exists; once per version, from the reconcile loop (info) |
 | `alert.template_vulnerable` | Everyone whose role gives `catalog.templates.manage` for the whole organisation | A [vulnerability scan](templates.md#vulnerability-scans) deprecates a template version (warning) |
 
 Roles count only while they are in effect: an eligible role reaches its holder only
