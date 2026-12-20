@@ -33,7 +33,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Configuration export (§13.4): `GET /api/admin/config/export` downloads a signed
   bundle, a zip of one YAML or JSON file per setting category and policy with a
   manifest of checksums signed with Iglu's Ed25519 key. Sensitive values are
-  redacted.
+  redacted. Groups (optionally with members), roles and role assignments export
+  too, people named by UPN.
 - Access reviews (§13.3): admins and policy admins schedule one-off or recurring
   reviews of group members, overrides, temporary grants and role assignments.
   Reviewers keep, remove or delegate each item; removals take effect at the close,

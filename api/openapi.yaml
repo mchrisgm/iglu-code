@@ -2214,7 +2214,8 @@ paths:
         one YAML (or JSON) file per object in folders by type, with
         `manifest.yaml` (Iglu version, schema version, time, exporter,
         selection, counts and every file's SHA-256) and `manifest.sig`, its
-        Ed25519 signature. Objects refer to each other by slug. Sensitive
+        Ed25519 signature. Objects refer to each other by slug, people by
+        UPN; Entra and GitHub references are kept as they are. Sensitive
         settings are `<redacted>`; secrets are never exported. 422 `invalid`
         for an unknown category or type, or nothing chosen.
       tags: [admin]
@@ -2236,7 +2237,12 @@ paths:
             maxItems: 20
             items:
               type: string
-              enum: [policies]
+              enum: [policies, groups, roles, role_assignments]
+        - name: group_members
+          in: query
+          description: With `groups`, add each group's members added by hand.
+          schema:
+            type: boolean
         - name: policy_versions
           in: query
           description: Each policy's current version only, or its whole history.

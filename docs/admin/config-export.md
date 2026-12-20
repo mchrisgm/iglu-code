@@ -12,7 +12,8 @@ organisation (admins and auditors hold it). Choose what goes in:
 | Parameter | Values |
 |---|---|
 | `settings` | Settings category ids, or `all`. Repeat it for several. |
-| `kinds` | `policies` |
+| `kinds` | `policies`, `groups`, `roles`, `role_assignments`. Repeat it for several. |
+| `group_members` | `true` adds each group's members added by hand |
 | `policy_versions` | `current` (default) or `all`, which adds every policy's history |
 | `format` | `yaml` (default) or `json` |
 
@@ -26,12 +27,25 @@ manifest.sig
 settings/01-general.yaml
 settings/04-igloos-and-resources.yaml
 policies/dev-standard.yaml
+groups/quant-research.yaml
+roles/desk-lead.yaml
+role-assignments/desk-lead.yaml
 ```
 
 - One file per object, in folders by type. Objects refer to each other by
   **slug**: the name in lower case with words joined by dashes.
+- People are named by their Microsoft sign-in name (UPN). Entra group IDs and
+  GitHub teams are kept as they are, to be mapped when importing into another
+  tenant.
 - Each settings file holds every setting of its category with the value in
   force, defaults included.
+- A group file has its owners, parent groups, linked Entra groups and GitHub
+  teams, attached policies and, when asked for, the members added by hand.
+  Members who come through a link are never listed: the link brings them.
+- A role file has its own permissions and the roles it inherits from. The
+  role's assignments are in `role-assignments/<role>.yaml`, each to a person,
+  an Iglu group or an Entra group, with its scope (groups by slug, or cost
+  centres), expiry and whether it is eligible.
 - `manifest.yaml` records the Iglu version, the bundle's schema version, when
   and by whom it was exported, the selection, counts per type and the SHA-256
   of every file.

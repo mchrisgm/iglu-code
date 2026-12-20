@@ -1,0 +1,248 @@
+package configio
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// refs are the slugs and names a bundle uses for objects that refer to each
+// other: policies and groups by slug, people by UPN.
+type refs struct {
+	policies, groups, roles map[string]string // id → slug
+	people                  map[string]string // user id → UPN
+}
+
+func (e *Exporter) refs(ctx context.Context) (refs, error) {
+	r := refs{policies: map[string]string{}, groups: map[string]string{}, roles: map[string]string{}, people: map[string]string{}}
+	ps, err := e.Policies.List(ctx)
+	if err != nil {
+		return r, err
+	}
+	names := make([]string, len(ps))
+	for i, p := range ps {
+		names[i] = p.Name
+	}
+	for i, s := range Slugs(names) {
+		r.policies[ps[i].ID] = s
+	}
+	gs, err := e.Groups.List(ctx)
+	if err != nil {
+		return r, err
+	}
+	names = make([]string, len(gs))
+	for i, g := range gs {
+		names[i] = g.Name
+	}
+	for i, s := range Slugs(names) {
+		r.groups[gs[i].ID] = s
+	}
+	rs, err := e.Roles.Roles(ctx)
+	if err != nil {
+		return r, err
+	}
+	names = make([]string, len(rs))
+	for i, l := range rs {
+		names[i] = l.Role.Name
+	}
+	for i, s := range Slugs(names) {
+		r.roles[rs[i].ID] = s
+	}
+	people, err := store.New(e.Pool).UserPrincipalNames(ctx)
+	if err != nil {
+		return r, fmt.Errorf("configio: people: %w", err)
+	}
+	for _, p := range people {
+		r.people[p.ID.String()] = p.Upn
+	}
+	return r, nil
+}
+
+// groupFile is one group, referring to people by UPN and to groups and
+// policies by slug.
+type groupFile struct {
+	Slug          string        `json:"slug" yaml:"slug"`
+	Name          string        `json:"name" yaml:"name"`
+	Description   string        `json:"description,omitempty" yaml:"description,omitempty"`
+	CostCentre    string        `json:"cost_centre,omitempty" yaml:"cost_centre,omitempty"`
+	Builtin       bool          `json:"builtin,omitempty" yaml:"builtin,omitempty"`
+	Owners        []string      `json:"owners" yaml:"owners"`
+	Parents       []string      `json:"parents" yaml:"parents"`
+	ExternalLinks []groupLink   `json:"external_links" yaml:"external_links"`
+	Policies      []string      `json:"policies" yaml:"policies"`
+	Members       []groupMember `json:"members,omitempty" yaml:"members,omitempty"`
+}
+
+// groupLink is an Entra group or GitHub team whose members the group takes
+// in; its reference is kept as it is and mapped on import.
+type groupLink struct {
+	Provider string `json:"provider" yaml:"provider"`
+	Ref      string `json:"ref" yaml:"ref"`
+	Name     string `json:"name,omitempty" yaml:"name,omitempty"`
+}
+
+// groupMember is a member added by hand.
+type groupMember struct {
+	UPN       string     `json:"upn" yaml:"upn"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty" yaml:"expires_at,omitempty"`
+}
+
+func (e *Exporter) groupFiles(ctx context.Context, r refs, members bool) ([]file, error) {
+	gs, err := e.Groups.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]file, 0, len(gs))
+	for _, g := range gs {
+		f := &groupFile{Slug: r.groups[g.ID], Name: g.Name, Description: g.Description, CostCentre: g.CostCentre, Builtin: g.Builtin,
+			Owners: []string{}, Parents: []string{}, ExternalLinks: []groupLink{}, Policies: []string{}}
+		for _, o := range g.Owners {
+			f.Owners = append(f.Owners, r.people[o.ID])
+		}
+		for _, p := range g.Parents {
+			f.Parents = append(f.Parents, r.groups[p.ID])
+		}
+		links, err := e.Groups.Links(ctx, g.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, l := range links {
+			f.ExternalLinks = append(f.ExternalLinks, groupLink{Provider: l.Provider, Ref: l.Ref, Name: l.Name})
+		}
+		attached, err := e.Policies.OfGroup(ctx, g.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range attached {
+			f.Policies = append(f.Policies, r.policies[p.ID])
+		}
+		if members {
+			list, err := e.Groups.Members(ctx, g.ID)
+			if err != nil {
+				return nil, err
+			}
+			for _, m := range list {
+				if m.Direct {
+					f.Members = append(f.Members, groupMember{UPN: r.people[m.User.ID], ExpiresAt: utc(m.ExpiresAt)})
+				}
+			}
+		}
+		slices.Sort(f.Owners)
+		slices.Sort(f.Parents)
+		slices.Sort(f.Policies)
+		slices.SortFunc(f.Members, func(a, b groupMember) int { return strings.Compare(a.UPN, b.UPN) })
+		out = append(out, file{kind: "groups", path: "groups/" + f.Slug, object: f})
+	}
+	return out, nil
+}
+
+// roleFile is one role: its own permissions and the roles it inherits from.
+type roleFile struct {
+	Slug        string   `json:"slug" yaml:"slug"`
+	Name        string   `json:"name" yaml:"name"`
+	Description string   `json:"description,omitempty" yaml:"description,omitempty"`
+	Builtin     bool     `json:"builtin,omitempty" yaml:"builtin,omitempty"`
+	Permissions []string `json:"permissions" yaml:"permissions"`
+	Parents     []string `json:"parents" yaml:"parents"`
+}
+
+func (e *Exporter) roleFiles(ctx context.Context, r refs) ([]file, error) {
+	rs, err := e.Roles.Roles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]file, 0, len(rs))
+	for _, l := range rs {
+		f := &roleFile{Slug: r.roles[l.ID], Name: l.Role.Name, Description: l.Role.Description, Builtin: l.Role.Builtin,
+			Permissions: []string{}, Parents: []string{}}
+		for _, p := range l.Role.Permissions {
+			f.Permissions = append(f.Permissions, string(p))
+		}
+		for _, p := range l.Parents {
+			f.Parents = append(f.Parents, r.roles[p.ID])
+		}
+		slices.Sort(f.Permissions)
+		slices.Sort(f.Parents)
+		out = append(out, file{kind: "roles", path: "roles/" + f.Slug, object: f})
+	}
+	return out, nil
+}
+
+// assignmentsFile is everyone a role is given to.
+type assignmentsFile struct {
+	Role        string       `json:"role" yaml:"role"`
+	Assignments []assignment `json:"assignments" yaml:"assignments"`
+}
+
+// assignment names its principal the portable way: a person by UPN, an
+// Iglu group by slug, an Entra group by its object ID (mapped on import).
+type assignment struct {
+	User               string          `json:"user,omitempty" yaml:"user,omitempty"`
+	Group              string          `json:"group,omitempty" yaml:"group,omitempty"`
+	EntraGroup         string          `json:"entra_group,omitempty" yaml:"entra_group,omitempty"`
+	Scope              assignmentScope `json:"scope" yaml:"scope"`
+	Eligible           bool            `json:"eligible,omitempty" yaml:"eligible,omitempty"`
+	MaxActivationHours int             `json:"max_activation_hours,omitempty" yaml:"max_activation_hours,omitempty"`
+	ExpiresAt          *time.Time      `json:"expires_at,omitempty" yaml:"expires_at,omitempty"`
+	Reason             string          `json:"reason,omitempty" yaml:"reason,omitempty"`
+}
+
+type assignmentScope struct {
+	Type               string   `json:"type" yaml:"type"`
+	Groups             []string `json:"groups,omitempty" yaml:"groups,omitempty"`
+	IncludeDescendants bool     `json:"include_descendants,omitempty" yaml:"include_descendants,omitempty"`
+	CostCentres        []string `json:"cost_centres,omitempty" yaml:"cost_centres,omitempty"`
+}
+
+func (e *Exporter) assignmentFiles(ctx context.Context, r refs) ([]file, error) {
+	list, err := e.Roles.Assignments(ctx)
+	if err != nil {
+		return nil, err
+	}
+	byRole := map[string]*assignmentsFile{}
+	var out []file
+	for _, a := range list {
+		slug := r.roles[a.RoleID]
+		f := byRole[slug]
+		if f == nil {
+			f = &assignmentsFile{Role: slug}
+			byRole[slug] = f
+			out = append(out, file{kind: "role_assignments", path: "role-assignments/" + slug, object: f})
+		}
+		x := assignment{Scope: assignmentScope{Type: a.Scope.Type, IncludeDescendants: a.Scope.IncludeDescendants, CostCentres: a.Scope.Values},
+			Eligible: a.Eligible, MaxActivationHours: a.MaxActivationHours, ExpiresAt: utc(a.ExpiresAt), Reason: a.Reason}
+		for _, g := range a.Scope.GroupIDs {
+			x.Scope.Groups = append(x.Scope.Groups, r.groups[g])
+		}
+		switch a.PrincipalType {
+		case roles.PrincipalUser:
+			x.User = r.people[a.PrincipalID]
+		case roles.PrincipalIgluGroup:
+			x.Group = r.groups[a.PrincipalID]
+		case roles.PrincipalEntraGroup:
+			x.EntraGroup = a.PrincipalID
+		default:
+			continue // never stored; nothing to carry
+		}
+		f.Assignments = append(f.Assignments, x)
+	}
+	for _, f := range byRole {
+		slices.SortFunc(f.Assignments, func(a, b assignment) int {
+			return strings.Compare(a.User+"\x00"+a.Group+"\x00"+a.EntraGroup, b.User+"\x00"+b.Group+"\x00"+b.EntraGroup)
+		})
+	}
+	return out, nil
+}
+
+func utc(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
+}

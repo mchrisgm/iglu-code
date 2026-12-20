@@ -10,14 +10,18 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/registry"
+	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 )
 
 // Kinds are the object types a bundle can hold, besides settings.
-var Kinds = []string{"policies"}
+var Kinds = []string{"policies", "groups", "roles", "role_assignments"}
 
 // Selection is what to export.
 type Selection struct {
@@ -26,6 +30,8 @@ type Selection struct {
 	Kinds    []string `json:"kinds,omitempty" yaml:"kinds,omitempty"`
 	// PolicyVersions is "current" or "all".
 	PolicyVersions string `json:"policy_versions,omitempty" yaml:"policy_versions,omitempty"`
+	// GroupMembers adds each group's members added by hand.
+	GroupMembers bool `json:"group_members,omitempty" yaml:"group_members,omitempty"`
 }
 
 // Redacted stands for a sensitive value, which is never exported; it must
@@ -38,6 +44,9 @@ type Exporter struct {
 	Settings *settings.Service
 	Policies *policies.Service
 	Versions *changes.Service
+	Groups   *groups.Service
+	Roles    *roles.Service
+	Pool     *pgxpool.Pool
 	Version  string // Iglu's version, for the manifest
 	Now      func() time.Time
 }
@@ -70,6 +79,27 @@ func (e *Exporter) Export(ctx context.Context, sel Selection, format string, by 
 			return nil, Manifest{}, err
 		}
 		files = append(files, f...)
+	}
+	if slices.ContainsFunc(sel.Kinds, func(k string) bool { return k != "policies" }) {
+		r, err := e.refs(ctx)
+		if err != nil {
+			return nil, Manifest{}, err
+		}
+		for _, k := range sel.Kinds {
+			var f []file
+			switch k {
+			case "groups":
+				f, err = e.groupFiles(ctx, r, sel.GroupMembers)
+			case "roles":
+				f, err = e.roleFiles(ctx, r)
+			case "role_assignments":
+				f, err = e.assignmentFiles(ctx, r)
+			}
+			if err != nil {
+				return nil, Manifest{}, err
+			}
+			files = append(files, f...)
+		}
 	}
 	key, err := e.Keys.Current(ctx)
 	if err != nil {
@@ -106,6 +136,9 @@ func check(sel Selection) (Selection, error) {
 		sel.PolicyVersions = "current"
 	case sel.PolicyVersions != "current" && sel.PolicyVersions != "all":
 		return sel, &Problem{"Policy versions are current or all."}
+	}
+	if !slices.Contains(sel.Kinds, "groups") {
+		sel.GroupMembers = false
 	}
 	if len(sel.Settings) == 0 && len(sel.Kinds) == 0 {
 		return sel, &Problem{"Choose something to export."}

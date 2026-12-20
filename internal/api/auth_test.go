@@ -92,7 +92,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		AccessRequests: accessrequests.New(pool),
 		AccessReviews:  accessreviews.New(pool),
 		Export: &configio.Exporter{Keys: configio.NewKeys(pool, keys), Settings: settings.New(pool), Policies: policies.New(pool),
-			Versions: changes.New(pool), Version: "test", Now: time.Now},
+			Versions: changes.New(pool), Groups: groups.New(pool), Roles: roles.New(pool), Pool: pool, Version: "test", Now: time.Now},
 		Entitlements: entitlements.NewService(pool, settings.New(pool)),
 		Audit:        audit.New(pool, keys),
 		Notify:       notify.New(pool),

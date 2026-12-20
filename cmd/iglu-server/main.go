@@ -811,7 +811,7 @@ func run(ctx context.Context) error {
 		AccessRequests: requests,
 		AccessReviews:  reviews,
 		Export: &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
-			Versions: changeRequests, Now: time.Now},
+			Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now},
 		Audit:        auditLog,
 		Igloos:       iglooRecords,
 		Source:       repos,

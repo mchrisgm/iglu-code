@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,8 +16,10 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -45,7 +48,7 @@ func newExporter(t *testing.T) (*Exporter, *policies.Service) {
 	p := policies.New(pool)
 	at := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 	return &Exporter{Keys: NewKeys(pool, ring), Settings: cfg, Policies: p, Versions: changes.New(pool), Version: "test",
-		Now: func() time.Time { return at }}, p
+		Groups: groups.New(pool), Roles: roles.New(pool), Pool: pool, Now: func() time.Time { return at }}, p
 }
 
 func TestAnExportIsASignedBundleOfOneFilePerObject(t *testing.T) {
@@ -206,4 +209,103 @@ func TestTheSigningKeyComesFromKeyVaultWhenNamed(t *testing.T) {
 	if k, err := e.Keys.Current(ctx); err != nil || k.ID == want {
 		t.Fatalf("without a name the database key is used: %+v, %v", k, err)
 	}
+}
+
+func TestGroupsAndRolesReferToEachOtherBySlugAndPeopleByUPN(t *testing.T) {
+	e, p := newExporter(t)
+	ctx := t.Context()
+	person := func(name, upn string) string {
+		t.Helper()
+		var id string
+		if err := e.Pool.QueryRow(ctx, `INSERT INTO users (display_name, email) VALUES ($1, $2) RETURNING id::text`, name, upn).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	olga, mia := person("Olga", "olga@firm.example"), person("Mia", "mia@firm.example")
+	policy, err := p.Create(ctx, policies.Draft{Name: "Dev standard", Kind: policies.Grant,
+		Fields: map[string]json.RawMessage{"igloos.max_igloos": json.RawMessage(`2`)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent, err := e.Groups.Create(ctx, groups.Draft{Name: "Research", Owners: []string{olga}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	quants, err := e.Groups.Create(ctx, groups.Draft{Name: "Quant Research", Owners: []string{olga}, Parents: []string{parent.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := "3f2c0a9e-6f0b-4c2e-9d1a-5b7e8c9d0a1b"
+	if err := e.Groups.AddLink(ctx, quants.ID, groups.Link{Provider: "microsoft", Ref: link, Name: "SG-Quant"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Groups.AddMembers(ctx, quants.ID, olga, []string{mia}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Attach(ctx, quants.ID, policy.ID); err != nil {
+		t.Fatal(err)
+	}
+	var role string
+	if err := e.Pool.QueryRow(ctx, `INSERT INTO roles (name, description, permissions_json) VALUES ('desk-lead', 'Leads a desk', '["groups.read","igloos.read_any"]') RETURNING id::text`).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{
+		`INSERT INTO role_assignments (role_id, principal_type, principal_id, scope_json, reason) VALUES ($1, 'user', $2, jsonb_build_object('type', 'groups', 'group_ids', jsonb_build_array($3::text), 'include_descendants', true), 'Desk lead')`,
+		`INSERT INTO role_assignments (role_id, principal_type, principal_id, scope_json) VALUES ($1, 'entra_group', '` + link + `', '{"type":"global"}')`,
+	} {
+		args := []any{role, mia, quants.ID}
+		if !strings.Contains(sql, "$2") {
+			args = args[:1]
+		}
+		if _, err := e.Pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	bundle, m, err := e.Export(ctx, Selection{Kinds: []string{"groups", "roles", "role_assignments"}, GroupMembers: true}, "yaml", Person{Name: "Carol"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Counts["groups"] < 2 || m.Counts["roles"] < 1 || m.Counts["role_assignments"] != 1 || !m.Selection.GroupMembers {
+		t.Fatalf("manifest = %+v", m)
+	}
+	_, files, _, err := Read(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var g groupFile
+	if err := yaml.Unmarshal(files["groups/quant-research.yaml"], &g); err != nil {
+		t.Fatalf("group: %v (files %v)", err, keys(files))
+	}
+	if !slices.Equal(g.Owners, []string{"olga@firm.example"}) || !slices.Equal(g.Parents, []string{"research"}) ||
+		!slices.Equal(g.Policies, []string{"dev-standard"}) || len(g.ExternalLinks) != 1 || g.ExternalLinks[0].Ref != link ||
+		len(g.Members) != 1 || g.Members[0].UPN != "mia@firm.example" {
+		t.Fatalf("group = %+v", g)
+	}
+	var r roleFile
+	if err := yaml.Unmarshal(files["roles/desk-lead.yaml"], &r); err != nil || !slices.Equal(r.Permissions, []string{"groups.read", "igloos.read_any"}) {
+		t.Fatalf("role = %+v, %v", r, err)
+	}
+	var a assignmentsFile
+	if err := yaml.Unmarshal(files["role-assignments/desk-lead.yaml"], &a); err != nil || len(a.Assignments) != 2 {
+		t.Fatalf("assignments = %+v, %v", a, err)
+	}
+	byGroup, byUser := a.Assignments[0], a.Assignments[1]
+	if byGroup.EntraGroup != link || byGroup.Scope.Type != "global" ||
+		byUser.User != "mia@firm.example" || !slices.Equal(byUser.Scope.Groups, []string{"quant-research"}) || !byUser.Scope.IncludeDescendants {
+		t.Fatalf("assignments = %+v", a.Assignments)
+	}
+
+	_, files, _, err = Read(must(e.Export(ctx, Selection{Kinds: []string{"groups"}}, "yaml", Person{Name: "Carol"})))
+	if err != nil || bytes.Contains(files["groups/quant-research.yaml"], []byte("mia@")) {
+		t.Fatalf("members are left out unless asked for: %s, %v", files["groups/quant-research.yaml"], err)
+	}
+}
+
+func must(b []byte, _ Manifest, err error) []byte {
+	if err != nil {
+		panic(err)
+	}
+	return b
 }

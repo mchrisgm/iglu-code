@@ -25,6 +25,9 @@ func (s *Server) ExportConfig(ctx context.Context, request ExportConfigRequestOb
 			sel.Kinds = append(sel.Kinds, string(k))
 		}
 	}
+	if p.GroupMembers != nil {
+		sel.GroupMembers = *p.GroupMembers
+	}
 	if p.PolicyVersions != nil {
 		sel.PolicyVersions = string(*p.PolicyVersions)
 	}

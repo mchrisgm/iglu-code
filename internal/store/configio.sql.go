@@ -7,6 +7,8 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const currentSigningKey = `-- name: CurrentSigningKey :one
@@ -42,4 +44,36 @@ type InsertSigningKeyParams struct {
 func (q *Queries) InsertSigningKey(ctx context.Context, arg InsertSigningKeyParams) error {
 	_, err := q.db.Exec(ctx, insertSigningKey, arg.ID, arg.PublicKey, arg.PrivateKeySealed)
 	return err
+}
+
+const userPrincipalNames = `-- name: UserPrincipalNames :many
+SELECT u.id, coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' ORDER BY i.linked_at LIMIT 1),
+                      nullif(u.email, ''), '')::text AS upn
+FROM users u
+`
+
+type UserPrincipalNamesRow struct {
+	ID  pgtype.UUID
+	Upn string
+}
+
+// How a bundle names people: the Microsoft sign-in name, else the address.
+func (q *Queries) UserPrincipalNames(ctx context.Context) ([]UserPrincipalNamesRow, error) {
+	rows, err := q.db.Query(ctx, userPrincipalNames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UserPrincipalNamesRow
+	for rows.Next() {
+		var i UserPrincipalNamesRow
+		if err := rows.Scan(&i.ID, &i.Upn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

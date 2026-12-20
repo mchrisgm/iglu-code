@@ -5095,3 +5095,20 @@ Row 8 starts with slice 8a; the slices are in STATUS.md.
   export time, so two exports of an unchanged configuration differ only in time.
 - **8a needs `config.export` everywhere**; scoped export comes with groups (8d),
   where there are objects inside a scope.
+
+## D-215: Groups, roles and assignments in a bundle (§13.4)
+
+Slice 8b, on top of D-214.
+
+- **People are named by UPN**: the Microsoft sign-in name, or the address for
+  someone who never signed in with Microsoft. Entra group object IDs and GitHub
+  team references stay as they are; import maps them (8e).
+- **Only members added by hand are exported**, with their expiry, and only when
+  `group_members=true`. Members a link brings come back with the link.
+- **One assignments file per role** (`role-assignments/<role>.yaml`), listing
+  every stored assignment of that role, so roles and assignments can be chosen
+  apart. A scope of groups names them by slug.
+- **Built-in groups and roles are exported too**, marked `builtin`, so a bundle
+  shows the whole picture; import will leave their built-in parts alone.
+- **Lists are sorted** (owners, parents, policies, permissions, members,
+  assignments), so two exports of the same configuration compare line by line.

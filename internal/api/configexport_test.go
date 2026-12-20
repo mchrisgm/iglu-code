@@ -32,8 +32,13 @@ func TestAnAuditorExportsTheConfigurationAsASignedBundle(t *testing.T) {
 	if err != nil || !signed || m.Exporter.Name != "Erin Evans" || files["policies/no-access.yaml"] == nil {
 		t.Fatalf("bundle: signed %v, %v, manifest %+v", signed, err, m)
 	}
+	rec = call(s, http.MethodGet, "/api/admin/config/export?kinds=groups&kinds=roles&kinds=role_assignments&group_members=true", erin)
+	m, files, _, err = configio.Read(rec.Body.Bytes())
+	if err != nil || !m.Selection.GroupMembers || m.Counts["groups"] == 0 || files["roles/admin.yaml"] == nil {
+		t.Fatalf("groups and roles: %d %v, manifest %+v", rec.Code, err, m)
+	}
 	var details string
-	if err := pool.QueryRow(t.Context(), `SELECT details_json::text FROM audit_events WHERE action = 'config.export'`).Scan(&details); err != nil {
+	if err := pool.QueryRow(t.Context(), `SELECT details_json::text FROM audit_events WHERE action = 'config.export' ORDER BY id LIMIT 1`).Scan(&details); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(details, `"sha256"`) || !strings.Contains(details, `"policies"`) {

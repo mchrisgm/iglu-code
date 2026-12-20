@@ -1250,13 +1250,22 @@ func (e ListChangeRequestsParamsQueue) Valid() bool {
 
 // Defines values for ExportConfigParamsKinds.
 const (
-	Policies ExportConfigParamsKinds = "policies"
+	ExportConfigParamsKindsGroups          ExportConfigParamsKinds = "groups"
+	ExportConfigParamsKindsPolicies        ExportConfigParamsKinds = "policies"
+	ExportConfigParamsKindsRoleAssignments ExportConfigParamsKinds = "role_assignments"
+	ExportConfigParamsKindsRoles           ExportConfigParamsKinds = "roles"
 )
 
 // Valid indicates whether the value is a known member of the ExportConfigParamsKinds enum.
 func (e ExportConfigParamsKinds) Valid() bool {
 	switch e {
-	case Policies:
+	case ExportConfigParamsKindsGroups:
+		return true
+	case ExportConfigParamsKindsPolicies:
+		return true
+	case ExportConfigParamsKindsRoleAssignments:
+		return true
+	case ExportConfigParamsKindsRoles:
 		return true
 	default:
 		return false
@@ -3829,6 +3838,9 @@ type ExportConfigParams struct {
 
 	// Kinds Object types to include.
 	Kinds *[]ExportConfigParamsKinds `form:"kinds,omitempty" json:"kinds,omitempty"`
+
+	// GroupMembers With `groups`, add each group's members added by hand.
+	GroupMembers *bool `form:"group_members,omitempty" json:"group_members,omitempty"`
 
 	// PolicyVersions Each policy's current version only, or its whole history.
 	PolicyVersions *ExportConfigParamsPolicyVersions `form:"policy_versions,omitempty" json:"policy_versions,omitempty"`
@@ -6563,6 +6575,19 @@ func (siw *ServerInterfaceWrapper) ExportConfig(w http.ResponseWriter, r *http.R
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kinds"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kinds", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "group_members" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "group_members", r.URL.Query(), &params.GroupMembers, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "group_members"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group_members", Err: err})
 		}
 		return
 	}

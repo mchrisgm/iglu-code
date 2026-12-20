@@ -432,7 +432,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 7g3 | Campaign report (completion, removals, overdue reviewers) as CSV and HTML, kept with the audit log (D-213) | §13.3 | in review |
 | 8 | Configuration export and import (not config-as-code) | §13.4 | in progress (D-214) |
 | 8a | Signed bundle (zip of YAML or JSON per object, manifest with SHA-256s, Ed25519 signature); settings and policies; `GET /api/admin/config/export` (D-214) | §13.4 | in review |
-| 8b | Groups (owners, parents, external links, policies, optional members), roles and role assignments | §13.4 | |
+| 8b | Groups (owners, parents, external links, policies, optional members), roles and role assignments (D-215) | §13.4 | in review |
 | 8c | Catalogues (egress sets, registries, profiles, CA bundles, secrets catalogue, template metadata) and access review definitions; each later row adds its own kinds | §13.4 | |
 | 8d | "Export as YAML" on object pages, settings categories and groups; scoped admins export their scope; a person's igloo settings (`GET /api/igloos/{id}/export-settings`) | §13.4 | |
 | 8e | Import validate: signature, schema, references, mapping of external references, diff per object (`POST /api/admin/import/validate`) | §13.4 | |
