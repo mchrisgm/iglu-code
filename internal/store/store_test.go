@@ -47,6 +47,32 @@ func withExtraMigration(t *testing.T) fs.FS {
 	return out
 }
 
+// A migration numbered below one already applied still runs: slices built side by
+// side take numbers from separate ranges, so they land in any order (D-200).
+func TestPrepareAppliesAMigrationNumberedBelowAnAppliedOne(t *testing.T) {
+	pool := openTestPool(t)
+	ctx := context.Background()
+	fsys := withExtraMigration(t).(fstest.MapFS)
+	if err := prepare(ctx, pool, fsys); err != nil {
+		t.Fatal(err)
+	}
+	fsys["99998_older.sql"] = &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE older (id int);\n")}
+	provider, closeDB, err := newProvider(pool, fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeDB()
+	if err := checkCurrent(ctx, provider); err == nil {
+		t.Error("a schema missing an earlier-numbered migration was reported current")
+	}
+	if err := prepare(ctx, pool, fsys); err != nil {
+		t.Fatalf("prepare with an earlier-numbered migration: %v", err)
+	}
+	if !tableExists(t, pool, "older") {
+		t.Error("the earlier-numbered migration was not applied")
+	}
+}
+
 func tableExists(t *testing.T, pool *pgxpool.Pool, name string) bool {
 	t.Helper()
 	var exists bool

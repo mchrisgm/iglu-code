@@ -4106,6 +4106,35 @@ with §18 (P2), which is what it serves.
   apt's directories, so apt gives no notice about them) only when public registries
   are blocked and a profile gives apt a registry, and moved back otherwise.
 
+## D-166: admin pages for registries and profiles (§9.1, §9.2)
+
+- **3d splits in two**: 3d1 the registries pages; 3d2 the profiles pages with the
+  file preview.
+- **The registries pages follow the egress set pages**: a list, then one registry
+  read-only until Edit, the same save bar, step-up and delete dialog. The Key Vault
+  secret field shows only when credentials are used, and its value is cleared when
+  they are not, as the API requires.
+- **Badges** say what changes an igloo's reach: Disabled, Public upstream and Trusted
+  host (the last with the alert icon, because it turns off certificate checks).
+
+## D-200: Migrations may land out of number order (§15.4, §27)
+
+P1 rows are now built side by side in separate threads. Each takes its migration
+numbers from its own range so two slices never pick the same number: the main order
+below 00100, rows 7 and 8 from 00100, rows 25 to 27 from 00200, rows 13, 20 and 21
+from 00300. Decision ids follow the same split (D-200 to D-299 here).
+
+- **goose refuses this by default.** It allows gaps, but a database that has applied
+  00100 stops with "missing (out-of-order) migration" when 00042 arrives later
+  (checked in goose v3.30.2, `provider.go` and `WithAllowOutofOrder`).
+- **Iglu now builds its provider with `goose.WithAllowOutofOrder(true)`.** A missing
+  earlier migration is applied first, then the later ones; the "migrations current"
+  check still reports a schema that lacks one.
+- **What this costs:** two databases can apply the same set in a different order. So
+  a migration must not depend on one from another range that merged after it was
+  written; within a range the numbers still give the order. Expand/contract (§15.4)
+  already keeps migrations additive, which is what makes any order safe.
+
 ## D-201: Change approval runs a change inside one transaction (§13.1)
 
 Row 7 is built in the slices 7a to 7g that STATUS.md lists. This is the choice under
