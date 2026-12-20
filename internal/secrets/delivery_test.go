@@ -37,7 +37,7 @@ func TestDeliveryFetchesOnlyWhatIsChosenAndEntitled(t *testing.T) {
 	if err != nil || len(none) != 1 || !errors.Is(none[0].Err, ErrNoVault) {
 		t.Errorf("without a vault: %+v %v", none, err)
 	}
-	if got, _ := d.Fetch(ctx, nil, []string{"*"}); got != nil {
+	if got, _ := d.Fetch(ctx, nil, []string{"*"}); len(got) != 0 {
 		t.Errorf("nothing chosen fetched %+v", got)
 	}
 }

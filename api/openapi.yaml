@@ -934,6 +934,40 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/refresh-secrets:
+    post:
+      operationId: refreshIglooSecrets
+      summary: Fetch a running igloo's secrets again.
+      description: |
+        The "Refresh secrets" of spec §12.10: reads the igloo's catalogue
+        secrets from Key Vault again and hands them to its agent, so a
+        rotated value takes effect without a restart. Each fetch is audited
+        by name. Answers 202 with the igloo once they are delivered. Only a
+        running igloo; any other status is 409. Who may, and
+        `Idempotency-Key`, as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/clone:
     post:
       operationId: cloneIntoIgloo

@@ -643,6 +643,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/refresh-secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch a running igloo's secrets again.
+         * @description The "Refresh secrets" of spec §12.10: reads the igloo's catalogue
+         *     secrets from Key Vault again and hands them to its agent, so a
+         *     rotated value takes effect without a restart. Each fetch is audited
+         *     by name. Answers 202 with the igloo once they are delivered. Only a
+         *     running igloo; any other status is 409. Who may, and
+         *     `Idempotency-Key`, as for start.
+         */
+        post: operations["refreshIglooSecrets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/clone": {
         parameters: {
             query?: never;
@@ -4751,6 +4776,41 @@ export interface operations {
         };
     };
     restartIgloo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    refreshIglooSecrets: {
         parameters: {
             query?: never;
             header?: {

@@ -229,7 +229,7 @@ var policyFields = []Definition{
 
 	// Secrets.
 	policy(Definition{Key: "secrets.secret_names", Label: "Secrets", Help: "The secrets from the firm's vault that an igloo may receive, by name or glob.",
-		Type: TypeList, Elem: TypeString, Default: []string{}, Category: "security_monitoring", Subcategory: "Secrets", Merge: MergeUnion, Control: ControlHard, Scopes: igloo}),
+		Type: TypeList, Elem: TypeString, Default: []string{}, PickFromGlobs: true, Category: "security_monitoring", Subcategory: "Secrets", Merge: MergeUnion, Control: ControlHard, Scopes: igloo}),
 	policy(Definition{Key: "secrets.personal", Label: "Personal secrets", Help: "Whether a person may keep secrets of their own for their igloos.",
 		Type: TypeBool, Default: false, Category: "security_monitoring", Subcategory: "Secrets", Merge: MergeOr, Control: ControlHard}),
 	policy(Definition{Key: "secrets.max_personal", Label: "Personal secrets per person", Help: "How many personal secrets a person may keep.",

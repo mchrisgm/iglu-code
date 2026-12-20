@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -134,6 +135,9 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	}
 	cfg, err := r.agentConfig(ctx, t, settings)
 	if err != nil {
+		return err
+	}
+	if err := r.secrets(ctx, t, settings); err != nil {
 		return err
 	}
 	if cfg.PackagesLocked {
@@ -327,6 +331,40 @@ func (r *Reconciler) agentConfig(ctx context.Context, t store.ReconcileTargetsRo
 		return cfg, err
 	}
 	return cfg, r.fixed(ctx, t, "agent_config", map[string]any{"before": t.SettingsHash, "after": hash})
+}
+
+// secrets delivers the igloo's secrets again when what it may have is no
+// longer what it was given: a policy or catalogue change took one away or
+// let one in (spec §12.10). Values are not compared, so a rotation waits for
+// the next start or Refresh secrets.
+func (r *Reconciler) secrets(ctx context.Context, t store.ReconcileTargetsRow, settings []byte) error {
+	if r.svc.Secrets == nil {
+		return nil
+	}
+	chosen, entitled, err := r.svc.secretChoice(ctx, t.OwnerID, settings)
+	if err != nil {
+		return err
+	}
+	allowed, err := r.svc.Secrets.Allowed(ctx, chosen, entitled)
+	if err != nil {
+		return err
+	}
+	ids := []string{}
+	for _, s := range allowed {
+		ids = append(ids, s.ID)
+	}
+	had, err := store.New(r.svc.pool).DeliveredSecrets(ctx, t.ID)
+	if err != nil || slices.Equal(ids, had) {
+		return err
+	}
+	agent, err := r.svc.agent(t.ID, t.Ip, t.AgentCertFingerprint, t.AgentControlSealed)
+	if err != nil {
+		return err
+	}
+	if err := r.svc.applySecrets(ctx, t.ID, t.OwnerID, agent, settings); err != nil {
+		return err
+	}
+	return r.fixed(ctx, t, "secrets", map[string]any{"before": had, "after": ids})
 }
 
 // packageDrift records the locked package files the agent found changed

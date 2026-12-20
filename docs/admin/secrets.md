@@ -52,6 +52,21 @@ agent (`POST /apply-secrets`). So a secret rotated in the vault reaches igloos a
 their next start without anyone acting. A choice the owner is no longer entitled to
 gets nothing.
 
+An igloo gets only the secrets chosen for it, by catalogue id: an igloo created
+without a choice gets none, even when the owner's policy grants some. A choice must
+match one of the policy's patterns, or the settings are refused.
+
+**Refresh secrets** (`POST /api/igloos/{id}/refresh-secrets`, owner or an admin with
+`igloos.control`) fetches a running igloo's secrets again at once, for a value rotated
+in the vault; it is audited as `igloo.refresh_secrets` plus one `secret.fetch` per
+secret.
+
+The reconcile loop keeps the delivered set in line. When a policy or catalogue
+change means a running igloo should hold different secrets (an entitlement taken
+away, an entry deleted), the next pass sends the new set, which removes what is no
+longer allowed, and records a `secrets` fix with the ids before and after. It
+compares ids, not values, so a rotation still waits for a start or a refresh.
+
 Each fetch is audited as `secret.fetch` against the igloo, with the catalogue id, the
 vault name and the variable, never the value. A secret the vault does not have is
 audited with outcome `failure` and left out; the igloo still starts with the others.

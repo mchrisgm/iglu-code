@@ -4268,6 +4268,21 @@ with §18 (P2), which is what it serves.
   `O_EXCL` as `dev`'s, mode 600, then renames it into place.
 - **4b, "wiped from memory"**: Go strings cannot be overwritten. Values live only in
   the delivery call and nothing keeps a reference after it; marked as a `shortcut:`.
+- **4c, the choice**: `secrets.secret_names` in an igloo's settings lists catalogue
+  ids, each matching one of the policy's patterns (a new registry flag,
+  `PickFromGlobs`). Unlike other policy fields, an unchosen value defaults to none,
+  not the whole entitlement: §12.10 says the dialog lets the user choose which of
+  their entitled secrets to inject, so nothing is injected unasked. Shrinking the
+  entitlement clamps the choice to what still matches.
+- **4c, reconcile**: `igloos.delivered_secrets` (migration 00044) keeps the ids last
+  handed over. Each pass compares it with what the settings and entitlement allow
+  now and, when they differ, delivers the new set, which removes what is no longer
+  allowed. Values are not compared: that would mean a vault read for every igloo on
+  every pass, so a rotation waits for the next start or Refresh secrets.
+- **4c, Refresh secrets** is synchronous (`POST /api/igloos/{id}/refresh-secrets`,
+  202 with the igloo, 409 unless running), with the same permission and
+  `Idempotency-Key` handling as the other igloo actions; it does not move the igloo
+  through a transitional status because nothing in it stops.
 
 ## D-200: Migrations may land out of number order (§15.4, §27)
 

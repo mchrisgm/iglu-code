@@ -3,6 +3,7 @@ package igloos
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"reflect"
 	"slices"
@@ -11,8 +12,10 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 )
 
 // ents is a person's entitlements, by setting.
@@ -155,5 +158,66 @@ func TestReconcileLocksPackageSettingsAndAuditsDrift(t *testing.T) {
 	}
 	if got := f.fixes(t, id); !slices.Equal(got, []string{"agent_config", "package_config"}) {
 		t.Errorf("fixes %v", got)
+	}
+}
+
+func TestReconcileDeliversSecretsAgainWhenWhatIsAllowedChanges(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	catalog := secrets.NewCatalog(f.pool)
+	for _, e := range []struct{ id, env string }{{"market-data", "MARKET_DATA_KEY"}, {"trades-uat", "TRADES_UAT"}} {
+		if _, err := catalog.Create(ctx, e.id, secrets.Draft{Name: e.id, VaultName: e.id, EnvVar: e.env}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.Secrets = &secrets.Delivery{Catalog: catalog, Vault: secrets.Fake{"market-data": "md", "trades-uat": "tu"}}
+	e := ents{"secrets.secret_names": `["market-data", "trades-*"]`} //nolint:gosec // G101: secret names, no values
+	maps.Copy(e, generous)
+	f.Entitlements = e
+	id, d, r := f.running(t, e)
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"secrets.secret_names": ["market-data", "trades-uat"]}' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	d.secrets = nil
+
+	// Chosen after it was built: the next pass hands both over, once.
+	for range 2 {
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(d.secrets) != 1 || len(d.secrets[0].Secrets) != 2 {
+		t.Fatalf("delivered %+v", d.secrets)
+	}
+
+	// The policy no longer grants trades-*: the choice is clamped and the
+	// secret taken away.
+	e["secrets.secret_names"] = `["market-data"]`
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.secrets) != 2 || !slices.Equal(d.secrets[1].Secrets, []agentapi.Secret{{Name: "MARKET_DATA_KEY", Value: "md"}}) {
+		t.Fatalf("after the policy change %+v", d.secrets)
+	}
+	if got := f.fixes(t, id); !slices.Contains(got, "secrets") || !slices.Contains(got, "settings") {
+		t.Errorf("fixes %v", got)
+	}
+
+	// Refresh secrets fetches a rotated value at once, and is audited.
+	f.Secrets.Vault = secrets.Fake{"market-data": "md-rotated"}
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+	if _, err := f.RefreshSecrets(ctx, id.String(), by); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.secrets) != 3 || d.secrets[2].Secrets[0].Value != "md-rotated" || f.audits(t, "igloo.refresh_secrets", "success") != 1 {
+		t.Errorf("after the refresh %+v", d.secrets)
+	}
+	if _, err := f.Stop(ctx, id.String(), by); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	var busy *Busy
+	if _, err := f.RefreshSecrets(ctx, id.String(), by); !errors.As(err, &busy) {
+		t.Errorf("refreshing a stopped igloo: %v", err)
 	}
 }

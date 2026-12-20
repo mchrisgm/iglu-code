@@ -24,11 +24,11 @@ type Delivery struct {
 // ErrNoVault means a secret was asked for and no vault is configured.
 var ErrNoVault = errors.New("secrets: no Key Vault is configured (AZURE_KEYVAULT_URL)")
 
-// Fetch reads every catalogue entry whose id matches one of chosen (the
+// Allowed returns every catalogue entry whose id matches one of chosen (the
 // igloo's secrets.secret_names) and one of entitled (the owner's), so a
 // choice beyond the entitlement, or left after the entitlement went, gets
 // nothing. Patterns are path.Match globs on the catalogue id.
-func (d *Delivery) Fetch(ctx context.Context, chosen, entitled []string) ([]Fetched, error) {
+func (d *Delivery) Allowed(ctx context.Context, chosen, entitled []string) ([]Secret, error) {
 	if len(chosen) == 0 || len(entitled) == 0 {
 		return nil, nil
 	}
@@ -36,11 +36,23 @@ func (d *Delivery) Fetch(ctx context.Context, chosen, entitled []string) ([]Fetc
 	if err != nil {
 		return nil, err
 	}
-	var out []Fetched
+	var out []Secret
 	for _, s := range all {
-		if !Matches(chosen, s.ID) || !Matches(entitled, s.ID) {
-			continue
+		if Matches(chosen, s.ID) && Matches(entitled, s.ID) {
+			out = append(out, s)
 		}
+	}
+	return out, nil
+}
+
+// Fetch reads the value of every secret Allowed returns.
+func (d *Delivery) Fetch(ctx context.Context, chosen, entitled []string) ([]Fetched, error) {
+	allowed, err := d.Allowed(ctx, chosen, entitled)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Fetched, 0, len(allowed))
+	for _, s := range allowed {
 		f := Fetched{Secret: s, Err: ErrNoVault}
 		if d.Vault != nil {
 			f.Value, f.Err = d.Vault.Secret(ctx, s.VaultName)
