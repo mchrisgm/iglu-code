@@ -74,6 +74,9 @@ type Decider struct {
 	Owner bool
 	// Holds says whether access_requests.decide reaches the requester.
 	Holds func(ctx context.Context, requesterID string) (bool, error)
+	// Across, if set, says whether an information barrier stands between
+	// them and the requester (spec §5.9): such a request is never theirs.
+	Across func(ctx context.Context, requesterID string) (bool, error)
 }
 
 // Problem is a refusal the caller can show: a code for programs, a sentence
@@ -87,6 +90,7 @@ var (
 	errDuplicate = &Problem{Code: "duplicate", Field: "field", Message: "You already have an open request for this. Withdraw it to ask again."}
 	errOwn       = &Problem{Code: "own_request", Message: "You cannot decide your own request."}
 	errForbidden = &Problem{Code: "forbidden", Message: "Denied: you do not own any of this person's groups, and no role lets you decide their requests."}
+	errAcross    = &Problem{Code: "forbidden", Message: "An information barrier stands between you and this person, so their request is not yours to decide."}
 	errNotRouted = &Problem{Code: "not_routed", Message: "This request is with the owners of the person's groups for two business days first."}
 	errDecided   = &Problem{Code: "decided", Message: "Someone has already decided this request."}
 )
@@ -253,6 +257,13 @@ func (s *Service) pending(ctx context.Context, q *store.Queries, d Decider, id p
 				return nil, err
 			}
 		}
+		if may && d.Across != nil {
+			across, err := d.Across(ctx, p.UserID)
+			if err != nil {
+				return nil, err
+			}
+			may = !across
+		}
 		if may {
 			out = append(out, p)
 		}
@@ -331,6 +342,13 @@ func (s *Service) mayDecide(ctx context.Context, q *store.Queries, tx pgx.Tx, re
 	}
 	if len(open) == 1 {
 		return nil
+	}
+	if d.Across != nil {
+		if across, err := d.Across(ctx, requester.String()); err != nil {
+			return err
+		} else if across {
+			return errAcross
+		}
 	}
 	// Say why: a decider helpdesk would reach later is told to wait.
 	held, err := d.Holds(ctx, requester.String())

@@ -36,3 +36,17 @@ DELETE FROM barrier_sides WHERE barrier_id = @barrier_id;
 -- name: InsertBarrierSides :exec
 INSERT INTO barrier_sides (barrier_id, side, group_id)
 SELECT @barrier_id, @side, unnest(@groups::uuid[]);
+
+-- name: ActiveCrossing :one
+-- Whether an approved crossing of the barrier between the two people is in
+-- force, whichever of them asked for it.
+SELECT EXISTS (
+  SELECT 1 FROM barrier_crossings c
+  WHERE c.barrier_id = @barrier_id AND c.status = 'approved' AND c.expires_at > now()
+    AND c.counterpart_json->>'type' = 'user'
+    AND ((c.user_id::text = @a::text AND c.counterpart_json->>'id' = @b::text)
+      OR (c.user_id::text = @b::text AND c.counterpart_json->>'id' = @a::text))
+);
+
+-- name: InsertBarrierEvent :exec
+INSERT INTO barrier_events (barrier_id, actor_id, other_id, purpose) VALUES (@barrier_id, @actor_id, @other_id, @purpose);

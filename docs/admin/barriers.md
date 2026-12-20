@@ -21,3 +21,16 @@ changed with `GET/PATCH /api/admin/barriers/{id}`. Creating or changing one is a
 governed change (see [change approval](change-approval.md)) and keeps a version
 for roll back. To stop a barrier applying, switch it off (`enabled: false`).
 There is no delete, so its history stays.
+
+## Where barriers apply
+
+Iglu checks a barrier wherever one person reaches another or their igloo:
+
+- An admin on one side who opens, controls or reads the logs of an igloo owned by
+  someone on the other side finds no such igloo, unless a crossing between them is
+  in force. The attempt is recorded and audited as `barrier.blocked`.
+- The admin people list and the person search for roles hide people across a
+  barrier.
+- Access requests never go to a group owner or helpdesk member across a barrier.
+
+People with `barriers.exempt`, such as the compliance team, are never stopped.

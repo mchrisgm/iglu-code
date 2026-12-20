@@ -688,7 +688,14 @@ func (s *Server) FindPeopleForRoles(ctx context.Context, request FindPeopleForRo
 	if err != nil {
 		return nil, err
 	}
+	session, _ := currentSession(ctx)
 	for _, p := range people {
+		// People across an information barrier are hidden (spec §5.9).
+		if stop, err := s.barrierBetween(ctx, session, p.ID); err != nil {
+			return nil, err
+		} else if stop != nil {
+			continue
+		}
 		person := Person{Name: p.Name, Login: p.Login}
 		if err := person.Id.UnmarshalText([]byte(p.ID)); err != nil {
 			return nil, err

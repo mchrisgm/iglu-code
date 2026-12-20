@@ -11,6 +11,31 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const activeCrossing = `-- name: ActiveCrossing :one
+SELECT EXISTS (
+  SELECT 1 FROM barrier_crossings c
+  WHERE c.barrier_id = $1 AND c.status = 'approved' AND c.expires_at > now()
+    AND c.counterpart_json->>'type' = 'user'
+    AND ((c.user_id::text = $2::text AND c.counterpart_json->>'id' = $3::text)
+      OR (c.user_id::text = $3::text AND c.counterpart_json->>'id' = $2::text))
+)
+`
+
+type ActiveCrossingParams struct {
+	BarrierID pgtype.UUID
+	A         string
+	B         string
+}
+
+// Whether an approved crossing of the barrier between the two people is in
+// force, whichever of them asked for it.
+func (q *Queries) ActiveCrossing(ctx context.Context, arg ActiveCrossingParams) (bool, error) {
+	row := q.db.QueryRow(ctx, activeCrossing, arg.BarrierID, arg.A, arg.B)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const barrier = `-- name: Barrier :one
 SELECT b.id, b.name, b.description, b.mode, b.owner_id, b.enabled, b.version, b.created_at, b.updated_at, coalesce(u.display_name, '')::text AS owner_name
 FROM barriers b LEFT JOIN users u ON u.id = b.owner_id WHERE b.id = $1
@@ -210,6 +235,27 @@ func (q *Queries) InsertBarrier(ctx context.Context, arg InsertBarrierParams) (p
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const insertBarrierEvent = `-- name: InsertBarrierEvent :exec
+INSERT INTO barrier_events (barrier_id, actor_id, other_id, purpose) VALUES ($1, $2, $3, $4)
+`
+
+type InsertBarrierEventParams struct {
+	BarrierID pgtype.UUID
+	ActorID   pgtype.UUID
+	OtherID   pgtype.UUID
+	Purpose   string
+}
+
+func (q *Queries) InsertBarrierEvent(ctx context.Context, arg InsertBarrierEventParams) error {
+	_, err := q.db.Exec(ctx, insertBarrierEvent,
+		arg.BarrierID,
+		arg.ActorID,
+		arg.OtherID,
+		arg.Purpose,
+	)
+	return err
 }
 
 const insertBarrierSides = `-- name: InsertBarrierSides :exec

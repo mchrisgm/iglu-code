@@ -15,6 +15,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/roles"
@@ -588,6 +589,17 @@ func (s *Server) iglooFor(ctx context.Context, session identity.Session, id, per
 	}
 	may = held.Authorize(roles.Permission(permission), on).Allowed
 	see = may || held.Authorize("igloos.control", on).Allowed || held.Authorize("igloos.read_all", on).Allowed
+	if see {
+		// Admin inspection across an information barrier needs a crossing
+		// (spec §5.9); the igloo is then not there for them.
+		stop, err := s.barrierStop(ctx, session, ig.OwnerID.String(), barriers.Inspect)
+		if err != nil {
+			return ig, false, false, err
+		}
+		if stop != nil {
+			return ig, false, false, nil
+		}
+	}
 	return ig, see, may, nil
 }
 

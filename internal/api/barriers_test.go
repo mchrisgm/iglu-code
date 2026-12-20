@@ -5,6 +5,9 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
 // twoGroups makes the Research and Trading groups of the demo barrier.
@@ -63,5 +66,59 @@ func TestComplianceKeepsInformationBarriers(t *testing.T) {
 	var actions string
 	if err := pool.QueryRow(t.Context(), `SELECT string_agg(action, ',' ORDER BY id) FROM audit_events WHERE target_type = 'barrier'`).Scan(&actions); err != nil || actions != "barrier.create,barrier.change" {
 		t.Errorf("audit = %q, %v", actions, err)
+	}
+}
+
+func TestABarrierHidesPeopleAndIgloosAcrossIt(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	erin := signIn(t, s, "microsoft", "erin")   // auditor: reads igloos and roles
+	quinn := signIn(t, s, "microsoft", "quinn") // compliance: barriers.exempt
+	signIn(t, s, "microsoft", "pete")
+	research, trading := twoGroups(t, pool)
+	erinID, peteID, quinnID := userID(t, pool, "Erin Evans"), userID(t, pool, "Pete Park"), userID(t, pool, "Quinn Quist")
+	if _, err := pool.Exec(ctx, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2), ($3, $4), ($1, $5)`, research, erinID, trading, peteID, quinnID); err != nil {
+		t.Fatal(err)
+	}
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	var igloo string
+	if err := pool.QueryRow(ctx, `INSERT INTO igloos (owner_id, name, status) VALUES ($1, 'desk', 'saved') RETURNING id::text`, peteID).Scan(&igloo); err != nil {
+		t.Fatal(err)
+	}
+	find := func(who *http.Cookie) int {
+		t.Helper()
+		return len(decode[struct{ People []Person }](t, call(s, http.MethodGet, "/api/admin/role-assignments/people?q=pete", who)).People)
+	}
+	if rec := call(s, http.MethodGet, "/api/igloos/"+igloo, erin); rec.Code != http.StatusOK || find(erin) != 1 {
+		t.Fatalf("before any barrier: igloo %d, found %d", rec.Code, find(erin))
+	}
+
+	barrier := decode[Barrier](t, send(s, http.MethodPost, "/api/admin/barriers", `{"name":"Research and Trading","mode":"crossing_required","owner":"`+quinnID+
+		`","enabled":true,"side_a":["`+research+`"],"side_b":["`+trading+`"]}`, quinn))
+	if rec := call(s, http.MethodGet, "/api/igloos/"+igloo, erin); rec.Code != http.StatusNotFound {
+		t.Errorf("an auditor across the barrier sees the igloo: %d", rec.Code)
+	}
+	if n := find(erin); n != 0 {
+		t.Errorf("an auditor across the barrier finds Pete: %d", n)
+	}
+	if n := find(quinn); n != 1 {
+		t.Errorf("compliance is exempt yet does not find Pete: %d", n)
+	}
+	var stops int
+	var actions string
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM barrier_events WHERE actor_id = $1 AND other_id = $2 AND purpose = 'inspect'`, erinID, peteID).Scan(&stops); err != nil || stops != 1 {
+		t.Errorf("stopped attempts = %d, %v", stops, err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT string_agg(action, ',') FROM audit_events WHERE action = 'barrier.blocked' AND outcome = 'denied'`).Scan(&actions); err != nil || actions != "barrier.blocked" {
+		t.Errorf("audit = %q, %v", actions, err)
+	}
+
+	// An approved crossing in force lets them meet.
+	if _, err := pool.Exec(ctx, `INSERT INTO barrier_crossings (barrier_id, user_id, counterpart_json, reason, status, days, expires_at)
+		VALUES ($1, $2, jsonb_build_object('type', 'user', 'id', $3::text), 'Joint review', 'approved', 7, now() + interval '7 days')`, barrier.Id, erinID, peteID); err != nil {
+		t.Fatal(err)
+	}
+	if rec := call(s, http.MethodGet, "/api/igloos/"+igloo, erin); rec.Code != http.StatusOK || find(erin) != 1 {
+		t.Errorf("with a crossing: igloo %d, found %d", rec.Code, find(erin))
 	}
 }

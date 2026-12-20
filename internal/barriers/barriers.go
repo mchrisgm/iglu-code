@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -59,12 +60,18 @@ func invalid(field, message string) *Problem {
 	return &Problem{Code: "invalid", Message: message, Field: field}
 }
 
-// Service reads and changes barriers.
-type Service struct{ pool *store.DB }
+// Service reads and changes barriers, and checks people against them.
+type Service struct {
+	pool   *store.DB
+	groups *groups.Service
+}
 
-// New returns a Service on pool. Writes join the request's transaction
-// when there is one, so a proposed change waits for approval (D-201).
-func New(pool *pgxpool.Pool) *Service { return &Service{pool: store.Route(pool)} }
+// New returns a Service on pool, finding people's groups with g. Writes
+// join the request's transaction when there is one, so a proposed change
+// waits for approval (D-201).
+func New(pool *pgxpool.Pool, g *groups.Service) *Service {
+	return &Service{pool: store.Route(pool), groups: g}
+}
 
 // List returns every barrier by name.
 func (s *Service) List(ctx context.Context) ([]Barrier, error) {

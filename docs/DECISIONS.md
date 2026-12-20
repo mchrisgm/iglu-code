@@ -4442,6 +4442,38 @@ Slice 9a of row 9.
 - All three tables arrive in one migration: crossings and stopped attempts are used
   by slices 9b to 9e.
 
+## D-228: barrier_check and where it applies (§5.9)
+
+Slice 9b.
+
+- **One check, two forms.** `barriers.Check(actor, other)` returns the barrier that
+  keeps them apart: always in block mode, and in crossing-required mode unless an
+  approved, unexpired crossing between the two is in force, whoever asked for it.
+  Sides come from `groups.Of`, so nested and linked membership count, and someone on
+  both sides is across from everyone on either. The API's `barrierStop` records the
+  attempt (a `barrier_events` row and a `barrier.blocked` audit event);
+  `barrierBetween` only answers, for hiding people from lists, since not finding
+  someone is no attempt and would set off the anomaly rule.
+- **`barriers.exempt` covers every check.** The spec names it for support and admin
+  inspection; its description is "work across information barriers without a
+  crossing", and compliance needs to see everyone to run barriers, so it applies to
+  lists and routing too.
+- **Where it applies today:**
+  - admin inspection of someone's igloo: every route that goes through `iglooFor`
+    (view, graphs, timeline, disk use, logs, messages, actions); the igloo answers
+    404, as hosted sites do across a barrier;
+  - the admin people list and the role-assignment person search hide people across
+    a barrier;
+  - access requests are never routed to an owner or helpdesk member across a barrier,
+    and deciding one is refused with the barrier named.
+- **Added with their features:** read-only shares and live collaboration (§12.14,
+  §12.19), hosted-site audiences (§24), project collaborators and transfers (§10.1,
+  §25.2), team templates (§12.16), data sources with `barrier_side` (§8.1) and
+  global search (§29.2) call the same check when those rows land. Group membership
+  conflicts are slice 9c.
+- **Not cached yet.** Sides are read on each check; the LISTEN/NOTIFY cache of §18
+  comes when profiles ask for it (`shortcut:` in `check.go`).
+
 ## D-300: metrics endpoint and how row 25 is sliced (§19.2–19.4)
 
 - **Row 25 in five slices**: 25a `/metrics`, its protection and the gauges read from
