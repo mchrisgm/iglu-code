@@ -49,7 +49,9 @@ var mockPolicies = []struct {
 		"igloos.allowed_templates": []string{"base"}, "network.network_mode": "allowlist",
 		"features.terminal": true, "features.sudo": true, "features.docker": true, "features.snapshots": true, "features.reset": true,
 		"features.file_upload": "on", "features.file_download": "on", "saving.save_points_max": 5,
-		"source.providers": []string{"github", "azure_devops"}, "secrets.personal": true}},
+		"source.providers":  []string{"github", "azure_devops"},
+		"runtimes.allowed":  map[string][]string{"python": {"3.12.*", "3.13.*"}, "node": {"22", "20"}, "ruff": {"0.8.*"}},
+		"runtimes.defaults": map[string]string{"python": "3.12", "node": "22", "ruff": "0.8"}, "secrets.personal": true}},
 	{"AI-Pilot", "The AI assistant pilot.", policies.Grant, map[string]any{"ai.ai_providers": []string{"firm-gateway"}}},
 	{"Jobs-Scheduled", "Scheduled jobs.", policies.Grant, map[string]any{"jobs.jobs": "scheduled", "jobs.max_schedules": 5}},
 	{"Hosting-Firm", "Sites visible across the firm.", policies.Grant, map[string]any{"hosting.enabled": true, "hosting.max_exposure": "firm"}},
@@ -58,6 +60,7 @@ var mockPolicies = []struct {
 		"igloos.allowed_templates": []string{"base"}, "network.network_mode": "allowlist",
 		"features.terminal": true, "features.snapshots": true, "features.reset": true, "features.file_upload": "on",
 		"features.file_download": "approval", "saving.save_points_max": 3, "source.providers": []string{"azure_devops"},
+		"runtimes.allowed": map[string][]string{"python": {"3.11.*", "3.12.*"}}, "runtimes.defaults": map[string]string{"python": "3.12"},
 		"secrets.secret_names": []string{"market-*"}}},
 	{"Contractor-Basic", "A small igloo for contractors.", policies.Grant, map[string]any{
 		"igloos.max_igloos": 1, "igloos.max_running_igloos": 1, "igloos.cores": 2, "igloos.memory_mb": 4096, "igloos.disk_gb": 20,

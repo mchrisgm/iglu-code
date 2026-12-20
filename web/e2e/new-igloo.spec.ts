@@ -37,6 +37,17 @@ test('the new-igloo dialog offers only what the person may choose and follows th
   await expect(base).toContainText('Vulnerabilities: 1 high, 3 medium, 12 low')
   if (process.env.IGLU_SCREENSHOTS === '1') await dialog.locator('[data-tour="new-igloo-templates"]').screenshot({ path: `../docs/screenshots/new-igloo-template-${project}.png` })
 
+  // Languages (spec §12.22): the policy's defaults picked, only allowed and
+  // published versions offered (Python 3.12.7 is blocked, 3.14 unpublished).
+  const python = dialog.getByRole('combobox', { name: 'Python' })
+  await expect(python).toHaveValue('3.12.8')
+  await expect(python.locator('option').first()).toHaveText('None')
+  await expect(python.locator('option', { hasText: '3.12.8' })).toHaveText('3.12.8 · default')
+  await expect(python.locator('option', { hasText: /3\.12\.7|3\.14/ })).toHaveCount(0)
+  // The oldest offered: for Bob, deprecated 3.11 with its end-of-life date.
+  await python.selectOption((await python.locator('option').last().getAttribute('value')) ?? '')
+  if (process.env.IGLU_SCREENSHOTS === '1') await dialog.locator('[data-tour="new-igloo-languages"]').screenshot({ path: `../docs/screenshots/new-igloo-languages-${project}.png` })
+
   // A size within the entitlement; the summary says where the caps come from.
   const cores = dialog.getByRole('spinbutton', { name: 'Cores per igloo' })
   await cores.fill('2')

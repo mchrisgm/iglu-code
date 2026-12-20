@@ -95,7 +95,7 @@ func (s *Server) clone(w http.ResponseWriter, r *http.Request) {
 	}
 	slog.Info("cloned", "dir", req.Dir)
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(agentapi.Cloned{Dir: req.Dir})
+	_ = json.NewEncoder(w).Encode(agentapi.Cloned{Dir: req.Dir, Pins: readPins(dest)})
 }
 
 // lastLine is git's last line of output, which says why it failed, never

@@ -49,6 +49,7 @@ var mergedColumns = map[string]string{
 	"group_members.added_by":             "kept",
 	"access_requests.decided_by":         "kept",
 	"grants.granted_by":                  "kept",
+	"runtimes.published_by":              "kept",
 	"status_overrides.set_by":            "kept",
 	"status_incidents.created_by":        "kept",
 	"status_incident_updates.created_by": "kept",

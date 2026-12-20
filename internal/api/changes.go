@@ -143,6 +143,24 @@ var governedOperations = map[string]governedOp{
 		}
 		return nil
 	}},
+	// Publishing and blocking a runtime version (spec §12.22, §13.1).
+	// shortcut: the target names the language, as for templates.
+	"SetRuntimeStatus": {kind: "runtime_version", target: 4, view: first(3), pick: func(view []byte, path string) json.RawMessage {
+		var list struct {
+			Runtimes []json.RawMessage `json:"runtimes"`
+		}
+		_ = json.Unmarshal(view, &list) // not a list: nothing picked
+		for _, v := range list.Runtimes {
+			var one struct {
+				Lang    string `json:"lang"`
+				Version string `json:"version"`
+			}
+			if json.Unmarshal(v, &one) == nil && one.Lang == segment(path, 4) && one.Version == segment(path, 5) {
+				return v
+			}
+		}
+		return nil
+	}},
 	"CreatePackageProfile": {kind: "package_profile"},
 	"ChangePackageProfile": {kind: "package_profile", target: 4, view: own},
 	"DeletePackageProfile": {kind: "package_profile", target: 4, view: own},
@@ -157,15 +175,17 @@ var ungoverned = map[string]string{
 	"ReinstateUser":        "the undo of suspending",
 	"MergeUser":            "joins two accounts of one person; minimum-admin rules still apply",
 	"CheckAccess":          "a question asked with POST; it changes nothing",
+	"ExportConfig":         "reads the configuration into a bundle with POST; it changes nothing",
 	"TestPackageRegistry":  "tries a registry's connection; it changes nothing",
 	"SetGroupOwners":       "owners manage members, which access reviews cover (§13.1)",
 	"SendIglooMessage":     "a notice to an igloo's owner; it changes no setting or access",
+	"CheckRuntimeUpdates":  "reads upstream release indexes; it changes nothing",
+	"ImportRuntime":        "adds an unpublished version no igloo can get until publishing, which is governed",
+	"StreamWorkspaceLogs":  "reads an igloo's logs; each session is audited with its reason and changes nothing",
 	"SetStatusOverride":    "what the status page shows; it changes no setting or access",
 	"ClearStatusOverride":  "what the status page shows; it changes no setting or access",
 	"CreateStatusIncident": "a post on the status page; it changes no setting or access",
 	"ChangeStatusIncident": "a post on the status page; it changes no setting or access",
-	"StreamWorkspaceLogs":  "reads an igloo's logs; each session is audited with its reason and changes nothing",
-	"ExportConfig":         "reads the configuration into a bundle with POST; it changes nothing",
 
 	"ApproveChangeRequest":  "the approval itself",
 	"RejectChangeRequest":   "the approval itself",

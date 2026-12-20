@@ -25,6 +25,8 @@ delivery are not part of Iglu.
 | `alert.change_approval` | Everyone whose role gives `changes.approve` for the whole organisation; for too few approvers, everyone whose role gives `roles.assign` | Once a day while an emergency change has waited more than a day for review, and once a day while fewer than two people can approve after bootstrap mode |
 | `alert.break_glass` | Everyone whose role gives `roles.manage` | The [break-glass account](break-glass.md) is switched on, or someone signs in with it |
 | `igloo.update_available` | The igloo's owner | A [current template version](templates.md#what-owners-see) built after the igloo's exists; once per version, from the reconcile loop (info) |
+| `igloo.patched` | The igloo's owner | "Patch now" finished: the packages that changed (info), or why the upgrade failed (warning) |
+| `igloo.moved` | The igloo's owner | "Move to new template" copied the work folder into the new igloo (info, with how much), or the copy failed and the work is still in the old igloo (warning) |
 | `alert.template_vulnerable` | Everyone whose role gives `catalog.templates.manage` for the whole organisation | A [vulnerability scan](templates.md#vulnerability-scans) deprecates a template version (warning) |
 
 Roles count only while they are in effect: an eligible role reaches its holder only

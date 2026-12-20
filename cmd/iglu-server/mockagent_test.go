@@ -38,6 +38,16 @@ func TestMockIgloosEnrolAndRun(t *testing.T) {
 	if err := registerMockTemplate(ctx, pool); err != nil {
 		t.Fatalf("a restart cannot register the mock template again: %v", err)
 	}
+	for range 2 {
+		if err := seedMockRuntimes(ctx, pool); err != nil {
+			t.Fatalf("the mock runtime catalogue: %v", err)
+		}
+	}
+	var published, blocked int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE published_at IS NOT NULL), count(*) FILTER (WHERE status = 'blocked' AND published_at IS NOT NULL)
+		FROM runtimes`).Scan(&published, &blocked); err != nil || published != len(mockRuntimes)-1 || blocked != 1 {
+		t.Errorf("mock runtimes: %d published, %d blocked, %v", published, blocked, err)
+	}
 	var id string
 	err = pool.QueryRow(ctx, `WITH u AS (INSERT INTO users (display_name) VALUES ('Olga') RETURNING id)
 		INSERT INTO igloos (owner_id, name, template_id, template_version, settings_json)

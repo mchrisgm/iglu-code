@@ -252,6 +252,7 @@ const adminSections = [
   { name: 'CA bundles', to: '/admin/ca-bundles', needs: 'policies.read', under: '/admin/ca-bundles' },
   { name: 'Secrets', to: '/admin/secrets', needs: 'policies.read', under: '/admin/secrets' },
   { name: 'Templates', to: '/admin/templates', needs: 'policies.read', under: '/admin/templates' },
+  { name: 'Runtimes', to: '/admin/runtimes', needs: 'policies.read', under: '/admin/runtimes' },
   { name: 'Overrides', to: '/admin/overrides', needs: 'policies.read', under: '/admin/overrides' },
   { name: 'Change requests', to: '/admin/changes', needs: 'policies.read', under: '/admin/changes' },
   { name: 'Access reviews', to: '/admin/access-reviews', needs: 'reviews.manage', under: '/admin/access-reviews' },

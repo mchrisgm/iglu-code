@@ -112,6 +112,17 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 	if err := s.resize(ctx, ig); err != nil {
 		return err
 	}
+	// Blocked versions past their grace period switch at this start, after
+	// a save point of the stopped disk (spec §12.22).
+	due, err := s.dueBlocked(ctx, ig)
+	if err != nil {
+		return err
+	}
+	if len(due) > 0 {
+		if err := s.saveBeforeSwitch(ctx, ig, due); err != nil {
+			return err
+		}
+	}
 	if err := s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) }); err != nil {
 		return fmt.Errorf("the container did not start: %w", err)
 	}
@@ -121,6 +132,11 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 	}
 	if err := s.awaitAgent(ctx, ig.ID, agent); err != nil {
 		return fmt.Errorf("the agent did not answer after the start: %w", err)
+	}
+	if len(due) > 0 {
+		if err := s.switchBlocked(ctx, ig, agent, due); err != nil {
+			return err
+		}
 	}
 	// Entitlements may have changed while it was stopped (spec §12.8, Resume);
 	// the reconciler brings the firewall and anything else back in line.

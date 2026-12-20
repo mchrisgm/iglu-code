@@ -146,6 +146,23 @@ func TestIglooActionsAreForTheOwnerAndWhoeverControlsIgloos(t *testing.T) {
 	if rec := call(s, http.MethodPost, "/api/igloos/"+id+"/restart", alice); rec.Code != http.StatusConflict {
 		t.Errorf("restarting a stopped igloo = %d %s", rec.Code, rec.Body)
 	}
+	// Patch now (spec §12.7) needs a running igloo, and is the owner's or a controller's.
+	if rec := call(s, http.MethodPost, "/api/igloos/"+id+"/patch", alice); rec.Code != http.StatusConflict {
+		t.Errorf("patching a stopped igloo = %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(s, http.MethodPost, "/api/igloos/"+id+"/patch", dave); rec.Code != http.StatusNotFound {
+		t.Errorf("Dave patching = %d %s", rec.Code, rec.Body)
+	}
+	// Move to new template (spec §12.7) is the owner's alone, from a running igloo.
+	move := "/api/igloos/" + id + "/move"
+	for who, want := range map[*http.Cookie]int{dave: http.StatusNotFound, jane: http.StatusForbidden, alice: http.StatusConflict} {
+		if rec := sendJSONKeyed(s, move, "", `{"name":"alpha-2"}`, who); rec.Code != want {
+			t.Errorf("moving as %s = %d %s, want %d", who.Value[:4], rec.Code, rec.Body, want)
+		}
+	}
+	if rec := sendJSONKeyed(s, move, "", `{}`, alice); rec.Code != http.StatusBadRequest {
+		t.Errorf("a move with no name = %d %s", rec.Code, rec.Body)
+	}
 	if rec := call(s, http.MethodPost, refresh, alice); rec.Code != http.StatusConflict {
 		t.Errorf("refreshing a stopped igloo's secrets = %d %s", rec.Code, rec.Body)
 	}

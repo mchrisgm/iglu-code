@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 
 	"github.com/oapi-codegen/runtime"
@@ -47,6 +48,9 @@ type ServerInterface interface {
 	// EnrolIgloo A new igloo's agent enrols and gets its token.
 	// (POST /internal/enrol)
 	EnrolIgloo(w http.ResponseWriter, r *http.Request)
+	// GetRuntimeArtifact An igloo's agent downloads a runtime artifact from the runtime store.
+	// (GET /internal/runtimes/{sha256})
+	GetRuntimeArtifact(w http.ResponseWriter, r *http.Request, sha256 string)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -63,6 +67,32 @@ func (siw *ServerInterfaceWrapper) EnrolIgloo(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.EnrolIgloo(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRuntimeArtifact operation middleware
+func (siw *ServerInterfaceWrapper) GetRuntimeArtifact(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "sha256" -------------
+	var sha256 string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sha256", r.PathValue("sha256"), &sha256, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sha256", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRuntimeArtifact(w, r, sha256)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -193,6 +223,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/enrol", wrapper.EnrolIgloo)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/internal/runtimes/{sha256}", wrapper.GetRuntimeArtifact)
 
 	return m
 }
@@ -269,11 +300,98 @@ func (response EnrolIgloo429JSONResponse) VisitEnrolIglooResponse(w http.Respons
 	return err
 }
 
+type GetRuntimeArtifactRequestObject struct {
+	Sha256 string `json:"sha256"`
+}
+
+type GetRuntimeArtifactResponseObject interface {
+	VisitGetRuntimeArtifactResponse(w http.ResponseWriter) error
+}
+
+type GetRuntimeArtifact200ApplicationoctetStreamResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response GetRuntimeArtifact200ApplicationoctetStreamResponse) VisitGetRuntimeArtifactResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/octet-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetRuntimeArtifact400JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetRuntimeArtifact400JSONResponse) VisitGetRuntimeArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRuntimeArtifact403JSONResponse Error
+
+func (response GetRuntimeArtifact403JSONResponse) VisitGetRuntimeArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRuntimeArtifact404JSONResponse Error
+
+func (response GetRuntimeArtifact404JSONResponse) VisitGetRuntimeArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRuntimeArtifact429JSONResponse Error
+
+func (response GetRuntimeArtifact429JSONResponse) VisitGetRuntimeArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// EnrolIgloo A new igloo's agent enrols and gets its token.
 	// (POST /internal/enrol)
 	EnrolIgloo(ctx context.Context, request EnrolIglooRequestObject) (EnrolIglooResponseObject, error)
+	// GetRuntimeArtifact An igloo's agent downloads a runtime artifact from the runtime store.
+	// (GET /internal/runtimes/{sha256})
+	GetRuntimeArtifact(ctx context.Context, request GetRuntimeArtifactRequestObject) (GetRuntimeArtifactResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -342,6 +460,32 @@ func (sh *strictHandler) EnrolIgloo(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(EnrolIglooResponseObject); ok {
 		if err := validResponse.VisitEnrolIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRuntimeArtifact operation middleware
+func (sh *strictHandler) GetRuntimeArtifact(w http.ResponseWriter, r *http.Request, sha256 string) {
+	var request GetRuntimeArtifactRequestObject
+
+	request.Sha256 = sha256
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRuntimeArtifact(ctx, request.(GetRuntimeArtifactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRuntimeArtifact")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRuntimeArtifactResponseObject); ok {
+		if err := validResponse.VisitGetRuntimeArtifactResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
