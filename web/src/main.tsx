@@ -26,9 +26,11 @@ import { Templates } from './pages/Templates'
 import { PackageRegistries, PackageRegistryPage } from './pages/PackageRegistries'
 import { OverridePage, Overrides } from './pages/Overrides'
 import { Audit } from './pages/Audit'
+import { Live } from './pages/Live'
 import { SystemStatus } from './pages/SystemStatus'
 import { Settings } from './pages/Settings'
 import { Dashboard } from './pages/Dashboard'
+import { IglooPage } from './pages/IglooPage'
 import { Shell } from './pages/Shell'
 import { SignIn } from './pages/SignIn'
 import { Users } from './pages/Users'
@@ -43,6 +45,7 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/design-system" element={<DesignSystem />} />
         <Route element={<Shell />}>
           <Route index element={<Dashboard />} />
+          <Route path="igloos/:id" element={<IglooPage />} />
           <Route path="profile" element={<Profile />} />
           <Route path="requests" element={<Decide />} />
           <Route path="notifications" element={<Notifications />} />
@@ -71,6 +74,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/overrides/:user" element={<OverridePage />} />
           <Route path="admin/audit" element={<Audit />} />
           <Route path="admin/system" element={<SystemStatus />} />
+          <Route path="admin/live" element={<Live />} />
           <Route path="admin/settings" element={<Settings />} />
           <Route path="admin/settings/:category" element={<Settings />} />
           <Route path="admin/assignments/new" element={<GiveRolePage />} />

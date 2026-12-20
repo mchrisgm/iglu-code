@@ -14,9 +14,20 @@ type Fake struct {
 // ApplyConfig implements the agent's POST /apply-config.
 func (f Fake) ApplyConfig(context.Context, Config) (Applied, error) { return Applied{}, nil }
 
+// ApplySecrets implements the agent's POST /apply-secrets.
+func (f Fake) ApplySecrets(context.Context, Secrets) error { return nil }
+
 // Clone implements the agent's POST /clone: it clones nothing.
 func (f Fake) Clone(_ context.Context, req CloneRequest) (Cloned, error) {
 	return Cloned{Dir: req.Dir}, nil
+}
+
+// DiskUsage implements the agent's GET /disk-usage with a made-up work
+// folder (spec §30).
+func (f Fake) DiskUsage(context.Context) (DiskUsage, error) {
+	return DiskUsage{Path: "/home/dev/work", Complete: true, Rest: 48 << 20, Folders: []FolderUsage{
+		{Name: "notes", Bytes: 1200 << 20}, {Name: "risk-model", Bytes: 640 << 20}, {Name: ".cache", Bytes: 310 << 20},
+	}}, nil
 }
 
 // Sync implements the agent's POST /sync.

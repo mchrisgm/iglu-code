@@ -1,0 +1,245 @@
+import { useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router'
+import { getJSON, type ApiError } from '../api/client'
+import type { components } from '../api/schema'
+import { Button, Card, EmptyState, ErrorState, LineChart, Skeleton, StatusBadge } from '../components'
+import { bytesText, charts, cleanupHint, eventFailed, eventText, type DiskUsage, type Timeframe, type TimelineEvent } from './iglooPageView'
+import { sizeText, statusLabel, statusTone, type Igloo } from './iglooView'
+import { useLoad } from './useLoad'
+import './igloo-page.css'
+
+type Graphs = components['schemas']['IglooGraphs']
+type Timeline = components['schemas']['IglooTimeline']
+
+/** Iglu reads Proxmox at most once a minute per igloo (spec §19.3), so the page asks no more often. */
+const refreshEvery = 60_000
+
+const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format
+const dayClock = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }).format
+const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+const timeframes: { id: Timeframe; label: string }[] = [
+  { id: 'hour', label: 'Hour' },
+  { id: 'day', label: 'Day' },
+  { id: 'week', label: 'Week' },
+]
+
+const back = (
+  <Link to="/" className="page__back">
+    Dashboard
+  </Link>
+)
+
+const unavailable = (e: ApiError) => (e.code === 'statistics_unavailable' ? 'Iglu can’t reach the cluster’s statistics right now.' : 'Check your connection and try again.')
+
+/** The igloo detail page's overview (spec §19.3): usage charts, disk usage by folder, and what happened to it. */
+export function IglooPage() {
+  const { id = '' } = useParams()
+  const loaded = useLoad(() => getJSON<Igloo>(`/api/igloos/${id}`))
+  if (loaded.status !== 'ready') {
+    return (
+      <main className="page">
+        {back}
+        {loaded.status === 'loading' ? (
+          <Skeleton label="Loading the igloo" lines={8} />
+        ) : loaded.error.status === 404 ? (
+          <ErrorState title="No such igloo">It may have been deleted, or it isn’t yours.</ErrorState>
+        ) : (
+          <ErrorState title="Unable to load the igloo" onRetry={loaded.retry}>
+            Check your connection and try again.
+          </ErrorState>
+        )}
+      </main>
+    )
+  }
+  const igloo = loaded.data
+  const size = sizeText(igloo.settings)
+  return (
+    <main className="page igloo-page" data-tour="igloo-page">
+      {back}
+      <div className="igloo-page__head">
+        <h1>{igloo.name}</h1>
+        <StatusBadge tone={statusTone(igloo.status)}>{statusLabel(igloo.status)}</StatusBadge>
+      </div>
+      <p className="igloo-page__facts">
+        {[igloo.description, `${igloo.template_id} ${igloo.template_version}`, size].filter(Boolean).join(' · ')}
+      </p>
+      <Usage id={igloo.id} />
+      <div className="igloo-page__columns">
+        <Disk id={igloo.id} running={igloo.status === 'running'} />
+        <Events id={igloo.id} />
+      </div>
+    </main>
+  )
+}
+
+export function Usage({ id }: { id: string }) {
+  const [timeframe, setTimeframe] = useState<Timeframe>('hour')
+  return (
+    <section className="igloo-page__usage" aria-labelledby="usage-title" data-tour="igloo-charts">
+      <div className="igloo-page__section-head">
+        <h2 id="usage-title">Usage</h2>
+        <div className="segmented" role="group" aria-label="Time range" data-tour="igloo-timeframe">
+          {timeframes.map((t) => (
+            <button key={t.id} type="button" aria-pressed={timeframe === t.id} onClick={() => setTimeframe(t.id)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <UsageCharts key={timeframe} id={id} timeframe={timeframe} />
+    </section>
+  )
+}
+
+function UsageCharts({ id, timeframe }: { id: string; timeframe: Timeframe }) {
+  const loaded = useLoad(() => getJSON<Graphs>(`/api/igloos/${id}/graphs?timeframe=${timeframe}`))
+  const { retry } = loaded
+  useEffect(() => {
+    const timer = setInterval(retry, refreshEvery)
+    return () => clearInterval(timer)
+  }, [retry])
+  // Keep the last charts on screen while a refresh loads, so they don't flicker every minute.
+  const [shown, setShown] = useState<Graphs>()
+  useEffect(() => {
+    if (loaded.status === 'ready') setShown(loaded.data)
+  }, [loaded])
+  const data = loaded.status === 'ready' ? loaded.data : shown
+  if (!data) {
+    return loaded.status === 'error' ? (
+      <ErrorState title="Can’t load the charts" onRetry={retry}>
+        {unavailable(loaded.error)}
+      </ErrorState>
+    ) : (
+      <Skeleton label="Loading the charts" lines={6} />
+    )
+  }
+  if (data.points.length === 0) {
+    return <EmptyState title="Nothing recorded yet">Charts appear once the igloo has been running for a minute or two.</EmptyState>
+  }
+  const times = data.points.map((p) => p.time)
+  return (
+    <>
+      {data.storageOnly && <p className="notice">This igloo is saved, so it uses no CPU, memory or network. Only its storage is shown.</p>}
+      <div className="igloo-page__charts">
+        {charts(data.points, data.storageOnly).map((c) => (
+          <Card key={c.title}>
+            <LineChart title={c.title} times={times} series={c.series} max={c.max} format={c.format} formatTime={timeframe === 'week' ? dayClock : clock} />
+          </Card>
+        ))}
+      </div>
+    </>
+  )
+}
+
+export function Disk({ id, running }: { id: string; running: boolean }) {
+  const loaded = useLoad(() => (running ? getJSON<DiskUsage>(`/api/igloos/${id}/disk-usage`) : Promise.resolve(undefined)))
+  let body
+  if (!running) body = <EmptyState title="Not running">Disk usage by folder shows while the igloo is running.</EmptyState>
+  else if (loaded.status === 'loading') body = <Skeleton label="Measuring the work folder" lines={5} />
+  else if (loaded.status === 'error')
+    body = (
+      <ErrorState title="Can’t measure the work folder" onRetry={loaded.retry}>
+        The igloo didn’t answer. Try again in a moment.
+      </ErrorState>
+    )
+  else if (!loaded.data?.checked) body = <EmptyState title="Not measured">Disk usage by folder shows while the igloo is running.</EmptyState>
+  else body = <Folders usage={loaded.data} />
+  return (
+    <Card title="Disk usage" className="igloo-page__disk" data-tour="igloo-disk-usage">
+      {body}
+    </Card>
+  )
+}
+
+function Folders({ usage }: { usage: DiskUsage }) {
+  const total = usage.folders.reduce((sum, f) => sum + f.bytes, usage.restBytes)
+  const rows = [...usage.folders, ...(usage.restBytes > 0 ? [{ name: 'Everything else', bytes: usage.restBytes }] : [])]
+  const hint = cleanupHint(usage)
+  return (
+    <>
+      <p className="igloo-page__muted">
+        {bytesText(total)} in <code>{usage.path}</code>
+        {usage.measuredAt && `, measured at ${clock(new Date(usage.measuredAt))}`}.
+        {!usage.complete && ' The folder is very large, so these are at least the sizes shown.'}
+      </p>
+      {rows.length === 0 ? (
+        <p>The work folder is empty.</p>
+      ) : (
+        <ul className="folders" aria-label="Largest folders">
+          {rows.map((f) => (
+            <li key={f.name}>
+              <span className="folders__name">{f.name}</span>
+              <span className="folders__size">{bytesText(f.bytes)}</span>
+              <span className="folders__bar" aria-hidden="true">
+                <span style={{ width: `${total > 0 ? (f.bytes / total) * 100 : 0}%` }} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {hint && (
+        <p className="notice" data-tour="igloo-clean-up">
+          <strong>Clean up: </strong>
+          {hint}
+        </p>
+      )}
+    </>
+  )
+}
+
+export function Events({ id }: { id: string }) {
+  const [events, setEvents] = useState<TimelineEvent[]>()
+  const [next, setNext] = useState<number>()
+  const [failed, setFailed] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const load = (before?: number) => {
+    setLoading(true)
+    setFailed(false)
+    getJSON<Timeline>(`/api/igloos/${id}/timeline${before ? `?before=${before}` : ''}`).then(
+      (t) => {
+        setEvents((had) => [...(before ? (had ?? []) : []), ...t.events])
+        setNext(t.nextBefore)
+        setLoading(false)
+      },
+      () => {
+        setFailed(true)
+        setLoading(false)
+      },
+    )
+  }
+  useEffect(() => load(), [id])
+  return (
+    <Card title="Events" className="igloo-page__events" data-tour="igloo-timeline">
+      {!events ? (
+        failed ? (
+          <ErrorState title="Can’t load the events" onRetry={() => load()}>
+            Check your connection and try again.
+          </ErrorState>
+        ) : (
+          <Skeleton label="Loading the events" lines={5} />
+        )
+      ) : (
+        <>
+          <ol className="timeline" aria-label="Events, newest first">
+            {events.map((e) => (
+              <li key={e.id ?? 'created'} className={eventFailed(e) ? 'timeline__item timeline__item--failed' : 'timeline__item'}>
+                <time dateTime={e.at}>{when(new Date(e.at))}</time>
+                <span>{eventText(e)}</span>
+              </li>
+            ))}
+          </ol>
+          {failed && (
+            <p className="notice notice--error" role="alert">
+              Unable to load older events. Check your connection and try again.
+            </p>
+          )}
+          {next !== undefined && (
+            <Button variant="ghost" loading={loading} onClick={() => load(next)}>
+              Show older events
+            </Button>
+          )}
+        </>
+      )}
+    </Card>
+  )
+}

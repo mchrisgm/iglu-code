@@ -128,7 +128,12 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 	if err != nil {
 		return err
 	}
-	return s.applyConfig(ctx, ig.ID, agent, now.SettingsJson)
+	if err := s.applyConfig(ctx, ig.ID, now.OwnerID, agent, now.SettingsJson); err != nil {
+		return err
+	}
+	// Resume always fetches again, so a secret rotated in the vault takes
+	// effect without anyone acting (spec §12.10).
+	return s.applySecrets(ctx, ig.ID, now.OwnerID, agent, now.SettingsJson)
 }
 
 // resize gives the stopped container the cores, memory and docker its
@@ -282,14 +287,14 @@ func (s *Service) finish(ctx context.Context, ig Igloo, was string, a *action) {
 		}
 	}
 	reason := err.Error()
-	slog.Error("an igloo action failed", "igloo", ig.ID.String(), "action", a.name, "error", reason)
+	slog.Error("an igloo action failed", "event", "igloo.action_failed", "igloo_id", ig.ID.String(), "action", a.name, "error", reason)
 	n, dbErr := q.MarkIglooError(ctx, store.MarkIglooErrorParams{ID: ig.ID, Error: reason, ExpectedStatus: a.to})
 	if dbErr == nil && n > 0 {
 		dbErr = event(ctx, q, ig.ID, "action.failed", map[string]any{"action": a.name, "error": reason})
 		s.broke(ctx, ig.ID, reason)
 	}
 	if dbErr != nil {
-		slog.Error("the failed action was not recorded; recovery will catch it", "igloo", ig.ID.String(), "error", dbErr.Error())
+		slog.Error("the failed action was not recorded; recovery will catch it", "event", "igloo.action_record_failed", "igloo_id", ig.ID.String(), "error", dbErr.Error())
 	}
 }
 

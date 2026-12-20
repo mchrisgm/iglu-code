@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -23,9 +24,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/entra"
@@ -35,16 +39,19 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/internalapi"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
+	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/reminders"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -192,6 +199,9 @@ type config struct {
 	egressBytesPerSecond float64
 	// metrics says who may read /metrics (spec §19.2).
 	metrics api.MetricsAccess
+	// keyVaultURL is the Key Vault Iglu reads secrets from (spec §12.10);
+	// empty when none is configured.
+	keyVaultURL string
 }
 
 // loadConfig reads the bootstrap configuration and returns every problem with
@@ -295,6 +305,13 @@ func loadConfig(getenv func(string) string) (config, []string) {
 			cfg.egressMaxConns = n
 		}
 	}
+	if raw := getenv("AZURE_KEYVAULT_URL"); raw != "" {
+		u, err := secrets.VaultURL(raw)
+		if err != nil {
+			problems = append(problems, "AZURE_KEYVAULT_URL: "+err.Error())
+		}
+		cfg.keyVaultURL = u
+	}
 	cfg.metrics.Token = getenv("METRICS_TOKEN")
 	if t := cfg.metrics.Token; t != "" && len(t) < 32 {
 		problems = append(problems, "METRICS_TOKEN must be at least 32 characters (make one with: openssl rand -hex 32)")
@@ -318,7 +335,7 @@ func loadConfig(getenv func(string) string) (config, []string) {
 }
 
 // metricsState reads what the /metrics gauges show (spec §19.2).
-func metricsState(records *igloos.Service, monitor *workers.Monitor) func(context.Context) (metrics.State, error) {
+func metricsState(records *igloos.Service, monitor *workers.Monitor, checks map[string]api.Check) func(context.Context) (metrics.State, error) {
 	return func(ctx context.Context) (metrics.State, error) {
 		var state metrics.State
 		if records != nil {
@@ -331,35 +348,66 @@ func metricsState(records *igloos.Service, monitor *workers.Monitor) func(contex
 		for _, w := range monitor.List() {
 			state.Workers[w.Name] = w.OkAt
 		}
+		state.Ready = map[string]bool{}
+		for name, err := range api.RunChecks(ctx, checks) {
+			state.Ready[name] = err == nil
+		}
 		return state, nil
 	}
 }
 
+// liveSampler reads what the live operations console shows (spec §19.5):
+// containers from Proxmox, igloos and sign-ins from the database, workers
+// and egress denials from this process's memory.
+func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor) *live.Sampler {
+	return live.NewSampler(live.Sources{
+		Resources: pve.Resources,
+		Workers: func() []live.Worker {
+			now := time.Now()
+			var out []live.Worker
+			for _, w := range monitor.List() {
+				out = append(out, live.Worker{Name: w.Name, State: w.State(now)})
+			}
+			return out
+		},
+		EgressDenies: func() float64 { return metrics.Sum(metrics.EgressRequests, "decision", "deny") },
+	}.WithDatabase(store.New(pool)))
+}
+
 func main() {
-	slog.SetDefault(slog.New(api.NewLogHandler(slog.NewJSONHandler(os.Stdout, nil))))
+	// The live console's Platform source reads the newest lines from here (spec §19.5).
+	ring := platformlog.New(platformlog.Size)
+	slog.SetDefault(api.NewLogger(io.MultiWriter(os.Stdout, ring)))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := run(ctx); err != nil {
-		slog.Error("server stopped", "error", err.Error())
+	if err := run(ctx, ring); err != nil {
+		slog.Error("server stopped", "event", "server.stopped", "error", err.Error())
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context) error {
+// The live console's Egress source keeps this many lines, written at most
+// egressLogRate a second (spec §19.5).
+const (
+	egressLogLines = 10_000
+	egressLogRate  = 200
+)
+
+func run(ctx context.Context, ring *platformlog.Ring) error {
 	cfg, problems := loadConfig(os.Getenv)
 	if len(problems) > 0 {
 		return fmt.Errorf("configuration problems: %s", strings.Join(problems, "; "))
 	}
 
 	if cfg.mock {
-		slog.Warn("mock mode: every external system is simulated. Never run this with real users or data.")
+		slog.Warn("mock mode: every external system is simulated. Never run this with real users or data.", "event", "server.mock_mode")
 	}
 	if n := len(cfg.bootstrapAdmins); n > 0 {
-		slog.Warn("IGLU_BOOTSTRAP_ADMIN_UPNS is set: the accounts on it are admins whatever roles are stored. It is for first setup and emergencies; remove it once roles are assigned in Iglu.", "accounts", n)
+		slog.Warn("IGLU_BOOTSTRAP_ADMIN_UPNS is set: the accounts on it are admins whatever roles are stored. It is for first setup and emergencies; remove it once roles are assigned in Iglu.", "event", "server.bootstrap_admins", "accounts", n)
 	}
 	if cfg.insecureDev {
-		slog.Warn("IGLU_ALLOW_INSECURE_DEV is set: Iglu accepts a plain-HTTP address. Never run this with real users or data.")
+		slog.Warn("IGLU_ALLOW_INSECURE_DEV is set: Iglu accepts a plain-HTTP address. Never run this with real users or data.", "event", "server.insecure_dev")
 	}
 
 	pool, err := store.Open(ctx, cfg.databaseURL)
@@ -382,7 +430,7 @@ func run(ctx context.Context) error {
 	if differs, err := roles.ImportRoleMap(ctx, pool, cfg.roleMap); err != nil {
 		return err
 	} else if differs {
-		slog.Warn("ROLE_MAP no longer matches the role assignments stored in Iglu. The stored ones count: ROLE_MAP is read only at the first start. Remove it from the environment, or change the assignments in Iglu.")
+		slog.Warn("ROLE_MAP no longer matches the role assignments stored in Iglu. The stored ones count: ROLE_MAP is read only at the first start. Remove it from the environment, or change the assignments in Iglu.", "event", "roles.role_map_drift")
 	}
 	if cfg.mock {
 		// The demo's just-in-time role: Maya, on call, can activate security.
@@ -403,6 +451,10 @@ func run(ctx context.Context) error {
 	// Every background worker beats here, for /readyz and System status (spec §19.1).
 	monitor := workers.New()
 	go monitor.Every(ctx, "settings", settingsReload, nil, config.Load)
+	platformLogs := platformlog.NewArchive(ring, pool)
+	// The egress proxy's decisions, for the live console only (spec §19.5).
+	egressLogs := platformlog.New(egressLogLines)
+	go monitor.Every(ctx, "platform-logs", 5*time.Second, nil, platformLogs.Flush)
 	pve, err := connectProxmox(ctx, cfg.mock, cfg.pveTokenSecret, config.Decode)
 	if err != nil {
 		return err
@@ -422,7 +474,7 @@ func run(ctx context.Context) error {
 	access.MinAdmins = func() int {
 		minimum := 2 // the built-in default, if the setting cannot be read
 		if err := config.Decode("admins.min_admins", &minimum); err != nil {
-			slog.Error("cannot read a setting; using the default", "key", "admins.min_admins", "error", err.Error())
+			slog.Error("cannot read a setting; using the default", "event", "settings.read_failed", "key", "admins.min_admins", "error", err.Error())
 			return 2
 		}
 		return minimum
@@ -430,7 +482,7 @@ func run(ctx context.Context) error {
 	access.ActivationLimit = func() int {
 		hours := 4 // the built-in default, if the setting cannot be read
 		if err := config.Decode("admins.activation_max_hours", &hours); err != nil {
-			slog.Error("cannot read a setting; using the default", "key", "admins.activation_max_hours", "error", err.Error())
+			slog.Error("cannot read a setting; using the default", "event", "settings.read_failed", "key", "admins.activation_max_hours", "error", err.Error())
 			return 4
 		}
 		return hours
@@ -439,7 +491,7 @@ func run(ctx context.Context) error {
 	requests.MaxDays = func() int {
 		days := 30 // the built-in default, if the setting cannot be read
 		if err := config.Decode("access_requests.max_days", &days); err != nil {
-			slog.Error("cannot read a setting; using the default", "key", "access_requests.max_days", "error", err.Error())
+			slog.Error("cannot read a setting; using the default", "event", "settings.read_failed", "key", "access_requests.max_days", "error", err.Error())
 			return 30
 		}
 		return days
@@ -463,7 +515,32 @@ func run(ctx context.Context) error {
 	// Timed notices: roles and grants about to end, requests owners left (spec §22).
 	go monitor.Every(ctx, "reminders", 15*time.Minute, nil, reminders.New(pool, notices, access).Once)
 	go monitor.Every(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx, cfg.auditRetention) })
+	// Change approval (spec §13.1): four-eyes unless switched off, bootstrap
+	// mode until two people can approve, and requests that expire unanswered.
+	changeRequests := changes.New(pool)
+	changeRequests.RequireFourEyes = func() bool {
+		on := true // fail closed: unreadable means a second person is needed
+		if err := config.Decode("admins.require_four_eyes", &on); err != nil {
+			slog.Error("cannot read a setting; requiring approval", "event", "settings.read_failed", "key", "admins.require_four_eyes", "error", err.Error())
+			return true
+		}
+		return on
+	}
+	changeRequests.ExpiryDays = func() int {
+		days := 7
+		if err := config.Decode("admins.change_request_expiry_days", &days); err != nil {
+			slog.Error("cannot read a setting; using the default", "event", "settings.read_failed", "key", "admins.change_request_expiry_days", "error", err.Error())
+			return 7
+		}
+		return days
+	}
+	changeRequests.Approvers = func(ctx context.Context) (int, error) {
+		holders, err := access.Holders(ctx, "changes.approve")
+		return len(holders), err
+	}
+	go monitor.Every(ctx, "change-expiry", 15*time.Minute, nil, expireChanges(changeRequests, notices))
 	var iglooRecords *igloos.Service
+	var liveConsole *live.Sampler
 	// startIgloos starts the igloo workers once the service is complete
 	// (its repository source is made below, with sign-in).
 	startIgloos := func() {}
@@ -475,7 +552,23 @@ func run(ctx context.Context) error {
 		first, last, _ := proxmox.ParseVMIDRange(vmids) // checked by connectProxmox
 		iglooRecords = igloos.New(pool, pve, auditLog, cfg.keys, first, last)
 		iglooRecords.Settings = config
+		liveConsole = liveSampler(pool, pve, monitor)
 		iglooRecords.Internal = iglooNet.Internal
+		iglooRecords.Entitlements = ents
+		delivery := &secrets.Delivery{Catalog: secrets.NewCatalog(pool)}
+		switch {
+		case cfg.mock:
+			delivery.Vault = mockVault
+		case cfg.keyVaultURL != "":
+			cred, err := secrets.Credential(os.Getenv)
+			if err != nil {
+				return fmt.Errorf("the Key Vault identity: %w", err)
+			}
+			if delivery.Vault, err = secrets.NewKeyVault(cfg.keyVaultURL, cred, nil); err != nil {
+				return err
+			}
+		}
+		iglooRecords.Secrets = delivery
 		var pvePool, storage string
 		if err := errors.Join(config.Decode("cluster.pve_pool", &pvePool), config.Decode("cluster.pve_storage", &storage)); err != nil {
 			return err
@@ -493,7 +586,7 @@ func run(ctx context.Context) error {
 		_, internalHandler := internalapi.New(iglooRecords)
 		go func() {
 			if err := serve(ctx, internal, internalHandler); err != nil {
-				slog.Error("the internal listener stopped", "error", err.Error())
+				slog.Error("the internal listener stopped", "event", "server.internal_listener_stopped", "error", err.Error())
 			}
 		}()
 		// The egress proxy decides what igloos reach outside Iglu (spec §7.5).
@@ -503,6 +596,7 @@ func run(ctx context.Context) error {
 		}
 		usage := &egress.Usage{}
 		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents), Denied: egress.AuditDenied(auditLog), Usage: usage,
+			Decided:  egress.DecisionLog(api.NewLogger(egressLogs), egressLogRate),
 			MaxConns: cfg.egressMaxConns, BytesPerSecond: cfg.egressBytesPerSecond}
 		flushUsage := usage.Flush(egress.WriteUsage(store.New(pool)))
 		go func() {
@@ -511,7 +605,7 @@ func run(ctx context.Context) error {
 			last, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			defer cancel()
 			if err := flushUsage(last); err != nil {
-				slog.Error("egress: the last usage flush failed", "error", err.Error())
+				slog.Error("egress: the last usage flush failed", "event", "egress.usage_flush_failed", "error", err.Error())
 			}
 		}()
 		// Open connections end within half a minute once they are no longer allowed.
@@ -522,7 +616,7 @@ func run(ctx context.Context) error {
 			err := serve(ctx, egressLn, proxy)
 			monitor.Up("egress", false)
 			if err != nil {
-				slog.Error("the egress proxy stopped", "error", err.Error())
+				slog.Error("the egress proxy stopped", "event", "egress.proxy_stopped", "error", err.Error())
 			}
 		}()
 		provisioner := igloos.NewProvisioner(iglooRecords, iglooNet, pvePool, storage)
@@ -558,7 +652,7 @@ func run(ctx context.Context) error {
 	// Started once ents.Changed and ents.Listening are set, which it reads.
 	go ents.Run(ctx)
 	if cfg.auditRetention.Dir == "" {
-		slog.Warn("AUDIT_ARCHIVE_DIR is not set, so old audit events are kept forever")
+		slog.Warn("AUDIT_ARCHIVE_DIR is not set, so old audit events are kept forever", "event", "audit.archive_unset")
 	}
 	if cfg.auditFile != "" {
 		sink := audit.NewSink(auditLog, cfg.auditFile)
@@ -601,21 +695,21 @@ func run(ctx context.Context) error {
 			if entraCfg.AzureDevOps {
 				repoSources[source.AzureDevOps] = source.NewAzureDevOps(source.AzureDevOpsConfig{Orgs: adoOrgs})
 			}
-			slog.Info("Microsoft sign-in is on", "tenant", tenant, "redirect_uri", entraCfg.RedirectURL, "azure_devops_orgs", strings.Join(adoOrgs, ", "))
+			slog.Info("Microsoft sign-in is on", "event", "auth.microsoft_config", "tenant", tenant, "redirect_uri", entraCfg.RedirectURL, "azure_devops_orgs", strings.Join(adoOrgs, ", "))
 		case 3:
-			slog.Info("Microsoft sign-in is off: it is not configured")
+			slog.Info("Microsoft sign-in is off: it is not configured", "event", "auth.microsoft_config")
 		default:
-			slog.Warn("Microsoft sign-in is off: its configuration is incomplete", "missing", strings.Join(missing, ", "))
+			slog.Warn("Microsoft sign-in is off: its configuration is incomplete", "event", "auth.microsoft_config", "missing", strings.Join(missing, ", "))
 		}
 		switch githubCfg, missing := githubConfig(githubClient, cfg.githubClientSecret, githubOrgs, cfg.baseURL); len(missing) {
 		case 0:
 			providers[identity.GitHub] = github.New(githubCfg)
 			repoSources[source.GitHub] = source.NewGitHub(source.GitHubConfig{Orgs: githubOrgs})
-			slog.Info("GitHub sign-in is on", "orgs", strings.Join(githubOrgs, ", "), "redirect_uri", githubCfg.RedirectURL)
+			slog.Info("GitHub sign-in is on", "event", "auth.github_config", "orgs", strings.Join(githubOrgs, ", "), "redirect_uri", githubCfg.RedirectURL)
 		case 3:
-			slog.Info("GitHub sign-in is off: it is not configured")
+			slog.Info("GitHub sign-in is off: it is not configured", "event", "auth.github_config")
 		default:
-			slog.Warn("GitHub sign-in is off: its configuration is incomplete", "missing", strings.Join(missing, ", "))
+			slog.Warn("GitHub sign-in is off: its configuration is incomplete", "event", "auth.github_config", "missing", strings.Join(missing, ", "))
 		}
 	}
 
@@ -635,7 +729,7 @@ func run(ctx context.Context) error {
 		monitor.Every(refreshCtx, "token-refresh", time.Minute, nil, func(ctx context.Context) error {
 			got, err := sessions.RefreshDue(ctx, refreshers, tokenRefresh)
 			if got != (identity.RefreshResult{}) {
-				slog.InfoContext(ctx, "token refresh", "checked", got.Checked, "revoked", got.Revoked,
+				slog.InfoContext(ctx, "token refresh", "event", "identity.refresh_pass", "checked", got.Checked, "revoked", got.Revoked,
 					"suspended", got.Suspended, "failed", got.Failed, "skipped", got.Skipped)
 			}
 			return err
@@ -659,7 +753,7 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	slog.Info("listening", "addr", ln.Addr().String())
+	slog.Info("listening", "event", "server.listening", "addr", ln.Addr().String())
 	checks := map[string]api.Check{
 		"database":   pool.Ping,
 		"migrations": func(ctx context.Context) error { return store.CheckMigrations(ctx, pool) },
@@ -675,7 +769,7 @@ func run(ctx context.Context) error {
 	workspaces.Hosting = func(ctx context.Context, userID string) bool {
 		held, err := ents.For(ctx, userID)
 		if err != nil {
-			slog.ErrorContext(ctx, "entitlements unknown; port preview refused", "error", err.Error())
+			slog.ErrorContext(ctx, "entitlements unknown; port preview refused", "event", "entitlements.unknown", "error", err.Error())
 			return false
 		}
 		return string(held["hosting.enabled"].Value) == "true"
@@ -686,7 +780,7 @@ func run(ctx context.Context) error {
 	app := api.New(api.Config{
 		Checks:         checks,
 		Workers:        monitor,
-		Metrics:        metrics.New(metricsState(iglooRecords, monitor)).Handler(),
+		Metrics:        metrics.New(metricsState(iglooRecords, monitor, checks)).Handler(),
 		MetricsAccess:  cfg.metrics,
 		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
 		UI:             webui.Files(),
@@ -699,13 +793,17 @@ func run(ctx context.Context) error {
 		EgressSets:     egress.NewSets(pool),
 		Registries:     packages.NewRegistries(pool),
 		CABundles:      packages.NewCABundles(pool),
+		SecretsCatalog: secrets.NewCatalog(pool),
 		Profiles:       packages.NewProfiles(pool),
 		Overrides:      overrides.New(pool),
+		Changes:        changeRequests,
 		AccessRequests: requests,
 		Audit:          auditLog,
 		Igloos:         iglooRecords,
 		Source:         repos,
 		Notify:         notices,
+		PlatformLogs:   platformLogs,
+		EgressLogs:     egressLogs,
 		Entitlements:   ents,
 		StepUpWindow:   func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
 		Providers:      providers,
@@ -713,11 +811,13 @@ func run(ctx context.Context) error {
 			var allowed []identity.Provider
 			if err := config.Decode("identity.login_providers", &allowed); err != nil {
 				// Fail closed: with the setting unreadable, nobody new signs in.
-				slog.Error("cannot read identity.login_providers", "error", err.Error())
+				slog.Error("cannot read identity.login_providers", "event", "settings.read_failed", "error", err.Error())
 			}
 			return allowed
 		},
 		Workspace: workspaces,
+		Live:      liveConsole,
+		Done:      ctx.Done(),
 		Mock:      cfg.mock,
 	})
 	// Workspace hosts never reach the API's routes, only the edge of its
@@ -758,7 +858,7 @@ func alertBrokenChain(access *roles.Service, notices *notify.Service) func(conte
 		for _, p := range []roles.Permission{"audit.read", "alerts.read"} {
 			got, err := access.Holders(ctx, p)
 			if err != nil {
-				slog.Error("cannot list who to alert", "permission", string(p), "error", err.Error())
+				slog.Error("cannot list who to alert", "event", "notify.recipients_failed", "permission", string(p), "error", err.Error())
 			}
 			to = append(to, got...)
 		}
@@ -770,7 +870,7 @@ func alertBrokenChain(access *roles.Service, notices *notify.Service) func(conte
 			Link:  "/admin/audit",
 		})
 		if err != nil {
-			slog.Error("audit chain alert not sent", "error", err.Error())
+			slog.Error("audit chain alert not sent", "event", "notify.audit_alert_failed", "error", err.Error())
 		}
 	}
 }
@@ -793,7 +893,7 @@ func durationSetting(config *settings.Service, key string, fallback time.Duratio
 			return d
 		}
 	}
-	slog.Error("cannot read a setting; using the default", "key", key, "error", err.Error())
+	slog.Error("cannot read a setting; using the default", "event", "settings.read_failed", "key", key, "error", err.Error())
 	return fallback
 }
 
@@ -802,7 +902,7 @@ func durationSetting(config *settings.Service, key string, fallback time.Duratio
 func adminSessionLifetime(config *settings.Service) time.Duration {
 	hours := 4
 	if err := config.Decode("admins.admin_session_hours", &hours); err != nil {
-		slog.Error("cannot read a session setting; using the default", "key", "admins.admin_session_hours", "error", err.Error())
+		slog.Error("cannot read a session setting; using the default", "event", "settings.read_failed", "key", "admins.admin_session_hours", "error", err.Error())
 		return 4 * time.Hour
 	}
 	return time.Duration(hours) * time.Hour
@@ -813,7 +913,7 @@ func adminSessionLifetime(config *settings.Service) time.Duration {
 func trustedProxies(config *settings.Service) []netip.Prefix {
 	var cidrs []netip.Prefix
 	if err := config.Decode("system.trusted_proxy_cidrs", &cidrs); err != nil {
-		slog.Error("cannot read the trusted proxies; trusting none", "error", err.Error())
+		slog.Error("cannot read the trusted proxies; trusting none", "event", "settings.read_failed", "error", err.Error())
 		return nil
 	}
 	return cidrs
@@ -843,4 +943,26 @@ func serve(ctx context.Context, ln net.Listener, handler http.Handler) error {
 		return err
 	}
 	return nil
+}
+
+// expireChanges marks the change requests nobody decided in time as expired
+// and tells their authors (spec §13.1).
+func expireChanges(c *changes.Service, notices *notify.Service) func(context.Context) error {
+	return func(ctx context.Context) error {
+		expired, err := c.Expire(ctx)
+		if err != nil {
+			return err
+		}
+		for _, r := range expired {
+			if r.AuthorID == "" {
+				continue
+			}
+			if _, err := notices.Send(ctx, []string{r.AuthorID}, notify.Notice{Kind: notify.ChangeRequestDecided,
+				Title: "Your change request expired", Body: "Nobody approved it in time, so nothing was applied. Propose it again if it is still needed.",
+				Link: "/admin/changes", Severity: "warning"}); err != nil {
+				slog.ErrorContext(ctx, "notice not sent", "event", "changes.expiry_notice_failed", "kind", notify.ChangeRequestDecided, "error", err.Error())
+			}
+		}
+		return nil
+	}
 }

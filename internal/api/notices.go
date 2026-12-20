@@ -16,7 +16,7 @@ func (s *Server) tell(ctx context.Context, users []string, n notify.Notice) {
 		return
 	}
 	if _, err := s.notify.Send(ctx, users, n); err != nil {
-		slog.ErrorContext(ctx, "notice not sent", "kind", n.Kind, "error", err.Error())
+		slog.ErrorContext(ctx, "notice not sent", "event", "notify.failed", "kind", n.Kind, "error", err.Error())
 	}
 }
 
@@ -27,7 +27,7 @@ func (s *Server) holders(ctx context.Context, permission roles.Permission, excep
 	}
 	got, err := s.roles.Holders(ctx, permission)
 	if err != nil {
-		slog.ErrorContext(ctx, "cannot list who to tell", "permission", string(permission), "error", err.Error())
+		slog.ErrorContext(ctx, "cannot list who to tell", "event", "notify.recipients_failed", "permission", string(permission), "error", err.Error())
 		return nil
 	}
 	return slices.DeleteFunc(got, func(id string) bool { return id == except })

@@ -24,6 +24,8 @@ type Agent interface {
 	// Sync flushes the igloo's disks, before a stop or a snapshot.
 	Sync(ctx context.Context) error
 	Clone(ctx context.Context, req agentapi.CloneRequest) (agentapi.Cloned, error)
+	ApplySecrets(ctx context.Context, s agentapi.Secrets) error
+	DiskUsage(ctx context.Context) (agentapi.DiskUsage, error)
 }
 
 // Dialer reaches the agent at addr, trusting the certificate with the
@@ -60,7 +62,13 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 	}
 
 	err = b.do(ctx, "settings", "Applying the igloo's settings", func() error {
-		return svc.applyConfig(ctx, row.ID, agent, row.SettingsJson)
+		return svc.applyConfig(ctx, row.ID, row.OwnerID, agent, row.SettingsJson)
+	})
+	if err != nil {
+		return err
+	}
+	err = b.do(ctx, "secrets", "Delivering secrets", func() error {
+		return svc.applySecrets(ctx, row.ID, row.OwnerID, agent, row.SettingsJson)
 	})
 	if err != nil {
 		return err
@@ -102,8 +110,8 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 
 // applyConfig pushes the configuration the igloo's settings call for to its
 // agent and records its hash, which the reconcile loop compares.
-func (s *Service) applyConfig(ctx context.Context, id pgtype.UUID, agent Agent, settings []byte) error {
-	cfg, err := s.agentConfig(ctx, settings)
+func (s *Service) applyConfig(ctx context.Context, id, owner pgtype.UUID, agent Agent, settings []byte) error {
+	cfg, err := s.agentConfig(ctx, owner, settings)
 	if err != nil {
 		return err
 	}
@@ -116,19 +124,34 @@ func (s *Service) applyConfig(ctx context.Context, id pgtype.UUID, agent Agent, 
 // agentConfig is what the igloo's settings ask of its agent (spec §12.4).
 // Downloads stay off in code-server unless they are fully on: with approval
 // the only way out is Iglu's Downloads panel (§16). Every igloo goes out
-// through the egress proxy on Iglu's igloo-facing address (§7.5).
-func (s *Service) agentConfig(ctx context.Context, settings []byte) (agentapi.Config, error) {
+// through the egress proxy on Iglu's igloo-facing address (§7.5). Whether
+// package settings are locked and public registries allowed are the
+// owner's entitlements, not igloo settings.
+func (s *Service) agentConfig(ctx context.Context, owner pgtype.UUID, settings []byte) (agentapi.Config, error) {
 	var v struct {
 		Download string   `json:"features.file_download"`
 		Upload   string   `json:"features.file_upload"`
 		Sudo     bool     `json:"features.sudo"`
 		Profiles []string `json:"packages.package_profiles"`
-		Public   *bool    `json:"packages.allow_public_registries"`
 	}
 	if err := json.Unmarshal(settings, &v); err != nil {
 		return agentapi.Config{}, fmt.Errorf("the igloo's settings cannot be read: %w", err)
 	}
-	cfg := agentapi.Config{FileDownloads: v.Download == "on", FileUploads: v.Upload == "on", Sudo: v.Sudo, Packages: []agentapi.PackageFile{}}
+	var locked, public bool
+	if s.Entitlements != nil {
+		ents, err := s.Entitlements.For(ctx, owner.String())
+		if err != nil {
+			return agentapi.Config{}, err
+		}
+		for key, into := range map[string]*bool{"packages.package_config_locked": &locked, "packages.allow_public_registries": &public} {
+			if f, ok := ents[key]; ok {
+				if err := json.Unmarshal(f.Value, into); err != nil {
+					return agentapi.Config{}, fmt.Errorf("%s: %w", key, err)
+				}
+			}
+		}
+	}
+	cfg := agentapi.Config{FileDownloads: v.Download == "on", FileUploads: v.Upload == "on", Sudo: v.Sudo, Packages: []agentapi.PackageFile{}, PackagesLocked: locked}
 	if len(v.Profiles) > 0 {
 		files, err := s.packageFiles(ctx, v.Profiles)
 		if err != nil {
@@ -136,7 +159,7 @@ func (s *Service) agentConfig(ctx context.Context, settings []byte) (agentapi.Co
 		}
 		for _, f := range files {
 			cfg.Packages = append(cfg.Packages, agentapi.PackageFile{Path: f.Path, Content: f.Content})
-			cfg.AptDefaultsOff = cfg.AptDefaultsOff || (f.Path == "/etc/apt/sources.list.d/iglu.sources" && v.Public != nil && !*v.Public)
+			cfg.AptDefaultsOff = cfg.AptDefaultsOff || (f.Path == "/etc/apt/sources.list.d/iglu.sources" && !public)
 		}
 	}
 	if s.Internal.IsValid() {

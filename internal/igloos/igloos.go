@@ -17,11 +17,13 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -60,8 +62,14 @@ type Service struct {
 	Settings interface {
 		Decode(key string, into any) error
 	}
+	// Entitlements, if set, gives owners' entitlements for the agent
+	// configuration; unset, their defaults apply.
+	Entitlements Entitlements
 	// Repos, if set, says which repositories an owner may clone and how.
 	Repos RepoSource
+	// Secrets, if set, reads the catalogue secrets igloos get (spec §12.10);
+	// unset, igloos get none.
+	Secrets *secrets.Delivery
 	// Notices, if set, tells owners about igloos that are ready or broke,
 	// and clones that failed.
 	Notices interface {
@@ -70,6 +78,10 @@ type Service struct {
 	// agentWait is how long Iglu waits for an agent that has just started to
 	// answer, asking every retry.
 	agentWait, retry time.Duration
+	// graphs keeps containers' statistics for a minute, disk the work
+	// folders' usage for ten (spec §19.3).
+	graphs expiring[graphKey, []proxmox.RRDPoint]
+	disk   expiring[pgtype.UUID, agentapi.DiskUsage]
 	// actions counts igloo actions still working in the background.
 	actions sync.WaitGroup
 }
@@ -178,7 +190,7 @@ func (s *Service) Recover(ctx context.Context) (Report, error) {
 		return r, err
 	}
 	for _, g := range r.Orphans {
-		slog.Warn("a container tagged iglu belongs to no igloo; Iglu leaves it alone", "vmid", g.VMID, "node", g.Node, "name", g.Name)
+		slog.Warn("a container tagged iglu belongs to no igloo; Iglu leaves it alone", "event", "igloo.orphan_container", "vmid", g.VMID, "node", g.Node, "name", g.Name)
 	}
 
 	live, err := q.IgloosWithContainers(ctx)
