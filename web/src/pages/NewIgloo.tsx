@@ -6,6 +6,7 @@ import { RequestAccess } from './Access'
 import { busy, statusLabel, type Igloo } from './iglooView'
 import { changedSettings, choiceWord, progress, sections, suggestName, summary, type Drawn } from './newIglooView'
 import './new-igloo.css'
+import { severityText } from './templateView'
 
 type Choices = components['schemas']['IglooChoices']
 type Repo = components['schemas']['Repo']
@@ -330,8 +331,12 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
                             <StatusBadge tone="neutral">{t.version}</StatusBadge>
                             {t.status !== 'current' && <StatusBadge tone={t.status === 'blocked' ? 'danger' : 'info'}>{choiceWord(t.status)}</StatusBadge>}
                           </span>
+                          {t.for_analysts && <span className="new-igloo__tag">Recommended for analysts</span>}
                           <span className="new-igloo__template-text">
                             {off ? (t.allowed ? 'Blocked: igloos cannot be made from it.' : 'Not one you may use.') : t.description}
+                          </span>
+                          <span className="new-igloo__template-text" data-tour="new-igloo-template-scan">
+                            {t.vulnerabilities ? `Vulnerabilities: ${severityText(t.vulnerabilities)}` : 'Not scanned yet'}
                           </span>
                         </label>
                       )
