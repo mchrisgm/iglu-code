@@ -111,6 +111,42 @@ var (
 // nfsOptions is §8.1's allowlist.
 var nfsOptions = []string{"ro", "rw", "nosuid", "nodev", "noexec", "sec=sys", "sec=krb5"}
 
+// prefixPath is a path inside a container or bucket.
+var prefixPath = regexp.MustCompile(`^[A-Za-z0-9_.=/-]*$`)
+
+// keep returns only typ's own settings from a checked c, so a field another
+// type uses never reaches an igloo's files.
+func keep(typ string, c Config) Config {
+	switch typ {
+	case "smb":
+		return Config{UNC: c.UNC, Domain: c.Domain, MinDialect: c.MinDialect, Seal: c.Seal, DFS: c.DFS, SubpathsAllowed: c.SubpathsAllowed}
+	case "nfs":
+		return Config{Server: c.Server, Export: c.Export, NFSVersion: c.NFSVersion, Options: c.Options, SubpathsAllowed: c.SubpathsAllowed}
+	case "mssql":
+		return Config{Host: c.Host, Port: c.Port, Database: c.Database, CABundle: c.CABundle, Encrypt: c.Encrypt,
+			TrustServerCert: c.TrustServerCert, ReadOnlyIntent: c.ReadOnlyIntent, AzureSQL: c.AzureSQL}
+	case "postgres":
+		return Config{Host: c.Host, Port: c.Port, Database: c.Database, CABundle: c.CABundle, SSLMode: c.SSLMode, TargetSessionAttrs: c.TargetSessionAttrs}
+	case "mysql":
+		return Config{Host: c.Host, Port: c.Port, Database: c.Database, CABundle: c.CABundle, TLSMode: c.TLSMode}
+	case "oracle":
+		return Config{Host: c.Host, Port: c.Port, CABundle: c.CABundle, ServiceName: c.ServiceName}
+	case "odbc_generic":
+		return Config{Host: c.Host, Port: c.Port, Driver: c.Driver, DSN: c.DSN}
+	case "snowflake":
+		return Config{Account: c.Account, Warehouse: c.Warehouse, Database: c.Database, Schema: c.Schema}
+	case "databricks":
+		return Config{Host: c.Host, HTTPPath: c.HTTPPath, Catalog: c.Catalog, Schema: c.Schema}
+	case "azure_blob", "adls":
+		return Config{Account: c.Account, Container: c.Container, Prefix: c.Prefix}
+	case "s3":
+		return Config{Endpoint: c.Endpoint, Bucket: c.Bucket, Region: c.Region, Prefix: c.Prefix, RoleARN: c.RoleARN}
+	case "http_api":
+		return Config{BaseURLs: c.BaseURLs, AuthStyle: c.AuthStyle, Header: c.Header}
+	}
+	return Config{}
+}
+
 // defaultPorts fill in a port left out.
 var defaultPorts = map[string]int{"mssql": 1433, "postgres": 5432, "mysql": 3306, "oracle": 1521}
 
@@ -129,6 +165,21 @@ func check(typ string, c *Config) ([]Target, *Problem) {
 	host := func() *Problem {
 		if !validHost(c.Host) {
 			return invalid("config.host", "Use a host name or an IP address.")
+		}
+		return nil
+	}
+	// names are optional plain names, such as a schema or a region.
+	names := func(fields map[string]string) *Problem {
+		for field, v := range fields {
+			if v != "" && !plainName.MatchString(v) {
+				return invalid("config."+field, "Use letters, digits, dots, dashes and underscores.")
+			}
+		}
+		return nil
+	}
+	prefix := func() *Problem {
+		if len(c.Prefix) > 512 || !prefixPath.MatchString(c.Prefix) || slices.Contains(strings.Split(c.Prefix, "/"), "..") {
+			return invalid("config.prefix", "Use a path inside the container, such as curated/2026.")
 		}
 		return nil
 	}
@@ -250,6 +301,9 @@ func check(typ string, c *Config) ([]Target, *Problem) {
 		if c.Warehouse != "" && !plainName.MatchString(c.Warehouse) {
 			return bad("warehouse", "Name the warehouse.")
 		}
+		if p := names(map[string]string{"database": c.Database, "schema": c.Schema}); p != nil {
+			return nil, p
+		}
 		return []Target{{Host: strings.ToLower(c.Account) + ".snowflakecomputing.com", Port: 443, Proxied: true}}, nil
 	case "databricks":
 		if p := host(); p != nil {
@@ -258,6 +312,9 @@ func check(typ string, c *Config) ([]Target, *Problem) {
 		if !strings.HasPrefix(c.HTTPPath, "/") || strings.ContainsAny(c.HTTPPath, " ?#\n") {
 			return bad("http_path", "Use the SQL warehouse's HTTP path, such as /sql/1.0/warehouses/abc.")
 		}
+		if p := names(map[string]string{"catalog": c.Catalog, "schema": c.Schema}); p != nil {
+			return nil, p
+		}
 		return []Target{{Host: c.Host, Port: 443, Proxied: true}}, nil
 	case "azure_blob", "adls":
 		if !account.MatchString(c.Account) {
@@ -265,6 +322,9 @@ func check(typ string, c *Config) ([]Target, *Problem) {
 		}
 		if !plainName.MatchString(c.Container) {
 			return bad("container", "Name the container.")
+		}
+		if p := prefix(); p != nil {
+			return nil, p
 		}
 		suffix := ".blob.core.windows.net"
 		if typ == "adls" {
@@ -278,6 +338,12 @@ func check(typ string, c *Config) ([]Target, *Problem) {
 		}
 		if !plainName.MatchString(c.Bucket) {
 			return bad("bucket", "Name the bucket.")
+		}
+		if p := names(map[string]string{"region": c.Region}); p != nil {
+			return nil, p
+		}
+		if p := prefix(); p != nil {
+			return nil, p
 		}
 		if c.RoleARN != "" && !strings.HasPrefix(c.RoleARN, "arn:") {
 			return bad("role_arn", "Use the role's ARN, such as arn:aws:iam::123456789012:role/research-read.")

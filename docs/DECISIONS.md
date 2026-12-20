@@ -5594,3 +5594,14 @@ reporting and activity; 6j the admin pages.
   and never carry `UID`, `PWD`, `User` or `Password`.
 - **6a, owners** are active Iglu users, at least one, because they approve requests.
   A merge of two accounts replaces the merged one in every source's owners.
+- **6b, the API's JSON is the catalogue's.** `datasources.Source` and `Draft` carry
+  the API's field names, so the handlers convert by JSON and the history's versions
+  are the API's view. `keep` stores only the type's own `config` fields, so a field
+  of another type never reaches an igloo's files; free-text names (schema, catalog,
+  region, prefix) are checked like the others.
+- **6b, versions by slug.** A source's history is kept under its slug, the name its
+  paths use; a governed create names the answer's field that holds it (`key`), as
+  the other kinds use `id`.
+- **6b, disabling is a change** of `enabled`, under approval like any other, so no
+  separate route. Test connection and Who has access move to 6d (they need the
+  data broker's probes and the grants), and the YAML export of a source to 6j.

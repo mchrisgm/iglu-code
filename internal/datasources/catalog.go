@@ -33,45 +33,52 @@ type SecretRefs struct {
 	ReadWrite string `json:"read_write,omitempty"`
 }
 
-// Source is one catalogue entry.
+// Source is one catalogue entry. Its JSON is the API's (spec §8.1).
 type Source struct {
-	ID, Slug, Name, Description string
-	Type, Environment           string
-	Classification              string
-	Owners                      []string // user ids
-	Steward                     string   // group id, or empty
-	Config                      Config
-	Targets                     []Target
-	AuthModes                   []string
-	Secrets                     SecretRefs
-	Discoverable                bool
-	BarrierSide                 string
-	Tags                        []string
-	DocsURL                     string
-	ReviewDue                   *time.Time
-	OwnerCanGrant               bool
-	Enabled                     bool
-	Version                     int
-	UpdatedAt                   time.Time
+	ID             string     `json:"id"`
+	Slug           string     `json:"slug"`
+	Name           string     `json:"name"`
+	Description    string     `json:"description"`
+	Type           string     `json:"type"`
+	Environment    string     `json:"environment"`
+	Classification string     `json:"classification"`
+	Owners         []string   `json:"owners"`            // user ids
+	Steward        string     `json:"steward,omitempty"` // group id
+	Config         Config     `json:"config"`
+	Targets        []Target   `json:"targets"`
+	AuthModes      []string   `json:"auth_modes"`
+	Secrets        SecretRefs `json:"secrets"`
+	Discoverable   bool       `json:"discoverable"`
+	BarrierSide    string     `json:"barrier_side"`
+	Tags           []string   `json:"tags"`
+	DocsURL        string     `json:"docs_url"`
+	ReviewDue      *time.Time `json:"review_due,omitempty"`
+	OwnerCanGrant  bool       `json:"owner_can_grant"`
+	Enabled        bool       `json:"enabled"`
+	Version        int        `json:"version"`
+	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
-// Draft is a source as someone wants it to be. Discoverable nil means the
-// default: discoverable unless restricted (§8.1).
+// Draft is a source as someone wants it to be, in the API's JSON.
+// Discoverable nil means the default: discoverable unless restricted (§8.1).
 type Draft struct {
-	Name, Description, Type     string
-	Environment, Classification string
-	Owners                      []string
-	Steward                     string
-	Config                      Config
-	AuthModes                   []string
-	Secrets                     SecretRefs
-	Discoverable                *bool
-	BarrierSide                 string
-	Tags                        []string
-	DocsURL                     string
-	ReviewDue                   *time.Time
-	OwnerCanGrant               bool
-	Enabled                     bool
+	Name           string     `json:"name"`
+	Description    string     `json:"description"`
+	Type           string     `json:"type"`
+	Environment    string     `json:"environment"`
+	Classification string     `json:"classification"`
+	Owners         []string   `json:"owners"`
+	Steward        string     `json:"steward"`
+	Config         Config     `json:"config"`
+	AuthModes      []string   `json:"auth_modes"`
+	Secrets        SecretRefs `json:"secrets"`
+	Discoverable   *bool      `json:"discoverable"`
+	BarrierSide    string     `json:"barrier_side"`
+	Tags           []string   `json:"tags"`
+	DocsURL        string     `json:"docs_url"`
+	ReviewDue      *time.Time `json:"review_due"`
+	OwnerCanGrant  bool       `json:"owner_can_grant"`
+	Enabled        bool       `json:"enabled"`
 }
 
 // Problem is a refusal the caller can show, with the field it is about.
@@ -237,7 +244,7 @@ func (c *Catalog) check(ctx context.Context, d Draft) (store.InsertDataSourcePar
 	if out := Outside(targets, c.Allowed()); len(out) > 0 {
 		return p, invalid("config", fmt.Sprintf("%s is outside the networks data sources may be in. Ask a platform admin to check the data networks setting.", strings.Join(out, ", ")))
 	}
-	if p.ConfigJson, err = json.Marshal(cfg); err != nil {
+	if p.ConfigJson, err = json.Marshal(keep(p.Type, cfg)); err != nil {
 		return p, err
 	}
 	for _, m := range d.AuthModes {
@@ -254,7 +261,7 @@ func (c *Catalog) check(ctx context.Context, d Draft) (store.InsertDataSourcePar
 	// A service account needs its secret, except an NFS export, which the
 	// host mounts without credentials (§8.5).
 	refs := SecretRefs{Read: strings.TrimSpace(d.Secrets.Read), ReadWrite: strings.TrimSpace(d.Secrets.ReadWrite)}
-	needsSecret := slices.Contains(p.AuthModesAllowed, "service") && p.Type != "nfs" && !(p.Type == "s3" && cfg.RoleARN != "")
+	needsSecret := slices.Contains(p.AuthModesAllowed, "service") && p.Type != "nfs" && (p.Type != "s3" || cfg.RoleARN == "")
 	switch {
 	case refs.Read != "" && !secretName.MatchString(refs.Read), refs.ReadWrite != "" && !secretName.MatchString(refs.ReadWrite):
 		return p, invalid("secrets", "Give Key Vault secret names: letters, digits and dashes.")
@@ -312,7 +319,7 @@ func sourceOf(r store.DataSource) (Source, error) {
 	s := Source{ID: r.ID.String(), Slug: r.Slug, Name: r.Name, Description: r.Description, Type: r.Type, Environment: r.Environment,
 		Classification: r.Classification, AuthModes: r.AuthModesAllowed, Discoverable: r.Discoverable, BarrierSide: r.BarrierSide,
 		Tags: r.Tags, DocsURL: r.DocsUrl, OwnerCanGrant: r.OwnerCanGrantDirectly, Enabled: r.Enabled, Version: int(r.Version),
-		UpdatedAt: r.UpdatedAt.Time}
+		UpdatedAt: r.UpdatedAt.Time, Owners: []string{}}
 	for _, o := range r.OwnerUserIds {
 		s.Owners = append(s.Owners, o.String())
 	}
@@ -327,5 +334,8 @@ func sourceOf(r store.DataSource) (Source, error) {
 		return s, fmt.Errorf("datasources: %s: %w", r.Slug, err)
 	}
 	s.Targets, _ = check(s.Type, &s.Config)
+	if s.Targets == nil {
+		s.Targets = []Target{}
+	}
 	return s, nil
 }

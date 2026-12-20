@@ -46,6 +46,7 @@ var versionedKinds = map[string]versionedKind{
 	"group":            {path: under("/api/admin/groups/"), method: http.MethodPatch, body: rollbackAs[ChangeGroupJSONRequestBody]("parents", "owners")},
 	"override":         {path: under("/api/admin/overrides/"), method: http.MethodPut, body: rollbackAs[PutOverrideJSONRequestBody]()},
 	"secret":           {path: under("/api/admin/secrets/"), method: http.MethodPut, body: rollbackAs[ChangeCatalogSecretJSONRequestBody]()},
+	"data_source":      {path: under("/api/admin/data-sources/"), method: http.MethodPut, body: rollbackAs[ChangeDataSourceJSONRequestBody]()},
 	// A setting's history is its value and ceiling (spec §5.7), kept per key
 	// from every settings change (D-210).
 	"setting": {path: func(string) string { return "/api/admin/settings" }, method: http.MethodPatch, body: settingRollback,

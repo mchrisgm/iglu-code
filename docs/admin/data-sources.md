@@ -1,0 +1,58 @@
+# Data sources
+
+IT keeps a catalogue of the firm's data sources: file shares, databases, warehouses,
+storage and APIs (spec §8.1). Policies say who may use which, and Iglu connects
+igloos to them. This page grows as that work lands; today it covers the catalogue.
+
+## The catalogue
+
+Manage sources with `/api/admin/data-sources` and `catalog.data.manage`; anyone with
+`policies.read` can read them, so policy editors can name them in rules. Every
+create, change and delete needs a recent sign-in, goes through
+[change approval](change-approval.md) and keeps a version in the object's history
+(`/api/admin/history/data_source/{slug}`). Changes are audited as
+`data_source.create`, `.change` and `.delete`. To disable a source, change it with
+`enabled: false`.
+
+| Field | What it is |
+|---|---|
+| `slug` | The name rules and igloos use, such as `trades-uat`: 2 to 48 lower-case letters, digits and dashes, fixed once made. |
+| `name` | 1 to 100 characters, unique whatever the case. |
+| `type` | `smb`, `nfs`, `mssql`, `postgres`, `mysql`, `oracle`, `odbc_generic`, `snowflake`, `databricks`, `azure_blob`, `adls`, `s3` or `http_api`. Fixed once made. |
+| `environment` | `dev`, `test`, `uat` or `prod`. |
+| `classification` | `public`, `internal`, `confidential` or `restricted`. |
+| `owners` | At least one active person; owners approve access requests. |
+| `steward` | Optionally, a group. |
+| `config` | The type's own settings, below. Fields of other types are dropped. |
+| `auth_modes` | How connections authenticate: `service`, `user_password`, `entra_token` or `anonymous`, as the type allows. |
+| `secrets` | With `service`: the Key Vault secret names for read and, optionally, read-write. Iglu never stores the credentials. |
+| `discoverable` | Whether everyone sees it listed. Defaults to no for restricted sources and yes for the rest. |
+| `barrier_side`, `tags`, `docs_url`, `review_due` | For information barriers, search, documentation and review reminders. |
+| `owner_can_grant` | Owners may grant access directly, without a policy change. |
+| `enabled` | Off stops new connections. |
+
+### Settings by type
+
+| Type | Settings (defaults in brackets) |
+|---|---|
+| `smb` | `unc` (`\\server\share\folder`), `domain`, `min_dialect` (3.1.1; 3.0 at the lowest), `seal`, `dfs`, `subpaths_allowed` |
+| `nfs` | `server`, `export`, `nfs_version` (4.2, or 4.1), `options` (`ro`, `nosuid`, `nodev`, `noexec`, …), `subpaths_allowed` |
+| `mssql` | `host`, `port` (1433), `database`, `encrypt` (Strict, or Mandatory), `trust_server_certificate`, `read_only_intent`, `azure_sql`, `ca_bundle` |
+| `postgres` | `host`, `port` (5432), `database`, `sslmode` (verify-full), `target_session_attrs`, `ca_bundle` |
+| `mysql` | `host`, `port` (3306), `database`, `tls_mode` (VERIFY_IDENTITY), `ca_bundle` |
+| `oracle` | `host`, `port` (1521), `service_name`, `ca_bundle` |
+| `odbc_generic` | `host`, `port`, `driver`, `dsn` (no credentials in it) |
+| `snowflake` | `account`, `warehouse`, `database`, `schema` |
+| `databricks` | `host`, `http_path`, `catalog`, `schema` |
+| `azure_blob`, `adls` | `account`, `container`, `prefix` |
+| `s3` | `endpoint` (https), `bucket`, `region`, `prefix`, `role_arn` |
+| `http_api` | `base_urls` (https), `auth_style` (bearer, header or none), `header` |
+
+### The data networks
+
+The global setting `data.allowed_cidrs` (environment `DATA_ALLOWED_CIDRS`) lists the
+networks a source given by IP address may be in. It is empty by default, which
+allows no address, so name the data networks before adding the first source. Host
+names are checked when igloos connect. Sources reached over HTTPS through the
+egress proxy (Snowflake, Databricks, Azure storage, HTTP APIs) are not firewall
+rules, so the setting does not apply to them.

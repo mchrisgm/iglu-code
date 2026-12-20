@@ -35,9 +35,11 @@ func TestEachTypeIsCheckedAndSaysWhereItConnects(t *testing.T) {
 	smb := Config{UNC: `\\f\s`}
 	pg := Config{Host: "h", Database: "d"}
 	ms := Config{Host: "h", Database: "d"}
-	check("smb", &smb)
-	check("postgres", &pg)
-	check("mssql", &ms)
+	for typ, c := range map[string]*Config{"smb": &smb, "postgres": &pg, "mssql": &ms} {
+		if _, p := check(typ, c); p != nil {
+			t.Fatalf("%s: %v", typ, p)
+		}
+	}
 	if smb.MinDialect != "3.1.1" || pg.SSLMode != "verify-full" || ms.Encrypt != "Strict" {
 		t.Errorf("defaults: smb %q, postgres %q, mssql %q", smb.MinDialect, pg.SSLMode, ms.Encrypt)
 	}
@@ -78,5 +80,26 @@ func TestDirectTargetsMustBeInsideTheDataNetworks(t *testing.T) {
 	}
 	if got := Outside(targets[:1], nil); len(got) != 1 {
 		t.Errorf("no networks should allow nothing: %v", got)
+	}
+}
+
+func TestOnlyTheTypesOwnSettingsAreKept(t *testing.T) {
+	c := Config{Host: "trades.db.firm.example", Database: "trades", UNC: `\\x\y`, NFSVersion: "4.2", Bucket: "b", DSN: map[string]string{"A": "b"}}
+	if _, p := check("postgres", &c); p != nil {
+		t.Fatal(p)
+	}
+	want := Config{Host: "trades.db.firm.example", Port: 5432, Database: "trades", SSLMode: "verify-full"}
+	if got := keep("postgres", c); got.UNC != "" || got.NFSVersion != "" || got.Bucket != "" || got.DSN != nil || got.Host != want.Host || got.Port != 5432 || got.SSLMode != want.SSLMode {
+		t.Errorf("kept %+v", got)
+	}
+	for typ, c := range map[string]Config{
+		"snowflake":  {Account: "firm-prod", Schema: "a;b"},
+		"databricks": {Host: "adb.example", HTTPPath: "/sql/1.0/warehouses/x", Catalog: "c d"},
+		"adls":       {Account: "firmlake", Container: "curated", Prefix: "../up"},
+		"s3":         {Endpoint: "https://minio.firm.example", Bucket: "r", Region: "eu west"},
+	} {
+		if _, p := check(typ, &c); p == nil {
+			t.Errorf("%s: %+v accepted", typ, c)
+		}
 	}
 }

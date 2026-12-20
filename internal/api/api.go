@@ -18,6 +18,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/configio"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
@@ -78,6 +79,8 @@ type Config struct {
 	EgressSets *egress.Sets
 	// Registries reads and changes the package registry catalogue (§9.1).
 	Registries *packages.Registries
+	// DataSources is the data source catalogue (spec §8.1).
+	DataSources *datasources.Catalog
 	// CABundles reads and changes the CA bundle catalogue (§9.1).
 	CABundles *packages.CABundles
 	// SecretsCatalog reads and changes the secrets catalogue (§12.10).
@@ -155,6 +158,7 @@ type Server struct {
 	policies       *policies.Service
 	egressSets     *egress.Sets
 	registries     *packages.Registries
+	dataSources    *datasources.Catalog
 	caBundles      *packages.CABundles
 	secretsCatalog *secrets.Catalog
 	personal       *secrets.Personal
@@ -210,6 +214,7 @@ func New(cfg Config) *Server {
 		policies:       cfg.Policies,
 		egressSets:     cfg.EgressSets,
 		registries:     cfg.Registries,
+		dataSources:    cfg.DataSources,
 		caBundles:      cfg.CABundles,
 		secretsCatalog: cfg.SecretsCatalog,
 		personal:       cfg.PersonalSecrets,

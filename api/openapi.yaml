@@ -4409,6 +4409,177 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/data-sources:
+    get:
+      operationId: listDataSources
+      summary: List data sources.
+      description: |
+        Needs `policies.read` for any part of the organisation, so policy
+        editors can name sources in data access rules (spec §8.3); a source
+        holds addresses and Key Vault secret names, never a secret. By name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The sources.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sources]
+                properties:
+                  sources:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DataSource"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createDataSource
+      summary: Add a data source to the catalogue.
+      description: |
+        Needs `catalog.data.manage` and a sign-in from the last few minutes;
+        goes through change approval (spec §8.1, §13.1). 422 `invalid` names
+        the field in `details.field`, including a direct address outside
+        `data.allowed_cidrs`; 409 `slug_taken` or `name_taken`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/DataSourceDraft"
+                - type: object
+                  required: [slug]
+                  properties:
+                    slug:
+                      type: string
+                      description: 2 to 48 lower-case letters, digits and dashes; rules and igloos name the source by it.
+      responses:
+        "201":
+          description: The source.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataSource"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/data-sources/{source}:
+    get:
+      operationId: getDataSource
+      summary: One data source.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: source
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The source.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataSource"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: changeDataSource
+      summary: Replace a data source.
+      description: |
+        Needs `catalog.data.manage` and a sign-in from the last few minutes;
+        goes through change approval and is versioned (spec §8.1, §13.2).
+        Disabling is `enabled: false`. The type cannot change (422 `invalid`,
+        field `type`); 409 `stale` when the source changed since `version`
+        was read.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: source
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/DataSourceDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The source's version when it was read.
+      responses:
+        "200":
+          description: The source after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataSource"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteDataSource
+      summary: Delete a data source.
+      description: |
+        Needs `catalog.data.manage` and a sign-in from the last few minutes;
+        goes through change approval.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: source
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/egress-sets:
     get:
       operationId: listEgressSets
@@ -6483,7 +6654,7 @@ components:
       required: true
       schema:
         type: string
-        enum: [policy, egress_set, package_registry, ca_bundle, package_profile, role, group, override, secret, setting]
+        enum: [policy, egress_set, package_registry, ca_bundle, package_profile, role, group, override, secret, data_source, setting]
     VersionedObject:
       name: object
       in: path
@@ -9525,6 +9696,133 @@ components:
     PackageRegistryAuth:
       type: string
       enum: [none, basic, bearer, netrc]
+    DataSourceType:
+      type: string
+      enum: [smb, nfs, mssql, postgres, mysql, oracle, odbc_generic, snowflake, databricks, azure_blob, adls, s3, http_api]
+    DataAuthMode:
+      type: string
+      description: How a source's connections authenticate (spec §8.2). Kerberos is not offered.
+      enum: [service, user_password, entra_token, anonymous]
+    DataSourceConfig:
+      type: object
+      description: |
+        The type's own settings (spec §8.1); only the type's fields are kept,
+        and defaults are filled in (SMB 3.1.1, NFS 4.2, `verify-full`,
+        `Strict`, `VERIFY_IDENTITY`, the usual ports).
+      properties:
+        unc: {type: string, description: "smb: \\\\server\\share"}
+        domain: {type: string}
+        min_dialect: {type: string, enum: ["3.0", "3.02", "3.1.1"]}
+        seal: {type: boolean}
+        dfs: {type: boolean}
+        subpaths_allowed: {type: array, items: {type: string}, description: smb and nfs}
+        server: {type: string, description: nfs}
+        export: {type: string}
+        nfs_version: {type: string, enum: ["4.1", "4.2"]}
+        options: {type: array, items: {type: string}}
+        host: {type: string, description: databases}
+        port: {type: integer}
+        database: {type: string}
+        encrypt: {type: string, enum: [Strict, Mandatory], description: mssql}
+        trust_server_certificate: {type: boolean}
+        read_only_intent: {type: boolean}
+        azure_sql: {type: boolean}
+        ca_bundle: {type: string, description: The id of a CA bundle (spec §9.1).}
+        sslmode: {type: string, description: postgres}
+        target_session_attrs: {type: string}
+        tls_mode: {type: string, description: mysql}
+        service_name: {type: string, description: oracle}
+        driver: {type: string, description: odbc_generic}
+        dsn: {type: object, additionalProperties: {type: string}}
+        account: {type: string}
+        warehouse: {type: string}
+        catalog: {type: string}
+        schema: {type: string}
+        http_path: {type: string}
+        container: {type: string}
+        prefix: {type: string}
+        endpoint: {type: string}
+        bucket: {type: string}
+        region: {type: string}
+        role_arn: {type: string}
+        base_urls: {type: array, items: {type: string}, description: http_api}
+        auth_style: {type: string, enum: [bearer, header, none]}
+        header: {type: string}
+    DataSourceTarget:
+      type: object
+      description: One place the source's connections go.
+      required: [host, port, proxied]
+      properties:
+        host: {type: string}
+        port: {type: integer}
+        proxied:
+          type: boolean
+          description: HTTPS through the egress proxy rather than a firewall rule.
+    DataSourceSecrets:
+      type: object
+      description: Key Vault secret names of the service account (spec §8.2), never the secrets.
+      properties:
+        read: {type: string}
+        read_write: {type: string}
+    DataSourceDraft:
+      type: object
+      required: [name, type, environment, classification, owners, config, auth_modes]
+      properties:
+        name: {type: string, description: "1 to 100 characters, unique whatever the case."}
+        description: {type: string, maxLength: 2000}
+        type: {$ref: "#/components/schemas/DataSourceType"}
+        environment: {type: string, enum: [dev, test, uat, prod]}
+        classification: {type: string, enum: [public, internal, confidential, restricted]}
+        owners:
+          type: array
+          minItems: 1
+          description: Active people's ids; they approve requests and review access.
+          items: {type: string, format: uuid}
+        steward: {type: string, format: uuid, description: A group's id.}
+        config: {$ref: "#/components/schemas/DataSourceConfig"}
+        auth_modes:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/DataAuthMode"}
+        secrets: {$ref: "#/components/schemas/DataSourceSecrets"}
+        discoverable:
+          type: boolean
+          description: Listed to everyone; defaults to false for restricted sources and true otherwise.
+        barrier_side: {type: string, maxLength: 100}
+        tags: {type: array, items: {type: string}}
+        docs_url: {type: string}
+        review_due: {type: string, format: date-time}
+        owner_can_grant:
+          type: boolean
+          description: Owners may grant access directly, without a policy change.
+        enabled: {type: boolean, default: true}
+    DataSource:
+      type: object
+      description: A catalogue entry (spec §8.1).
+      required: [id, slug, name, description, type, environment, classification, owners, config, targets, auth_modes, secrets, discoverable, barrier_side, tags, docs_url, owner_can_grant, enabled, version, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        slug: {type: string}
+        name: {type: string}
+        description: {type: string}
+        type: {$ref: "#/components/schemas/DataSourceType"}
+        environment: {type: string}
+        classification: {type: string}
+        owners: {type: array, items: {type: string, format: uuid}}
+        steward: {type: string, format: uuid}
+        config: {$ref: "#/components/schemas/DataSourceConfig"}
+        targets: {type: array, items: {$ref: "#/components/schemas/DataSourceTarget"}}
+        auth_modes: {type: array, items: {$ref: "#/components/schemas/DataAuthMode"}}
+        secrets: {$ref: "#/components/schemas/DataSourceSecrets"}
+        discoverable: {type: boolean}
+        barrier_side: {type: string}
+        tags: {type: array, items: {type: string}}
+        docs_url: {type: string}
+        review_due: {type: string, format: date-time}
+        owner_can_grant: {type: boolean}
+        enabled: {type: boolean}
+        version: {type: integer}
+        updated_at: {type: string, format: date-time}
     EgressSet:
       type: object
       description: A named list of destinations policies give igloos in allowlist mode (spec §7.6).

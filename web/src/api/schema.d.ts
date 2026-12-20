@@ -2577,6 +2577,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/data-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List data sources.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can name sources in data access rules (spec §8.3); a source
+         *     holds addresses and Key Vault secret names, never a secret. By name.
+         */
+        get: operations["listDataSources"];
+        put?: never;
+        /**
+         * Add a data source to the catalogue.
+         * @description Needs `catalog.data.manage` and a sign-in from the last few minutes;
+         *     goes through change approval (spec §8.1, §13.1). 422 `invalid` names
+         *     the field in `details.field`, including a direct address outside
+         *     `data.allowed_cidrs`; 409 `slug_taken` or `name_taken`.
+         */
+        post: operations["createDataSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/data-sources/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One data source.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getDataSource"];
+        /**
+         * Replace a data source.
+         * @description Needs `catalog.data.manage` and a sign-in from the last few minutes;
+         *     goes through change approval and is versioned (spec §8.1, §13.2).
+         *     Disabling is `enabled: false`. The type cannot change (422 `invalid`,
+         *     field `type`); 409 `stale` when the source changed since `version`
+         *     was read.
+         */
+        put: operations["changeDataSource"];
+        post?: never;
+        /**
+         * Delete a data source.
+         * @description Needs `catalog.data.manage` and a sign-in from the last few minutes;
+         *     goes through change approval.
+         */
+        delete: operations["deleteDataSource"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/egress-sets": {
         parameters: {
             query?: never;
@@ -5547,6 +5609,149 @@ export interface components {
         PackageEcosystem: "pip" | "npm" | "apt" | "conda" | "maven" | "gradle" | "nuget" | "go" | "cargo" | "cran" | "openvsx";
         /** @enum {string} */
         PackageRegistryAuth: "none" | "basic" | "bearer" | "netrc";
+        /** @enum {string} */
+        DataSourceType: "smb" | "nfs" | "mssql" | "postgres" | "mysql" | "oracle" | "odbc_generic" | "snowflake" | "databricks" | "azure_blob" | "adls" | "s3" | "http_api";
+        /**
+         * @description How a source's connections authenticate (spec §8.2). Kerberos is not offered.
+         * @enum {string}
+         */
+        DataAuthMode: "service" | "user_password" | "entra_token" | "anonymous";
+        /**
+         * @description The type's own settings (spec §8.1); only the type's fields are kept,
+         *     and defaults are filled in (SMB 3.1.1, NFS 4.2, `verify-full`,
+         *     `Strict`, `VERIFY_IDENTITY`, the usual ports).
+         */
+        DataSourceConfig: {
+            /** @description smb: \\server\share */
+            unc?: string;
+            domain?: string;
+            /** @enum {string} */
+            min_dialect?: "3.0" | "3.02" | "3.1.1";
+            seal?: boolean;
+            dfs?: boolean;
+            /** @description smb and nfs */
+            subpaths_allowed?: string[];
+            /** @description nfs */
+            server?: string;
+            export?: string;
+            /** @enum {string} */
+            nfs_version?: "4.1" | "4.2";
+            options?: string[];
+            /** @description databases */
+            host?: string;
+            port?: number;
+            database?: string;
+            /**
+             * @description mssql
+             * @enum {string}
+             */
+            encrypt?: "Strict" | "Mandatory";
+            trust_server_certificate?: boolean;
+            read_only_intent?: boolean;
+            azure_sql?: boolean;
+            /** @description The id of a CA bundle (spec §9.1). */
+            ca_bundle?: string;
+            /** @description postgres */
+            sslmode?: string;
+            target_session_attrs?: string;
+            /** @description mysql */
+            tls_mode?: string;
+            /** @description oracle */
+            service_name?: string;
+            /** @description odbc_generic */
+            driver?: string;
+            dsn?: {
+                [key: string]: string;
+            };
+            account?: string;
+            warehouse?: string;
+            catalog?: string;
+            schema?: string;
+            http_path?: string;
+            container?: string;
+            prefix?: string;
+            endpoint?: string;
+            bucket?: string;
+            region?: string;
+            role_arn?: string;
+            /** @description http_api */
+            base_urls?: string[];
+            /** @enum {string} */
+            auth_style?: "bearer" | "header" | "none";
+            header?: string;
+        };
+        /** @description One place the source's connections go. */
+        DataSourceTarget: {
+            host: string;
+            port: number;
+            /** @description HTTPS through the egress proxy rather than a firewall rule. */
+            proxied: boolean;
+        };
+        /** @description Key Vault secret names of the service account (spec §8.2), never the secrets. */
+        DataSourceSecrets: {
+            read?: string;
+            read_write?: string;
+        };
+        DataSourceDraft: {
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            description?: string;
+            type: components["schemas"]["DataSourceType"];
+            /** @enum {string} */
+            environment: "dev" | "test" | "uat" | "prod";
+            /** @enum {string} */
+            classification: "public" | "internal" | "confidential" | "restricted";
+            /** @description Active people's ids; they approve requests and review access. */
+            owners: string[];
+            /**
+             * Format: uuid
+             * @description A group's id.
+             */
+            steward?: string;
+            config: components["schemas"]["DataSourceConfig"];
+            auth_modes: components["schemas"]["DataAuthMode"][];
+            secrets?: components["schemas"]["DataSourceSecrets"];
+            /** @description Listed to everyone; defaults to false for restricted sources and true otherwise. */
+            discoverable?: boolean;
+            barrier_side?: string;
+            tags?: string[];
+            docs_url?: string;
+            /** Format: date-time */
+            review_due?: string;
+            /** @description Owners may grant access directly, without a policy change. */
+            owner_can_grant?: boolean;
+            /** @default true */
+            enabled: boolean;
+        };
+        /** @description A catalogue entry (spec §8.1). */
+        DataSource: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            description: string;
+            type: components["schemas"]["DataSourceType"];
+            environment: string;
+            classification: string;
+            owners: string[];
+            /** Format: uuid */
+            steward?: string;
+            config: components["schemas"]["DataSourceConfig"];
+            targets: components["schemas"]["DataSourceTarget"][];
+            auth_modes: components["schemas"]["DataAuthMode"][];
+            secrets: components["schemas"]["DataSourceSecrets"];
+            discoverable: boolean;
+            barrier_side: string;
+            tags: string[];
+            docs_url: string;
+            /** Format: date-time */
+            review_due?: string;
+            owner_can_grant: boolean;
+            enabled: boolean;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
         /** @description A named list of destinations policies give igloos in allowlist mode (spec §7.6). */
         EgressSet: {
             id: string;
@@ -5721,7 +5926,7 @@ export interface components {
          *     organisation may (403 `forbidden`), and only with a reason.
          */
         ChangeEmergency: boolean;
-        VersionedKind: "policy" | "egress_set" | "package_registry" | "ca_bundle" | "package_profile" | "role" | "group" | "override" | "secret" | "setting";
+        VersionedKind: "policy" | "egress_set" | "package_registry" | "ca_bundle" | "package_profile" | "role" | "group" | "override" | "secret" | "data_source" | "setting";
         /** @description The object's id (for an override, the person's; for a setting, its key). */
         VersionedObject: string;
         VersionNumber: number;
@@ -9801,6 +10006,195 @@ export interface operations {
             };
             path: {
                 registry: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listDataSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sources. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sources: components["schemas"]["DataSource"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createDataSource: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataSourceDraft"] & {
+                    /** @description 2 to 48 lower-case letters, digits and dashes; rules and igloos name the source by it. */
+                    slug: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The source. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSource"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getDataSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The source. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSource"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeDataSource: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataSourceDraft"] & {
+                    /** @description The source's version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The source after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSource"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteDataSource: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                source: string;
             };
             cookie?: never;
         };

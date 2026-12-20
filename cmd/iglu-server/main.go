@@ -32,6 +32,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/configio"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/entra"
@@ -820,6 +821,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Policies:        policies.New(pool),
 		EgressSets:      egress.NewSets(pool),
 		Registries:      packages.NewRegistries(pool),
+		DataSources:     datasources.NewCatalog(pool, dataNetworks(config)),
 		CABundles:       packages.NewCABundles(pool),
 		SecretsCatalog:  secrets.NewCatalog(pool),
 		PersonalSecrets: secrets.NewPersonal(pool, cfg.keys),
@@ -992,4 +994,23 @@ func signingKeys(pool *pgxpool.Pool, ring *keyring.Keyring, config *settings.Ser
 		return ref
 	}
 	return keys
+}
+
+// dataNetworks reads data.allowed_cidrs as it is now (spec §8.1). The
+// settings check refuses a value that is not a CIDR, so none is skipped in
+// practice; an unreadable setting allows no address.
+func dataNetworks(config *settings.Service) func() []netip.Prefix {
+	return func() []netip.Prefix {
+		var raw []string
+		if err := config.Decode("data.allowed_cidrs", &raw); err != nil {
+			return nil
+		}
+		out := make([]netip.Prefix, 0, len(raw))
+		for _, r := range raw {
+			if p, err := netip.ParsePrefix(r); err == nil {
+				out = append(out, p.Masked())
+			}
+		}
+		return out
+	}
 }

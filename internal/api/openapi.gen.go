@@ -396,6 +396,207 @@ func (e ChangeRequestStatus) Valid() bool {
 	}
 }
 
+// Defines values for DataAuthMode.
+const (
+	Anonymous    DataAuthMode = "anonymous"
+	EntraToken   DataAuthMode = "entra_token"
+	Service      DataAuthMode = "service"
+	UserPassword DataAuthMode = "user_password"
+)
+
+// Valid indicates whether the value is a known member of the DataAuthMode enum.
+func (e DataAuthMode) Valid() bool {
+	switch e {
+	case Anonymous:
+		return true
+	case EntraToken:
+		return true
+	case Service:
+		return true
+	case UserPassword:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DataSourceConfigAuthStyle.
+const (
+	DataSourceConfigAuthStyleBearer DataSourceConfigAuthStyle = "bearer"
+	DataSourceConfigAuthStyleHeader DataSourceConfigAuthStyle = "header"
+	DataSourceConfigAuthStyleNone   DataSourceConfigAuthStyle = "none"
+)
+
+// Valid indicates whether the value is a known member of the DataSourceConfigAuthStyle enum.
+func (e DataSourceConfigAuthStyle) Valid() bool {
+	switch e {
+	case DataSourceConfigAuthStyleBearer:
+		return true
+	case DataSourceConfigAuthStyleHeader:
+		return true
+	case DataSourceConfigAuthStyleNone:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DataSourceConfigEncrypt.
+const (
+	Mandatory DataSourceConfigEncrypt = "Mandatory"
+	Strict    DataSourceConfigEncrypt = "Strict"
+)
+
+// Valid indicates whether the value is a known member of the DataSourceConfigEncrypt enum.
+func (e DataSourceConfigEncrypt) Valid() bool {
+	switch e {
+	case Mandatory:
+		return true
+	case Strict:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DataSourceConfigMinDialect.
+const (
+	N30  DataSourceConfigMinDialect = "3.0"
+	N302 DataSourceConfigMinDialect = "3.02"
+	N311 DataSourceConfigMinDialect = "3.1.1"
+)
+
+// Valid indicates whether the value is a known member of the DataSourceConfigMinDialect enum.
+func (e DataSourceConfigMinDialect) Valid() bool {
+	switch e {
+	case N30:
+		return true
+	case N302:
+		return true
+	case N311:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DataSourceConfigNfsVersion.
+const (
+	N41 DataSourceConfigNfsVersion = "4.1"
+	N42 DataSourceConfigNfsVersion = "4.2"
+)
+
+// Valid indicates whether the value is a known member of the DataSourceConfigNfsVersion enum.
+func (e DataSourceConfigNfsVersion) Valid() bool {
+	switch e {
+	case N41:
+		return true
+	case N42:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DataSourceDraftClassification.
+const (
+	DataSourceDraftClassificationConfidential DataSourceDraftClassification = "confidential"
+	DataSourceDraftClassificationInternal     DataSourceDraftClassification = "internal"
+	DataSourceDraftClassificationPublic       DataSourceDraftClassification = "public"
+	DataSourceDraftClassificationRestricted   DataSourceDraftClassification = "restricted"
+)
+
+// Valid indicates whether the value is a known member of the DataSourceDraftClassification enum.
+func (e DataSourceDraftClassification) Valid() bool {
+	switch e {
+	case DataSourceDraftClassificationConfidential:
+		return true
+	case DataSourceDraftClassificationInternal:
+		return true
+	case DataSourceDraftClassificationPublic:
+		return true
+	case DataSourceDraftClassificationRestricted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DataSourceDraftEnvironment.
+const (
+	DataSourceDraftEnvironmentDev  DataSourceDraftEnvironment = "dev"
+	DataSourceDraftEnvironmentProd DataSourceDraftEnvironment = "prod"
+	DataSourceDraftEnvironmentTest DataSourceDraftEnvironment = "test"
+	DataSourceDraftEnvironmentUat  DataSourceDraftEnvironment = "uat"
+)
+
+// Valid indicates whether the value is a known member of the DataSourceDraftEnvironment enum.
+func (e DataSourceDraftEnvironment) Valid() bool {
+	switch e {
+	case DataSourceDraftEnvironmentDev:
+		return true
+	case DataSourceDraftEnvironmentProd:
+		return true
+	case DataSourceDraftEnvironmentTest:
+		return true
+	case DataSourceDraftEnvironmentUat:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DataSourceType.
+const (
+	Adls        DataSourceType = "adls"
+	AzureBlob   DataSourceType = "azure_blob"
+	Databricks  DataSourceType = "databricks"
+	HttpApi     DataSourceType = "http_api"
+	Mssql       DataSourceType = "mssql"
+	Mysql       DataSourceType = "mysql"
+	Nfs         DataSourceType = "nfs"
+	OdbcGeneric DataSourceType = "odbc_generic"
+	Oracle      DataSourceType = "oracle"
+	Postgres    DataSourceType = "postgres"
+	S3          DataSourceType = "s3"
+	Smb         DataSourceType = "smb"
+	Snowflake   DataSourceType = "snowflake"
+)
+
+// Valid indicates whether the value is a known member of the DataSourceType enum.
+func (e DataSourceType) Valid() bool {
+	switch e {
+	case Adls:
+		return true
+	case AzureBlob:
+		return true
+	case Databricks:
+		return true
+	case HttpApi:
+		return true
+	case Mssql:
+		return true
+	case Mysql:
+		return true
+	case Nfs:
+		return true
+	case OdbcGeneric:
+		return true
+	case Oracle:
+		return true
+	case Postgres:
+		return true
+	case S3:
+		return true
+	case Smb:
+		return true
+	case Snowflake:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EntitlementStepLayer.
 const (
 	EntitlementStepLayerCeiling        EntitlementStepLayer = "ceiling"
@@ -1227,6 +1428,7 @@ func (e ExportFormat) Valid() bool {
 // Defines values for VersionedKind.
 const (
 	VersionedKindCaBundle        VersionedKind = "ca_bundle"
+	VersionedKindDataSource      VersionedKind = "data_source"
 	VersionedKindEgressSet       VersionedKind = "egress_set"
 	VersionedKindGroup           VersionedKind = "group"
 	VersionedKindOverride        VersionedKind = "override"
@@ -1242,6 +1444,8 @@ const (
 func (e VersionedKind) Valid() bool {
 	switch e {
 	case VersionedKindCaBundle:
+		return true
+	case VersionedKindDataSource:
 		return true
 	case VersionedKindEgressSet:
 		return true
@@ -1404,6 +1608,102 @@ func (e ListChangeRequestsParamsQueue) Valid() bool {
 	}
 }
 
+// Defines values for CreateDataSourceJSONBodyClassification.
+const (
+	CreateDataSourceJSONBodyClassificationConfidential CreateDataSourceJSONBodyClassification = "confidential"
+	CreateDataSourceJSONBodyClassificationInternal     CreateDataSourceJSONBodyClassification = "internal"
+	CreateDataSourceJSONBodyClassificationPublic       CreateDataSourceJSONBodyClassification = "public"
+	CreateDataSourceJSONBodyClassificationRestricted   CreateDataSourceJSONBodyClassification = "restricted"
+)
+
+// Valid indicates whether the value is a known member of the CreateDataSourceJSONBodyClassification enum.
+func (e CreateDataSourceJSONBodyClassification) Valid() bool {
+	switch e {
+	case CreateDataSourceJSONBodyClassificationConfidential:
+		return true
+	case CreateDataSourceJSONBodyClassificationInternal:
+		return true
+	case CreateDataSourceJSONBodyClassificationPublic:
+		return true
+	case CreateDataSourceJSONBodyClassificationRestricted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateDataSourceJSONBodyEnvironment.
+const (
+	CreateDataSourceJSONBodyEnvironmentDev  CreateDataSourceJSONBodyEnvironment = "dev"
+	CreateDataSourceJSONBodyEnvironmentProd CreateDataSourceJSONBodyEnvironment = "prod"
+	CreateDataSourceJSONBodyEnvironmentTest CreateDataSourceJSONBodyEnvironment = "test"
+	CreateDataSourceJSONBodyEnvironmentUat  CreateDataSourceJSONBodyEnvironment = "uat"
+)
+
+// Valid indicates whether the value is a known member of the CreateDataSourceJSONBodyEnvironment enum.
+func (e CreateDataSourceJSONBodyEnvironment) Valid() bool {
+	switch e {
+	case CreateDataSourceJSONBodyEnvironmentDev:
+		return true
+	case CreateDataSourceJSONBodyEnvironmentProd:
+		return true
+	case CreateDataSourceJSONBodyEnvironmentTest:
+		return true
+	case CreateDataSourceJSONBodyEnvironmentUat:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeDataSourceJSONBodyClassification.
+const (
+	ChangeDataSourceJSONBodyClassificationConfidential ChangeDataSourceJSONBodyClassification = "confidential"
+	ChangeDataSourceJSONBodyClassificationInternal     ChangeDataSourceJSONBodyClassification = "internal"
+	ChangeDataSourceJSONBodyClassificationPublic       ChangeDataSourceJSONBodyClassification = "public"
+	ChangeDataSourceJSONBodyClassificationRestricted   ChangeDataSourceJSONBodyClassification = "restricted"
+)
+
+// Valid indicates whether the value is a known member of the ChangeDataSourceJSONBodyClassification enum.
+func (e ChangeDataSourceJSONBodyClassification) Valid() bool {
+	switch e {
+	case ChangeDataSourceJSONBodyClassificationConfidential:
+		return true
+	case ChangeDataSourceJSONBodyClassificationInternal:
+		return true
+	case ChangeDataSourceJSONBodyClassificationPublic:
+		return true
+	case ChangeDataSourceJSONBodyClassificationRestricted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeDataSourceJSONBodyEnvironment.
+const (
+	ChangeDataSourceJSONBodyEnvironmentDev  ChangeDataSourceJSONBodyEnvironment = "dev"
+	ChangeDataSourceJSONBodyEnvironmentProd ChangeDataSourceJSONBodyEnvironment = "prod"
+	ChangeDataSourceJSONBodyEnvironmentTest ChangeDataSourceJSONBodyEnvironment = "test"
+	ChangeDataSourceJSONBodyEnvironmentUat  ChangeDataSourceJSONBodyEnvironment = "uat"
+)
+
+// Valid indicates whether the value is a known member of the ChangeDataSourceJSONBodyEnvironment enum.
+func (e ChangeDataSourceJSONBodyEnvironment) Valid() bool {
+	switch e {
+	case ChangeDataSourceJSONBodyEnvironmentDev:
+		return true
+	case ChangeDataSourceJSONBodyEnvironmentProd:
+		return true
+	case ChangeDataSourceJSONBodyEnvironmentTest:
+		return true
+	case ChangeDataSourceJSONBodyEnvironmentUat:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportEgressSetParamsFormat.
 const (
 	ExportEgressSetParamsFormatJson ExportEgressSetParamsFormat = "json"
@@ -1461,6 +1761,7 @@ func (e ExportGroupParamsFormat) Valid() bool {
 // Defines values for ListObjectVersionsParamsKind.
 const (
 	ListObjectVersionsParamsKindCaBundle        ListObjectVersionsParamsKind = "ca_bundle"
+	ListObjectVersionsParamsKindDataSource      ListObjectVersionsParamsKind = "data_source"
 	ListObjectVersionsParamsKindEgressSet       ListObjectVersionsParamsKind = "egress_set"
 	ListObjectVersionsParamsKindGroup           ListObjectVersionsParamsKind = "group"
 	ListObjectVersionsParamsKindOverride        ListObjectVersionsParamsKind = "override"
@@ -1476,6 +1777,8 @@ const (
 func (e ListObjectVersionsParamsKind) Valid() bool {
 	switch e {
 	case ListObjectVersionsParamsKindCaBundle:
+		return true
+	case ListObjectVersionsParamsKindDataSource:
 		return true
 	case ListObjectVersionsParamsKindEgressSet:
 		return true
@@ -1503,6 +1806,7 @@ func (e ListObjectVersionsParamsKind) Valid() bool {
 // Defines values for GetObjectVersionParamsKind.
 const (
 	GetObjectVersionParamsKindCaBundle        GetObjectVersionParamsKind = "ca_bundle"
+	GetObjectVersionParamsKindDataSource      GetObjectVersionParamsKind = "data_source"
 	GetObjectVersionParamsKindEgressSet       GetObjectVersionParamsKind = "egress_set"
 	GetObjectVersionParamsKindGroup           GetObjectVersionParamsKind = "group"
 	GetObjectVersionParamsKindOverride        GetObjectVersionParamsKind = "override"
@@ -1518,6 +1822,8 @@ const (
 func (e GetObjectVersionParamsKind) Valid() bool {
 	switch e {
 	case GetObjectVersionParamsKindCaBundle:
+		return true
+	case GetObjectVersionParamsKindDataSource:
 		return true
 	case GetObjectVersionParamsKindEgressSet:
 		return true
@@ -1545,6 +1851,7 @@ func (e GetObjectVersionParamsKind) Valid() bool {
 // Defines values for RollBackObjectVersionParamsKind.
 const (
 	RollBackObjectVersionParamsKindCaBundle        RollBackObjectVersionParamsKind = "ca_bundle"
+	RollBackObjectVersionParamsKindDataSource      RollBackObjectVersionParamsKind = "data_source"
 	RollBackObjectVersionParamsKindEgressSet       RollBackObjectVersionParamsKind = "egress_set"
 	RollBackObjectVersionParamsKindGroup           RollBackObjectVersionParamsKind = "group"
 	RollBackObjectVersionParamsKindOverride        RollBackObjectVersionParamsKind = "override"
@@ -1560,6 +1867,8 @@ const (
 func (e RollBackObjectVersionParamsKind) Valid() bool {
 	switch e {
 	case RollBackObjectVersionParamsKindCaBundle:
+		return true
+	case RollBackObjectVersionParamsKindDataSource:
 		return true
 	case RollBackObjectVersionParamsKindEgressSet:
 		return true
@@ -2422,6 +2731,180 @@ type CloneRequest struct {
 	// Shallow Clone only the latest commit (`--depth 1`), for large repositories.
 	Shallow *bool `json:"shallow,omitempty"`
 }
+
+// DataAuthMode How a source's connections authenticate (spec §8.2). Kerberos is not offered.
+type DataAuthMode string
+
+// DataSource A catalogue entry (spec §8.1).
+type DataSource struct {
+	AuthModes      []DataAuthMode `json:"auth_modes"`
+	BarrierSide    string         `json:"barrier_side"`
+	Classification string         `json:"classification"`
+
+	// Config The type's own settings (spec §8.1); only the type's fields are kept,
+	// and defaults are filled in (SMB 3.1.1, NFS 4.2, `verify-full`,
+	// `Strict`, `VERIFY_IDENTITY`, the usual ports).
+	Config        DataSourceConfig     `json:"config"`
+	Description   string               `json:"description"`
+	Discoverable  bool                 `json:"discoverable"`
+	DocsUrl       string               `json:"docs_url"`
+	Enabled       bool                 `json:"enabled"`
+	Environment   string               `json:"environment"`
+	Id            openapi_types.UUID   `json:"id"`
+	Name          string               `json:"name"`
+	OwnerCanGrant bool                 `json:"owner_can_grant"`
+	Owners        []openapi_types.UUID `json:"owners"`
+	ReviewDue     *time.Time           `json:"review_due,omitempty"`
+
+	// Secrets Key Vault secret names of the service account (spec §8.2), never the secrets.
+	Secrets   DataSourceSecrets   `json:"secrets"`
+	Slug      string              `json:"slug"`
+	Steward   *openapi_types.UUID `json:"steward,omitempty"`
+	Tags      []string            `json:"tags"`
+	Targets   []DataSourceTarget  `json:"targets"`
+	Type      DataSourceType      `json:"type"`
+	UpdatedAt time.Time           `json:"updated_at"`
+	Version   int                 `json:"version"`
+}
+
+// DataSourceConfig The type's own settings (spec §8.1); only the type's fields are kept,
+// and defaults are filled in (SMB 3.1.1, NFS 4.2, `verify-full`,
+// `Strict`, `VERIFY_IDENTITY`, the usual ports).
+type DataSourceConfig struct {
+	Account   *string                    `json:"account,omitempty"`
+	AuthStyle *DataSourceConfigAuthStyle `json:"auth_style,omitempty"`
+	AzureSql  *bool                      `json:"azure_sql,omitempty"`
+
+	// BaseUrls http_api
+	BaseUrls *[]string `json:"base_urls,omitempty"`
+	Bucket   *string   `json:"bucket,omitempty"`
+
+	// CaBundle The id of a CA bundle (spec §9.1).
+	CaBundle  *string `json:"ca_bundle,omitempty"`
+	Catalog   *string `json:"catalog,omitempty"`
+	Container *string `json:"container,omitempty"`
+	Database  *string `json:"database,omitempty"`
+	Dfs       *bool   `json:"dfs,omitempty"`
+	Domain    *string `json:"domain,omitempty"`
+
+	// Driver odbc_generic
+	Driver *string            `json:"driver,omitempty"`
+	Dsn    *map[string]string `json:"dsn,omitempty"`
+
+	// Encrypt mssql
+	Encrypt  *DataSourceConfigEncrypt `json:"encrypt,omitempty"`
+	Endpoint *string                  `json:"endpoint,omitempty"`
+	Export   *string                  `json:"export,omitempty"`
+	Header   *string                  `json:"header,omitempty"`
+
+	// Host databases
+	Host           *string                     `json:"host,omitempty"`
+	HttpPath       *string                     `json:"http_path,omitempty"`
+	MinDialect     *DataSourceConfigMinDialect `json:"min_dialect,omitempty"`
+	NfsVersion     *DataSourceConfigNfsVersion `json:"nfs_version,omitempty"`
+	Options        *[]string                   `json:"options,omitempty"`
+	Port           *int                        `json:"port,omitempty"`
+	Prefix         *string                     `json:"prefix,omitempty"`
+	ReadOnlyIntent *bool                       `json:"read_only_intent,omitempty"`
+	Region         *string                     `json:"region,omitempty"`
+	RoleArn        *string                     `json:"role_arn,omitempty"`
+	Schema         *string                     `json:"schema,omitempty"`
+	Seal           *bool                       `json:"seal,omitempty"`
+
+	// Server nfs
+	Server *string `json:"server,omitempty"`
+
+	// ServiceName oracle
+	ServiceName *string `json:"service_name,omitempty"`
+
+	// Sslmode postgres
+	Sslmode *string `json:"sslmode,omitempty"`
+
+	// SubpathsAllowed smb and nfs
+	SubpathsAllowed    *[]string `json:"subpaths_allowed,omitempty"`
+	TargetSessionAttrs *string   `json:"target_session_attrs,omitempty"`
+
+	// TlsMode mysql
+	TlsMode                *string `json:"tls_mode,omitempty"`
+	TrustServerCertificate *bool   `json:"trust_server_certificate,omitempty"`
+
+	// Unc smb: \\server\share
+	Unc       *string `json:"unc,omitempty"`
+	Warehouse *string `json:"warehouse,omitempty"`
+}
+
+// DataSourceConfigAuthStyle defines model for DataSourceConfig.AuthStyle.
+type DataSourceConfigAuthStyle string
+
+// DataSourceConfigEncrypt mssql
+type DataSourceConfigEncrypt string
+
+// DataSourceConfigMinDialect defines model for DataSourceConfig.MinDialect.
+type DataSourceConfigMinDialect string
+
+// DataSourceConfigNfsVersion defines model for DataSourceConfig.NfsVersion.
+type DataSourceConfigNfsVersion string
+
+// DataSourceDraft defines model for DataSourceDraft.
+type DataSourceDraft struct {
+	AuthModes      []DataAuthMode                `json:"auth_modes"`
+	BarrierSide    *string                       `json:"barrier_side,omitempty"`
+	Classification DataSourceDraftClassification `json:"classification"`
+
+	// Config The type's own settings (spec §8.1); only the type's fields are kept,
+	// and defaults are filled in (SMB 3.1.1, NFS 4.2, `verify-full`,
+	// `Strict`, `VERIFY_IDENTITY`, the usual ports).
+	Config      DataSourceConfig `json:"config"`
+	Description *string          `json:"description,omitempty"`
+
+	// Discoverable Listed to everyone; defaults to false for restricted sources and true otherwise.
+	Discoverable *bool                      `json:"discoverable,omitempty"`
+	DocsUrl      *string                    `json:"docs_url,omitempty"`
+	Enabled      *bool                      `json:"enabled,omitempty"`
+	Environment  DataSourceDraftEnvironment `json:"environment"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// OwnerCanGrant Owners may grant access directly, without a policy change.
+	OwnerCanGrant *bool `json:"owner_can_grant,omitempty"`
+
+	// Owners Active people's ids; they approve requests and review access.
+	Owners    []openapi_types.UUID `json:"owners"`
+	ReviewDue *time.Time           `json:"review_due,omitempty"`
+
+	// Secrets Key Vault secret names of the service account (spec §8.2), never the secrets.
+	Secrets *DataSourceSecrets `json:"secrets,omitempty"`
+
+	// Steward A group's id.
+	Steward *openapi_types.UUID `json:"steward,omitempty"`
+	Tags    *[]string           `json:"tags,omitempty"`
+	Type    DataSourceType      `json:"type"`
+}
+
+// DataSourceDraftClassification defines model for DataSourceDraft.Classification.
+type DataSourceDraftClassification string
+
+// DataSourceDraftEnvironment defines model for DataSourceDraft.Environment.
+type DataSourceDraftEnvironment string
+
+// DataSourceSecrets Key Vault secret names of the service account (spec §8.2), never the secrets.
+type DataSourceSecrets struct {
+	Read      *string `json:"read,omitempty"`
+	ReadWrite *string `json:"read_write,omitempty"`
+}
+
+// DataSourceTarget One place the source's connections go.
+type DataSourceTarget struct {
+	Host string `json:"host"`
+	Port int    `json:"port"`
+
+	// Proxied HTTPS through the egress proxy rather than a firewall rule.
+	Proxied bool `json:"proxied"`
+}
+
+// DataSourceType defines model for DataSourceType.
+type DataSourceType string
 
 // DiskUsage defines model for DiskUsage.
 type DiskUsage struct {
@@ -4379,6 +4862,146 @@ type ReviewChangeRequestJSONBody struct {
 	Comment *string `json:"comment,omitempty"`
 }
 
+// CreateDataSourceJSONBody defines body for CreateDataSource for application/json ContentType.
+type CreateDataSourceJSONBody struct {
+	AuthModes      []DataAuthMode                         `json:"auth_modes"`
+	BarrierSide    *string                                `json:"barrier_side,omitempty"`
+	Classification CreateDataSourceJSONBodyClassification `json:"classification"`
+
+	// Config The type's own settings (spec §8.1); only the type's fields are kept,
+	// and defaults are filled in (SMB 3.1.1, NFS 4.2, `verify-full`,
+	// `Strict`, `VERIFY_IDENTITY`, the usual ports).
+	Config      DataSourceConfig `json:"config"`
+	Description *string          `json:"description,omitempty"`
+
+	// Discoverable Listed to everyone; defaults to false for restricted sources and true otherwise.
+	Discoverable *bool                               `json:"discoverable,omitempty"`
+	DocsUrl      *string                             `json:"docs_url,omitempty"`
+	Enabled      *bool                               `json:"enabled,omitempty"`
+	Environment  CreateDataSourceJSONBodyEnvironment `json:"environment"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// OwnerCanGrant Owners may grant access directly, without a policy change.
+	OwnerCanGrant *bool `json:"owner_can_grant,omitempty"`
+
+	// Owners Active people's ids; they approve requests and review access.
+	Owners    []openapi_types.UUID `json:"owners"`
+	ReviewDue *time.Time           `json:"review_due,omitempty"`
+
+	// Secrets Key Vault secret names of the service account (spec §8.2), never the secrets.
+	Secrets *DataSourceSecrets `json:"secrets,omitempty"`
+
+	// Slug 2 to 48 lower-case letters, digits and dashes; rules and igloos name the source by it.
+	Slug string `json:"slug"`
+
+	// Steward A group's id.
+	Steward *openapi_types.UUID `json:"steward,omitempty"`
+	Tags    *[]string           `json:"tags,omitempty"`
+	Type    DataSourceType      `json:"type"`
+}
+
+// CreateDataSourceParams defines parameters for CreateDataSource.
+type CreateDataSourceParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// CreateDataSourceJSONBodyClassification defines model for CreateDataSourceJSONBody.Classification.
+type CreateDataSourceJSONBodyClassification string
+
+// CreateDataSourceJSONBodyEnvironment defines model for CreateDataSourceJSONBody.Environment.
+type CreateDataSourceJSONBodyEnvironment string
+
+// DeleteDataSourceParams defines parameters for DeleteDataSource.
+type DeleteDataSourceParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeDataSourceJSONBody defines body for ChangeDataSource for application/json ContentType.
+type ChangeDataSourceJSONBody struct {
+	AuthModes      []DataAuthMode                         `json:"auth_modes"`
+	BarrierSide    *string                                `json:"barrier_side,omitempty"`
+	Classification ChangeDataSourceJSONBodyClassification `json:"classification"`
+
+	// Config The type's own settings (spec §8.1); only the type's fields are kept,
+	// and defaults are filled in (SMB 3.1.1, NFS 4.2, `verify-full`,
+	// `Strict`, `VERIFY_IDENTITY`, the usual ports).
+	Config      DataSourceConfig `json:"config"`
+	Description *string          `json:"description,omitempty"`
+
+	// Discoverable Listed to everyone; defaults to false for restricted sources and true otherwise.
+	Discoverable *bool                               `json:"discoverable,omitempty"`
+	DocsUrl      *string                             `json:"docs_url,omitempty"`
+	Enabled      *bool                               `json:"enabled,omitempty"`
+	Environment  ChangeDataSourceJSONBodyEnvironment `json:"environment"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// OwnerCanGrant Owners may grant access directly, without a policy change.
+	OwnerCanGrant *bool `json:"owner_can_grant,omitempty"`
+
+	// Owners Active people's ids; they approve requests and review access.
+	Owners    []openapi_types.UUID `json:"owners"`
+	ReviewDue *time.Time           `json:"review_due,omitempty"`
+
+	// Secrets Key Vault secret names of the service account (spec §8.2), never the secrets.
+	Secrets *DataSourceSecrets `json:"secrets,omitempty"`
+
+	// Steward A group's id.
+	Steward *openapi_types.UUID `json:"steward,omitempty"`
+	Tags    *[]string           `json:"tags,omitempty"`
+	Type    DataSourceType      `json:"type"`
+
+	// Version The source's version when it was read.
+	Version int `json:"version"`
+}
+
+// ChangeDataSourceParams defines parameters for ChangeDataSource.
+type ChangeDataSourceParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeDataSourceJSONBodyClassification defines model for ChangeDataSourceJSONBody.Classification.
+type ChangeDataSourceJSONBodyClassification string
+
+// ChangeDataSourceJSONBodyEnvironment defines model for ChangeDataSourceJSONBody.Environment.
+type ChangeDataSourceJSONBodyEnvironment string
+
 // CreateEgressSetJSONBody defines body for CreateEgressSet for application/json ContentType.
 type CreateEgressSetJSONBody struct {
 	Description *string  `json:"description,omitempty"`
@@ -5681,6 +6304,12 @@ type ReviewChangeRequestJSONRequestBody ReviewChangeRequestJSONBody
 // CheckAccessJSONRequestBody defines body for CheckAccess for application/json ContentType.
 type CheckAccessJSONRequestBody = AccessQuestion
 
+// CreateDataSourceJSONRequestBody defines body for CreateDataSource for application/json ContentType.
+type CreateDataSourceJSONRequestBody CreateDataSourceJSONBody
+
+// ChangeDataSourceJSONRequestBody defines body for ChangeDataSource for application/json ContentType.
+type ChangeDataSourceJSONRequestBody ChangeDataSourceJSONBody
+
 // CreateEgressSetJSONRequestBody defines body for CreateEgressSet for application/json ContentType.
 type CreateEgressSetJSONRequestBody CreateEgressSetJSONBody
 
@@ -5893,6 +6522,21 @@ type ServerInterface interface {
 	// CheckAccess Can this person do this, and why?
 	// (POST /api/admin/check-access)
 	CheckAccess(w http.ResponseWriter, r *http.Request)
+	// ListDataSources List data sources.
+	// (GET /api/admin/data-sources)
+	ListDataSources(w http.ResponseWriter, r *http.Request)
+	// CreateDataSource Add a data source to the catalogue.
+	// (POST /api/admin/data-sources)
+	CreateDataSource(w http.ResponseWriter, r *http.Request, params CreateDataSourceParams)
+	// DeleteDataSource Delete a data source.
+	// (DELETE /api/admin/data-sources/{source})
+	DeleteDataSource(w http.ResponseWriter, r *http.Request, source string, params DeleteDataSourceParams)
+	// GetDataSource One data source.
+	// (GET /api/admin/data-sources/{source})
+	GetDataSource(w http.ResponseWriter, r *http.Request, source string)
+	// ChangeDataSource Replace a data source.
+	// (PUT /api/admin/data-sources/{source})
+	ChangeDataSource(w http.ResponseWriter, r *http.Request, source string, params ChangeDataSourceParams)
 	// ListEgressSets List egress sets.
 	// (GET /api/admin/egress-sets)
 	ListEgressSets(w http.ResponseWriter, r *http.Request)
@@ -7402,6 +8046,244 @@ func (siw *ServerInterfaceWrapper) CheckAccess(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CheckAccess(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDataSources operation middleware
+func (siw *ServerInterfaceWrapper) ListDataSources(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDataSources(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateDataSource operation middleware
+func (siw *ServerInterfaceWrapper) CreateDataSource(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateDataSourceParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDataSource(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteDataSource operation middleware
+func (siw *ServerInterfaceWrapper) DeleteDataSource(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "source" -------------
+	var source string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "source", r.PathValue("source"), &source, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteDataSourceParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteDataSource(w, r, source, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDataSource operation middleware
+func (siw *ServerInterfaceWrapper) GetDataSource(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "source" -------------
+	var source string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "source", r.PathValue("source"), &source, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDataSource(w, r, source)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeDataSource operation middleware
+func (siw *ServerInterfaceWrapper) ChangeDataSource(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "source" -------------
+	var source string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "source", r.PathValue("source"), &source, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeDataSourceParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeDataSource(w, r, source, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13807,6 +14689,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.DeletePackageRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.GetPackageRegistry)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.ChangePackageRegistry)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/data-sources", wrapper.ListDataSources)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/data-sources", wrapper.CreateDataSource)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/data-sources/{source}", wrapper.DeleteDataSource)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/data-sources/{source}", wrapper.GetDataSource)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/data-sources/{source}", wrapper.ChangeDataSource)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/egress-sets", wrapper.ListEgressSets)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/egress-sets", wrapper.CreateEgressSet)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/egress-sets/{set}", wrapper.DeleteEgressSet)
@@ -15827,6 +16714,409 @@ func (response CheckAccess404JSONResponse) VisitCheckAccessResponse(w http.Respo
 type CheckAccess422JSONResponse Error
 
 func (response CheckAccess422JSONResponse) VisitCheckAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDataSourcesRequestObject struct {
+}
+
+type ListDataSourcesResponseObject interface {
+	VisitListDataSourcesResponse(w http.ResponseWriter) error
+}
+
+type ListDataSources200JSONResponse struct {
+	Sources []DataSource `json:"sources"`
+}
+
+func (response ListDataSources200JSONResponse) VisitListDataSourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDataSources401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListDataSources401JSONResponse) VisitListDataSourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDataSources403JSONResponse Error
+
+func (response ListDataSources403JSONResponse) VisitListDataSourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDataSourceRequestObject struct {
+	Params CreateDataSourceParams
+	Body   *CreateDataSourceJSONRequestBody
+}
+
+type CreateDataSourceResponseObject interface {
+	VisitCreateDataSourceResponse(w http.ResponseWriter) error
+}
+
+type CreateDataSource201JSONResponse DataSource
+
+func (response CreateDataSource201JSONResponse) VisitCreateDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDataSource202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateDataSource202JSONResponse) VisitCreateDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDataSource401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateDataSource401JSONResponse) VisitCreateDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDataSource403JSONResponse Error
+
+func (response CreateDataSource403JSONResponse) VisitCreateDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDataSource409JSONResponse Error
+
+func (response CreateDataSource409JSONResponse) VisitCreateDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDataSource422JSONResponse Error
+
+func (response CreateDataSource422JSONResponse) VisitCreateDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteDataSourceRequestObject struct {
+	Source string `json:"source"`
+	Params DeleteDataSourceParams
+}
+
+type DeleteDataSourceResponseObject interface {
+	VisitDeleteDataSourceResponse(w http.ResponseWriter) error
+}
+
+type DeleteDataSource202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeleteDataSource202JSONResponse) VisitDeleteDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteDataSource204Response struct {
+}
+
+func (response DeleteDataSource204Response) VisitDeleteDataSourceResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteDataSource401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteDataSource401JSONResponse) VisitDeleteDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteDataSource403JSONResponse Error
+
+func (response DeleteDataSource403JSONResponse) VisitDeleteDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteDataSource404JSONResponse Error
+
+func (response DeleteDataSource404JSONResponse) VisitDeleteDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteDataSource409JSONResponse Error
+
+func (response DeleteDataSource409JSONResponse) VisitDeleteDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDataSourceRequestObject struct {
+	Source string `json:"source"`
+}
+
+type GetDataSourceResponseObject interface {
+	VisitGetDataSourceResponse(w http.ResponseWriter) error
+}
+
+type GetDataSource200JSONResponse DataSource
+
+func (response GetDataSource200JSONResponse) VisitGetDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDataSource401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetDataSource401JSONResponse) VisitGetDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDataSource403JSONResponse Error
+
+func (response GetDataSource403JSONResponse) VisitGetDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDataSource404JSONResponse Error
+
+func (response GetDataSource404JSONResponse) VisitGetDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDataSourceRequestObject struct {
+	Source string `json:"source"`
+	Params ChangeDataSourceParams
+	Body   *ChangeDataSourceJSONRequestBody
+}
+
+type ChangeDataSourceResponseObject interface {
+	VisitChangeDataSourceResponse(w http.ResponseWriter) error
+}
+
+type ChangeDataSource200JSONResponse DataSource
+
+func (response ChangeDataSource200JSONResponse) VisitChangeDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDataSource202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeDataSource202JSONResponse) VisitChangeDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDataSource401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeDataSource401JSONResponse) VisitChangeDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDataSource403JSONResponse Error
+
+func (response ChangeDataSource403JSONResponse) VisitChangeDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDataSource404JSONResponse Error
+
+func (response ChangeDataSource404JSONResponse) VisitChangeDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDataSource409JSONResponse Error
+
+func (response ChangeDataSource409JSONResponse) VisitChangeDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDataSource422JSONResponse Error
+
+func (response ChangeDataSource422JSONResponse) VisitChangeDataSourceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -28048,6 +29338,21 @@ type StrictServerInterface interface {
 	// CheckAccess Can this person do this, and why?
 	// (POST /api/admin/check-access)
 	CheckAccess(ctx context.Context, request CheckAccessRequestObject) (CheckAccessResponseObject, error)
+	// ListDataSources List data sources.
+	// (GET /api/admin/data-sources)
+	ListDataSources(ctx context.Context, request ListDataSourcesRequestObject) (ListDataSourcesResponseObject, error)
+	// CreateDataSource Add a data source to the catalogue.
+	// (POST /api/admin/data-sources)
+	CreateDataSource(ctx context.Context, request CreateDataSourceRequestObject) (CreateDataSourceResponseObject, error)
+	// DeleteDataSource Delete a data source.
+	// (DELETE /api/admin/data-sources/{source})
+	DeleteDataSource(ctx context.Context, request DeleteDataSourceRequestObject) (DeleteDataSourceResponseObject, error)
+	// GetDataSource One data source.
+	// (GET /api/admin/data-sources/{source})
+	GetDataSource(ctx context.Context, request GetDataSourceRequestObject) (GetDataSourceResponseObject, error)
+	// ChangeDataSource Replace a data source.
+	// (PUT /api/admin/data-sources/{source})
+	ChangeDataSource(ctx context.Context, request ChangeDataSourceRequestObject) (ChangeDataSourceResponseObject, error)
 	// ListEgressSets List egress sets.
 	// (GET /api/admin/egress-sets)
 	ListEgressSets(ctx context.Context, request ListEgressSetsRequestObject) (ListEgressSetsResponseObject, error)
@@ -29280,6 +30585,150 @@ func (sh *strictHandler) CheckAccess(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CheckAccessResponseObject); ok {
 		if err := validResponse.VisitCheckAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDataSources operation middleware
+func (sh *strictHandler) ListDataSources(w http.ResponseWriter, r *http.Request) {
+	var request ListDataSourcesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDataSources(ctx, request.(ListDataSourcesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDataSources")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDataSourcesResponseObject); ok {
+		if err := validResponse.VisitListDataSourcesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateDataSource operation middleware
+func (sh *strictHandler) CreateDataSource(w http.ResponseWriter, r *http.Request, params CreateDataSourceParams) {
+	var request CreateDataSourceRequestObject
+
+	request.Params = params
+
+	var body CreateDataSourceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateDataSource(ctx, request.(CreateDataSourceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateDataSource")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateDataSourceResponseObject); ok {
+		if err := validResponse.VisitCreateDataSourceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteDataSource operation middleware
+func (sh *strictHandler) DeleteDataSource(w http.ResponseWriter, r *http.Request, source string, params DeleteDataSourceParams) {
+	var request DeleteDataSourceRequestObject
+
+	request.Source = source
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteDataSource(ctx, request.(DeleteDataSourceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteDataSource")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteDataSourceResponseObject); ok {
+		if err := validResponse.VisitDeleteDataSourceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDataSource operation middleware
+func (sh *strictHandler) GetDataSource(w http.ResponseWriter, r *http.Request, source string) {
+	var request GetDataSourceRequestObject
+
+	request.Source = source
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDataSource(ctx, request.(GetDataSourceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDataSource")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDataSourceResponseObject); ok {
+		if err := validResponse.VisitGetDataSourceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeDataSource operation middleware
+func (sh *strictHandler) ChangeDataSource(w http.ResponseWriter, r *http.Request, source string, params ChangeDataSourceParams) {
+	var request ChangeDataSourceRequestObject
+
+	request.Source = source
+	request.Params = params
+
+	var body ChangeDataSourceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeDataSource(ctx, request.(ChangeDataSourceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeDataSource")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeDataSourceResponseObject); ok {
+		if err := validResponse.VisitChangeDataSourceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
