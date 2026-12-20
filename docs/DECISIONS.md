@@ -4106,6 +4106,24 @@ with §18 (P2), which is what it serves.
   apt's directories, so apt gives no notice about them) only when public registries
   are blocked and a profile gives apt a registry, and moved back otherwise.
 
+## D-200: Migrations may land out of number order (§15.4, §27)
+
+P1 rows are now built side by side in separate threads. Each takes its migration
+numbers from its own range so two slices never pick the same number: the main order
+below 00100, rows 7 and 8 from 00100, rows 25 to 27 from 00200, rows 13, 20 and 21
+from 00300. Decision ids follow the same split (D-200 to D-299 here).
+
+- **goose refuses this by default.** It allows gaps, but a database that has applied
+  00100 stops with "missing (out-of-order) migration" when 00042 arrives later
+  (checked in goose v3.30.2, `provider.go` and `WithAllowOutofOrder`).
+- **Iglu now builds its provider with `goose.WithAllowOutofOrder(true)`.** A missing
+  earlier migration is applied first, then the later ones; the "migrations current"
+  check still reports a schema that lacks one.
+- **What this costs:** two databases can apply the same set in a different order. So
+  a migration must not depend on one from another range that merged after it was
+  written; within a range the numbers still give the order. Expand/contract (§15.4)
+  already keeps migrations additive, which is what makes any order safe.
+
 ## D-300: metrics endpoint and how row 25 is sliced (§19.2–19.4)
 
 - **Row 25 in five slices**: 25a `/metrics`, its protection and the gauges read from
