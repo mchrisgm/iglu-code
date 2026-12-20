@@ -46,7 +46,7 @@ func TestTheRingKeepsTheNewestLinesAndSaysWhatItSkipped(t *testing.T) {
 	if len(lines) != 2 || lines[0].Seq != 6 || skipped != 1 {
 		t.Errorf("capped: %+v skipped %d", lines, skipped)
 	}
-	if got := r.Before(7, 5, Matches(AtLeast("error"), "M1")); len(got) != 1 || got[0].Msg != "m1" {
+	if got := r.Before(7, 5, Filter{Levels: AtLeast("error"), Text: "M1"}.Keep()); len(got) != 1 || got[0].Msg != "m1" {
 		t.Errorf("Before = %+v", got)
 	}
 }
@@ -83,15 +83,32 @@ func TestTheArchiveSavesReadsAndPrunes(t *testing.T) {
 	if err := a.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
-	got, err := a.Before(ctx, now.Add(time.Second), nil, "", 10)
+	got, err := a.Before(ctx, now.Add(time.Second), Filter{}, 10)
 	if err != nil || len(got) != 2 || got[0].Msg != "later" || got[1].Event != "disk.low" {
 		t.Fatalf("Before = %+v %v (the 8-day-old line is pruned)", got, err)
 	}
 	// %, _ and \ in the text are matched as themselves.
-	if got, err := a.Before(ctx, now.Add(time.Second), AtLeast("warn"), "100%", 10); err != nil || len(got) != 1 {
+	if got, err := a.Before(ctx, now.Add(time.Second), Filter{Levels: AtLeast("warn"), Text: "100%"}, 10); err != nil || len(got) != 1 {
 		t.Errorf("filtered = %+v %v", got, err)
 	}
-	if got, _ := a.Before(ctx, now.Add(time.Second), nil, "1_0", 10); len(got) != 0 {
+	if got, _ := a.Before(ctx, now.Add(time.Second), Filter{Text: "1_0"}, 10); len(got) != 0 {
 		t.Errorf("_ matched any character: %+v", got)
+	}
+	if got, _ := a.Before(ctx, now.Add(time.Second), Filter{Event: "disk."}, 10); len(got) != 1 || got[0].Event != "disk.low" {
+		t.Errorf("by event = %+v", got)
+	}
+}
+
+func TestAFilteredSourceFollowsOnlyItsLines(t *testing.T) {
+	r := New(10)
+	src := Source{Ring: r, Keep: Filter{Event: ProvisionEvents}.Keep()}
+	ctx := context.Background()
+	start, _ := src.Last(ctx)
+	for i := range 5 {
+		_, _ = fmt.Fprintf(r, `{"level":"INFO","event":"provision.step_done","msg":"p%d"}`+"\n"+`{"level":"INFO","event":"http.request","msg":"h%d"}`+"\n", i, i)
+	}
+	lines, last, skipped, _ := src.Since(ctx, start, 3)
+	if len(lines) != 3 || lines[0].Msg != "p2" || lines[2].Msg != "p4" || last != 10 || skipped != 2 {
+		t.Fatalf("Since = %+v last %d skipped %d", lines, last, skipped)
 	}
 }

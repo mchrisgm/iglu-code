@@ -83,14 +83,16 @@ func (a *Archive) Flush(ctx context.Context) error {
 
 // Before returns up to max saved lines older than before, newest first, at
 // one of levels (any when empty) and holding text (any case).
-func (a *Archive) Before(ctx context.Context, before time.Time, levels []string, text string, max int) ([]Line, error) {
+func (a *Archive) Before(ctx context.Context, before time.Time, f Filter, max int) ([]Line, error) {
+	levels := f.Levels
 	if levels == nil {
 		levels = []string{}
 	}
 	rows, err := store.New(a.db).PlatformLogsBefore(ctx, store.PlatformLogsBeforeParams{
 		Before: pgtype.Timestamptz{Time: before, Valid: true}, Levels: levels,
-		Text:    pgtype.Text{String: likeEscape(text), Valid: text != ""},
-		MaxRows: int32(min(max, 1000)), // #nosec G115 -- capped just here
+		Text:        pgtype.Text{String: likeEscape(f.Text), Valid: f.Text != ""},
+		EventPrefix: likeEscape(f.Event),
+		MaxRows:     int32(min(max, 1000)), // #nosec G115 -- capped just here
 	})
 	if err != nil {
 		return nil, fmt.Errorf("platformlog: read: %w", err)

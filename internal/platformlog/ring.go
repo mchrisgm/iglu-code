@@ -162,23 +162,49 @@ func max64(a, b int64) int64 {
 	return b
 }
 
-// Matches is the filter of the viewer's history: one of levels (any when
-// empty), with text anywhere in the line, any case.
-func Matches(levels []string, text string) func(Line) bool {
-	text = strings.ToLower(text)
+// Filter is what the viewer's history asks for: one of Levels (any when
+// empty), with Text anywhere in the line in any case, and an event starting
+// with Event.
+type Filter struct {
+	Levels      []string
+	Text, Event string
+}
+
+// Keep reports whether a line passes the filter.
+func (f Filter) Keep() func(Line) bool {
+	text := strings.ToLower(f.Text)
 	return func(l Line) bool {
-		return (len(levels) == 0 || slices.Contains(levels, l.Level)) && (text == "" || strings.Contains(strings.ToLower(string(l.Raw)), text))
+		return (len(f.Levels) == 0 || slices.Contains(f.Levels, l.Level)) && strings.HasPrefix(l.Event, f.Event) &&
+			(text == "" || strings.Contains(strings.ToLower(string(l.Raw)), text))
 	}
 }
 
-// Source is the ring as a live console's log source.
-type Source struct{ *Ring }
+// ProvisionEvents start the events of building and updating igloos.
+const ProvisionEvents = "provision."
+
+// Source is the ring as a live console's log source, with only the lines
+// Keep accepts when it is set.
+type Source struct {
+	*Ring
+	Keep func(Line) bool
+}
 
 // Last is the Seq of the newest line.
 func (s Source) Last(context.Context) (int64, error) { return s.Ring.Last(), nil }
 
-// Since is Ring.Since.
+// Since is Ring.Since, of the lines Keep accepts.
 func (s Source) Since(_ context.Context, after int64, max int) ([]Line, int64, int, error) {
-	lines, last, skipped := s.Ring.Since(after, max)
+	if s.Keep == nil {
+		lines, last, skipped := s.Ring.Since(after, max)
+		return lines, last, skipped, nil
+	}
+	all, last, skipped := s.Ring.Since(after, cap(s.lines))
+	lines := slices.DeleteFunc(all, func(l Line) bool { return !s.Keep(l) })
+	if len(lines) > max {
+		skipped += len(lines) - max
+		lines = lines[len(lines)-max:]
+	} else if skipped > 0 {
+		skipped = 0 // the ring dropped lines, but not necessarily kept ones
+	}
 	return lines, last, skipped, nil
 }

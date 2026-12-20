@@ -35,7 +35,7 @@ const (
 // Topics a console may subscribe to now. Alerts and the other log sources
 // arrive with their features; until then subscribing to them is refused,
 // not silently empty.
-var topics = []string{"igloos", "host", "events", "logs:platform", "logs:audit"}
+var topics = []string{"igloos", "host", "events", "logs:platform", "logs:audit", "logs:egress", "logs:provisioning"}
 
 // DefaultTopics are what a console gets before it asks for any.
 var DefaultTopics = []string{"igloos", "host", "events"}

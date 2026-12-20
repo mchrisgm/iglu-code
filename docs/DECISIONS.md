@@ -4622,6 +4622,25 @@ has some forty admin operations in scope, each with its own validation and refus
   `ops.live.view`, `audit.read` and `audit.export` together. A second test follows the
   real server's platform log as Harry.
 
+## D-315: egress and provisioning log sources (§19.5)
+
+- **Egress decisions are sampled where they are written**: one limiter (200 a second,
+  bursts of 200) in front of a 10,000-line memory ring of its own, so every console sees
+  the same lines and a flood of refusals costs nothing past the limit. Lines over the
+  limit are not kept anywhere for the console; refusals are still audited one by one
+  (D-155, `egress.deny`) and counted in `iglu_egress_requests_total`.
+- **Egress lines are not saved to a table**: §19.5 gives the table to platform lines
+  only. Older egress lines come from the ring, by line number or by time.
+- **Provisioning is the platform log filtered to `provision.*` events**, not a store of
+  its own: each step now logs its start (`provision.step_started`, with the step's
+  description) and finish (`provision.step_done`, with its duration), and failures
+  already log `provision.failed`. History reads the platform ring and table with an
+  event prefix (`event=provision.`), so the 7 days apply.
+- **Per-igloo egress** (§19.5 "per igloo or all") is a search on the igloo's id for
+  now; the drawer's Logs tab (26e) will filter to its igloo.
+- The generated server does not check query patterns or lengths, so the log endpoints
+  check the search (200 characters) and event (64, `[a-z0-9_.]`) themselves.
+
 ## D-400: template versions, slices and the status API (§12.7)
 
 Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1

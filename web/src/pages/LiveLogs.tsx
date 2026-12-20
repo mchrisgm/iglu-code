@@ -34,10 +34,12 @@ const tag = (source: LogSource, lines: LogLine[]): Buffered[] => lines.map((l) =
 /** One page of a source, newest first: before a time or cursor, or the newest. */
 async function fetchPage(source: LogSource, from?: string): Promise<{ lines: Buffered[]; next: string | null }> {
   const s = logSources.find((x) => x.key === source)!
-  const q = new URLSearchParams({ limit: String(pageSize) })
-  if (from) q.set(source === 'audit' && /^\d+$/.test(from) ? 'before' : 'until', from)
-  const page = await getJSON<Page>(`${s.path}?${q}`)
-  const next = source === 'audit' ? (page.next_before !== undefined ? String(page.next_before) : null) : (page.next_until ?? null)
+  const [path, fixed] = s.path.split('?')
+  const q = new URLSearchParams(fixed)
+  q.set('limit', String(pageSize))
+  if (from) q.set(s.byNumber && /^\d+$/.test(from) ? 'before' : 'until', from)
+  const page = await getJSON<Page>(`${path}?${q}`)
+  const next = s.byNumber ? (page.next_before !== undefined ? String(page.next_before) : null) : (page.next_until ?? null)
   return { lines: tag(source, page.lines), next }
 }
 

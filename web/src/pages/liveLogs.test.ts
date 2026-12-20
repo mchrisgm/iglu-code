@@ -55,7 +55,7 @@ describe('highlight', () => {
 describe('helpers', () => {
   it('names the source of a topic', () => {
     expect(sourceOf('logs:audit')).toBe('audit')
-    expect(sourceOf('logs:egress')).toBeUndefined()
+    expect(sourceOf('logs:data')).toBeUndefined()
   })
   it('writes JSON lines with the source', () => {
     expect(toJSONLines([line({})])).toBe('{"source":"platform","msg":"started"}\n')

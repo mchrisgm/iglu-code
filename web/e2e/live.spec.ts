@@ -221,6 +221,9 @@ test('the log viewer follows, pauses, filters, searches, jumps and exports', asy
         : { lines: [logLine(40, '2026-12-20T10:04:00Z', 'INFO', 'provisioning step done'), logLine(39, '2026-12-20T10:03:00Z', 'DEBUG', 'sampler tick')], next_until: '2026-12-20T10:03:00Z' },
     })
   })
+  await page.route('**/api/admin/logs/egress?*', (route) =>
+    route.fulfill({ json: { lines: [logLine(3, '2026-12-20T10:04:40Z', 'WARN', 'deny evil.example:443 (not_allowed)')] } }),
+  )
   await page.route('**/api/admin/logs/audit?*', (route) =>
     route.fulfill({ json: { lines: [{ ...logLine(7, '2026-12-20T10:04:30Z', 'INFO', 'Carol Clark: auth.login user (success)'), line: { action: 'auth.login' } }] } }),
   )
@@ -256,6 +259,8 @@ test('the log viewer follows, pauses, filters, searches, jumps and exports', asy
   // Sources combine, each line naming its own.
   await logs.getByRole('checkbox', { name: 'Audit' }).check()
   await expect(box.getByRole('listitem').filter({ hasText: 'auth.login' })).toContainText('Audit')
+  await logs.getByRole('checkbox', { name: 'Egress' }).check()
+  await expect(box.getByRole('listitem').filter({ hasText: 'evil.example' })).toContainText('Egress')
   await logs.getByRole('button', { name: 'Wrap lines' }).click()
   await expect(logs.getByRole('button', { name: 'Wrap lines' })).toHaveAttribute('aria-pressed', 'true')
 
@@ -285,7 +290,13 @@ test('the platform log follows the real server, without export for those who lac
   await page.goto('/admin/live')
   const logs = page.getByRole('region', { name: 'Logs' })
   await expect(logs.getByRole('checkbox', { name: 'Platform' })).toBeChecked()
+  await expect(logs.getByRole('checkbox', { name: 'Provisioning' })).not.toBeChecked()
+  await expect(logs.getByRole('checkbox', { name: 'Egress' })).not.toBeChecked()
   await expect(logs.getByRole('checkbox', { name: 'Audit' })).toHaveCount(0)
+  // The egress page answers from the real server too, empty or not.
+  const answered = page.waitForResponse((r) => r.url().includes('/api/admin/logs/egress') && r.status() === 200)
+  await logs.getByRole('checkbox', { name: 'Egress' }).check()
+  await answered
   await expect(logs.getByRole('log', { name: 'Log lines' }).getByRole('listitem').first()).toBeVisible()
   await expect(logs.getByRole('button', { name: 'Download' })).toHaveCount(0)
 })

@@ -53,24 +53,28 @@ SELECT id, ts, level, event, msg, line FROM platform_logs
 WHERE ts < $1::timestamptz
   AND (cardinality($2::text[]) = 0 OR level = ANY($2::text[]))
   AND ($3::text IS NULL OR line::text ILIKE '%' || $3::text || '%' ESCAPE '\')
+  AND event LIKE $4::text || '%' ESCAPE '\'
 ORDER BY ts DESC, id DESC
-LIMIT $4
+LIMIT $5
 `
 
 type PlatformLogsBeforeParams struct {
-	Before  pgtype.Timestamptz
-	Levels  []string
-	Text    pgtype.Text
-	MaxRows int32
+	Before      pgtype.Timestamptz
+	Levels      []string
+	Text        pgtype.Text
+	EventPrefix string
+	MaxRows     int32
 }
 
 // Lines older than a time, newest first: at or above a level (the levels
-// given), with text found anywhere in the line, any case.
+// given), with text found anywhere in the line, any case, and an event
+// starting with the prefix (escaped for LIKE).
 func (q *Queries) PlatformLogsBefore(ctx context.Context, arg PlatformLogsBeforeParams) ([]PlatformLog, error) {
 	rows, err := q.db.Query(ctx, platformLogsBefore,
 		arg.Before,
 		arg.Levels,
 		arg.Text,
+		arg.EventPrefix,
 		arg.MaxRows,
 	)
 	if err != nil {

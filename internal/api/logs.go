@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/live"
@@ -17,21 +19,21 @@ import (
 // ops.logs.read for the whole organisation.
 func (s *Server) ListPlatformLogs(ctx context.Context, request ListPlatformLogsRequestObject) (ListPlatformLogsResponseObject, error) {
 	p := request.Params
-	limit, levels, text := pageSize(p.Limit), []string(nil), ""
-	if p.Level != nil {
-		levels = platformlog.AtLeast(string(*p.Level))
+	if msg := badLogQuery(p.Q, p.Event); msg != "" {
+		return ListPlatformLogs400JSONResponse{ErrorJSONResponse{Error: "bad_request", Message: msg}}, nil
 	}
-	if p.Q != nil {
-		text = *p.Q
+	limit, f := pageSize(p.Limit), logFilter((*string)(p.Level), p.Q)
+	if p.Event != nil {
+		f.Event = *p.Event
 	}
 	var lines []platformlog.Line
 	switch {
 	case s.platformLogs == nil:
 	case p.Until == nil:
-		lines = s.platformLogs.Ring.Before(0, limit, platformlog.Matches(levels, text))
+		lines = s.platformLogs.Ring.Before(0, limit, f.Keep())
 	default:
 		var err error
-		if lines, err = s.platformLogs.Before(ctx, *p.Until, levels, text, limit); err != nil {
+		if lines, err = s.platformLogs.Before(ctx, *p.Until, f, limit); err != nil {
 			return nil, err
 		}
 	}
@@ -46,6 +48,9 @@ func (s *Server) ListPlatformLogs(ctx context.Context, request ListPlatformLogsR
 // guard has checked audit.read.
 func (s *Server) ListAuditLogLines(ctx context.Context, request ListAuditLogLinesRequestObject) (ListAuditLogLinesResponseObject, error) {
 	p := request.Params
+	if msg := badLogQuery(p.Q, nil); msg != "" {
+		return ListAuditLogLines400JSONResponse{ErrorJSONResponse{Error: "bad_request", Message: msg}}, nil
+	}
 	limit, f, before := pageSize(p.Limit), audit.Filter{To: p.Until}, int64(0)
 	if p.Q != nil {
 		f.Text = *p.Q
@@ -66,6 +71,55 @@ func (s *Server) ListAuditLogLines(ctx context.Context, request ListAuditLogLine
 		out.NextBefore = &entries[len(entries)-1].ID
 	}
 	return out, nil
+}
+
+// ListEgressLogs is a page of the egress proxy's decisions (spec §19.5),
+// from memory only. The guard has checked ops.logs.read for the whole
+// organisation.
+func (s *Server) ListEgressLogs(_ context.Context, request ListEgressLogsRequestObject) (ListEgressLogsResponseObject, error) {
+	p := request.Params
+	if msg := badLogQuery(p.Q, nil); msg != "" {
+		return ListEgressLogs400JSONResponse{ErrorJSONResponse{Error: "bad_request", Message: msg}}, nil
+	}
+	limit, keep := pageSize(p.Limit), logFilter((*string)(p.Level), p.Q).Keep()
+	if p.Until != nil {
+		until, matches := *p.Until, keep
+		keep = func(l platformlog.Line) bool { return l.TS.Before(until) && matches(l) }
+	}
+	var lines []platformlog.Line
+	if s.egressLogs != nil {
+		lines = s.egressLogs.Before(deref(p.Before), limit, keep)
+	}
+	out := ListEgressLogs200JSONResponse{Lines: logLines(lines)}
+	if len(lines) == limit {
+		out.NextBefore = &lines[len(lines)-1].Seq
+	}
+	return out, nil
+}
+
+var logEvent = regexp.MustCompile(`^[a-z0-9_.]{0,64}$`)
+
+// badLogQuery checks what the generated server does not: the search's and
+// the event's length and form.
+func badLogQuery(q, event *string) string {
+	if q != nil && utf8.RuneCountInString(*q) > 200 {
+		return "Search for at most 200 characters."
+	}
+	if event != nil && !logEvent.MatchString(*event) {
+		return "An event is at most 64 lowercase letters, digits, dots and underscores."
+	}
+	return ""
+}
+
+func logFilter(level, q *string) platformlog.Filter {
+	var f platformlog.Filter
+	if level != nil {
+		f.Levels = platformlog.AtLeast(*level)
+	}
+	if q != nil {
+		f.Text = *q
+	}
+	return f
 }
 
 func pageSize(limit *int) int {
@@ -132,6 +186,10 @@ func (s *Server) liveLogs(ctx context.Context, held roles.Permissions) map[strin
 	out := map[string]live.LogSource{}
 	if s.platformLogs != nil && held.Authorize("ops.logs.read", roles.Resource{}).Allowed {
 		out["logs:platform"] = platformlog.Source{Ring: s.platformLogs.Ring}
+		out["logs:provisioning"] = platformlog.Source{Ring: s.platformLogs.Ring, Keep: platformlog.Filter{Event: platformlog.ProvisionEvents}.Keep()}
+	}
+	if s.egressLogs != nil && held.Authorize("ops.logs.read", roles.Resource{}).Allowed {
+		out["logs:egress"] = platformlog.Source{Ring: s.egressLogs}
 	}
 	if s.audit != nil && held.Authorize("audit.read", roles.Resource{}).Allowed {
 		out["logs:audit"] = auditTail{s.audit}

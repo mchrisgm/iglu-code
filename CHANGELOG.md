@@ -403,6 +403,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - The live console's **Logs** section: combine sources, follow or pause, filter by
   level, search with highlighting, jump to a time, wrap lines, and copy or download the
   lines shown (with `audit.export`).
+- The live console also follows the egress proxy's decisions and each igloo's
+  provisioning steps (`logs:egress`, `logs:provisioning`, `/api/admin/logs/egress`).
 - Admins can list every template version with the igloos on it and mark a version
   current, deprecated or blocked (`/api/admin/templates`). See
   [Template versions](docs/admin/templates.md).

@@ -1,16 +1,22 @@
 import type { components } from '../api/schema'
 
 export type LogLine = components['schemas']['LogLine']
-export type LogSource = 'platform' | 'audit'
+export type LogSource = 'platform' | 'audit' | 'egress' | 'provisioning'
 /** A line in the viewer's buffer, with the source it came from. */
 export type Buffered = LogLine & { source: LogSource }
 /** What the console sends for a log topic each tick (spec §19.5). */
 export type LogBatch = { topic: string; lines: LogLine[]; skipped: number }
 
-/** The sources this console offers, and the permission each needs for the whole organisation. */
-export const logSources: { key: LogSource; label: string; needs: string; path: string }[] = [
-  { key: 'platform', label: 'Platform', needs: 'ops.logs.read', path: '/api/admin/logs/platform' },
-  { key: 'audit', label: 'Audit', needs: 'audit.read', path: '/api/admin/logs/audit' },
+/**
+ * The sources this console offers, the permission each needs for the whole
+ * organisation, and where its older lines are read: by time (`until`), or for
+ * those kept by number, by line (`before`).
+ */
+export const logSources: { key: LogSource; label: string; needs: string; path: string; byNumber: boolean }[] = [
+  { key: 'platform', label: 'Platform', needs: 'ops.logs.read', path: '/api/admin/logs/platform', byNumber: false },
+  { key: 'provisioning', label: 'Provisioning', needs: 'ops.logs.read', path: '/api/admin/logs/platform?event=provision.', byNumber: false },
+  { key: 'egress', label: 'Egress', needs: 'ops.logs.read', path: '/api/admin/logs/egress', byNumber: true },
+  { key: 'audit', label: 'Audit', needs: 'audit.read', path: '/api/admin/logs/audit', byNumber: true },
 ]
 
 export const topicOf = (s: LogSource) => `logs:${s}`

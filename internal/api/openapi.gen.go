@@ -924,24 +924,48 @@ func (e ImportGroupMembersJSONBodyFormat) Valid() bool {
 	}
 }
 
+// Defines values for ListEgressLogsParamsLevel.
+const (
+	ListEgressLogsParamsLevelDEBUG ListEgressLogsParamsLevel = "DEBUG"
+	ListEgressLogsParamsLevelERROR ListEgressLogsParamsLevel = "ERROR"
+	ListEgressLogsParamsLevelINFO  ListEgressLogsParamsLevel = "INFO"
+	ListEgressLogsParamsLevelWARN  ListEgressLogsParamsLevel = "WARN"
+)
+
+// Valid indicates whether the value is a known member of the ListEgressLogsParamsLevel enum.
+func (e ListEgressLogsParamsLevel) Valid() bool {
+	switch e {
+	case ListEgressLogsParamsLevelDEBUG:
+		return true
+	case ListEgressLogsParamsLevelERROR:
+		return true
+	case ListEgressLogsParamsLevelINFO:
+		return true
+	case ListEgressLogsParamsLevelWARN:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListPlatformLogsParamsLevel.
 const (
-	DEBUG ListPlatformLogsParamsLevel = "DEBUG"
-	ERROR ListPlatformLogsParamsLevel = "ERROR"
-	INFO  ListPlatformLogsParamsLevel = "INFO"
-	WARN  ListPlatformLogsParamsLevel = "WARN"
+	ListPlatformLogsParamsLevelDEBUG ListPlatformLogsParamsLevel = "DEBUG"
+	ListPlatformLogsParamsLevelERROR ListPlatformLogsParamsLevel = "ERROR"
+	ListPlatformLogsParamsLevelINFO  ListPlatformLogsParamsLevel = "INFO"
+	ListPlatformLogsParamsLevelWARN  ListPlatformLogsParamsLevel = "WARN"
 )
 
 // Valid indicates whether the value is a known member of the ListPlatformLogsParamsLevel enum.
 func (e ListPlatformLogsParamsLevel) Valid() bool {
 	switch e {
-	case DEBUG:
+	case ListPlatformLogsParamsLevelDEBUG:
 		return true
-	case ERROR:
+	case ListPlatformLogsParamsLevelERROR:
 		return true
-	case INFO:
+	case ListPlatformLogsParamsLevelINFO:
 		return true
-	case WARN:
+	case ListPlatformLogsParamsLevelWARN:
 		return true
 	default:
 		return false
@@ -3013,9 +3037,28 @@ type ListAuditLogLinesParams struct {
 	Limit *int    `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListEgressLogsParams defines parameters for ListEgressLogs.
+type ListEgressLogsParams struct {
+	Before *int64     `form:"before,omitempty" json:"before,omitempty"`
+	Until  *time.Time `form:"until,omitempty" json:"until,omitempty"`
+
+	// Level The lowest level shown (refusals are WARN).
+	Level *ListEgressLogsParamsLevel `form:"level,omitempty" json:"level,omitempty"`
+
+	// Q Text found anywhere in the line, any case.
+	Q     *string `form:"q,omitempty" json:"q,omitempty"`
+	Limit *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListEgressLogsParamsLevel defines parameters for ListEgressLogs.
+type ListEgressLogsParamsLevel string
+
 // ListPlatformLogsParams defines parameters for ListPlatformLogs.
 type ListPlatformLogsParams struct {
 	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
+
+	// Event The start of the lines' event, such as `provision.`.
+	Event *string `form:"event,omitempty" json:"event,omitempty"`
 
 	// Level The lowest level shown.
 	Level *ListPlatformLogsParamsLevel `form:"level,omitempty" json:"level,omitempty"`
@@ -3713,6 +3756,9 @@ type ServerInterface interface {
 	// ListAuditLogLines Audit events as log lines, newest first.
 	// (GET /api/admin/logs/audit)
 	ListAuditLogLines(w http.ResponseWriter, r *http.Request, params ListAuditLogLinesParams)
+	// ListEgressLogs Egress proxy decisions, newest first.
+	// (GET /api/admin/logs/egress)
+	ListEgressLogs(w http.ResponseWriter, r *http.Request, params ListEgressLogsParams)
 	// ListPlatformLogs Iglu's own log lines, newest first.
 	// (GET /api/admin/logs/platform)
 	ListPlatformLogs(w http.ResponseWriter, r *http.Request, params ListPlatformLogsParams)
@@ -5298,6 +5344,91 @@ func (siw *ServerInterfaceWrapper) ListAuditLogLines(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListEgressLogs operation middleware
+func (siw *ServerInterfaceWrapper) ListEgressLogs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListEgressLogsParams
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "until" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "until", r.URL.Query(), &params.Until, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "until"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "until", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "level" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "level", r.URL.Query(), &params.Level, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "level"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "level", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEgressLogs(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPlatformLogs operation middleware
 func (siw *ServerInterfaceWrapper) ListPlatformLogs(w http.ResponseWriter, r *http.Request) {
 
@@ -5316,6 +5447,19 @@ func (siw *ServerInterfaceWrapper) ListPlatformLogs(w http.ResponseWriter, r *ht
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "until"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "until", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "event" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "event", r.URL.Query(), &params.Event, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "event"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "event", Err: err})
 		}
 		return
 	}
@@ -8298,6 +8442,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/orphans", wrapper.ListIglooOrphans)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/live", wrapper.GetLiveSocket)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/logs/platform", wrapper.ListPlatformLogs)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/logs/egress", wrapper.ListEgressLogs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/logs/audit", wrapper.ListAuditLogLines)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/live/stream", wrapper.GetLiveStream)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/live/snapshot", wrapper.GetLiveSnapshot)
@@ -11257,6 +11402,73 @@ func (response ListAuditLogLines401JSONResponse) VisitListAuditLogLinesResponse(
 type ListAuditLogLines403JSONResponse Error
 
 func (response ListAuditLogLines403JSONResponse) VisitListAuditLogLinesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEgressLogsRequestObject struct {
+	Params ListEgressLogsParams
+}
+
+type ListEgressLogsResponseObject interface {
+	VisitListEgressLogsResponse(w http.ResponseWriter) error
+}
+
+type ListEgressLogs200JSONResponse struct {
+	Lines      []LogLine `json:"lines"`
+	NextBefore *int64    `json:"next_before,omitempty"`
+}
+
+func (response ListEgressLogs200JSONResponse) VisitListEgressLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEgressLogs400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListEgressLogs400JSONResponse) VisitListEgressLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEgressLogs401JSONResponse Error
+
+func (response ListEgressLogs401JSONResponse) VisitListEgressLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEgressLogs403JSONResponse Error
+
+func (response ListEgressLogs403JSONResponse) VisitListEgressLogsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -18403,6 +18615,9 @@ type StrictServerInterface interface {
 	// ListAuditLogLines Audit events as log lines, newest first.
 	// (GET /api/admin/logs/audit)
 	ListAuditLogLines(ctx context.Context, request ListAuditLogLinesRequestObject) (ListAuditLogLinesResponseObject, error)
+	// ListEgressLogs Egress proxy decisions, newest first.
+	// (GET /api/admin/logs/egress)
+	ListEgressLogs(ctx context.Context, request ListEgressLogsRequestObject) (ListEgressLogsResponseObject, error)
 	// ListPlatformLogs Iglu's own log lines, newest first.
 	// (GET /api/admin/logs/platform)
 	ListPlatformLogs(ctx context.Context, request ListPlatformLogsRequestObject) (ListPlatformLogsResponseObject, error)
@@ -19883,6 +20098,32 @@ func (sh *strictHandler) ListAuditLogLines(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListAuditLogLinesResponseObject); ok {
 		if err := validResponse.VisitListAuditLogLinesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListEgressLogs operation middleware
+func (sh *strictHandler) ListEgressLogs(w http.ResponseWriter, r *http.Request, params ListEgressLogsParams) {
+	var request ListEgressLogsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListEgressLogs(ctx, request.(ListEgressLogsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListEgressLogs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListEgressLogsResponseObject); ok {
+		if err := validResponse.VisitListEgressLogsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

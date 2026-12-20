@@ -1,0 +1,26 @@
+package egress
+
+import (
+	"log/slog"
+	"net"
+	"strconv"
+
+	"golang.org/x/time/rate"
+)
+
+// DecisionLog writes each decision to l as one line, at most perSecond a
+// second; the rest are not written (spec §19.5: sampled at ≤200 lines/s).
+func DecisionLog(l *slog.Logger, perSecond int) func(ig Igloo, host string, port int, reason string) {
+	limit := rate.NewLimiter(rate.Limit(perSecond), perSecond)
+	return func(ig Igloo, host string, port int, reason string) {
+		if !limit.Allow() {
+			return
+		}
+		to := net.JoinHostPort(host, strconv.Itoa(port))
+		if reason == "" {
+			l.Info("allow "+to, "event", "egress.allow", "igloo_id", ig.ID, "user_id", ig.Owner, "host", host, "port", port)
+			return
+		}
+		l.Warn("deny "+to+" ("+reason+")", "event", "egress.deny", "igloo_id", ig.ID, "user_id", ig.Owner, "host", host, "port", port, "reason", reason)
+	}
+}

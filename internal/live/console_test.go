@@ -121,7 +121,7 @@ func TestConsoleFilterAndTopics(t *testing.T) {
 	if got, err := ParseTopics([]string{"igloos", "igloos", "events"}); err != nil || len(got) != 2 {
 		t.Errorf("ParseTopics = %v %v", got, err)
 	}
-	for _, bad := range []string{"logs:egress", "alerts", ""} {
+	for _, bad := range []string{"logs:data", "alerts", ""} {
 		if _, err := ParseTopics([]string{bad}); err == nil {
 			t.Errorf("topic %q accepted", bad)
 		}

@@ -67,7 +67,8 @@ The console keeps one live connection per tab:
   snapshot, then only what changed every 2 seconds (every 15 seconds while the tab is
   hidden), and an event when an igloo changes status. The page subscribes to the topics
   `igloos`, `host` and `events`; alerts arrive with their feature. A client may also
-  subscribe to `logs:platform` and `logs:audit` (below).
+  subscribe to `logs:platform`, `logs:provisioning`, `logs:egress` and `logs:audit`
+  (below).
 - **Server-Sent Events** `/api/admin/live/stream`, when a proxy blocks WebSockets.
 - **Polling** `GET /api/admin/live/snapshot` every 5 seconds, when neither works.
 
@@ -80,11 +81,13 @@ and not buffer `/api/admin/live/stream` (Iglu sends `X-Accel-Buffering: no` for 
 
 ## Logs
 
-Two log sources follow on the same connection, from the moment of subscribing:
+Four log sources follow on the same connection, from the moment of subscribing:
 
 | Topic | What it carries | Needs |
 |---|---|---|
 | `logs:platform` | Iglu's own JSON log lines | `ops.logs.read`, granted globally |
+| `logs:provisioning` | The platform lines whose event starts `provision.`: each step of building or updating an igloo, its start, finish and failure | `ops.logs.read`, granted globally |
+| `logs:egress` | The egress proxy's allow and deny decisions (refusals are WARN), written at most 200 a second; the server keeps the last 10,000 in memory | `ops.logs.read`, granted globally |
 | `logs:audit` | Audit events as lines (actor, action, target, outcome; no IP or user agent) | `audit.read`, granted globally |
 
 A connection that asks for a topic its role does not grant gets one `error` message
@@ -98,7 +101,10 @@ The server keeps its last 50,000 log lines in memory, and copies them to the
 - `GET /api/admin/logs/platform?until=&level=&q=&limit=`: newest first; without `until`
   from memory, with `until` from the table. `level` is a minimum (DEBUG, INFO, WARN,
   ERROR), `q` a case-insensitive search of the message, `limit` at most 1,000.
-  `next_until` is set while more lines may exist.
+  `next_until` is set while more lines may exist. `event=provision.` gives the
+  Provisioning source.
+- `GET /api/admin/logs/egress?before=&until=&level=&q=&limit=`: egress decisions from
+  memory, with `next_before`. Decisions over the 200-a-second limit are not kept.
 - `GET /api/admin/logs/audit?before=&until=&q=&limit=`: the audit log as lines, with
   `next_before`.
 
@@ -121,7 +127,8 @@ lines, then follows new ones.
 The viewer keeps the newest 2,000 lines. When the page has fallen back to polling, it
 reads the newest lines every 5 seconds instead of following them.
 
-Egress and provisioning logs come in a later slice.
+Data and Edge logs come with data sources and hosted sites, and workspace logs with
+their own slice.
 
 ## Audit
 

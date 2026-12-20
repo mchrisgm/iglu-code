@@ -1231,9 +1231,36 @@ export interface paths {
          *     Without `until` the newest lines come from memory (the last 50,000);
          *     with it, lines older than that time from `platform_logs` (7 days).
          *     `next_until` asks for the page before. New lines arrive on the
-         *     console's `logs:platform` topic.
+         *     console's `logs:platform` topic. `event` keeps lines whose event
+         *     starts with it: `provision.` is the Provisioning source, whose new
+         *     lines arrive on `logs:provisioning`.
          */
         get: operations["listPlatformLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/logs/egress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Egress proxy decisions, newest first.
+         * @description The live console's Egress log source (spec §19.5): allow and deny
+         *     decisions, sampled at no more than 200 lines a second and kept in
+         *     memory (the last 10,000 lines). Needs `ops.logs.read` for the whole
+         *     organisation. `before` is a line number from `next_before`; `until`
+         *     a time to jump to. New lines arrive on the console's `logs:egress`
+         *     topic.
+         */
+        get: operations["listEgressLogs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6035,6 +6062,8 @@ export interface operations {
         parameters: {
             query?: {
                 until?: string;
+                /** @description The start of the lines' event, such as `provision.`. */
+                event?: string;
                 /** @description The lowest level shown. */
                 level?: "DEBUG" | "INFO" | "WARN" | "ERROR";
                 /** @description Text found anywhere in the line, any case. */
@@ -6057,6 +6086,41 @@ export interface operations {
                         lines: components["schemas"]["LogLine"][];
                         /** Format: date-time */
                         next_until?: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listEgressLogs: {
+        parameters: {
+            query?: {
+                before?: number;
+                until?: string;
+                /** @description The lowest level shown (refusals are WARN). */
+                level?: "DEBUG" | "INFO" | "WARN" | "ERROR";
+                /** @description Text found anywhere in the line, any case. */
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of lines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        lines: components["schemas"]["LogLine"][];
+                        /** Format: int64 */
+                        next_before?: number;
                     };
                 };
             };

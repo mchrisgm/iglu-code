@@ -376,6 +376,13 @@ func main() {
 	}
 }
 
+// The live console's Egress source keeps this many lines, written at most
+// egressLogRate a second (spec §19.5).
+const (
+	egressLogLines = 10_000
+	egressLogRate  = 200
+)
+
 func run(ctx context.Context, ring *platformlog.Ring) error {
 	cfg, problems := loadConfig(os.Getenv)
 	if len(problems) > 0 {
@@ -434,6 +441,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	monitor := workers.New()
 	go monitor.Every(ctx, "settings", settingsReload, nil, config.Load)
 	platformLogs := platformlog.NewArchive(ring, pool)
+	// The egress proxy's decisions, for the live console only (spec §19.5).
+	egressLogs := platformlog.New(egressLogLines)
 	go monitor.Every(ctx, "platform-logs", 5*time.Second, nil, platformLogs.Flush)
 	pve, err := connectProxmox(ctx, cfg.mock, cfg.pveTokenSecret, config.Decode)
 	if err != nil {
@@ -537,6 +546,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		usage := &egress.Usage{}
 		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents), Denied: egress.AuditDenied(auditLog), Usage: usage,
+			Decided:  egress.DecisionLog(api.NewLogger(egressLogs), egressLogRate),
 			MaxConns: cfg.egressMaxConns, BytesPerSecond: cfg.egressBytesPerSecond}
 		flushUsage := usage.Flush(egress.WriteUsage(store.New(pool)))
 		go func() {
@@ -742,6 +752,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Source:         repos,
 		Notify:         notices,
 		PlatformLogs:   platformLogs,
+		EgressLogs:     egressLogs,
 		Entitlements:   ents,
 		StepUpWindow:   func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
 		Providers:      providers,
