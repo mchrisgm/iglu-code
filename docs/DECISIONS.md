@@ -3948,3 +3948,20 @@ with §18 (P2), which is what it serves.
   ids. Only sets they may pick are sent; the catalogue stays an admin read.
 - **An id that names no set is still offered as its id**, as before. Picking it adds
   no domain (D-156), and hiding it would make the entitlement look smaller than it is.
+
+## D-159: allow aggregation (§7.5)
+
+- **Row 2c is split:** 2c1 counts allowed traffic (this entry); 2c2 adds the
+  connection and bandwidth limits and ends open tunnels whose settings no longer
+  allow them.
+- **Counting is on the data path, storing is not.** Each upstream connection is
+  wrapped and adds its bytes to atomic counters; a worker takes and resets them
+  every minute and adds them, per igloo and host, to `egress_usage`. Up is what the
+  igloo sent, down what it received.
+- **The minute is the one the counts were collected in**, so bytes can land up to a
+  minute late. That is close enough for metering; anomaly detection can ask for
+  finer slices if it needs them.
+- **`egress_usage` has no foreign keys** and keeps the owner's id beside the igloo's,
+  so the history outlives a deleted igloo or account. It is kept 395 days (a year of
+  metering and a month to compare it with) and purged on each flush.
+- **A flush that fails loses that minute** rather than risking double counting.

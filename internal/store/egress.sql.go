@@ -11,6 +11,40 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addEgressUsage = `-- name: AddEgressUsage :exec
+INSERT INTO egress_usage (igloo_id, user_id, host, minute, connections, bytes_up, bytes_down)
+SELECT unnest($1::uuid[]), unnest($2::uuid[]), unnest($3::text[]), unnest($4::timestamptz[]),
+    unnest($5::bigint[]), unnest($6::bigint[]), unnest($7::bigint[])
+ON CONFLICT (igloo_id, host, minute) DO UPDATE SET
+    connections = egress_usage.connections + excluded.connections,
+    bytes_up = egress_usage.bytes_up + excluded.bytes_up,
+    bytes_down = egress_usage.bytes_down + excluded.bytes_down
+`
+
+type AddEgressUsageParams struct {
+	IglooIds    []pgtype.UUID
+	UserIds     []pgtype.UUID
+	Hosts       []string
+	Minutes     []pgtype.Timestamptz
+	Connections []int64
+	BytesUp     []int64
+	BytesDown   []int64
+}
+
+// Adds a minute's counts; a second flush in the same minute adds to the first.
+func (q *Queries) AddEgressUsage(ctx context.Context, arg AddEgressUsageParams) error {
+	_, err := q.db.Exec(ctx, addEgressUsage,
+		arg.IglooIds,
+		arg.UserIds,
+		arg.Hosts,
+		arg.Minutes,
+		arg.Connections,
+		arg.BytesUp,
+		arg.BytesDown,
+	)
+	return err
+}
+
 const deleteEgressSet = `-- name: DeleteEgressSet :execrows
 DELETE FROM egress_sets s WHERE s.id = $1
   AND NOT EXISTS (SELECT 1 FROM policies p WHERE p.fields->'network.egress_sets' @> to_jsonb(s.id))
@@ -163,6 +197,18 @@ func (q *Queries) InsertEgressSet(ctx context.Context, arg InsertEgressSetParams
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const purgeEgressUsage = `-- name: PurgeEgressUsage :execrows
+DELETE FROM egress_usage WHERE minute < $1
+`
+
+func (q *Queries) PurgeEgressUsage(ctx context.Context, before pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeEgressUsage, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateEgressSet = `-- name: UpdateEgressSet :one

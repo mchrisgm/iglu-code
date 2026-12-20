@@ -82,6 +82,12 @@ igloo, its owner, the host, the port and the reason (`blocklisted`,
 `unresolved`, `bad_host`, `unknown_igloo`). `/readyz` fails while the proxy is not
 listening (the `egress` worker).
 
+Allowed traffic is counted, not logged one connection at a time: each minute the
+`egress-usage` worker stores, per igloo and host, the connections opened and the bytes
+sent and received (table `egress_usage`). The counts feed metering and anomaly
+detection and are kept for 13 months. The minute is the one the counts were
+collected in, so a connection's bytes can land up to a minute late.
+
 ## Egress sets
 
 An egress set is a named list of destinations, such as "Python docs", that policies

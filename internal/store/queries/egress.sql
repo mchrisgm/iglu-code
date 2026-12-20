@@ -27,3 +27,16 @@ DELETE FROM egress_sets s WHERE s.id = @id
 -- name: EgressSetDomains :many
 -- The domains of the named sets, for the egress proxy.
 SELECT DISTINCT unnest(domains)::text FROM egress_sets WHERE id = ANY(@ids::text[]);
+
+-- name: AddEgressUsage :exec
+-- Adds a minute's counts; a second flush in the same minute adds to the first.
+INSERT INTO egress_usage (igloo_id, user_id, host, minute, connections, bytes_up, bytes_down)
+SELECT unnest(@igloo_ids::uuid[]), unnest(@user_ids::uuid[]), unnest(@hosts::text[]), unnest(@minutes::timestamptz[]),
+    unnest(@connections::bigint[]), unnest(@bytes_up::bigint[]), unnest(@bytes_down::bigint[])
+ON CONFLICT (igloo_id, host, minute) DO UPDATE SET
+    connections = egress_usage.connections + excluded.connections,
+    bytes_up = egress_usage.bytes_up + excluded.bytes_up,
+    bytes_down = egress_usage.bytes_down + excluded.bytes_down;
+
+-- name: PurgeEgressUsage :execrows
+DELETE FROM egress_usage WHERE minute < @before;

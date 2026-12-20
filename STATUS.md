@@ -4,7 +4,7 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 2c, allow aggregation, connection and bandwidth limits.
+**Next task:** P1 row 2c2, connection and bandwidth limits per igloo.
 
 ## Open pull requests
 
@@ -161,6 +161,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#165](https://github.com/mchrisgm/iglu-code/pull/165) The egress proxy core (§7.5).
 - [#166](https://github.com/mchrisgm/iglu-code/pull/166) The egress set catalogue and admin API (§7.6).
 - [#167](https://github.com/mchrisgm/iglu-code/pull/167) The egress sets admin page (§7.6).
+- [#168](https://github.com/mchrisgm/iglu-code/pull/168) Egress set names in the new-igloo dialog (§7.6).
 
 ## P0 order of work
 
@@ -359,11 +360,13 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 1d | Iglu's side (node addresses, client certificate, a fake for mock mode) moves to row 2, its first caller; drive mount health to row 6 (D-154) | §8.5, §30 | moved |
 | 2 | Network control and the egress proxy: per-igloo allowlists, firewall rules, `/readyz` proxy check; Iglu's `iglu-hostd` client moves to row 6 (D-155) | §7, §19.1 | in progress (D-155) |
 | 2a | Egress proxy core: CONNECT and plain HTTP on `:3128`, the igloo by source address, decisions per mode, blocklist and public registries, internal addresses refused, refusals audited | §7.5 | done (#165) |
-| 2b | Egress sets: admin-managed named domain lists with owner, description and review date | §7.6 | in progress (D-156) |
+| 2b | Egress sets: admin-managed named domain lists with owner, description and review date | §7.6 | done (D-156) |
 | 2b1 | The egress set catalogue, its admin API and the proxy reading it | §7.6 | done (#166) |
 | 2b2 | The admin page for egress sets (D-157) | §7.6 | done (#167) |
-| 2b3 | Egress set names in the new-igloo dialog (D-158) | §7.6, §6 | in review |
-| 2c | Allow aggregation per igloo, host and minute with byte counts; connection and bandwidth limits | §7.5 | |
+| 2b3 | Egress set names in the new-igloo dialog (D-158) | §7.6, §6 | done (#168) |
+| 2c | Allow aggregation per igloo, host and minute with byte counts; connection and bandwidth limits | §7.5 | in progress (D-159) |
+| 2c1 | Allow aggregation per igloo, host and minute with bytes each way | §7.5 | in review |
+| 2c2 | Per-igloo connection limit (200) and bandwidth limit (`EGRESS_MBPS_PER_IGLOO`); open tunnels end when the settings stop allowing them | §7.5 | next |
 | 2d | The agent's proxy variables, README limits, host nftables and gateway config, `scripts/verify-network.sh` | §7.2, §7.5, §7.7 | |
 | 3 | Package registries and mirrors through the proxy | §9 | |
 | 4 | Key Vault secrets and personal secrets | §12.10 | |

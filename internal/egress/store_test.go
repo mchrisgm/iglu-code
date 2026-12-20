@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/netip"
 	"testing"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/settings"
@@ -82,5 +83,36 @@ func TestTheIglooIsFoundByItsActiveAddress(t *testing.T) {
 	}
 	if _, err := lookup(ctx, netip.MustParseAddr("10.77.0.10")); !errors.Is(err, ErrUnknownIgloo) {
 		t.Errorf("a released address still found its igloo: %v", err)
+	}
+}
+
+func TestUsageIsAddedUpAndPurged(t *testing.T) {
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Minute)
+	const igloo, user = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"
+	row := UsageRow{Igloo: igloo, Owner: user, Host: "pypi.org", Minute: now, Connections: 1, BytesUp: 10, BytesDown: 100}
+	old := UsageRow{Igloo: igloo, Owner: user, Host: "old.example", Minute: now.Add(-UsageKept - time.Hour), Connections: 1}
+	write := WriteUsage(store.New(pool))
+	if err := write(ctx, []UsageRow{row, old}); err != nil {
+		t.Fatal(err)
+	}
+	if err := write(ctx, []UsageRow{row}); err != nil {
+		t.Fatal(err)
+	}
+	var hosts string
+	var conns, up, down int64
+	if err := pool.QueryRow(ctx, `SELECT string_agg(host, ','), sum(connections), sum(bytes_up), sum(bytes_down) FROM egress_usage`).Scan(&hosts, &conns, &up, &down); err != nil {
+		t.Fatal(err)
+	}
+	if hosts != "pypi.org" || conns != 2 || up != 20 || down != 200 {
+		t.Errorf("usage = %s %d %d %d, want pypi.org added up twice and the old row purged", hosts, conns, up, down)
 	}
 }
