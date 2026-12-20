@@ -281,19 +281,22 @@ func (s *Server) GetReadyz(ctx context.Context, _ GetReadyzRequestObject) (GetRe
 	return GetReadyz200JSONResponse(result), nil
 }
 
-// runChecks runs every readiness check together, so the answer takes one
-// timeout at worst, not one per failing dependency.
-func (s *Server) runChecks(ctx context.Context) map[string]error {
+func (s *Server) runChecks(ctx context.Context) map[string]error { return RunChecks(ctx, s.checks) }
+
+// RunChecks runs every readiness check together, so the answer takes one
+// timeout at worst, not one per failing dependency. /metrics shows the same
+// outcomes (spec §19.4 alerts on them).
+func RunChecks(ctx context.Context, checks map[string]Check) map[string]error {
 	type outcome struct {
 		name string
 		err  error
 	}
-	outcomes := make(chan outcome, len(s.checks))
-	for name, check := range s.checks {
+	outcomes := make(chan outcome, len(checks))
+	for name, check := range checks {
 		go func() { outcomes <- outcome{name, runCheck(ctx, check)} }()
 	}
-	out := make(map[string]error, len(s.checks))
-	for range s.checks {
+	out := make(map[string]error, len(checks))
+	for range checks {
 		o := <-outcomes
 		out[o.name] = o.err
 	}

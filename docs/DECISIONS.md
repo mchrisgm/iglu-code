@@ -4369,3 +4369,25 @@ has some forty admin operations in scope, each with its own validation and refus
   view's (§19.5, row 26).
 - **Events page by 50** with "Show older events"; failures are drawn in the danger
   colour with the reason in words.
+
+## D-306: Grafana dashboard and alert rules (§19.4)
+
+- **Row 25e in two slices**: 25e1 the dashboard and the alert rules; 25e2 the log
+  fields, which touch every log line in the server.
+- **"readyz failing" alerts on a new gauge, `iglu_ready{check}`**, filled from the same
+  checks `/readyz` runs (now `api.RunChecks`), at each scrape. Prometheus cannot read
+  `/readyz`'s JSON without a blackbox exporter, and the gauge also names the check.
+- **"Queue stuck > 15 min"** is igloos queued while `iglu_queue_wait_seconds_count`
+  has not grown in 15 minutes: nothing left the queue. No new metric needed.
+- **"Proxmox errors"** is more than 5% of Proxmox requests failing for 10 minutes, so a
+  single timeout does not page anyone. **"Worker stale"** is no clean pass in an hour:
+  the slowest worker runs every 15 minutes.
+- **"Disk ceiling" reads `iglu_host_usage_ratio{resource="disk"}` above 85%.** That
+  gauge, and the capacity panels' `iglu_capacity_committed_ratio`, are §19.2 metrics of
+  capacity and admission control (row 11), so the rule and panels ship now and start
+  working when that row publishes them. A Go test checks that every metric the two
+  files name is published or listed as pending, so a typo cannot leave an alert silent.
+- **The rules have promtool unit tests** (`deploy/prometheus/alerts_test.yml`), checked
+  with promtool 3.9.1; CI has no promtool, so `docs/admin/metrics.md` gives the commands.
+- **The dashboard picks its data source and instance from variables**, so it imports
+  into any Grafana without editing, and every query was parsed by promtool.

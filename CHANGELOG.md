@@ -372,3 +372,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
   card) showing CPU, memory, disk and network for the last hour, day or week, the work
   folder's largest folders with a clean-up hint, and the igloo's events. Each chart
   shows the sample under the pointer or arrow keys and lists its numbers as a table.
+- A Grafana dashboard (`deploy/grafana/iglu-dashboard.json`) and Prometheus alert rules
+  (`deploy/prometheus/alerts.yml`: Iglu down, a readiness check failing, the queue stuck
+  for 15 minutes, Proxmox errors, a stale worker, cluster storage nearly full).
+  `/metrics` now includes `iglu_ready{check}`, the outcome of each readiness check.

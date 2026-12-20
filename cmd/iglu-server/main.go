@@ -318,7 +318,7 @@ func loadConfig(getenv func(string) string) (config, []string) {
 }
 
 // metricsState reads what the /metrics gauges show (spec §19.2).
-func metricsState(records *igloos.Service, monitor *workers.Monitor) func(context.Context) (metrics.State, error) {
+func metricsState(records *igloos.Service, monitor *workers.Monitor, checks map[string]api.Check) func(context.Context) (metrics.State, error) {
 	return func(ctx context.Context) (metrics.State, error) {
 		var state metrics.State
 		if records != nil {
@@ -330,6 +330,10 @@ func metricsState(records *igloos.Service, monitor *workers.Monitor) func(contex
 		state.Workers = map[string]time.Time{}
 		for _, w := range monitor.List() {
 			state.Workers[w.Name] = w.OkAt
+		}
+		state.Ready = map[string]bool{}
+		for name, err := range api.RunChecks(ctx, checks) {
+			state.Ready[name] = err == nil
 		}
 		return state, nil
 	}
@@ -686,7 +690,7 @@ func run(ctx context.Context) error {
 	app := api.New(api.Config{
 		Checks:         checks,
 		Workers:        monitor,
-		Metrics:        metrics.New(metricsState(iglooRecords, monitor)).Handler(),
+		Metrics:        metrics.New(metricsState(iglooRecords, monitor, checks)).Handler(),
 		MetricsAccess:  cfg.metrics,
 		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
 		UI:             webui.Files(),
