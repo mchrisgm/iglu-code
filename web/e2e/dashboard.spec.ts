@@ -119,7 +119,7 @@ test('an igloo on an old template version shows the update and the blocked warni
   const igloo = (name: string, extra: object) => ({
     id: name === 'pricing' ? '00000000-0000-4000-8000-000000000001' : '00000000-0000-4000-8000-000000000002', owner_id: '00000000-0000-4000-8000-000000000003',
     name, description: '', status: 'stopped', status_detail: '', error: '', template_id: 'base', template_version: '2026.11.1',
-    created_at: new Date().toISOString(), status_at: new Date().toISOString(), repos: [], settings: {}, ...extra,
+    created_at: new Date().toISOString(), status_at: new Date().toISOString(), repos: [], settings: {}, policy_versions: [], ...extra,
   })
   // Made-up igloos: the mock builds new ones from the current version only.
   await page.route('**/api/igloos', (route) =>
