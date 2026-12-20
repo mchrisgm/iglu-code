@@ -70,7 +70,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
   in missing references and redacted settings, and propose the import.
 - Saved igloo definitions (§13.4): an igloo file someone exported can come back
   as a saved definition (`POST /api/igloos/import-settings`), which its owner
-  provisions later through the ordinary new-igloo checks, or deletes.
+  provisions later through the ordinary new-igloo checks, or deletes. The Dashboard
+  lists them under the igloos; Profile has "Import an igloo file".
 - Access reviews (§13.3): admins and policy admins schedule one-off or recurring
   reviews of group members, overrides, temporary grants and role assignments.
   Reviewers keep, remove or delegate each item; removals take effect at the close,

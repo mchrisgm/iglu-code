@@ -1,13 +1,15 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router'
 import {
   ApiError,
   deleteJSON,
   getJSON,
   post,
   postJSON,
+  sendFile,
   sendJSON,
   type AuthProviders,
+  type IglooDefinition,
   type EligibleRole,
   type Identity,
   type Me,
@@ -91,6 +93,7 @@ export function Profile() {
             Export my configuration
           </ButtonLink>
         </div>
+        <ImportIglooFile />
       </section>
     </main>
   )
@@ -594,5 +597,50 @@ function Sessions() {
         </>
       )}
     </section>
+  )
+}
+
+/** Turns an igloo file someone exported back into a saved definition of the signed-in person's (spec §13.4). */
+function ImportIglooFile() {
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState<IglooDefinition>()
+  const [error, setError] = useState('')
+  return (
+    <div data-tour="profile-import-igloo">
+      <TextField
+        label="Import an igloo file"
+        type="file"
+        accept=".yaml,.yml,.json"
+        help="An igloo’s exported settings. It is kept as a saved definition on your Dashboard; nothing is built until you provision it."
+        disabled={busy}
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          if (!file) return
+          setBusy(true)
+          setSaved(undefined)
+          setError('')
+          sendFile<IglooDefinition>('/api/igloos/import-settings', file, 'application/yaml').then(
+            (d) => {
+              setBusy(false)
+              setSaved(d)
+            },
+            (err: unknown) => {
+              setBusy(false)
+              setError(err instanceof ApiError && err.detail ? err.detail : 'Unable to read the file. Check your connection and try again.')
+            },
+          )
+        }}
+      />
+      {saved && (
+        <p className="notice" role="status">
+          Saved {saved.name} as a definition. <Link to="/">Provision it from your Dashboard</Link>.
+        </p>
+      )}
+      {error && (
+        <p className="notice notice--error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
   )
 }

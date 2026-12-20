@@ -227,6 +227,10 @@ answered as that route answers; the definition goes once the igloo is
 queued. A definition named like one of the owner's igloos cannot be
 provisioned until that igloo is renamed or deleted.
 
+The Dashboard lists a person's saved definitions under its igloos, each with
+**Provision** and **Delete**; Profile → Your configuration has **Import an
+igloo file**.
+
 Anyone can turn an exported igloo file into a saved definition of their own
 with `POST /api/igloos/import-settings` (the YAML or JSON file as the body,
 `Content-Type: application/yaml`), whoever the file names as owner.
