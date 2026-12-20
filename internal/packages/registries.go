@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -30,6 +31,7 @@ type Registry struct {
 	ID, Name, Ecosystem, URL string
 	Host                     string // the URL's host, for the egress allowlist
 	Auth, SecretName, Notes  string
+	CABundle                 string // the id of the CA bundle igloos trust for it, or empty
 	TrustedHost, Public      bool
 	Enabled                  bool
 	Version                  int
@@ -40,6 +42,7 @@ type Registry struct {
 type RegistryDraft struct {
 	Name, Ecosystem, URL    string
 	Auth, SecretName, Notes string
+	CABundle                string
 	TrustedHost, Public     bool
 	Enabled                 bool
 }
@@ -113,7 +116,7 @@ func (r *Registries) Change(ctx context.Context, id string, version int, d Regis
 		return Registry{}, err
 	}
 	_, err = store.New(r.pool).UpdatePackageRegistry(ctx, store.UpdatePackageRegistryParams{ID: id, Name: p.Name, Ecosystem: p.Ecosystem,
-		Url: p.Url, AuthType: p.AuthType, AuthSecretName: p.AuthSecretName, TrustedHost: p.TrustedHost,
+		Url: p.Url, AuthType: p.AuthType, AuthSecretName: p.AuthSecretName, CaBundleName: p.CaBundleName, TrustedHost: p.TrustedHost,
 		IsPublicUpstream: p.IsPublicUpstream, Notes: p.Notes, Enabled: p.Enabled,
 		Version: int32(version)}) //nolint:gosec // G115: a version the caller read back, far below 2^31
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -150,6 +153,9 @@ func checkRegistry(d RegistryDraft) (store.InsertPackageRegistryParams, error) {
 	p := store.InsertPackageRegistryParams{Name: strings.TrimSpace(d.Name), Ecosystem: d.Ecosystem, Url: strings.TrimSpace(d.URL),
 		AuthType: d.Auth, AuthSecretName: strings.TrimSpace(d.SecretName), TrustedHost: d.TrustedHost,
 		IsPublicUpstream: d.Public, Notes: strings.TrimSpace(d.Notes), Enabled: d.Enabled}
+	if bundle := strings.TrimSpace(d.CABundle); bundle != "" {
+		p.CaBundleName = pgtype.Text{String: bundle, Valid: true}
+	}
 	if p.AuthType == "" {
 		p.AuthType = "none"
 	}
@@ -196,6 +202,9 @@ func checkURL(raw string, trusted bool) string {
 
 func registryWriteError(err error, id, name string) error {
 	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23503" {
+		return invalid("ca_bundle", "There is no CA bundle with that id. Choose one from the list.")
+	}
 	if errors.As(err, &pg) && pg.Code == "23505" {
 		if pg.ConstraintName == "package_registries_pkey" {
 			return &Problem{Code: "id_taken", Message: fmt.Sprintf("There is already a registry with the id %q.", id), Field: "id"}
@@ -207,7 +216,7 @@ func registryWriteError(err error, id, name string) error {
 
 func registryOf(row store.PackageRegistry) Registry {
 	out := Registry{ID: row.ID, Name: row.Name, Ecosystem: row.Ecosystem, URL: row.Url, Auth: row.AuthType,
-		SecretName: row.AuthSecretName, Notes: row.Notes, TrustedHost: row.TrustedHost, Public: row.IsPublicUpstream,
+		SecretName: row.AuthSecretName, CABundle: row.CaBundleName.String, Notes: row.Notes, TrustedHost: row.TrustedHost, Public: row.IsPublicUpstream,
 		Enabled: row.Enabled, Version: int(row.Version), UpdatedAt: row.UpdatedAt.Time}
 	if u, err := url.Parse(row.Url); err == nil {
 		out.Host = strings.ToLower(u.Hostname())
