@@ -9,7 +9,6 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 ## Open pull requests
 
 - Row 3e6: locked settings and their drift check (§9.3).
-- Row 4a: the secrets catalogue and its admin API (§12.10).
 - Row 4b: the Key Vault client and delivery at configure and start (§12.10).
 
 ## Merged pull requests
@@ -181,6 +180,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#191](https://github.com/mchrisgm/iglu-code/pull/191) The CA bundles pages (§9.1).
 - [#194](https://github.com/mchrisgm/iglu-code/pull/194) Test connection (§9.1).
 - [#199](https://github.com/mchrisgm/iglu-code/pull/199) The apt signing key (§9.2, §9.3).
+- [#207](https://github.com/mchrisgm/iglu-code/pull/207) The secrets catalogue and its admin API (§12.10).
 
 ## P0 order of work
 
@@ -406,7 +406,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 3e5 | The apt signing key | §9.2, §9.3 | done (#199) |
 | 3e6 | Locked settings: user-level overrides and their drift check | §9.3 | in review |
 | 4 | Key Vault secrets and personal secrets (D-168) | §12.10 | in progress |
-| 4a | The secrets catalogue and its admin API | §12.10 | in review |
+| 4a | The secrets catalogue and its admin API | §12.10 | done (#207) |
 | 4b | The Key Vault client, a fake vault, and delivery at configure and start | §12.10 | in review |
 | 4c | The dialog's choice, Refresh secrets, and the reconcile loop removing secrets | §12.10 | |
 | 4d | Personal secrets | §12.10 | |
