@@ -438,10 +438,10 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 13e1 | Dialog template cards with vulnerability counts and the analyst tag; newest unblocked version | §6, §12.7 | done (#203) |
 | 13e2 | "Update available" and the blocked warning on the Dashboard (D-406) | §12.7 | done (#206) |
 | 13e3 | The "update available" notification to owners when a newer version becomes current (D-407) | §12.7, §22 | done (#209) |
-| 13f | "Patch now" (D-408) | §12.7 | in review |
-| 13g1 | "Move to new template": agent work-folder archive (D-409) | §12.7 | in review |
-| 13g2 | "Move to new template": the move and its UI (D-410) | §12.7 | in review |
-| 13g3 | "Move to new template" from a stopped igloo, including one blocked past its grace period (D-411) | §12.7 | in review |
+| 13f | "Patch now" (D-408) | §12.7 | in review (#271) |
+| 13g1 | "Move to new template": agent work-folder archive (D-409) | §12.7 | in review (#271) |
+| 13g2 | "Move to new template": the move and its UI (D-410) | §12.7 | in review (#271) |
+| 13g3 | "Move to new template" from a stopped igloo, including one blocked past its grace period (D-411) | §12.7 | in review (#271) |
 | 13h | Packer VM templates and `iglu-admin template build` | §12.7 | P2 (spec §0 lists Packer-built VM templates in P2) |
 | 14 | Kill switch and quarantine; agent token rotation and revocation (D-122) | §15 | |
 | 15 | Download approval | §16 | |
@@ -450,28 +450,28 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | |
 | 19 | Pre-provisioning users by email, first-day tutorial paths | §4.2 | |
 | 20 | Languages and runtimes managed from the dashboard | §12.22 | in progress (D-412) |
-| 20a | Runtime catalogue: table, list and publish/block API, mock catalogue | §12.22 | in review |
+| 20a | Runtime catalogue: table, list and publish/block API, mock catalogue | §12.22 | in review (#271) |
 | 20b | Runtime store and import (D-413) | §12.22 | in progress |
-| 20b1 | Import: allowed hosts, checksum check, content-addressed store, mock upstream | §12.22 | in review (#229) |
-| 20b2 | OpenPGP signature check for Node.js, Temurin and Rust (D-414) | §12.22 | in review (#232) |
-| 20b3 | Trivy scan at import; publishing needs a clean scan (D-415) | §12.22 | in review (#235) |
+| 20b1 | Import: allowed hosts, checksum check, content-addressed store, mock upstream | §12.22 | in review (#271) |
+| 20b2 | OpenPGP signature check for Node.js, Temurin and Rust (D-414) | §12.22 | in review (#271) |
+| 20b3 | Trivy scan at import; publishing needs a clean scan (D-415) | §12.22 | in review (#271) |
 | 20c | Check for updates from upstream release indexes (D-416) | §12.22 | in progress |
-| 20c1 | Python, Node.js, Java, Go and Rust indexes, mock indexes | §12.22 | in review |
-| 20c2 | .NET (SHA-512 checksums) and Posit R builds (D-417) | §12.22 | in review |
+| 20c1 | Python, Node.js, Java, Go and Rust indexes, mock indexes | §12.22 | in review (#271) |
+| 20c2 | .NET (SHA-512 checksums) and Posit R builds (D-417) | §12.22 | in review (#271) |
 | 20c3 | The firm's Artifactory as the index source | §12.22 | |
 | 20d | Admin Runtimes page and report | §12.22 | in progress (D-418) |
-| 20d1 | Admin → Runtimes: catalogue, check for updates, import, publish and block | §12.22 | in review |
-| 20d2 | Admin → Runtimes → Report: versions in use by group, deprecated and blocked use, 90-day end-of-life warning (D-419) | §12.22 | in review |
+| 20d1 | Admin → Runtimes: catalogue, check for updates, import, publish and block | §12.22 | in review (#271) |
+| 20d2 | Admin → Runtimes → Report: versions in use by group, deprecated and blocked use, 90-day end-of-life warning (D-419) | §12.22 | in review (#271) |
 | 20e | Install in igloos (`POST /runtimes/apply`, mise), Languages picker, Jupyter kernels | §12.22 | in progress (D-420) |
-| 20e1 | The runtime store served to enrolled agents on the internal listener | §12.22 | in review |
-| 20e2 | Agent `POST /runtimes/apply`: download, verify, unpack side by side, mise (D-421) | §12.22 | in review |
-| 20e3 | Install at configure from policy defaults; the Languages picker in the dialog (D-422) | §12.22 | in review |
-| 20e4 | Jupyter kernels for each Python and R version (D-423) | §12.22 | in review |
+| 20e1 | The runtime store served to enrolled agents on the internal listener | §12.22 | in review (#271) |
+| 20e2 | Agent `POST /runtimes/apply`: download, verify, unpack side by side, mise (D-421) | §12.22 | in review (#271) |
+| 20e3 | Install at configure from policy defaults; the Languages picker in the dialog (D-422) | §12.22 | in review (#271) |
+| 20e4 | Jupyter kernels for each Python and R version (D-423) | §12.22 | in review (#271) |
 | 20f | Repo pins | §12.22 | in progress (D-424) |
-| 20f1 | Pins read at clone; allowed ones installed, others fall back to the nearest allowed with a notice | §12.22 | in review |
+| 20f1 | Pins read at clone; allowed ones installed, others fall back to the nearest allowed with a notice | §12.22 | in review (#271) |
 | 20f2 | The fallback warning in the terminal and the Iglu extension; R and .NET pins | §12.20, §12.22 | |
 | 20g | Upgrades: staged patch rollout, opt-in minor upgrades, blocked grace | §12.22 | in progress (D-425) |
-| 20g1 | Blocked-version grace period: owner notices, switch at the next start after a save point. Gap: the mock seeds no igloo inside the grace period (§30) | §12.22 | in review |
+| 20g1 | Blocked-version grace period: owner notices, switch at the next start after a save point. Gap: the mock seeds no igloo inside the grace period (§30) | §12.22 | in review (#271) |
 | 20g2 | Opt-in minor upgrade on the igloo's Settings, with the dirty-work check and a snapshot | §12.22 | |
 | 20g3 | Staged automatic patch rollout (canary, then wider) | §12.22, §15.4 | |
 | 21 | Workspace apps (JupyterLab, RStudio) | §12.15 | |
