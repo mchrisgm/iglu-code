@@ -106,7 +106,8 @@ test('an old sign-in is renewed and the person comes back to their work', async 
   await dialog.getByRole('link', { name: 'Sign in again' }).click()
   await page.getByRole('link', { name: 'Carol Clark' }).click()
   await expect(page).toHaveURL(/\/admin\/roles\/new$/)
-  await expect(page.getByRole('status')).toContainText('You’re signed in again')
+  // By its words: the dashboard's loading skeleton is a status too, for a moment after signing in.
+  await expect(page.getByText('You’re signed in again')).toHaveRole('status')
   await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue(name)
   await expect(page.getByRole('checkbox', { name: 'groups.members.manage' })).toBeChecked()
 

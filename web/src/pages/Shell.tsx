@@ -190,6 +190,7 @@ const adminSections = [
   { name: 'Groups', to: '/admin/groups', needs: 'groups.read', under: '/admin/groups' },
   { name: 'Policies', to: '/admin/policies', needs: 'policies.read', under: '/admin/policies' },
   { name: 'Egress sets', to: '/admin/egress-sets', needs: 'policies.read', under: '/admin/egress-sets' },
+  { name: 'Package registries', to: '/admin/package-registries', needs: 'policies.read', under: '/admin/package-registries' },
   { name: 'Overrides', to: '/admin/overrides', needs: 'policies.read', under: '/admin/overrides' },
   { name: 'Settings', to: '/admin/settings', needs: 'system.read', under: '/admin/settings' },
   { name: 'System status', to: '/admin/system', needs: 'system.read', under: '/admin/system' },
