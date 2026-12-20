@@ -20,7 +20,7 @@ import (
 
 // Service answers what a person may do. It is safe for concurrent use.
 type Service struct {
-	pool *pgxpool.Pool
+	pool *store.DB
 	now  func() time.Time
 	// bootstrap is the emergency admin list: Microsoft sign-in names, in
 	// lower case.
@@ -51,7 +51,7 @@ type Service struct {
 // name is on it holds the admin role, whatever is stored, and every use is
 // logged as a warning.
 func New(pool *pgxpool.Pool, bootstrapAdmins ...string) *Service {
-	s := &Service{pool: pool, now: time.Now}
+	s := &Service{pool: store.Route(pool), now: time.Now}
 	for _, upn := range bootstrapAdmins {
 		if upn = strings.ToLower(strings.TrimSpace(upn)); upn != "" {
 			s.bootstrap = append(s.bootstrap, upn)
