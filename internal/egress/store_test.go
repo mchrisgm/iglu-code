@@ -116,3 +116,58 @@ func TestUsageIsAddedUpAndPurged(t *testing.T) {
 		t.Errorf("usage = %s %d %d %d, want pypi.org added up twice and the old row purged", hosts, conns, up, down)
 	}
 }
+
+func TestTheIgloosProfilesOpenTheirRegistryHosts(t *testing.T) {
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	var owner, igloo string
+	if err := pool.QueryRow(ctx, `INSERT INTO users (display_name) VALUES ('Olga') RETURNING id::text`).Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO package_registries (id, name, ecosystem, url, enabled, trusted_host) VALUES
+			('nexus-pypi', 'Nexus PyPI', 'pip', 'https://nexus.firm.example/pypi/simple/', true, false),
+			('old-npm', 'Old npm', 'npm', 'http://npm.firm.example:8081/', true, true),
+			('off-npm', 'Off npm', 'npm', 'https://off.firm.example/', false, false),
+			('scoped', 'Scoped npm', 'npm', 'https://scoped.firm.example:8443/npm/', true, false),
+			('unused', 'Unused', 'pip', 'https://unused.firm.example/', true, false)`,
+		`INSERT INTO package_profiles (id, name, entries_json, extra_config_json) VALUES
+			('ds', 'Data science', '{"pip": ["nexus-pypi"], "npm": ["old-npm", "off-npm"]}',
+			 '{"npm": {"scopes": {"@firm": "scoped"}}, "conda": {"custom_channels": {"firm": "https://conda.firm.example/firm"}}}'),
+			('other', 'Other', '{"pip": ["unused"]}', '{}')`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO igloos (owner_id, name, status, settings_json) VALUES ($1, 'igloo-pkgs', 'running', '{"network.network_mode": "none", "packages.package_profiles": ["ds"]}') RETURNING id::text`,
+		owner).Scan(&igloo); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO ip_allocations (ip, igloo_id) VALUES ('10.77.0.20', $1)`, igloo); err != nil {
+		t.Fatal(err)
+	}
+	ig, err := Lookup(store.New(pool), settings.New(pool), ents{owner: false})(ctx, netip.MustParseAddr("10.77.0.20"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Enabled registries of the igloo's profiles, as entries and scopes, and
+	// conda channels: reachable even with no network access, at their ports.
+	for host, port := range map[string]int{"nexus.firm.example": 443, "npm.firm.example": 8081, "scoped.firm.example": 8443, "conda.firm.example": 443} {
+		if ok, why := ig.Rules.Allows(host, port); !ok {
+			t.Errorf("%s:%d refused (%s); always = %v", host, port, why, ig.Rules.Always)
+		}
+	}
+	for _, host := range []string{"off.firm.example", "unused.firm.example"} {
+		if ok, _ := ig.Rules.Allows(host, 443); ok {
+			t.Errorf("%s allowed; always = %v", host, ig.Rules.Always)
+		}
+	}
+}

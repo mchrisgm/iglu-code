@@ -51,6 +51,18 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 			}
 		}
 	}
+	if s.profiles != nil {
+		profiles, err := s.profiles.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		mine := entitled[[]string](ents, "packages.package_profiles")
+		for _, p := range profiles {
+			if slices.Contains(mine, p.ID) {
+				out.PackageProfiles = append(out.PackageProfiles, PackageProfileChoice{Id: p.ID, Name: p.Name, Description: p.Description})
+			}
+		}
+	}
 	count, err := s.igloos.Count(ctx, session.UserID)
 	if err != nil {
 		return nil, err

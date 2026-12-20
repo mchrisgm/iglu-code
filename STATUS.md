@@ -4,11 +4,12 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 3b2, profile choice in the dialog and profile hosts in the egress allowlist (§9.2, §9.4).
+**Next task:** P1 row 3c, the agent writes each package manager's files (§9.3).
 
 ## Open pull requests
 
 - Row 3b1: registry profiles and their admin API (§9.2).
+- Row 3b2: profile names in the dialog, profile hosts in the egress allowlist (§9.2, §9.4), stacked on 3b1.
 
 ## Merged pull requests
 
@@ -379,7 +380,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 3a | The registry catalogue and its admin API | §9.1 | done (#173) |
 | 3b | Registry profiles, the policy and dialog choice, profile hosts in the egress allowlist (D-164) | §9.2, §9.4 | in progress |
 | 3b1 | The profile catalogue, its options and its admin API | §9.2 | in review |
-| 3b2 | Profile names in the new-igloo dialog, profile hosts in the egress allowlist | §9.2, §9.4 | |
+| 3b2 | Profile names in the new-igloo dialog, profile hosts in the egress allowlist | §9.2, §9.4 | in review |
 | 3c | The agent writes each package manager's files, credentials on tmpfs once Key Vault lands (row 4) | §9.3 | |
 | 3d | Admin pages for registries and profiles, with the file preview | §9.1, §9.2 | |
 | 3e | CA bundles, test connection, locked settings and their drift check | §9.1, §9.3 | |

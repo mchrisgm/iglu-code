@@ -49,3 +49,15 @@ the same permissions as registries. Changes are audited as `package_profile.crea
 | go | `gonosumdb`, `goprivate`, `goflags` |
 
 Text values are one line, because they are written into configuration files.
+
+## What igloos may reach
+
+People choose among the profiles their policies give them in the new-igloo dialog.
+An igloo may reach the hosts of the enabled registries its profiles use, as entries
+or npm scopes, and its profiles' conda custom channels, in every network mode, even
+`none` (spec §9.4). The address's port counts: a registry at
+`http://npm.firm.example:8081/` opens port 8081 only. The egress blocklist and the
+public registry block still come first, so a profile cannot open a public registry
+for igloos whose policies keep public registries closed. A changed profile reaches
+igloos with their next connection; open connections are checked again within 30
+seconds.
