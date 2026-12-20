@@ -122,6 +122,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/ado-push/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Microsoft sends the browser back here after consenting to the Azure DevOps push app.
+         * @description Always answers with a redirect to `/profile?push_linked=1` or
+         *     `/profile?push_error=<code>` (`failed`, `denied`, `other_account`,
+         *     `not_allowed`). It links only for the session that started at
+         *     `POST /api/me/azure-devops-push`, and only the person's own Microsoft
+         *     account (D-169, 5c).
+         */
+        get: operations["finishAdoPush"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/logout": {
         parameters: {
             query?: never;
@@ -788,6 +812,36 @@ export interface paths {
          */
         post: operations["startLink"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/azure-devops-push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the signed-in person has linked the Azure DevOps push app.
+         * @description Azure DevOps pushes from igloos need a second Iglu app registration
+         *     that only people allowed to push consent to (spec §10, D-169 5c).
+         *     `available` says the app is configured; `allowed` that the person's
+         *     policies give them Azure DevOps and `source.git_push`.
+         */
+        get: operations["getAdoPush"];
+        put?: never;
+        /**
+         * Start linking the Azure DevOps push app.
+         * @description Answers with Microsoft's consent address for the page to open. 403
+         *     `not_allowed` unless the person may push to Azure DevOps; 404 when
+         *     the push app is not configured. Shares the sign-in limit.
+         */
+        post: operations["startAdoPush"];
+        /** Forget the Azure DevOps push app's token. Igloos can still read. */
+        delete: operations["unlinkAdoPush"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4596,6 +4650,13 @@ export interface components {
             /** @description The repository's path; git sends it when credential.useHttpPath is set. */
             path: string;
         };
+        AdoPushLink: {
+            available: boolean;
+            allowed: boolean;
+            linked: boolean;
+            /** Format: date-time */
+            linked_at?: string;
+        };
         GitCredentialAnswer: {
             username: string;
             /** @description The token, sent by git as the password of basic authentication. Never logged or stored by Iglu. */
@@ -4837,6 +4898,29 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Signed in, or back to the sign-in page with an error code. */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    finishAdoPush: {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Back to the Profile page. */
             302: {
                 headers: {
                     Location?: string;
@@ -5723,6 +5807,73 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             429: components["responses"]["Error"];
+        };
+    };
+    getAdoPush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link's state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdoPushLink"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    startAdoPush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where to send the browser. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        location: string;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    unlinkAdoPush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unlinked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     unlinkIdentity: {

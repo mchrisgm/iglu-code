@@ -25,6 +25,13 @@ type AccessRequest struct {
 	CreatedAt     pgtype.Timestamptz
 }
 
+type AdoPushLink struct {
+	UserID       pgtype.UUID
+	Subject      string
+	RefreshToken []byte
+	LinkedAt     pgtype.Timestamptz
+}
+
 type AuditEvent struct {
 	ID              int64
 	Ts              pgtype.Timestamptz

@@ -32,7 +32,11 @@ gives a credential only when all of these hold:
   lets the owner see it.
 
 For Azure DevOps, the credential can push only when the owner's `source.git_push`
-allows it and Azure DevOps lets them push; otherwise it can only read. For GitHub,
+allows it, Azure DevOps lets them push, and they have linked the push app on their
+Profile page (see [Microsoft sign-in](sign-in-microsoft.md)); otherwise it can only
+read, so fetching works and a push fails at Azure DevOps. Taking `source.git_push`
+away stops the broker handing out the push token at once; the person can also unlink
+it themselves. For GitHub,
 Iglu hands out the owner's own GitHub token, which GitHub cannot limit to reading:
 it can push wherever GitHub lets the owner push, whatever `source.git_push` says
 (D-169, 5b). Use GitHub's branch protection and repository permissions to control

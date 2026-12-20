@@ -4314,6 +4314,31 @@ pushing; 5d the igloo side (`git-credential-iglu`, git's configuration, the temp
   credentials through a helper (bearer needs git 2.46; bookworm-backports has no newer
   git, checked in the archive's package list). So the answer is a user name (`iglu`,
   which Azure DevOps ignores) and the token as password, for both providers.
+- **5c, a second app registration for pushing (Chris chose, 2026-12-20)**: Microsoft
+  puts every scope a person has consented to on a resource into each token for it
+  ("Resources and scopes", Microsoft Learn: "all the scopes you have previously
+  consented to for that resource will be returned, regardless of what scope was
+  requested"). Asking the sign-in app for `vso.code_write` would make every reader's
+  Azure DevOps token writable, and tenant-wide admin consent would do it for everyone.
+  So pushing uses a second app, the push app (`identity.entra_push_client_id`,
+  `IGLU_ENTRA_PUSH_CLIENT_SECRET`, redirect `/auth/ado-push/callback`), asking only
+  `openid offline_access vso.code_write`. Only people whose policies give them Azure
+  DevOps and `source.git_push` can start linking it, and it is checked again when
+  Microsoft sends them back.
+- **5c, whose account**: the push app's id token is verified like sign-in's (signature,
+  audience = the push app, nonce, tenant), and its `oid` must be the person's own
+  active Microsoft account in Iglu, so nobody can link a colleague's consent.
+- **5c, the link**: `ado_push_links` (migration 00047) keeps the push app's refresh
+  token sealed with the keyring (context `ado_push_links.refresh_token:<user>`, resealed
+  by `rotate-keys`). Its access token is cached like sign-in's. Microsoft refusing the
+  refresh token (`invalid_grant`, consent withdrawn) deletes the link, so the person
+  links again. Unlinking is the person's own, on the Profile page.
+- **5c, which token the broker gives**: a write request for Azure DevOps (the owner may
+  push, per `source.git_push` and the repository) uses the push token when linked and
+  otherwise the read token, so fetching keeps working and a push fails at Azure DevOps.
+  No new refusal code.
+- **5c, mock**: the mock push app sends the browser to the Microsoft picker, which comes
+  back to the push app's callback; the person picked is the consenting account.
 - **5d, the helper asks the agent**: the agent token is root's (0600), and the
   helper runs as `dev`, so the helper never sees it. `git-credential-iglu` (a two-line
   script calling `iglu-agent git-credential`, so the template ships one binary) asks

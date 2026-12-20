@@ -1227,6 +1227,14 @@ type AdminWarning struct {
 // AdminWarningCode defines model for AdminWarning.Code.
 type AdminWarningCode string
 
+// AdoPushLink defines model for AdoPushLink.
+type AdoPushLink struct {
+	Allowed   bool       `json:"allowed"`
+	Available bool       `json:"available"`
+	Linked    bool       `json:"linked"`
+	LinkedAt  *time.Time `json:"linked_at,omitempty"`
+}
+
 // AgentVersion defines model for AgentVersion.
 type AgentVersion struct {
 	// Igloos How many igloos run it.
@@ -4053,6 +4061,13 @@ type ListRepoBranchesParams struct {
 	Repo string `form:"repo" json:"repo"`
 }
 
+// FinishAdoPushParams defines parameters for FinishAdoPush.
+type FinishAdoPushParams struct {
+	Code  *string `form:"code,omitempty" json:"code,omitempty"`
+	State *string `form:"state,omitempty" json:"state,omitempty"`
+	Error *string `form:"error,omitempty" json:"error,omitempty"`
+}
+
 // FinishLoginParams defines parameters for FinishLogin.
 type FinishLoginParams struct {
 	Code  *string `form:"code,omitempty" json:"code,omitempty"`
@@ -4600,6 +4615,15 @@ type ServerInterface interface {
 	// WithdrawAccessRequest Withdraw one's own open request.
 	// (POST /api/me/access-requests/{id}/withdraw)
 	WithdrawAccessRequest(w http.ResponseWriter, r *http.Request, id AccessRequestId)
+	// UnlinkAdoPush Forget the Azure DevOps push app's token. Igloos can still read.
+	// (DELETE /api/me/azure-devops-push)
+	UnlinkAdoPush(w http.ResponseWriter, r *http.Request)
+	// GetAdoPush Whether the signed-in person has linked the Azure DevOps push app.
+	// (GET /api/me/azure-devops-push)
+	GetAdoPush(w http.ResponseWriter, r *http.Request)
+	// StartAdoPush Start linking the Azure DevOps push app.
+	// (POST /api/me/azure-devops-push)
+	StartAdoPush(w http.ResponseWriter, r *http.Request)
 	// RefreshMyGroups Ask the provider now which groups the signed-in person holds.
 	// (POST /api/me/groups/refresh)
 	RefreshMyGroups(w http.ResponseWriter, r *http.Request)
@@ -4654,6 +4678,9 @@ type ServerInterface interface {
 	// ListRepoBranches The branches of a repository the signed-in person may clone.
 	// (GET /api/repos/branches)
 	ListRepoBranches(w http.ResponseWriter, r *http.Request, params ListRepoBranchesParams)
+	// FinishAdoPush Microsoft sends the browser back here after consenting to the Azure DevOps push app.
+	// (GET /auth/ado-push/callback)
+	FinishAdoPush(w http.ResponseWriter, r *http.Request, params FinishAdoPushParams)
 	// SignInBreakGlass Sign in with the break-glass account (spec §4).
 	// (POST /auth/break-glass)
 	SignInBreakGlass(w http.ResponseWriter, r *http.Request)
@@ -9340,6 +9367,48 @@ func (siw *ServerInterfaceWrapper) WithdrawAccessRequest(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// UnlinkAdoPush operation middleware
+func (siw *ServerInterfaceWrapper) UnlinkAdoPush(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlinkAdoPush(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdoPush operation middleware
+func (siw *ServerInterfaceWrapper) GetAdoPush(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdoPush(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartAdoPush operation middleware
+func (siw *ServerInterfaceWrapper) StartAdoPush(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartAdoPush(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RefreshMyGroups operation middleware
 func (siw *ServerInterfaceWrapper) RefreshMyGroups(w http.ResponseWriter, r *http.Request) {
 
@@ -9742,6 +9811,65 @@ func (siw *ServerInterfaceWrapper) ListRepoBranches(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// FinishAdoPush operation middleware
+func (siw *ServerInterfaceWrapper) FinishAdoPush(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FinishAdoPushParams
+
+	// ------------- Optional query parameter "code" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code", r.URL.Query(), &params.Code, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "error" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "error", r.URL.Query(), &params.Error, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "error"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "error", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FinishAdoPush(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SignInBreakGlass operation middleware
 func (siw *ServerInterfaceWrapper) SignInBreakGlass(w http.ResponseWriter, r *http.Request) {
 
@@ -10075,6 +10203,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/providers", wrapper.GetAuthProviders)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/login/{provider}", wrapper.StartLogin)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/callback/{provider}", wrapper.FinishLogin)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/ado-push/callback", wrapper.FinishAdoPush)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/break-glass", wrapper.SignInBreakGlass)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me", wrapper.GetMe)
@@ -10104,6 +10233,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/clone", wrapper.CloneIntoIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/validate-settings", wrapper.ValidateSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/link/{provider}", wrapper.StartLink)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/azure-devops-push", wrapper.UnlinkAdoPush)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/azure-devops-push", wrapper.GetAdoPush)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/azure-devops-push", wrapper.StartAdoPush)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/identities/{id}", wrapper.UnlinkIdentity)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/groups/refresh", wrapper.RefreshMyGroups)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/permissions", wrapper.ListMyPermissions)
@@ -19903,6 +20035,163 @@ func (response WithdrawAccessRequest404JSONResponse) VisitWithdrawAccessRequestR
 	return err
 }
 
+type UnlinkAdoPushRequestObject struct {
+}
+
+type UnlinkAdoPushResponseObject interface {
+	VisitUnlinkAdoPushResponse(w http.ResponseWriter) error
+}
+
+type UnlinkAdoPush204Response struct {
+}
+
+func (response UnlinkAdoPush204Response) VisitUnlinkAdoPushResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UnlinkAdoPush401JSONResponse struct{ ErrorJSONResponse }
+
+func (response UnlinkAdoPush401JSONResponse) VisitUnlinkAdoPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkAdoPush404JSONResponse Error
+
+func (response UnlinkAdoPush404JSONResponse) VisitUnlinkAdoPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdoPushRequestObject struct {
+}
+
+type GetAdoPushResponseObject interface {
+	VisitGetAdoPushResponse(w http.ResponseWriter) error
+}
+
+type GetAdoPush200JSONResponse AdoPushLink
+
+func (response GetAdoPush200JSONResponse) VisitGetAdoPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdoPush401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAdoPush401JSONResponse) VisitGetAdoPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdoPushRequestObject struct {
+}
+
+type StartAdoPushResponseObject interface {
+	VisitStartAdoPushResponse(w http.ResponseWriter) error
+}
+
+type StartAdoPush200JSONResponse struct {
+	Location string `json:"location"`
+}
+
+func (response StartAdoPush200JSONResponse) VisitStartAdoPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdoPush401JSONResponse struct{ ErrorJSONResponse }
+
+func (response StartAdoPush401JSONResponse) VisitStartAdoPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdoPush403JSONResponse Error
+
+func (response StartAdoPush403JSONResponse) VisitStartAdoPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdoPush404JSONResponse Error
+
+func (response StartAdoPush404JSONResponse) VisitStartAdoPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdoPush429JSONResponse Error
+
+func (response StartAdoPush429JSONResponse) VisitStartAdoPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RefreshMyGroupsRequestObject struct {
 }
 
@@ -20852,6 +21141,36 @@ func (response ListRepoBranches502JSONResponse) VisitListRepoBranchesResponse(w 
 	return err
 }
 
+type FinishAdoPushRequestObject struct {
+	Params FinishAdoPushParams
+}
+
+type FinishAdoPushResponseObject interface {
+	VisitFinishAdoPushResponse(w http.ResponseWriter) error
+}
+
+type FinishAdoPush302ResponseHeaders struct {
+	Location *string
+}
+
+type FinishAdoPush302Response struct {
+	Headers FinishAdoPush302ResponseHeaders
+}
+
+func (response FinishAdoPush302Response) VisitFinishAdoPushResponse(w http.ResponseWriter) error {
+	if response.Headers.Location != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Location", *response.Headers.Location, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Location: %w", err)
+			}
+			w.Header().Set("Location", v)
+		}
+	}
+	w.WriteHeader(302)
+	return nil
+}
+
 type SignInBreakGlassRequestObject struct {
 	Body *SignInBreakGlassJSONRequestBody
 }
@@ -21541,6 +21860,15 @@ type StrictServerInterface interface {
 	// WithdrawAccessRequest Withdraw one's own open request.
 	// (POST /api/me/access-requests/{id}/withdraw)
 	WithdrawAccessRequest(ctx context.Context, request WithdrawAccessRequestRequestObject) (WithdrawAccessRequestResponseObject, error)
+	// UnlinkAdoPush Forget the Azure DevOps push app's token. Igloos can still read.
+	// (DELETE /api/me/azure-devops-push)
+	UnlinkAdoPush(ctx context.Context, request UnlinkAdoPushRequestObject) (UnlinkAdoPushResponseObject, error)
+	// GetAdoPush Whether the signed-in person has linked the Azure DevOps push app.
+	// (GET /api/me/azure-devops-push)
+	GetAdoPush(ctx context.Context, request GetAdoPushRequestObject) (GetAdoPushResponseObject, error)
+	// StartAdoPush Start linking the Azure DevOps push app.
+	// (POST /api/me/azure-devops-push)
+	StartAdoPush(ctx context.Context, request StartAdoPushRequestObject) (StartAdoPushResponseObject, error)
 	// RefreshMyGroups Ask the provider now which groups the signed-in person holds.
 	// (POST /api/me/groups/refresh)
 	RefreshMyGroups(ctx context.Context, request RefreshMyGroupsRequestObject) (RefreshMyGroupsResponseObject, error)
@@ -21595,6 +21923,9 @@ type StrictServerInterface interface {
 	// ListRepoBranches The branches of a repository the signed-in person may clone.
 	// (GET /api/repos/branches)
 	ListRepoBranches(ctx context.Context, request ListRepoBranchesRequestObject) (ListRepoBranchesResponseObject, error)
+	// FinishAdoPush Microsoft sends the browser back here after consenting to the Azure DevOps push app.
+	// (GET /auth/ado-push/callback)
+	FinishAdoPush(ctx context.Context, request FinishAdoPushRequestObject) (FinishAdoPushResponseObject, error)
 	// SignInBreakGlass Sign in with the break-glass account (spec §4).
 	// (POST /auth/break-glass)
 	SignInBreakGlass(ctx context.Context, request SignInBreakGlassRequestObject) (SignInBreakGlassResponseObject, error)
@@ -25293,6 +25624,78 @@ func (sh *strictHandler) WithdrawAccessRequest(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// UnlinkAdoPush operation middleware
+func (sh *strictHandler) UnlinkAdoPush(w http.ResponseWriter, r *http.Request) {
+	var request UnlinkAdoPushRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnlinkAdoPush(ctx, request.(UnlinkAdoPushRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnlinkAdoPush")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnlinkAdoPushResponseObject); ok {
+		if err := validResponse.VisitUnlinkAdoPushResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdoPush operation middleware
+func (sh *strictHandler) GetAdoPush(w http.ResponseWriter, r *http.Request) {
+	var request GetAdoPushRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAdoPush(ctx, request.(GetAdoPushRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdoPush")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdoPushResponseObject); ok {
+		if err := validResponse.VisitGetAdoPushResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartAdoPush operation middleware
+func (sh *strictHandler) StartAdoPush(w http.ResponseWriter, r *http.Request) {
+	var request StartAdoPushRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartAdoPush(ctx, request.(StartAdoPushRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartAdoPush")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartAdoPushResponseObject); ok {
+		if err := validResponse.VisitStartAdoPushResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // RefreshMyGroups operation middleware
 func (sh *strictHandler) RefreshMyGroups(w http.ResponseWriter, r *http.Request) {
 	var request RefreshMyGroupsRequestObject
@@ -25762,6 +26165,32 @@ func (sh *strictHandler) ListRepoBranches(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListRepoBranchesResponseObject); ok {
 		if err := validResponse.VisitListRepoBranchesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FinishAdoPush operation middleware
+func (sh *strictHandler) FinishAdoPush(w http.ResponseWriter, r *http.Request, params FinishAdoPushParams) {
+	var request FinishAdoPushRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.FinishAdoPush(ctx, request.(FinishAdoPushRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FinishAdoPush")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FinishAdoPushResponseObject); ok {
+		if err := validResponse.VisitFinishAdoPushResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

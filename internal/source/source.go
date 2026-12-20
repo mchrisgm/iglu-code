@@ -72,7 +72,11 @@ type Service struct {
 	providers map[string]Provider
 	tokens    Tokens
 	ents      Entitlements
-	Now       func() time.Time
+	// PushTokens gives a token that can push to Azure DevOps as the person,
+	// from the push app (D-169, 5c); ErrSignIn when they have not linked
+	// it. Nil when the push app is not configured.
+	PushTokens Tokens
+	Now        func() time.Time
 
 	mu    sync.Mutex
 	cache map[string]cached
@@ -108,6 +112,26 @@ func (s *Service) rules(ctx context.Context, userID string) (rules, error) {
 		}
 	}
 	return r, nil
+}
+
+// MayPush says whether the person's policies give them provider and
+// source.git_push (spec §10).
+func (s *Service) MayPush(ctx context.Context, userID, provider string) (bool, error) {
+	r, err := s.rules(ctx, userID)
+	if err != nil || !slices.Contains(r.providers, provider) {
+		return false, err
+	}
+	ents, err := s.ents.For(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	var push bool
+	if f, ok := ents["source.git_push"]; ok && len(f.Value) > 0 {
+		if err := json.Unmarshal(f.Value, &push); err != nil {
+			return false, fmt.Errorf("source: source.git_push: %w", err)
+		}
+	}
+	return push, nil
 }
 
 // allowed says whether the patterns let the repository through; no
@@ -226,9 +250,20 @@ type GitToken struct {
 // person's token with the user name x-access-token. A GitHub user token
 // cannot be limited to reading, so write only matters where the provider
 // can tell the two apart (D-169, 5b: chosen over repo-scoped app tokens).
-// shortcut: Azure DevOps tokens carry vso.code, so they read but cannot
-// push until the push app is linked (STATUS row 5c).
+// Azure DevOps sign-in tokens carry vso.code and only read; a write
+// credential comes from the push app when the person has linked it, and is
+// otherwise the read token, so fetching works and a push fails at Azure
+// DevOps (D-169, 5c).
 func (s *Service) GitToken(ctx context.Context, userID string, repo Repo, write bool) (GitToken, error) {
+	if repo.Provider == AzureDevOps && write && s.PushTokens != nil {
+		token, err := s.PushTokens(ctx, userID, AzureDevOps)
+		if err == nil {
+			return GitToken{Username: "iglu", Password: token}, nil
+		}
+		if !errors.Is(err, ErrSignIn) {
+			return GitToken{}, err
+		}
+	}
 	token, err := s.tokens(ctx, userID, repo.Provider)
 	if err != nil {
 		return GitToken{}, err

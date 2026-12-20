@@ -225,3 +225,33 @@ var Teams = []Team{
 	{Name: "Trading", Entra: "00000000-0000-4000-8000-000000000203", Members: []string{"pete"}},
 	{Name: "Contractors", GitHub: "9002", Members: []string{"hugo"}},
 }
+
+// PushApp is the mock Azure DevOps push app (D-169, 5c). The Microsoft
+// picker stands in for Microsoft's consent page, and the person picked is
+// the account that consents.
+type PushApp struct{}
+
+// AuthURL is the picker, told to come back to the push app's callback.
+func (PushApp) AuthURL(state, _ string) string {
+	return "/mock/sign-in?" + url.Values{"provider": {string(identity.Microsoft)}, "state": {state}, "consent": {"ado-push"}}.Encode()
+}
+
+// Exchange answers with the picked person's Microsoft account.
+func (PushApp) Exchange(_ context.Context, code, _ string) (subject, refreshToken string, err error) {
+	for _, p := range directory {
+		if p.code == code && p.microsoft != "" {
+			return "mock-oid-" + p.code, "mock-push-refresh-" + p.code, nil
+		}
+	}
+	return "", "", fmt.Errorf("mock: nobody called %q has a Microsoft account", code)
+}
+
+// Token gives the person's mock access token, which the mock repositories
+// read as theirs.
+func (PushApp) Token(_ context.Context, refreshToken string) (identity.Refreshed, error) {
+	code, ok := strings.CutPrefix(refreshToken, "mock-push-refresh-")
+	if !ok {
+		return identity.Refreshed{}, identity.ErrRevoked
+	}
+	return identity.Refreshed{AccessToken: AccessPrefix + code, AccessExpiry: time.Now().Add(time.Hour)}, nil
+}

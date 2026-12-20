@@ -167,6 +167,28 @@ func TestGitTokensActAsThePerson(t *testing.T) {
 	if got, err := s.GitToken(ctx, "u", gh, false); err != nil || got != (GitToken{Username: "x-access-token", Password: "tok"}) {
 		t.Errorf("GitHub read = %+v, %v", got, err)
 	}
+	// Azure DevOps pushes use the push app's token once it is linked; until
+	// then, the read token.
+	if got, _ := s.GitToken(ctx, "u", ado, true); got.Password != "tok" {
+		t.Errorf("Azure DevOps write with no push app = %+v", got)
+	}
+	linked := true
+	s.PushTokens = func(_ context.Context, _, _ string) (string, error) {
+		if !linked {
+			return "", ErrSignIn
+		}
+		return "push-tok", nil
+	}
+	if got, err := s.GitToken(ctx, "u", ado, true); err != nil || got.Password != "push-tok" {
+		t.Errorf("Azure DevOps write, push app linked = %+v, %v", got, err)
+	}
+	if got, _ := s.GitToken(ctx, "u", ado, false); got.Password != "tok" {
+		t.Errorf("Azure DevOps read, push app linked = %+v; want the read token", got)
+	}
+	linked = false
+	if got, err := s.GitToken(ctx, "u", ado, true); err != nil || got.Password != "tok" {
+		t.Errorf("Azure DevOps write, push app not linked = %+v, %v; want the read token", got, err)
+	}
 	if _, err := s.GitToken(ctx, "u", Repo{Provider: "none"}, true); !errors.Is(err, ErrSignIn) {
 		t.Errorf("signed out = %v", err)
 	}

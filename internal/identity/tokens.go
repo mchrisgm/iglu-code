@@ -70,6 +70,30 @@ func (s *Service) Reseal(ctx context.Context) (done, failed int, err error) {
 			}
 			done++
 		}
+		// The Azure DevOps push app's tokens (D-169, 5c).
+		pushes, err := q.LockADOPushTokens(ctx)
+		if err != nil {
+			return err
+		}
+		for _, row := range pushes {
+			if !s.keys.Stale(row.RefreshToken) {
+				continue
+			}
+			bound := pushContext(row.UserID.String())
+			plain, err := s.keys.Open(row.RefreshToken, bound)
+			if err != nil {
+				failed++
+				continue
+			}
+			sealed, err := s.keys.Seal(plain, bound)
+			if err != nil {
+				return err
+			}
+			if err := q.SetADOPushToken(ctx, store.SetADOPushTokenParams{UserID: row.UserID, RefreshToken: sealed}); err != nil {
+				return err
+			}
+			done++
+		}
 		// The break-glass account's TOTP secret (spec §4).
 		glass, err := q.BreakGlassForUpdate(ctx)
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && !s.keys.Stale(glass.TotpSecretEnc) {

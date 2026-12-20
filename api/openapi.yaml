@@ -159,6 +159,41 @@ paths:
             Location:
               schema:
                 type: string
+  /auth/ado-push/callback:
+    get:
+      operationId: finishAdoPush
+      summary: Microsoft sends the browser back here after consenting to the Azure DevOps push app.
+      description: |
+        Always answers with a redirect to `/profile?push_linked=1` or
+        `/profile?push_error=<code>` (`failed`, `denied`, `other_account`,
+        `not_allowed`). It links only for the session that started at
+        `POST /api/me/azure-devops-push`, and only the person's own Microsoft
+        account (D-169, 5c).
+      tags: [auth]
+      security: []
+      parameters:
+        - name: code
+          in: query
+          schema:
+            type: string
+            maxLength: 4096
+        - name: state
+          in: query
+          schema:
+            type: string
+            maxLength: 256
+        - name: error
+          in: query
+          schema:
+            type: string
+            maxLength: 256
+      responses:
+        "302":
+          description: Back to the Profile page.
+          headers:
+            Location:
+              schema:
+                type: string
   /auth/logout:
     post:
       operationId: logout
@@ -1137,6 +1172,63 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "429":
+          $ref: "#/components/responses/Error"
+  /api/me/azure-devops-push:
+    get:
+      operationId: getAdoPush
+      summary: Whether the signed-in person has linked the Azure DevOps push app.
+      description: |
+        Azure DevOps pushes from igloos need a second Iglu app registration
+        that only people allowed to push consent to (spec §10, D-169 5c).
+        `available` says the app is configured; `allowed` that the person's
+        policies give them Azure DevOps and `source.git_push`.
+      tags: [me]
+      responses:
+        "200":
+          description: The link's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdoPushLink"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: startAdoPush
+      summary: Start linking the Azure DevOps push app.
+      description: |
+        Answers with Microsoft's consent address for the page to open. 403
+        `not_allowed` unless the person may push to Azure DevOps; 404 when
+        the push app is not configured. Shares the sign-in limit.
+      tags: [me]
+      responses:
+        "200":
+          description: Where to send the browser.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [location]
+                properties:
+                  location:
+                    type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unlinkAdoPush
+      summary: Forget the Azure DevOps push app's token. Igloos can still read.
+      tags: [me]
+      responses:
+        "204":
+          description: Unlinked.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/me/identities/{id}:
     delete:
@@ -8067,6 +8159,19 @@ components:
           type: string
           maxLength: 1024
           description: The repository's path; git sends it when credential.useHttpPath is set.
+    AdoPushLink:
+      type: object
+      required: [available, allowed, linked]
+      properties:
+        available:
+          type: boolean
+        allowed:
+          type: boolean
+        linked:
+          type: boolean
+        linked_at:
+          type: string
+          format: date-time
     GitCredentialAnswer:
       type: object
       required: [username, password, expires_at]

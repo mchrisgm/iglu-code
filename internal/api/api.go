@@ -105,6 +105,9 @@ type Config struct {
 	Igloos *igloos.Service
 	// Source lists the repositories people may clone (spec §10).
 	Source *source.Service
+	// PushApp is the Azure DevOps push app (D-169, 5c); nil when it is not
+	// configured.
+	PushApp PushApp
 	// Environment says which bootstrap values the server was started with
 	// (see Environment). Their values never reach this package.
 	Environment map[string]bool
@@ -160,6 +163,7 @@ type Server struct {
 	egressLogs     *platformlog.Ring
 	igloos         *igloos.Service
 	source         *source.Service
+	pushApp        PushApp
 	workspace      *workspace.Service
 	live           *live.Sampler
 	liveOpened     openedConsoles
@@ -209,6 +213,7 @@ func New(cfg Config) *Server {
 		egressLogs:     cfg.EgressLogs,
 		igloos:         cfg.Igloos,
 		source:         cfg.Source,
+		pushApp:        cfg.PushApp,
 		workspace:      cfg.Workspace,
 		live:           cfg.Live,
 		liveDone:       cfg.Done,
