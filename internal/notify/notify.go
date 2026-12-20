@@ -38,6 +38,7 @@ const (
 	IglooCloneFailed     = "igloo.clone_failed"
 	IglooIdleSoon        = "igloo.idle_soon"
 	IglooIdleStopped     = "igloo.idle_stopped"
+	IglooAdminMessage    = "igloo.admin_message"
 )
 
 // Kind describes one kind of notice for the mute settings.
@@ -66,6 +67,7 @@ var Kinds = []Kind{
 	{IglooCloneFailed, "A repository that could not be cloned", false},
 	{IglooIdleSoon, "An idle igloo about to be stopped", false},
 	{IglooIdleStopped, "An igloo stopped for being idle", false},
+	{IglooAdminMessage, "Messages from administrators about your igloos", false},
 	{TemplateVulnerable, "A template version deprecated after a vulnerability scan", false},
 	{AuditChainBroken, "A broken audit chain", true},
 	{BreakGlassUsed, "The break-glass account switched on or used", true},

@@ -1738,6 +1738,52 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /api/admin/igloos/{id}/message:
+    post:
+      operationId: sendIglooMessage
+      summary: Send an igloo's owner an in-app message.
+      description: |
+        A row action of the live console (spec §19.5). Needs `igloos.control`
+        for the owner's part of the organisation. The owner gets a notice
+        linking to the igloo, with the text as written and the sender's name;
+        `delivered` is false when they muted these messages or cannot sign
+        in. Audited as `igloo.message` with the text.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+      responses:
+        "200":
+          description: The message was sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [delivered]
+                properties:
+                  delivered:
+                    type: boolean
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/orphans:
     get:
       operationId: listIglooOrphans
@@ -1764,6 +1810,74 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/live:
+    get:
+      operationId: getLiveSocket
+      summary: The live operations console's WebSocket.
+      description: |
+        Needs `ops.live.view` (spec §19.5), the session cookie, and an
+        `Origin` naming this server (a request without one is refused). On
+        connect the server sends `{"type":"snapshot","data":LiveSnapshot}`,
+        then `delta` messages with only the changed fields every 2 seconds
+        (every 15 seconds while the tab is hidden), `event` messages as
+        igloos change status, `error` when Proxmox cannot be read, and a
+        `heartbeat` after 30 quiet seconds. The client sends
+        `{"type":"subscribe","topics":[...]}` (topics `igloos`, `host`,
+        `events`; alerts and logs arrive with their features) and
+        `{"type":"visibility","hidden":true|false}`. At most 10 consoles per
+        person and 100 in all. The server rechecks the session and the
+        permission every minute and closes with 1008 when either is gone.
+      tags: [admin]
+      responses:
+        "101":
+          description: Switched to the WebSocket protocol.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/admin/live/stream:
+    get:
+      operationId: getLiveStream
+      summary: The live console as Server-Sent Events, the WebSocket's fallback.
+      description: |
+        Needs `ops.live.view`. The same messages as the WebSocket, each as an
+        event named by its type with its data as JSON. Topics and visibility
+        are chosen in the query; to change them, reconnect. Counts against
+        the same limits as the WebSocket.
+      tags: [admin]
+      parameters:
+        - name: topics
+          in: query
+          description: Comma-separated topics; igloos, host and events when left out.
+          schema:
+            type: string
+            maxLength: 200
+        - name: hidden
+          in: query
+          description: Send deltas every 15 seconds instead of every 2.
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: The stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "503":
           $ref: "#/components/responses/Error"
   /api/admin/live/snapshot:
     get:
@@ -5341,7 +5455,7 @@ components:
       type: object
       additionalProperties: false
       description: One row of the console's igloos table. Usage is null while the container is not running.
-      required: [id, name, status, kind, owner, ownerId, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, quarantined, legalHold]
+      required: [id, name, status, kind, owner, ownerId, groups, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, quarantined, legalHold]
       properties:
         id:
           type: string
@@ -5357,6 +5471,19 @@ components:
         ownerId:
           type: string
           format: uuid
+        groups:
+          type: array
+          description: The owner's groups, primary first (direct memberships by when they began, then groups held through Entra or GitHub by name). Built-in groups are left out.
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name]
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
         template:
           type: string
         version:
