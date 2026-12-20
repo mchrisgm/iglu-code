@@ -155,6 +155,30 @@ version reaches no igloo until someone publishes it, and blocking stops new inst
 once. The agent checks the SHA-256 again after downloading. Downloads are logged
 (`runtime.download`) with the igloo.
 
+## Installing in an igloo
+
+The agent installs versions with `POST /runtimes/apply`: Iglu names each version by
+language, version and SHA-256, and the default version of each language. For each
+version not already there, the agent downloads the artifact from the store (above),
+checks its SHA-256, unpacks it beside its folder and moves it to
+`/opt/iglu/runtimes/<lang>/<version>`, so a failed install leaves nothing behind.
+Rust's tarball is an installer, so the agent runs its `install.sh` into that folder.
+Versions sit side by side; installing one never removes another.
+
+Switching is mise's job, with mise's own download turned off (`MISE_AUTO_INSTALL=0`,
+`MISE_OFFLINE=1`) so versions only ever come from the store:
+
+- Python, Node.js, Java, Go, Rust, uv, ruff, prettier and pre-commit are linked into
+  mise (`mise link --force <lang>@<version> <folder>`, shared under `/opt/iglu/mise`),
+  and their defaults are written to `/etc/mise/config.toml`. A project's own mise
+  file picks another installed version; `mise reshim` keeps the shims current.
+- mise 2026.12 cannot switch R, .NET, Quarto or the database CLIs from a local folder
+  (they are missing from its registry or need a download to find their programs), so
+  their default version goes straight on `PATH` (and `DOTNET_ROOT` for .NET).
+
+`/etc/profile.d/iglu-runtimes.sh` sets mise's environment and puts the shims and those
+defaults on `PATH` for every login shell.
+
 ## Checking for updates
 
 `POST /api/admin/runtimes/updates` (`settings.manage`) reads the upstream release

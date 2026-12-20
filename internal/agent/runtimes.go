@@ -1,0 +1,323 @@
+package agent
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+)
+
+// Runtimes installs language and tool versions from Iglu's runtime store
+// side by side, in Root/<lang>/<version>, and makes the defaults the ones
+// shells and kernels use (spec §12.22).
+type Runtimes struct {
+	// Root is where versions are unpacked.
+	Root string
+	// MiseConfig is mise's system-wide config, which names the defaults.
+	MiseConfig string
+	// Profile is the shell profile that puts the shims and the defaults
+	// mise cannot manage on PATH.
+	Profile string
+	// Fetch downloads an artifact from the runtime store by its SHA-256.
+	Fetch func(ctx context.Context, sha256 string) (io.ReadCloser, error)
+	// Run runs argv as root in dir with a fixed environment: only tar, a
+	// Rust installer and mise, never a command Iglu names.
+	Run func(ctx context.Context, dir string, argv []string) ([]byte, error)
+}
+
+// MiseData is where mise keeps its links and shims, shared by every user.
+const MiseData = "/opt/iglu/mise"
+
+// miseEnv is mise's environment, for the agent and every shell: shared
+// links and shims, and never a download of its own: versions come from
+// the runtime store alone.
+var miseEnv = []string{"MISE_DATA_DIR=" + MiseData, "MISE_AUTO_INSTALL=0", "MISE_OFFLINE=1"}
+
+// miseTools are the languages and tools mise 2026.12 switches between from
+// a linked folder, with working shims (checked on the shipped version,
+// D-421). The others (R, .NET, Quarto, the database CLIs) are not in its
+// registry or need a download to find their programs; their default goes
+// on PATH through Profile instead.
+var miseTools = []string{"python", "node", "java", "go", "rust", "uv", "ruff", "prettier", "pre-commit"}
+
+// maxArtifact matches the import's cap (internal/runtimes).
+const maxArtifact = 2 << 30
+
+// DefaultRuntimes installs into /opt/iglu/runtimes and downloads from iglu
+// (the internal listener's URL) with the agent token kept in state.
+func DefaultRuntimes(iglu, state string, hc *http.Client) Runtimes {
+	return Runtimes{
+		Root: "/opt/iglu/runtimes", MiseConfig: "/etc/mise/config.toml", Profile: "/etc/profile.d/iglu-runtimes.sh",
+		Fetch: func(ctx context.Context, sum string) (io.ReadCloser, error) {
+			token, err := os.ReadFile(filepath.Join(state, "token")) //nolint:gosec // the agent's own state folder
+			if err != nil {
+				return nil, err
+			}
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, iglu+"/internal/runtimes/"+sum, nil)
+			if err != nil {
+				return nil, err
+			}
+			req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
+			resp, err := hc.Do(req)
+			if err != nil {
+				return nil, fmt.Errorf("the runtime store cannot be reached: %w", err)
+			}
+			if resp.StatusCode != http.StatusOK {
+				_ = resp.Body.Close()
+				return nil, fmt.Errorf("the runtime store answered %s", resp.Status)
+			}
+			return resp.Body, nil
+		},
+		Run: func(ctx context.Context, dir string, argv []string) ([]byte, error) {
+			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // argv is one of the fixed commands in this file
+			cmd.Dir = dir
+			cmd.Env = append([]string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C", "HOME=/root"}, miseEnv...)
+			return cmd.CombinedOutput()
+		},
+	}
+}
+
+var (
+	langPattern    = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+	versionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}$`)
+	sumPattern     = regexp.MustCompile(`^[0-9a-f]{64}$`)
+)
+
+// marker names the artifact a version folder was unpacked from.
+const marker = ".iglu-sha256"
+
+func (s *Server) applyRuntimes(w http.ResponseWriter, r *http.Request) {
+	var req agentapi.RuntimesRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+		http.Error(w, "the request cannot be read", http.StatusBadRequest)
+		return
+	}
+	got, err := s.Runtimes.apply(r.Context(), req)
+	var bad badRequest
+	if errors.As(err, &bad) {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err != nil {
+		slog.Error("installing runtimes failed", "event", "agent.runtimes_failed", "error", err.Error())
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(got)
+}
+
+type badRequest struct{ error }
+
+func (rt Runtimes) apply(ctx context.Context, req agentapi.RuntimesRequest) (agentapi.RuntimesApplied, error) {
+	got := agentapi.RuntimesApplied{Installed: []string{}, Present: []string{}}
+	seen := map[string]bool{}
+	for _, v := range req.Runtimes {
+		if !langPattern.MatchString(v.Lang) || !versionPattern.MatchString(v.Version) || !sumPattern.MatchString(v.SHA256) {
+			return got, badRequest{fmt.Errorf("%q %q is not a runtime with a SHA-256", v.Lang, v.Version)}
+		}
+		seen[v.Lang+"@"+v.Version] = true
+	}
+	for lang, version := range req.Defaults {
+		if !seen[lang+"@"+version] {
+			return got, badRequest{fmt.Errorf("the default %s %s is not among the runtimes", lang, version)}
+		}
+	}
+	for _, v := range req.Runtimes {
+		dest := filepath.Join(rt.Root, v.Lang, v.Version)
+		name := v.Lang + "@" + v.Version
+		if have, _ := os.ReadFile(filepath.Join(dest, marker)); strings.TrimSpace(string(have)) == v.SHA256 { //nolint:gosec // under Root, from checked names
+			got.Present = append(got.Present, name)
+			continue
+		}
+		if err := rt.install(ctx, v, dest); err != nil {
+			return got, fmt.Errorf("%s %s: %w", v.Lang, v.Version, err)
+		}
+		got.Installed = append(got.Installed, name)
+	}
+	if err := rt.switcher(ctx, req); err != nil {
+		return got, err
+	}
+	return got, nil
+}
+
+// install downloads one artifact, checks its SHA-256, unpacks it beside the
+// version folder and moves it into place, so a failure leaves nothing half
+// installed.
+func (rt Runtimes) install(ctx context.Context, v agentapi.Runtime, dest string) error {
+	parent := filepath.Dir(dest)
+	if err := os.MkdirAll(parent, 0o755); err != nil { //nolint:gosec // runtimes are for every user of the igloo
+		return err
+	}
+	file, err := rt.download(ctx, parent, v.SHA256)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(file) }()
+	unpack, err := os.MkdirTemp(parent, ".unpack-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(unpack) }()
+	if out, err := rt.Run(ctx, unpack, []string{"tar", "-xf", file, "--no-same-owner"}); err != nil {
+		return fmt.Errorf("the artifact cannot be unpacked: %w: %s", err, tail(out))
+	}
+	content, err := single(unpack)
+	if err != nil {
+		return err
+	}
+	if v.Lang == "rust" {
+		// Rust's tarball is an installer (its install.sh, D-421).
+		staged := filepath.Join(unpack, ".installed")
+		argv := []string{"sh", "install.sh", "--prefix=" + staged, "--without=rust-docs,rust-docs-json-preview", "--disable-ldconfig"}
+		if out, err := rt.Run(ctx, content, argv); err != nil {
+			return fmt.Errorf("the Rust installer failed: %w: %s", err, tail(out))
+		}
+		content = staged
+	}
+	if err := os.Chmod(content, 0o755); err != nil { //nolint:gosec // as above
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(content, marker), []byte(v.SHA256+"\n"), 0o644); err != nil { //nolint:gosec // as above
+		return err
+	}
+	if err := os.RemoveAll(dest); err != nil {
+		return err
+	}
+	return os.Rename(content, dest)
+}
+
+// download keeps the artifact in a temporary file under dir if its SHA-256
+// is want, and returns the file's path.
+func (rt Runtimes) download(ctx context.Context, dir, want string) (string, error) {
+	body, err := rt.Fetch(ctx, want)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = body.Close() }()
+	f, err := os.CreateTemp(dir, ".download-")
+	if err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(body, maxArtifact+1))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	switch {
+	case err != nil:
+	case n > maxArtifact:
+		err = errors.New("the artifact is larger than 2 GB")
+	case hex.EncodeToString(h.Sum(nil)) != want:
+		err = errors.New("the artifact's SHA-256 is not the one Iglu named")
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+		return "", err
+	}
+	return f.Name(), nil
+}
+
+// single is the folder an archive unpacked into: its one top folder, when
+// it has exactly one (most builds), or dir itself (.NET).
+func single(dir string) (string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", err
+	}
+	if len(entries) == 1 && entries[0].IsDir() {
+		return filepath.Join(dir, entries[0].Name()), nil
+	}
+	if len(entries) == 0 {
+		return "", errors.New("the artifact is empty")
+	}
+	return dir, nil
+}
+
+// switcher links every version into mise, names the defaults in mise's
+// system config, and writes the profile that puts the shims, and the
+// defaults mise does not manage, on PATH.
+func (rt Runtimes) switcher(ctx context.Context, req agentapi.RuntimesRequest) error {
+	for _, v := range req.Runtimes {
+		if !slices.Contains(miseTools, v.Lang) {
+			continue
+		}
+		argv := []string{"mise", "link", "--force", v.Lang + "@" + v.Version, filepath.Join(rt.Root, v.Lang, v.Version)}
+		if out, err := rt.Run(ctx, "/", argv); err != nil {
+			return fmt.Errorf("mise link %s@%s failed: %w: %s", v.Lang, v.Version, err, tail(out))
+		}
+	}
+	langs := make([]string, 0, len(req.Defaults))
+	for lang := range req.Defaults {
+		langs = append(langs, lang)
+	}
+	slices.Sort(langs)
+	tools := "# Written by the Iglu agent (spec §12.22): the default versions.\n[tools]\n"
+	profile := "# Written by the Iglu agent (spec §12.22).\n"
+	for _, e := range miseEnv {
+		profile += "export " + e + "\n"
+	}
+	var path []string
+	for _, lang := range langs {
+		version, dir := req.Defaults[lang], filepath.Join(rt.Root, lang, req.Defaults[lang])
+		if slices.Contains(miseTools, lang) {
+			tools += strconv.Quote(lang) + " = " + strconv.Quote(version) + "\n"
+			continue
+		}
+		path = append(path, filepath.Join(dir, "bin"))
+		if lang == "dotnet" {
+			profile += "export DOTNET_ROOT=" + dir + "\n"
+			path[len(path)-1] = dir // the dotnet program is at the top of the SDK
+		}
+	}
+	path = append(path, MiseData+"/shims")
+	profile += "case \":$PATH:\" in *\":" + MiseData + "/shims:\"*) ;; *) PATH=\"" + strings.Join(path, ":") + ":$PATH\" ;; esac\nexport PATH\n"
+	for file, text := range map[string]string{rt.MiseConfig: tools, rt.Profile: profile} {
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil { //nolint:gosec // read by every user's shell
+			return err
+		}
+		if err := writeReplace(file, text); err != nil {
+			return err
+		}
+	}
+	if out, err := rt.Run(ctx, "/", []string{"mise", "reshim"}); err != nil {
+		return fmt.Errorf("mise reshim failed: %w: %s", err, tail(out))
+	}
+	return nil
+}
+
+// writeReplace replaces file with text, readable by everyone, atomically.
+func writeReplace(file, text string) error {
+	tmp, err := os.CreateTemp(filepath.Dir(file), ".iglu-")
+	if err != nil {
+		return err
+	}
+	_, err = tmp.WriteString(text)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Chmod(tmp.Name(), 0o644) //nolint:gosec // read by every user's shell
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), file)
+	}
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+	}
+	return err
+}

@@ -399,4 +399,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
   page shows the catalogue with end-of-life warnings and scans, checks upstream,
   imports and publishes; its **Report** lists igloos on deprecated or blocked
   versions, versions ending within 90 days and versions in use by group. Enrolled
-  igloos download published runtimes from the store on the internal listener.
+  igloos download published runtimes from the store on the internal listener, and
+  the agent installs them side by side under `/opt/iglu/runtimes` with mise as the
+  version switcher.

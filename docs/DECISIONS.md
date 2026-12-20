@@ -4723,3 +4723,29 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   igloo; the install itself is audited at apply time (spec: rollouts and per-igloo
   upgrades are audited).
 
+## D-421: Installing runtimes in igloos with mise (§12.22)
+
+- **mise checked on the shipped version (2026.12.14)**, offline, as the spec asks:
+  `mise link --force <tool>@<version> <folder>` registers a local folder as an
+  installed version (a symlink under `MISE_DATA_DIR/installs`); `[tools]` in
+  `/etc/mise/config.toml` sets the system default; `mise reshim` writes the shims.
+  This works, with working shims, for python, node, java, go, rust, uv, ruff,
+  prettier and pre-commit.
+- **Where mise falls short**: `r` is not in mise's registry; a linked `dotnet` shows
+  as "missing" (its backend keeps one shared root); Quarto's aqua backend links but
+  makes no shims offline; `path:` versions make no shims. For these the agent puts the
+  default version on `PATH` itself (`DOTNET_ROOT` for .NET); repo pins for them are
+  20f's job. Recorded rather than forcing mise to download plugins.
+- **No downloads by mise**: `MISE_AUTO_INSTALL=0` and `MISE_OFFLINE=1` for the agent
+  and every shell, and `MISE_DATA_DIR=/opt/iglu/mise` so links and shims are shared by
+  all users.
+- **Unpacking**: GNU tar (Python, Node and Rust ship `.tar.xz` or `.tar.gz`; Go's
+  standard library has no xz) with `--no-same-owner`; GNU tar refuses members that
+  leave the folder, and a test proves it. A single top folder is the version (most
+  builds; Posit's R is `<version>/`, and its `bin/R` finds its home with `readlink`, so
+  it runs from anywhere); otherwise the whole archive is (.NET). Rust runs its own
+  `install.sh --prefix=<folder> --without=rust-docs,rust-docs-json-preview
+  --disable-ldconfig` (options read from the 1.92.0 installer).
+- **Idempotent**: a `.iglu-sha256` marker in each version folder; an apply skips
+  versions already unpacked from the same artifact.
+
