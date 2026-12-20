@@ -433,7 +433,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 25c1 | `GET /api/igloos/{id}/graphs`: Proxmox `rrddata` for hour, day and week, cached 60 s, storage only when saved; mock series | §19.3, §30 | in review |
 | 25c2 | `GET /api/igloos/{id}/timeline`: the igloo's events (created, actions, saves, policy changes applied, clones, failures); jobs and alerts join when they exist (D-303) | §19.3 | in review |
 | 25c3 | `GET /api/igloos/{id}/disk-usage`: the agent's ten largest folders in `/home/dev/work`, cached 10 min; the clean-up hint is on the page (25d) (D-304) | §19.3 | in review |
-| 25d | The igloo page's charts (in-house SVG), hour, day and week | §19.3 | |
+| 25d | The igloo page (`/igloos/{id}`, Overview): charts (in-house SVG) for hour, day and week, disk usage with the clean-up hint, events (D-305) | §19.3 | in review |
 | 25e | `deploy/grafana/iglu-dashboard.json`, `deploy/prometheus/alerts.yml`, log fields | §19.4 | |
 | 26 | The live operations console | §19.5 | |
 | 27 | The status page | §19.6 | |

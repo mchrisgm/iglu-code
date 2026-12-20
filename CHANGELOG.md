@@ -368,3 +368,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
   clones and failures.
 - `GET /api/igloos/{id}/disk-usage` says how much of a running igloo's disk its work
   folder's ten largest folders take, measured by the agent at most every ten minutes.
+- Each igloo has its own page (`/igloos/{id}`, opened from the name on its dashboard
+  card) showing CPU, memory, disk and network for the last hour, day or week, the work
+  folder's largest folders with a clean-up hint, and the igloo's events. Each chart
+  shows the sample under the pointer or arrow keys and lists its numbers as a table.

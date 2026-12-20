@@ -4331,3 +4331,25 @@ has some forty admin operations in scope, each with its own validation and refus
   igloo is measured; otherwise `checked` is false, as for unsaved work.
 - **Mock mode** (§30): the fake agent reports three folders.
 
+
+## D-305: the igloo page's overview (§19.3, §29)
+
+- **The igloo detail page starts here, at `/igloos/{id}`, with its Overview only**:
+  usage charts, disk usage by folder and events. The other tabs of §29 (Apps, Settings,
+  Save points, Data, Hosting, Jobs, Sessions, Downloads, Logs) arrive with their rows;
+  the card's actions stay on the dashboard until then. The igloo's name on its card
+  links to the page.
+- **The chart is `LineChart`, hand-written SVG** (§3: no chart library): one scale per
+  chart, topping out at the igloo's own limit (all its cores, its memory, its disk) so a
+  full chart means a full igloo; network fits its data. Gaps in the samples stay gaps.
+  Hover or arrow keys show a crosshair and the sample's values; every chart also opens
+  as a table, and its accessible name gives the latest value and the peak. Two series
+  (network in and out) get a legend; one series none.
+- **Series colours are new tokens** `--color-chart-1` (ice 500) and `--color-chart-2`
+  (ember 500). Run through a colour-blind separation check: ΔE 20.9 at worst (protan),
+  both at least 3:1 on the surface.
+- **The charts reload every 60 s while the page is open**, matching the server's cache;
+  the previous charts stay up while a reload runs. Live 5-second charts are the live
+  view's (§19.5, row 26).
+- **Events page by 50** with "Show older events"; failures are drawn in the danger
+  colour with the reason in words.
